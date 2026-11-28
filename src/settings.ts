@@ -18,11 +18,13 @@ export interface Settings {
   rollDirection: 'move' | 'cursor';
   /** How well a bot added to an online room plays (and the sandbox's first default). */
   botLevel: 'easy' | 'normal' | 'hard';
+  /** Touch controls only: while aiming, the laser is pulled a little toward a player it nearly covers. */
+  touchAssist: 'on' | 'off';
 }
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal' };
+const defaults: Settings = { coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal', touchAssist: 'on' };
 
 function load(): Settings {
   try {
@@ -50,6 +52,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'botLevel', label: 'Bot difficulty',
     hint: 'For a bot you add to an online match. Practice has its own setting in the sandbox panel.',
     options: [{ value: 'easy', label: 'Easy' }, { value: 'normal', label: 'Normal' }, { value: 'hard', label: 'Hard' }],
+  },
+  {
+    key: 'touchAssist', label: 'Touch aim help',
+    hint: 'Phones and tablets: the laser leans toward a player it nearly covers. Mouse and controller never get this.',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'coneWalls', label: 'Cone behind cover', dev: true,
