@@ -1,5 +1,5 @@
 import type { Config } from '../config';
-import { MAX_PLAYERS } from '../sim/types';
+import { cleanRules, DEFAULT_RULES, MAX_PLAYERS, type MatchRules } from '../sim/types';
 import { PROTOCOL_VERSION, type BotLevelName, type NetMessage, type StartSlot, type WireSlot } from './channel';
 import type { Mesh } from './mesh';
 import { cleanName, nameError, sameName } from './names';
@@ -8,6 +8,7 @@ import { freeColor, isColor } from '../colors';
 export interface MatchSetup {
   seed: number;
   config: Config;
+  rules: MatchRules; // the host's pick, the same on every peer
   slots: StartSlot[]; // players in slot order, each with their palette color
   self: string;
   host: string;
@@ -22,6 +23,7 @@ export interface LobbyState {
   slots: (LobbySlot | null)[]; // MAX_PLAYERS seats; slot 0 is the host
   nameTaken: boolean; // our name matches someone else's: pick another
   hostFound: boolean; // guests: the host answered
+  rules: MatchRules; // the host's pick (guests see it, only the host changes it)
 }
 
 export interface LobbyCallbacks {
@@ -42,7 +44,7 @@ export const PLAYING_MESSAGE = 'That match has already started. Ask for a new li
  * propose their name and ready flag. Bots are played by the host's browser.
  */
 export class MatchLobby {
-  readonly state: LobbyState = { local: null, slots: Array(MAX_PLAYERS).fill(null), nameTaken: false, hostFound: false };
+  readonly state: LobbyState = { local: null, slots: Array(MAX_PLAYERS).fill(null), nameTaken: false, hostFound: false, rules: { ...DEFAULT_RULES } };
   private hostId: string | null = null;
   private started = false;
   private seed = (Math.random() * 2 ** 31) | 0;
@@ -53,12 +55,13 @@ export class MatchLobby {
   private name: string;
   private unsub: () => void;
 
-  constructor(private mesh: Mesh, private opts: { creator: boolean; name: string; config: Config; color?: number }, private cb: LobbyCallbacks) {
+  constructor(private mesh: Mesh, private opts: { creator: boolean; name: string; config: Config; color?: number; rules?: MatchRules }, private cb: LobbyCallbacks) {
     this.name = cleanName(opts.name);
     this.unsub = mesh.onMessage((from, m) => this.receive(from, m));
     mesh.onPeerJoin((id) => { this.hello(id); this.reportLinks(); if (this.isHost) this.broadcast(); });
     mesh.onPeerLeave((id) => this.left(id));
     if (opts.creator) {
+      this.state.rules = cleanRules(opts.rules ?? DEFAULT_RULES);
       this.hostId = mesh.selfId;
       this.state.local = 0;
       this.state.hostFound = true;
@@ -116,6 +119,13 @@ export class MatchLobby {
     this.broadcast();
   }
 
+  /** Host: change the match rules. Everyone in the room sees them; the match start carries them. */
+  setRules(rules: MatchRules) {
+    if (!this.isHost || this.started) return;
+    this.state.rules = cleanRules(rules);
+    this.broadcast();
+  }
+
   /** Host: fill the first free seat with a bot this browser plays. */
   addBot(level: BotLevelName) {
     if (!this.isHost || this.started) return;
@@ -141,7 +151,7 @@ export class MatchLobby {
     // Seats are packed in order, so a 3-player match is slots 0..2.
     const slots: StartSlot[] = this.state.slots.filter((s): s is LobbySlot => !!s)
       .map((s) => ({ name: s.name, owner: s.bot ? this.mesh.selfId : s.peer!, bot: s.bot, color: s.color }));
-    this.startMsg = { t: 'start', v: PROTOCOL_VERSION, seed: this.seed, config: this.opts.config, slots };
+    this.startMsg = { t: 'start', v: PROTOCOL_VERSION, seed: this.seed, config: this.opts.config, rules: { ...this.state.rules }, slots };
     this.gone.clear();
     const send = () => { for (const h of this.humans) if (h.peer !== this.mesh.selfId && !this.gone.has(h.peer!)) this.mesh.sendReliable(h.peer!, this.startMsg!); };
     send();
@@ -161,7 +171,8 @@ export class MatchLobby {
   private broadcast() {
     this.refresh();
     const slots: (WireSlot | null)[] = this.state.slots.map((s) => (s ? { ...s } : null));
-    for (const h of this.humans) if (h.peer !== this.mesh.selfId) this.mesh.sendReliable(h.peer!, { t: 'lobby', slots });
+    const rules = { ...this.state.rules };
+    for (const h of this.humans) if (h.peer !== this.mesh.selfId) this.mesh.sendReliable(h.peer!, { t: 'lobby', slots, rules });
     this.emit();
   }
 
@@ -224,7 +235,7 @@ export class MatchLobby {
     if (!this.humans.every((h) => h.peer === this.mesh.selfId || this.gone.has(h.peer!) || !this.mesh.peers().includes(h.peer!))) return;
     this.stop();
     const m = this.startMsg as Extract<NetMessage, { t: 'start' }>;
-    this.cb.onStart({ seed: m.seed, config: m.config, slots: m.slots, self: this.mesh.selfId, host: this.mesh.selfId, local: 0 });
+    this.cb.onStart({ seed: m.seed, config: m.config, rules: cleanRules(m.rules), slots: m.slots, self: this.mesh.selfId, host: this.mesh.selfId, local: 0 });
   }
 
   private receive(from: string, m: NetMessage) {
@@ -283,6 +294,7 @@ export class MatchLobby {
           const name = s.name && !nameError(s.name) ? cleanName(s.name) : '';
           return { name, peer: s.peer ? String(s.peer) : null, bot: s.bot ? (['easy', 'normal', 'hard'].includes(s.bot) ? s.bot : 'normal') : null, ready: !!s.ready, linked: !!s.linked, color: isColor(s.color) ? s.color : i };
         });
+        this.state.rules = cleanRules(m.rules);
         const i = this.state.slots.findIndex((s) => s?.peer === this.mesh.selfId);
         this.state.local = i >= 0 ? i : null;
         if (i >= 0 && this.state.slots[i]!.name) this.state.nameTaken = false;
@@ -300,7 +312,7 @@ export class MatchLobby {
         const slots = m.slots.slice(0, MAX_PLAYERS).map((s, i) => ({
           name: s.name && !nameError(s.name) ? cleanName(s.name) : `Player ${i + 1}`, owner: String(s.owner), bot: s.bot, color: isColor(s.color) ? s.color : i,
         }));
-        this.cb.onStart({ seed: m.seed, config: m.config, slots, self: this.mesh.selfId, host: from, local });
+        this.cb.onStart({ seed: m.seed, config: m.config, rules: cleanRules(m.rules), slots, self: this.mesh.selfId, host: from, local });
         return;
       }
       case 'go':

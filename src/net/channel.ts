@@ -1,9 +1,10 @@
 import type { WireCmd } from './codec';
 import type { Config } from '../config';
+import type { MatchRules } from '../sim/types';
 
 /** The messages peers send each other. Transports live in mesh.ts and webrtc.ts. */
 
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 export type BotLevelName = 'easy' | 'normal' | 'hard';
 
@@ -21,8 +22,8 @@ export type NetMessage =
   | { t: 'nameTaken' }
   | { t: 'ready'; ready: boolean }
   | { t: 'mesh'; peers: string[] } // a guest's direct connections, so the host only starts once everyone is linked
-  | { t: 'lobby'; slots: (WireSlot | null)[] }
-  | { t: 'start'; v: number; seed: number; config: Config; slots: StartSlot[] }
+  | { t: 'lobby'; slots: (WireSlot | null)[]; rules: MatchRules } // rules: what the host picked, shown to everyone
+  | { t: 'start'; v: number; seed: number; config: Config; rules: MatchRules; slots: StartSlot[] }
   | { t: 'go' }
   | { t: 'full'; playing?: boolean } // the room has no free seat, or a match is running
   // Profile photo (see photos.ts): sent peer to peer, outside the sim. null = no photo.

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { aimThrough, createGame, resetRound as restartRoundForTest, secToTicks, shotOrigin, step } from '../src/sim/sim';
 import { emptyCommand, type Command, type GameState } from '../src/sim/types';
+import { defaultArena, MAPS, resolveCircle } from '../src/sim/arena';
 
 const T = (s: number) => secToTicks(s);
 
@@ -288,5 +289,99 @@ describe('aim line', () => {
     step(h, [{ ...at, fire: true }, emptyCommand()]);
     const blocked = h.events.find((e) => e.type === 'shot');
     expect(blocked && blocked.type === 'shot' && blocked.hit).toBe(null);
+  });
+});
+
+describe('blitz', () => {
+  const rules = { mode: 'blitz' as const, hp: 3, minutes: 1 };
+  function blitz(seed = 1, players = 2): GameState {
+    const g = createGame({ seed, players, rules });
+    g.arena.boxes = [];
+    for (let i = 0; i < T(config.countdownTime) + 1; i++) step(g, g.players.map(() => emptyCommand()));
+    expect(g.phase).toBe('playing');
+    return g;
+  }
+  const shoot = (g: GameState) => run(g, 1, (g) => cmd({ ads: true, fire: true, aim: aimAt(g, 0, 1) }), () => cmd({ aim: Math.PI }));
+
+  it('every shot kills, scores a kill, and the player respawns shielded at a map respawn point', () => {
+    const g = blitz();
+    expect(g.players.map((p) => p.hp)).toEqual([1, 1]);
+    run(g, 5, (g) => cmd({ ads: true, aim: aimAt(g, 0, 1) }));
+    const ev = shoot(g);
+    expect(g.players[1].hp).toBe(0);
+    expect(g.score).toEqual([1, 0]);
+    expect(ev.some((e) => e.type === 'eliminated')).toBe(true);
+    expect(g.phase).toBe('playing'); // no rounds: play goes on
+    const back = run(g, T(config.respawnTime) + config.hitstopFrames + 2, () => cmd({ aim: 0 }));
+    expect(back.some((e) => e.type === 'respawn' && e.player === 1)).toBe(true);
+    const p = g.players[1];
+    expect(p.hp).toBe(1);
+    expect(p.invulnTicks).toBeGreaterThan(0);
+    expect(g.arena.respawns.some((r) => r.x === p.x && r.z === p.z) || p.vx !== 0).toBe(true);
+  });
+
+  it('respawns far from the living', () => {
+    const g = blitz(3, 2);
+    const killer = g.players[0];
+    killer.x = -16; killer.z = 0;
+    g.players[1].hp = 0;
+    g.blitz!.respawnTicks[1] = 1;
+    run(g, 1, () => cmd({ aim: 0 }));
+    const p = g.players[1];
+    expect(Math.hypot(p.x - killer.x, p.z - killer.z)).toBeGreaterThan(20);
+  });
+
+  it('shooting ends your respawn shield', () => {
+    const g = blitz();
+    g.players[0].invulnTicks = 100;
+    shoot(g);
+    expect(g.players[0].invulnTicks).toBe(0);
+  });
+
+  it('time up: most kills wins; a tie goes to overtime until a kill breaks it', () => {
+    const g = blitz();
+    g.score = [2, 1];
+    g.blitz!.clock = 2;
+    const ev = run(g, 2, () => cmd({ aim: 0 }));
+    expect(g.phase).toBe('matchEnd');
+    expect(ev.find((e) => e.type === 'matchWon')).toMatchObject({ player: 0, timeUp: true });
+
+    const h = blitz();
+    h.score = [1, 1];
+    h.blitz!.clock = 1;
+    expect(run(h, 1, () => cmd({ aim: 0 })).some((e) => e.type === 'overtime')).toBe(true);
+    expect(h.phase).toBe('playing');
+    run(h, T(1), () => cmd({ aim: 0 })); // the clock stays at zero in overtime
+    expect(h.phase).toBe('playing');
+    run(h, 5, (g) => cmd({ ads: true, aim: aimAt(g, 0, 1) }));
+    const end = shoot(h);
+    expect(h.phase).toBe('matchEnd');
+    expect(end.find((e) => e.type === 'matchWon')).toMatchObject({ player: 0 });
+  });
+
+  it('the clock runs for the chosen minutes and a rematch resets it', () => {
+    const g = createGame({ players: 2, rules: { ...rules, minutes: 3 } });
+    expect(g.blitz!.clock).toBe(T(180));
+    g.phase = 'matchEnd'; g.score = [4, 2]; g.blitz!.clock = 0;
+    step(g, [{ ...emptyCommand(), start: true }, emptyCommand()]);
+    expect(g.blitz!.clock).toBe(T(180));
+    expect(g.score).toEqual([0, 0]);
+  });
+
+  it('HP mode uses the chosen health', () => {
+    const g = createGame({ rules: { mode: 'hp', hp: 5, minutes: 1 } });
+    expect(g.players.map((p) => p.hp)).toEqual([5, 5]);
+    expect(g.blitz).toBeUndefined();
+  });
+
+  it('every respawn point on every map is open ground', () => {
+    for (const map of Object.values(MAPS)) {
+      const arena = defaultArena(2, map.id);
+      for (const r of arena.respawns) {
+        const p = { ...r };
+        resolveCircle(arena, p, config.playerRadius);
+        expect(p).toEqual(r);
+      }
+    }
   });
 });
