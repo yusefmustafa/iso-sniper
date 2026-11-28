@@ -1,0 +1,9 @@
+{
+  "name": "Snipefight",
+  "short_name": "Snipefight",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#14161c",
+  "theme_color": "#14161c"
+}
