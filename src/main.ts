@@ -21,7 +21,9 @@ import { Hud, type LobbyView } from './render/hud';
 import { PLAYER_COLORS, setPlayerColors } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
 import { GameRenderer } from './render/scene';
-import { createGame, step } from './sim/sim';
+import { createGame, secToTicks, step } from './sim/sim';
+import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
+import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
 import { emptyCommand, MAX_PLAYERS, type Command, type GameState, type SimEvent } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -70,8 +72,6 @@ const saveName = (n: string) => { myName = cleanName(n); if (BOT) return; try { 
 let myPhoto = BOT ? null : loadPhoto();
 let photos: PhotoShare | null = null; // other players' photos while online
 let slotPhotos: (string | null)[] = []; // per player slot in the current match
-type PracticeKind = 'dummy' | 'bot' | 'ffa';
-let practiceKind: PracticeKind = 'dummy';
 let lobby: LobbyView = { kind: 'menu', name: myName, color: myColor, photo: myPhoto, on: onLobby };
 let room: MatchLobby | null = null;
 let roomId: string | null = null;
@@ -120,9 +120,9 @@ function onLobby(id: string, value?: string) {
       // A popup copies the opener's sessionStorage, so the bot would think it created the room.
       if (r) goOnline(r, !BOT && sessionStorage.getItem('snipefight:created') === r);
     }
-  } else if (id === 'practice' || id === 'practicebot' || id === 'practiceffa') {
+  } else if (id === 'practice') {
     if (value !== undefined && !nameError(value)) saveName(value);
-    startPractice(id === 'practice' ? 'dummy' : id === 'practicebot' ? 'bot' : 'ffa');
+    startPractice();
   } else if (id === 'color' && value !== undefined && isColor(Number(value))) {
     saveColor(Number(value));
     if (room) room.setColor(myColor);
@@ -281,29 +281,160 @@ function startOnline(s: MatchSetup) {
   handleEvents(state.events);
 }
 
-const PRACTICE_LABELS: Record<PracticeKind, string[]> = { dummy: ['YOU', 'DUMMY'], bot: ['YOU', 'BOT'], ffa: ['YOU', 'BOT 1', 'BOT 2', 'BOT 3'] };
+// ---------------------------------------------------------------- practice sandbox
 
-function startPractice(kind = practiceKind) {
+/**
+ * Practice is a sandbox: you plus up to three targets (dummies or bots) you add and remove
+ * from the panel on the left, with no rounds. The panel's options are remembered in this browser.
+ */
+interface SandboxOptions { youTakeDamage: boolean; targetsTakeDamage: boolean; botsFight: 'you' | 'all'; botLevel: BotLevel; speed: number; collapsed: boolean }
+const SANDBOX_KEY = 'snipefight:sandbox';
+const sb: SandboxOptions = (() => {
+  const d: SandboxOptions = { youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: false };
+  try { return { ...d, ...JSON.parse(localStorage.getItem(SANDBOX_KEY) ?? '{}') }; } catch { return d; }
+})();
+const saveSandbox = () => { try { localStorage.setItem(SANDBOX_KEY, JSON.stringify(sb)); } catch { /* not saved */ } };
+/** Per slot: what each player in the sandbox is. Slot 0 is you. */
+let sbSlots: { bot: boolean; mode: DummyMode; color: number }[] = [];
+let aimPoint = { x: 0, z: 0 }; // where a new target spawns: the cursor, or ahead of you on a controller
+let sandboxFreeing = false; // Tab let go of the mouse on purpose: don't open the Esc menu
+const sandboxPanel = new SandboxPanel(document.body, sandboxAction);
+
+function startPractice() {
   leaveOnline();
-  practiceKind = kind;
-  const players = kind === 'ffa' ? 4 : 2;
-  state = createGame({ seed: (Math.random() * 2 ** 31) | 0, dummyP2: kind === 'dummy', players });
+  state = createSandbox((Math.random() * 2 ** 31) | 0);
+  aimPoint = { x: -4, z: 5 }; // until the cursor moves in the game: open ground in front of you
+  applySandboxRules();
+  sbSlots = [{ bot: false, mode: 'still', color: myColor }, { bot: false, mode: 'still', color: freeColor([myColor]) }];
   brains = new Map();
-  if (kind !== 'dummy') for (let i = 1; i < players; i++) brains.set(i, new BotBrain(settings.botLevel));
+  sandboxChanged();
   prev = state.players.map((p) => ({ x: p.x, z: p.z }));
-  labels = PRACTICE_LABELS[kind];
   slotPhotos = [myPhoto];
-  // You keep your color; the others take the first free ones.
-  const colors = [myColor];
-  while (colors.length < MAX_PLAYERS) colors.push(freeColor(colors));
-  setPlayerColors(colors.map((c) => PALETTE[c].hex));
-  // A duel names the colors ("ORANGE WINS").
-  names = kind === 'ffa' ? ['You', 'Bot 1', 'Bot 2', 'Bot 3'] : colors.slice(0, 2).map((c) => PALETTE[c].name);
   mode = 'practice';
   setPlaying(true);
   hud.hideJoin();
+  hud.flash('SANDBOX', 'Tab frees the mouse to use the panel', 1.6);
   handleEvents(state.events);
 }
+
+function applySandboxRules() {
+  if (!state.sandbox) return;
+  state.sandbox.youTakeDamage = sb.youTakeDamage;
+  state.sandbox.targetsTakeDamage = sb.targetsTakeDamage;
+}
+
+/** Labels, colors and bot brains follow the slots after a target is added or removed. */
+function sandboxChanged() {
+  const count = (bot: boolean) => sbSlots.filter((t, i) => i > 0 && t.bot === bot).length;
+  const seen = { dummy: 0, bot: 0 };
+  labels = sbSlots.map((t, i) => {
+    if (i === 0) return 'YOU';
+    const kind = t.bot ? 'bot' : 'dummy';
+    seen[kind]++;
+    return `${kind.toUpperCase()}${count(t.bot) > 1 ? ` ${seen[kind]}` : ''}`;
+  });
+  names = [...labels];
+  setPlayerColors(sbSlots.map((t) => PALETTE[t.color].hex));
+}
+
+function spawnTarget(bot: boolean) {
+  if (mode !== 'practice') return;
+  const slot = addPlayer(state, aimPoint, !bot);
+  if (slot === null) return;
+  sbSlots.push({ bot, mode: 'still', color: freeColor(sbSlots.map((t) => t.color)) });
+  if (bot) brains.set(slot, new BotBrain(sb.botLevel));
+  prev = state.players.map((p) => ({ x: p.x, z: p.z }));
+  sandboxChanged();
+}
+
+function removeTarget(slot: number) {
+  if (!removePlayer(state, slot)) return;
+  sbSlots.splice(slot, 1);
+  // Brains move down with their players.
+  const next = new Map<number, BotBrain>();
+  for (const [i, b] of brains) if (i !== slot) next.set(i > slot ? i - 1 : i, b);
+  brains = next;
+  prev = state.players.map((p) => ({ x: p.x, z: p.z }));
+  sandboxChanged();
+}
+
+function sandboxAction(a: string) {
+  if (mode !== 'practice') return;
+  const [what, arg] = a.split(':');
+  if (what === 'dummy') spawnTarget(false);
+  else if (what === 'bot') spawnTarget(true);
+  else if (what === 'remove') removeTarget(Number(arg));
+  else if (what === 'removeLast') removeTarget(state.players.length - 1);
+  else if (what === 'clear') while (state.players.length > 1) removeTarget(state.players.length - 1);
+  else if (what === 'mode') { const t = sbSlots[Number(arg)]; if (t && !t.bot) t.mode = DUMMY_MODES[(DUMMY_MODES.indexOf(t.mode) + 1) % DUMMY_MODES.length]; }
+  else if (what === 'youDmg') sb.youTakeDamage = !sb.youTakeDamage;
+  else if (what === 'targetDmg') sb.targetsTakeDamage = !sb.targetsTakeDamage;
+  else if (what === 'fight' && (arg === 'you' || arg === 'all')) sb.botsFight = arg;
+  else if (what === 'level' && BOT_LEVELS.includes(arg as BotLevel)) {
+    sb.botLevel = arg as BotLevel;
+    for (const i of brains.keys()) brains.set(i, new BotBrain(sb.botLevel));
+  } else if (what === 'speed') sb.speed = SPEEDS[(SPEEDS.indexOf(sb.speed) + 1) % SPEEDS.length] ?? 1;
+  else if (what === 'reset') { resetSandbox(state); prev = state.players.map((p) => ({ x: p.x, z: p.z })); }
+  else if (what === 'collapse') sb.collapsed = !sb.collapsed;
+  applySandboxRules();
+  saveSandbox();
+}
+
+/** Inputs for the sandbox's dummies and bots this tick. */
+function sandboxCommand(i: number): Command {
+  const p = state.players[i];
+  const you = state.players[0];
+  const brain = brains.get(i);
+  if (brain) {
+    // "Only you": the bot doesn't see the other targets, so it never picks them.
+    const view = sb.botsFight === 'all' ? state : { ...state, players: state.players.map((q) => (q.id === 0 || q.id === i ? q : { ...q, hp: 0 })) };
+    return brain.think(view, i, config);
+  }
+  const c = emptyCommand();
+  const m = sbSlots[i]?.mode ?? 'still';
+  const dx = you.x - p.x, dz = you.z - p.z;
+  if (m === 'strafe' || m === 'both') {
+    // Side to side across your line of fire, turning every 1.2 s.
+    const d = Math.hypot(dx, dz) || 1;
+    const dir = Math.floor((state.tick + i * 29) / secToTicks(1.2)) % 2 ? 1 : -1;
+    c.moveX = (-dz / d) * dir; c.moveZ = (dx / d) * dir;
+  }
+  if ((m === 'shoot' || m === 'both') && you.hp > 0) {
+    // Focuses on you (the laser shows it coming) and fires after 0.7 s.
+    c.aimActive = true;
+    c.aim = Math.atan2(dz, dx);
+    c.ads = true;
+    c.fire = p.ads && p.adsTicks > secToTicks(0.7) && p.boltTicks === 0 && state.tick % 2 === 0;
+  }
+  return c;
+}
+
+function sandboxView(): SandboxView | null {
+  if (mode !== 'practice' || !state.sandbox || BOT || menuOpen || settingsUi.open) return null;
+  const st = state.stats;
+  return {
+    targets: sbSlots.slice(1).map((t, k) => ({ label: labels[k + 1], color: PALETTE[t.color].hex, bot: t.bot, mode: t.mode, down: state.players[k + 1]?.hp <= 0 })),
+    full: state.players.length >= MAX_PLAYERS,
+    youTakeDamage: sb.youTakeDamage, targetsTakeDamage: sb.targetsTakeDamage, botsFight: sb.botsFight, botLevel: sb.botLevel, speed: sb.speed,
+    stats: { shots: st.shots[0], hits: st.hits[0], charged: st.charged[0], longest: st.longest[0] },
+    free: !kbm.locked, collapsed: sb.collapsed,
+  };
+}
+
+const SANDBOX_KEYS: Record<string, string> = { Digit1: 'dummy', Digit2: 'bot', Digit3: 'removeLast', Digit4: 'youDmg', Digit5: 'targetDmg', Digit6: 'speed', Digit0: 'reset', KeyH: 'collapse' };
+window.addEventListener('keydown', (e) => {
+  if (mode !== 'practice' || menuOpen || settingsUi.open || e.repeat) return;
+  const t = e.target as HTMLElement | null;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+  if (e.code === 'Tab') {
+    // Tab lets go of the mouse to click the panel, and takes it back.
+    e.preventDefault();
+    if (kbm.locked) { sandboxFreeing = true; document.exitPointerLock?.(); } else kbm.capture();
+    return;
+  }
+  const a = SANDBOX_KEYS[e.code];
+  if (a) { e.preventDefault(); sandboxAction(a); }
+});
 
 const tag = (i: number) => `<b style="--c:#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}">${escapeHtml(names[i] ?? '')}</b>`;
 
@@ -311,7 +442,7 @@ function handleEvents(events: SimEvent[]) {
   if (BOT && !WATCH) return; // the bot tab draws and plays nothing
   renderer.onEvents(events, state);
   sfx.play(events);
-  const ffa = state.players.length > 2;
+  const ffa = state.players.length > 2 && !state.sandbox;
   for (const e of events) {
     if (e.type === 'roundStart') hud.flash(`ROUND ${e.round}`, '', 0.9);
     if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? 'FIGHT' : String(e.secondsLeft), '', e.secondsLeft === 0 ? 0.6 : 0.9);
@@ -351,7 +482,8 @@ window.addEventListener('blur', () => { blurAt = performance.now(); });
 document.addEventListener('pointerlockchange', () => {
   const lostFocus = !document.hasFocus() || document.hidden || performance.now() - blurAt < 500;
   if (kbm.locked) menuOpen = false;
-  else if (wasLocked && mode !== 'lobby' && !lostFocus) menuOpen = true;
+  else if (wasLocked && mode !== 'lobby' && !lostFocus && !sandboxFreeing) menuOpen = true;
+  sandboxFreeing = false;
   wasLocked = kbm.locked;
 });
 window.addEventListener('keydown', (e) => {
@@ -390,13 +522,16 @@ function tick() {
   }
   if (mode === 'practice') {
     prev = state.players.map((p) => ({ x: p.x, z: p.z }));
-    const cmd = input.command(state.players[0]);
+    const me = state.players[0];
+    const cmd = input.command(me);
     input.endTick();
-    // Dev toggle: the dummy focuses straight ahead (along its spawn direction) and fires whenever its bolt is ready.
-    const dummyCmd = settings.dummyFires === 'on'
-      ? { ...emptyCommand(), aimActive: true, aim: state.arena.spawns[1].aim, ads: true, fire: state.tick % 2 === 0 }
-      : emptyCommand();
-    step(state, state.players.map((_, i) => (i === 0 ? cmd : brains.has(i) ? brains.get(i)!.think(state, i, config) : dummyCmd)));
+    // New targets spawn at the cursor (while the game has the mouse), or 8 m ahead on a controller.
+    const cur = input.active === kbm && kbm.locked && kbm.cursor ? renderer.screenToWorld(kbm.cursor.x, kbm.cursor.y) : null;
+    if (cur) aimPoint = { x: cur.x, z: cur.z };
+    else if (input.active !== kbm) aimPoint = { x: me.x + Math.cos(me.aim) * 8, z: me.z + Math.sin(me.aim) * 8 };
+    const ax = aimPoint.x - me.x, az = aimPoint.z - me.z, ad = Math.hypot(ax, az);
+    if (ad < 2.5) aimPoint = ad > 0.01 ? { x: me.x + (ax / ad) * 2.5, z: me.z + (az / ad) * 2.5 } : { x: me.x + Math.cos(me.aim) * 2.5, z: me.z + Math.sin(me.aim) * 2.5 };
+    step(state, state.players.map((_, i) => (i === 0 ? cmd : sandboxCommand(i))));
     handleEvents(state.events);
     return;
   }
@@ -444,7 +579,7 @@ function advance(now: number): number {
   last = now;
   const TICK = 1 / config.tickRate;
   const maxSteps = online ? 15 : 5;
-  acc += dt;
+  acc += mode === 'practice' ? dt * sb.speed : dt; // the sandbox can run in slow motion
   let steps = 0;
   while (acc >= TICK && steps < maxSteps) { tick(); acc -= TICK; steps++; }
   if (steps === maxSteps) acc = 0;
@@ -477,6 +612,7 @@ function frame(now: number) {
   const paused = mode !== 'lobby' && menuOpen && !kbm.locked && !settingsUi.open;
   hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', on: onPause } : null);
   settingsUi.setAvailable(mode === 'lobby');
+  sandboxPanel.set(sandboxView());
   // The roll direction setting is a game rule; online matches run on the host's copy of the config.
   if (mode !== 'online') config.rollTowardCursor = settings.rollDirection === 'cursor' ? 1 : 0;
   hud.setControlScheme(input.active === kbm ? 'kbm' : 'pad');

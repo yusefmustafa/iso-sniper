@@ -1,0 +1,66 @@
+import { config as defaultConfig, type Config } from '../config';
+import { defaultArena, resolveCircle } from './arena';
+import { datan2 } from './dmath';
+import { newPlayer } from './sim';
+import { MAX_PLAYERS, emptyStats, type GameState } from './types';
+
+/**
+ * The practice sandbox: you (slot 0) plus up to three targets, dummies or bots,
+ * added and removed on the fly. There are no rounds: a knocked-out player comes
+ * back after a moment where they were placed. Each player's spawn in
+ * `arena.spawns` is that placement, so the spawn pads mark it.
+ *
+ * Offline only. Online matches never set `state.sandbox`.
+ */
+
+const YOU = { x: -14, z: 0, aim: 0 };
+const FIRST_DUMMY = { x: -6, z: 0 };
+
+export function createSandbox(seed: number, cfg: Config = defaultConfig): GameState {
+  const arena = defaultArena(2);
+  arena.spawns = [{ ...YOU }];
+  const state: GameState = {
+    tick: 0, seed, phase: 'playing', phaseTicks: 0, round: 1, score: [0], hitstop: 0, slowmoTicks: 0,
+    players: [], stats: emptyStats(1), arena, events: [],
+    sandbox: { youTakeDamage: true, targetsTakeDamage: true, respawnTicks: [0] },
+  };
+  state.players.push(newPlayer(0, state, false, cfg));
+  addPlayer(state, FIRST_DUMMY, true, cfg);
+  return state;
+}
+
+/** Add a dummy or a bot standing at `at`, facing you. Returns its slot, or null when the arena is full. */
+export function addPlayer(state: GameState, at: { x: number; z: number }, dummy: boolean, cfg: Config = defaultConfig): number | null {
+  const id = state.players.length;
+  if (id >= MAX_PLAYERS || !state.sandbox) return null;
+  const spot = { x: at.x, z: at.z };
+  resolveCircle(state.arena, spot, cfg.playerRadius); // never inside a box or past the walls
+  const you = state.players[0];
+  const aim = you ? datan2(you.z - spot.z, you.x - spot.x) : Math.PI;
+  state.arena.spawns = [...state.arena.spawns, { ...spot, aim }];
+  state.players.push(newPlayer(id, state, dummy, cfg));
+  state.score.push(0);
+  for (const k of ['shots', 'hits', 'charged', 'longest', 'kills'] as const) state.stats[k].push(0);
+  state.sandbox.respawnTicks.push(0);
+  return id;
+}
+
+/** Remove a target. Later slots move down one so slot numbers stay 0..n-1. You (slot 0) can't be removed. */
+export function removePlayer(state: GameState, id: number): boolean {
+  if (id <= 0 || id >= state.players.length || !state.sandbox) return false;
+  state.players.splice(id, 1);
+  state.players.forEach((p, i) => (p.id = i));
+  state.arena.spawns = state.arena.spawns.filter((_, i) => i !== id);
+  state.score.splice(id, 1);
+  for (const k of ['shots', 'hits', 'charged', 'longest', 'kills'] as const) state.stats[k].splice(id, 1);
+  state.sandbox.respawnTicks.splice(id, 1);
+  return true;
+}
+
+/** Everyone back to full health at their spawn, and fresh stats. */
+export function resetSandbox(state: GameState, cfg: Config = defaultConfig) {
+  state.players = state.players.map((p) => newPlayer(p.id, state, p.dummy, cfg));
+  state.stats = emptyStats(state.players.length);
+  state.hitstop = 0;
+  if (state.sandbox) state.sandbox.respawnTicks = state.players.map(() => 0);
+}

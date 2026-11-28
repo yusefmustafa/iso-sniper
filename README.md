@@ -31,7 +31,7 @@ Live at https://snipefight.com. Pushing to `main` deploys it to GitHub Pages (`.
 | Free the mouse (it is captured while you play); then click Leave match to quit | Esc | |
 | Tuning panel (practice only) | ` | |
 
-Keyboard + mouse and controllers both work; whichever you touched last drives your player. Practice (vs a dummy) is on the front screen.
+Keyboard + mouse and controllers both work; whichever you touched last drives your player. **Practice** on the front screen is a sandbox: a panel on the left spawns dummies (still, strafing or shooting back) and bots, removes them, turns damage off for you or the targets, slows the game down and tracks your accuracy. Keys: 1 dummy, 2 bot, 3 remove last, 4 / 5 damage, 6 speed, 0 reset, H hide, Tab frees the mouse to click the panel. New targets spawn where you aim.
 
 ## Rules (first playable)
 
@@ -83,7 +83,7 @@ No one around? There are three ways to play the bot, all with the same scripted 
 It plays through the normal input path, so online it goes through the real netcode like a human would.
 Difficulty (Easy / Normal / Hard) is in Settings.
 
-- **Practice vs bot:** offline, on the front screen.
+- **Practice:** offline, on the front screen. Press 2 (or + Bot) in the sandbox panel; skill is set there too.
 - **Online, on this computer:** create a match, then click **No one around? Add a bot**. A small window opens,
   joins your link as "Claude Bot", readies up, and you click Start. Real WebRTC and Nostr signaling, but
   near-zero ping since both ends are on one machine. Any tab opened with `?bot` (or `?bot=hard`) before the
