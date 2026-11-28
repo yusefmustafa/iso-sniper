@@ -90,8 +90,11 @@ body.playing.results-up #game { cursor: default; }
 .settings-panel h3 small { display: block; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--quiet); font-size: 12px; margin-top: 3px; }
 
 /* Front screen: the lobby card with the controls box beside it (below it on narrow screens). */
+/* Scrolls when it doesn't fit; "safe" centering never pushes the top out of reach (plain center did on phones). */
 .lobby-wrap { position: fixed; inset: 0; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: center;
-  align-content: center; padding: 16px; overflow-y: auto; pointer-events: none; }
+  align-content: flex-start; align-content: safe center; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  pointer-events: auto; }
 .lobby-wrap > * { pointer-events: auto; }
 .join .name-label { display: block; text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--quiet); margin: 22px 0 6px; }
@@ -355,3 +358,62 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   .results .actions { margin-top: 10px; }
   .results .actions button { padding: 10px 14px; }
   .results .avatar.winner { width: 60px; height: 60px; border-width: 3px; } .results .winner-photo { margin-bottom: 6px; } }
+
+/* ---------------------------------------------------------------- front screen (redesign 2026-11-28) */
+.join .tag { margin: 6px 0 18px; }
+.join .profile { display: flex; gap: 14px; align-items: center; text-align: left; }
+.join .profile .me { position: relative; flex: none; }
+.join .profile .avatar.big { width: 64px; height: 64px; }
+.join .profile .unphoto { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; margin: 0; padding: 0; border-radius: 50%;
+  font-size: 11px; line-height: 1; background: #2a2e37; border: 1px solid rgba(255,255,255,0.25); }
+.join .profile .who { flex: 1; min-width: 0; }
+.join .profile .swatches { justify-content: flex-start; margin: 10px 0 0; gap: 7px; flex-wrap: nowrap; }
+.join .profile .swatch { width: 22px; height: 22px; }
+.join .name-error:empty { display: none; }
+.join .name-error { margin: 8px 0 0; }
+.join .row2 { display: flex; gap: 10px; }
+.join .row2 button { flex: 1; }
+.join .code-entry[hidden] { display: none; }
+.join .code-entry { margin-top: 10px; }
+.join .foot { display: flex; justify-content: center; gap: 22px; margin-top: 18px; }
+.join button.linkish { width: auto; margin: 0; padding: 4px 2px; background: none; border: 0; border-radius: 0; color: var(--quiet);
+  font-size: 13px; font-weight: 600; letter-spacing: 0.04em; }
+.join button.linkish:hover { color: var(--ink); background: none; }
+
+/* The controls box: beside the card on a roomy desktop window, otherwise a sheet opened from the footer. */
+.lobby-wrap .controls .sheet-close { display: none; }
+@media (min-width: 900px) and (min-height: 620px) and (pointer: fine) {
+  .join .foot button[data-id='controls'] { display: none; }
+}
+@media not all and (min-width: 900px) and (min-height: 620px) and (pointer: fine) {
+  .lobby-wrap > .controls { display: none; }
+  .lobby-wrap.show-controls > .controls { display: block; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2;
+    width: min(420px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto; margin: 0 !important;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6); background: rgba(14, 16, 21, 0.98); }
+  .lobby-wrap.show-controls::before { content: ''; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1; }
+  .lobby-wrap.show-controls .controls .sheet-close { display: block; position: absolute; top: 12px; right: 12px; width: 32px; height: 32px;
+    border-radius: 50%; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: var(--ink); font: inherit; cursor: pointer; }
+  .lobby-wrap.show-controls .controls .controls-head { padding-right: 40px; }
+}
+/* Narrow phones (portrait): a bit tighter. */
+@media (max-width: 420px) {
+  .join { padding: 22px 18px; }
+  .join h1 { font-size: 28px; }
+  .join .profile .swatch { width: 20px; height: 20px; }
+  .join .profile .swatches { gap: 5px; }
+}
+
+/* Room: invite box on top, one row for open seats, Leave in the footer. */
+.join .invite-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; margin: 14px 0 6px;
+  padding: 12px 14px; border-radius: 12px; background: rgba(255,207,92,0.06); border: 1px solid rgba(255,207,92,0.25); }
+.join .invite-box .eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--quiet); }
+.join .invite-box .join-code { margin: 2px 0 0; font-size: 24px; white-space: nowrap; }
+.join .invite-box button { width: auto; margin: 0; flex: none; padding: 11px 14px; }
+.join .slot.open-row { justify-content: space-between; border-style: dashed; border-color: rgba(255,255,255,0.18); color: var(--quiet);
+  font-size: 14px; padding: 8px 8px 8px 16px; min-height: 48px; }
+.join .slot.open-row .addbot { width: auto; margin: 0; padding: 7px 12px; font-size: 13px; }
+.controls .tabs button { white-space: nowrap; }
+@media (max-width: 420px) {
+  .controls .tabs button { padding: 6px 9px; font-size: 11px; }
+  .join .invite-box .join-code { font-size: 20px; }
+}
