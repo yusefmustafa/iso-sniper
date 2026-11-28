@@ -96,6 +96,8 @@ let setup: MatchSetup | null = null;
 const gone = new Set<string>(); // peers that left the current match
 let dropsSeen = 0;
 let menuOpen = false; // the Esc menu during a match
+let playAgain = false; // the results card's Play again button: sent as Start on the next tick
+let resultsShown = false; // the results card frees the mouse so its buttons can be clicked
 let state: GameState = createGame(); // rendered behind the lobby
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
@@ -261,8 +263,6 @@ function goFullscreen() {
 window.addEventListener('pointerup', (e) => {
   if (e.pointerType !== 'touch' || mode === 'lobby') return;
   goFullscreen();
-  // The results card: a tap anywhere is the touch version of Enter / Start.
-  if (touch && state.phase === 'matchEnd' && state.slowmoTicks === 0) touch.tapStart();
 });
 
 if (touch) {
@@ -540,6 +540,14 @@ document.addEventListener('pointerlockchange', () => {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && mode !== 'lobby' && !kbm.locked && !settingsUi.open) menuOpen = !menuOpen;
 });
+function onResults(id: string) {
+  if (id === 'leave') { leaveMatch(); return; }
+  playAgain = true;
+  // This click is a user gesture, so the mouse can be captured again for the next match.
+  kbm.lockEnabled = true;
+  if (input.active === kbm) kbm.capture();
+}
+
 function onPause(id: string) {
   if (id === 'resume') { menuOpen = false; if (input.active === kbm) kbm.capture(); }
   else if (id === 'settings') settingsUi.show();
@@ -550,6 +558,7 @@ function tick() {
   if (mode === 'online' && session) {
     const me = session.state.players[session.local];
     const cmd = BOT ? botCommand(session.local, session.state) : input.command(me);
+    if (playAgain) { cmd.start = true; playAgain = false; }
     // A hosting bot calls the rematch a few seconds after the results, so a stress test keeps going.
     if (BOT_HOST && session.state.phase === 'matchEnd' && session.state.slowmoTicks === 0) cmd.start = ++botResultsTicks > 5 * config.tickRate;
     else botResultsTicks = 0;
@@ -575,6 +584,7 @@ function tick() {
     prev = state.players.map((p) => ({ x: p.x, z: p.z }));
     const me = state.players[0];
     const cmd = input.command(me);
+    if (playAgain) { cmd.start = true; playAgain = false; }
     input.endTick();
     // New targets spawn at the cursor (while the game has the mouse), or 8 m ahead on a controller.
     const cur = input.active === kbm && kbm.locked && kbm.cursor ? renderer.screenToWorld(kbm.cursor.x, kbm.cursor.y) : null;
@@ -659,8 +669,17 @@ function frame(now: number) {
     cursor.draw(s, renderer.positions, sources, toScreen, renderer.screenToWorld, dt);
   }
   const over = mode !== 'lobby' && state.phase === 'matchEnd' && state.slowmoTicks === 0;
-  const again = input.active === touch ? 'taps' : 'presses Enter or Start';
-  hud.setResults(over ? { names, state, rematch: mode === 'online' ? `Anyone ${again} for a rematch.` : `${again === 'taps' ? 'Tap' : 'Press Enter or Start'} to play again.` } : null);
+  if (over !== resultsShown) {
+    resultsShown = over;
+    document.body.classList.toggle('results-up', over);
+    // The results card needs the mouse for its buttons; the next match takes it back.
+    kbm.lockEnabled = !over && mode !== 'lobby';
+    if (over && kbm.locked) { sandboxFreeing = true; document.exitPointerLock?.(); }
+  }
+  hud.setResults(over ? {
+    names, photos: slotPhotos, state, on: onResults,
+    rematch: input.active === touch ? '' : mode === 'online' ? 'Or anyone presses Enter or Start.' : 'Or press Enter or Start.',
+  } : null);
   const paused = mode !== 'lobby' && menuOpen && !kbm.locked && !settingsUi.open;
   hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', on: onPause } : null);
   settingsUi.setAvailable(mode === 'lobby');
