@@ -16,15 +16,13 @@ export interface Settings {
    * copied into the sim config (online, the host's choice is used for both players).
    */
   rollDirection: 'move' | 'cursor';
-  /** Practice only: the dummy shoots straight ahead, to test getting hit. */
-  dummyFires: 'off' | 'on';
-  /** How well the bot plays (Practice vs bot, and a bot added to an online room). */
+  /** How well a bot added to an online room plays (and the sandbox's first default). */
   botLevel: 'easy' | 'normal' | 'hard';
 }
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', dummyFires: 'off', botLevel: 'normal' };
+const defaults: Settings = { coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal' };
 
 function load(): Settings {
   try {
@@ -50,7 +48,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'botLevel', label: 'Bot difficulty',
-    hint: 'For Practice vs bot and for a bot you add to an online match.',
+    hint: 'For a bot you add to an online match. Practice has its own setting in the sandbox panel.',
     options: [{ value: 'easy', label: 'Easy' }, { value: 'normal', label: 'Normal' }, { value: 'hard', label: 'Hard' }],
   },
   {
@@ -65,11 +63,6 @@ const choices: Choice<keyof Settings>[] = [
     key: 'rollDirection', label: 'Roll direction', dev: true,
     hint: 'Game rule. Online, the match creator\'s choice applies to both players.',
     options: [{ value: 'move', label: 'Where I move' }, { value: 'cursor', label: 'Toward cursor' }],
-  },
-  {
-    key: 'dummyFires', label: 'Dummy shoots', dev: true,
-    hint: 'Practice: the dummy aims straight ahead and fires whenever it can. Step into its laser to test getting hit.',
-    options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
   },
   {
     key: 'sprintFacing', label: 'Sprint facing', dev: true,
