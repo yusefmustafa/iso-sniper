@@ -20,7 +20,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
   color: var(--quiet); opacity: 0; transition: opacity 0.2s; }
 @keyframes pop { from { transform: scale(1.5); } to { transform: scale(1); } }
 
-.pips { position: absolute; left: 0; top: 0; display: none; gap: 4px; will-change: transform; }
+.nametag { position: absolute; left: 0; top: 0; display: none; flex-direction: column; align-items: center; gap: 4px; will-change: transform; }
+.nametag .who { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--c); white-space: nowrap;
+  max-width: 10em; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.6); }
+.pips { display: flex; gap: 4px; }
 .pips span { width: 14px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); }
 .pips span[data-on='true'] { background: var(--c); box-shadow: 0 0 8px var(--c); }
 
@@ -165,3 +168,19 @@ body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-panel,
 @media (max-width: 560px) { .score.many { gap: 8px; } .score.many .round { display: none; } }
 /* ?netstats / bot watch view: the numbers go bottom right, clear of the score bar. */
 .net.stats { top: auto; bottom: 14px; }
+
+/* Free-for-all score bar: the round on the left, then every player alike. */
+.score.many .round { display: flex; flex-direction: column; align-items: center; line-height: 1.1; padding-right: 14px;
+  border-right: 1px solid rgba(255,255,255,0.14); color: var(--ink); }
+.score.many .round small { font-size: 9px; color: var(--quiet); letter-spacing: 0.08em; }
+.score.many .side.out { opacity: 0.45; }
+
+/* Color picker */
+.swatches { display: flex; justify-content: center; gap: 8px; margin: 6px 0 14px; flex-wrap: wrap; }
+.join .swatch { display: inline-block; flex: none; width: 26px; height: 26px; margin: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,0.15); background: var(--c) !important;
+  cursor: pointer; pointer-events: auto; }
+.join .swatch[aria-checked='true'] { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,0.25), 0 0 12px var(--c); }
+.join .swatch:disabled { opacity: 0.2; cursor: not-allowed; }
+.slot.mine { flex-wrap: wrap; }
+.slot.mine .swatches { width: 100%; margin: 8px 0 0; justify-content: flex-start; gap: 6px; }
+.join .slot.mine .swatch { width: 20px; height: 20px; }

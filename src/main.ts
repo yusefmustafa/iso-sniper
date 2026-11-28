@@ -16,7 +16,8 @@ import { AimCursor } from './render/cursor';
 import { settings, SettingsUi } from './settings';
 import { escapeHtml } from './net/names';
 import { Hud, type LobbyView } from './render/hud';
-import { PLAYER_COLORS } from './render/scene';
+import { PLAYER_COLORS, setPlayerColors } from './render/scene';
+import { freeColor, isColor, PALETTE } from './colors';
 import { GameRenderer } from './render/scene';
 import { createGame, step } from './sim/sim';
 import { emptyCommand, MAX_PLAYERS, type Command, type GameState, type SimEvent } from './sim/types';
@@ -59,10 +60,13 @@ let mode: Mode = 'lobby';
 const NAME_KEY = 'snipefight:name';
 let myName = BOT ? (params.get('name') && !nameError(params.get('name')!) ? cleanName(params.get('name')!) : 'Claude Bot') : (() => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } })();
 // The bot shares the player's browser storage when it runs in a popup: never overwrite their name.
+const COLOR_KEY = 'snipefight:color';
+let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ?? 0); return isColor(c) ? c : 0; } catch { return 0; } })();
+const saveColor = (c: number) => { myColor = c; if (BOT) return; try { localStorage.setItem(COLOR_KEY, String(c)); } catch { /* not saved */ } };
 const saveName = (n: string) => { myName = cleanName(n); if (BOT) return; try { localStorage.setItem(NAME_KEY, myName); } catch { /* not saved */ } };
 type PracticeKind = 'dummy' | 'bot' | 'ffa';
 let practiceKind: PracticeKind = 'dummy';
-let lobby: LobbyView = { kind: 'menu', name: myName, on: onLobby };
+let lobby: LobbyView = { kind: 'menu', name: myName, color: myColor, on: onLobby };
 let room: MatchLobby | null = null;
 let roomId: string | null = null;
 let roomMessage: string | undefined; // shown in the room, e.g. "Ann left"
@@ -92,7 +96,7 @@ const newRoomId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b
 const roomFromHash = () => (/^#([a-z0-9]{4,32})$/.exec(location.hash)?.[1] ?? null);
 const linkFor = (room: string) => `${location.origin}${location.pathname}${location.search}#${room}`;
 
-const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, message, on: onLobby });
+const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, color: myColor, message, on: onLobby });
 
 function onLobby(id: string, value?: string) {
   if (id === 'name') {
@@ -113,6 +117,10 @@ function onLobby(id: string, value?: string) {
   } else if (id === 'practice' || id === 'practicebot' || id === 'practiceffa') {
     if (value !== undefined && !nameError(value)) saveName(value);
     startPractice(id === 'practice' ? 'dummy' : id === 'practicebot' ? 'bot' : 'ffa');
+  } else if (id === 'color' && value !== undefined && isColor(Number(value))) {
+    saveColor(Number(value));
+    if (room) room.setColor(myColor);
+    else if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, color: myColor };
   } else if (id === 'addbot' && room) {
     // The host's browser plays the bot; it needs no window or connection of its own.
     room.addBot(settings.botLevel);
@@ -161,7 +169,7 @@ function goOnline(r: string, isCreator: boolean, message?: string) {
   m.onPeerLeave((id) => peerLeft(id));
   // 'bye' arrives at once when someone leaves or closes the tab; the transport can take a while to notice a dead tab.
   m.onMessage((from, msg) => { if (msg.t === 'bye' && mesh === m) peerLeft(from); });
-  room = new MatchLobby(m, { creator: isCreator, name: myName, config: { ...config } }, {
+  room = new MatchLobby(m, { creator: isCreator, name: myName, config: { ...config }, color: myColor }, {
     onState: (st) => { if (mode === 'lobby' && room) lobby = st.hostFound ? roomView(st) : { kind: 'connecting', status: 'Looking for the match host…', on: onLobby }; },
     onStart: (s) => startOnline(s),
     onError: (why) => endOnline(why),
@@ -228,6 +236,7 @@ function startOnline(s: MatchSetup) {
   savedConfig = { ...config };
   Object.assign(config, s.config);
   names = s.slots.map((x) => x.name);
+  setPlayerColors(s.slots.map((x) => PALETTE[x.color]?.hex ?? PALETTE[0].hex));
   matchSeed = s.seed;
   state = createGame({ seed: s.seed, players: s.slots.length });
   // With three or more people, one bad connection shouldn't hold everyone up: the host swaps them for a bot.
@@ -259,7 +268,12 @@ function startPractice(kind = practiceKind) {
   if (kind !== 'dummy') for (let i = 1; i < players; i++) brains.set(i, new BotBrain(settings.botLevel));
   prev = state.players.map((p) => ({ x: p.x, z: p.z }));
   labels = PRACTICE_LABELS[kind];
-  names = kind === 'ffa' ? ['You', 'Bot 1', 'Bot 2', 'Bot 3'] : ['Orange', 'Blue'];
+  // You keep your color; the others take the first free ones.
+  const colors = [myColor];
+  while (colors.length < MAX_PLAYERS) colors.push(freeColor(colors));
+  setPlayerColors(colors.map((c) => PALETTE[c].hex));
+  // A duel names the colors ("ORANGE WINS").
+  names = kind === 'ffa' ? ['You', 'Bot 1', 'Bot 2', 'Bot 3'] : colors.slice(0, 2).map((c) => PALETTE[c].name);
   mode = 'practice';
   setPlaying(true);
   hud.hideJoin();
@@ -499,7 +513,7 @@ if (BOT) {
 }
 
 // Opening a match link asks for a name first, then joins.
-const showInvite = () => { lobby = { kind: 'invite', name: myName, on: onLobby }; };
+const showInvite = () => { lobby = { kind: 'invite', name: myName, color: myColor, on: onLobby }; };
 if (roomFromHash() && BOT_HOST) goOnline(roomFromHash()!, true);
 else if (roomFromHash()) {
   // The creator reloading their own tab goes straight back to waiting.

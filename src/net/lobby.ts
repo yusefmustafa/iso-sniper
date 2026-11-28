@@ -3,11 +3,12 @@ import { MAX_PLAYERS } from '../sim/types';
 import { PROTOCOL_VERSION, type BotLevelName, type NetMessage, type StartSlot, type WireSlot } from './channel';
 import type { Mesh } from './mesh';
 import { cleanName, nameError, sameName } from './names';
+import { freeColor, isColor } from '../colors';
 
 export interface MatchSetup {
   seed: number;
   config: Config;
-  slots: StartSlot[]; // players in slot order; slot i plays color i
+  slots: StartSlot[]; // players in slot order, each with their palette color
   self: string;
   host: string;
   local: number; // this peer's own slot
@@ -52,7 +53,7 @@ export class MatchLobby {
   private name: string;
   private unsub: () => void;
 
-  constructor(private mesh: Mesh, private opts: { creator: boolean; name: string; config: Config }, private cb: LobbyCallbacks) {
+  constructor(private mesh: Mesh, private opts: { creator: boolean; name: string; config: Config; color?: number }, private cb: LobbyCallbacks) {
     this.name = cleanName(opts.name);
     this.unsub = mesh.onMessage((from, m) => this.receive(from, m));
     mesh.onPeerJoin((id) => { this.hello(id); this.reportLinks(); if (this.isHost) this.broadcast(); });
@@ -61,7 +62,7 @@ export class MatchLobby {
       this.hostId = mesh.selfId;
       this.state.local = 0;
       this.state.hostFound = true;
-      this.state.slots[0] = { name: this.name, peer: mesh.selfId, bot: null, ready: true, linked: true };
+      this.state.slots[0] = { name: this.name, peer: mesh.selfId, bot: null, ready: true, linked: true, color: freeColor([], opts.color ?? 0) };
     }
     for (const id of mesh.peers()) this.hello(id);
     // Say hello again now and then until a host answers (a message can pass a peer that is still connecting).
@@ -97,13 +98,31 @@ export class MatchLobby {
     this.emit();
   }
 
+  /** Pick our color. The host takes it if nobody else has it; a guest asks the host. */
+  setColor(color: number) {
+    if (!isColor(color) || this.state.local === null || this.started) return;
+    this.opts.color = color;
+    if (this.isHost) { this.takeColor(this.mesh.selfId, color); return; }
+    if (this.hostId) this.mesh.sendReliable(this.hostId, { t: 'color', color });
+  }
+
+  private takenColors(except: number) { return this.state.slots.flatMap((s, i) => (s && i !== except ? [s.color] : [])); }
+
+  /** Host: give a player the color they asked for, unless someone else has it. */
+  private takeColor(peer: string, color: unknown) {
+    const i = this.state.slots.findIndex((s) => s?.peer === peer);
+    if (i < 0 || !isColor(color) || this.takenColors(i).includes(color)) { this.broadcast(); return; }
+    this.state.slots[i]!.color = color;
+    this.broadcast();
+  }
+
   /** Host: fill the first free seat with a bot this browser plays. */
   addBot(level: BotLevelName) {
     if (!this.isHost || this.started) return;
     const i = this.state.slots.findIndex((s) => !s);
     if (i < 0) return;
     const name = BOT_NAMES.find((n) => !this.state.slots.some((s) => s?.name && sameName(s.name, n)))!;
-    this.state.slots[i] = { name, peer: null, bot: level, ready: true, linked: true };
+    this.state.slots[i] = { name, peer: null, bot: level, ready: true, linked: true, color: freeColor(this.takenColors(i), i) };
     this.broadcast();
   }
 
@@ -121,7 +140,7 @@ export class MatchLobby {
     this.started = true;
     // Seats are packed in order, so a 3-player match is slots 0..2.
     const slots: StartSlot[] = this.state.slots.filter((s): s is LobbySlot => !!s)
-      .map((s) => ({ name: s.name, owner: s.bot ? this.mesh.selfId : s.peer!, bot: s.bot }));
+      .map((s) => ({ name: s.name, owner: s.bot ? this.mesh.selfId : s.peer!, bot: s.bot, color: s.color }));
     this.startMsg = { t: 'start', v: PROTOCOL_VERSION, seed: this.seed, config: this.opts.config, slots };
     this.gone.clear();
     const send = () => { for (const h of this.humans) if (h.peer !== this.mesh.selfId && !this.gone.has(h.peer!)) this.mesh.sendReliable(h.peer!, this.startMsg!); };
@@ -131,7 +150,7 @@ export class MatchLobby {
   }
 
   private hello(to: string) {
-    this.mesh.sendReliable(to, { t: 'hello', v: PROTOCOL_VERSION, host: this.opts.creator, name: this.name });
+    this.mesh.sendReliable(to, { t: 'hello', v: PROTOCOL_VERSION, host: this.opts.creator, name: this.name, color: this.opts.color });
   }
 
   private emit() {
@@ -230,13 +249,16 @@ export class MatchLobby {
         if (!this.state.slots.some((s) => s?.peer === from)) {
           const i = this.state.slots.findIndex((s) => !s);
           if (i < 0) { this.mesh.sendReliable(from, { t: 'full' }); return; }
-          this.state.slots[i] = { name: '', peer: from, bot: null, ready: false, linked: false };
+          this.state.slots[i] = { name: '', peer: from, bot: null, ready: false, linked: false, color: freeColor(this.takenColors(i), m.color ?? i) };
         }
         this.takeName(from, m.name);
         return;
       }
       case 'rename':
         if (this.isHost && !this.started) this.takeName(from, m.name);
+        return;
+      case 'color':
+        if (this.isHost && !this.started) this.takeColor(from, m.color);
         return;
       case 'ready': {
         const s = this.state.slots.find((x) => x?.peer === from);
@@ -259,7 +281,7 @@ export class MatchLobby {
           const s = m.slots[i];
           if (!s) return null;
           const name = s.name && !nameError(s.name) ? cleanName(s.name) : '';
-          return { name, peer: s.peer ? String(s.peer) : null, bot: s.bot ? (['easy', 'normal', 'hard'].includes(s.bot) ? s.bot : 'normal') : null, ready: !!s.ready, linked: !!s.linked };
+          return { name, peer: s.peer ? String(s.peer) : null, bot: s.bot ? (['easy', 'normal', 'hard'].includes(s.bot) ? s.bot : 'normal') : null, ready: !!s.ready, linked: !!s.linked, color: isColor(s.color) ? s.color : i };
         });
         const i = this.state.slots.findIndex((s) => s?.peer === this.mesh.selfId);
         this.state.local = i >= 0 ? i : null;
@@ -276,7 +298,7 @@ export class MatchLobby {
         this.started = true;
         this.stop();
         const slots = m.slots.slice(0, MAX_PLAYERS).map((s, i) => ({
-          name: s.name && !nameError(s.name) ? cleanName(s.name) : `Player ${i + 1}`, owner: String(s.owner), bot: s.bot,
+          name: s.name && !nameError(s.name) ? cleanName(s.name) : `Player ${i + 1}`, owner: String(s.owner), bot: s.bot, color: isColor(s.color) ? s.color : i,
         }));
         this.cb.onStart({ seed: m.seed, config: m.config, slots, self: this.mesh.selfId, host: from, local });
         return;
