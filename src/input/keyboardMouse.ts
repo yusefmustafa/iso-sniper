@@ -1,4 +1,5 @@
 import { emptyCommand, type Command } from '../sim/types';
+import { aimThrough } from '../sim/sim';
 import { screenToWorldDir, type InputDevice, type ScreenToWorld } from './devices';
 
 export class KeyboardMouse implements InputDevice {
@@ -34,6 +35,7 @@ export class KeyboardMouse implements InputDevice {
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => { this.keys.clear(); this.buttons.clear(); this.refocused = true; });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.keys.clear(); this.buttons.clear(); } });
     target.addEventListener('mousedown', (e) => {
       e.preventDefault();
       if (this.lockEnabled && !this.locked) {
@@ -43,17 +45,22 @@ export class KeyboardMouse implements InputDevice {
       }
       this.refocused = false;
       this.buttons.add(e.button);
+      this.syncButtons(e.buttons);
       this.tappedButtons.add(e.button);
       this.pressedThisTick = true;
     });
     window.addEventListener('mouseup', (e) => {
       this.buttons.delete(e.button);
+      this.syncButtons(e.buttons);
       if (e.button === 2) e.preventDefault();
     });
     // Block the browser menu everywhere, not just on the canvas: overlays sit on
     // top of it, and Firefox fires contextmenu wherever the button comes up.
     window.addEventListener('contextmenu', (e) => e.preventDefault(), { capture: true });
     window.addEventListener('mousemove', (e) => {
+      // A release can be missed (let go outside the window, over a menu, during a focus change):
+      // the event's button mask is the truth, so a button that's up is never stuck down.
+      this.syncButtons(e.buttons);
       if (this.locked) {
         // Pointer lock hides the OS cursor; move a virtual one, kept on screen.
         this.mouseX = Math.min(window.innerWidth, Math.max(0, this.mouseX + e.movementX));
@@ -63,6 +70,12 @@ export class KeyboardMouse implements InputDevice {
       }
       this.hasMouse = true;
     });
+  }
+
+  /** Drop any button the browser says is no longer held (MouseEvent.buttons: 1 left, 2 right). */
+  private syncButtons(mask: number) {
+    if (!(mask & 1)) this.buttons.delete(0);
+    if (!(mask & 2)) this.buttons.delete(2);
   }
 
   get locked() { return document.pointerLockElement === this.target; }
@@ -97,7 +110,8 @@ export class KeyboardMouse implements InputDevice {
       const p = this.screenToWorld(this.mouseX, this.mouseY);
       if (p) {
         const dx = p.x - playerPos.x, dz = p.z - playerPos.z;
-        if (dx * dx + dz * dz > 0.01) this.lastAim = Math.atan2(dz, dx);
+        // Aim so the shot line (which runs along the rifle, right of center) goes through the cursor.
+        if (dx * dx + dz * dz > 0.01) this.lastAim = aimThrough(playerPos.x, playerPos.z, p.x, p.z);
       }
     }
     c.aim = this.lastAim;

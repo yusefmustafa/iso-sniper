@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
-import { createGame, resetRound as restartRoundForTest, secToTicks, step } from '../src/sim/sim';
+import { aimThrough, createGame, resetRound as restartRoundForTest, secToTicks, shotOrigin, step } from '../src/sim/sim';
 import { emptyCommand, type Command, type GameState } from '../src/sim/types';
 
 const T = (s: number) => secToTicks(s);
@@ -253,5 +253,40 @@ describe('free-for-all setup', () => {
     const g = createGame();
     expect(g.players.map((p) => p.x)).toEqual([-16, 16]);
     expect(g.score).toEqual([0, 0]);
+  });
+});
+
+describe('aim line', () => {
+  it('aiming through a point puts the shot line exactly on it, from any distance and angle', () => {
+    for (let i = 0; i < 200; i++) {
+      const a = (i * 2.399) % (2 * Math.PI), d = 0.5 + (i % 37);
+      const px = 3 + Math.cos(a) * d, pz = -2 + Math.sin(a) * d;
+      const aim = aimThrough(3, -2, px, pz);
+      const o = shotOrigin(3, -2, aim);
+      // Distance from the point to the shot line.
+      const off = Math.abs((px - o.x) * Math.sin(aim) - (pz - o.z) * Math.cos(aim));
+      expect(off).toBeLessThan(1e-9);
+    }
+  });
+
+  it('a shot hits the player the cursor is on, and the laser and the shot stop at the same cover', () => {
+    const g = createGame({ seed: 1, dummyP2: true });
+    g.phase = 'playing';
+    const [me, them] = g.players;
+    me.x = -6; me.z = 3; them.x = 6; them.z = 3.35; // cursor near the edge of their body
+    const cmd = { ...emptyCommand(), aimActive: true, aim: aimThrough(me.x, me.z, them.x, them.z), ads: true };
+    for (let t = 0; t < 120; t++) step(g, [cmd, emptyCommand()]);
+    step(g, [{ ...cmd, fire: true }, emptyCommand()]);
+    const shot = g.events.find((e) => e.type === 'shot');
+    expect(shot && shot.type === 'shot' && shot.hit).toBe(1);
+    // Pressed against the middle box, aiming past it at them: the box is in the way, as the laser shows.
+    const h = createGame({ seed: 1, dummyP2: true });
+    h.phase = 'playing';
+    h.players[0].x = -1.7; h.players[0].z = 0; h.players[1].x = 6; h.players[1].z = 0;
+    const at = { ...emptyCommand(), aimActive: true, aim: 0, ads: true };
+    for (let t = 0; t < 120; t++) step(h, [at, emptyCommand()]);
+    step(h, [{ ...at, fire: true }, emptyCommand()]);
+    const blocked = h.events.find((e) => e.type === 'shot');
+    expect(blocked && blocked.type === 'shot' && blocked.hit).toBe(null);
   });
 });
