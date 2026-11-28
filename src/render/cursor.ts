@@ -10,7 +10,7 @@ const PAD_REACH = 7; // meters: cone length for players aiming with a stick
 const MIN_REACH = 1.5;
 
 type ToScreen = (x: number, y: number, z: number) => { x: number; y: number };
-type ToWorld = (x: number, y: number) => { x: number; z: number } | null;
+type ToWorld = (x: number, y: number, from?: { x: number; z: number }) => { x: number; z: number } | null;
 
 export interface AimSource {
   /** Screen position of this player's mouse, or null for a gamepad. */
@@ -85,7 +85,7 @@ export class AimCursor {
 
       let reach = PAD_REACH;
       if (src.mouse) {
-        const w = toWorld(src.mouse.x, src.mouse.y);
+        const w = toWorld(src.mouse.x, src.mouse.y, p);
         if (w) reach = Math.max(MIN_REACH, Math.hypot(w.x - pos.x, w.z - pos.z));
       }
       const at = (ang: number, dist: number) =>

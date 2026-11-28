@@ -3,6 +3,7 @@ import { config } from '../config';
 import { rayToCircle, rayToWorld } from '../sim/arena';
 import { PALETTE } from '../colors';
 import { chargeProgress, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotOrigin, spawnIndex } from '../sim/sim';
+import { BODY_TOP, pickBody, type AimBody } from '../input/aimPick';
 import { MAX_PLAYERS, type GameState, type PlayerState, type SimEvent } from '../sim/types';
 import { Character, makeGlintTexture, SHOULDER_HEIGHT } from './character';
 import { DeathFx } from './death';
@@ -56,6 +57,8 @@ export class GameRenderer {
   private deaths = new DeathFx(this.scene);
   /** Interpolated player positions from the last render, for overlays. */
   positions: { x: number; z: number }[] = [];
+  /** The living players' bodies as drawn last frame, for mouse aim. */
+  private aimBodies: AimBody[] = [];
   private arenaBuilt = false;
   private pads: THREE.Mesh[] = [];
   private padsKey = '';
@@ -106,10 +109,23 @@ export class GameRenderer {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Screen position to a point on the aim plane, used for mouse aiming. */
-  screenToWorld = (clientX: number, clientY: number) => {
+  /**
+   * Screen position to the world point the mouse aims at. Over a player's body that is a
+   * point inside their hit circle (see input/aimPick.ts); anywhere else it is the point on
+   * the rifle-height plane. `from` is the aiming player's position: their own body is skipped.
+   */
+  screenToWorld = (clientX: number, clientY: number, from?: { x: number; z: number }) => {
     const ndc = new THREE.Vector2((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
+    let bodies = this.aimBodies;
+    if (from && bodies.length) {
+      // Skip the body nearest the aiming player (their own).
+      let self = -1, best = Infinity;
+      bodies.forEach((b, i) => { const d = (b.x - from.x) ** 2 + (b.z - from.z) ** 2; if (d < best) { best = d; self = i; } });
+      if (best < 1) bodies = bodies.filter((_, i) => i !== self);
+    }
+    const body = pickBody(this.raycaster.ray.origin, this.raycaster.ray.direction, bodies);
+    if (body) return body;
     const hit = new THREE.Vector3();
     return this.raycaster.ray.intersectPlane(this.aimPlane, hit) ? { x: hit.x, z: hit.z } : null;
   };
@@ -323,6 +339,10 @@ export class GameRenderer {
       z: prev[i] ? prev[i].z + (p.z - prev[i].z) * alpha : p.z,
     }));
 
+    this.aimBodies = state.players.filter((p) => p.hp > 0).map((p) => ({
+      x: positions[p.id].x, z: positions[p.id].z, r: hitRadius(p),
+      top: p.stance === 'kneel' ? BODY_TOP.kneel : p.stance === 'roll' ? BODY_TOP.roll : BODY_TOP.stand,
+    }));
     state.players.forEach((p, i) => this.updatePlayerView(state, p, this.views[i], positions[i], dt, frozen));
     this.updateCamera(state, positions, dt);
     this.updateEffects(dt);
