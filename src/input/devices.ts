@@ -18,8 +18,11 @@ export interface InputDevice {
   endTick(): void;
 }
 
-/** Maps a screen position to the point on the aim plane, provided by the renderer. */
-export type ScreenToWorld = (clientX: number, clientY: number) => { x: number; z: number } | null;
+/**
+ * Maps a screen position to the world point the mouse aims at, provided by the renderer.
+ * `from` is the aiming player's position, so their own body is never the target.
+ */
+export type ScreenToWorld = (clientX: number, clientY: number, from?: { x: number; z: number }) => { x: number; z: number } | null;
 
 /**
  * The camera is isometric: screen "up" points along world (-X, -Z) at 45 degrees.

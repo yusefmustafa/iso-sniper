@@ -107,7 +107,7 @@ export class KeyboardMouse implements InputDevice {
     c.fire = this.buttons.has(0) || this.tappedButtons.has(0);
     c.ads = this.buttons.has(2) || this.tappedButtons.has(2);
     if (this.hasMouse) {
-      const p = this.screenToWorld(this.mouseX, this.mouseY);
+      const p = this.screenToWorld(this.mouseX, this.mouseY, playerPos);
       if (p) {
         const dx = p.x - playerPos.x, dz = p.z - playerPos.z;
         // Aim so the shot line (which runs along the rifle, right of center) goes through the cursor.
