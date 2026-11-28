@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isTouchDevice } from '../input/touch';
 import { config } from '../config';
 import { rayToCircle, rayToWorld } from '../sim/arena';
 import { PALETTE } from '../colors';
@@ -63,7 +64,10 @@ export class GameRenderer {
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Phones and tablets start lighter (fewer pixels, smaller shadow map); see also adaptQuality.
+    this.light = isTouchDevice();
+    this.pixelRatio = Math.min(window.devicePixelRatio, this.light ? 1.5 : 2);
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -77,7 +81,7 @@ export class GameRenderer {
     const sun = new THREE.DirectionalLight(0xfff1dd, 2.2);
     sun.position.set(-12, 30, 8);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(this.light ? 1024 : 2048, this.light ? 1024 : 2048);
     const sc = sun.shadow.camera;
     sc.left = -26; sc.right = 26; sc.top = 20; sc.bottom = -20; sc.near = 1; sc.far = 80;
     sun.shadow.bias = -0.0005;
@@ -87,6 +91,28 @@ export class GameRenderer {
     for (let i = 0; i <= 32; i++) this.ringGeoms.push(new THREE.RingGeometry(0.55, 0.68, 40, 1, 0, Math.max(0.001, (i / 32) * Math.PI * 2)));
 
     window.addEventListener('resize', () => this.resize());
+    this.resize();
+  }
+
+  private light: boolean;
+  private pixelRatio: number;
+  private slowFrames = 0;
+  private sampledFrames = 0;
+
+  /**
+   * Called every frame during a match: if the frame rate stays low (a weak phone or laptop),
+   * render fewer pixels. Steps down at most twice, to 1x, and never back up.
+   */
+  adaptQuality(dt: number) {
+    if (this.pixelRatio <= 1 || dt <= 0 || dt > 0.25) return; // a long pause is a hitch, not a slow GPU
+    this.sampledFrames++;
+    if (dt > 1 / 45) this.slowFrames++;
+    if (this.sampledFrames < 120) return;
+    const slow = this.slowFrames > this.sampledFrames * 0.4;
+    this.sampledFrames = this.slowFrames = 0;
+    if (!slow) return;
+    this.pixelRatio = this.pixelRatio > 1.25 ? Math.max(1, this.pixelRatio - 0.5) : 1;
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.resize();
   }
 
