@@ -22,13 +22,13 @@ export type LobbyView =
 const CONTROLS: [string, string, string, string][] = [
   ['Move', 'WASD', 'Left stick', 'Left thumb'],
   ['Aim', 'Mouse', 'Right stick', 'Drag right thumb'],
-  ['ADS', 'Hold right click', 'Hold LT', 'Drag right thumb'],
+  ['ADS', 'Hold right click', 'Hold LT', 'ADS button (on / off)'],
   ['Shoot', 'Left click', 'RT', 'Lift right thumb, or FIRE'],
   ['Cancel shot', '', '', 'Slide back to center, then lift'],
   ['Sprint', 'Hold Shift', 'Hold LB', 'Left thumb to the edge'],
   ['Roll', 'Space', 'A', 'ROLL'],
   // Roll, keep holding roll, and ADS as you land: kneel and charge the 2-damage shot.
-  ['Empowered shot', 'Roll + hold Space + right click', 'Roll, hold A, pull LT, then free A', 'ROLL, then drag right thumb'],
+  ['Empowered shot', 'Roll + hold Space + right click', 'Roll, hold A, pull LT, then free A', 'ROLL, then hold the aim stick (or ADS on)'],
 ];
 
 export type ControlScheme = 'kbm' | 'pad' | 'touch';
