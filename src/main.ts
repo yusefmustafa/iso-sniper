@@ -11,6 +11,8 @@ import { RollbackSession } from './net/rollback';
 import { decodeCommand } from './net/codec';
 import { hashState } from './net/snapshot';
 import { connectMesh } from './net/webrtc';
+import { PhotoShare } from './net/photos';
+import { loadPhoto, savePhoto } from './profile';
 import { Sfx } from './render/audio';
 import { AimCursor } from './render/cursor';
 import { settings, SettingsUi } from './settings';
@@ -66,7 +68,11 @@ const COLOR_KEY = 'snipefight:color';
 let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ?? 0); return isColor(c) ? c : 0; } catch { return 0; } })();
 const saveColor = (c: number) => { myColor = c; if (BOT) return; try { localStorage.setItem(COLOR_KEY, String(c)); } catch { /* not saved */ } };
 const saveName = (n: string) => { myName = cleanName(n); if (BOT) return; try { localStorage.setItem(NAME_KEY, myName); } catch { /* not saved */ } };
-let lobby: LobbyView = { kind: 'menu', name: myName, color: myColor, on: onLobby };
+// The bot tab shares the player's storage too: it plays without a photo.
+let myPhoto = BOT ? null : loadPhoto();
+let photos: PhotoShare | null = null; // other players' photos while online
+let slotPhotos: (string | null)[] = []; // per player slot in the current match
+let lobby: LobbyView = { kind: 'menu', name: myName, color: myColor, photo: myPhoto, on: onLobby };
 let room: MatchLobby | null = null;
 let roomId: string | null = null;
 let roomMessage: string | undefined; // shown in the room, e.g. "Ann left"
@@ -96,7 +102,7 @@ const newRoomId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b
 const roomFromHash = () => (/^#([a-z0-9]{4,32})$/.exec(location.hash)?.[1] ?? null);
 const linkFor = (room: string) => `${location.origin}${location.pathname}${location.search}#${room}`;
 
-const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, color: myColor, message, on: onLobby });
+const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, color: myColor, photo: myPhoto, message, on: onLobby });
 
 function onLobby(id: string, value?: string) {
   if (id === 'name') {
@@ -121,6 +127,14 @@ function onLobby(id: string, value?: string) {
     saveColor(Number(value));
     if (room) room.setColor(myColor);
     else if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, color: myColor };
+  } else if (id === 'photo' || id === 'removephoto') {
+    myPhoto = id === 'photo' ? value ?? null : null;
+    savePhoto(myPhoto);
+    photos?.set(myPhoto);
+    if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, photo: myPhoto, message: undefined };
+  } else if (id === 'photoerror') {
+    if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, message: value };
+    else if (room) { roomMessage = value; lobby = roomView(room.state); }
   } else if (id === 'addbot' && room) {
     // The host's browser plays the bot; it needs no window or connection of its own.
     room.addBot(settings.botLevel);
@@ -149,6 +163,7 @@ function roomView(s: LobbyState): LobbyView {
   return {
     kind: 'room', link: creator && roomId ? linkFor(roomId) : null, local: s.local, slots: s.slots, hostFound: s.hostFound,
     isHost: !!room?.isHost, canStart: !!room?.canStart, nameTaken: s.nameTaken, name: myName, copied, message: roomMessage, on: onLobby,
+    photos: s.slots.map((x) => (x && !x.bot ? photos?.get(x.peer) ?? null : null)),
   };
 }
 
@@ -166,6 +181,10 @@ function goOnline(r: string, isCreator: boolean, message?: string) {
     else if (status === 'failed') endOnline('Could not connect directly to the other players (a strict network or firewall can block this). Try another network.');
   }, RELAYS);
   mesh = m;
+  photos = new PhotoShare(m, myPhoto, () => {
+    if (mode === 'lobby' && room && lobby.kind === 'room') lobby = roomView(room.state);
+    if (mode === 'online' && setup) slotPhotos = photosFor(setup);
+  });
   m.onPeerLeave((id) => peerLeft(id));
   // 'bye' arrives at once when someone leaves or closes the tab; the transport can take a while to notice a dead tab.
   m.onMessage((from, msg) => { if (msg.t === 'bye' && mesh === m) peerLeft(from); });
@@ -196,6 +215,7 @@ function peerLeft(id: string) {
 
 function leaveOnline() {
   room?.close(); room = null;
+  photos?.close(); photos = null;
   if (mesh) for (const p of mesh.peers()) mesh.sendReliable(p, { t: 'bye' });
   session?.stop();
   mesh?.close(); mesh = null;
@@ -230,6 +250,9 @@ function endOnline(message: string) {
 
 // ---------------------------------------------------------------- matches
 
+/** Each seat's photo: a person's own, none for a bot. */
+const photosFor = (s: MatchSetup) => s.slots.map((x) => (x.bot ? null : photos?.get(x.owner) ?? null));
+
 function startOnline(s: MatchSetup) {
   if (!mesh) return;
   setup = s;
@@ -248,6 +271,7 @@ function startOnline(s: MatchSetup) {
   if (BOT) brains.set(s.local, new BotBrain(levelOf(params.get('bot'))));
   dropsSeen = 0;
   labels = [...names];
+  slotPhotos = photosFor(s);
   prev = state.players.map((p) => ({ x: p.x, z: p.z }));
   offsets.forEach((o) => { o.x = 0; o.z = 0; });
   mode = 'online';
@@ -285,6 +309,7 @@ function startPractice() {
   brains = new Map();
   sandboxChanged();
   prev = state.players.map((p) => ({ x: p.x, z: p.z }));
+  slotPhotos = [myPhoto];
   mode = 'practice';
   setPlaying(true);
   hud.hideJoin();
@@ -577,7 +602,7 @@ function frame(now: number) {
     const { s, p } = displayState(dt);
     renderer.render(s, p, Math.min(1, acc / TICK), dt, state.hitstop > 0);
     const toScreen = (x: number, y: number, z: number) => renderer.worldToScreen(x, y, z);
-    hud.update(s, toScreen, labels);
+    hud.update(s, toScreen, labels, slotPhotos);
     const me = mode === 'online' && session ? session.local : 0;
     const sources = s.players.map((_, i) => (i === me ? { mouse: input.active === kbm ? kbm.cursor : null } : null));
     cursor.draw(s, renderer.positions, sources, toScreen, renderer.screenToWorld, dt);
@@ -649,7 +674,7 @@ if (BOT) {
 }
 
 // Opening a match link asks for a name first, then joins.
-const showInvite = () => { lobby = { kind: 'invite', name: myName, color: myColor, on: onLobby }; };
+const showInvite = () => { lobby = { kind: 'invite', name: myName, color: myColor, photo: myPhoto, on: onLobby }; };
 if (roomFromHash() && BOT_HOST) goOnline(roomFromHash()!, true);
 else if (roomFromHash()) {
   // The creator reloading their own tab goes straight back to waiting.
