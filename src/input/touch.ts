@@ -81,7 +81,9 @@ export class TouchControls implements InputDevice {
       if (down) { this.rollTap = true; this.rollAt = performance.now(); }
     });
     this.bindButton(this.el.querySelector('.tbtn.menu')!, (down) => { if (down) this.onMenu(); });
-    // Touches never turn into mouse clicks, page scrolls or zooms.
+    // Touches never turn into mouse clicks, page scrolls, zooms (double tap, pinch) or text selection
+    // (long press). Cancelling the touch events does that on iOS and Firefox; pointer events still arrive.
+    for (const ev of ['touchstart', 'touchmove', 'touchend'] as const) this.el.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 

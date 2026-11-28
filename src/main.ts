@@ -35,8 +35,20 @@ const kbm = new KeyboardMouse(canvas, renderer.screenToWorld);
 const TOUCH = isTouchDevice();
 const touch = TOUCH ? new TouchControls(document.body) : null;
 const input = new InputManager(kbm, touch ? [touch] : []);
+// Phone browsers' own gestures fight the game: long press selects text, double tap and pinch zoom.
+// Blocked across the whole app (menus too), for any touch screen.
+const inField = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
+document.addEventListener('selectstart', (e) => { if (!inField(e.target)) e.preventDefault(); });
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+for (const ev of ['gesturestart', 'gesturechange'] as const) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }); // iOS pinch
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false }); // pinch elsewhere
+
 if (TOUCH) {
   document.body.classList.add('touchscreen');
+  // During a match nothing on the page is for touching except our controls and menus.
+  document.addEventListener('touchend', (e) => {
+    if (document.body.classList.contains('playing') && e.target === canvas && e.cancelable) e.preventDefault();
+  }, { passive: false });
   const turn = document.createElement('div');
   turn.className = 'rotate';
   turn.innerHTML = '<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn\'t turn, switch off rotation lock.</span>';
