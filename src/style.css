@@ -20,7 +20,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
   color: var(--quiet); opacity: 0; transition: opacity 0.2s; }
 @keyframes pop { from { transform: scale(1.5); } to { transform: scale(1); } }
 
-.pips { position: absolute; left: 0; top: 0; display: none; gap: 4px; will-change: transform; }
+.nametag { position: absolute; left: 0; top: 0; display: none; flex-direction: column; align-items: center; gap: 4px; will-change: transform; }
+.nametag .who { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--c); white-space: nowrap;
+  max-width: 10em; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.6); }
+.pips { display: flex; gap: 4px; }
 .pips span { width: 14px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); }
 .pips span[data-on='true'] { background: var(--c); box-shadow: 0 0 8px var(--c); }
 
@@ -52,7 +55,7 @@ body.playing #game { cursor: none; }
 .join .link button { width: auto; margin: 0; }
 .join .status { margin: 18px 0 4px; font-size: 14px; }
 .join .warn { color: #ff6b6b; }
-.net { position: absolute; top: 18px; right: 18px; display: none; font-size: 12px; font-weight: 600; color: var(--quiet);
+.net { white-space: pre; text-align: right; position: absolute; top: 18px; right: 18px; display: none; font-size: 12px; font-weight: 600; color: var(--quiet);
   background: rgba(10, 12, 16, 0.55); padding: 6px 10px; border-radius: 999px; font-variant-numeric: tabular-nums; }
 .net.warn { color: #ffcf5c; }
 
@@ -144,3 +147,54 @@ body.playing #game { cursor: none; }
 /* A ?bot tab plays without drawing the game: just a status line. */
 body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-panel, body.bot .lil-gui { display: none !important; }
 .bot-status { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; text-align: center; font: 15px/1.4 system-ui, sans-serif; color: #e8e8e8; background: #1b1d22; }
+
+/* Free-for-all */
+.score { white-space: nowrap; }
+.score.many { gap: 14px; letter-spacing: 0.04em; }
+.score.many .side { font-size: 12px; gap: 5px; }
+.score.many .side .name { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+.join .slot.open { opacity: 0.45; border-style: dashed; }
+.join .slot.open b { color: var(--quiet); }
+.join .slot .x { display: inline-block; margin: 0 0 0 10px; padding: 2px 8px; width: auto; min-width: 0; font-size: 12px; line-height: 1.4; background: transparent; border: 1px solid rgba(255,255,255,0.18); color: var(--quiet); }
+.join .slot .x:hover { color: #fff; border-color: rgba(255,255,255,0.4); }
+.feed { position: absolute; top: 18px; left: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
+.feed .line { font-size: 13px; font-weight: 700; color: var(--quiet); background: rgba(10, 12, 16, 0.6); padding: 4px 10px; border-radius: 8px; transition: opacity 0.4s; }
+.feed .line b { color: var(--c); }
+.feed .line.out { opacity: 0; }
+.results .card.wide { width: min(640px, 100%); }
+.results table.ffa td { width: auto; text-align: center !important; }
+.results table.ffa th { text-align: left; white-space: nowrap; padding-right: 10px; }
+.results table.ffa tr.who td { max-width: 120px; }
+@media (max-width: 560px) { .score.many { gap: 8px; } .score.many .round { display: none; } }
+/* ?netstats / bot watch view: the numbers go bottom right, clear of the score bar. */
+.net.stats { top: auto; bottom: 14px; }
+
+/* Free-for-all score bar: the round on the left, then every player alike. */
+.score.many .round { display: flex; flex-direction: column; align-items: center; line-height: 1.1; padding-right: 14px;
+  border-right: 1px solid rgba(255,255,255,0.14); color: var(--ink); }
+.score.many .round small { font-size: 9px; color: var(--quiet); letter-spacing: 0.08em; }
+.score.many .side.out { opacity: 0.45; }
+
+/* Color picker */
+.swatches { display: flex; justify-content: center; gap: 8px; margin: 6px 0 14px; flex-wrap: wrap; }
+.join .swatch { display: inline-block; flex: none; width: 26px; height: 26px; margin: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,0.15); background: var(--c) !important;
+  cursor: pointer; pointer-events: auto; }
+.join .swatch[aria-checked='true'] { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,0.25), 0 0 12px var(--c); }
+.join .swatch:disabled { opacity: 0.2; cursor: not-allowed; }
+.slot.mine { flex-wrap: wrap; }
+.slot.mine .swatches { width: 100%; margin: 8px 0 0; justify-content: flex-start; gap: 6px; }
+.join .slot.mine .swatch { width: 20px; height: 20px; }
+
+/* Ready-up checkmarks in the match room */
+.join .slot .check { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 900; line-height: 1; border: 2px solid rgba(255,255,255,0.28); color: #0d1a10; }
+.join .slot .check[data-state='on'] { background: #4fdc7a; border-color: #4fdc7a; box-shadow: 0 0 10px rgba(79,220,122,0.45); }
+.join .slot .check[data-state='off'] { border-style: solid; border-color: rgba(255,255,255,0.35); }
+.join .slot .check[data-state='wait'] { border-style: dashed; animation: spin 2.4s linear infinite; }
+.join .slot .check[data-state='empty'] { border-style: dotted; border-color: rgba(255,255,255,0.15); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.join .slot .ready { margin-left: auto; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; color: #4fdc7a; }
+.join .slot .notready { margin-left: auto; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; color: #ff9a6b; }
+.join .slot .role { text-transform: uppercase; font-size: 11px; letter-spacing: 0.08em; }
+.join .slot:not(.is-ready):not(.open) { background: rgba(255,255,255,0.015); }
+.join .slot.is-ready { background: rgba(79,220,122,0.06); }

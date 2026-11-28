@@ -1,17 +1,18 @@
 import { config } from '../config';
-import type { GameState } from '../sim/types';
+import type { LobbySlot } from '../net/lobby';
+import { MAX_PLAYERS, type GameState } from '../sim/types';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
+import { PALETTE } from '../colors';
 
 type On = (id: string, value?: string) => void;
 export type LobbyView =
-  | { kind: 'menu'; name: string; message?: string; on: On }
-  | { kind: 'invite'; name: string; message?: string; on: On } // opened someone's link
-  | { kind: 'waiting'; link: string; copied: boolean; message?: string; on: On }
+  | { kind: 'menu'; name: string; color: number; message?: string; on: On }
+  | { kind: 'invite'; name: string; color: number; message?: string; on: On } // opened someone's link
   | { kind: 'connecting'; status: string; on: On }
   | {
-      kind: 'room'; link: string | null; local: number; names: [string | null, string | null]; ready: [boolean, boolean];
-      isHost: boolean; canStart: boolean; nameTaken: boolean; name: string; copied: boolean; on: On;
+      kind: 'room'; link: string | null; local: number | null; slots: (LobbySlot | null)[]; hostFound: boolean;
+      isHost: boolean; canStart: boolean; nameTaken: boolean; name: string; copied: boolean; message?: string; on: On;
     };
 
 const CONTROLS: [string, string, string][] = [
@@ -40,14 +41,18 @@ const SCHEME_KEY = 'snipefight:controls';
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
-/** DOM overlay: score, banners, join screen, HP pips over heads. */
+/** A row of color buttons. `taken`: colors other players have. */
+const swatches = (current: number, taken: number[] = []) => `<div class="swatches" role="radiogroup" aria-label="Your color">${PALETTE.map((c, i) =>
+  `<button class="swatch" data-id="color" data-slot="${i}" style="--c:${hex(c.hex)}" role="radio" aria-checked="${i === current}" title="${c.name}${taken.includes(i) ? ' (taken)' : ''}" aria-label="${c.name}" ${taken.includes(i) && i !== current ? 'disabled' : ''}></button>`).join('')}</div>`;
+
+/** DOM overlay: score, banners, join screen, names and HP pips over heads. */
 export class Hud {
   private root: HTMLElement;
   private score: HTMLElement;
   private banner: HTMLElement;
   private sub: HTMLElement;
   private join: HTMLElement;
-  private pips: HTMLElement[] = [];
+  private tags: HTMLElement[] = []; // name + HP pips over each head
   private bannerUntil = 0;
   private net: HTMLElement;
   private pause: HTMLElement;
@@ -59,6 +64,8 @@ export class Hud {
   private scheme: ControlScheme = 'kbm';
   private schemePicked = false; // a tab click wins over following the last-used device
   private controlBoxes: HTMLElement[] = [];
+  private feedEl: HTMLElement;
+  private scoreKey = '';
 
   constructor(parent: HTMLElement) {
     try {
@@ -75,10 +82,12 @@ export class Hud {
     this.net = el('div', 'net', this.root);
     this.pause = el('div', 'pause', this.root);
     this.results = el('div', 'results', this.root);
-    for (let i = 0; i < 2; i++) {
-      const p = el('div', 'pips', this.root);
-      p.style.setProperty('--c', hex(PLAYER_COLORS[i]));
-      this.pips.push(p);
+    this.feedEl = el('div', 'feed', this.root);
+    for (let i = 0; i < MAX_PLAYERS; i++) {
+      const t = el('div', 'nametag', this.root);
+      el('div', 'who', t);
+      el('div', 'pips', t);
+      this.tags.push(t);
     }
   }
 
@@ -87,58 +96,69 @@ export class Hud {
     this.lobbyWrap.style.display = 'flex';
     this.join.classList.add('lobby');
     this.score.style.display = 'none';
-    this.pips.forEach((p) => (p.style.display = 'none'));
+    this.tags.forEach((p) => (p.style.display = 'none'));
     this.net.style.display = 'none';
     // Re-render only when something other than the typed name changes, so the text box keeps focus.
     const key = JSON.stringify(view, (k, v) => (typeof v === 'function' || k === 'name' ? undefined : v));
     if (key === this.lobbyKey) return;
     this.lobbyKey = key;
     const btn = (id: string, label: string, primary = false) => `<button data-id="${id}" class="${primary ? 'primary' : ''}">${label}</button>`;
-    const nameBox = (name: string, action: string, label: string) => `
+    const nameBox = (name: string, action: string, label: string, color?: number) => `
       <label class="name-label" for="name">Your name</label>
       <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
-      <p class="name-error"></p>${btn(action, label, true)}`;
+      <p class="name-error"></p>${color === undefined ? '' : `<p class="name-label">Your color</p>${swatches(color)}`}${btn(action, label, true)}`;
     const linkBox = (link: string, copied: boolean) => `<div class="link"><input readonly value="${escapeHtml(link)}" />${btn('copy', copied ? 'Copied' : 'Copy', true)}</div>`;
     let body = '';
     if (view.kind === 'menu') {
-      body = `${nameBox(view.name, 'create', 'Create online match')}${btn('practice', 'Practice')}${btn('practicebot', 'Practice vs bot')}
+      body = `${nameBox(view.name, 'create', 'Create online match', view.color)}${btn('practice', 'Practice')}${btn('practicebot', 'Practice vs bot')}${btn('practiceffa', 'Practice free-for-all (3 bots)')}
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}`;
     } else if (view.kind === 'invite') {
-      body = `<p class="hint invite">You've been invited to a match.</p>${nameBox(view.name, 'join', 'Join match')}${btn('cancel', 'Back')}
+      body = `<p class="hint invite">You've been invited to a match.</p>${nameBox(view.name, 'join', 'Join match', view.color)}${btn('cancel', 'Back')}
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}`;
-    } else if (view.kind === 'waiting') {
-      body = `${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}<p class="hint">Send this link to your opponent:</p>${linkBox(view.link, view.copied)}
-        <p class="status"><span class="wait">Waiting for your opponent to open the link…</span></p>
-        ${btn('addbot', 'No one around? Add a bot')}${btn('cancel', 'Cancel')}`;
     } else if (view.kind === 'connecting') {
       body = `<p class="status"><span class="wait">${escapeHtml(view.status)}</span></p>${btn('cancel', 'Back')}`;
     } else {
+      const filled = view.slots.filter(Boolean).length;
       const slot = (i: number) => {
-        const n = view.names[i];
+        const s = view.slots[i];
+        if (!s) return '<div class="slot open" style="--c:#5b6170"><span class="check" data-state="empty" aria-hidden="true"></span><b>Open seat</b><span class="wait"></span></div>';
         const you = i === view.local ? ' <em>(you)</em>' : '';
-        const state = !n ? '<span class="wait">joining…</span>' : i === 0 ? '<span class="ok">HOST</span>'
-          : view.ready[i] ? '<span class="ok">READY</span>' : '<span class="wait">not ready</span>';
-        return `<div class="slot" style="--c:${hex(PLAYER_COLORS[i])}"><b>${n ? escapeHtml(n) : '…'}</b>${you}${state}</div>`;
+        const level = s.bot ? ` <em>${s.bot}</em>` : '';
+        // A checkmark on the left says who is ready at a glance; the host and bots always are.
+        const ready = !!s.name && (i === 0 || !!s.bot || (s.linked && s.ready));
+        const check = !s.name || !s.linked ? 'wait' : ready ? 'on' : 'off';
+        const mark = `<span class="check" data-state="${check}" aria-hidden="true">${ready ? '✓' : ''}</span>`;
+        const role = i === 0 ? '<em class="role">host</em>' : s.bot ? '<em class="role">bot</em>' : '';
+        const state = !s.name ? '<span class="wait">joining…</span>' : !s.linked ? '<span class="wait">connecting…</span>'
+          : ready ? '<span class="ready">READY</span>' : '<span class="notready">NOT READY</span>';
+        const remove = view.isHost && s.bot ? `<button class="x" data-id="removebot" data-slot="${i}" title="Remove bot" aria-label="Remove bot">✕</button>` : '';
+        const pick = i === view.local ? swatches(s.color, view.slots.flatMap((o, k) => (o && k !== i ? [o.color] : []))) : '';
+        return `<div class="slot${pick ? ' mine' : ''}${ready ? ' is-ready' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${mark}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${level}${state}${remove}${pick}</div>`;
       };
-      const meReady = view.ready[view.local];
+      const me = view.local !== null ? view.slots[view.local] : null;
       let actions = '';
-      if (view.nameTaken) {
-        actions = `<p class="hint warn">Your opponent already uses that name. Pick another.</p>${nameBox(view.name, 'rename', 'Use this name')}`;
-      } else {
-        // The host is always ready and starts the match; the guest readies up.
-        const guestReady = !!view.names[1] && view.ready[1];
-        if (view.isHost) actions = `<button data-id="start" class="primary start" ${view.canStart ? '' : 'disabled'}>Start match</button>`;
-        else actions = btn('ready', meReady ? 'Not ready' : 'Ready', !meReady);
-        actions += `<p class="hint">${view.isHost
-          ? (guestReady ? 'Your opponent is ready. Start when you like.' : view.names[1] ? 'Waiting for your opponent to ready up…' : 'Waiting for your opponent…')
-          : (guestReady ? 'Waiting for the host to start…' : 'Ready up, then the host starts the match.')}</p>`;
+      if (!view.hostFound) {
+        actions = '<p class="status"><span class="wait">Looking for the host…</span></p>';
+      } else if (view.nameTaken) {
+        actions = `<p class="hint warn">Someone in this match already uses that name. Pick another.</p>${nameBox(view.name, 'rename', 'Use this name')}`;
+      } else if (view.isHost) {
+        // The host is always ready and starts the match; guests ready up.
+        const waiting = view.slots.filter((s, i) => s && i > 0 && !s.bot && (!s.ready || !s.linked)).length;
+        actions = `<button data-id="start" class="primary start" ${view.canStart ? '' : 'disabled'}>Start match</button>`;
+        actions += `<p class="hint">${filled < 2 ? 'Send the link to up to three friends, or add bots.'
+          : waiting ? `${filled - waiting} of ${filled} ready. Waiting for ${waiting === 1 ? 'a player' : `${waiting} players`}…` : 'Everyone is ready. Start when you like.'}</p>`;
+        if (filled < MAX_PLAYERS) actions += btn('addbot', filled < 2 ? 'No one around? Add a bot' : 'Add a bot');
+      } else if (me) {
+        actions = btn('ready', me.ready ? 'Not ready' : 'Ready', !me.ready);
+        actions += `<p class="hint">${me.ready ? 'Waiting for the host to start…' : 'Ready up, then the host starts the match.'}</p>`;
       }
-      body = `${slot(0)}${slot(1)}${actions}${view.link && !view.names[1] ? linkBox(view.link, view.copied) : ''}${btn('cancel', 'Leave')}`;
+      const link = view.link && filled < MAX_PLAYERS ? `<p class="hint">Send this link (up to 4 players):</p>${linkBox(view.link, view.copied)}` : '';
+      body = `${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${view.slots.map((_, i) => slot(i)).join('')}${actions}${link}${btn('cancel', 'Leave')}`;
     }
     this.join.innerHTML = `<h1>SNIPEFIGHT</h1>${body}`;
     this.join.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => {
       const name = this.join.querySelector<HTMLInputElement>('input.name')?.value;
-      view.on(b.dataset.id!, name);
+      view.on(b.dataset.id!, b.dataset.slot ?? name);
     }));
     this.join.querySelector<HTMLInputElement>('.link input')?.addEventListener('focus', (e) => (e.target as HTMLInputElement).select());
     const input = this.join.querySelector<HTMLInputElement>('input.name');
@@ -158,30 +178,53 @@ export class Hud {
   }
 
   /** End-of-match card: winner, final score and each player's stats. */
-  setResults(r: { names: [string, string]; state: GameState; rematch: string } | null) {
+  setResults(r: { names: string[]; state: GameState; rematch: string } | null) {
     this.results.style.display = r ? 'flex' : 'none';
     if (!r) { this.resultsKey = ''; return; }
     const { stats, score } = r.state;
-    const winner = score[0] > score[1] ? 0 : 1;
+    const n = score.length;
+    const winner = score.indexOf(Math.max(...score));
     const key = JSON.stringify([r.names, score, stats, r.rematch]);
     if (key === this.resultsKey) return;
     this.resultsKey = key;
     const pct = (i: number) => (stats.shots[i] ? `${Math.round((100 * stats.hits[i]) / stats.shots[i])}%` : '–');
     const col = (i: number) => `style="--c:${hex(PLAYER_COLORS[i])}"`;
-    const row = (label: string, f: (i: number) => string, main = false) =>
-      `<tr class="${main ? 'main' : ''}"><td ${col(0)}>${f(0)}</td><th>${label}</th><td ${col(1)}>${f(1)}</td></tr>`;
-    this.results.innerHTML = `<div class="card">
+    const rows: [string, (i: number) => string, boolean?][] = [
+      ['Accuracy', pct, true],
+      ['Shots landed', (i) => `${stats.hits[i]} / ${stats.shots[i]}`],
+      ['Empowered hits', (i) => String(stats.charged[i])],
+      ['Longest hit', (i) => (stats.hits[i] ? `${stats.longest[i].toFixed(1)} m` : '–')],
+    ];
+    let table: string;
+    if (n === 2) {
+      const row = ([label, f, main]: (typeof rows)[number]) =>
+        `<tr class="${main ? 'main' : ''}"><td ${col(0)}>${f(0)}</td><th>${label}</th><td ${col(1)}>${f(1)}</td></tr>`;
+      table = `<table>
+        <tr class="who"><td ${col(0)}>${escapeHtml(r.names[0])}</td><th></th><td ${col(1)}>${escapeHtml(r.names[1])}</td></tr>
+        ${rows.map(row).join('')}</table>`;
+    } else {
+      // Free-for-all: one column per player, best first.
+      const order = [...score.keys()].sort((a, b) => score[b] - score[a] || stats.kills[b] - stats.kills[a]);
+      const ffaRows: (typeof rows) = [['Rounds won', (i) => String(score[i]), true], ['Eliminations', (i) => String(stats.kills[i])], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)];
+      table = `<table class="ffa">
+        <tr class="who"><th></th>${order.map((i) => `<td ${col(i)}>${escapeHtml(r.names[i])}</td>`).join('')}</tr>
+        ${ffaRows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><th>${label}</th>${order.map((i) => `<td ${col(i)}>${f(i)}</td>`).join('')}</tr>`).join('')}</table>`;
+    }
+    this.results.innerHTML = `<div class="card${n > 2 ? ' wide' : ''}">
       <p class="eyebrow">MATCH OVER</p>
       <h1 ${col(winner)}>${escapeHtml(r.names[winner].toUpperCase())} WINS</h1>
-      <div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>
-      <table>
-        <tr class="who"><td ${col(0)}>${escapeHtml(r.names[0])}</td><th></th><td ${col(1)}>${escapeHtml(r.names[1])}</td></tr>
-        ${row('Accuracy', pct, true)}
-        ${row('Shots landed', (i) => `${stats.hits[i]} / ${stats.shots[i]}`)}
-        ${row('Empowered hits', (i) => String(stats.charged[i]))}
-        ${row('Longest hit', (i) => (stats.hits[i] ? `${stats.longest[i].toFixed(1)} m` : '–'))}
-      </table>
+      ${n === 2 ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>` : ''}
+      ${table}
       <p class="hint">${escapeHtml(r.rematch)}</p></div>`;
+  }
+
+  /** A short line in the corner when someone is knocked out of a free-for-all round. */
+  feed(html: string, seconds = 3.5) {
+    const line = el('div', 'line', this.feedEl);
+    line.innerHTML = html;
+    setTimeout(() => line.classList.add('out'), seconds * 1000);
+    setTimeout(() => line.remove(), seconds * 1000 + 400);
+    while (this.feedEl.children.length > 4) this.feedEl.firstElementChild!.remove();
   }
 
   /** The Esc menu: big and centered while the mouse is free during a match. */
@@ -229,12 +272,15 @@ export class Hud {
   /** Ping and connection warnings during an online match. */
   setNet(text: string, warn = false) {
     this.net.style.display = text ? 'block' : 'none';
+    this.net.classList.toggle('stats', text.includes('\n'));
     this.net.textContent = text;
     this.net.classList.toggle('warn', warn);
   }
 
   hideJoin() {
     this.lobbyKey = '';
+    this.scoreKey = '';
+    this.feedEl.replaceChildren();
     this.lobbyWrap.style.display = 'none';
     this.score.style.display = 'flex';
   }
@@ -253,17 +299,35 @@ export class Hud {
 
     const dots = (n: number, c: number) => Array.from({ length: config.roundsToWin }, (_, i) =>
       `<span class="dot" style="--c:${hex(c)}" data-on="${i < n}"></span>`).join('');
-    this.score.innerHTML = `<div class="side" style="--c:${hex(PLAYER_COLORS[0])}">${escapeHtml(labels[0])} ${dots(state.score[0], PLAYER_COLORS[0])}</div>
-      <div class="round">ROUND ${state.round}</div>
-      <div class="side" style="--c:${hex(PLAYER_COLORS[1])}">${dots(state.score[1], PLAYER_COLORS[1])} ${escapeHtml(labels[1])}</div>`;
+    const n = state.players.length;
+    const name = (i: number) => `<span class="name">${escapeHtml(labels[i] ?? '')}</span>`;
+    let html: string;
+    if (n === 2) {
+      // A duel: one player each side of the round, facing each other.
+      const side = (i: number, right: boolean) => `<div class="side" style="--c:${hex(PLAYER_COLORS[i])}">${right
+        ? `${dots(state.score[i], PLAYER_COLORS[i])} ${name(i)}` : `${name(i)} ${dots(state.score[i], PLAYER_COLORS[i])}`}</div>`;
+      html = `${side(0, false)}<div class="round">ROUND ${state.round}</div>${side(1, true)}`;
+    } else {
+      // Free-for-all: the round first, then every player the same way, so nobody looks paired up.
+      html = `<div class="round">ROUND ${state.round}<small>FIRST TO ${config.roundsToWin}</small></div>${state.players.map((p) =>
+        `<div class="side${p.hp > 0 ? '' : ' out'}" style="--c:${hex(PLAYER_COLORS[p.id])}">${name(p.id)} ${dots(state.score[p.id], PLAYER_COLORS[p.id])}</div>`).join('')}`;
+    }
+    if (this.scoreKey !== html) { this.scoreKey = html; this.score.innerHTML = html; }
+    this.score.classList.toggle('many', n > 2);
 
+    this.tags.forEach((el, i) => { if (i >= n) el.style.display = 'none'; });
     state.players.forEach((p, i) => {
       const s = toScreen(p.x, 2.2, p.z);
-      const el = this.pips[i];
-      el.style.display = 'flex';
+      const el = this.tags[i];
+      // Someone knocked out of a free-for-all round has no body to hang a tag over.
+      el.style.display = p.hp > 0 || n === 2 ? 'flex' : 'none';
       el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
+      el.style.setProperty('--c', hex(PLAYER_COLORS[i]));
+      const [who, pips] = el.children as unknown as HTMLElement[];
+      const label = labels[i] ?? '';
+      if (who.textContent !== label) who.textContent = label;
       const html = Array.from({ length: config.maxHp }, (_, h) => `<span data-on="${h < p.hp}"></span>`).join('');
-      if (el.innerHTML !== html) el.innerHTML = html;
+      if (pips.innerHTML !== html) pips.innerHTML = html;
     });
   }
 }
