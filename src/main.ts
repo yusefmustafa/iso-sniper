@@ -10,6 +10,7 @@ import { broadcastMesh, type Mesh } from './net/mesh';
 import { FULL_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from './net/lobby';
 import { cleanName, nameError } from './net/names';
 import { RollbackSession } from './net/rollback';
+import { newRoomId, parseCode } from './net/roomCode';
 import { decodeCommand } from './net/codec';
 import { hashState } from './net/snapshot';
 import { connectMesh } from './net/webrtc';
@@ -123,8 +124,6 @@ const offsets = Array.from({ length: MAX_PLAYERS }, () => ({ x: 0, z: 0 }));
 
 // ---------------------------------------------------------------- lobby
 
-const ROOM_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
-const newRoomId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => ROOM_ALPHABET[b % ROOM_ALPHABET.length]).join('');
 const roomFromHash = () => (/^#([a-z0-9]{4,32})$/.exec(location.hash)?.[1] ?? null);
 const linkFor = (room: string) => `${location.origin}${location.pathname}${location.search}#${room}`;
 
@@ -146,6 +145,14 @@ function onLobby(id: string, value?: string) {
       // A popup copies the opener's sessionStorage, so the bot would think it created the room.
       if (r) goOnline(r, !BOT && sessionStorage.getItem('snipefight:created') === r);
     }
+  } else if (id === 'joincode' && value !== undefined) {
+    const r = parseCode(value);
+    const err = nameError(myName);
+    if (lobby.kind === 'menu') lobby = { ...lobby, name: myName, message: err ? 'Type your name first, then join.' : r ? undefined : 'That code doesn\'t look right. It has 8 letters and numbers, like ABCD EFGH.' };
+    if (!r || err) return;
+    saveName(myName);
+    history.replaceState(null, '', `#${r}`);
+    goOnline(r, false);
   } else if (id === 'practice') {
     if (value !== undefined && !nameError(value)) saveName(value);
     startPractice();
@@ -187,7 +194,7 @@ function onLobby(id: string, value?: string) {
 function roomView(s: LobbyState): LobbyView {
   const copied = lobby.kind === 'room' ? lobby.copied : false;
   return {
-    kind: 'room', link: creator && roomId ? linkFor(roomId) : null, local: s.local, slots: s.slots, hostFound: s.hostFound,
+    kind: 'room', link: creator && roomId ? linkFor(roomId) : null, code: roomId, local: s.local, slots: s.slots, hostFound: s.hostFound,
     isHost: !!room?.isHost, canStart: !!room?.canStart, nameTaken: s.nameTaken, name: myName, copied, message: roomMessage, on: onLobby,
     photos: s.slots.map((x) => (x && !x.bot ? photos?.get(x.peer) ?? null : null)),
   };

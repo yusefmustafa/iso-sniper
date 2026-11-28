@@ -57,6 +57,11 @@ body.playing.results-up #game { cursor: default; }
 .join .link input { flex: 1; min-width: 0; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14);
   background: rgba(0,0,0,0.35); color: var(--ink); font: inherit; font-size: 14px; user-select: text; }
 .join .link button { width: auto; margin: 0; }
+.join .code-label { margin-top: 18px; }
+.join .code-entry input { height: 46px; font-size: 16px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+.join .code-entry input::placeholder { color: rgba(255,255,255,0.25); }
+.join .join-code { margin: 4px 0 0; font: 800 28px/1.2 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.12em; color: #ffcf5c;
+  user-select: text; -webkit-user-select: text; }
 .join .status { margin: 18px 0 4px; font-size: 14px; }
 .join .warn { color: #ff6b6b; }
 .net { white-space: pre; text-align: right; position: absolute; top: 18px; right: 18px; display: none; font-size: 12px; font-weight: 600; color: var(--quiet);
