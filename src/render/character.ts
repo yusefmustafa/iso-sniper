@@ -62,6 +62,9 @@ export class Character {
   private walk = 0;
   private stepDir = new THREE.Vector2(1, 0);
 
+  /** Change the player color (picked in the lobby). */
+  readonly recolor: (hex: number) => void;
+
   constructor(private color: number, glintTexture: THREE.Texture) {
     const c = new THREE.Color(color);
     const shell = new THREE.MeshStandardMaterial({ color: 0xd4d8e0, roughness: 0.45, metalness: 0.25, emissive: c, emissiveIntensity: 0.12 });
@@ -71,6 +74,7 @@ export class Character {
     const tan = new THREE.MeshStandardMaterial({ color: 0xa48d62, roughness: 0.75, metalness: 0.05 });
     const lens = new THREE.MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.1, metalness: 0.9, emissive: c, emissiveIntensity: 0.35 });
     this.materials = [shell, accent];
+    this.recolor = (hex: number) => { this.color = hex; accent.color.setHex(hex); lens.emissive.setHex(hex); };
 
     this.root.add(this.body);
     this.body.add(this.pivot);
