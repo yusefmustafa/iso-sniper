@@ -184,3 +184,17 @@ body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-panel,
 .slot.mine { flex-wrap: wrap; }
 .slot.mine .swatches { width: 100%; margin: 8px 0 0; justify-content: flex-start; gap: 6px; }
 .join .slot.mine .swatch { width: 20px; height: 20px; }
+
+/* Ready-up checkmarks in the match room */
+.join .slot .check { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 900; line-height: 1; border: 2px solid rgba(255,255,255,0.28); color: #0d1a10; }
+.join .slot .check[data-state='on'] { background: #4fdc7a; border-color: #4fdc7a; box-shadow: 0 0 10px rgba(79,220,122,0.45); }
+.join .slot .check[data-state='off'] { border-style: solid; border-color: rgba(255,255,255,0.35); }
+.join .slot .check[data-state='wait'] { border-style: dashed; animation: spin 2.4s linear infinite; }
+.join .slot .check[data-state='empty'] { border-style: dotted; border-color: rgba(255,255,255,0.15); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.join .slot .ready { margin-left: auto; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; color: #4fdc7a; }
+.join .slot .notready { margin-left: auto; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; color: #ff9a6b; }
+.join .slot .role { text-transform: uppercase; font-size: 11px; letter-spacing: 0.08em; }
+.join .slot:not(.is-ready):not(.open) { background: rgba(255,255,255,0.015); }
+.join .slot.is-ready { background: rgba(79,220,122,0.06); }
