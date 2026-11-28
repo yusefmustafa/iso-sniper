@@ -4,6 +4,8 @@ import { BotBrain, type BotLevel } from './bot/brain';
 import { createTuningPanel } from './dev/tuning';
 import { KeyboardMouse } from './input/keyboardMouse';
 import { InputManager } from './input/manager';
+import { isTouchDevice, TouchControls } from './input/touch';
+import { touchAssist } from './input/assist';
 import { broadcastMesh, type Mesh } from './net/mesh';
 import { FULL_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from './net/lobby';
 import { cleanName, nameError } from './net/names';
@@ -21,7 +23,7 @@ import { Hud, type LobbyView } from './render/hud';
 import { PLAYER_COLORS, setPlayerColors } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
 import { GameRenderer } from './render/scene';
-import { createGame, secToTicks, step } from './sim/sim';
+import { aimThrough, createGame, secToTicks, step } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
 import { emptyCommand, MAX_PLAYERS, type Command, type GameState, type SimEvent } from './sim/types';
@@ -29,7 +31,17 @@ import { emptyCommand, MAX_PLAYERS, type Command, type GameState, type SimEvent 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const renderer = new GameRenderer(canvas);
 const kbm = new KeyboardMouse(canvas, renderer.screenToWorld);
-const input = new InputManager(kbm);
+// Phones and tablets get on-screen sticks and buttons (landscape). `?touch` shows them anywhere.
+const TOUCH = isTouchDevice();
+const touch = TOUCH ? new TouchControls(document.body) : null;
+const input = new InputManager(kbm, touch ? [touch] : []);
+if (TOUCH) {
+  document.body.classList.add('touchscreen');
+  const turn = document.createElement('div');
+  turn.className = 'rotate';
+  turn.innerHTML = '<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn\'t turn, switch off rotation lock.</span>';
+  document.body.append(turn);
+}
 const hud = new Hud(document.querySelector<HTMLElement>('#hud')!);
 const sfx = new Sfx();
 const cursor = new AimCursor(document.querySelector('#hud')!);
@@ -38,7 +50,7 @@ const settingsUi = new SettingsUi(document.body);
 const tuning = createTuningPanel(() => mode === 'online');
 let savedConfig: Config | null = null; // our own values, restored after an online match imports the host's
 
-for (const ev of ['keydown', 'mousedown', 'touchstart'] as const) window.addEventListener(ev, () => sfx.unlock());
+for (const ev of ['keydown', 'mousedown', 'touchstart', 'pointerdown'] as const) window.addEventListener(ev, () => sfx.unlock());
 
 // ?net=local connects two tabs of the same browser instead of going online (dev and tests).
 const params = new URLSearchParams(location.search);
@@ -231,6 +243,45 @@ function setPlaying(on: boolean) {
   kbm.lockEnabled = on;
   document.body.classList.toggle('playing', on);
   if (!on) document.exitPointerLock?.();
+  if (on) goFullscreen();
+}
+
+/**
+ * On a phone, a match runs fullscreen and locked to landscape where the browser allows it
+ * (Android Chrome; iPhone Safari has neither, so a "rotate your phone" card covers portrait).
+ * Needs a tap: called from the tap that starts practice, and from any tap during a match
+ * (on pointerup: browsers count a touch's pointerup, not its pointerdown, as a user gesture).
+ */
+function goFullscreen() {
+  if (!TOUCH || BOT || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+  document.documentElement.requestFullscreen({ navigationUI: 'hide' })
+    .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+    .catch(() => { /* not allowed without a tap, or not supported */ });
+}
+window.addEventListener('pointerup', (e) => {
+  if (e.pointerType !== 'touch' || mode === 'lobby') return;
+  goFullscreen();
+  // The results card: a tap anywhere is the touch version of Enter / Start.
+  if (touch && state.phase === 'matchEnd' && state.slowmoTicks === 0) touch.tapStart();
+});
+
+if (touch) {
+  touch.onMenu = () => { menuOpen = true; };
+  // The stick gives a direction on screen. The camera is tilted, so aim at the ground point
+  // that is that way on screen from the player, as the mouse would.
+  touch.aimFromScreen = (pos, sx, sy) => {
+    const c = renderer.worldToScreen(pos.x, 0, pos.z);
+    const R = 400;
+    const p = renderer.screenToWorld(c.x + sx * R, c.y - sy * R);
+    if (!p) return null;
+    const dx = p.x - pos.x, dz = p.z - pos.z;
+    return dx * dx + dz * dz > 0.01 ? aimThrough(pos.x, pos.z, p.x, p.z) : null;
+  };
+  touch.assist = (pos, aim) => {
+    if (settings.touchAssist !== 'on') return aim;
+    const me = mode === 'online' && session ? session.local : 0;
+    return touchAssist(state, me, pos, aim, config);
+  };
 }
 
 function toMenu(message?: string) {
@@ -290,7 +341,7 @@ function startOnline(s: MatchSetup) {
 interface SandboxOptions { youTakeDamage: boolean; targetsTakeDamage: boolean; botsFight: 'you' | 'all'; botLevel: BotLevel; speed: number; collapsed: boolean }
 const SANDBOX_KEY = 'snipefight:sandbox';
 const sb: SandboxOptions = (() => {
-  const d: SandboxOptions = { youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: false };
+  const d: SandboxOptions = { youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: TOUCH };
   try { return { ...d, ...JSON.parse(localStorage.getItem(SANDBOX_KEY) ?? '{}') }; } catch { return d; }
 })();
 const saveSandbox = () => { try { localStorage.setItem(SANDBOX_KEY, JSON.stringify(sb)); } catch { /* not saved */ } };
@@ -313,7 +364,7 @@ function startPractice() {
   mode = 'practice';
   setPlaying(true);
   hud.hideJoin();
-  hud.flash('SANDBOX', 'Tab frees the mouse to use the panel', 1.6);
+  hud.flash('SANDBOX', TOUCH ? 'Tap SANDBOX at the top left for targets' : 'Tab frees the mouse to use the panel', 1.6);
   handleEvents(state.events);
 }
 
@@ -490,7 +541,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && mode !== 'lobby' && !kbm.locked && !settingsUi.open) menuOpen = !menuOpen;
 });
 function onPause(id: string) {
-  if (id === 'resume') { menuOpen = false; kbm.capture(); }
+  if (id === 'resume') { menuOpen = false; if (input.active === kbm) kbm.capture(); }
   else if (id === 'settings') settingsUi.show();
   else if (id === 'leave') leaveMatch();
 }
@@ -608,14 +659,17 @@ function frame(now: number) {
     cursor.draw(s, renderer.positions, sources, toScreen, renderer.screenToWorld, dt);
   }
   const over = mode !== 'lobby' && state.phase === 'matchEnd' && state.slowmoTicks === 0;
-  hud.setResults(over ? { names, state, rematch: mode === 'online' ? 'Anyone presses Enter or Start for a rematch.' : 'Press Enter or Start to play again.' } : null);
+  const again = input.active === touch ? 'taps' : 'presses Enter or Start';
+  hud.setResults(over ? { names, state, rematch: mode === 'online' ? `Anyone ${again} for a rematch.` : `${again === 'taps' ? 'Tap' : 'Press Enter or Start'} to play again.` } : null);
   const paused = mode !== 'lobby' && menuOpen && !kbm.locked && !settingsUi.open;
   hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', on: onPause } : null);
   settingsUi.setAvailable(mode === 'lobby');
   sandboxPanel.set(sandboxView());
+  if (touch) touch.visible = mode !== 'lobby' && !over && !paused && !settingsUi.open;
+  if (mode !== 'lobby') renderer.adaptQuality(dt);
   // The roll direction setting is a game rule; online matches run on the host's copy of the config.
   if (mode !== 'online') config.rollTowardCursor = settings.rollDirection === 'cursor' ? 1 : 0;
-  hud.setControlScheme(input.active === kbm ? 'kbm' : 'pad');
+  hud.setControlScheme(input.active === kbm ? 'kbm' : input.active === touch ? 'touch' : 'pad');
   updateNetHud();
   requestAnimationFrame(frame);
 }
@@ -692,7 +746,7 @@ requestAnimationFrame(frame);
 
 // Handle for automated smoke tests and debugging in the console.
 (window as unknown as { __iso: unknown }).__iso = {
-  bot: BOT, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
+  bot: BOT, touch, get input() { return input; }, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
   /** Replay a session's recorded inputs offline and hash the state at `frame` (desync debugging). */
   replayState(frame: number) {
     if (!session?.history) return null;

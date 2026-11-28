@@ -105,7 +105,8 @@ body.playing #game { cursor: none; }
 .controls .tabs button { font: inherit; font-size: 12px; font-weight: 700; padding: 6px 12px; color: var(--quiet); background: transparent;
   border: 0; cursor: pointer; }
 .controls .tabs button[aria-selected='true'] { background: #ff8a3d; color: #1a1209; }
-.controls[data-scheme='kbm'] table[data-for='pad'], .controls[data-scheme='pad'] table[data-for='kbm'] { display: none; }
+.controls table[data-for] { display: none; }
+.controls[data-scheme='kbm'] table[data-for='kbm'], .controls[data-scheme='pad'] table[data-for='pad'], .controls[data-scheme='touch'] table[data-for='touch'] { display: table; }
 .controls table { width: 100%; border-collapse: collapse; }
 .controls td { padding: 5px 6px 5px 0; border-top: 1px solid rgba(255,255,255,0.06); vertical-align: middle; }
 .controls td:first-child { color: var(--quiet); }
@@ -257,3 +258,72 @@ body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-panel,
 .sandbox .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 10px; text-align: center; color: var(--quiet); font-size: 10px; }
 .sandbox .stats b { display: block; color: var(--ink); font-size: 13px; }
 body.bot .sandbox { display: none !important; }
+
+/* ---------------------------------------------------------------- touch (phones and tablets, landscape) */
+body.touchscreen { touch-action: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+body.touchscreen #game { cursor: default; }
+.touch { position: fixed; inset: 0; z-index: 2; display: none; pointer-events: none; touch-action: none; }
+.touch.on { display: block; }
+.touch .tzone { position: absolute; top: 0; bottom: 0; pointer-events: auto; touch-action: none; }
+.touch .tzone.left { left: 0; width: 50%; }
+.touch .tzone.right { right: 0; width: 50%; }
+/* A stick appears under the thumb: a ring and a knob. */
+.touch .tstick { position: absolute; width: 128px; height: 128px; margin: -64px 0 0 -64px; border-radius: 50%; display: none;
+  border: 2px solid rgba(255,255,255,0.22); background: rgba(10,12,16,0.25); pointer-events: none; }
+.touch .tstick.on { display: block; }
+.touch .tstick i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
+  background: rgba(255,255,255,0.35); box-shadow: 0 2px 10px rgba(0,0,0,0.4); }
+.touch .tstick.move.hot { border-color: rgba(255,207,92,0.7); }   /* sprinting */
+.touch .tstick.move.hot i { background: rgba(255,207,92,0.7); }
+.touch .tstick.aim.hot { border-color: rgba(255,70,70,0.75); }    /* laser up: lift to shoot */
+.touch .tstick.aim.hot i { background: rgba(255,70,70,0.8); }
+.touch .tbtn { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; font: 800 13px/1 inherit; letter-spacing: 0.08em;
+  font-family: inherit; color: var(--ink); background: rgba(10,12,16,0.45); border: 2px solid rgba(255,255,255,0.28); user-select: none;
+  -webkit-user-select: none; display: flex; align-items: center; justify-content: center; padding: 0; }
+.touch .tbtn.down { background: rgba(255,255,255,0.3); transform: scale(0.94); }
+.touch .tbtn.fire { width: 84px; height: 84px; right: calc(22px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom));
+  border-color: rgba(255,90,90,0.6); }
+.touch .tbtn.roll { width: 64px; height: 64px; right: calc(124px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); }
+.touch .tbtn.menu { width: 44px; height: 44px; top: calc(10px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left));
+  border-radius: 12px; flex-direction: column; gap: 5px; }
+.touch .tbtn.menu span { display: block; width: 18px; height: 2px; border-radius: 1px; background: var(--ink); }
+/* Clear of the menu button. */
+body.touchscreen .feed { top: calc(64px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); }
+body.touchscreen .sandbox { top: calc(62px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); transform: none;
+  max-height: calc(100% - 80px); }
+body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: none; }
+
+/* Phones in portrait during a match: the game needs landscape. */
+.rotate { position: fixed; inset: 0; z-index: 20; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: var(--bg); text-align: center; padding: 24px; }
+.rotate b { font-size: 20px; letter-spacing: 0.06em; }
+.rotate span { color: var(--quiet); font-size: 14px; max-width: 280px; line-height: 1.5; }
+.rotate i { width: 46px; height: 78px; border: 3px solid var(--ink); border-radius: 9px; animation: turn 2.4s ease-in-out infinite; }
+@keyframes turn { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
+@media (orientation: portrait) { body.touchscreen.playing .rotate { display: flex; } }
+
+/* Short screens (a phone on its side): tighter lobby, HUD and cards. */
+@media (max-height: 520px) {
+  .lobby-wrap { align-items: flex-start; align-content: flex-start; overflow-y: auto; padding: 12px; gap: 12px;
+    padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
+  .join { padding: 18px 20px; }
+  .join h1 { font-size: 24px; }
+  .join .tag { margin-bottom: 10px; }
+  .join .name-label { margin-top: 6px; }
+  .join input.name { padding: 9px 12px; }
+  .swatches { margin: 4px 0 8px; }
+  .avatar.big { width: 42px; height: 42px; font-size: 18px; }
+  .join button { padding: 10px 14px; margin-top: 8px; }
+  .controls { padding: 14px 16px; }
+  .controls td { padding: 3px 6px 3px 0; }
+  .banner { font-size: 40px; top: 30%; }
+  .banner-sub { top: calc(30% + 54px); font-size: 15px; }
+  .score { top: calc(8px + env(safe-area-inset-top)); padding: 6px 12px; font-size: 12px; }
+  .net { top: calc(10px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); }
+  .results, .pause { align-items: flex-start; align-content: flex-start; overflow-y: auto; padding: 10px; }
+  .results .card, .pause .card { padding: 16px 20px; }
+  .results h1 { font-size: 26px; }
+  .settings-panel { max-height: calc(100% - 16px); }
+  .nametag .who { font-size: 11px; }
+  .nametag .avatar { width: 18px; height: 18px; }
+}
