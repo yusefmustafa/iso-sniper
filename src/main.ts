@@ -20,14 +20,14 @@ import { Sfx } from './render/audio';
 import { AimCursor } from './render/cursor';
 import { settings, SettingsUi } from './settings';
 import { escapeHtml } from './net/names';
-import { Hud, type LobbyView } from './render/hud';
+import { Hud, rulesSummary, type LobbyView } from './render/hud';
 import { PLAYER_COLORS, setPlayerColors } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
 import { GameRenderer } from './render/scene';
 import { aimThrough, createGame, secToTicks, step } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
-import { emptyCommand, MAX_PLAYERS, type Command, type GameState, type SimEvent } from './sim/types';
+import { cleanRules, DEFAULT_RULES, emptyCommand, MAX_PLAYERS, type Command, type GameState, type MatchRules, type SimEvent } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const renderer = new GameRenderer(canvas);
@@ -94,6 +94,12 @@ const COLOR_KEY = 'snipefight:color';
 let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ?? 0); return isColor(c) ? c : 0; } catch { return 0; } })();
 const saveColor = (c: number) => { myColor = c; if (BOT) return; try { localStorage.setItem(COLOR_KEY, String(c)); } catch { /* not saved */ } };
 const saveName = (n: string) => { myName = cleanName(n); if (BOT) return; try { localStorage.setItem(NAME_KEY, myName); } catch { /* not saved */ } };
+// The rules this browser last picked as host. A hosting bot tab can be told `&mode=hp`.
+const RULES_KEY = 'snipefight:rules';
+let myRules: MatchRules = BOT
+  ? cleanRules({ ...DEFAULT_RULES, mode: params.get('mode') === 'hp' ? 'hp' : 'blitz', minutes: Number(params.get('minutes')) || 1 })
+  : (() => { try { return cleanRules(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES); } catch { return { ...DEFAULT_RULES }; } })();
+const saveRules = (r: MatchRules) => { myRules = cleanRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
 // The bot tab shares the player's storage too: it plays without a photo.
 let myPhoto = BOT ? null : loadPhoto();
 let photos: PhotoShare | null = null; // other players' photos while online
@@ -183,6 +189,9 @@ function onLobby(id: string, value?: string) {
     if (TOUCH && navigator.share) { void navigator.share({ title: 'Snipefight', text, url }).catch(() => {}); return; }
     void navigator.clipboard?.writeText(`${text} ${url}`).catch(() => {});
     lobby = { ...lobby, copied: true };
+  } else if (id === 'rules' && room?.isHost && value !== undefined) {
+    try { saveRules(JSON.parse(value)); } catch { return; }
+    room.setRules(myRules);
   } else if (id === 'ready' && room && room.state.local !== null) {
     room.setReady(!room.state.slots[room.state.local]?.ready);
   } else if (id === 'start' && room) {
@@ -203,7 +212,7 @@ function roomView(s: LobbyState): LobbyView {
   return {
     kind: 'room', link: roomId ? linkFor(roomId) : null, code: roomId, local: s.local, slots: s.slots, hostFound: s.hostFound,
     isHost: !!room?.isHost, canStart: !!room?.canStart, nameTaken: s.nameTaken, name: myName, copied, message: roomMessage, on: onLobby,
-    photos: s.slots.map((x) => (x && !x.bot ? photos?.get(x.peer) ?? null : null)),
+    photos: s.slots.map((x) => (x && !x.bot ? photos?.get(x.peer) ?? null : null)), rules: s.rules,
   };
 }
 
@@ -228,7 +237,7 @@ function goOnline(r: string, isCreator: boolean, message?: string) {
   m.onPeerLeave((id) => peerLeft(id));
   // 'bye' arrives at once when someone leaves or closes the tab; the transport can take a while to notice a dead tab.
   m.onMessage((from, msg) => { if (msg.t === 'bye' && mesh === m) peerLeft(from); });
-  room = new MatchLobby(m, { creator: isCreator, name: myName, config: { ...config }, color: myColor }, {
+  room = new MatchLobby(m, { creator: isCreator, name: myName, config: { ...config }, color: myColor, rules: myRules }, {
     onState: (st) => { if (mode === 'lobby' && room) lobby = st.hostFound ? roomView(st) : { kind: 'connecting', status: 'Looking for the match host…', on: onLobby }; },
     onStart: (s) => startOnline(s),
     onError: (why) => endOnline(why),
@@ -338,7 +347,7 @@ function startOnline(s: MatchSetup) {
   names = s.slots.map((x) => x.name);
   setPlayerColors(s.slots.map((x) => PALETTE[x.color]?.hex ?? PALETTE[0].hex));
   matchSeed = s.seed;
-  state = createGame({ seed: s.seed, players: s.slots.length });
+  state = createGame({ seed: s.seed, players: s.slots.length, rules: s.rules });
   // With three or more people, one bad connection shouldn't hold everyone up: the host swaps them for a bot.
   const humans = new Set(s.slots.filter((x) => !x.bot).map((x) => x.owner)).size;
   const delay = FIXED_DELAY === null ? { inputDelay: 2, maxInputDelay: 4, maxSelfDelay: 7 } : { inputDelay: FIXED_DELAY, maxInputDelay: FIXED_DELAY, maxSelfDelay: FIXED_DELAY };
@@ -520,14 +529,16 @@ function handleEvents(events: SimEvent[]) {
   renderer.onEvents(events, state);
   sfx.play(events);
   const ffa = state.players.length > 2 && !state.sandbox;
+  const blitz = !!state.blitz;
   for (const e of events) {
-    if (e.type === 'roundStart') hud.flash(`ROUND ${e.round}`, '', 0.9);
+    if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, blitz ? `${state.rules.minutes} MIN · MOST KILLS WINS` : '', blitz ? 1.6 : 0.9);
     if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? 'FIGHT' : String(e.secondsLeft), '', e.secondsLeft === 0 ? 0.6 : 0.9);
     // Practice names the colors ("ORANGE WINS"); online uses the players' names.
     const winner = names[('player' in e ? e.player : 0) as number]?.toUpperCase();
-    if (e.type === 'eliminated' && ffa) hud.feed(`${tag(e.by)} eliminated ${tag(e.player)}`);
+    if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(`${tag(e.by)} eliminated ${tag(e.player)}`);
+    if (e.type === 'overtime') hud.flash('OVERTIME', 'TIED ON KILLS · NEXT KILL THAT BREAKS THE TIE WINS', 2.2);
     if (e.type === 'roundWon') hud.flash(`${winner} WINS`, ffa ? 'LAST ONE STANDING' : `${e.score[0]} - ${e.score[1]}`, 2);
-    if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, '', 2.8); // the results card follows
+    if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, e.timeUp ? 'TIME\'S UP' : '', 2.8); // the results card follows
   }
 }
 
@@ -739,7 +750,7 @@ function botFrame(now: number) {
     document.body.classList.add('bot');
   }
   const text = mode === 'online'
-    ? `${names[session?.local ?? 1]} in a ${state.players.length}-player match. Score ${state.score.join(' - ')}, round ${state.round}. Keep this window open.`
+    ? `${names[session?.local ?? 1]} in a ${state.players.length}-player ${rulesSummary(state.rules).title} match. Score ${state.score.join(' - ')}${state.blitz ? '' : `, round ${state.round}`}. Keep this window open.`
     : lobby.kind === 'menu' ? (lobby.message ?? 'Bot idle. Open a match link with ?bot to play.')
       : lobby.kind === 'connecting' ? lobby.status : 'Bot in the lobby, readying up…';
   if (botStatusEl.textContent !== text) botStatusEl.textContent = text;
@@ -795,13 +806,13 @@ requestAnimationFrame(frame);
   /** Replay a session's recorded inputs offline and hash the state at `frame` (desync debugging). */
   replayState(frame: number) {
     if (!session?.history) return null;
-    const g = createGame({ seed: matchSeed });
+    const g = createGame({ seed: matchSeed, players: setup?.slots.length, rules: setup?.rules });
     for (let f = 0; f < frame; f++) step(g, session.history.get(f)!.map(decodeCommand), config);
     return { ...g, arena: null, cmd: session.history.get(frame) };
   },
   replayHash(frame: number) {
     if (!session?.history) return null;
-    const g = createGame({ seed: matchSeed });
+    const g = createGame({ seed: matchSeed, players: setup?.slots.length, rules: setup?.rules });
     for (let f = 0; f < frame; f++) step(g, session.history.get(f)!.map(decodeCommand), config);
     return hashState(g);
   },

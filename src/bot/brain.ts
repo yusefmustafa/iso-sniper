@@ -128,7 +128,8 @@ export class BotBrain {
     if (p.adsLock || p.stunTicks > 0) { this.toPlan('reposition'); }
 
     const loaded = p.boltTicks === 0;
-    const canShoot = visible && loaded && this.seenFor >= this.skill.reaction && o.hp > 0 && !p.adsLock;
+    // Blitz: wait out a fresh respawn's shield rather than waste the shot.
+    const canShoot = visible && loaded && this.seenFor >= this.skill.reaction && o.hp > 0 && !p.adsLock && !(state.blitz && o.invulnTicks > 0);
 
     // Dodge: someone is focusing at us. Roll across their laser now and then.
     const threatened = state.players.some((q) => {

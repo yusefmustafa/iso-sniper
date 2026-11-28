@@ -422,3 +422,33 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   .controls .tabs button { padding: 6px 9px; font-size: 11px; }
   .join .invite-box .join-code { font-size: 20px; }
 }
+
+/* Room: the match rules. A summary for everyone; the host's Customize opens the editor. */
+.join .rules { text-align: left; margin: 14px 0 4px; padding: 12px 14px; border-radius: 12px;
+  background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.12); }
+.join .rules.open { border-color: rgba(255,138,61,0.45); background: rgba(255,138,61,0.05); }
+.join .rules-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.join .rules .eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--quiet); }
+.join .rules-title { margin: 2px 0 0; font-size: 18px; font-weight: 800; letter-spacing: 0.02em; }
+.join .rules-head button { width: auto; margin: 0; flex: none; padding: 8px 14px; font-size: 13px; }
+.join .rules-detail { margin: 8px 0 0; font-size: 13px; color: var(--quiet); line-height: 1.4; }
+.join .rules .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.join .rules .field > span { font-size: 13px; font-weight: 700; color: var(--quiet); letter-spacing: 0.04em; }
+.join .rules .seg, .join .rules .stepper { display: flex; gap: 0; border-radius: 10px; overflow: hidden; border: 1px solid rgba(255,255,255,0.16); }
+.join .rules .seg button, .join .rules .stepper button { width: auto; margin: 0; border: 0; border-radius: 0; padding: 9px 14px; min-width: 52px;
+  font-size: 14px; background: rgba(255,255,255,0.04); }
+.join .rules .seg button + button, .join .rules .stepper button + button { border-left: 1px solid rgba(255,255,255,0.16); }
+.join .rules .seg button[aria-checked='true'] { background: #ff8a3d; color: #1a1209; }
+.join .rules .stepper .value { min-width: 82px; }
+.join .rules .stepper button:disabled { opacity: 0.35; cursor: default; }
+
+/* Blitz: kill counts beside the names and the match clock in the middle. */
+.score .kills { min-width: 1.2em; padding: 1px 7px; border-radius: 6px; background: var(--c); color: #111; font-weight: 900; text-align: center; }
+.score .round.clock { font-size: 18px; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.score .round.clock.low { color: #ff6b5a; animation: blink 1s infinite; }
+.score .round.clock.overtime { color: #ffcf5c; font-size: 14px; }
+.score.many .round.clock { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.score .round.clock small { font-size: 9px; color: var(--quiet); letter-spacing: 0.08em; }
+.results .final-label { margin: -6px 0 6px; font-size: 11px; letter-spacing: 0.2em; color: var(--quiet); font-weight: 700; }
+.score:not(.many) .round.clock { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+@media (max-width: 560px) { .score.many .round.clock { display: flex; } }

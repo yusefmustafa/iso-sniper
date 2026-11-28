@@ -11,6 +11,8 @@ export const config = {
   maxHp: 3,
   chargedDamage: 2,
   roundsToWin: 3,
+  respawnTime: 1.5, // Blitz: down this long after a kill
+  respawnInvulnTime: 2, // Blitz: can't be hit for this long after respawning (or until you shoot)
 
   // Movement
   walkSpeed: 4.725, // movement speeds were +5% on 2026-11-28 (from 4.5 / 7.5 / 1.5, roll 5 m)

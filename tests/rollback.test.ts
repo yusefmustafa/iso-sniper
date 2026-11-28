@@ -307,3 +307,24 @@ describe('four players', () => {
     expect(agree(alive)).toBeGreaterThan(3);
   });
 });
+
+describe('blitz online', () => {
+  it('four peers play a full Blitz match (kills, respawns, the clock) in sync', () => {
+    const rules = { mode: 'blitz' as const, hp: 3, minutes: 1 };
+    const { net, sessions } = mesh(4, { latencyMs: 45, jitterMs: 15, loss: 0.03, random: lcg(5) }, {}, () => createGame({ seed: 7, players: 4, rules }));
+    // 3 s countdown + 60 s match, with no rematch presses until the end.
+    for (let i = 0; i < 3900; i++) {
+      sessions.forEach((s, k) => s.tick({ ...scripted(k, s.frame, s.state), start: false }));
+      net.advance(1000 / 60);
+    }
+    for (let i = 0; i < 90; i++) { sessions.forEach((s) => s.tick(emptyCommand())); net.advance(1000 / 60); }
+    const [a, ...rest] = sessions;
+    let common = 0;
+    for (const [f, h] of a.hashes.local) if (rest.every((b) => b.hashes.local.get(f) === h)) common++;
+    for (const s of sessions) expect(s.stats.desyncFrame).toBeNull();
+    expect(common).toBeGreaterThan(5);
+    expect(a.state.score.reduce((x, y) => x + y, 0)).toBeGreaterThan(0); // somebody scored
+    expect(a.state.blitz!.clock).toBe(0);
+    for (const s of rest) expect(s.state.score).toEqual(a.state.score);
+  });
+});

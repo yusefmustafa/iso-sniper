@@ -2,7 +2,7 @@ import { config as defaultConfig, type Config } from '../config';
 import { defaultArena, rayToCircle, rayToWorld, resolveCircle } from './arena';
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
-import { emptyStats, MAX_PLAYERS, type Command, type GameState, type PlayerState } from './types';
+import { emptyStats, MAX_PLAYERS, type Command, type GameState, type MatchRules, type PlayerState } from './types';
 
 /**
  * The game rules. step() is a pure function of (state, commands, config):
@@ -43,10 +43,14 @@ export const spawnIndex = (id: number, state: Pick<GameState, 'arena' | 'round'>
   return n > 2 ? (id + state.round - 1) % n : id;
 };
 
+/** Health everyone starts with: 1 in Blitz (every shot kills), the room's pick in HP mode, the tuning value in practice. */
+export const startHp = (state: Pick<GameState, 'rules' | 'sandbox'>, cfg: Config = defaultConfig) =>
+  state.sandbox ? cfg.maxHp : state.rules.mode === 'blitz' ? 1 : state.rules.hp;
+
 export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Config): PlayerState {
   const s = state.arena.spawns[spawnIndex(id, state)];
   return {
-    id, x: s.x, z: s.z, vx: 0, vz: 0, aim: s.aim, hp: cfg.maxHp,
+    id, x: s.x, z: s.z, vx: 0, vz: 0, aim: s.aim, hp: startHp(state, cfg),
     stance: 'normal', ads: false, adsTicks: 0, boltTicks: 0, gunRaiseTicks: 0,
     rollTicks: 0, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0,
@@ -56,18 +60,24 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
 
 /**
  * A new match. `players` is 2 (a duel) to 4 (free-for-all). `dummyP2` makes
- * every player but the first a practice dummy.
+ * every player but the first a practice dummy. `rules` default to HP mode with
+ * the tuning HP (the room passes the host's pick; Blitz is the room's default).
  */
-export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: number } = {}, cfg: Config = defaultConfig): GameState {
+export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: number; rules?: MatchRules } = {}, cfg: Config = defaultConfig): GameState {
   const n = Math.max(2, Math.min(MAX_PLAYERS, opts.players ?? 2));
+  const rules = opts.rules ? { ...opts.rules } : { mode: 'hp' as const, hp: cfg.maxHp, minutes: 1 };
   const state: GameState = {
     tick: 0, seed: opts.seed ?? 12345, phase: 'countdown', phaseTicks: secToTicks(cfg.countdownTime, cfg),
     round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: defaultArena(n), events: [],
+    rules, blitz: rules.mode === 'blitz' ? newBlitz(n, rules, cfg) : undefined,
   };
   for (let i = 0; i < n; i++) state.players.push(newPlayer(i, state, i > 0 && !!opts.dummyP2, cfg));
   state.events.push({ type: 'roundStart', round: 1 });
   return state;
 }
+
+const newBlitz = (n: number, rules: MatchRules, cfg: Config) =>
+  ({ clock: secToTicks(rules.minutes * 60, cfg), overtime: false, respawnTicks: Array(n).fill(0) });
 
 export function resetRound(state: GameState, cfg: Config = defaultConfig) {
   state.players = state.players.map((p) => newPlayer(p.id, state, p.dummy, cfg));
@@ -148,14 +158,79 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
       break;
   }
 
+  if (state.blitz) tickClock(state, cfg);
+
   // The practice dummy normally gets empty commands; the dev toggle can make it shoot.
   // Players who are out this round (free-for-all) do nothing until the next one.
   for (const p of state.players) {
     if (state.phase !== 'playing') break; // the round was just won
     if (p.hp > 0) updatePlayer(state, p, commands[p.id], cfg);
     else if (state.sandbox && --state.sandbox.respawnTicks[p.id] <= 0) respawn(state, p.id, cfg);
+    else if (state.blitz && --state.blitz.respawnTicks[p.id] <= 0) blitzRespawn(state, p.id, cfg);
   }
   separatePlayers(state, cfg);
+}
+
+// ---------------------------------------------------------------- Blitz
+
+/** Blitz: count the match clock down. When it runs out, the most kills wins; a tie goes to overtime. */
+function tickClock(state: GameState, cfg: Config) {
+  const b = state.blitz!;
+  if (b.overtime || b.clock <= 0) return;
+  const before = Math.ceil(b.clock / cfg.tickRate);
+  b.clock--;
+  const after = Math.ceil(b.clock / cfg.tickRate);
+  if (after !== before && after > 0 && after <= 10) state.events.push({ type: 'clock', secondsLeft: after });
+  if (b.clock > 0) return;
+  const w = soleLeader(state);
+  if (w !== null) endBlitz(state, w, cfg, true);
+  else { b.overtime = true; state.events.push({ type: 'overtime' }); }
+}
+
+/** The one player with the most kills, or null on a tie. */
+export function soleLeader(state: GameState): number | null {
+  const best = Math.max(...state.score);
+  const leaders = state.score.flatMap((s, i) => (s === best ? [i] : []));
+  return leaders.length === 1 ? leaders[0] : null;
+}
+
+function endBlitz(state: GameState, winner: number, cfg: Config, timeUp: boolean) {
+  state.phase = 'matchEnd';
+  state.slowmoTicks = secToTicks(cfg.finalShotSlowmoTime / cfg.finalShotSlowmo, cfg);
+  state.events.push({ type: 'matchWon', player: winner, timeUp });
+}
+
+/**
+ * Pick where a Blitz player comes back: one of the map's respawn points far
+ * from everyone alive. Picked at random (from the match seed) among the three
+ * safest, so it isn't predictable, yet never next to an enemy.
+ */
+export function respawnPoint(state: GameState, id: number): { x: number; z: number } {
+  const pts = state.arena.respawns.length ? state.arena.respawns : state.arena.spawns;
+  const alive = state.players.filter((q) => q.id !== id && q.hp > 0);
+  const safety = pts.map((r, i) => {
+    let d = Infinity;
+    for (const q of alive) d = Math.min(d, (q.x - r.x) * (q.x - r.x) + (q.z - r.z) * (q.z - r.z));
+    return { i, d };
+  });
+  safety.sort((a, b) => b.d - a.d || a.i - b.i);
+  const pick = safety[Math.floor(nextRandom(state) * Math.min(3, safety.length))];
+  return pts[pick.i];
+}
+
+/** Bring a Blitz player back at a respawn point, briefly invulnerable (until the time runs out or they shoot). */
+function blitzRespawn(state: GameState, id: number, cfg: Config) {
+  const old = state.players[id];
+  const at = respawnPoint(state, id);
+  const p = newPlayer(id, state, old.dummy, cfg);
+  p.x = at.x; p.z = at.z;
+  p.aim = datan2(-at.z, -at.x); // facing the middle
+  p.invulnTicks = secToTicks(cfg.respawnInvulnTime, cfg);
+  // Buttons held through the death don't fire or roll the instant you're back: press again.
+  p.prevFire = true; p.prevRoll = true;
+  state.players[id] = p;
+  state.blitz!.respawnTicks[id] = 0;
+  state.events.push({ type: 'respawn', player: id });
 }
 
 function bufferPresses(p: PlayerState, c: Command | undefined, cfg: Config) {
@@ -384,6 +459,8 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
 
   // A shot that hits an invulnerable player stops on them but does nothing.
   state.stats.shots[p.id]++;
+  // Blitz: shooting ends your respawn protection, so nobody fires from behind it.
+  if (state.blitz) p.invulnTicks = 0;
   if (hit !== null && state.players[hit].invulnTicks === 0) {
     const o = state.players[hit];
     state.stats.hits[p.id]++;
@@ -411,6 +488,16 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
       state.stats.kills[p.id]++;
       if (sb) { sb.respawnTicks[o.id] = secToTicks(SANDBOX_RESPAWN_TIME, cfg); return; } // no rounds in the sandbox
       const standing = state.players.filter((q) => q.hp > 0);
+      const bz = state.blitz;
+      if (bz) {
+        // Blitz: a kill is a point, and the player comes back after a moment. In overtime, the kill that breaks the tie wins.
+        state.score[p.id]++;
+        bz.respawnTicks[o.id] = secToTicks(cfg.respawnTime, cfg);
+        state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length });
+        const w = bz.overtime ? soleLeader(state) : null;
+        if (w !== null) endBlitz(state, w, cfg, false);
+        return;
+      }
       state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length });
       if (standing.length > 1) return;
       const winner = standing[0]?.id ?? p.id;
@@ -447,6 +534,7 @@ export function restartMatch(state: GameState, cfg: Config = defaultConfig): voi
   state.stats = emptyStats(state.players.length);
   state.round = 1;
   state.hitstop = 0;
+  if (state.blitz) state.blitz = newBlitz(state.players.length, state.rules, cfg);
   state.slowmoTicks = 0;
   resetRound(state, cfg);
 }

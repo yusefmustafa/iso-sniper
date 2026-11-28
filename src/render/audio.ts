@@ -86,6 +86,19 @@ export class Sfx {
         case 'countdown':
           this.tone({ freq: e.secondsLeft === 0 ? 880 : 440, dur: e.secondsLeft === 0 ? 0.35 : 0.15, gain: 0.2, type: 'square' });
           break;
+        case 'clock': // Blitz: the last ten seconds
+          this.tone({ freq: e.secondsLeft <= 3 ? 660 : 520, dur: 0.08, gain: 0.12, type: 'square' });
+          break;
+        case 'overtime':
+          this.tone({ freq: 440, dur: 0.15, gain: 0.18, type: 'square' });
+          this.tone({ freq: 440, dur: 0.15, gain: 0.18, type: 'square', delay: 0.2 });
+          break;
+        case 'respawn':
+          this.tone({ freq: 330, to: 660, dur: 0.2, gain: 0.1, type: 'sine' });
+          break;
+        case 'matchWon':
+          if (e.timeUp) this.tone({ freq: 880, dur: 0.5, gain: 0.2, type: 'square' });
+          break;
         case 'roundWon':
           this.tone({ freq: 523, dur: 0.2, gain: 0.15, type: 'triangle', delay: 0.3 });
           this.tone({ freq: 784, dur: 0.35, gain: 0.15, type: 'triangle', delay: 0.45 });
