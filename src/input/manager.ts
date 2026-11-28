@@ -4,16 +4,19 @@ import { Gamepad } from './gamepad';
 import { KeyboardMouse } from './keyboardMouse';
 
 /**
- * One local player. Keyboard + mouse and any connected controller all work;
- * whichever was touched last drives the player.
+ * One local player. Keyboard + mouse, any connected controller and (on a phone
+ * or tablet) the touch controls all work; whichever was touched last drives the player.
  */
 export class InputManager {
   readonly kbm: KeyboardMouse;
   private pads = new Map<number, Gamepad>();
   active: InputDevice;
 
-  constructor(kbm: KeyboardMouse) {
+  private extra: InputDevice[];
+
+  constructor(kbm: KeyboardMouse, extra: InputDevice[] = []) {
     this.kbm = kbm;
+    this.extra = extra;
     this.active = kbm;
     window.addEventListener('gamepadconnected', (e) => this.addPad(e.gamepad));
     window.addEventListener('gamepaddisconnected', (e) => {
@@ -30,7 +33,7 @@ export class InputManager {
   get devices(): InputDevice[] {
     // Some browsers only fire gamepadconnected after a press; poll as a fallback.
     for (const gp of navigator.getGamepads?.() ?? []) if (gp) this.addPad(gp);
-    return [this.kbm, ...this.pads.values()];
+    return [this.kbm, ...this.extra, ...this.pads.values()];
   }
 
   anyStart(): boolean {
