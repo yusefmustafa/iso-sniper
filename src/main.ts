@@ -36,6 +36,7 @@ const kbm = new KeyboardMouse(canvas, renderer.screenToWorld);
 const TOUCH = isTouchDevice();
 const touch = TOUCH ? new TouchControls(document.body) : null;
 const input = new InputManager(kbm, touch ? [touch] : []);
+if (touch) input.active = touch; // a phone shows touch controls help from the start
 // Phone browsers' own gestures fight the game: long press selects text, double tap and pinch zoom.
 // Blocked across the whole app (menus too), for any touch screen.
 const inField = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA');
@@ -153,6 +154,8 @@ function onLobby(id: string, value?: string) {
     saveName(myName);
     history.replaceState(null, '', `#${r}`);
     goOnline(r, false);
+  } else if (id === 'settings') {
+    settingsUi.show();
   } else if (id === 'practice') {
     if (value !== undefined && !nameError(value)) saveName(value);
     startPractice();
@@ -174,7 +177,10 @@ function onLobby(id: string, value?: string) {
   } else if (id === 'removebot' && room && value !== undefined) {
     room.removeBot(Number(value));
   } else if (id === 'copy' && lobby.kind === 'room' && roomId) {
-    void navigator.clipboard?.writeText(linkFor(roomId)).catch(() => {});
+    const url = linkFor(roomId);
+    // On a phone, the share sheet (Messages, WhatsApp...); otherwise the clipboard.
+    if (TOUCH && navigator.share) { void navigator.share({ title: 'Snipefight', text: 'Join my Snipefight match', url }).catch(() => {}); return; }
+    void navigator.clipboard?.writeText(url).catch(() => {});
     lobby = { ...lobby, copied: true };
   } else if (id === 'ready' && room && room.state.local !== null) {
     room.setReady(!room.state.slots[room.state.local]?.ready);
@@ -194,7 +200,7 @@ function onLobby(id: string, value?: string) {
 function roomView(s: LobbyState): LobbyView {
   const copied = lobby.kind === 'room' ? lobby.copied : false;
   return {
-    kind: 'room', link: creator && roomId ? linkFor(roomId) : null, code: roomId, local: s.local, slots: s.slots, hostFound: s.hostFound,
+    kind: 'room', link: roomId ? linkFor(roomId) : null, code: roomId, local: s.local, slots: s.slots, hostFound: s.hostFound,
     isHost: !!room?.isHost, canStart: !!room?.canStart, nameTaken: s.nameTaken, name: myName, copied, message: roomMessage, on: onLobby,
     photos: s.slots.map((x) => (x && !x.bot ? photos?.get(x.peer) ?? null : null)),
   };
@@ -701,7 +707,7 @@ function frame(now: number) {
   } : null);
   const paused = mode !== 'lobby' && menuOpen && !kbm.locked && !settingsUi.open;
   hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', on: onPause } : null);
-  settingsUi.setAvailable(mode === 'lobby');
+  settingsUi.setAvailable(false); // Settings is in the front screen's footer and the in-match menu
   sandboxPanel.set(sandboxView());
   if (touch) touch.visible = mode !== 'lobby' && !over && !paused && !settingsUi.open;
   if (mode !== 'lobby') renderer.adaptQuality(dt);
