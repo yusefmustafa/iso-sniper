@@ -121,15 +121,19 @@ export class Hud {
       const filled = view.slots.filter(Boolean).length;
       const slot = (i: number) => {
         const s = view.slots[i];
-        if (!s) return '<div class="slot open" style="--c:#5b6170"><b>Open seat</b><span class="wait"></span></div>';
+        if (!s) return '<div class="slot open" style="--c:#5b6170"><span class="check" data-state="empty" aria-hidden="true"></span><b>Open seat</b><span class="wait"></span></div>';
         const you = i === view.local ? ' <em>(you)</em>' : '';
         const level = s.bot ? ` <em>${s.bot}</em>` : '';
-        const state = !s.name ? '<span class="wait">joining…</span>' : i === 0 ? '<span class="ok">HOST</span>'
-          : s.bot ? '<span class="ok">BOT</span>' : !s.linked ? '<span class="wait">connecting…</span>'
-          : s.ready ? '<span class="ok">READY</span>' : '<span class="wait">not ready</span>';
+        // A checkmark on the left says who is ready at a glance; the host and bots always are.
+        const ready = !!s.name && (i === 0 || !!s.bot || (s.linked && s.ready));
+        const check = !s.name || !s.linked ? 'wait' : ready ? 'on' : 'off';
+        const mark = `<span class="check" data-state="${check}" aria-hidden="true">${ready ? '✓' : ''}</span>`;
+        const role = i === 0 ? '<em class="role">host</em>' : s.bot ? '<em class="role">bot</em>' : '';
+        const state = !s.name ? '<span class="wait">joining…</span>' : !s.linked ? '<span class="wait">connecting…</span>'
+          : ready ? '<span class="ready">READY</span>' : '<span class="notready">NOT READY</span>';
         const remove = view.isHost && s.bot ? `<button class="x" data-id="removebot" data-slot="${i}" title="Remove bot" aria-label="Remove bot">✕</button>` : '';
         const pick = i === view.local ? swatches(s.color, view.slots.flatMap((o, k) => (o && k !== i ? [o.color] : []))) : '';
-        return `<div class="slot${pick ? ' mine' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}"><b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${level}${state}${remove}${pick}</div>`;
+        return `<div class="slot${pick ? ' mine' : ''}${ready ? ' is-ready' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${mark}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${level}${state}${remove}${pick}</div>`;
       };
       const me = view.local !== null ? view.slots[view.local] : null;
       let actions = '';
@@ -142,7 +146,7 @@ export class Hud {
         const waiting = view.slots.filter((s, i) => s && i > 0 && !s.bot && (!s.ready || !s.linked)).length;
         actions = `<button data-id="start" class="primary start" ${view.canStart ? '' : 'disabled'}>Start match</button>`;
         actions += `<p class="hint">${filled < 2 ? 'Send the link to up to three friends, or add bots.'
-          : waiting ? `Waiting for ${waiting === 1 ? 'a player' : `${waiting} players`} to ready up…` : 'Everyone is ready. Start when you like.'}</p>`;
+          : waiting ? `${filled - waiting} of ${filled} ready. Waiting for ${waiting === 1 ? 'a player' : `${waiting} players`}…` : 'Everyone is ready. Start when you like.'}</p>`;
         if (filled < MAX_PLAYERS) actions += btn('addbot', filled < 2 ? 'No one around? Add a bot' : 'Add a bot');
       } else if (me) {
         actions = btn('ready', me.ready ? 'Not ready' : 'Ready', !me.ready);
