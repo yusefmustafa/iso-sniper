@@ -5,6 +5,7 @@ import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE } from '../colors';
 import { photoFromFile } from '../profile';
+import { formatCode } from '../net/roomCode';
 import { isTouchDevice } from '../input/touch';
 
 type On = (id: string, value?: string) => void;
@@ -13,7 +14,7 @@ export type LobbyView =
   | { kind: 'invite'; name: string; color: number; photo: string | null; message?: string; on: On } // opened someone's link
   | { kind: 'connecting'; status: string; on: On }
   | {
-      kind: 'room'; link: string | null; local: number | null; slots: (LobbySlot | null)[]; hostFound: boolean;
+      kind: 'room'; link: string | null; code: string | null; local: number | null; slots: (LobbySlot | null)[]; hostFound: boolean;
       isHost: boolean; canStart: boolean; nameTaken: boolean; name: string; copied: boolean; message?: string; on: On;
       photos: (string | null)[]; // per seat
     };
@@ -44,6 +45,7 @@ const controlsHtml = () => {
 };
 
 const SCHEME_KEY = 'snipefight:controls';
+
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
@@ -134,6 +136,8 @@ export class Hud {
     let body = '';
     if (view.kind === 'menu') {
       body = `${nameBox(view.name, 'create', 'Create online match', view.color, view.photo)}${btn('practice', 'Practice')}
+        <p class="name-label code-label">Have a join code?</p>
+        <div class="link code-entry"><input class="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join')}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}`;
     } else if (view.kind === 'invite') {
       body = `<p class="hint invite">You've been invited to a match.</p>${nameBox(view.name, 'join', 'Join match', view.color, view.photo)}${btn('cancel', 'Back')}
@@ -178,14 +182,21 @@ export class Hud {
         actions = btn('ready', me.ready ? 'Not ready' : 'Ready', !me.ready);
         actions += `<p class="hint">${me.ready ? 'Waiting for the host to start…' : 'Ready up, then the host starts the match.'}</p>`;
       }
-      const link = view.link && filled < MAX_PLAYERS ? `<p class="hint">Send this link (up to 4 players):</p>${linkBox(view.link, view.copied)}` : '';
+      const open = filled < MAX_PLAYERS;
+      const code = view.code && open ? `<p class="hint">Join code${view.link ? ', for friends to type in' : ''}:</p><p class="join-code">${escapeHtml(formatCode(view.code))}</p>` : '';
+      const link = (view.link && open ? `<p class="hint">Send this link (up to 4 players):</p>${linkBox(view.link, view.copied)}` : '') + code;
       body = `${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${view.slots.map((_, i) => slot(i)).join('')}${actions}${link}${btn('cancel', 'Leave')}`;
     }
+    const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
     this.join.innerHTML = `<h1>SNIPEFIGHT</h1>${body}`;
+    const codeInput = this.join.querySelector<HTMLInputElement>('input.code');
+    if (codeInput && typedCode) codeInput.value = typedCode;
     this.join.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.id === 'joincode') { view.on('joincode', codeInput?.value ?? ''); return; }
       const name = this.join.querySelector<HTMLInputElement>('input.name')?.value;
       view.on(b.dataset.id!, b.dataset.slot ?? name);
     }));
+    codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') view.on('joincode', codeInput.value); });
     this.wirePhotoPicker(view.on);
     this.join.querySelector<HTMLInputElement>('.link input')?.addEventListener('focus', (e) => (e.target as HTMLInputElement).select());
     const input = this.join.querySelector<HTMLInputElement>('input.name');
