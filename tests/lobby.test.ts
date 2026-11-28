@@ -123,3 +123,28 @@ describe('lobby', () => {
     expect(started[0]!.slots.length).toBe(2);
   });
 });
+
+describe('player colors', () => {
+  it('each player gets a different color, can take a free one, and the match starts with them', () => {
+    const { lobbies: [host, a, b], st, started, run } = room(['Yusef', 'Ann', 'Bob']);
+    run();
+    const colors = (s: LobbyState | null) => s!.slots.filter(Boolean).map((x) => x!.color);
+    expect(colors(st[0])).toEqual([0, 1, 2]);
+    a.setColor(0); // the host's: refused
+    run();
+    expect(colors(st[1])).toEqual([0, 1, 2]);
+    a.setColor(5);
+    run();
+    host.setColor(1); // Ann's old color, now free
+    run();
+    expect(colors(st[2])).toEqual([1, 5, 2]);
+    host.addBot('normal');
+    run();
+    expect(colors(st[0])).toEqual([1, 5, 2, 3]); // the bot gets its seat's color while it's free
+    a.setReady(true); b.setReady(true);
+    run();
+    host.start();
+    run();
+    expect(started[2]!.slots.map((x) => x.color)).toEqual([1, 5, 2, 3]);
+  });
+});

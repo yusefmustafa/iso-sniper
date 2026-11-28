@@ -3,19 +3,20 @@ import type { Config } from '../config';
 
 /** The messages peers send each other. Transports live in mesh.ts and webrtc.ts. */
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export type BotLevelName = 'easy' | 'normal' | 'hard';
 
 /** A seat in the room, as the host announces it. A bot seat has no peer: the host plays it. */
-export interface WireSlot { name: string; peer: string | null; bot: BotLevelName | null; ready: boolean; linked: boolean }
+export interface WireSlot { name: string; peer: string | null; bot: BotLevelName | null; ready: boolean; linked: boolean; color: number }
 
 /** A seat in a starting match: who sends its inputs, and whether it is a bot. */
-export interface StartSlot { name: string; owner: string; bot: BotLevelName | null }
+export interface StartSlot { name: string; owner: string; bot: BotLevelName | null; color: number }
 
 export type NetMessage =
   // Pre-match room (see lobby.ts). The host owns the seats, names and ready flags.
-  | { t: 'hello'; v: number; host: boolean; name: string }
+  | { t: 'hello'; v: number; host: boolean; name: string; color?: number } // color: the one the player would like
+  | { t: 'color'; color: number }
   | { t: 'rename'; name: string }
   | { t: 'nameTaken' }
   | { t: 'ready'; ready: boolean }

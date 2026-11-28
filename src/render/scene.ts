@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { config } from '../config';
 import { rayToCircle, rayToWorld } from '../sim/arena';
+import { PALETTE } from '../colors';
 import { chargeProgress, hitRadius, isCharged, secToTicks, spawnIndex } from '../sim/sim';
 import { MAX_PLAYERS, type GameState, type PlayerState, type SimEvent } from '../sim/types';
 import { Character, makeGlintTexture, SHOULDER_HEIGHT } from './character';
@@ -12,7 +13,9 @@ import { DeathFx } from './death';
  */
 
 /** Orange, blue, green, pink. None is red (the laser) or white (the empowered shot). */
-export const PLAYER_COLORS = [0xff8a3d, 0x3dd6ff, 0x7ee05a, 0xff6fd8];
+/** Each seat's color for the current match. Everything that draws a player reads it, so changing it recolors them. */
+export const PLAYER_COLORS: number[] = PALETTE.slice(0, MAX_PLAYERS).map((c) => c.hex);
+export function setPlayerColors(colors: number[]) { colors.slice(0, MAX_PLAYERS).forEach((c, i) => (PLAYER_COLORS[i] = c)); }
 export const AIM_HEIGHT = SHOULDER_HEIGHT; // rifle height: lasers, tracers and the mouse aim plane
 const CAM_OFFSET = new THREE.Vector3(20, 24, 20);
 
@@ -23,6 +26,8 @@ interface PlayerView {
   ring: THREE.Mesh;
   alive: boolean; // last frame's state, to catch the moment of death
   hitDir: { x: number; z: number }; // direction of the last shot that hit, to throw the debris
+  color: number;
+  glow: THREE.Mesh;
 }
 
 const MUZZLE_REACH = 1.68; // muzzle distance in front of the character, for the laser
@@ -222,7 +227,7 @@ export class GameRenderer {
     root.add(glow);
 
     this.scene.add(root);
-    return { char, laserOuter, laserCore, ring, alive: true, hitDir: { x: 1, z: 0 } };
+    return { char, laserOuter, laserCore, ring, glow, alive: true, hitDir: { x: 1, z: 0 }, color: PLAYER_COLORS[i] };
   }
 
   /** React to sim events with one-off effects. */
@@ -302,6 +307,12 @@ export class GameRenderer {
     // All four players are built up front (and their shaders prewarmed); the ones not in this match are hidden.
     while (this.views.length < MAX_PLAYERS) this.views.push(this.buildPlayer(this.views.length));
     if (!this.warmed) { this.prewarm(); this.warmed = true; }
+    this.views.forEach((v, i) => {
+      if (v.color === PLAYER_COLORS[i]) return;
+      v.color = PLAYER_COLORS[i];
+      v.char.recolor(v.color);
+      for (const m of [v.laserCore, v.ring, v.glow]) (m.material as THREE.MeshBasicMaterial).color.setHex(v.color);
+    });
     for (let i = state.players.length; i < this.views.length; i++) {
       const v = this.views[i];
       v.char.root.visible = v.laserOuter.visible = v.laserCore.visible = false;
