@@ -68,6 +68,8 @@ export interface Arena {
   depth: number; // along Z
   boxes: Box[];
   spawns: { x: number; z: number; aim: number }[];
+  /** Blitz respawn points. Each map lists its own; the sim picks one far from everyone still alive. */
+  respawns: { x: number; z: number }[];
 }
 
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
@@ -83,7 +85,10 @@ export type SimEvent =
   | { type: 'countdown'; secondsLeft: number }
   | { type: 'eliminated'; player: number; by: number; left: number } // left = players still standing
   | { type: 'roundWon'; player: number; score: number[] }
-  | { type: 'matchWon'; player: number };
+  | { type: 'matchWon'; player: number; timeUp?: boolean }
+  | { type: 'respawn'; player: number }
+  | { type: 'clock'; secondsLeft: number } // Blitz: the last ten seconds tick down
+  | { type: 'overtime' }; // Blitz: time ran out on a tie
 
 /** Per-player match totals for the end screen, by player slot. Part of the sim, so rollback keeps them right. */
 export interface MatchStats {
@@ -91,13 +96,46 @@ export interface MatchStats {
   hits: number[]; // shots that dealt damage
   charged: number[]; // empowered (kneel) hits
   longest: number[]; // longest hit, meters
-  kills: number[]; // players eliminated (free-for-all)
+  kills: number[]; // players eliminated
 }
 
 export const MAX_PLAYERS = 4;
 
 const zeros = (n: number) => Array.from({ length: n }, () => 0);
 export const emptyStats = (n = 2): MatchStats => ({ shots: zeros(n), hits: zeros(n), charged: zeros(n), longest: zeros(n), kills: zeros(n) });
+
+/**
+ * The match rules the host picks in the room. Blitz (the default): a timed match,
+ * every shot kills, players respawn; most kills when time runs out wins. HP: the
+ * original rounds mode, last one standing wins a round, first to 3 rounds.
+ */
+export type GameMode = 'blitz' | 'hp';
+export interface MatchRules {
+  mode: GameMode;
+  hp: number; // HP mode: health per player (1, 3 or 5)
+  minutes: number; // Blitz: match length (1 to 10)
+}
+export const HP_CHOICES = [1, 3, 5];
+export const MINUTES_MIN = 1;
+export const MINUTES_MAX = 10;
+export const DEFAULT_RULES: MatchRules = { mode: 'blitz', hp: 3, minutes: 1 };
+
+/** Anything off the wire (or out of storage) made into valid rules. */
+export function cleanRules(r: unknown): MatchRules {
+  const o = (r && typeof r === 'object' ? r : {}) as Partial<MatchRules>;
+  const mode: GameMode = o.mode === 'hp' ? 'hp' : 'blitz';
+  const hp = HP_CHOICES.includes(Number(o.hp)) ? Number(o.hp) : DEFAULT_RULES.hp;
+  const m = Math.round(Number(o.minutes));
+  const minutes = Number.isFinite(m) ? Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) : DEFAULT_RULES.minutes;
+  return { mode, hp, minutes };
+}
+
+/** Blitz bookkeeping, part of the simulated state (rolled back with it). */
+export interface BlitzState {
+  clock: number; // ticks left in the match
+  overtime: boolean; // time ran out on a tie: the next kill that breaks it ends the match
+  respawnTicks: number[]; // by player slot: ticks until a killed player comes back
+}
 
 export interface GameState {
   tick: number;
@@ -112,6 +150,8 @@ export interface GameState {
   stats: MatchStats;
   arena: Arena;
   events: SimEvent[]; // cleared at the start of every step
+  rules: MatchRules; // fixed for the match; every peer gets the host's copy
+  blitz?: BlitzState; // Blitz matches only
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;
 }

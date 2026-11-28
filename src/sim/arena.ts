@@ -2,35 +2,70 @@ import { datan2 } from './dmath';
 import type { Arena, Box } from './types';
 
 /**
- * Spawn points for a match of `players`. A duel starts on the left and right
- * edges; three or four players start in the corners, the first two diagonally
- * opposite, every one facing the middle.
+ * A map: its size, cover, where players start and where Blitz respawns them.
+ * Every map lives in MAPS; only one exists so far, more come later.
  */
-export function spawnsFor(players: number): Arena['spawns'] {
-  if (players <= 2) return [{ x: -16, z: 0, aim: 0 }, { x: 16, z: 0, aim: Math.PI }];
-  const corners = [[-16, -9], [16, 9], [16, -9], [-16, 9]];
-  return corners.slice(0, players).map(([x, z]) => ({ x, z, aim: datan2(-z, -x) }));
+export interface MapDef {
+  id: string;
+  name: string;
+  width: number; // along X
+  depth: number; // along Z
+  boxes: Box[];
+  /** Match starts: a duel uses `duel`; three or four players use the first n of `corners`. */
+  duel: { x: number; z: number; aim: number }[];
+  corners: { x: number; z: number }[];
+  /** Blitz respawn points: open ground, spread over the whole map, symmetric so no side is favored. */
+  respawns: { x: number; z: number }[];
 }
 
-/** A 40 x 25 m arena, symmetric under a 180 degree rotation so neither spawn is favored. */
-export function defaultArena(players = 2): Arena {
-  const h = 1.4;
-  const boxes: Box[] = [
-    { x: 0, z: 0, w: 2.5, d: 2.5, h },
-    { x: -9, z: -5, w: 2, d: 4, h },
-    { x: 9, z: 5, w: 2, d: 4, h },
-    { x: -9, z: 6, w: 4, d: 1.5, h },
-    { x: 9, z: -6, w: 4, d: 1.5, h },
-    { x: 0, z: -9, w: 6, d: 1.2, h },
-    { x: 0, z: 9, w: 6, d: 1.2, h },
-    { x: -14, z: -9, w: 2, d: 2, h },
-    { x: 14, z: 9, w: 2, d: 2, h },
-  ];
+const H = 1.4;
+
+/** A 40 x 25 m yard, symmetric under a 180 degree rotation so neither spawn is favored. */
+const YARD: MapDef = {
+  id: 'yard',
+  name: 'Yard',
+  width: 40,
+  depth: 25,
+  boxes: [
+    { x: 0, z: 0, w: 2.5, d: 2.5, h: H },
+    { x: -9, z: -5, w: 2, d: 4, h: H },
+    { x: 9, z: 5, w: 2, d: 4, h: H },
+    { x: -9, z: 6, w: 4, d: 1.5, h: H },
+    { x: 9, z: -6, w: 4, d: 1.5, h: H },
+    { x: 0, z: -9, w: 6, d: 1.2, h: H },
+    { x: 0, z: 9, w: 6, d: 1.2, h: H },
+    { x: -14, z: -9, w: 2, d: 2, h: H },
+    { x: 14, z: 9, w: 2, d: 2, h: H },
+  ],
+  // A duel starts on the left and right edges; three or four players in the corners, the first two diagonally opposite.
+  duel: [{ x: -16, z: 0, aim: 0 }, { x: 16, z: 0, aim: Math.PI }],
+  corners: [{ x: -16, z: -9 }, { x: 16, z: 9 }, { x: 16, z: -9 }, { x: -16, z: 9 }],
+  respawns: [
+    { x: -16, z: 0 }, { x: 16, z: 0 },
+    { x: -16, z: -9 }, { x: 16, z: 9 }, { x: 16, z: -9 }, { x: -16, z: 9 },
+    { x: -6, z: -10 }, { x: 6, z: 10 }, { x: -6, z: 10 }, { x: 6, z: -10 },
+    { x: -4, z: 4 }, { x: 4, z: -4 },
+    { x: -12, z: 1 }, { x: 12, z: -1 },
+  ],
+};
+
+export const MAPS: Record<string, MapDef> = { yard: YARD };
+export const DEFAULT_MAP = 'yard';
+
+/** Start points for a match of `players`, every one facing the middle. */
+export function spawnsFor(players: number, map: MapDef = YARD): Arena['spawns'] {
+  if (players <= 2) return map.duel.map((s) => ({ ...s }));
+  return map.corners.slice(0, players).map(({ x, z }) => ({ x, z, aim: datan2(-z, -x) }));
+}
+
+export function defaultArena(players = 2, mapId = DEFAULT_MAP): Arena {
+  const map = MAPS[mapId] ?? YARD;
   return {
-    width: 40,
-    depth: 25,
-    boxes,
-    spawns: spawnsFor(players),
+    width: map.width,
+    depth: map.depth,
+    boxes: map.boxes.map((b) => ({ ...b })),
+    spawns: spawnsFor(players, map),
+    respawns: map.respawns.map((r) => ({ ...r })),
   };
 }
 
