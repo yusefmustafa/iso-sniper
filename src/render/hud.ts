@@ -4,15 +4,17 @@ import { MAX_PLAYERS, type GameState } from '../sim/types';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE } from '../colors';
+import { photoFromFile } from '../profile';
 
 type On = (id: string, value?: string) => void;
 export type LobbyView =
-  | { kind: 'menu'; name: string; color: number; message?: string; on: On }
-  | { kind: 'invite'; name: string; color: number; message?: string; on: On } // opened someone's link
+  | { kind: 'menu'; name: string; color: number; photo: string | null; message?: string; on: On }
+  | { kind: 'invite'; name: string; color: number; photo: string | null; message?: string; on: On } // opened someone's link
   | { kind: 'connecting'; status: string; on: On }
   | {
       kind: 'room'; link: string | null; local: number | null; slots: (LobbySlot | null)[]; hostFound: boolean;
       isHost: boolean; canStart: boolean; nameTaken: boolean; name: string; copied: boolean; message?: string; on: On;
+      photos: (string | null)[]; // per seat
     };
 
 const CONTROLS: [string, string, string][] = [
@@ -44,6 +46,19 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 /** A row of color buttons. `taken`: colors other players have. */
 const swatches = (current: number, taken: number[] = []) => `<div class="swatches" role="radiogroup" aria-label="Your color">${PALETTE.map((c, i) =>
   `<button class="swatch" data-id="color" data-slot="${i}" style="--c:${hex(c.hex)}" role="radio" aria-checked="${i === current}" title="${c.name}${taken.includes(i) ? ' (taken)' : ''}" aria-label="${c.name}" ${taken.includes(i) && i !== current ? 'disabled' : ''}></button>`).join('')}</div>`;
+
+/**
+ * A round profile picture. Without a photo: the first letter of the name (or a
+ * camera hint when `hint` is set). `photo` is checked by isPhoto before it gets here.
+ */
+const avatar = (photo: string | null, name: string, cls = '', attrs = '') => photo
+  ? `<span class="avatar ${cls}" ${attrs}><img src="${escapeHtml(photo)}" alt="" draggable="false" /></span>`
+  : `<span class="avatar empty ${cls}" ${attrs}>${escapeHtml([...name.trim()][0]?.toUpperCase() ?? '?')}</span>`;
+
+/** The "Your photo" row on the front screen. */
+const photoBox = (photo: string | null, name: string) => `<p class="name-label">Your photo <small>optional, saved in this browser</small></p>
+  <div class="photo-row">${avatar(photo, name || '?', 'big pick', 'data-id="pickphoto" role="button" tabindex="0" title="Choose a photo"')}
+  <button data-id="pickphoto">${photo ? 'Change photo' : 'Add photo'}</button>${photo ? '<button data-id="removephoto">Remove</button>' : ''}</div>`;
 
 /** DOM overlay: score, banners, join screen, names and HP pips over heads. */
 export class Hud {
@@ -85,7 +100,10 @@ export class Hud {
     this.feedEl = el('div', 'feed', this.root);
     for (let i = 0; i < MAX_PLAYERS; i++) {
       const t = el('div', 'nametag', this.root);
-      el('div', 'who', t);
+      const row = el('div', 'who-row', t);
+      const av = el('span', 'avatar', row);
+      av.append(document.createElement('img'));
+      el('div', 'who', row);
       el('div', 'pips', t);
       this.tags.push(t);
     }
@@ -103,17 +121,17 @@ export class Hud {
     if (key === this.lobbyKey) return;
     this.lobbyKey = key;
     const btn = (id: string, label: string, primary = false) => `<button data-id="${id}" class="${primary ? 'primary' : ''}">${label}</button>`;
-    const nameBox = (name: string, action: string, label: string, color?: number) => `
+    const nameBox = (name: string, action: string, label: string, color?: number, photo?: string | null) => `
       <label class="name-label" for="name">Your name</label>
       <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
-      <p class="name-error"></p>${color === undefined ? '' : `<p class="name-label">Your color</p>${swatches(color)}`}${btn(action, label, true)}`;
+      <p class="name-error"></p>${color === undefined ? '' : `<p class="name-label">Your color</p>${swatches(color)}`}${photo === undefined ? '' : photoBox(photo, name)}${btn(action, label, true)}`;
     const linkBox = (link: string, copied: boolean) => `<div class="link"><input readonly value="${escapeHtml(link)}" />${btn('copy', copied ? 'Copied' : 'Copy', true)}</div>`;
     let body = '';
     if (view.kind === 'menu') {
-      body = `${nameBox(view.name, 'create', 'Create online match', view.color)}${btn('practice', 'Practice')}
+      body = `${nameBox(view.name, 'create', 'Create online match', view.color, view.photo)}${btn('practice', 'Practice')}
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}`;
     } else if (view.kind === 'invite') {
-      body = `<p class="hint invite">You've been invited to a match.</p>${nameBox(view.name, 'join', 'Join match', view.color)}${btn('cancel', 'Back')}
+      body = `<p class="hint invite">You've been invited to a match.</p>${nameBox(view.name, 'join', 'Join match', view.color, view.photo)}${btn('cancel', 'Back')}
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}`;
     } else if (view.kind === 'connecting') {
       body = `<p class="status"><span class="wait">${escapeHtml(view.status)}</span></p>${btn('cancel', 'Back')}`;
@@ -121,7 +139,7 @@ export class Hud {
       const filled = view.slots.filter(Boolean).length;
       const slot = (i: number) => {
         const s = view.slots[i];
-        if (!s) return '<div class="slot open" style="--c:#5b6170"><span class="check" data-state="empty" aria-hidden="true"></span><b>Open seat</b><span class="wait"></span></div>';
+        if (!s) return '<div class="slot open" style="--c:#5b6170"><span class="check" data-state="empty" aria-hidden="true"></span><span class="avatar empty"></span><b>Open seat</b><span class="wait"></span></div>';
         const you = i === view.local ? ' <em>(you)</em>' : '';
         const level = s.bot ? ` <em>${s.bot}</em>` : '';
         // A checkmark on the left says who is ready at a glance; the host and bots always are.
@@ -133,7 +151,10 @@ export class Hud {
           : ready ? '<span class="ready">READY</span>' : '<span class="notready">NOT READY</span>';
         const remove = view.isHost && s.bot ? `<button class="x" data-id="removebot" data-slot="${i}" title="Remove bot" aria-label="Remove bot">✕</button>` : '';
         const pick = i === view.local ? swatches(s.color, view.slots.flatMap((o, k) => (o && k !== i ? [o.color] : []))) : '';
-        return `<div class="slot${pick ? ' mine' : ''}${ready ? ' is-ready' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${mark}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${level}${state}${remove}${pick}</div>`;
+        const face = i === view.local
+          ? avatar(view.photos[i] ?? null, s.name || view.name, 'pick', 'data-id="pickphoto" role="button" tabindex="0" title="Change your photo"')
+          : avatar(view.photos[i] ?? null, s.bot ? 'Bot' : s.name || '?');
+        return `<div class="slot${pick ? ' mine' : ''}${ready ? ' is-ready' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${mark}${face}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${level}${state}${remove}${pick}</div>`;
       };
       const me = view.local !== null ? view.slots[view.local] : null;
       let actions = '';
@@ -160,6 +181,7 @@ export class Hud {
       const name = this.join.querySelector<HTMLInputElement>('input.name')?.value;
       view.on(b.dataset.id!, b.dataset.slot ?? name);
     }));
+    this.wirePhotoPicker(view.on);
     this.join.querySelector<HTMLInputElement>('.link input')?.addEventListener('focus', (e) => (e.target as HTMLInputElement).select());
     const input = this.join.querySelector<HTMLInputElement>('input.name');
     if (input) {
@@ -174,6 +196,26 @@ export class Hud {
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !action.disabled) action.click(); });
       check(false);
       if (!input.value) input.focus();
+    }
+  }
+
+  /** Anything with data-id="pickphoto" opens the file picker; the photo is shrunk here and handed on as a data URL. */
+  private wirePhotoPicker(on: On) {
+    const targets = this.join.querySelectorAll<HTMLElement>('[data-id="pickphoto"]');
+    if (!targets.length) return;
+    const file = document.createElement('input');
+    file.type = 'file';
+    file.accept = 'image/*';
+    file.hidden = true;
+    this.join.append(file);
+    file.addEventListener('change', async () => {
+      const f = file.files?.[0];
+      if (!f) return;
+      try { on('photo', await photoFromFile(f)); } catch (e) { on('photoerror', (e as Error).message); }
+    });
+    for (const t of targets) {
+      t.addEventListener('click', () => file.click());
+      if (t.tagName !== 'BUTTON') t.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } });
     }
   }
 
@@ -292,7 +334,7 @@ export class Hud {
     this.bannerUntil = now + seconds * 1000;
   }
 
-  update(state: GameState, toScreen: (x: number, y: number, z: number) => { x: number; y: number }, labels: string[]) {
+  update(state: GameState, toScreen: (x: number, y: number, z: number) => { x: number; y: number }, labels: string[], photos: (string | null)[] = []) {
     const now = performance.now();
     const visible = now < this.bannerUntil;
     this.banner.style.opacity = this.sub.style.opacity = visible ? '1' : '0';
@@ -324,9 +366,14 @@ export class Hud {
       el.style.display = p.hp > 0 || (n === 2 && !state.sandbox) ? 'flex' : 'none';
       el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
       el.style.setProperty('--c', hex(PLAYER_COLORS[i]));
-      const [who, pips] = el.children as unknown as HTMLElement[];
+      const [row, pips] = el.children as unknown as HTMLElement[];
+      const [av, who] = row.children as unknown as HTMLElement[];
       const label = labels[i] ?? '';
       if (who.textContent !== label) who.textContent = label;
+      const photo = photos[i] ?? null;
+      av.style.display = photo ? '' : 'none';
+      const img = av.firstElementChild as HTMLImageElement;
+      if (photo && img.getAttribute('src') !== photo) img.src = photo;
       const html = Array.from({ length: config.maxHp }, (_, h) => `<span data-on="${h < p.hp}"></span>`).join('');
       if (pips.innerHTML !== html) pips.innerHTML = html;
     });
