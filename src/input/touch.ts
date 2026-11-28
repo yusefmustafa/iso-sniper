@@ -6,16 +6,18 @@ import { screenToWorldDir, type InputDevice } from './devices';
  * and controller. Twin sticks that appear where your thumbs land:
  *
  * - Left half: move. Pushed to the edge, you sprint.
- * - Right half: aim. Dragging aims with the laser up (ADS); lifting your thumb
- *   fires. Slide back to the middle before lifting to cancel.
- * - FIRE: a hip shot (or a shot while aiming). ROLL: roll. Tap ROLL, then put
- *   your thumb on the aim stick as the roll ends: you kneel and charge the
+ * - Right half: aim. Dragging points the hip-fire cone (or, with ADS on, the laser)
+ *   where you drag; lifting your thumb fires. Slide back to the middle before
+ *   lifting to cancel. The aim stays where you left it, as a mouse cursor would.
+ * - ADS: a toggle. On, the cone becomes the laser (slow walk, exact shot).
+ * - FIRE: shoots where you're aiming. ROLL: roll. Tap ROLL, then put your thumb on
+ *   the aim stick (or have ADS on) as the roll ends: you kneel and charge the
  *   empowered shot (the touch version of "roll, keep holding, ADS").
  */
 
 const STICK_R = 64; // px from the stick's center to its edge
 const MOVE_DEAD = 0.18;
-const AIM_DEAD = 0.28; // a little drag before the laser comes up, so a tap doesn't aim
+const AIM_DEAD = 0.28; // a little drag before it aims, so a tap doesn't turn you
 const SPRINT_AT = 0.92;
 const ROLL_LATCH_MS = 900; // after tapping ROLL, putting a thumb on the aim stick within this keeps the roll "held"
 
@@ -48,9 +50,12 @@ export class TouchControls implements InputDevice {
   private rollHeld = false;
   private rollTap = false;
   private rollAt = -1e9;
-  private rollLatched = false; // the aim stick was down soon after a roll tap: keep "holding" roll while it stays down
+  private rollLatched = false; // aim thumb down (or ADS on) soon after a roll tap: keep "holding" roll while it lasts
+  private adsOn = false; // the ADS toggle
+  private hasAimed = false; // the aim stick has been used: keep facing that way instead of the move direction
   private shotQueued = false; // the aim thumb lifted while aiming: fire on the next tick, still aimed
   private shotRoll = false; // ...and still kneeling, if it was
+  private shotAds = false; // ...and with the laser, if it was up
   private startTap = false;
   private pressed = false;
   private lastAim = 0;
@@ -62,6 +67,7 @@ export class TouchControls implements InputDevice {
     this.el.innerHTML = `
       <div class="tzone left"></div><div class="tzone right"></div>
       <div class="tstick move"><i></i></div><div class="tstick aim"><i></i></div>
+      <button class="tbtn ads" aria-label="Aim down sights" aria-pressed="false">ADS</button>
       <button class="tbtn roll" aria-label="Roll">ROLL</button>
       <button class="tbtn fire" aria-label="Fire">FIRE</button>
       <button class="tbtn menu" aria-label="Menu"><span></span><span></span></button>`;
@@ -71,20 +77,32 @@ export class TouchControls implements InputDevice {
     this.bindStick(this.el.querySelector('.tzone.left')!, this.move, () => {});
     this.bindStick(this.el.querySelector('.tzone.right')!, this.aimStick, (down) => {
       if (down) return;
-      // Lifting the thumb while the laser is up fires (on the next tick, still aimed, still kneeling).
-      if (this.aiming) { this.shotQueued = true; this.shotRoll = this.rollLatched || this.rollWindow(); }
-      this.rollLatched = false;
+      // Lifting the thumb while aiming fires (on the next tick, same aim, still kneeling).
+      if (this.aiming) { this.shotQueued = true; this.shotRoll = this.rollLatched || this.rollWindow(); this.shotAds = this.adsOn || this.rollLatched; }
+      if (!this.adsOn) this.rollLatched = false;
     });
     this.bindButton(this.el.querySelector('.tbtn.fire')!, (down) => { this.fireHeld = down; if (down) this.fireTap = true; });
     this.bindButton(this.el.querySelector('.tbtn.roll')!, (down) => {
       this.rollHeld = down;
       if (down) { this.rollTap = true; this.rollAt = performance.now(); }
     });
+    this.adsEl = this.el.querySelector('.tbtn.ads')!;
+    this.bindButton(this.adsEl, (down) => { if (down) this.setAds(!this.adsOn); });
     this.bindButton(this.el.querySelector('.tbtn.menu')!, (down) => { if (down) this.onMenu(); });
     // Touches never turn into mouse clicks, page scrolls, zooms (double tap, pinch) or text selection
     // (long press). Cancelling the touch events does that on iOS and Firefox; pointer events still arrive.
     for (const ev of ['touchstart', 'touchmove', 'touchend'] as const) this.el.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  private adsEl: HTMLElement;
+
+  private setAds(on: boolean) {
+    this.adsOn = on;
+    this.adsEl.classList.toggle('on', on);
+    this.adsEl.setAttribute('aria-pressed', String(on));
+    this.el.classList.toggle('ads-on', on); // the aim stick turns laser red
+    if (!on && this.aimStick.id === null) this.rollLatched = false; // ADS off stands you up from a kneel
   }
 
   private rollWindow() { return performance.now() - this.rollAt < ROLL_LATCH_MS; }
@@ -104,6 +122,7 @@ export class TouchControls implements InputDevice {
     this.fireHeld = this.rollHeld = this.rollLatched = this.shotQueued = false;
     this.rollAt = -1e9;
     this.aiming = false;
+    this.setAds(false);
     this.moveEl.classList.remove('on');
     this.aimEl.classList.remove('on');
   }
@@ -188,9 +207,13 @@ export class TouchControls implements InputDevice {
       c.sprint = m.mag > SPRINT_AT;
     }
     // Roll counts as held for a moment after a tap, and for as long after that as the aim thumb
-    // that was down in that moment stays down. It stays held without a gap, so it never rolls twice.
+    // (or the ADS toggle) that was on in that moment stays on. It stays held without a gap, so it never rolls twice.
+    // Getting shot knocks the laser down (the sim locks ADS until it's let go): show the toggle off too.
+    if (this.adsOn && (playerPos as { adsLock?: boolean }).adsLock) this.setAds(false);
     const inWindow = this.rollWindow();
-    if (inWindow && this.aimStick.id !== null) this.rollLatched = true;
+    if (inWindow && (this.aimStick.id !== null || this.adsOn)) this.rollLatched = true;
+    // ADS: the toggle, or a thumb on the aim side right after ROLL (so the kneel is never missed).
+    const ads = this.adsOn || (this.rollLatched && this.aimStick.id !== null);
     const a = this.read(this.aimStick);
     const wasAiming = this.aiming;
     this.aiming = a.mag > AIM_DEAD;
@@ -198,23 +221,24 @@ export class TouchControls implements InputDevice {
       const fromScreen = this.aimFromScreen?.(playerPos, a.x, a.y) ?? null;
       if (fromScreen !== null) this.lastAim = fromScreen;
       else { const d = screenToWorldDir(a.x, a.y); this.lastAim = Math.atan2(d.z, d.x); }
-      if (this.assist) this.lastAim = this.assist(playerPos, this.lastAim);
-      c.aimActive = true;
-      c.ads = true;
-    } else if (this.rollLatched && this.aimStick.id !== null) {
-      // Thumb down on the aim side right after ROLL: the laser comes up where you face as soon as
-      // the roll ends (so the kneel is never missed), before you drag. Lifting without a drag cancels.
-      c.ads = true;
+      // Aim help only for the laser: a hip shot spreads anyway.
+      if (ads && this.assist) this.lastAim = this.assist(playerPos, this.lastAim);
+      this.hasAimed = true;
     }
+    // Once you've aimed, you keep facing that way (like a mouse cursor) instead of turning to where you walk.
+    c.aimActive = this.hasAimed;
+    c.ads = ads;
     let shotRoll = false;
     if (this.shotQueued) {
-      // The thumb came up while aiming: one aimed shot along the last aim.
+      // The thumb came up while aiming: one shot along the last aim (aimed if ADS was on).
       this.shotQueued = false;
-      if (wasAiming) { c.aimActive = true; c.ads = true; c.fire = true; shotRoll = this.shotRoll; }
+      if (wasAiming) { c.aimActive = true; c.fire = true; shotRoll = this.shotRoll; c.ads = this.shotAds; }
     }
     c.aim = this.lastAim;
     if (this.fireHeld || this.fireTap) c.fire = true;
     c.roll = this.rollHeld || this.rollTap || inWindow || this.rollLatched || shotRoll;
+    // A shot from the kneel stands you back up (ADS stays on); roll again to kneel again.
+    if (c.fire && this.rollLatched && !inWindow) this.rollLatched = false;
     return c;
   }
 
