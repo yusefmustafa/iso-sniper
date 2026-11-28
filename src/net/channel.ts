@@ -25,6 +25,8 @@ export type NetMessage =
   | { t: 'start'; v: number; seed: number; config: Config; slots: StartSlot[] }
   | { t: 'go' }
   | { t: 'full'; playing?: boolean } // the room has no free seat, or a match is running
+  // Profile photo (see photos.ts): sent peer to peer, outside the sim. null = no photo.
+  | { t: 'photo'; photo: string | null }
   | {
       t: 'in';
       /** Inputs per player slot the sender owns: [slot, frame of the first one, inputs for that frame and the ones after]. */
