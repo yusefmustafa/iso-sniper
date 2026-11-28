@@ -225,13 +225,13 @@ export class Hud {
   }
 
   /** End-of-match card: winner, final score and each player's stats. */
-  setResults(r: { names: string[]; state: GameState; rematch: string } | null) {
+  setResults(r: { names: string[]; photos: (string | null)[]; state: GameState; rematch: string; on: (id: string) => void } | null) {
     this.results.style.display = r ? 'flex' : 'none';
     if (!r) { this.resultsKey = ''; return; }
     const { stats, score } = r.state;
     const n = score.length;
     const winner = score.indexOf(Math.max(...score));
-    const key = JSON.stringify([r.names, score, stats, r.rematch]);
+    const key = JSON.stringify([r.names, score, stats, r.rematch, r.photos[winner] ?? null]);
     if (key === this.resultsKey) return;
     this.resultsKey = key;
     const pct = (i: number) => (stats.shots[i] ? `${Math.round((100 * stats.hits[i]) / stats.shots[i])}%` : '–');
@@ -258,11 +258,15 @@ export class Hud {
         ${ffaRows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><th>${label}</th>${order.map((i) => `<td ${col(i)}>${f(i)}</td>`).join('')}</tr>`).join('')}</table>`;
     }
     this.results.innerHTML = `<div class="card${n > 2 ? ' wide' : ''}">
+      ${r.photos[winner] ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
       <p class="eyebrow">MATCH OVER</p>
-      <h1 ${col(winner)}>${escapeHtml(r.names[winner].toUpperCase())} WINS</h1>
+      <h1 ${col(winner)}>${escapeHtml(r.names[winner].toUpperCase())} ${r.names[winner].toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}</h1>
       ${n === 2 ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>` : ''}
       ${table}
-      <p class="hint">${escapeHtml(r.rematch)}</p></div>`;
+      <div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>
+      ${r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : ''}</div>`;
+    const on = r.on;
+    this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => on(b.dataset.id!)));
   }
 
   /** A short line in the corner when someone is knocked out of a free-for-all round. */

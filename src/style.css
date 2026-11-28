@@ -42,6 +42,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .lil-gui { pointer-events: auto; }
 .aim-cursor { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 body.playing #game { cursor: none; }
+body.playing.results-up #game { cursor: default; }
 
 .join.lobby { pointer-events: auto; }
 .join button { display: block; width: 100%; margin: 10px 0 0; padding: 13px 16px; border-radius: 10px; font: inherit; font-weight: 700;
@@ -143,7 +144,17 @@ body.playing #game { cursor: none; }
 .results th { font-size: 12px; font-weight: 600; color: var(--quiet); letter-spacing: 0.04em; }
 .results tr.who td { border-top: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 0; }
 .results tr.main td { font-size: 26px; }
-.results .hint { margin: 16px 0 0; color: var(--quiet); font-size: 13px; }
+.results .hint { margin: 10px 0 0; color: var(--quiet); font-size: 12px; }
+.results .card { pointer-events: auto; }
+/* The winner's profile photo, ringed in their color, above "X WINS". */
+.results .winner-photo { display: flex; justify-content: center; margin-bottom: 12px; }
+.results .avatar.winner { width: 96px; height: 96px; border: 4px solid var(--c); box-shadow: 0 0 24px var(--c), 0 4px 16px rgba(0,0,0,0.6); }
+.results .actions { display: flex; gap: 10px; margin-top: 18px; }
+.results .actions button { flex: 1; padding: 13px 16px; border-radius: 10px; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); }
+.results .actions button:hover { background: rgba(255,255,255,0.12); }
+.results .actions button.primary { flex: 2; background: #ff8a3d; border-color: #ff8a3d; color: #1a1209; }
+.results .actions button.primary:hover { background: #ffa15f; }
 
 /* A ?bot tab plays without drawing the game: just a status line. */
 body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-panel, body.bot .lil-gui { display: none !important; }
@@ -327,3 +338,9 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   .nametag .who { font-size: 11px; }
   .nametag .avatar { width: 18px; height: 18px; }
 }
+@media (max-height: 520px) {
+  .results table tr:not(.who):not(.main) { display: none; } /* keep Play again on screen */
+  .results .final { font-size: 30px; margin-bottom: 6px; }
+  .results .actions { margin-top: 10px; }
+  .results .actions button { padding: 10px 14px; }
+  .results .avatar.winner { width: 60px; height: 60px; border-width: 3px; } .results .winner-photo { margin-bottom: 6px; } }
