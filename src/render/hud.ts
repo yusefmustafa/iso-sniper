@@ -61,11 +61,6 @@ const avatar = (photo: string | null, name: string, cls = '', attrs = '') => pho
   ? `<span class="avatar ${cls}" ${attrs}><img src="${escapeHtml(photo)}" alt="" draggable="false" /></span>`
   : `<span class="avatar empty ${cls}" ${attrs}>${escapeHtml([...name.trim()][0]?.toUpperCase() ?? '?')}</span>`;
 
-/** The "Your photo" row on the front screen. */
-const photoBox = (photo: string | null, name: string) => `<p class="name-label">Your photo <small>optional, saved in this browser</small></p>
-  <div class="photo-row">${avatar(photo, name || '?', 'big pick', 'data-id="pickphoto" role="button" tabindex="0" title="Choose a photo"')}
-  <button data-id="pickphoto">${photo ? 'Change photo' : 'Add photo'}</button>${photo ? '<button data-id="removephoto">Remove</button>' : ''}</div>`;
-
 /** DOM overlay: score, banners, join screen, names and HP pips over heads. */
 export class Hud {
   private root: HTMLElement;
@@ -86,6 +81,9 @@ export class Hud {
   private schemePicked = false; // a tab click wins over following the last-used device
   private controlBoxes: HTMLElement[] = [];
   private feedEl: HTMLElement;
+  /** Phones can hand the link to the share sheet; elsewhere it's copied. */
+  private shareLabel = typeof navigator !== 'undefined' && 'share' in navigator && isTouchDevice() ? 'Share link' : 'Copy link';
+  private codeOpen = false; // the front screen's "Join with code" box is open
   private scoreKey = '';
 
   constructor(parent: HTMLElement) {
@@ -100,7 +98,14 @@ export class Hud {
     this.sub = el('div', 'banner-sub', this.root);
     this.lobbyWrap = el('div', 'lobby-wrap', this.root);
     this.join = el('div', 'join', this.lobbyWrap);
-    this.wireControls(el('div', 'controls', this.lobbyWrap));
+    const lobbyControls = el('div', 'controls', this.lobbyWrap);
+    this.wireControls(lobbyControls);
+    // On phones and small windows the controls open as a sheet from the front screen's footer.
+    const close = el('button', 'sheet-close', lobbyControls);
+    close.textContent = '✕';
+    close.setAttribute('aria-label', 'Close controls');
+    close.addEventListener('click', () => this.lobbyWrap.classList.remove('show-controls'));
+    this.lobbyWrap.addEventListener('click', (e) => { if (e.target === this.lobbyWrap) this.lobbyWrap.classList.remove('show-controls'); });
     this.net = el('div', 'net', this.root);
     this.pause = el('div', 'pause', this.root);
     this.results = el('div', 'results', this.root);
@@ -128,27 +133,37 @@ export class Hud {
     if (key === this.lobbyKey) return;
     this.lobbyKey = key;
     const btn = (id: string, label: string, primary = false) => `<button data-id="${id}" class="${primary ? 'primary' : ''}">${label}</button>`;
-    const nameBox = (name: string, action: string, label: string, color?: number, photo?: string | null) => `
+    const nameBox = (name: string, action: string, label: string) => `
       <label class="name-label" for="name">Your name</label>
       <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
-      <p class="name-error"></p>${color === undefined ? '' : `<p class="name-label">Your color</p>${swatches(color)}`}${photo === undefined ? '' : photoBox(photo, name)}${btn(action, label, true)}`;
-    const linkBox = (link: string, copied: boolean) => `<div class="link"><input readonly value="${escapeHtml(link)}" />${btn('copy', copied ? 'Copied' : 'Copy', true)}</div>`;
+      <p class="name-error"></p>${btn(action, label, true)}`;
+    // Front screen and invite: photo (tap to change) beside the name, colors underneath, then the main action.
+    const profileBox = (name: string, action: string, label: string, color: number, photo: string | null) => `
+      <div class="profile">
+        <div class="me">${avatar(photo, name || '?', 'big pick', 'data-id="pickphoto" role="button" tabindex="0" title="Add or change your photo (optional)"')}
+          ${photo ? '<button class="unphoto" data-id="removephoto" title="Remove photo" aria-label="Remove photo">✕</button>' : ''}</div>
+        <div class="who"><input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Your name" aria-label="Your name" value="${escapeHtml(name)}" data-action="${action}" />
+          ${swatches(color)}</div>
+      </div>
+      <p class="name-error"></p>${btn(action, label, true)}`;
+    const footer = `<div class="foot"><button data-id="controls" class="linkish">Controls</button><button data-id="settings" class="linkish">Settings</button></div>`;
     let body = '';
     if (view.kind === 'menu') {
-      body = `${nameBox(view.name, 'create', 'Create online match', view.color, view.photo)}${btn('practice', 'Practice')}
-        <p class="name-label code-label">Have a join code?</p>
-        <div class="link code-entry"><input class="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join')}</div>
-        ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}`;
+      body = `<p class="tag">Fast online sniper duels, 1v1 up to 4 players</p>
+        ${profileBox(view.name, 'create', 'Create online match', view.color, view.photo)}
+        <div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Practice')}</div>
+        <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
+        ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
     } else if (view.kind === 'invite') {
-      body = `<p class="hint invite">You've been invited to a match.</p>${nameBox(view.name, 'join', 'Join match', view.color, view.photo)}${btn('cancel', 'Back')}
-        ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}`;
+      body = `<p class="tag invite">You've been invited to a match.</p>${profileBox(view.name, 'join', 'Join match', view.color, view.photo)}${btn('cancel', 'Back')}
+        ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
     } else if (view.kind === 'connecting') {
       body = `<p class="status"><span class="wait">${escapeHtml(view.status)}</span></p>${btn('cancel', 'Back')}`;
     } else {
       const filled = view.slots.filter(Boolean).length;
       const slot = (i: number) => {
         const s = view.slots[i];
-        if (!s) return '<div class="slot open" style="--c:#5b6170"><span class="check" data-state="empty" aria-hidden="true"></span><span class="avatar empty"></span><b>Open seat</b><span class="wait"></span></div>';
+        if (!s) return '';
         const you = i === view.local ? ' <em>(you)</em>' : '';
         const level = s.bot ? ` <em>${s.bot}</em>` : '';
         // A checkmark on the left says who is ready at a glance; the host and bots always are.
@@ -175,17 +190,24 @@ export class Hud {
         // The host is always ready and starts the match; guests ready up.
         const waiting = view.slots.filter((s, i) => s && i > 0 && !s.bot && (!s.ready || !s.linked)).length;
         actions = `<button data-id="start" class="primary start" ${view.canStart ? '' : 'disabled'}>Start match</button>`;
-        actions += `<p class="hint">${filled < 2 ? 'Send the link to up to three friends, or add bots.'
+        actions += `<p class="hint">${filled < 2 ? 'Send the code or link to up to three friends.'
           : waiting ? `${filled - waiting} of ${filled} ready. Waiting for ${waiting === 1 ? 'a player' : `${waiting} players`}…` : 'Everyone is ready. Start when you like.'}</p>`;
-        if (filled < MAX_PLAYERS) actions += btn('addbot', filled < 2 ? 'No one around? Add a bot' : 'Add a bot');
+
       } else if (me) {
         actions = btn('ready', me.ready ? 'Not ready' : 'Ready', !me.ready);
         actions += `<p class="hint">${me.ready ? 'Waiting for the host to start…' : 'Ready up, then the host starts the match.'}</p>`;
       }
-      const open = filled < MAX_PLAYERS;
-      const code = view.code && open ? `<p class="hint">Join code${view.link ? ', for friends to type in' : ''}:</p><p class="join-code">${escapeHtml(formatCode(view.code))}</p>` : '';
-      const link = (view.link && open ? `<p class="hint">Send this link (up to 4 players):</p>${linkBox(view.link, view.copied)}` : '') + code;
-      body = `${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${view.slots.map((_, i) => slot(i)).join('')}${actions}${link}${btn('cancel', 'Leave')}`;
+      const open = MAX_PLAYERS - filled;
+      // Inviting, in one block at the top: the code to read out, and the link to send.
+      const invite = view.code && open > 0 ? `<div class="invite-box"><div><p class="eyebrow">Join code</p>
+          <p class="join-code">${escapeHtml(formatCode(view.code))}</p></div>
+          ${view.link ? btn('copy', view.copied ? 'Copied ✓' : this.shareLabel, true) : ''}</div>` : '';
+      // Open seats fold into one row; the host can fill one with a bot from there.
+      const openRow = open > 0 ? `<div class="slot open-row"><span>${open === 1 ? '1 open seat' : `${open} open seats`}</span>
+          ${view.isHost && view.hostFound ? '<button class="addbot" data-id="addbot">+ Add a bot</button>' : ''}</div>` : '';
+      body = `${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${invite}
+        ${view.slots.map((_, i) => slot(i)).join('')}${openRow}${actions}
+        <div class="foot"><button data-id="cancel" class="linkish">Leave</button></div>`;
     }
     const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
     this.join.innerHTML = `<h1>SNIPEFIGHT</h1>${body}`;
@@ -193,6 +215,14 @@ export class Hud {
     if (codeInput && typedCode) codeInput.value = typedCode;
     this.join.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => {
       if (b.dataset.id === 'joincode') { view.on('joincode', codeInput?.value ?? ''); return; }
+      if (b.dataset.id === 'showcode') {
+        this.codeOpen = !this.codeOpen;
+        const box = this.join.querySelector<HTMLElement>('.code-entry')!;
+        box.hidden = !this.codeOpen;
+        if (this.codeOpen) codeInput?.focus();
+        return;
+      }
+      if (b.dataset.id === 'controls') { this.lobbyWrap.classList.add('show-controls'); return; }
       const name = this.join.querySelector<HTMLInputElement>('input.name')?.value;
       view.on(b.dataset.id!, b.dataset.slot ?? name);
     }));
