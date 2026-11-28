@@ -21,18 +21,24 @@ for (const r of runs) {
   r.skip = Math.max(0, (r.s.matchStart - r.s.videoStart) / 1000 - 3); // keep the countdown
   ff(['-ss', r.skip.toFixed(2), '-i', path.join(r.d, 'pov.webm'), ...enc, path.join(out, `pov-${slug(r.s.name)}.mp4`)]);
 }
+const seconds = (f) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString().trim());
 if (runs.length >= 2) {
-  const inputs = runs.flatMap((r) => ['-ss', r.skip.toFixed(2), '-i', path.join(r.d, 'pov.webm')]);
-  const labels = runs.map((r, i) => `[${i}:v]scale=960:540,setsar=1,drawtext=text='${r.s.name.replace(/[^A-Za-z0-9 ]/g, '')}':x=12:y=h-34:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.5:boxborderw=6[v${i}]`);
+  // Each player's trimmed MP4. A player who left early freezes on their last frame, so the grid runs as long as the longest.
+  const povs = runs.map((r) => path.join(out, `pov-${slug(r.s.name)}.mp4`));
+  const length = Math.max(...povs.map(seconds));
+  const inputs = povs.flatMap((f) => ['-i', f]);
+  const pad = 'tpad=stop_mode=clone:stop=-1';
+  const name = (r) => r.s.name.replace(/[^A-Za-z0-9 ]/g, '') + (r.s.endedEarly ? ' (dropped - a bot took over)' : '');
+  const labels = runs.map((r, i) => `[${i}:v]scale=960:540,setsar=1,${pad},drawtext=text='${name(r)}':x=12:y=h-34:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.5:boxborderw=6[v${i}]`);
   const n = runs.length;
   const layout = n === 2 ? 'hstack=inputs=2' : n === 3 ? 'xstack=inputs=3:layout=0_0|w0_0|0_h0' : 'xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0';
-  const filter = `${labels.join(';')};${runs.map((_, i) => `[v${i}]`).join('')}${layout}:shortest=1,scale=1920:-2[out]`;
+  const filter = `${labels.join(';')};${runs.map((_, i) => `[v${i}]`).join('')}${layout},scale=1920:-2[out]`;
   try {
-    ff([...inputs, '-filter_complex', filter, '-map', '[out]', ...enc, path.join(out, 'all-four.mp4')]);
+    ff([...inputs, '-filter_complex', filter, '-map', '[out]', '-t', length.toFixed(2), ...enc, path.join(out, 'all-four.mp4')]);
   } catch {
     // ffmpeg without drawtext: the same grid without names.
-    const plain = `${runs.map((_, i) => `[${i}:v]scale=960:540,setsar=1[v${i}]`).join(';')};${runs.map((_, i) => `[v${i}]`).join('')}${layout}:shortest=1,scale=1920:-2[out]`;
-    ff([...inputs, '-filter_complex', plain, '-map', '[out]', ...enc, path.join(out, 'all-four.mp4')]);
+    const plain = `${runs.map((_, i) => `[${i}:v]scale=960:540,setsar=1,${pad}[v${i}]`).join(';')};${runs.map((_, i) => `[v${i}]`).join('')}${layout},scale=1920:-2[out]`;
+    ff([...inputs, '-filter_complex', plain, '-map', '[out]', '-t', length.toFixed(2), ...enc, path.join(out, 'all-four.mp4')]);
   }
 }
 console.log(fs.readdirSync(out).join('\n'));
