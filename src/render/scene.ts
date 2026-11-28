@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { config } from '../config';
 import { rayToCircle, rayToWorld } from '../sim/arena';
 import { PALETTE } from '../colors';
-import { chargeProgress, hitRadius, isCharged, secToTicks, spawnIndex } from '../sim/sim';
+import { chargeProgress, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotOrigin, spawnIndex } from '../sim/sim';
 import { MAX_PLAYERS, type GameState, type PlayerState, type SimEvent } from '../sim/types';
 import { Character, makeGlintTexture, SHOULDER_HEIGHT } from './character';
 import { DeathFx } from './death';
@@ -31,7 +31,6 @@ interface PlayerView {
 }
 
 const MUZZLE_REACH = 1.68; // muzzle distance in front of the character, for the laser
-const MUZZLE_SIDE = 0.13; // muzzle offset to the character's right
 
 interface Tracer { mesh: THREE.Mesh; life: number; max: number }
 interface Spark { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
@@ -345,13 +344,17 @@ export class GameRenderer {
     const showLaser = alive && p.ads && state.phase !== 'countdown';
     v.laserOuter.visible = v.laserCore.visible = showLaser;
     if (showLaser) {
-      // The rifle sits on the right shoulder, so the laser starts a little right of center.
-      const ox = pos.x + fwdX * MUZZLE_REACH - fwdZ * MUZZLE_SIDE, oz = pos.z + fwdZ * MUZZLE_REACH + fwdX * MUZZLE_SIDE;
-      let dist = rayToWorld(state.arena, ox, oz, fwdX, fwdZ, config.shotRange);
+      // The exact line a shot takes (the sim's), so whatever the laser stops on is what a shot hits,
+      // including cover right in front of you. It's drawn from the rifle's tip.
+      const o0 = shotOrigin(pos.x, pos.z, p.aim);
+      let end = rayToWorld(state.arena, o0.x, o0.z, fwdX, fwdZ, config.shotRange);
       for (const o of state.players) {
         if (o.id === p.id || o.hp <= 0) continue;
-        dist = Math.min(dist, rayToCircle(ox, oz, fwdX, fwdZ, o.x, o.z, hitRadius(o)));
+        end = Math.min(end, rayToCircle(o0.x, o0.z, fwdX, fwdZ, o.x, o.z, hitRadius(o)));
       }
+      const tip = Math.min(end, MUZZLE_REACH - MUZZLE_OFFSET * 0.5);
+      const ox = o0.x + fwdX * tip, oz = o0.z + fwdZ * tip;
+      const dist = Math.max(0.001, end - tip);
       const charged = isCharged(p);
       const pulse = charged ? 1 + Math.sin(this.time * 30) * 0.25 : 1;
       const progress = chargeProgress(p);

@@ -12,6 +12,25 @@ import { emptyStats, MAX_PLAYERS, type Command, type GameState, type PlayerState
 
 const DEG = Math.PI / 180;
 export const MUZZLE_OFFSET = 0.6; // muzzle distance in front of the body center
+export const MUZZLE_SIDE = 0.13; // the rifle sits on the right shoulder: shots travel this far right of the body's center line
+
+/**
+ * Where a shot starts. Shots go along the rifle's line, a little right of the body's center,
+ * and the laser and the mouse aim use this same line, so what the laser touches is what gets hit.
+ */
+export function shotOrigin(x: number, z: number, aim: number) {
+  const fx = dcos(aim), fz = dsin(aim);
+  return { x: x + fx * MUZZLE_OFFSET * 0.5 - fz * MUZZLE_SIDE, z: z + fz * MUZZLE_OFFSET * 0.5 + fx * MUZZLE_SIDE };
+}
+
+/** The aim angle whose shot line (see shotOrigin) passes through the point (px, pz). */
+export function aimThrough(x: number, z: number, px: number, pz: number): number {
+  const dx = px - x, dz = pz - z;
+  const d = Math.hypot(dx, dz);
+  const toward = Math.atan2(dz, dx);
+  // The line runs MUZZLE_SIDE to the right of center, so turn a little left to put it on the point.
+  return d > MUZZLE_SIDE * 2 ? toward - Math.asin(MUZZLE_SIDE / d) : toward;
+}
 
 export const secToTicks = (s: number, cfg: Config = defaultConfig) => Math.round(s * cfg.tickRate);
 
@@ -334,8 +353,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   const spread = aimed ? 0 : (nextRandom(state) - 0.5) * cfg.hipSpreadDeg * DEG;
   const ang = p.aim + spread;
   const dx = dcos(ang), dz = dsin(ang);
-  const ox = p.x + dcos(p.aim) * MUZZLE_OFFSET * 0.5;
-  const oz = p.z + dsin(p.aim) * MUZZLE_OFFSET * 0.5;
+  const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);
 
   const wallDist = rayToWorld(state.arena, ox, oz, dx, dz, cfg.shotRange);
   let hit: number | null = null;

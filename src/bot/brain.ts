@@ -1,6 +1,6 @@
 import { config as defaultConfig, type Config } from '../config';
 import { rayToWorld } from '../sim/arena';
-import { chargeTicksFor, gunUp, MUZZLE_OFFSET } from '../sim/sim';
+import { aimThrough, chargeTicksFor, gunUp, shotOrigin } from '../sim/sim';
 import { emptyCommand, type Command, type GameState, type PlayerState } from '../sim/types';
 
 /**
@@ -90,7 +90,7 @@ export class BotBrain {
 
     // Where to point: the opponent, a little ahead of where they're moving, plus a settling error.
     const lead = dist / 60; // bullets are instant; this is the bot's own reaction lag compensation
-    const target = Math.atan2(o.z + o.vz * lead - p.z, o.x + o.vx * lead - p.x);
+    const target = aimThrough(p.x, p.z, o.x + o.vx * lead, o.z + o.vz * lead);
     this.err *= Math.pow(0.5, dt / this.skill.settle);
     const want = target + this.err;
     const delta = wrap(want - this.aim);
@@ -253,7 +253,7 @@ export class BotBrain {
     const d = Math.hypot(dx, dz);
     if (d < 1e-6) return true;
     const ux = dx / d, uz = dz / d;
-    const ox = p.x + ux * MUZZLE_OFFSET * 0.5, oz = p.z + uz * MUZZLE_OFFSET * 0.5;
+    const { x: ox, z: oz } = shotOrigin(p.x, p.z, aimThrough(p.x, p.z, o.x, o.z));
     // Check the center and both edges of the body so a half-covered target still counts.
     const r = 0.3;
     for (const s of [0, -1, 1]) {
