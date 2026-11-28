@@ -1,6 +1,7 @@
 import { config } from '../config';
 import type { LobbySlot } from '../net/lobby';
-import { MAX_PLAYERS, type GameState } from '../sim/types';
+import { HP_CHOICES, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, type GameState, type MatchRules } from '../sim/types';
+import { startHp } from '../sim/sim';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE } from '../colors';
@@ -17,7 +18,20 @@ export type LobbyView =
       kind: 'room'; link: string | null; code: string | null; local: number | null; slots: (LobbySlot | null)[]; hostFound: boolean;
       isHost: boolean; canStart: boolean; nameTaken: boolean; name: string; copied: boolean; message?: string; on: On;
       photos: (string | null)[]; // per seat
+      rules: MatchRules; // the host's pick; only the host can open Customize
     };
+
+/** One line naming the mode, and one saying how it plays. */
+export function rulesSummary(r: MatchRules): { title: string; detail: string } {
+  if (r.mode === 'blitz') return { title: `Blitz · ${r.minutes} min`, detail: 'Every shot kills. Respawn after each kill. Most kills when time runs out wins.' };
+  return { title: `HP · ${r.hp} HP`, detail: `Last one standing wins the round. First to ${config.roundsToWin} rounds wins.` };
+}
+
+/** m:ss for the Blitz clock, counting up the last partial second so 0:00 only shows when time is up. */
+export const clockText = (ticks: number) => {
+  const sec = Math.max(0, Math.ceil(ticks / config.tickRate));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+};
 
 const CONTROLS: [string, string, string, string][] = [
   ['Move', 'WASD', 'Left stick', 'Left thumb'],
@@ -84,6 +98,7 @@ export class Hud {
   /** Phones can hand the link to the share sheet; elsewhere it's copied. */
   private shareLabel = typeof navigator !== 'undefined' && 'share' in navigator && isTouchDevice() ? 'Share link' : 'Copy link';
   private codeOpen = false; // the front screen's "Join with code" box is open
+  private rulesOpen = false; // the host opened Customize in the room
   private scoreKey = '';
 
   constructor(parent: HTMLElement) {
@@ -206,7 +221,7 @@ export class Hud {
       const openRow = open > 0 ? `<div class="slot open-row"><span>${open === 1 ? '1 open seat' : `${open} open seats`}</span>
           ${view.isHost && view.hostFound ? '<button class="addbot" data-id="addbot">+ Add a bot</button>' : ''}</div>` : '';
       body = `${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${invite}
-        ${view.slots.map((_, i) => slot(i)).join('')}${openRow}${actions}
+        ${view.slots.map((_, i) => slot(i)).join('')}${openRow}${this.rulesCard(view)}${actions}
         <div class="foot"><button data-id="cancel" class="linkish">Leave</button></div>`;
     }
     const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
@@ -223,6 +238,8 @@ export class Hud {
         return;
       }
       if (b.dataset.id === 'controls') { this.lobbyWrap.classList.add('show-controls'); return; }
+      if (b.dataset.id === 'customize') { this.rulesOpen = !this.rulesOpen; this.lobbyKey = ''; this.showLobby(view); return; }
+      if (b.dataset.id?.startsWith('rule-') && view.kind === 'room') { view.on('rules', JSON.stringify(nextRules(view.rules, b.dataset.id, b.dataset.slot!))); return; }
       const name = this.join.querySelector<HTMLInputElement>('input.name')?.value;
       view.on(b.dataset.id!, b.dataset.slot ?? name);
     }));
@@ -243,6 +260,34 @@ export class Hud {
       check(false);
       if (!input.value) input.focus();
     }
+  }
+
+  /**
+   * The room's rules: a summary everyone sees, and for the host a Customize
+   * button that opens the editor (mode, then HP or match time).
+   */
+  private rulesCard(view: Extract<LobbyView, { kind: 'room' }>) {
+    if (!view.hostFound) return '';
+    const r = view.rules;
+    const { title, detail } = rulesSummary(r);
+    const editing = view.isHost && this.rulesOpen;
+    const seg = (id: string, options: [string, string][], current: string, label: string) =>
+      `<div class="seg" role="radiogroup" aria-label="${label}">${options.map(([v, text]) =>
+        `<button data-id="${id}" data-slot="${v}" role="radio" aria-checked="${v === current}">${text}</button>`).join('')}</div>`;
+    let editor = '';
+    if (editing) {
+      const field = r.mode === 'blitz'
+        ? `<div class="field"><span>Time</span><div class="stepper">
+            <button data-id="rule-min" data-slot="-1" aria-label="Shorter" ${r.minutes <= MINUTES_MIN ? 'disabled' : ''}>−</button>
+            <button data-id="rule-min" data-slot="cycle" class="value" title="Tap to cycle">${r.minutes} min</button>
+            <button data-id="rule-min" data-slot="1" aria-label="Longer" ${r.minutes >= MINUTES_MAX ? 'disabled' : ''}>+</button></div></div>`
+        : `<div class="field"><span>Health</span>${seg('rule-hp', HP_CHOICES.map((h) => [String(h), `${h} HP`]), String(r.hp), 'Health')}</div>`;
+      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', [['blitz', 'Blitz'], ['hp', 'HP']], r.mode, 'Mode')}</div>${field}`;
+    }
+    return `<div class="rules${editing ? ' open' : ''}">
+      <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}</p></div>
+        ${view.isHost ? `<button data-id="customize" class="${editing ? 'primary' : ''}">${editing ? 'Done' : 'Customize'}</button>` : ''}</div>
+      ${editor}<p class="rules-detail">${escapeHtml(detail)}</p></div>`;
   }
 
   /** Anything with data-id="pickphoto" opens the file picker; the photo is shrunk here and handed on as a data URL. */
@@ -272,6 +317,7 @@ export class Hud {
     const { stats, score } = r.state;
     const n = score.length;
     const winner = score.indexOf(Math.max(...score));
+    const blitz = r.state.rules.mode === 'blitz';
     const key = JSON.stringify([r.names, score, stats, r.rematch, r.photos[winner] ?? null]);
     if (key === this.resultsKey) return;
     this.resultsKey = key;
@@ -293,16 +339,18 @@ export class Hud {
     } else {
       // Free-for-all: one column per player, best first.
       const order = [...score.keys()].sort((a, b) => score[b] - score[a] || stats.kills[b] - stats.kills[a]);
-      const ffaRows: (typeof rows) = [['Rounds won', (i) => String(score[i]), true], ['Eliminations', (i) => String(stats.kills[i])], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)];
+      const ffaRows: (typeof rows) = blitz
+        ? [['Kills', (i) => String(score[i]), true], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)]
+        : [['Rounds won', (i) => String(score[i]), true], ['Eliminations', (i) => String(stats.kills[i])], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)];
       table = `<table class="ffa">
         <tr class="who"><th></th>${order.map((i) => `<td ${col(i)}>${escapeHtml(r.names[i])}</td>`).join('')}</tr>
         ${ffaRows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><th>${label}</th>${order.map((i) => `<td ${col(i)}>${f(i)}</td>`).join('')}</tr>`).join('')}</table>`;
     }
     this.results.innerHTML = `<div class="card${n > 2 ? ' wide' : ''}">
       ${r.photos[winner] ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
-      <p class="eyebrow">MATCH OVER</p>
+      <p class="eyebrow">${blitz ? 'TIME\'S UP · MOST KILLS' : 'MATCH OVER'}</p>
       <h1 ${col(winner)}>${escapeHtml(r.names[winner].toUpperCase())} ${r.names[winner].toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}</h1>
-      ${n === 2 ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>` : ''}
+      ${n === 2 ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>${blitz ? '<p class="final-label">KILLS</p>' : ''}` : ''}
       ${table}
       <div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>
       ${r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : ''}</div>`;
@@ -393,16 +441,22 @@ export class Hud {
       `<span class="dot" style="--c:${hex(c)}" data-on="${i < n}"></span>`).join('');
     const n = state.players.length;
     const name = (i: number) => `<span class="name">${escapeHtml(labels[i] ?? '')}</span>`;
+    const bz = state.blitz;
+    // Blitz counts kills under a match clock; HP mode fills a dot per round won.
+    const tally = (i: number) => (bz ? `<span class="kills">${state.score[i]}</span>` : dots(state.score[i], PLAYER_COLORS[i]));
+    const middle = bz
+      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : 'MOST KILLS'}</small></div>`
+      : '';
     let html: string;
     if (n === 2) {
       // A duel: one player each side of the round, facing each other.
       const side = (i: number, right: boolean) => `<div class="side" style="--c:${hex(PLAYER_COLORS[i])}">${right
-        ? `${dots(state.score[i], PLAYER_COLORS[i])} ${name(i)}` : `${name(i)} ${dots(state.score[i], PLAYER_COLORS[i])}`}</div>`;
-      html = `${side(0, false)}<div class="round">ROUND ${state.round}</div>${side(1, true)}`;
+        ? `${tally(i)} ${name(i)}` : `${name(i)} ${tally(i)}`}</div>`;
+      html = `${side(0, false)}${bz ? middle : `<div class="round">ROUND ${state.round}</div>`}${side(1, true)}`;
     } else {
       // Free-for-all: the round first, then every player the same way, so nobody looks paired up.
-      html = `<div class="round">ROUND ${state.round}<small>FIRST TO ${config.roundsToWin}</small></div>${state.players.map((p) =>
-        `<div class="side${p.hp > 0 ? '' : ' out'}" style="--c:${hex(PLAYER_COLORS[p.id])}">${name(p.id)} ${dots(state.score[p.id], PLAYER_COLORS[p.id])}</div>`).join('')}`;
+      html = `${bz ? middle : `<div class="round">ROUND ${state.round}<small>FIRST TO ${config.roundsToWin}</small></div>`}${state.players.map((p) =>
+        `<div class="side${p.hp > 0 ? '' : ' out'}" style="--c:${hex(PLAYER_COLORS[p.id])}">${name(p.id)} ${tally(p.id)}</div>`).join('')}`;
     }
     if (this.scoreKey !== html) { this.scoreKey = html; this.score.innerHTML = html; }
     this.score.style.display = state.sandbox ? 'none' : 'flex'; // the practice sandbox has no rounds
@@ -413,7 +467,7 @@ export class Hud {
       const s = toScreen(p.x, 2.2, p.z);
       const el = this.tags[i];
       // Someone knocked out of a free-for-all round has no body to hang a tag over.
-      el.style.display = p.hp > 0 || (n === 2 && !state.sandbox) ? 'flex' : 'none';
+      el.style.display = p.hp > 0 || (n === 2 && !state.sandbox && !state.blitz) ? 'flex' : 'none';
       el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
       el.style.setProperty('--c', hex(PLAYER_COLORS[i]));
       const [row, pips] = el.children as unknown as HTMLElement[];
@@ -424,10 +478,23 @@ export class Hud {
       av.style.display = photo ? '' : 'none';
       const img = av.firstElementChild as HTMLImageElement;
       if (photo && img.getAttribute('src') !== photo) img.src = photo;
-      const html = Array.from({ length: config.maxHp }, (_, h) => `<span data-on="${h < p.hp}"></span>`).join('');
+      // One-hit Blitz has nothing to count, so no pips.
+      const max = startHp(state);
+      const html = max > 1 ? Array.from({ length: max }, (_, h) => `<span data-on="${h < p.hp}"></span>`).join('') : '';
       if (pips.innerHTML !== html) pips.innerHTML = html;
     });
   }
+}
+
+/** The rules after a tap in the Customize editor. Time cycles 1..10 minutes, HP picks 1, 3 or 5. */
+export function nextRules(r: MatchRules, id: string, v: string): MatchRules {
+  if (id === 'rule-mode') return { ...r, mode: v === 'hp' ? 'hp' : 'blitz' };
+  if (id === 'rule-hp') return { ...r, hp: Number(v) };
+  if (id === 'rule-min') {
+    const m = v === 'cycle' ? (r.minutes >= MINUTES_MAX ? MINUTES_MIN : r.minutes + 1) : r.minutes + Number(v);
+    return { ...r, minutes: Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) };
+  }
+  return r;
 }
 
 function el(tag: string, cls: string, parent: HTMLElement) {
