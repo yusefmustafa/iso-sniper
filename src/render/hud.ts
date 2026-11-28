@@ -5,6 +5,7 @@ import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE } from '../colors';
 import { photoFromFile } from '../profile';
+import { isTouchDevice } from '../input/touch';
 
 type On = (id: string, value?: string) => void;
 export type LobbyView =
@@ -17,26 +18,29 @@ export type LobbyView =
       photos: (string | null)[]; // per seat
     };
 
-const CONTROLS: [string, string, string][] = [
-  ['Move', 'WASD', 'Left stick'],
-  ['Aim', 'Mouse', 'Right stick'],
-  ['ADS', 'Hold right click', 'Hold LT'],
-  ['Shoot', 'Left click', 'RT'],
-  ['Sprint', 'Hold Shift', 'Hold LB'],
-  ['Roll', 'Space', 'A'],
+const CONTROLS: [string, string, string, string][] = [
+  ['Move', 'WASD', 'Left stick', 'Left thumb'],
+  ['Aim', 'Mouse', 'Right stick', 'Drag right thumb'],
+  ['ADS', 'Hold right click', 'Hold LT', 'Drag right thumb'],
+  ['Shoot', 'Left click', 'RT', 'Lift right thumb, or FIRE'],
+  ['Cancel shot', '', '', 'Slide back to center, then lift'],
+  ['Sprint', 'Hold Shift', 'Hold LB', 'Left thumb to the edge'],
+  ['Roll', 'Space', 'A', 'ROLL'],
   // Roll, keep holding roll, and ADS as you land: kneel and charge the 2-damage shot.
-  ['Empowered shot', 'Roll + hold Space + right click', 'Roll + hold A + LT'],
+  ['Empowered shot', 'Roll + hold Space + right click', 'Roll, hold A, pull LT, then free A', 'ROLL, then drag right thumb'],
 ];
 
-export type ControlScheme = 'kbm' | 'pad';
+export type ControlScheme = 'kbm' | 'pad' | 'touch';
 
-/** Controls for one scheme at a time, with tabs to switch. Both tables are in the DOM; `data-scheme` picks one. */
+/** Controls for one scheme at a time, with tabs to switch. All tables are in the DOM; `data-scheme` picks one. */
 const controlsHtml = () => {
-  const table = (scheme: ControlScheme, col: 1 | 2) => `<table data-for="${scheme}">
+  const table = (scheme: ControlScheme, col: 1 | 2 | 3) => `<table data-for="${scheme}">
     ${CONTROLS.filter((r) => r[col]).map((r) => `<tr><td>${r[0]}</td><td><kbd>${r[col]}</kbd></td></tr>`).join('')}</table>`;
+  // The touch tab only on phones and tablets; a touch screen there gets it first.
+  const touch = isTouchDevice();
   return `<div class="controls-head"><h2>Controls</h2><div class="tabs" role="tablist">
-      <button role="tab" data-scheme="kbm">Mouse &amp; keyboard</button><button role="tab" data-scheme="pad">Controller</button></div></div>
-    ${table('kbm', 1)}${table('pad', 2)}`;
+      ${touch ? '<button role="tab" data-scheme="touch">Touch</button>' : ''}<button role="tab" data-scheme="kbm">Mouse &amp; keyboard</button><button role="tab" data-scheme="pad">Controller</button></div></div>
+    ${touch ? table('touch', 3) : ''}${table('kbm', 1)}${table('pad', 2)}`;
 };
 
 const SCHEME_KEY = 'snipefight:controls';
@@ -83,9 +87,10 @@ export class Hud {
   private scoreKey = '';
 
   constructor(parent: HTMLElement) {
+    if (isTouchDevice()) this.scheme = 'touch';
     try {
       const saved = localStorage.getItem(SCHEME_KEY);
-      if (saved === 'kbm' || saved === 'pad') { this.scheme = saved; this.schemePicked = true; }
+      if (saved === 'kbm' || saved === 'pad' || (saved === 'touch' && isTouchDevice())) { this.scheme = saved; this.schemePicked = true; }
     } catch { /* no storage */ }
     this.root = el('div', 'hud', parent);
     this.score = el('div', 'score', this.root);

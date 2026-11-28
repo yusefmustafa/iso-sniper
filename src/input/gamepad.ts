@@ -20,6 +20,12 @@ export class Gamepad implements InputDevice {
   private prevButtons: boolean[] = [];
   private nowButtons: boolean[] = [];
   private lastAim = 0;
+  private prevAds = false;
+  /**
+   * LT went down while A (roll) was held: roll stays "held" for as long as LT is, so the
+   * right thumb can leave A for the stick and aim the empowered shot from the kneel.
+   */
+  private rollLatched = false;
 
   constructor(readonly index: number, name: string) {
     this.id = `pad:${index}`;
@@ -56,7 +62,10 @@ export class Gamepad implements InputDevice {
     c.ads = trigger(BTN.LT, 0.3);
     c.fire = trigger(BTN.RT, 0.5);
     c.sprint = b(BTN.LB) || b(BTN.L3);
-    c.roll = b(BTN.A);
+    if (c.ads && !this.prevAds && b(BTN.A)) this.rollLatched = true;
+    if (!c.ads) this.rollLatched = false;
+    this.prevAds = c.ads;
+    c.roll = b(BTN.A) || this.rollLatched;
     return c;
   }
 
