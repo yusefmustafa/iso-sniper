@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { config } from '../src/config';
+import { addPlayer, createSandbox, removePlayer, resetSandbox } from '../src/sim/sandbox';
+import { SANDBOX_RESPAWN_TIME, secToTicks, step } from '../src/sim/sim';
+import { emptyCommand, type Command, type GameState } from '../src/sim/types';
+
+const cmd = (over: Partial<Command> = {}): Command => ({ ...emptyCommand(), aimActive: true, ...over });
+const aimAt = (g: GameState, from: number, to: number) =>
+  Math.atan2(g.players[to].z - g.players[from].z, g.players[to].x - g.players[from].x);
+
+/** Player 0 focuses on `target` and fires once the laser is up. */
+function shoot(g: GameState, target: number) {
+  const events = [];
+  for (let i = 0; i < 4; i++) { step(g, g.players.map((_, k) => (k === 0 ? cmd({ ads: true, aim: aimAt(g, 0, target) }) : emptyCommand()))); events.push(...g.events); }
+  step(g, g.players.map((_, k) => (k === 0 ? cmd({ ads: true, fire: true, aim: aimAt(g, 0, target) }) : emptyCommand())));
+  events.push(...g.events);
+  return events;
+}
+const idle = (g: GameState, ticks: number) => { for (let i = 0; i < ticks; i++) step(g, g.players.map(() => emptyCommand())); };
+
+describe('practice sandbox', () => {
+  it('starts playing at once with you and one dummy', () => {
+    const g = createSandbox(1);
+    expect(g.phase).toBe('playing');
+    expect(g.players.map((p) => p.dummy)).toEqual([false, true]);
+  });
+
+  it('adds up to three targets and renumbers slots on removal', () => {
+    const g = createSandbox(1);
+    expect(addPlayer(g, { x: 5, z: 5 }, false)).toBe(2);
+    expect(addPlayer(g, { x: 8, z: -5 }, true)).toBe(3);
+    expect(addPlayer(g, { x: 0, z: 0 }, true)).toBe(null); // full
+    expect(removePlayer(g, 0)).toBe(false); // you stay
+    removePlayer(g, 1);
+    expect(g.players.map((p) => p.id)).toEqual([0, 1, 2]);
+    expect(g.players[1].dummy).toBe(false);
+    expect(g.arena.spawns.length).toBe(3);
+    expect(g.stats.shots.length).toBe(3);
+    expect(g.sandbox!.respawnTicks.length).toBe(3);
+  });
+
+  it('a target placed inside cover is pushed out of it', () => {
+    const g = createSandbox(1);
+    const id = addPlayer(g, { x: 0, z: 0 }, true)!; // the center box
+    expect(Math.max(Math.abs(g.players[id].x), Math.abs(g.players[id].z))).toBeGreaterThan(1.25);
+  });
+
+  it('a knocked-out target comes back where it was placed, with no round end', () => {
+    const g = createSandbox(2);
+    g.arena.boxes = [];
+    const home = { ...g.arena.spawns[1] };
+    for (let n = 0; n < config.maxHp; n++) {
+      if (n > 0) idle(g, secToTicks(config.invulnTime) + 2);
+      shoot(g, 1);
+    }
+    expect(g.players[1].hp).toBe(0);
+    expect(g.phase).toBe('playing');
+    idle(g, secToTicks(SANDBOX_RESPAWN_TIME) + config.chargedHitstopFrames + 1);
+    expect(g.players[1].hp).toBe(config.maxHp);
+    expect(g.players[1].x).toBeCloseTo(home.x);
+    expect(g.phase).toBe('playing');
+  });
+
+  it('with target damage off, hits land but take no HP and give no invulnerability', () => {
+    const g = createSandbox(3);
+    g.arena.boxes = [];
+    g.sandbox!.targetsTakeDamage = false;
+    const ev = shoot(g, 1);
+    expect(ev.some((e) => e.type === 'hit' && e.player === 1)).toBe(true);
+    expect(g.players[1].hp).toBe(config.maxHp);
+    expect(g.players[1].invulnTicks).toBe(0);
+    expect(g.stats.hits[0]).toBe(1);
+  });
+
+  it('with your damage off you never lose HP', () => {
+    const g = createSandbox(4);
+    g.arena.boxes = [];
+    g.sandbox!.youTakeDamage = false;
+    for (let i = 0; i < 5; i++) step(g, [emptyCommand(), cmd({ ads: true, aim: aimAt(g, 1, 0) })]);
+    step(g, [emptyCommand(), cmd({ ads: true, fire: true, aim: aimAt(g, 1, 0) })]);
+    expect(g.events.some((e) => e.type === 'hit' && e.player === 0)).toBe(true);
+    expect(g.players[0].hp).toBe(config.maxHp);
+  });
+
+  it('reset brings everyone back and clears stats', () => {
+    const g = createSandbox(5);
+    g.arena.boxes = [];
+    shoot(g, 1);
+    resetSandbox(g);
+    expect(g.players[1].hp).toBe(config.maxHp);
+    expect(g.stats.shots[0]).toBe(0);
+  });
+});

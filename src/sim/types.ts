@@ -112,4 +112,12 @@ export interface GameState {
   stats: MatchStats;
   arena: Arena;
   events: SimEvent[]; // cleared at the start of every step
+  /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
+  sandbox?: SandboxRules;
+}
+
+export interface SandboxRules {
+  youTakeDamage: boolean; // player 0
+  targetsTakeDamage: boolean; // everyone else
+  respawnTicks: number[]; // by player slot: ticks until a knocked-out player returns
 }

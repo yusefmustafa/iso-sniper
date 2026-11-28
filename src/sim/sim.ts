@@ -24,7 +24,7 @@ export const spawnIndex = (id: number, state: Pick<GameState, 'arena' | 'round'>
   return n > 2 ? (id + state.round - 1) % n : id;
 };
 
-function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Config): PlayerState {
+export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Config): PlayerState {
   const s = state.arena.spawns[spawnIndex(id, state)];
   return {
     id, x: s.x, z: s.z, vx: 0, vz: 0, aim: s.aim, hp: cfg.maxHp,
@@ -134,6 +134,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   for (const p of state.players) {
     if (state.phase !== 'playing') break; // the round was just won
     if (p.hp > 0) updatePlayer(state, p, commands[p.id], cfg);
+    else if (state.sandbox && --state.sandbox.respawnTicks[p.id] <= 0) respawn(state, p.id, cfg);
   }
   separatePlayers(state, cfg);
 }
@@ -371,12 +372,15 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
     if (charged) state.stats.charged[p.id]++;
     state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], dist);
     const damage = charged ? cfg.chargedDamage : 1;
-    o.hp = Math.max(0, o.hp - damage);
+    // Sandbox "no damage": the hit lands (knockback, stun, flash) but takes no HP and grants no invulnerability.
+    const sb = state.sandbox;
+    const harmless = !!sb && !(o.id === 0 ? sb.youTakeDamage : sb.targetsTakeDamage);
+    if (!harmless) o.hp = Math.max(0, o.hp - damage);
     o.knockX = dx * cfg.knockback / cfg.knockbackTime;
     o.knockZ = dz * cfg.knockback / cfg.knockbackTime;
     o.knockTicks = secToTicks(cfg.knockbackTime, cfg);
     o.stunTicks = secToTicks(cfg.hitStunTime, cfg);
-    o.invulnTicks = secToTicks(cfg.invulnTime, cfg);
+    o.invulnTicks = harmless ? 0 : secToTicks(cfg.invulnTime, cfg);
     // Getting shot breaks your aim.
     // Getting hit cancels focus and any charge (empowered shot included); focus needs a fresh press.
     o.ads = false; o.adsTicks = 0; o.adsLock = true;
@@ -387,6 +391,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
     if (o.hp === 0) {
       // Last one standing wins the round. In a duel that is the first kill.
       state.stats.kills[p.id]++;
+      if (sb) { sb.respawnTicks[o.id] = secToTicks(SANDBOX_RESPAWN_TIME, cfg); return; } // no rounds in the sandbox
       const standing = state.players.filter((q) => q.hp > 0);
       state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length });
       if (standing.length > 1) return;
@@ -404,6 +409,18 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
       }
     }
   }
+}
+
+/** Seconds a knocked-out player stays down in the practice sandbox. */
+export const SANDBOX_RESPAWN_TIME = 1.5;
+
+/** Bring a sandbox player back at full health where they were placed (their spawn), briefly invulnerable. */
+export function respawn(state: GameState, id: number, cfg: Config = defaultConfig) {
+  const old = state.players[id];
+  const p = newPlayer(id, state, old.dummy, cfg);
+  p.invulnTicks = secToTicks(1, cfg);
+  state.players[id] = p;
+  if (state.sandbox) state.sandbox.respawnTicks[id] = 0;
 }
 
 /** Start a fresh match keeping the same players (and dummy setting). */
