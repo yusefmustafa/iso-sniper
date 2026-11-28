@@ -110,7 +110,7 @@ export class Hud {
     const linkBox = (link: string, copied: boolean) => `<div class="link"><input readonly value="${escapeHtml(link)}" />${btn('copy', copied ? 'Copied' : 'Copy', true)}</div>`;
     let body = '';
     if (view.kind === 'menu') {
-      body = `${nameBox(view.name, 'create', 'Create online match', view.color)}${btn('practice', 'Practice')}${btn('practicebot', 'Practice vs bot')}${btn('practiceffa', 'Practice free-for-all (3 bots)')}
+      body = `${nameBox(view.name, 'create', 'Create online match', view.color)}${btn('practice', 'Practice')}
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}`;
     } else if (view.kind === 'invite') {
       body = `<p class="hint invite">You've been invited to a match.</p>${nameBox(view.name, 'join', 'Join match', view.color)}${btn('cancel', 'Back')}
@@ -313,6 +313,7 @@ export class Hud {
         `<div class="side${p.hp > 0 ? '' : ' out'}" style="--c:${hex(PLAYER_COLORS[p.id])}">${name(p.id)} ${dots(state.score[p.id], PLAYER_COLORS[p.id])}</div>`).join('')}`;
     }
     if (this.scoreKey !== html) { this.scoreKey = html; this.score.innerHTML = html; }
+    this.score.style.display = state.sandbox ? 'none' : 'flex'; // the practice sandbox has no rounds
     this.score.classList.toggle('many', n > 2);
 
     this.tags.forEach((el, i) => { if (i >= n) el.style.display = 'none'; });
@@ -320,7 +321,7 @@ export class Hud {
       const s = toScreen(p.x, 2.2, p.z);
       const el = this.tags[i];
       // Someone knocked out of a free-for-all round has no body to hang a tag over.
-      el.style.display = p.hp > 0 || n === 2 ? 'flex' : 'none';
+      el.style.display = p.hp > 0 || (n === 2 && !state.sandbox) ? 'flex' : 'none';
       el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
       el.style.setProperty('--c', hex(PLAYER_COLORS[i]));
       const [who, pips] = el.children as unknown as HTMLElement[];

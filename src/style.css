@@ -198,3 +198,44 @@ body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-panel,
 .join .slot .role { text-transform: uppercase; font-size: 11px; letter-spacing: 0.08em; }
 .join .slot:not(.is-ready):not(.open) { background: rgba(255,255,255,0.015); }
 .join .slot.is-ready { background: rgba(79,220,122,0.06); }
+
+/* Practice sandbox panel (left edge). Faded while you play; Tab frees the mouse to click it. */
+.sandbox { position: fixed; top: 50%; left: 14px; transform: translateY(-50%); z-index: 3; width: 248px; max-height: calc(100% - 28px); overflow-y: auto;
+  padding: 10px; border-radius: 14px; background: rgba(10, 12, 16, 0.72); border: 1px solid rgba(255,255,255,0.08);
+  font-size: 12px; color: var(--ink); pointer-events: none; opacity: 0.78; transition: opacity 0.15s, border-color 0.15s; }
+.sandbox.free { pointer-events: auto; opacity: 1; border-color: rgba(255,138,61,0.6); }
+.sandbox.collapsed { width: auto; padding: 4px; }
+.sandbox button { font: inherit; color: inherit; cursor: pointer; }
+.sandbox kbd { font: 700 10px/1 ui-monospace, monospace; padding: 3px 5px; border-radius: 4px; background: rgba(255,255,255,0.1); color: var(--quiet); margin-left: auto; }
+.sandbox .head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 4px 8px; background: none; border: 0; text-align: left; }
+.sandbox.collapsed .head { padding: 4px 6px; }
+.sandbox .head b { letter-spacing: 0.14em; font-size: 12px; color: #ffcf5c; }
+.sandbox .head .hint { color: var(--quiet); font-size: 11px; }
+.sandbox .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sandbox .grid2 button, .sandbox .row { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 8px;
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); text-align: left; }
+.sandbox .grid2 button:hover:not(:disabled), .sandbox .row:hover { background: rgba(255,255,255,0.1); }
+.sandbox .big { font-weight: 800 !important; font-size: 13px !important; background: rgba(255,138,61,0.18) !important; border-color: rgba(255,138,61,0.5) !important; }
+.sandbox button:disabled { opacity: 0.4; cursor: default; }
+.sandbox .sub, .sandbox .empty { margin: 5px 2px 6px; color: var(--quiet); font-size: 11px; }
+.sandbox .targets { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.sandbox .target { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 8px; border-radius: 8px; border-left: 3px solid var(--c); background: rgba(255,255,255,0.04); }
+.sandbox .target b { color: var(--c); white-space: nowrap; }
+.sandbox .target.down b { opacity: 0.45; }
+.sandbox .target em { color: var(--quiet); font-style: normal; margin-left: auto; text-transform: capitalize; }
+.sandbox .target .mode { margin-left: auto; padding: 3px 7px; border-radius: 6px; background: rgba(255,255,255,0.08); border: 0; font-size: 11px; }
+.sandbox .target .x { padding: 2px 6px; border: 0; background: none; color: var(--quiet); }
+.sandbox .target .x:hover { color: #ff6b6b; }
+.sandbox h4 { margin: 10px 2px 4px; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--quiet); }
+.sandbox .row { width: 100%; margin-top: 4px; }
+.sandbox .pill { font-style: normal; font-weight: 800; font-size: 10px; padding: 2px 6px; border-radius: 999px; background: rgba(255,255,255,0.1); color: var(--quiet); margin-left: auto; }
+.sandbox .pill.on { background: #ff8a3d; color: #1a1209; }
+.sandbox .pill + kbd { margin-left: 0; }
+.sandbox .seg-row { cursor: default; }
+.sandbox .seg-row:hover { background: rgba(255,255,255,0.05); }
+.sandbox .seg { display: flex; margin-left: auto; border-radius: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,0.14); }
+.sandbox .seg button { padding: 3px 7px; border: 0; background: none; color: var(--quiet); font-size: 11px; }
+.sandbox .seg button.on { background: #ff8a3d; color: #1a1209; font-weight: 700; }
+.sandbox .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 10px; text-align: center; color: var(--quiet); font-size: 10px; }
+.sandbox .stats b { display: block; color: var(--ink); font-size: 13px; }
+body.bot .sandbox { display: none !important; }
