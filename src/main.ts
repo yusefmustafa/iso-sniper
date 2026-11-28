@@ -178,9 +178,11 @@ function onLobby(id: string, value?: string) {
     room.removeBot(Number(value));
   } else if (id === 'copy' && lobby.kind === 'room' && roomId) {
     const url = linkFor(roomId);
+    // The link itself turns into the preview card, so the text is just who sent it.
+    const text = `${myName || 'Someone'} challenged you to a Snipefight`;
     // On a phone, the share sheet (Messages, WhatsApp...); otherwise the clipboard.
-    if (TOUCH && navigator.share) { void navigator.share({ title: 'Snipefight', text: 'Join my Snipefight match', url }).catch(() => {}); return; }
-    void navigator.clipboard?.writeText(url).catch(() => {});
+    if (TOUCH && navigator.share) { void navigator.share({ title: 'Snipefight', text, url }).catch(() => {}); return; }
+    void navigator.clipboard?.writeText(`${text}\n${url}`).catch(() => {});
     lobby = { ...lobby, copied: true };
   } else if (id === 'ready' && room && room.state.local !== null) {
     room.setReady(!room.state.slots[room.state.local]?.ready);
