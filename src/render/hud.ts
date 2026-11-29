@@ -179,7 +179,9 @@ export class Hud {
       el('div', 'who', row);
       el('div', 'pips', t);
       el('div', 'buffs', t);
-      el('div', 'pu-pop', t);
+      const pop = el('div', 'pu-pop', t);
+      // Done once it has played: a tag hidden while you're dead would replay it on respawn.
+      pop.addEventListener('animationend', (e) => { if (e.target === pop) pop.classList.remove('go'); });
       this.tags.push(t);
     }
     this.heldEl = el('div', 'held', this.root);
