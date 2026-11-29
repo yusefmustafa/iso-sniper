@@ -34,6 +34,8 @@ export interface Settings {
   rollCooldown: '1' | '0.75' | '0.5';
   /** How well a bot added to an online room plays (and the sandbox's first default). */
   botLevel: 'easy' | 'normal' | 'hard';
+  /** Dev: camera framing. 'equal': every screen shape sees the same arena area. 'wide': fixed height, wider screens see more (the old way). */
+  cameraView: 'equal' | 'wide';
   /** Touch and controller: the aim locks onto the player you point the stick at, and follows them. */
   lockOn: 'on' | 'off';
   /** Touch controls only: while aiming, the laser is pulled a little toward a player it nearly covers. */
@@ -57,7 +59,7 @@ export interface Settings {
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', walkStyle: 'tactical', aimPose: 'eye', phaseLanding: 'slide', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', walkStyle: 'tactical', aimPose: 'eye', phaseLanding: 'slide', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', empoweredStyle: 'pierce',
   rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSkid: 'long', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap',
   powerupLook: 'badge', powerupNames: 'on' };
 
@@ -117,6 +119,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'lockOn', label: 'Lock-on (touch, controller)',
     hint: 'Hip fire only. Point the aim stick roughly at a player and your aim locks onto them, following them as you both move, even after you let go. Point well away to let go. The laser is always aimed by hand. Mouse never locks.',
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'cameraView', label: 'Camera view', dev: true,
+    hint: 'Same area: every screen sees the same amount of arena as a 16:9 monitor, so a wide phone gets a bit more width and a bit less height instead of seeing more. Wider sees more: the old way, fixed height, so a phone in landscape saw about 20% more to the sides than a desktop.',
+    options: [{ value: 'equal', label: 'Same area' }, { value: 'wide', label: 'Wider sees more' }],
   },
   {
     key: 'laserAssist', label: 'Touch laser help',
