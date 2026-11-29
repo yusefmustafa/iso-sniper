@@ -3,7 +3,7 @@ import { defaultArena, rayHitWorld, rayToCircle, rayToWorld, resolveCircle } fro
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
-import { newPool, rayToBalls, shove, strikeBall, tickPool } from './pool';
+import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
 import { emptyStats, MAX_PLAYERS, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire } from './types';
 
@@ -244,10 +244,14 @@ export function respawnPoint(state: GameState, id: number): { x: number; z: numb
 /** Bring a Blitz player back at a respawn point, briefly invulnerable (until the time runs out or they shoot). */
 function blitzRespawn(state: GameState, id: number, cfg: Config) {
   const old = state.players[id];
-  const at = respawnPoint(state, id);
+  // Pool Brawl: a shot player comes back where they fell (a pocketed one at a respawn point).
+  const pool = state.pool;
+  const at = pool?.spot[id] ? { x: pool.spotX[id], z: pool.spotZ[id] } : respawnPoint(state, id);
+  if (pool) pool.spot[id] = 0;
   const p = newPlayer(id, state, old.dummy, cfg);
   p.x = at.x; p.z = at.z;
   p.aim = datan2(-at.z, -at.x); // facing the middle
+  if (pool) resolveCircle(state.arena, p, cfg.playerRadius);
   p.invulnTicks = secToTicks(cfg.respawnInvulnTime, cfg);
   // Buttons held through the death don't fire or roll the instant you're back: press again.
   p.prevFire = true; p.prevRoll = true;
@@ -644,9 +648,18 @@ function firePool(state: GameState, p: PlayerState, cfg: Config) {
     state.stats.hits[p.id]++;
     if (charged) state.stats.charged[p.id]++;
     state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], dist);
-    shove(state, o, dx, dz, charged ? cfg.poolRailKnock : cfg.poolShotKnock, p.id, cfg);
+    // One shot kills (yusef, 2026-11-29): a point for the shooter, and they come back right where they fell.
+    o.hp = 0;
+    o.ads = false; o.knockTicks = 0; o.vx = 0; o.vz = 0;
+    pool.spot[o.id] = 1; pool.spotX[o.id] = o.x; pool.spotZ[o.id] = o.z;
+    pool.attacker[o.id] = -1; pool.attackerTicks[o.id] = 0;
+    state.score[p.id]++;
+    state.stats.kills[p.id]++;
+    state.blitz!.respawnTicks[o.id] = secToTicks(cfg.poolRespawnTime, cfg);
     state.hitstop = charged ? cfg.chargedHitstopFrames : cfg.hitstopFrames;
-    state.events.push({ type: 'hit', player: o.id, by: p.id, damage: 0, dirX: dx, dirZ: dz });
+    state.events.push({ type: 'hit', player: o.id, by: p.id, damage: 1, dirX: dx, dirZ: dz });
+    state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: state.players.filter((q) => q.hp > 0).length });
+    checkOvertime(state, cfg);
   } else if (ball.index >= 0 && ball.t <= dist + 1e-9) {
     const speed = charged ? cfg.poolRailSpeed : aimed ? cfg.poolShotSpeed : cfg.poolHipShotSpeed;
     strikeBall(pool, ball.index, tx, tz, speed, p.id, cfg);
