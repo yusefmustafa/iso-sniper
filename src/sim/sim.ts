@@ -746,6 +746,8 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
   state.events.push({ type: 'hit', player: o.id, by: p.id, damage, dirX: dx, dirZ: dz });
 
   if (o.hp > 0) return false;
+  // Dying drops every power-up you held.
+  clearPowerups(o);
   // Last one standing wins the round. In a duel that is the first kill.
   state.stats.kills[p.id]++;
   if (sb) { sb.respawnTicks[o.id] = secToTicks(SANDBOX_RESPAWN_TIME, cfg); return false; } // no rounds in the sandbox
@@ -775,6 +777,11 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
     state.phaseTicks = secToTicks(cfg.roundEndTime, cfg);
   }
   return true;
+}
+
+/** Take away every power-up a player holds (on death). */
+export function clearPowerups(p: PlayerState) {
+  p.phaseCharges = 0; p.rollPhased = false; p.fmjShots = 0; p.shotgunShots = 0; p.ricochetShots = 0; p.tripwireShots = 0; p.shield = 0;
 }
 
 /** Seconds a knocked-out player stays down in the practice sandbox. */
