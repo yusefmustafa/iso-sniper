@@ -517,3 +517,16 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .settings-panel .slider output { min-width: 42px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .settings-panel .slider button { font: inherit; font-size: 12px; padding: 5px 9px; border-radius: 8px; color: var(--quiet); background: transparent;
   border: 1px solid rgba(255,255,255,0.16); cursor: pointer; }
+
+/* Hardware acceleration off: small note at the bottom, above everything, dismissible. */
+.hwaccel { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1000; display: flex; gap: 12px;
+  align-items: flex-start; width: min(560px, calc(100vw - 32px)); padding: 12px 14px; border-radius: 12px;
+  background: rgba(10, 12, 16, 0.92); border: 1px solid #f5a524; box-shadow: 0 8px 28px rgba(0,0,0,0.5);
+  font-size: 13px; line-height: 1.45; pointer-events: auto; cursor: default; }
+.hwaccel-text { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.hwaccel-text b { color: #f5a524; }
+.hwaccel-text span { color: var(--ink); }
+.hwaccel code { -webkit-user-select: all; user-select: all; background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; }
+.hwaccel button { font: inherit; color: var(--ink); background: rgba(255,255,255,0.1); border: 0; border-radius: 6px; cursor: pointer; }
+.hwaccel-copy { padding: 1px 8px; font-size: 12px !important; }
+.hwaccel-close { padding: 0 8px; font-size: 18px !important; line-height: 1.4; }
