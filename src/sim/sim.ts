@@ -72,7 +72,7 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
     tick: 0, seed: opts.seed ?? 12345, phase: 'countdown', phaseTicks: secToTicks(cfg.countdownTime, cfg),
     round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: defaultArena(n), events: [],
     rules, blitz: rules.mode === 'blitz' ? newBlitz(n, rules, cfg) : undefined,
-    pickups: [], pickupClock: 0, nextPickupId: 1, wires: [],
+    pickups: [], pickupClock: 0, nextPickupId: 1, wires: [], waiting: 0,
   };
   resetPickups(state, cfg);
   for (let i = 0; i < n; i++) state.players.push(newPlayer(i, state, i > 0 && !!opts.dummyP2, cfg));
@@ -128,10 +128,19 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
 
   switch (state.phase) {
     case 'countdown': {
-      const before = Math.ceil(state.phaseTicks / cfg.tickRate);
-      state.phaseTicks--;
-      const after = Math.ceil(state.phaseTicks / cfg.tickRate);
-      if (after !== before && after > 0) state.events.push({ type: 'countdown', secondsLeft: after });
+      // A phone player still in portrait holds the countdown at the start (only the
+      // match's first one: their client stops asking once round 1 is over). Releasing
+      // it from one tick over the full time flashes a fresh "3" as it starts.
+      state.waiting = 0;
+      commands.forEach((c, i) => { if (c?.wait && !state.players[i]?.dummy) state.waiting |= 1 << i; });
+      const hold = state.waiting !== 0;
+      if (hold) state.phaseTicks = secToTicks(cfg.countdownTime, cfg) + 1;
+      else {
+        const before = Math.ceil(state.phaseTicks / cfg.tickRate);
+        state.phaseTicks--;
+        const after = Math.ceil(state.phaseTicks / cfg.tickRate);
+        if (after !== before && after > 0) state.events.push({ type: 'countdown', secondsLeft: after });
+      }
       // Players can aim during the countdown but not move or shoot.
       state.players.forEach((p, i) => {
         const c = commands[i];

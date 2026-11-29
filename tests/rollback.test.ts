@@ -328,3 +328,24 @@ describe('blitz online', () => {
     for (const s of rest) expect(s.state.score).toEqual(a.state.score);
   });
 });
+
+describe('waiting for a phone to turn sideways', () => {
+  it('both peers hold the countdown on the same frames and start together', () => {
+    const { net: link, sessions: [a, b] } = mesh(2, { latencyMs: 70, jitterMs: 15, loss: 0.05, random: lcg(4) });
+    let started = [-1, -1];
+    for (let i = 0; i < 900; i++) {
+      a.tick(scripted(0, a.frame, a.state));
+      b.tick({ ...scripted(1, b.frame, b.state), wait: b.state.phase === 'countdown' && b.frame < 400 });
+      [a, b].forEach((s, k) => { if (started[k] < 0 && s.state.phase === 'playing') started[k] = s.frame; });
+      link.advance(1000 / 60);
+    }
+    for (let i = 0; i < 60; i++) { a.tick(emptyCommand()); b.tick(emptyCommand()); link.advance(1000 / 60); }
+    expect(started[0]).toBeGreaterThan(400);
+    expect(a.stats.desyncFrame).toBeNull();
+    expect(b.stats.desyncFrame).toBeNull();
+    const ha = a.hashes.local, hb = b.hashes.local;
+    const common = [...ha.keys()].filter((k) => hb.has(k));
+    expect(common.length).toBeGreaterThan(5);
+    for (const k of common) expect(ha.get(k)).toBe(hb.get(k));
+  });
+});
