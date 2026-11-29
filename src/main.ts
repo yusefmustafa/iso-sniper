@@ -29,7 +29,7 @@ import { warnIfSoftwareRendering } from './render/hwaccel';
 import { aimThrough, createGame, secToTicks, step } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
-import { cleanRules, DEFAULT_RULES, emptyCommand, MAX_PLAYERS, type Command, type GameState, type MatchRules, type PowerupKind, type SimEvent } from './sim/types';
+import { cleanRules, DEFAULT_RULES, emptyCommand, MAX_PLAYERS, type Command, type GameState, type MatchRules, type SimEvent } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 // Before the renderer, so the note still shows if WebGL can't start at all.
@@ -577,23 +577,11 @@ function handleEvents(events: SimEvent[]) {
     // Practice names the colors ("ORANGE WINS"); online uses the players' names.
     const winner = names[('player' in e ? e.player : 0) as number]?.toUpperCase();
     if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(`${tag(e.by)} eliminated ${tag(e.player)}`);
-    if (e.type === 'pickup' && e.player === localSlot()) hud.feed(POWERUP_HINTS[e.kind](), 3);
     if (e.type === 'overtime') hud.flash('OVERTIME', pool ? 'TIED ON POINTS · NEXT POINT WINS' : 'TIED ON KILLS · NEXT KILL THAT BREAKS THE TIE WINS', 2.2);
     if (e.type === 'roundWon') hud.flash(`${winner} WINS`, ffa ? 'LAST ONE STANDING' : `${e.score[0]} - ${e.score[1]}`, 2);
     if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, e.timeUp ? 'TIME\'S UP' : pool && !state.blitz?.overtime ? 'SANK THE 8' : '', 2.8); // the results card follows
   }
 }
-
-const POWERUP_HINTS: Record<PowerupKind, () => string> = {
-  phase: () => `<b style="--c:#6fe7ff">PHASE</b> your next ${config.phaseCharges} rolls blink, even over cover`,
-  fmj: () => `<b style="--c:#ffc24a">FMJ</b> next ${config.fmjShots} shots go through cover`,
-  shotgun: () => `<b style="--c:#ff6b4a">SHOTGUN</b> next ${config.shotgunShots} shots are close range blasts`,
-  ricochet: () => `<b style="--c:#8dff5a">RICOCHET</b> next ${config.ricochetShots} shots bounce off one wall`,
-  tripwire: () => `<b style="--c:#d27bff">TRIPWIRE</b> your next shot strings a deadly wire back along its line`,
-  shield: () => `<b style="--c:#5b8cff">SHIELD</b> a bubble that blocks the next hit, then breaks`,
-};
-/** The player this browser controls. */
-const localSlot = () => (mode === 'online' && session ? session.local : 0);
 
 /** Input for a bot seat this browser plays (a host-run bot, or a dropped player on the host). */
 function botCommand(slot: number, s: GameState): Command {
@@ -608,7 +596,9 @@ function checkDrops() {
   if (session.stats.droppedSelf) { endOnline('Your connection fell too far behind the others, so a bot took over your player.'); return; }
   for (; dropsSeen < session.drops.length; dropsSeen++) {
     const [slot] = session.drops[dropsSeen];
-    if (!BOT) hud.feed(`${tag(slot)} lost connection. A bot took over.`, 5);
+    // The feed is for kills and players coming and going: a player who left on purpose says so.
+    const left = gone.has(setup?.slots[slot]?.owner ?? '');
+    if (!BOT) hud.feed(`${tag(slot)} ${left ? 'left the match' : 'lost connection'}. A bot took over.`, 5);
     labels[slot] = `${names[slot]} (bot)`;
   }
 }
