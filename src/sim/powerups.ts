@@ -72,6 +72,7 @@ export function practicePickups(): Pickup[] {
 /** Pickup state for the start of a match or HP round. */
 export function resetPickups(state: GameState, cfg: Config) {
   state.wires = [];
+  state.rails = [];
   if (state.sandbox) {
     for (const k of state.pickups) k.cooldown = 0;
     return;

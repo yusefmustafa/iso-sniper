@@ -7,7 +7,7 @@ export function createTuningPanel(locked: () => boolean = () => false) {
   const groups: Record<string, (keyof typeof config)[]> = {
     Movement: ['walkSpeed', 'sprintSpeed', 'adsSpeed', 'accelTime', 'stopTime', 'sprintRampTime', 'gunRaiseTime', 'sprintShotPause'],
     Roll: ['rollDistance', 'rollTime', 'rollCooldown', 'rollEarlyBuffer', 'rollEndSpeedFactor', 'rollTowardCursor', 'kneelWindow'],
-    Shooting: ['hipSpreadDeg', 'hipBloom', 'hipSpreadStillDeg', 'hipSpreadSprintDeg', 'boltTime', 'kneelChargeTime', 'chargedBeamRadius', 'chargedBoltTime', 'chargedPierce', 'inputBuffer'],
+    Shooting: ['hipSpreadDeg', 'hipBloom', 'hipSpreadStillDeg', 'hipSpreadSprintDeg', 'boltTime', 'kneelChargeTime', 'chargedBeamRadius', 'chargedBoltTime', 'chargedPierce', 'railTrailTime', 'inputBuffer'],
     'Hit feel': ['hitstopFrames', 'chargedHitstopFrames', 'knockback', 'hitStunTime', 'invulnTime', 'selfKnockback', 'knockbackTime', 'finalShotSlowmo', 'finalShotSlowmoTime'],
     'Power-ups': ['powerups', 'pickupFirstDelay', 'pickupInterval', 'pickupMax', 'pickupLifetime', 'pickupRadius', 'pickupPadRespawn',
       'phaseCharges', 'phaseDistance', 'phaseSlide', 'phaseTime', 'phaseCooldown', 'fmjShots', 'shotgunShots', 'shotgunSpreadDeg', 'shotgunPellets', 'shotgunRange', 'shotgunBoltTime', 'shotgunKnockback',

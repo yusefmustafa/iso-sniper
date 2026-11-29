@@ -74,6 +74,45 @@ describe('shooting', () => {
     expect(traceShot(g, 0, 0, z, 1, 0, config.chargedBeamRadius).hit).toBe(null);
   });
 
+  /** P0 fires a Rail Shot straight down +Z, well clear of P1. Returns the shot's x line. */
+  function railShotPastP1(g: GameState) {
+    g.players[1].x = g.players[0].x + 3; g.players[1].z = g.players[0].z + 3;
+    const down = Math.PI / 2;
+    run(g, 1, () => cmd({ moveX: 1, roll: true, aim: down }), () => cmd());
+    run(g, T(config.rollTime) + 1, () => cmd({ ads: true, roll: true, aim: down }), () => cmd());
+    run(g, T(config.kneelChargeTime) + 1, () => cmd({ ads: true, roll: true, aim: down }), () => cmd());
+    const ev = run(g, 1, () => cmd({ ads: true, roll: true, fire: true, aim: down }), () => cmd());
+    const shot = ev.find((e) => e.type === 'shot');
+    expect(shot && shot.type === 'shot' && shot.charged && shot.hit === null).toBe(true);
+    expect(g.rails.length).toBe(1);
+    return g.rails[0].ax;
+  }
+
+  it('the Rail Shot leaves a short lethal trail: walking into it kills', () => {
+    const g = playing();
+    const hp = g.players[1].hp;
+    expect(hp).toBeGreaterThan(1);
+    const lineX = railShotPastP1(g);
+    // Step into the line, just touching it with the body.
+    g.players[1].x = lineX + config.playerRadius + config.chargedBeamRadius - 0.05;
+    const ev = run(g, 2, () => cmd(), () => cmd());
+    expect(ev.some((e) => e.type === 'railBurn' && e.player === 1)).toBe(true);
+    expect(g.players[1].hp).toBe(0);
+  });
+
+  it('the Rail Shot trail burns out after railTrailTime, and never hurts the shooter', () => {
+    const g = playing();
+    const hp = g.players[1].hp;
+    const lineX = railShotPastP1(g);
+    g.players[0].x = lineX; // the shooter standing in their own trail is fine
+    run(g, T(config.railTrailTime) + config.chargedHitstopFrames + 2, () => cmd(), () => cmd());
+    expect(g.rails.length).toBe(0);
+    expect(g.players[0].hp).toBeGreaterThan(0);
+    g.players[1].x = lineX;
+    run(g, 3, () => cmd(), () => cmd());
+    expect(g.players[1].hp).toBe(hp);
+  });
+
   it('the empowered shot reloads faster than a normal one', () => {
     const g = playing();
     run(g, 1, (g) => cmd({ moveZ: 1, roll: true, aim: aimAt(g, 0, 1) }));

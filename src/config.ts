@@ -43,6 +43,7 @@ export const config = {
   boltTime: 1.2,
   kneelChargeTime: 0.5, // empowered shot charge; only charges while kneeling (roll into focus)
   chargedBeamRadius: 0.25, // the empowered shot is a thick beam: it hits anyone within this many meters of its line
+  railTrailTime: 0.5, // seconds a Rail Shot's line stays lethal after the blast (0 = no trail)
   chargedPierce: 1, // 1 = the empowered shot goes through every player on its line (walls still stop it)
   chargedBoltTime: 0.6, // reload after an empowered shot (a normal shot reloads in boltTime)
   shotRange: 60,

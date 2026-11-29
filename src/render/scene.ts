@@ -7,6 +7,7 @@ import { PALETTE } from '../colors';
 import { chargeProgress, isCharged, MUZZLE_OFFSET, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
 import { rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
+import { RailFx } from './rail';
 import { PoolFx } from './pool';
 import { POWERUP_COLORS } from './powerIcons';
 import { MAX_PLAYERS, type GameState, type PlayerState, type SimEvent } from '../sim/types';
@@ -65,6 +66,7 @@ export class GameRenderer {
   private glintTexture: THREE.Texture | null = null;
   private deaths = new DeathFx(this.scene);
   private powerups = new PowerupFx(this.scene);
+  private rail = new RailFx(this.scene, typeof document !== 'undefined' ? document.body : null);
   private eight = new EightFx(this.scene);
   private yaw = Math.PI / 4;
   /** Interpolated player positions from the last render, for overlays. */
@@ -299,18 +301,23 @@ export class GameRenderer {
         // Ricochet: two legs, a green streak on each, and a spray of sparks off the wall it glanced off.
         const kind = e.fmj ? 'fmj' : 'ricochet';
         this.spawnTracer(e.fromX, e.fromZ, e.bounce.x, e.bounce.z, e.charged, e.player, kind);
-        this.spawnTracer(e.bounce.x, e.bounce.z, e.toX, e.toZ, e.charged, e.player, kind);
+        this.spawnTracer(e.bounce.x, e.bounce.z, e.toX, e.toZ, e.charged, e.player, kind, false);
         this.spawnSparks(e.bounce.x, e.bounce.z, POWERUP_COLORS.ricochet, 12);
         this.powerups.bounce(e.bounce.x, e.bounce.z);
         if (e.fmj) this.coverSparks(e.fromX, e.fromZ, e.bounce.x, e.bounce.z, state);
-        this.views[e.player].char.recoil = e.charged ? 1.6 : 1;
+        this.views[e.player].char.recoil = e.charged ? 2.2 : 1;
         this.muzzleLight.position.set(e.fromX, AIM_HEIGHT + 0.2, e.fromZ);
-        this.muzzleLight.intensity = e.charged ? 40 : 25;
-        this.addTrauma(e.charged ? 0.35 : 0.2);
+        this.muzzleLight.intensity = e.charged ? 110 : 25;
+        this.addTrauma(e.charged ? 0.75 : 0.2);
+        if (e.charged) this.zoomVel -= 7; // the camera flinches in with the blast
         for (const id of e.hits) this.spawnSparks(state.players[id].x, state.players[id].z, e.blocked ? 0xffffff : PLAYER_COLORS[id], 14);
         if (e.hit === null || e.hits.length > 1) this.spawnSparks(e.toX, e.toZ, 0xffe2b0, 8);
       } else if (e.type === 'tripwire') {
         this.powerups.wireShot(e.ax, e.az);
+      } else if (e.type === 'railBurn') {
+        this.rail.burn(e.x, e.z);
+        this.spawnSparks(e.x, e.z, 0xbfe6ff, 22);
+        this.addTrauma(0.5);
       } else if (e.type === 'tripped') {
         this.powerups.snap(e.wire, e.x, e.z);
         this.spawnSparks(e.x, e.z, POWERUP_COLORS.tripwire, 18);
@@ -318,10 +325,11 @@ export class GameRenderer {
       } else if (e.type === 'shot') {
         this.spawnTracer(e.fromX, e.fromZ, e.toX, e.toZ, e.charged, e.player, e.fmj ? 'fmj' : 'normal');
         if (e.fmj) this.coverSparks(e.fromX, e.fromZ, e.toX, e.toZ, state);
-        this.views[e.player].char.recoil = e.charged ? 1.6 : 1;
+        this.views[e.player].char.recoil = e.charged ? 2.2 : 1;
         this.muzzleLight.position.set(e.fromX, AIM_HEIGHT + 0.2, e.fromZ);
-        this.muzzleLight.intensity = e.charged ? 40 : 25;
-        this.addTrauma(e.charged ? 0.35 : 0.2);
+        this.muzzleLight.intensity = e.charged ? 110 : 25;
+        this.addTrauma(e.charged ? 0.75 : 0.2);
+        if (e.charged) this.zoomVel -= 7; // the camera flinches in with the blast
         // A shot into an invulnerable player stops in a burst of white: no damage.
         const pierced = e.hits.length > 0 && Math.hypot(e.toX - state.players[e.hits[0]].x, e.toZ - state.players[e.hits[0]].z) > 1.5;
         if (pierced) {
@@ -364,6 +372,7 @@ export class GameRenderer {
         this.camVel.set(0, 0, 0);
         this.deaths.clear();
         this.powerups.clear();
+        this.rail.clear();
       }
     }
     this.eight.onEvents(events);
@@ -380,6 +389,7 @@ export class GameRenderer {
     this.deaths.spawn(0, 0, PLAYER_COLORS[0], 1, 0);
     for (const v of this.views) { v.char.glint.visible = true; v.char.showGhosts(true); }
     this.powerups.setWarm(true);
+    this.rail.warm(true);
     this.pool.setWarm(true);
     this.powerups.phase(0, 0, 1, 0, PLAYER_COLORS[0]);
     this.renderer.compile(this.scene, this.camera);
@@ -387,6 +397,7 @@ export class GameRenderer {
     for (const v of this.views) { v.char.glint.visible = false; v.char.showGhosts(false); }
     this.powerups.setWarm(false);
     this.powerups.clear();
+    this.rail.warm(false);
     for (const t of this.tracers) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); (t.mesh.material as THREE.Material).dispose(); }
     for (const sp of this.sparks) { this.scene.remove(sp.mesh); sp.mesh.geometry.dispose(); (sp.mesh.material as THREE.Material).dispose(); }
     this.tracers = []; this.sparks = [];
@@ -413,7 +424,7 @@ export class GameRenderer {
     }
   }
 
-  private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number, kind: 'normal' | 'fmj' | 'pellet' | 'ricochet' = 'normal') {
+  private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number, kind: 'normal' | 'fmj' | 'pellet' | 'ricochet' = 'normal', muzzle = true) {
     const len = Math.hypot(tx - fx, tz - fz);
     const add = (color: number, w: number, h: number, life: number, opacity: number) => {
       const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -424,10 +435,10 @@ export class GameRenderer {
       this.tracers.push({ mesh, life, max: life, peak: opacity });
     };
     if (charged) {
-      // The empowered shot is a thick beam: a soft band as wide as what it hits, around a hot white core.
-      const beamW = Math.max(0.2, config.chargedBeamRadius * 2);
-      add(0xcfe6ff, beamW, beamW * 0.5, 0.32, 0.55);
-      add(0xffffff, 0.16, 0.16, 0.24, 1);
+      // The Rail Shot is an energy blast (render/rail.ts); the trail it leaves is drawn from the sim's rails.
+      this.rail.blast(fx, fz, tx, tz, muzzle);
+      const len2 = Math.hypot(tx - fx, tz - fz);
+      for (let d = 0.5; d < len2; d += 1.4) this.spawnSparks(fx + ((tx - fx) * d) / len2, fz + ((tz - fz) * d) / len2, 0xbfe6ff, 2);
     } else if (kind === 'pellet') {
       add(0xffd2a0, 0.04, 0.04, 0.12, 0.9);
     } else if (kind === 'ricochet') {
@@ -491,6 +502,7 @@ export class GameRenderer {
     this.updateCamera(state, positions, dt);
     this.updateEffects(dt);
     this.powerups.update(state, dt);
+    this.rail.update(state, dt);
     this.pool.update(state, alpha, dt);
     this.eight.update(state, alpha, dt);
     this.renderer.render(this.scene, this.camera);
