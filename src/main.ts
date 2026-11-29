@@ -558,6 +558,8 @@ const POWERUP_HINTS: Record<PowerupKind, () => string> = {
   phase: () => `<b style="--c:#6fe7ff">PHASE</b> your next ${config.phaseCharges} rolls blink, even over cover`,
   fmj: () => `<b style="--c:#ffc24a">FMJ</b> next ${config.fmjShots} shots go through cover`,
   shotgun: () => `<b style="--c:#ff6b4a">SHOTGUN</b> next ${config.shotgunShots} shots are close range blasts`,
+  ricochet: () => `<b style="--c:#8dff5a">RICOCHET</b> next ${config.ricochetShots} shots bounce off one wall`,
+  tripwire: () => `<b style="--c:#d27bff">TRIPWIRE</b> your next shot strings a deadly wire back along its line`,
 };
 /** The player this browser controls. */
 const localSlot = () => (mode === 'online' && session ? session.local : 0);
@@ -771,7 +773,7 @@ function applyEmpoweredShot() {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.shotgunSpread}`;
+  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.shotgunSpread}|${settings.tripwireLife}|${settings.tripwireSnap}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 1;
@@ -781,6 +783,8 @@ function applyPowerupSettings() {
   config.pickupMax = { few: 1, normal: 2, lots: 3 }[settings.pickupRate];
   config.phaseDistance = { short: 6, normal: 7, long: 8.5 }[settings.phaseDistance];
   config.shotgunSpreadDeg = { tight: 18, wide: 28, huge: 40 }[settings.shotgunSpread];
+  config.tripwireLifetime = { '6': 6, '12': 12, round: 0 }[settings.tripwireLife];
+  config.tripwireSnap = settings.tripwireSnap === 'snap' ? 1 : 0;
 }
 
 // ---------------------------------------------------------------- bot tab

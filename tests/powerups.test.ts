@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
-import { createGame, secToTicks, step } from '../src/sim/sim';
+import { aimThrough, createGame, secToTicks, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { phaseTarget, PRACTICE_PADS } from '../src/sim/powerups';
 import { cloneState, hashState } from '../src/net/snapshot';
@@ -142,7 +142,7 @@ describe('pickups', () => {
     expect(a.pickups.length).toBe(0);
     expect(a.events.some((e) => e.type === 'pickup' && e.player === 0)).toBe(true);
     const p = a.players[0];
-    expect(p.phaseCharges > 0 || p.fmjShots > 0 || p.shotgunShots > 0).toBe(true);
+    expect(p.phaseCharges > 0 || p.fmjShots > 0 || p.shotgunShots > 0 || p.ricochetShots > 0 || p.tripwireShots > 0).toBe(true);
   });
 
   it('never exceed pickupMax and pop after their lifetime', () => {
@@ -169,7 +169,7 @@ describe('pickups', () => {
 
   it('practice has a pad for every power-up, which refills after being taken', () => {
     const g = createSandbox(1);
-    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fmj', 'phase', 'shotgun']);
+    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fmj', 'phase', 'ricochet', 'shotgun', 'tripwire']);
     const pad = PRACTICE_PADS[2];
     g.players[0].x = pad.x; g.players[0].z = pad.z;
     step(g, [emptyCommand(), emptyCommand()]);
@@ -193,5 +193,138 @@ describe('roll cooldown', () => {
     const ev = run(g, 1, () => cmd({ aim: 0, moveX: 1, roll: true }));
     ev.push(...run(g, T(0.3), () => cmd({ aim: 0, moveX: 1 })));
     expect(ev.some((e) => e.type === 'roll')).toBe(true);
+  });
+});
+
+type Shot = Extract<SimEvent, { type: 'shot' }>;
+const shotIn = (ev: SimEvent[]) => ev.find((e) => e.type === 'shot') as Shot | undefined;
+
+describe('ricochet', () => {
+  // Player 1 sits at (5, 0); its mirror image across the top wall (z = -12.5) is (5, -25).
+  // Aimed at the image, a bounce off that wall comes back down onto them.
+  const bankShot = (g: GameState) => run(g, 1, () => cmd({ aim: aimThrough(-5, 0, 5, -25), ads: true, fire: true }));
+
+  it('bounces off the first wall, angle in = angle out, and can hit someone around the corner', () => {
+    const g = duel();
+    g.players[0].ricochetShots = 3;
+    const shot = shotIn(bankShot(g))!;
+    expect(shot.bounce).toBeDefined();
+    expect(shot.bounce!.z).toBeCloseTo(-12.5, 3);
+    expect(shot.hit).toBe(1);
+    expect(g.players[1].hp).toBe(2);
+    expect(g.players[0].ricochetShots).toBe(2);
+  });
+
+  it('without it, the same shot just hits the wall', () => {
+    const g = duel();
+    const shot = shotIn(bankShot(g))!;
+    expect(shot.bounce).toBeUndefined();
+    expect(shot.hit).toBe(null);
+  });
+
+  it('bounces off cover too, and a shot that hits a player first does not bounce', () => {
+    const g = duel();
+    g.arena = { ...g.arena, boxes: [{ x: 0, z: -4, w: 6, d: 1, h: 1.4 }] }; // its bottom face is at z = -3.5
+    g.players[0].ricochetShots = 3;
+    // Mirror of (5, 0) across z = -3.5 is (5, -7).
+    const shot = shotIn(run(g, 1, () => cmd({ aim: aimThrough(-5, 0, 5, -7), ads: true, fire: true })))!;
+    expect(shot.bounce!.z).toBeCloseTo(-3.5, 3);
+    expect(shot.hit).toBe(1);
+    // Straight at them: stops on them, no bounce.
+    run(g, T(3), () => cmd({ aim: 0 }));
+    const g2 = duel();
+    g2.players[0].ricochetShots = 3;
+    const straight = shotIn(run(g2, 1, () => cmd({ aim: aimThrough(-5, 0, 5, 0), ads: true, fire: true })))!;
+    expect(straight.hit).toBe(1);
+    expect(straight.bounce).toBeUndefined();
+  });
+
+  it('waits while the shotgun is out', () => {
+    const g = duel();
+    g.players[0].ricochetShots = 3;
+    g.players[0].shotgunShots = 1;
+    const shot = shotIn(run(g, 1, () => cmd({ aim: Math.PI / 2, fire: true })))!;
+    expect(shot.pellets).toBeDefined();
+    expect(g.players[0].ricochetShots).toBe(3);
+  });
+});
+
+describe('tripwire', () => {
+  const wireDuel = () => {
+    const g = duel();
+    g.players[1].z = 8; // out of the line of fire
+    g.players[0].tripwireShots = 1;
+    return g;
+  };
+  const shoot = (g: GameState) => run(g, 1, () => cmd({ aim: 0, ads: true, fire: true }), () => cmd({ aim: Math.PI }));
+
+  it('anchors where the shot lands and runs back past the shooter to the far wall', () => {
+    const g = wireDuel();
+    const ev = shoot(g);
+    const strung = ev.find((e) => e.type === 'tripwire') as Extract<SimEvent, { type: 'tripwire' }>;
+    expect(strung).toBeDefined();
+    expect(strung.ax).toBeCloseTo(20, 3); // the shot hit the right wall
+    expect(strung.bx).toBeCloseTo(-20, 3); // and the wire reaches the left one
+    expect(g.players[0].tripwireShots).toBe(0);
+    expect(g.wires).toHaveLength(1);
+  });
+
+  it('stops at cover behind the shooter (the 1 to 7 case)', () => {
+    const g = wireDuel();
+    g.arena = { ...g.arena, boxes: [{ x: -12, z: 0, w: 1, d: 4, h: 1.4 }] };
+    shoot(g);
+    expect(g.wires[0].bx).toBeCloseTo(-11.5, 3);
+  });
+
+  it('forms out from the anchor over time, kills on touch in HP mode, then snaps', () => {
+    const g = wireDuel();
+    shoot(g);
+    // Player 1 steps onto the line near the shooter's end, which forms last.
+    g.players[1].x = -12; g.players[1].z = 0.13;
+    run(g, 2, () => cmd({ aim: 0 }), () => cmd({ aim: Math.PI }));
+    expect(g.players[1].hp).toBe(3); // the wire hasn't got there yet
+    const ev = run(g, T(1), () => cmd({ aim: 0 }), () => cmd({ aim: Math.PI }));
+    expect(ev.some((e) => e.type === 'tripped')).toBe(true);
+    expect(g.players[1].hp).toBe(0); // 3 HP, gone in one
+    expect(g.wires).toHaveLength(0);
+  });
+
+  it('never catches its owner, who is standing on it', () => {
+    const g = wireDuel();
+    shoot(g);
+    const ev = run(g, T(2), () => cmd({ aim: 0 }), () => cmd({ aim: Math.PI }));
+    expect(ev.some((e) => e.type === 'tripped')).toBe(false);
+    expect(g.players[0].hp).toBe(3);
+  });
+
+  it('times out after tripwireLifetime', () => {
+    const g = wireDuel();
+    shoot(g);
+    run(g, T(config.tripwireLifetime) + 2, () => cmd({ aim: 0 }), () => cmd({ aim: Math.PI }));
+    expect(g.wires).toHaveLength(0);
+  });
+
+  it('a ricochet tripwire runs back along the bounced leg', () => {
+    const g = wireDuel();
+    g.players[1].z = 8;
+    g.players[0].ricochetShots = 1;
+    const ev = run(g, 1, () => cmd({ aim: -Math.PI / 4, ads: true, fire: true }));
+    const shot = shotIn(ev)!;
+    const w = g.wires[0];
+    expect(shot.bounce).toBeDefined();
+    expect(w.bx).toBeCloseTo(shot.bounce!.x, 1); // anchored at the end of leg 2, back to the wall it bounced off
+    expect(w.bz).toBeCloseTo(shot.bounce!.z, 1);
+  });
+
+  it('a snapshot copy simulates identically (rollback)', () => {
+    const g = wireDuel();
+    g.players[0].ricochetShots = 3;
+    g.players[0].tripwireShots = 3;
+    const copy = cloneState(g);
+    for (let i = 0; i < T(8); i++) {
+      const c = [cmd({ aim: i / 30, moveZ: Math.sin(i / 25), fire: i % 80 === 0 }), cmd({ aim: Math.PI, moveX: Math.sin(i / 19), moveZ: -Math.cos(i / 23) })];
+      step(g, c); step(copy, c);
+    }
+    expect(hashState(copy)).toBe(hashState(g));
   });
 });

@@ -4,7 +4,7 @@ import type { MatchRules } from '../sim/types';
 
 /** The messages peers send each other. Transports live in mesh.ts and webrtc.ts. */
 
-export const PROTOCOL_VERSION = 6; // 6: power-ups
+export const PROTOCOL_VERSION = 7; // 6: power-ups, 7: Ricochet and Tripwire
 
 export type BotLevelName = 'easy' | 'normal' | 'hard';
 

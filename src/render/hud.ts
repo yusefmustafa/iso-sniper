@@ -487,7 +487,8 @@ export class Hud {
       // Power-ups this player holds: Phase seconds left, FMJ and shotgun shots left.
       const chip = (kind: PowerupKind, n: string) => `<span class="buff" style="--k:${hex(POWERUP_COLORS[kind])}"><img src="${iconUrl(kind)}" alt="${POWERUP_NAMES[kind]}" />${n}</span>`;
       const bh = (p.phaseCharges > 0 ? chip('phase', `×${p.phaseCharges}`) : '')
-        + (p.fmjShots > 0 ? chip('fmj', `×${p.fmjShots}`) : '') + (p.shotgunShots > 0 ? chip('shotgun', `×${p.shotgunShots}`) : '');
+        + (p.fmjShots > 0 ? chip('fmj', `×${p.fmjShots}`) : '') + (p.shotgunShots > 0 ? chip('shotgun', `×${p.shotgunShots}`) : '')
+        + (p.ricochetShots > 0 ? chip('ricochet', `×${p.ricochetShots}`) : '') + (p.tripwireShots > 0 ? chip('tripwire', `×${p.tripwireShots}`) : '');
       if (buffs.innerHTML !== bh) buffs.innerHTML = bh;
     });
   }

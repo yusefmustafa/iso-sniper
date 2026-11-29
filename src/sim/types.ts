@@ -60,10 +60,12 @@ export interface PlayerState {
   rollPhased: boolean; // the current 'roll' stance is a Phase blink (a short recovery), not a ground roll
   fmjShots: number; // shots left that go through cover
   shotgunShots: number; // shots left as a shotgun blast
+  ricochetShots: number; // rifle shots left that bounce off the first wall they hit
+  tripwireShots: number; // rifle shots left that string a tripwire along their line
 }
 
 /** The three power-ups. Order matters: it is the index the RNG picks and the hash stores. */
-export const POWERUP_KINDS = ['phase', 'fmj', 'shotgun'] as const;
+export const POWERUP_KINDS = ['phase', 'fmj', 'shotgun', 'ricochet', 'tripwire'] as const;
 export type PowerupKind = (typeof POWERUP_KINDS)[number];
 
 /** A power-up bubble on the floor. Run into it to take it. */
@@ -75,6 +77,22 @@ export interface Pickup {
   life: number; // ticks until it pops on its own (0 = stays until taken)
   pad: boolean; // practice pad: comes back after `cooldown` instead of going away
   cooldown: number; // practice pad: >0 while taken (hidden)
+}
+
+/**
+ * A tripwire strung by a Tripwire shot. It is anchored where the shot landed (ax, az) and grows
+ * from there back along the shot's line, past the shooter, to the far wall (bx, bz). Only the
+ * part that has formed (`grown` meters from the anchor) is live. It kills anyone but its owner.
+ */
+export interface Tripwire {
+  id: number;
+  owner: number;
+  ax: number; az: number; // anchor: where the shot landed
+  bx: number; bz: number; // the far end, on a wall behind the shooter
+  len: number; // anchor to far end, meters
+  grown: number; // meters formed so far (grows to len)
+  life: number; // ticks left (0 = lasts until tripped or the round ends)
+  caught: number; // bit per player slot: already caught by this wire (it only stays up when tripwireSnap is off)
 }
 
 export interface Box {
@@ -100,7 +118,10 @@ export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
       fmj?: boolean; // went through cover
       pellets?: { toX: number; toZ: number }[]; // a shotgun blast: where each pellet stopped
+      bounce?: { x: number; z: number }; // a ricochet: the shot went from -> bounce -> to
     }
+  | { type: 'tripwire'; wire: number; player: number; ax: number; az: number; bx: number; bz: number } // a wire is strung (it then grows from a to b)
+  | { type: 'tripped'; wire: number; player: number; owner: number; x: number; z: number } // someone walked into a wire and it snapped
   | { type: 'pickup'; player: number; kind: PowerupKind; x: number; z: number }
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last shotgun shell is spent
@@ -183,6 +204,7 @@ export interface GameState {
   pickups: Pickup[]; // power-ups on the floor
   pickupClock: number; // ticks until the next random power-up spawn
   nextPickupId: number;
+  wires: Tripwire[]; // tripwires strung across the map
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;
 }
