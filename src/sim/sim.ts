@@ -510,14 +510,26 @@ export function openArena(arena: Arena): Arena {
 /** How this player's next shot behaves, for the sim and for the cone, laser and HUD. */
 export const shotMods = (p: PlayerState) => ({ fmj: p.fmjShots > 0, shotgun: p.shotgunShots > 0 });
 
+/**
+ * Full width, in degrees, of this player's hip-fire spread right now. With hipBloom it follows
+ * speed: tight standing still, normal walking, wide sprinting (the crosshair grows and shrinks with it).
+ */
+export function hipSpreadDeg(p: PlayerState, cfg: Config = defaultConfig): number {
+  if (cfg.hipBloom < 0.5) return cfg.hipSpreadDeg;
+  const v = dhypot(p.vx, p.vz);
+  if (v <= cfg.walkSpeed) return cfg.hipSpreadStillDeg + (cfg.hipSpreadDeg - cfg.hipSpreadStillDeg) * (v / cfg.walkSpeed);
+  const t = Math.min(1, (v - cfg.walkSpeed) / Math.max(1e-6, cfg.sprintSpeed - cfg.walkSpeed));
+  return cfg.hipSpreadDeg + (cfg.hipSpreadSprintDeg - cfg.hipSpreadDeg) * t;
+}
+
 function fire(state: GameState, p: PlayerState, cfg: Config) {
   const { fmj, shotgun } = shotMods(p);
   if (fmj) p.fmjShots--;
   if (shotgun) { fireShotgun(state, p, fmj, cfg); return; }
   const aimed = p.ads;
   const charged = isCharged(p, cfg);
-  // Hip-fire spreads randomly inside the cone; an aimed shot goes exactly down the laser.
-  const spread = aimed ? 0 : (nextRandom(state) - 0.5) * cfg.hipSpreadDeg * DEG;
+  // Hip-fire lands at a random angle within the spread; an aimed shot goes exactly down the laser.
+  const spread = aimed ? 0 : (nextRandom(state) - 0.5) * hipSpreadDeg(p, cfg) * DEG;
   const ang = p.aim + spread;
   const dx = dcos(ang), dz = dsin(ang);
   const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);
