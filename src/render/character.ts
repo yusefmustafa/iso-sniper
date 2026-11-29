@@ -692,7 +692,7 @@ const NECK_Y = 1.55;
 const SLIDE_IN = 0.035;
 /** Big slide: hold it, then spring up. Recover (default): a short settle out of the blink. */
 const SLIDE_HOLD_BIG = 0.26, SLIDE_DONE_BIG = 0.56, SLIDE_HOLD_REC = 0.1, SLIDE_DONE_REC = 0.34;
-const SLIDE_HOLD_SKATE = 0.14, SLIDE_DONE_SKATE = 0.44;
+const SLIDE_HOLD_SKATE = 0.11, SLIDE_DONE_SKATE = 0.35;
 /** Skate: how far the body turns from the slide direction (left shoulder leading). */
 const SKATE_TURN = 1.35;
 const SLIDE_DONE = SLIDE_DONE_BIG; // the longest, for "not sliding" 

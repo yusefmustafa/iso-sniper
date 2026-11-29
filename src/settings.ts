@@ -170,7 +170,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'phaseSlideLen', label: 'Phase slide length', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). How much of the blink is the slide at the end; the total distance stays the same. Slight: 0.5 m over 0.12 s. Short: 1.1 m over 0.16 s (the first one). Medium: 1.5 m over 0.26 s. Long: 2.2 m over 0.34 s.',
+    hint: 'Game rule (the host\'s pick applies online). How much of the blink is the slide at the end; the total distance stays the same. Slight: 0.5 m over 0.12 s. Short: 1.1 m over 0.16 s (the first one). Medium: 1.2 m over 0.21 s. Long: 2.2 m over 0.34 s.',
     options: [{ value: 'slight', label: 'Slight' }, { value: 'short', label: 'Short' }, { value: 'medium', label: 'Medium' }, { value: 'long', label: 'Long' }],
   },
   {
