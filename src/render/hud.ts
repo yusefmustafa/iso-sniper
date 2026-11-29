@@ -36,14 +36,14 @@ export const clockText = (ticks: number) => {
 
 const CONTROLS: [string, string, string, string][] = [
   ['Move', 'WASD', 'Left stick', 'Left thumb'],
-  ['Aim', 'Mouse', 'Right stick', 'Drag FIRE or ADS'],
-  ['ADS', 'Hold right click', 'Hold LT', 'Hold ADS'],
-  ['Shoot', 'Left click', 'RT', 'Lift FIRE or ADS (tap: straight ahead)'],
+  ['Look', 'Mouse', 'Right stick', 'Drag FIRE or AIM'],
+  ['Aim', 'Hold right click', 'Hold LT', 'Hold AIM'],
+  ['Shoot', 'Left click', 'RT', 'Lift FIRE or AIM (tap: straight ahead)'],
   ['Cancel shot', '', '', 'Drag back to center, then lift'],
   ['Sprint', 'Hold Shift', 'Hold LB', 'Left thumb to the edge'],
   ['Roll', 'Space', 'A', 'ROLL'],
-  // Roll, keep holding roll, and ADS as you land: kneel and charge the 2-damage shot.
-  ['Empowered shot', 'Roll + hold Space + right click', 'Roll, hold A, pull LT, then free A', 'ROLL, then hold ADS; lift to fire'],
+  // Roll, keep holding roll, and aim as you land: kneel and charge the 2-damage shot.
+  ['Empowered shot', 'Roll + hold Space + right click', 'Roll, hold A, pull LT, then free A', 'ROLL, then hold AIM; lift to fire'],
 ];
 
 export type ControlScheme = 'kbm' | 'pad' | 'touch';

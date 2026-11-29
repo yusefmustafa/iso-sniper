@@ -22,8 +22,8 @@ Live at https://snipefight.com. Pushing to `main` deploys it to GitHub Pages (`.
 | Action | Keyboard + mouse | Controller |
 | --- | --- | --- |
 | Move | WASD | Left stick |
-| Aim | Mouse | Right stick |
-| Focus (ADS, red laser) | Hold right click | Hold LT / L2 |
+| Look | Mouse | Right stick |
+| Aim (red laser) | Hold right click | Hold LT / L2 |
 | Shoot | Left click | RT / R2 |
 | Sprint | Hold Shift | Hold LB / L1 (or click L3) |
 | Roll | Space | A / Cross |
