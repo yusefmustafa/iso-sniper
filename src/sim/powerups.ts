@@ -7,7 +7,8 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type GameSt
  *
  *   Phase    your next phaseCharges rolls are blinks: most of phaseDistance instantly, then a
  *            short skid. It can cross cover when there is room on the far side.
- *   FMJ      the next fmjShots shots go through cover (not the arena's outer walls).
+ *   Enhanced Railshot  the next railshotShots shots are huge beams: through every player and all cover
+ *            (not the arena's outer walls), lethal, and the line burns for railTrailTime after.
  *   Shotgun  the next shotgunShots shots are short range blasts that fill a wide cone.
  *   Ricochet the next ricochetShots rifle shots bounce once off the first wall they hit, like a
  *            ball off a cushion (angle in = angle out), and fly on.
@@ -15,11 +16,11 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type GameSt
  *            grows back along the shot's line, past the shooter, to the wall behind them.
  *   Shield   a bubble around you that takes the next hit for you, then breaks.
  *
- * Each kind has a category (bullet: FMJ, Shotgun, Ricochet, Tripwire; dash: Phase; shield:
+ * Each kind has a category (bullet: Enhanced Railshot, Shotgun, Ricochet, Tripwire; dash: Phase; shield:
  * Shield). You hold one per category: a new pickup replaces the old one in its category, and
  * power-ups from different categories work together.
  *
- * Online matches spawn them (all but FMJ) at random clear spots from the match seed (deterministic, so
+ * Online matches spawn them (all of them) at random clear spots from the match seed (deterministic, so
  * every peer agrees). The practice sandbox has a fixed row of pads that refill instead.
  */
 
@@ -58,7 +59,7 @@ export function phaseTarget(arena: Arena, x: number, z: number, dx: number, dz: 
  */
 export const PRACTICE_PADS: { kind: PowerupKind; x: number; z: number }[] = [
   { kind: 'phase', x: -18.6, z: -1 },
-  { kind: 'fmj', x: -16.8, z: -2.8 },
+  { kind: 'railshot', x: -16.8, z: -2.8 },
   { kind: 'shotgun', x: -15, z: -4.6 },
   { kind: 'ricochet', x: -13.2, z: -6.4 },
   { kind: 'tripwire', x: -11.4, z: -8.2 },
@@ -83,7 +84,7 @@ export function resetPickups(state: GameState, cfg: Config) {
 
 /** Uses a fresh pickup of this kind gives. */
 export function usesFor(kind: PowerupKind, cfg: Config): number {
-  const n = { phase: cfg.phaseCharges, fmj: cfg.fmjShots, shotgun: cfg.shotgunShots, ricochet: cfg.ricochetShots, tripwire: cfg.tripwireShots, shield: cfg.shieldHits }[kind];
+  const n = { phase: cfg.phaseCharges, railshot: cfg.railshotShots, shotgun: cfg.shotgunShots, ricochet: cfg.ricochetShots, tripwire: cfg.tripwireShots, shield: cfg.shieldHits }[kind];
   return Math.max(1, Math.round(n));
 }
 
@@ -135,8 +136,8 @@ export function tickPickups(state: GameState, cfg: Config) {
   if (!state.sandbox) state.pickups = state.pickups.filter((k) => k.life >= 0);
 }
 
-/** The kinds that spawn in online matches. FMJ is left out (yusef, 2026-11-29); it stays on its Practice pad. */
-export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS.filter((k) => k !== 'fmj');
+/** The kinds that spawn in online matches. (FMJ was left out; the Enhanced Railshot that replaced it spawns, 2026-11-29.) */
+export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS;
 
 /**
  * A new bubble at a random open spot: clear of cover, a few meters from every living player

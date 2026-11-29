@@ -67,7 +67,12 @@ export class Sfx {
             this.burst({ dur: 0.05, gain: 0.35, freq: 1400, q: 5, delay: 0.42 });
             break;
           }
-          if (e.fmj) this.tone({ freq: 2400, to: 800, dur: 0.12, gain: 0.15, type: 'sawtooth' }); // metallic ring through cover
+          if (e.railshot) {
+            // Enhanced Railshot: a charged whoosh up into a deep blast with a long roar.
+            this.tone({ freq: 220, to: 1400, dur: 0.12, gain: 0.25, type: 'sawtooth' });
+            this.tone({ freq: 70, to: 25, dur: 0.7, gain: 0.9, type: 'sine', delay: 0.02 });
+            this.burst({ dur: 0.9, gain: 0.45, freq: 500, q: 0.4, type: 'lowpass', delay: 0.02 });
+          }
           // Crack + body + echo tail
           this.burst({ dur: 0.08, gain: 0.9, freq: 3200, q: 0.7, type: 'highpass' });
           this.tone({ freq: e.charged ? 120 : 180, to: 40, dur: e.charged ? 0.35 : 0.22, gain: 0.7, type: 'triangle' });
@@ -142,6 +147,10 @@ export class Sfx {
           // A spike punching in, then the wire zipping out.
           this.burst({ dur: 0.05, gain: 0.35, freq: 1800, q: 5 });
           this.tone({ freq: 500, to: 2400, dur: 0.45, gain: 0.08, type: 'sawtooth', delay: 0.05 });
+          break;
+        case 'railBurn':
+          this.tone({ freq: 900, to: 120, dur: 0.25, gain: 0.35, type: 'sawtooth' });
+          this.burst({ dur: 0.3, gain: 0.5, freq: 700, q: 0.6 });
           break;
         case 'tripped':
           // The wire snaps: a twang dropping in pitch.
