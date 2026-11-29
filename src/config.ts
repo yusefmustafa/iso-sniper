@@ -30,6 +30,7 @@ export const config = {
   rollDistance: 5.25, // same roll time, so the roll is 5% faster
   rollTime: 0.45,
   rollCooldown: 1.0,
+  rollEarlyBuffer: 0.3, // a roll pressed up to this long before the cooldown ends goes off the moment it does
   rollEndSpeedFactor: 0.4, // speed at the very end of the roll, relative to peak (about walking speed)
   rollTowardCursor: 0, // 0 = roll where you move, 1 = always roll toward the aim/cursor
   kneelWindow: 0.25, // focus within this long after a roll ends, roll still held = kneel
@@ -61,9 +62,11 @@ export const config = {
   pickupLifetime: 25, // an untaken power-up pops after this long
   pickupRadius: 0.55, // bubble radius; touching it with your body takes it
   pickupPadRespawn: 2, // practice: a taken pad refills after this long
-  phaseDuration: 5, // Phase lasts this long
-  phaseDistance: 7, // a blink covers this much (a roll covers rollDistance)
-  phaseTime: 0.12, // the short recovery after a blink (it still counts as a roll for the kneel)
+  phaseCharges: 5, // Phase: your next this-many rolls are blinks
+  phaseDistance: 7, // total distance of a blink (a roll covers rollDistance): most of it instant, the rest a skid
+  phaseSlide: 1.1, // the last part of the blink is a quick skid over this many meters
+  phaseTime: 0.16, // the skid's length in time (it still counts as a roll for the kneel)
+  phaseCooldown: 0.35, // between blinks (a roll's cooldown is rollCooldown)
   fmjShots: 3, // FMJ: this many shots go through cover
   shotgunShots: 3, // Shotgun: this many blasts, then you drop it
   shotgunSpreadDeg: 28, // cone the pellets fill

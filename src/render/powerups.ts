@@ -15,7 +15,7 @@ const POOL = 8;
 const BOB_Y = 0.85;
 
 interface BubbleView { group: THREE.Group; shell: THREE.Mesh; rim: THREE.Mesh; icon: THREE.Sprite; ring: THREE.Mesh; kind: PowerupKind | null; id: number; spawnedAt: number }
-interface Fading { mesh: THREE.Mesh; life: number; max: number; peak: number; grow: number }
+interface Fading { mesh: THREE.Mesh; life: number; max: number; peak: number; grow: number; squash?: boolean; vel?: THREE.Vector3 }
 interface Dropped { group: THREE.Group; accent: THREE.MeshStandardMaterial; vel: THREE.Vector3; spin: THREE.Vector3; life: number; landed: boolean }
 
 export class PowerupFx {
@@ -84,26 +84,52 @@ export class PowerupFx {
   }
 
   /**
-   * Phase blink: a bright streak from where you were to where you are, and a ring at each end
-   * (out at the start, in at the end). The afterimages are on the character.
+   * Phase blink. It should read as a hard cut, not a slide: a white pop where you vanish, a
+   * tapered streak (thin where you left, thick where you arrive) that thins out in a tenth of
+   * a second, speed lines either side, and a shockwave plus a spray of dust where you land and skid.
+   * The afterimages are on the character.
    */
   phase(fromX: number, fromZ: number, toX: number, toZ: number, color: number) {
     const len = Math.hypot(toX - fromX, toZ - fromZ);
+    const dx = len > 1e-3 ? (toX - fromX) / len : 1, dz = len > 1e-3 ? (toZ - fromZ) / len : 0;
+    const yaw = -Math.atan2(dz, dx);
+    const mat = (c: number, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false });
     if (len > 0.05) {
-      const yaw = -Math.atan2(toZ - fromZ, toX - fromX);
-      const band = (c: number, w: number, h: number, y: number, life: number, peak: number) => {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, w), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: peak, blending: THREE.AdditiveBlending, depthWrite: false }));
-        m.position.set((fromX + toX) / 2, y, (fromZ + toZ) / 2);
+      // Tapered streak along X: radius `r0` at the start, `r1` at the end.
+      const streak = (c: number, r0: number, r1: number, y: number, side: number, life: number, peak: number) => {
+        const geo = new THREE.CylinderGeometry(r1, r0, len, 10, 1, true).rotateZ(-Math.PI / 2);
+        const m = new THREE.Mesh(geo, mat(c, peak));
+        m.position.set((fromX + toX) / 2 - dz * side, y, (fromZ + toZ) / 2 + dx * side);
         m.rotation.y = yaw;
         this.scene.add(m);
-        this.fades.push({ mesh: m, life, max: life, peak, grow: 0 });
+        this.fades.push({ mesh: m, life, max: life, peak, grow: 0, squash: true });
       };
-      band(color, 0.7, 1.4, 0.9, 0.3, 0.28); // body-height smear
-      band(0xffffff, 0.12, 0.12, 1.0, 0.22, 0.9); // hot core
+      streak(color, 0.04, 0.42, 0.95, 0, 0.2, 0.5); // body-wide glow
+      streak(0xffffff, 0.015, 0.12, 1.0, 0, 0.14, 1); // white-hot core
+      for (const [y, side] of [[1.55, 0.28], [0.45, -0.3], [1.25, -0.42], [0.7, 0.4]]) streak(color, 0.006, 0.03, y, side, 0.16, 0.9); // speed lines
     }
-    this.flatRing(fromX, fromZ, color, 0.9, 0.3, 0.2, -2.5); // collapses where you left
-    this.flatRing(toX, toZ, color, 0.3, 0.35, 0.8, 4); // bursts where you land
-    this.flatRing(toX, toZ, 0xffffff, 0.2, 0.2, 0.9, 6);
+    // Where you vanish: a quick white pop and a ring that sucks in.
+    const pop = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), mat(0xffffff, 0.85));
+    pop.position.set(fromX, 0.95, fromZ);
+    pop.scale.set(0.6, 1.6, 0.6);
+    this.scene.add(pop);
+    this.fades.push({ mesh: pop, life: 0.1, max: 0.1, peak: 0.85, grow: 5 });
+    this.flatRing(fromX, fromZ, color, 1.1, 0.18, 0.6, -4);
+    // Where you land: shockwave, a white ring, and a flash.
+    this.flatRing(toX, toZ, color, 0.35, 0.32, 1, 7);
+    this.flatRing(toX, toZ, 0xffffff, 0.25, 0.18, 1, 10);
+    const flash = new THREE.Mesh(new THREE.SphereGeometry(0.7, 16, 12), mat(color, 0.6));
+    flash.position.set(toX, 0.95, toZ);
+    this.scene.add(flash);
+    this.fades.push({ mesh: flash, life: 0.12, max: 0.12, peak: 0.6, grow: 3 });
+    // Dust kicked forward and up by the skid.
+    for (let i = 0; i < 10; i++) {
+      const d = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.07), mat(i < 4 ? 0xffffff : color, 0.9));
+      d.position.set(toX + (Math.random() - 0.5) * 0.4, 0.08, toZ + (Math.random() - 0.5) * 0.4);
+      const sp = 3 + Math.random() * 4, a = Math.atan2(dz, dx) + (Math.random() - 0.5) * 1.6;
+      this.scene.add(d);
+      this.fades.push({ mesh: d, life: 0.35, max: 0.35, peak: 0.9, grow: 0, vel: new THREE.Vector3(Math.cos(a) * sp, 1 + Math.random() * 2.5, Math.sin(a) * sp) });
+    }
   }
 
   /** The shotgun leaves the player's hands after its last shell: it flips away and lands on the floor. */
@@ -187,6 +213,8 @@ export class PowerupFx {
       const t = Math.max(0, f.life / f.max);
       (f.mesh.material as THREE.MeshBasicMaterial).opacity = f.peak * t;
       if (f.grow) f.mesh.scale.multiplyScalar(Math.max(0.01, 1 + f.grow * dt));
+      if (f.squash) { f.mesh.scale.y = f.mesh.scale.z = 0.25 + 0.75 * t; } // the streak thins out as it fades
+      if (f.vel) { f.vel.y -= 12 * dt; f.vel.multiplyScalar(Math.max(0, 1 - 4 * dt)); f.mesh.position.addScaledVector(f.vel, dt); }
       if (f.life > 0) return true;
       this.disposeFade(f);
       return false;

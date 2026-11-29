@@ -544,7 +544,7 @@ function handleEvents(events: SimEvent[]) {
 }
 
 const POWERUP_HINTS: Record<PowerupKind, () => string> = {
-  phase: () => `<b style="--c:#6fe7ff">PHASE</b> your roll blinks for ${config.phaseDuration} s, even over cover`,
+  phase: () => `<b style="--c:#6fe7ff">PHASE</b> your next ${config.phaseCharges} rolls blink, even over cover`,
   fmj: () => `<b style="--c:#ffc24a">FMJ</b> next ${config.fmjShots} shots go through cover`,
   shotgun: () => `<b style="--c:#ff6b4a">SHOTGUN</b> next ${config.shotgunShots} shots are close range blasts`,
 };
@@ -760,9 +760,10 @@ function applyEmpoweredShot() {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.shotgunSpread}`;
+  const key = `${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.shotgunSpread}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
+  config.rollCooldown = Number(settings.rollCooldown) || 1;
   config.powerups = settings.powerups === 'on' ? 1 : 0;
   config.pickupInterval = { few: 15, normal: 10, lots: 6 }[settings.pickupRate];
   config.pickupMax = { few: 1, normal: 2, lots: 3 }[settings.pickupRate];
