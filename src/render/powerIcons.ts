@@ -133,18 +133,19 @@ const shade = (hex: number, amt: number) => {
   return `rgb(${ch(hex >> 16)},${ch((hex >> 8) & 255)},${ch(hex & 255)})`;
 };
 
-const INK = '#191c24'; // the sticker outline
+const DARK = '#0e1016'; // the panel, and cut-outs in the glyphs
 const badgeCache = new Map<PowerupKind, HTMLCanvasElement>();
 const urls = new Map<PowerupKind, string>();
 
 /**
- * The badge: a chunky sticker in the power-up's color, each kind its own shape so they differ
- * even without color, with a bold white picture in a dark outline. 256 px, transparent around it.
+ * The badge, in the game's own look (like the HUD cards and lasers): a dark panel with a thin
+ * glowing edge in the power-up's color, each kind its own shape so they differ even without
+ * color, and a flat glyph in that color with a soft glow. 256 px, transparent around it.
  *   Phase (circle): a stick figure sprinting.
- *   FMJ (hexagon): a bullet bursting through a brick wall.
+ *   FMJ (hexagon): a bullet punching through a wall.
  *   Shotgun (rounded square): a double-barrel shotgun.
  *   Ricochet (diamond): a 45 degree angle with its arc, a bullet at the end.
- *   Tripwire (warning triangle): a spy gadget, a laser emitter beaming to a receiver.
+ *   Tripwire (triangle): a spy gadget, a laser emitter beaming to a receiver.
  */
 export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
   const hit = badgeCache.get(kind);
@@ -153,17 +154,19 @@ export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
   c.width = c.height = 256;
   const g = c.getContext('2d')!;
   const col = POWERUP_COLORS[kind];
+  const fg = shade(col, 0.25); // the glyph
+  const soft = css(col);
   g.lineJoin = 'round';
   g.lineCap = 'round';
 
-  // ---- the badge shape
+  // ---- the panel
   const shape = (inset: number) => {
     g.beginPath();
-    if (kind === 'phase') g.arc(128, 128, 112 - inset, 0, Math.PI * 2);
-    else if (kind === 'fmj') poly(6, 116 - inset, Math.PI / 6, 26);
-    else if (kind === 'shotgun') g.roundRect(20 + inset, 20 + inset, 216 - inset * 2, 216 - inset * 2, 48 - inset * 0.5);
-    else if (kind === 'ricochet') poly(4, 122 - inset, 0, 30);
-    else poly(3, 132 - inset, -Math.PI / 2, 30, 150);
+    if (kind === 'phase') g.arc(128, 128, 110 - inset, 0, Math.PI * 2);
+    else if (kind === 'fmj') poly(6, 116 - inset, Math.PI / 6, 18);
+    else if (kind === 'shotgun') poly(4, 150 - inset * 1.41, Math.PI / 4, 30);
+    else if (kind === 'ricochet') poly(4, 122 - inset, 0, 20);
+    else poly(3, 132 - inset, -Math.PI / 2, 20, 150);
     g.closePath();
   };
   /** A rounded regular polygon centered on (128, cy). */
@@ -174,122 +177,85 @@ export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
     g.moveTo(start[0], start[1]);
     for (let i = 0; i < n; i++) g.arcTo(pts[i][0], pts[i][1], ...(mid(pts[i], pts[(i + 1) % n]) as [number, number]), round);
   }
-  // Drop shadow, dark outline, white rim, then the colored face with a soft gradient.
+  shape(6);
+  g.fillStyle = 'rgba(14,16,22,0.9)'; g.fill();
+  // A faint wash of the color from the middle, then the glowing edge.
+  const wash = g.createRadialGradient(128, 120, 0, 128, 128, 120);
+  wash.addColorStop(0, `rgba(${col >> 16},${(col >> 8) & 255},${col & 255},0.22)`); wash.addColorStop(1, 'rgba(0,0,0,0)');
+  shape(6); g.fillStyle = wash; g.fill();
   g.save();
-  g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 10; g.shadowOffsetY = 5;
-  shape(0); g.fillStyle = INK; g.fill();
-  g.restore();
-  shape(7); g.fillStyle = '#ffffff'; g.fill();
-  shape(15);
-  const grad = g.createLinearGradient(0, 30, 0, 230);
-  grad.addColorStop(0, shade(col, 0.2)); grad.addColorStop(0.5, shade(col, -0.05)); grad.addColorStop(1, shade(col, -0.42));
-  g.fillStyle = grad; g.fill();
-  // Gloss: a soft white sheen across the top.
-  g.save();
-  shape(15); g.clip();
-  g.fillStyle = 'rgba(255,255,255,0.22)';
-  g.beginPath(); g.ellipse(100, 40, 120, 62, -0.25, 0, Math.PI * 2); g.fill();
+  g.shadowColor = soft; g.shadowBlur = 14;
+  shape(6); g.strokeStyle = soft; g.lineWidth = 6; g.stroke();
   g.restore();
 
-  // ---- the picture: white shapes with a thick dark outline (stroke first, fill on top)
-  const sticker = (path: () => void, fill = '#ffffff', w = 13) => {
-    path(); g.strokeStyle = INK; g.lineWidth = w; g.stroke();
-    path(); g.fillStyle = fill; g.fill();
+  // ---- the glyph: flat, one color, a soft glow
+  g.shadowColor = soft; g.shadowBlur = 12;
+  g.fillStyle = fg; g.strokeStyle = fg;
+  const stroke = (pts: number[][], w: number, alpha = 1) => {
+    g.globalAlpha = alpha; g.lineWidth = w;
+    g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const q of pts.slice(1)) g.lineTo(q[0], q[1]); g.stroke();
+    g.globalAlpha = 1;
   };
-  const line = (pts: number[][], color: string, w: number) => {
-    g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]);
-    g.strokeStyle = INK; g.lineWidth = w + 12; g.stroke();
-    g.strokeStyle = color; g.lineWidth = w; g.stroke();
-  };
-
-  /** Thick limbs: every outline first, then every white stroke, so joints don't show seams. */
-  const limbs = (paths: number[][][], w: number) => {
-    for (const [pass, color, lw] of [[0, INK, w + 12], [1, '#ffffff', w]] as const) {
-      void pass;
-      g.strokeStyle = color; g.lineWidth = lw;
-      for (const pts of paths) { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const q of pts.slice(1)) g.lineTo(q[0], q[1]); g.stroke(); }
-    }
-  };
-  if (kind === 'phase') {
-    // A stick figure in a flat-out sprint, with speed streaks behind it.
-    for (const [y, x0, a] of [[96, 46, 0.5], [128, 38, 0.85], [160, 50, 0.5]] as const) {
-      g.globalAlpha = a; line([[x0, y], [x0 + 26, y]], '#ffffff', 10); g.globalAlpha = 1;
-    }
-    limbs([
-      [[148, 88], [124, 140]], // torso, leaning into the run
-      [[142, 100], [166, 118], [186, 100]], // front arm
-      [[142, 100], [114, 108], [96, 128]], // back arm
-      [[124, 140], [156, 154], [150, 196]], // front leg
-      [[124, 140], [104, 170], [72, 166]], // back leg kicked up
-    ], 15);
-    sticker(() => { g.beginPath(); g.arc(158, 66, 21, 0, Math.PI * 2); }, '#ffffff', 12);
-  } else if (kind === 'fmj') {
-    // A brick wall with the bullet's nose bursting out of it and chunks flying.
-    const wall = () => { g.beginPath(); g.roundRect(118, 52, 44, 152, 6); };
-    sticker(wall, '#c96f4e');
-    g.strokeStyle = INK; g.lineWidth = 4;
+  /** A bullet pointing along +X from the origin: case then ogive nose. */
+  const bullet = (len: number, h: number) => {
     g.beginPath();
-    for (let y = 52 + 25; y < 204; y += 25) { g.moveTo(118, y); g.lineTo(162, y); }
-    for (let i = 0, y = 52; y < 204; y += 25, i++) { const x = i % 2 ? 132 : 148; g.moveTo(x, y); g.lineTo(x, Math.min(204, y + 25)); }
-    g.stroke();
-    sticker(() => { // brass case, poking in from the left
-      g.beginPath(); g.roundRect(34, 106, 70, 44, 6);
-    }, '#ffe08a');
-    sticker(() => { // the jacket through the wall
-      g.beginPath(); g.moveTo(100, 106); g.lineTo(176, 106); g.quadraticCurveTo(228, 112, 230, 128); g.quadraticCurveTo(228, 144, 176, 150); g.lineTo(100, 150); g.closePath();
-    });
-    g.fillStyle = INK; g.fillRect(38, 106, 8, 44); // rim
-    for (const [x, y, r, a] of [[200, 70, 11, 0.5], [214, 186, 9, -0.6], [186, 196, 7, 0.3], [222, 92, 6, 1]] as const) {
-      g.save(); g.translate(x, y); g.rotate(a);
-      sticker(() => { g.beginPath(); g.rect(-r, -r * 0.8, r * 2, r * 1.6); }, '#c96f4e', 8);
-      g.restore();
-    }
+    g.rect(0, -h / 2, len * 0.42, h);
+    g.moveTo(len * 0.46, -h / 2); g.lineTo(len * 0.62, -h / 2); g.quadraticCurveTo(len, -h * 0.4, len, 0); g.quadraticCurveTo(len, h * 0.4, len * 0.62, h / 2); g.lineTo(len * 0.46, h / 2); g.closePath();
+    g.fill();
+  };
+
+  if (kind === 'phase') {
+    for (const [y, x0, a] of [[100, 50, 0.35], [128, 42, 0.6], [156, 54, 0.35]] as const) stroke([[x0, y], [x0 + 26, y]], 7, a);
+    for (const p of [
+      [[150, 94], [128, 140]], // torso, leaning into the run
+      [[145, 104], [166, 120], [184, 104]], // front arm
+      [[145, 104], [120, 112], [104, 130]], // back arm
+      [[128, 140], [156, 154], [150, 190]], // front leg
+      [[128, 140], [110, 166], [82, 162]], // back leg kicked up
+    ]) stroke(p, 11);
+    g.beginPath(); g.arc(160, 72, 16, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'fmj') {
+    // A wall slab with a break, and the bullet through it.
+    g.lineWidth = 6;
+    g.beginPath(); g.moveTo(122, 58); g.lineTo(122, 106); g.moveTo(122, 150); g.lineTo(122, 198);
+    g.moveTo(146, 58); g.lineTo(146, 106); g.moveTo(146, 150); g.lineTo(146, 198); g.moveTo(122, 58); g.lineTo(146, 58); g.moveTo(122, 198); g.lineTo(146, 198); g.stroke();
+    g.save(); g.translate(56, 128); bullet(150, 30); g.restore();
+    for (const [x, y, s] of [[172, 98, 8], [184, 160, 7], [196, 116, 5]] as const) { g.fillRect(x - s / 2, y - s / 2, s, s); }
   } else if (kind === 'shotgun') {
-    // A double-barrel, side on: wooden stock, steel action, two barrels stacked.
-    g.save(); g.translate(124, 132); g.rotate(-0.22); g.scale(0.82, 0.82);
-    sticker(() => { // stock
-      g.beginPath(); g.moveTo(-100, -6); g.lineTo(-40, -14); g.lineTo(-30, 12); g.lineTo(-58, 18); g.quadraticCurveTo(-90, 34, -104, 30); g.closePath();
-    }, '#b8733f');
-    sticker(() => { g.beginPath(); g.roundRect(-38, -20, 44, 36, 6); }, '#d6dbe4'); // action
-    sticker(() => { g.beginPath(); g.arc(-14, 22, 11, 0, Math.PI); }, 'rgba(0,0,0,0)', 7); // trigger guard
-    sticker(() => { g.beginPath(); g.roundRect(0, -20, 104, 17, 5); }, '#ffffff'); // top barrel
-    sticker(() => { g.beginPath(); g.roundRect(0, -3, 104, 17, 5); }, '#ffffff'); // bottom barrel
-    sticker(() => { g.beginPath(); g.roundRect(4, 14, 46, 10, 4); }, '#b8733f', 9); // fore-end
-    g.fillStyle = INK; // muzzles
-    g.beginPath(); g.arc(102, -11.5, 4.5, 0, Math.PI * 2); g.arc(102, 5.5, 4.5, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#ffffff'; g.globalAlpha = 0.45; g.fillRect(-36, -16, 8, 26); g.globalAlpha = 1; // shine
+    g.save(); g.translate(124, 134); g.rotate(-0.2); g.scale(0.84, 0.84);
+    g.beginPath(); // stock
+    g.moveTo(-98, -4); g.lineTo(-38, -12); g.lineTo(-30, 10); g.lineTo(-56, 16); g.quadraticCurveTo(-86, 30, -100, 26); g.closePath(); g.fill();
+    g.beginPath(); g.roundRect(-38, -18, 40, 32, 4); g.fill(); // action
+    g.beginPath(); g.roundRect(0, -18, 100, 14, 4); g.roundRect(0, -1, 100, 14, 4); g.fill(); // barrels
+    g.beginPath(); g.roundRect(6, 14, 42, 8, 3); g.fill(); // fore-end
+    g.lineWidth = 5; g.beginPath(); g.arc(-16, 18, 9, 0.2, Math.PI - 0.2); g.stroke(); // trigger guard
+    g.shadowBlur = 0; g.fillStyle = DARK; // the seam between the barrels, and the muzzles
+    g.fillRect(2, -4.5, 96, 3);
+    g.beginPath(); g.arc(98, -11, 3.5, 0, Math.PI * 2); g.arc(98, 6, 3.5, 0, Math.PI * 2); g.fill();
     g.restore();
   } else if (kind === 'ricochet') {
-    // A 45 degree angle with its arc marked, and a bullet riding out along the rising side.
-    const vx = 70, vy = 168, len = 72;
-    line([[vx, vy], [182, vy]], '#ffffff', 12);
-    line([[vx, vy], [vx + len, vy - len]], '#ffffff', 12);
-    g.strokeStyle = INK; g.lineWidth = 16;
-    g.beginPath(); g.arc(vx, vy, 54, -Math.PI / 4, 0); g.stroke();
-    g.strokeStyle = '#fff27a'; g.lineWidth = 8; g.stroke();
-    g.save(); g.translate(vx + len, vy - len); g.rotate(-Math.PI / 4); g.scale(0.72, 0.72);
-    sticker(() => { g.beginPath(); g.roundRect(2, -13, 22, 26, 3); }, '#ffe08a', 11); // case
-    sticker(() => { g.beginPath(); g.moveTo(22, -13); g.lineTo(34, -13); g.quadraticCurveTo(54, -10, 56, 0); g.quadraticCurveTo(54, 10, 34, 13); g.lineTo(22, 13); g.closePath(); }, '#ffffff', 11);
-    g.restore();
+    const vx = 72, vy = 166, len = 74;
+    stroke([[vx, vy], [184, vy]], 9);
+    stroke([[vx, vy], [vx + len, vy - len]], 9);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 5;
+    g.beginPath(); g.arc(vx, vy, 50, -Math.PI / 4, 0); g.stroke();
+    g.save(); g.translate(vx + len + 6, vy - len - 6); g.rotate(-Math.PI / 4); bullet(54, 22); g.restore();
   } else {
-    // Spy gadget: a sleek emitter with an antenna and a red light, a laser beam across to a receiver.
     const y = 168;
-    g.save(); // beam glow
-    g.shadowColor = '#ffffff'; g.shadowBlur = 14;
-    g.strokeStyle = shade(col, 0.5); g.lineWidth = 10;
-    g.beginPath(); g.moveTo(116, y); g.lineTo(172, y); g.stroke();
-    g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.stroke();
+    g.save(); // the beam
+    g.shadowColor = '#ffffff'; g.shadowBlur = 10;
+    g.strokeStyle = '#ffffff'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(118, y); g.lineTo(172, y); g.stroke();
     g.restore();
-    line([[96, 140], [108, 92]], '#d6dbe4', 5); // antenna
-    sticker(() => { g.beginPath(); g.arc(109, 86, 8, 0, Math.PI * 2); }, '#ff4d5e', 8);
-    sticker(() => { g.beginPath(); g.roundRect(64, 140, 52, 52, 12); }, '#2c303b'); // emitter body
-    g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.roundRect(70, 145, 40, 10, 5); g.fill(); // sheen
-    g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 3; // vents
-    g.beginPath(); for (const vy of [164, 172, 180]) { g.moveTo(72, vy); g.lineTo(94, vy); } g.stroke();
-    sticker(() => { g.beginPath(); g.arc(116, y, 11, 0, Math.PI * 2); }, '#ffffff', 8); // lens
-    g.fillStyle = shade(col, 0.2); g.beginPath(); g.arc(116, y, 5.5, 0, Math.PI * 2); g.fill();
-    sticker(() => { g.beginPath(); g.roundRect(170, 152, 20, 32, 7); }, '#2c303b', 9); // receiver
-    g.fillStyle = '#ff4d5e'; g.beginPath(); g.arc(180, 161, 3.5, 0, Math.PI * 2); g.fill();
+    stroke([[96, 140], [106, 98]], 5); // antenna
+    g.beginPath(); g.roundRect(66, 140, 50, 50, 10); g.fill(); // emitter
+    g.beginPath(); g.roundRect(172, 154, 18, 30, 6); g.fill(); // receiver
+    g.shadowBlur = 0; g.fillStyle = DARK;
+    for (const vy of [158, 166, 174]) g.fillRect(74, vy, 22, 3); // vents
+    g.beginPath(); g.arc(116, y, 9, 0, Math.PI * 2); g.fill(); // lens
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(116, y, 4.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ff4d5e'; // the spy's red lights
+    g.beginPath(); g.arc(107, 94, 5, 0, Math.PI * 2); g.arc(181, 163, 3, 0, Math.PI * 2); g.fill();
   }
   badgeCache.set(kind, c);
   return c;
@@ -325,10 +291,10 @@ export function nameCanvas(kind: PowerupKind): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 64;
   const g = c.getContext('2d')!;
-  g.font = '900 38px system-ui, sans-serif';
+  g.font = '800 34px system-ui, sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineJoin = 'round';
-  g.strokeStyle = 'rgba(12,14,19,0.9)'; g.lineWidth = 10;
+  g.strokeStyle = 'rgba(12,14,19,0.75)'; g.lineWidth = 6;
   g.strokeText(POWERUP_NAMES[kind], 128, 34);
   g.fillStyle = shade(POWERUP_COLORS[kind], 0.25);
   g.fillText(POWERUP_NAMES[kind], 128, 34);
