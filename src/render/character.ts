@@ -102,9 +102,12 @@ export class Character {
     const tacTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0x3a4048), 0.48);
     const tShell = new THREE.MeshStandardMaterial({ color: tacTint(color), roughness: 0.72, metalness: 0.08, flatShading: true, emissive: c, emissiveIntensity: 0.04 });
     const tBand = new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.8, metalness: 0.15, flatShading: true });
+    // Visor: brighter than the other color trim, with an additive halo around it.
+    const visorMat = new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, metalness: 0.1, emissive: c, emissiveIntensity: 2.2 });
+    const visorHalo = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
     this.materials = [shell, accent, tShell];
     this.recolor = (hex: number) => {
-      this.color = hex; accent.color.setHex(hex); lens.emissive.setHex(hex); tShell.color.copy(tacTint(hex));
+      this.color = hex; accent.color.setHex(hex); lens.emissive.setHex(hex); tShell.color.copy(tacTint(hex)); visorMat.color.setHex(hex); visorMat.emissive.setHex(hex); visorHalo.color.setHex(hex);
       this.sparkMat?.color.setHex(hex); this.markMat?.color.setHex(hex);
       for (const gh of this.ghosts) gh.mat.color.setHex(hex);
     };
@@ -160,7 +163,9 @@ export class Character {
     tac(add(u, new THREE.BoxGeometry(0.06, 0.24, 0.27), tBand, -0.15, 1.31, 0)); // plate carrier, back
     tac(add(u, taper(0.05, 0.062, 0.09, 12), tBand, 0, 1.585, 0)); // neck
     tac(add(this.head, facet(0.125, 0.155, 0.115, 18, 14), tShell, 0.015, 1.69 - NECK_Y, 0)); // head
-    tac(add(this.head, new THREE.BoxGeometry(0.05, 0.05, 0.19), accent, 0.12, 1.705 - NECK_Y, 0)); // glowing visor
+    tac(add(this.head, new THREE.BoxGeometry(0.05, 0.05, 0.19), visorMat, 0.12, 1.705 - NECK_Y, 0)); // glowing visor
+    const halo = tac(add(this.head, new THREE.BoxGeometry(0.075, 0.085, 0.24), visorHalo, 0.118, 1.705 - NECK_Y, 0)) as THREE.Mesh; // its soft glow
+    halo.castShadow = false;
     for (const side of [-1, 1]) {
       tac(add(u, facet(0.075, 0.075, 0.075), tBand, 0, SHOULDER_HEIGHT + 0.04, side * 0.25)); // shoulder joint
       tac(add(u, facet(0.09, 0.085, 0.08), tShell, -0.005, SHOULDER_HEIGHT + 0.08, side * 0.275)); // deltoid
