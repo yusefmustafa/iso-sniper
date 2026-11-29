@@ -50,6 +50,25 @@ Keyboard + mouse and controllers both work; whichever you touched last drives yo
 
 All numbers live in `src/config.ts` and can be changed live from the tuning panel.
 
+## Pool Brawl (prototype)
+
+A third mode in the room's Customize, and **New: practice Pool Brawl vs a bot** on the front screen. A live pool
+table: everyone moves and shoots in real time on a felt with six pockets and a rack in the middle.
+
+- Each player owns a set of balls in their color (7 each in a duel, 3 or 4 each with more players). Any of your
+  balls dropping scores you a point, whoever knocked it in.
+- Shooting a ball sends it away from where the bullet struck it, so cut shots work like real pool. The laser stops
+  on the first ball and a short guide shows where it would go. A Rail Shot hits much harder. Walking or rolling
+  into a ball shoves it.
+- Shots don't hurt here: they shove and stun. A fast ball slams into a player too. Fall into a pocket and you're out
+  for 1.5 s; if someone shoved you in the last 3 s, it's their point.
+- Once all your balls are down, sink the 8 to win on the spot. Sinking it earlier is a foul: -1 point and it comes
+  back to the middle.
+- The match clock runs like Blitz: most points when time is up wins, a tie goes to overtime. No power-ups yet.
+
+Physics lives in `src/sim/pool.ts` (deterministic, rolled back like the rest of the sim), drawing in
+`src/render/pool.ts`, numbers under "Pool Brawl" in `src/config.ts`.
+
 ## Online play
 
 Flow: type a name, click **Create online match**, send the link. Your friend opens it, types a name (it

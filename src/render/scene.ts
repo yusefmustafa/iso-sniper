@@ -7,6 +7,7 @@ import { PALETTE } from '../colors';
 import { chargeProgress, isCharged, MUZZLE_OFFSET, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
 import { rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
+import { PoolFx } from './pool';
 import { POWERUP_COLORS } from './powerIcons';
 import { MAX_PLAYERS, type GameState, type PlayerState, type SimEvent } from '../sim/types';
 import { Character, makeGlintTexture, SHOULDER_HEIGHT } from './character';
@@ -62,7 +63,9 @@ export class GameRenderer {
   private powerups = new PowerupFx(this.scene);
   /** Interpolated player positions from the last render, for overlays. */
   positions: { x: number; z: number }[] = [];
-  private arenaBuilt = false;
+  private arenaKey = ''; // the map the floor, cover and walls were built for (rebuilt when it changes)
+  private arenaGroup = new THREE.Group();
+  private pool = new PoolFx(this.scene, PLAYER_COLORS);
   private pads: THREE.Mesh[] = [];
   private padsKey = '';
   private warmed = false;
@@ -153,6 +156,15 @@ export class GameRenderer {
 
   private buildArena(state: GameState) {
     const { arena } = state;
+    // Clear the last map's floor, cover and walls (the pool table is a different size from the yard).
+    this.arenaGroup.traverse((o) => {
+      const m = o as THREE.Mesh;
+      m.geometry?.dispose();
+      const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+      if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
+    });
+    this.arenaGroup.clear();
+    if (!this.arenaGroup.parent) this.scene.add(this.arenaGroup);
     // Floor with a subtle 1 m grid
     const tex = this.gridTexture();
     tex.repeat.set(arena.width / 2, arena.depth / 2);
@@ -162,14 +174,14 @@ export class GameRenderer {
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
-    this.scene.add(floor);
+    this.arenaGroup.add(floor);
 
     // Ground beyond the arena
     const outside = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: 0x1b1e25, roughness: 1 }));
     outside.rotation.x = -Math.PI / 2;
     outside.position.y = -0.02;
     outside.receiveShadow = true;
-    this.scene.add(outside);
+    this.arenaGroup.add(outside);
 
     const coverMat = new THREE.MeshStandardMaterial({ color: 0x8a8f99, roughness: 0.8 });
     const edgeMat = new THREE.LineBasicMaterial({ color: 0xc9ced8, transparent: true, opacity: 0.35 });
@@ -178,10 +190,10 @@ export class GameRenderer {
       const m = new THREE.Mesh(g, mat);
       m.position.set(x, h / 2, z);
       m.castShadow = true; m.receiveShadow = true;
-      this.scene.add(m);
+      this.arenaGroup.add(m);
       const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeMat);
       e.position.copy(m.position);
-      this.scene.add(e);
+      this.arenaGroup.add(e);
     };
     for (const b of arena.boxes) addBlock(b.x, b.z, b.w, b.d, b.h, coverMat);
 
@@ -355,8 +367,10 @@ export class GameRenderer {
     this.deaths.spawn(0, 0, PLAYER_COLORS[0], 1, 0);
     for (const v of this.views) { v.char.glint.visible = true; v.char.showGhosts(true); }
     this.powerups.setWarm(true);
+    this.pool.setWarm(true);
     this.powerups.phase(0, 0, 1, 0, PLAYER_COLORS[0]);
     this.renderer.compile(this.scene, this.camera);
+    this.pool.setWarm(false);
     for (const v of this.views) { v.char.glint.visible = false; v.char.showGhosts(false); }
     this.powerups.setWarm(false);
     this.powerups.clear();
@@ -432,7 +446,8 @@ export class GameRenderer {
    * so motion is smooth at any refresh rate.
    */
   render(state: GameState, prev: { x: number; z: number }[], alpha: number, dt: number, frozen: boolean) {
-    if (!this.arenaBuilt) { this.buildArena(state); this.arenaBuilt = true; }
+    const arenaKey = `${state.arena.width}x${state.arena.depth}:${JSON.stringify(state.arena.boxes)}`;
+    if (arenaKey !== this.arenaKey) { this.buildArena(state); this.arenaKey = arenaKey; }
     this.updatePads(state);
     // All four players are built up front (and their shaders prewarmed); the ones not in this match are hidden.
     while (this.views.length < MAX_PLAYERS) this.views.push(this.buildPlayer(this.views.length));
@@ -458,6 +473,7 @@ export class GameRenderer {
     this.updateCamera(state, positions, dt);
     this.updateEffects(dt);
     this.powerups.update(state, dt);
+    this.pool.update(state, alpha, dt);
     this.renderer.render(this.scene, this.camera);
   }
 
