@@ -27,8 +27,8 @@ export interface AimSource {
  * Crosshair styles (settings.aimStyle) drop the cone: brackets around the crosshair open to the
  * spread at that distance, so it reads as "one shot, somewhere in here" instead of an area hit.
  * A mouse puts the crosshair at the cursor. A stick or touch has no distance, so the crosshair
- * goes to the nearest player in front of you (or where the shot would stop), joined to the rifle
- * by a dotted guide line: the same idea as a mobile MOBA's skillshot indicator.
+ * locks onto the nearest player in front of you; with nobody there it floats a fixed distance
+ * ahead and never snaps to cover.
  */
 export class AimCursor {
   private canvas: HTMLCanvasElement;
@@ -76,11 +76,12 @@ export class AimCursor {
 
   /**
    * Crosshair styles: brackets at radius = the spread's half-width at this distance, on screen.
-   * Aiming (ADS) closes them into a tight crosshair. Cover in the way: an impact mark where the
-   * shot would stop and a dimmed crosshair. Sticks also get a dotted guide line from the rifle.
+   * Aiming (ADS) closes them into a tight crosshair. Cover in the way of the cursor or of a
+   * locked-on player: an impact mark where the shot would stop and a greyed crosshair.
+   * 'crosshairLine' adds a dotted line to where the shot stops.
    */
   private drawSpreadCrosshair(aim: number, reach: number, c: { x: number; y: number }, half: number, open: number,
-    stopAt: number, mouse: boolean, ready: boolean, color: string, at: (ang: number, dist: number) => { x: number; y: number }) {
+    stopAt: number, mouse: boolean, locked: boolean, ready: boolean, color: string, at: (ang: number, dist: number) => { x: number; y: number }) {
     const g = this.g;
     const closed = 1 - open;
     // Screen size of the spread at the crosshair: where the spread's two edges are at this distance.
@@ -88,21 +89,24 @@ export class AimCursor {
     const sx = at(aim + half, reach), sy = at(aim - half, reach);
     const r = Math.max(Math.hypot(sx.x - ex, sx.y - ey), Math.hypot(sy.x - ex, sy.y - ey));
     const R = Math.max(5 + 3 * closed, r); // never collapses onto the dot
-    const blocked = stopAt < reach - 0.3;
-    const dim = (ready ? 1 : 0.4) * (blocked ? 0.55 : 1);
+    // A free stick crosshair floats at a fixed distance, so cover in front of it isn't flagged:
+    // only the cursor, or a player the stick has locked onto, is "blocked".
+    const blocked = (mouse || locked) && stopAt < reach - 0.3;
+    const dim = (ready ? 1 : 0.4) * (blocked ? 0.8 : 1);
+    const ink = blocked ? '#9aa1ad' : color;
 
-    // Stick / touch guide: dots from just past the rifle to the crosshair (or to the cover that stops the shot).
-    if (!mouse || settings.aimStyle === 'crosshairLine') {
-      const end = settings.aimStyle === 'crosshairLine' ? stopAt : Math.min(reach, stopAt);
+    // Optional guide: dots from just past the rifle to where the shot stops.
+    if (settings.aimStyle === 'crosshairLine') {
+      const end = stopAt;
       const from = at(aim, 0.9), to = at(aim, Math.max(0.9, end));
       const len = Math.hypot(to.x - from.x, to.y - from.y);
       if (len > 4) {
         const ux = (to.x - from.x) / len, uy = (to.y - from.y) / len;
-        const stopShort = mouse || blocked ? 0 : R + 4; // don't draw through the brackets
+        const stopShort = 0;
         g.fillStyle = color;
         g.globalAlpha = 0.55 * (ready ? 1 : 0.5);
         for (let d = 0; d < len - stopShort; d += 9) {
-          if (settings.aimStyle === 'crosshairLine' && Math.abs(from.x + ux * d - ex) + Math.abs(from.y + uy * d - ey) < R + 4) continue;
+          if (Math.abs(from.x + ux * d - ex) + Math.abs(from.y + uy * d - ey) < R + 4) continue;
           g.beginPath(); g.arc(from.x + ux * d, from.y + uy * d, 1.3, 0, Math.PI * 2); g.fill();
         }
       }
@@ -132,7 +136,7 @@ export class AimCursor {
       }
     };
     arcs('rgba(10,12,16,0.6)', 5, dim);
-    arcs(color, 2.5, dim);
+    arcs(ink, 2.5, dim);
     // Faint fill: the area one shot can land in, at this distance (only while it is open).
     if (open > 0.3 && R > 9) {
       g.globalAlpha = 0.07 * dim * open; g.fillStyle = color;
@@ -147,8 +151,19 @@ export class AimCursor {
       }
       g.stroke();
     }
-    g.globalAlpha = 1; g.fillStyle = color;
-    g.beginPath(); g.arc(ex, ey, 1.8, 0, Math.PI * 2); g.fill();
+    g.globalAlpha = 1;
+    if (blocked) {
+      // Cover stops this shot: a small red X in place of the center dot.
+      g.lineCap = 'round';
+      for (const [c2, lw] of [['rgba(10,12,16,0.7)', 4], ['#ff3b3b', 2]] as const) {
+        g.strokeStyle = c2; g.lineWidth = lw;
+        g.beginPath(); g.moveTo(ex - 4, ey - 4); g.lineTo(ex + 4, ey + 4); g.moveTo(ex + 4, ey - 4); g.lineTo(ex - 4, ey + 4); g.stroke();
+      }
+      g.lineCap = 'butt';
+    } else {
+      g.fillStyle = color;
+      g.beginPath(); g.arc(ex, ey, 1.8, 0, Math.PI * 2); g.fill();
+    }
   }
 
   clear() {
@@ -180,12 +195,16 @@ export class AimCursor {
       const stopAt = rayToWorld(fmj ? this.openArena(state.arena) : state.arena, pos.x, pos.z, aimDx, aimDz, config.shotRange);
 
       let reach = PAD_REACH;
+      let locked = false;
       if (src.mouse) {
         const w = toWorld(src.mouse.x, src.mouse.y);
         if (w) reach = Math.max(MIN_REACH, Math.hypot(w.x - pos.x, w.z - pos.z));
       } else if (!useCone) {
-        // Stick or touch: put the crosshair on the closest player near the aim line, else where the shot stops.
-        let want = Math.min(stopAt, PAD_REACH);
+        // Stick or touch: lock the crosshair onto the closest player near the aim line, even one behind
+        // cover (the crosshair then shows the cover blocks that shot). Otherwise it floats at a fixed
+        // distance and never snaps to cover.
+        const outer = rayToWorld(this.openArena(state.arena), pos.x, pos.z, aimDx, aimDz, config.shotRange);
+        let want = Math.min(outer, PAD_REACH);
         let best = Infinity;
         const half = (spreadDeg / 2) * DEG;
         state.players.forEach((o, j) => {
@@ -193,10 +212,10 @@ export class AimCursor {
           const q = positions[j];
           const ox = q.x - pos.x, oz = q.z - pos.z;
           const along = ox * aimDx + oz * aimDz;
-          if (along < MIN_REACH || along > stopAt) return;
+          if (along < MIN_REACH || along > outer) return;
           const off = Math.abs(ox * aimDz - oz * aimDx);
           if (Math.atan2(off, along) > half + LOCK_SLACK + Math.atan2(config.playerRadius, along)) return;
-          if (along < best) { best = along; want = along; }
+          if (along < best) { best = along; want = along; locked = true; }
         });
         this.reachS[i] += (want - this.reachS[i]) * (1 - Math.exp(-14 * dt));
         reach = Math.max(MIN_REACH, this.reachS[i]);
@@ -323,7 +342,7 @@ export class AimCursor {
         g.arc(c.x, c.y, 1.8, 0, Math.PI * 2);
         g.fill();
       } else {
-        this.drawSpreadCrosshair(p.aim, reach, c, (spreadDeg / 2) * DEG * open, open, stopAt, !!src.mouse, ready, color, at);
+        this.drawSpreadCrosshair(p.aim, reach, c, (spreadDeg / 2) * DEG * open, open, stopAt, !!src.mouse, locked, ready, color, at);
       }
 
       // Empowered-shot charge ring around the crosshair (kneeling only).
