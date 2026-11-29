@@ -16,6 +16,8 @@ export interface Settings {
    * copied into the sim config (online, the host's choice is used for both players).
    */
   rollDirection: 'move' | 'cursor';
+  /** Game rule: seconds after a roll before the next one (online, the host's pick). */
+  rollCooldown: '1' | '0.75' | '0.5';
   /** How well a bot added to an online room plays (and the sandbox's first default). */
   botLevel: 'easy' | 'normal' | 'hard';
   /** Touch controls only: while aiming, the laser is pulled a little toward a player it nearly covers. */
@@ -32,7 +34,7 @@ export interface Settings {
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal', touchAssist: 'on', empoweredStyle: 'pierce',
-  powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', shotgunSpread: 'wide' };
+  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', shotgunSpread: 'wide' };
 
 function load(): Settings {
   try {
@@ -83,6 +85,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'empoweredStyle', label: 'Empowered shot', dev: true,
     hint: 'Practice and sandbox only (online uses + Pierce). Thick: a wide beam that hits within 0.25 m of the line. Fast: reloads in 0.6 s instead of 1.2 s. Pierce: goes through every player on its line (walls still stop it). Exact numbers are in the ` panel.',
     options: [{ value: 'thin', label: 'Old (thin)' }, { value: 'thick', label: 'Thick' }, { value: 'thickFast', label: 'Thick + fast' }, { value: 'pierce', label: '+ Pierce' }],
+  },
+  {
+    key: 'rollCooldown', label: 'Roll cooldown', dev: true,
+    hint: 'Game rule. Time after a roll ends before you can roll again. A press up to 0.3 s early waits and goes off when it is ready.',
+    options: [{ value: '1', label: '1 s' }, { value: '0.75', label: '0.75 s' }, { value: '0.5', label: '0.5 s' }],
   },
   {
     key: 'powerups', label: 'Power-ups in matches', dev: true,

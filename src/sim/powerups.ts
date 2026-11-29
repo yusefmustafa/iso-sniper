@@ -5,8 +5,8 @@ import { POWERUP_KINDS, type Arena, type GameState, type Pickup, type PlayerStat
 /**
  * Power-ups: bubbles on the floor that you run into to take.
  *
- *   Phase    for phaseDuration seconds a roll press is an instant blink (phaseDistance, a bit
- *            more than a roll). It can cross cover when there is room on the far side.
+ *   Phase    your next phaseCharges rolls are blinks: most of phaseDistance instantly, then a
+ *            short skid. It can cross cover when there is room on the far side.
  *   FMJ      the next fmjShots shots go through cover (not the arena's outer walls).
  *   Shotgun  the next shotgunShots shots are short range blasts that fill a wide cone.
  *
@@ -69,15 +69,13 @@ export function resetPickups(state: GameState, cfg: Config) {
 
 /** Give a player a power-up. Taking one you already have refills it. */
 export function grant(p: PlayerState, kind: PowerupKind, cfg: Config) {
-  if (kind === 'phase') p.phaseBuffTicks = secToTicks(cfg.phaseDuration, cfg);
+  if (kind === 'phase') p.phaseCharges = Math.round(cfg.phaseCharges);
   else if (kind === 'fmj') p.fmjShots = Math.round(cfg.fmjShots);
   else p.shotgunShots = Math.round(cfg.shotgunShots);
 }
 
 /** One tick of power-ups during play: timers, random spawns, and players running into bubbles. */
 export function tickPickups(state: GameState, cfg: Config) {
-  for (const p of state.players) if (p.phaseBuffTicks > 0) p.phaseBuffTicks--;
-
   if (state.sandbox) {
     for (const k of state.pickups) if (k.cooldown > 0) k.cooldown--;
   } else if (cfg.powerups >= 0.5) {

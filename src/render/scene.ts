@@ -300,6 +300,8 @@ export class GameRenderer {
       } else if (e.type === 'phase') {
         this.views[e.player].char.phaseTrail(e.fromX, e.fromZ, e.toX, e.toZ);
         this.powerups.phase(e.fromX, e.fromZ, e.toX, e.toZ, PLAYER_COLORS[e.player]);
+        this.addTrauma(0.3);
+        this.zoomVel -= 9; // a quick zoom-in punch that springs back
       } else if (e.type === 'gunDrop') {
         this.powerups.dropGun(e.player, e.x, e.z, e.aim, PLAYER_COLORS[e.player]);
       } else if (e.type === 'charged') {

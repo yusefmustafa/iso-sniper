@@ -51,6 +51,8 @@ export class Character {
 
   flash = 0; // seconds of white hit flash left
   phaseFlash = 0; // 0..1, the body glows as it comes out of a Phase blink
+  private pendingTrail: { fromX: number; fromZ: number; toX: number; toZ: number } | null = null;
+  private skid = 0; // 0..1, the low skid pose right after a blink
   recoil = 0; // 0..1 (empowered shots kick to >1)
   glintBurst = 0; // 0..1, flares when the empowered shot becomes ready
   private rollSpin = 0;
@@ -219,27 +221,41 @@ export class Character {
   }
 
   /**
-   * A Phase blink from one spot to another: afterimages strung along the path in the current
-   * pose, faint at the start and bright near the end, each fading out a moment after the last.
+   * A Phase blink from one spot to another. The afterimages are posed on the next update, in the
+   * skid pose the body snaps into: a bright shell left standing where you were, a few stretched
+   * smears along the path that vanish almost at once, and the body flashing where it lands.
    */
   phaseTrail(fromX: number, fromZ: number, toX: number, toZ: number) {
+    this.pendingTrail = { fromX, fromZ, toX, toZ };
+    this.phaseFlash = 1;
+  }
+
+  private placeTrail(t: { fromX: number; fromZ: number; toX: number; toZ: number }) {
     const src = flatten(this.body);
-    const yaw = Math.atan2(toZ - fromZ, toX - fromX);
+    const yaw = Math.atan2(t.toZ - t.fromZ, t.toX - t.fromX);
+    const n = this.ghosts.length;
     this.ghosts.forEach((gh, i) => {
-      const t = i / GHOSTS; // 0 = where the blink started
+      const f = i / (n - 1); // 0 = where the blink started, 1 = where it landed
       gh.parts.forEach((o, j) => {
         const s = src[j];
         if (!s) return;
         o.position.copy(s.position); o.quaternion.copy(s.quaternion); o.scale.copy(s.scale); o.visible = s.visible;
       });
-      gh.root.position.set(fromX + (toX - fromX) * t, 0, fromZ + (toZ - fromZ) * t);
+      gh.root.position.set(t.fromX + (t.toX - t.fromX) * f * 0.92, 0, t.fromZ + (t.toZ - t.fromZ) * f * 0.92);
       gh.root.rotation.y = -yaw;
-      gh.root.scale.setScalar(1 + 0.04 * (1 - t));
-      gh.max = gh.life = 0.22 + 0.25 * t;
-      gh.peak = 0.25 + 0.5 * t;
+      gh.mat.color.setHex(this.color);
+      if (i === 0) {
+        // The shell left behind: holds for a beat, white-hot, then fades.
+        gh.mat.color.lerp(_white, 0.55);
+        gh.root.scale.set(1.04, 1.04, 1.04);
+        gh.max = gh.life = 0.42; gh.peak = 0.95;
+      } else {
+        // Smears along the path: stretched along the travel and gone in a blink.
+        gh.root.scale.set(1.9, 1, 0.85);
+        gh.max = gh.life = 0.09 + 0.1 * f; gh.peak = 0.3 + 0.25 * f;
+      }
       gh.root.visible = true;
     });
-    this.phaseFlash = 1;
   }
 
   private updateGhosts(dt: number) {
@@ -323,6 +339,9 @@ export class Character {
       this.lean.y += ((rolling ? 0 : localSide * 0.28) - this.lean.y) * k(10);
       this.bob += dt * (6 + Math.min(speed, config.sprintSpeed) * 1.6) * (speed > 0.3 ? 1 : 0);
       this.kneel += ((p.stance === 'kneel' ? 1 : 0) - this.kneel) * k(16);
+      // Blink skid: snaps low (one knee nearly down, leaning back against the slide), then rises out of it.
+      const skidding = p.stance === 'roll' && p.rollPhased;
+      this.skid += ((skidding ? 1 : 0) - this.skid) * k(skidding ? 60 : 10);
       this.gunDown += ((sprinting || rolling || p.gunRaiseTicks > 0 ? 1 : 0) - this.gunDown) * k(rolling ? 24 : 12);
       this.recoil = Math.max(0, this.recoil - dt * 5);
       this.glintBurst = Math.max(0, this.glintBurst - dt / 0.35);
@@ -340,14 +359,15 @@ export class Character {
 
     // ---- body: lean, kneel crouch, step bob, and lowered to the floor while tucked.
     const bobY = Math.abs(Math.sin(this.bob)) * (0.05 + 0.04 * this.sprintAmt) * this.walk * (1 - this.tuck);
-    this.body.position.y = bobY - this.kneel * THIGH - (PIVOT_Y - BALL_HEIGHT) * this.tuck;
+    const low = Math.max(this.kneel, 0.6 * this.skid);
+    this.body.position.y = bobY - low * THIGH - (PIVOT_Y - BALL_HEIGHT) * this.tuck;
     // Hit stun: rock back from the impact, easing out as the stun ends.
     const stun = Math.min(1, p.stunTicks / Math.max(1, secToTicks(config.hitStunTime)));
-    this.body.rotation.set(this.lean.y, 0, -this.lean.x + 0.35 * stun * stun);
+    this.body.rotation.set(this.lean.y, 0, -this.lean.x + 0.35 * stun * stun + 0.32 * this.skid);
     this.spine.rotation.set(0, Math.sin(this.bob) * 0.14 * this.sprintAmt * (1 - this.tuck), -this.curl - 0.06 * this.sprintAmt);
 
     // ---- legs
-    const walkAmt = this.walk * (1 - this.kneel) * (1 - this.tuck);
+    const walkAmt = this.walk * (1 - low) * (1 - this.tuck);
     this.legs.forEach((leg, i) => {
       const sign = i === 0 ? 1 : -1; // i 0 = left leg
       const swing = Math.sin(this.bob) * sign * (0.55 + 0.1 * this.sprintAmt) * walkAmt;
@@ -357,8 +377,8 @@ export class Character {
       let hipPitch = 1.9 * this.tuck;
       let kneeBend = -2.2 * this.tuck - (liftPhase * (0.9 + 0.5 * this.sprintAmt) + 0.3 * this.sprintAmt) * walkAmt;
       // Kneel: left foot planted in front, right knee on the ground.
-      if (i === 0) { hipPitch += 1.45 * this.kneel; kneeBend += -1.45 * this.kneel; }
-      else { hipPitch += -0.05 * this.kneel; kneeBend += -1.5 * this.kneel; }
+      if (i === 0) { hipPitch += 1.45 * low; kneeBend += -1.45 * low; }
+      else { hipPitch += -0.05 * low; kneeBend += -1.5 * low; }
       leg.hip.rotation.set(-swing * dir.y, 0, swing * dir.x + hipPitch);
       leg.knee.rotation.z = kneeBend;
       leg.ankle.rotation.z = -(hipPitch + kneeBend + swing * dir.x) * 0.85; // keep the boot roughly flat
@@ -402,13 +422,19 @@ export class Character {
     const blink = p.invulnTicks > 0 && Math.floor(time * 12) % 2 === 0;
     if (!frozen) this.phaseFlash = Math.max(0, this.phaseFlash - dt / 0.25);
     // Phase active: the color parts shimmer, and the body glows in your color right after a blink.
-    const shimmer = p.phaseBuffTicks > 0 ? 0.6 + 0.6 * (0.5 + 0.5 * Math.sin(time * 14)) : 0;
+    const shimmer = p.phaseCharges > 0 ? 0.6 + 0.6 * (0.5 + 0.5 * Math.sin(time * 14)) : 0;
     this.materials.forEach((mat, i) => {
       const white = this.flash > 0 || blink;
       const glow = !white && this.phaseFlash > 0;
       mat.emissive.setHex(white ? 0xffffff : this.color);
       mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? 0.6 + 2.4 * this.phaseFlash : i === 0 ? 0.12 : 0.6 + shimmer;
     });
+    // Afterimages take the pose just computed (the skid), so they read as the body mid-blink.
+    if (this.pendingTrail) {
+      this.root.updateMatrixWorld(true);
+      this.placeTrail(this.pendingTrail);
+      this.pendingTrail = null;
+    }
   }
 
   /** Two-bone IK from the shoulder to a hold point on the rifle, both in model space. */
@@ -487,7 +513,8 @@ function approachAngle(a: number, b: number, maxStep: number) {
 }
 
 const _free = new THREE.Vector3();
-const GHOSTS = 5;
+const GHOSTS = 7;
+const _white = new THREE.Color(0xffffff);
 
 /** Every object under root, in a fixed order (a clone lists its parts in the same order). */
 function flatten(root: THREE.Object3D) {
