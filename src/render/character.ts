@@ -620,9 +620,12 @@ export class Character {
     const hunch = (tactical ? 0.1 * this.walk * (1 - this.sprintAmt) : 0) + G.hunch * this.sprintAmt * (1 - this.tuck) + 0.08 * this.aimAmt + 0.5 * sl + 0.1 * sk;
     // Sprint sway: the chest and arms swing the rifle across the body with each stride
     // (a beat behind the step, so it reads as the rifle's weight being carried, not a twitch).
-    const swayPhase = Math.sin(this.bob - 0.5);
+    // Torso-led gaits (graceful): the shoulders turn against the hips with each stride and carry the rifle with them,
+    // so the sway comes from the body, not the arms.
+    const torsoLed = G.torso > 0;
+    const swayPhase = torsoLed ? -Math.sin(this.bob - 0.25) : Math.sin(this.bob - 0.5);
     const sway = swayAmt * this.sprintAmt * this.gunDown * this.walk * (1 - this.tuck) * (1 - sl) * (1 - sk);
-    this.spine.rotation.set(0.25 * sway * swayPhase, -twist + 0.55 * sway * swayPhase + Math.sin(this.bob) * (tactical ? G.sway : 0.14) * this.sprintAmt * (1 - this.tuck), -this.curl - 0.06 * this.sprintAmt - hunch);
+    this.spine.rotation.set(0.25 * sway * swayPhase, -twist + (torsoLed ? G.torso : 0.55) * sway * swayPhase + Math.sin(this.bob) * (tactical ? G.sway : 0.14) * this.sprintAmt * (1 - this.tuck), -this.curl - 0.06 * this.sprintAmt - hunch);
     // Head: drops onto the scope while aiming (cheek on the stock, tilted toward the rifle); looks up out of a slide.
     this.head.position.set(0.06 * this.aimAmt, NECK_Y - 0.05 * this.aimAmt, 0.035 * this.aimAmt);
     this.head.rotation.set(0.18 * this.aimAmt, 0, -0.32 * this.aimAmt + 0.35 * sl);
@@ -645,6 +648,9 @@ export class Character {
       let hipPitch = 1.9 * this.tuck + softKnee * 0.5;
       let kneeBend = -2.2 * this.tuck - (liftPhase * liftAmp + (0.3 + G.knee) * this.sprintAmt) * walkAmt - softKnee;
       hipPitch += G.knee * 0.5 * this.sprintAmt * walkAmt; // a lower run: hips and knees stay bent
+      // Planted leg: the knee gives as the weight lands on it and pushes off again (sinks, then drives).
+      const plant = Math.max(0, -Math.cos(this.bob) * sign) * G.flex * this.sprintAmt * walkAmt;
+      kneeBend -= plant; hipPitch += plant * 0.5;
       // Kneel: left foot planted in front, right knee on the ground.
       if (i === 0) { hipPitch += 1.45 * low; kneeBend += -1.45 * low; }
       else { hipPitch += -0.05 * low; kneeBend += -1.5 * low; }
@@ -677,8 +683,8 @@ export class Character {
     // Sway: the muzzle sweeps across (yaw), the rifle rolls with it and rides a little side to side;
     // the muzzle also dips at each footfall.
     const swayDip = sway * (0.5 - 0.5 * Math.cos(this.bob * 2));
-    this.gun.position.set(pose(0, 'pos') - kick * 0.1, pose(1, 'pos') + bounce + (p.ads && !eyeAim ? 0.02 : 0) - 0.06 * swayDip, pose(2, 'pos') - 0.12 * sway * swayPhase);
-    this.gun.rotation.set(pose(0, 'rot') + 0.6 * sway * swayPhase, pose(1, 'rot') + 0.9 * sway * swayPhase, pose(2, 'rot') + kick * 0.22 - 0.35 * swayDip);
+    this.gun.position.set(pose(0, 'pos') - kick * 0.1, pose(1, 'pos') + bounce + (p.ads && !eyeAim ? 0.02 : 0) - 0.06 * swayDip, pose(2, 'pos') - (torsoLed ? 0.03 : 0.12) * sway * swayPhase);
+    this.gun.rotation.set(pose(0, 'rot') + (torsoLed ? 0.3 : 0.6) * sway * swayPhase, pose(1, 'rot') + (torsoLed ? 0.15 : 0.9) * sway * swayPhase, pose(2, 'rot') + kick * 0.22 - 0.35 * swayDip);
     this.gun.updateMatrix();
     // One-hand carry frees the left arm to swing with the stride.
     // In a slide the left hand lets go and drags on the floor out to the side.
@@ -895,13 +901,16 @@ const SLIDE_POSE: GunPose = { pos: [0.1, SHOULDER_HEIGHT - 0.12, 0.3], rot: [0.2
 /** Tucked across the chest during a roll so it rolls with the body. */
 const ROLL_POSE: GunPose = { pos: [0.05, SHOULDER_HEIGHT, 0.13], rot: [0, -1.25, -0.5] };
 /** Sprint body styles (settings.sprintGait). Values are what sprinting adds on top of the tactical walk. */
-interface Gait { lean: number; crouch: number; hunch: number; bob: number; twist: number; sway: number; bounce: number; swing: number; lift: number; knee: number; cadence: number }
-const GAITS: Record<'current' | 'tactical' | 'charge', Gait> = {
-  current: { lean: 0.24, crouch: 0, hunch: 0, bob: 0.05, twist: 0.1, sway: 0.06, bounce: 0.012, swing: 0.16, lift: 0.8, knee: 0, cadence: 1 },
+interface Gait { lean: number; crouch: number; hunch: number; bob: number; twist: number; sway: number; bounce: number; swing: number; lift: number; knee: number; cadence: number; torso: number; flex: number }
+const GAITS: Record<'current' | 'tactical' | 'charge' | 'graceful', Gait> = {
+  current: { lean: 0.24, crouch: 0, hunch: 0, bob: 0.05, twist: 0.1, sway: 0.06, bounce: 0.012, swing: 0.16, lift: 0.8, knee: 0, cadence: 1, torso: 0, flex: 0 },
+  // Graceful: same ground speed with far fewer, longer strides; leaning into it; the shoulders turn
+  // against the hips each step and the rifle at the chest rides that turn.
+  graceful: { lean: 0.4, crouch: 0.11, hunch: 0.1, bob: 0.07, twist: 0.12, sway: 0, bounce: 0.006, swing: 0.4, lift: 1.1, knee: 0.32, cadence: 0.66, torso: 1.25, flex: 0.45 },
   // Low and compact: sunk hips, chest over the knees, shoulders square, quick short steps, the rifle barely moves.
-  tactical: { lean: 0.22, crouch: 0.09, hunch: 0.14, bob: 0.02, twist: -0.06, sway: 0.012, bounce: 0.004, swing: 0.06, lift: 0.5, knee: 0.22, cadence: 1.2 },
+  tactical: { lean: 0.22, crouch: 0.09, hunch: 0.14, bob: 0.02, twist: -0.06, sway: 0.012, bounce: 0.004, swing: 0.06, lift: 0.5, knee: 0.22, cadence: 1.2, torso: 0, flex: 0 },
   // Driving forward: a deep lean, long strides, a bit more push in each step.
-  charge: { lean: 0.38, crouch: 0.05, hunch: 0.08, bob: 0.04, twist: 0.14, sway: 0.04, bounce: 0.01, swing: 0.28, lift: 1.0, knee: 0.1, cadence: 0.92 },
+  charge: { lean: 0.38, crouch: 0.05, hunch: 0.08, bob: 0.04, twist: 0.14, sway: 0.04, bounce: 0.01, swing: 0.28, lift: 1.0, knee: 0.1, cadence: 0.92, torso: 0, flex: 0 },
 };
 /** Sprint rifle sway strength (settings.sprintSway), radians of chest swing before the per-part multipliers. */
 const SWAY: Record<'off' | 'light' | 'medium' | 'heavy', number> = { off: 0, light: 0.16, medium: 0.28, heavy: 0.42 };
