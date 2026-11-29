@@ -24,7 +24,7 @@ export function createSandbox(seed: number, cfg: Config = defaultConfig): GameSt
     tick: 0, seed, phase: 'playing', phaseTicks: 0, round: 1, score: [0], hitstop: 0, slowmoTicks: 0,
     players: [], stats: emptyStats(1), arena, events: [], rules: { mode: 'hp', hp: cfg.maxHp, minutes: 1 },
     sandbox: { youTakeDamage: true, targetsTakeDamage: true, respawnTicks: [0] },
-    pickups: practicePickups(), pickupClock: 0, nextPickupId: 100, wires: [],
+    pickups: practicePickups(), pickupClock: 0, nextPickupId: 100, wires: [], waiting: 0,
   };
   state.players.push(newPlayer(0, state, false, cfg));
   addPlayer(state, FIRST_DUMMY, true, cfg);

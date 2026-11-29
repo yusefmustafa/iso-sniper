@@ -15,7 +15,7 @@ const STANCES: Stance[] = ['normal', 'sprint', 'roll', 'kneel'];
 /** 32-bit FNV-1a over every simulated number, used to detect desyncs between peers. */
 export function hashState(s: GameState): number {
   const nums: number[] = [s.tick, s.seed, PHASES.indexOf(s.phase), s.phaseTicks, s.round, ...s.score, s.hitstop, s.slowmoTicks,
-    ...s.stats.shots, ...s.stats.hits, ...s.stats.charged, ...s.stats.longest, ...s.stats.kills, s.players.length];
+    ...s.stats.shots, ...s.stats.hits, ...s.stats.charged, ...s.stats.longest, ...s.stats.kills, s.players.length, s.waiting];
   if (s.blitz) nums.push(s.blitz.clock, +s.blitz.overtime, ...s.blitz.respawnTicks);
   nums.push(s.pickupClock, s.nextPickupId, s.pickups.length);
   for (const k of s.pickups) nums.push(k.id, POWERUP_KINDS.indexOf(k.kind), k.x, k.z, k.life, +k.pad, k.cooldown);

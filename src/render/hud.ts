@@ -103,6 +103,8 @@ export class Hud {
   private root: HTMLElement;
   private score: HTMLElement;
   private banner: HTMLElement;
+  private waitNote: HTMLElement; // "Waiting for <name>…" while a phone turns sideways
+  private waitKey = '';
   private sub: HTMLElement;
   private join: HTMLElement;
   private tags: HTMLElement[] = []; // name + HP pips over each head
@@ -143,6 +145,7 @@ export class Hud {
     this.score = el('div', 'score', this.root);
     this.banner = el('div', 'banner', this.root);
     this.sub = el('div', 'banner-sub', this.root);
+    this.waitNote = el('div', 'wait-note', this.root);
     this.lobbyWrap = el('div', 'lobby-wrap', this.root);
     this.join = el('div', 'join', this.lobbyWrap);
     const lobbyControls = el('div', 'controls', this.lobbyWrap);
@@ -623,6 +626,11 @@ export class Hud {
     const now = performance.now();
     const visible = now < this.bannerUntil;
     this.banner.style.opacity = this.sub.style.opacity = visible ? '1' : '0';
+    // Someone else's phone is still in portrait (yours shows the turn-sideways card instead).
+    const others = state.phase === 'countdown' ? state.players.filter((p) => state.waiting & (1 << p.id) && p.id !== me) : [];
+    const wait = others.length ? `Waiting for ${others.map((p) => labels[p.id] || 'a player').join(', ')}…` : '';
+    if (wait !== this.waitKey) { this.waitKey = wait; this.waitNote.textContent = wait; }
+    this.waitNote.style.opacity = wait ? '1' : '0';
 
     const dots = (n: number, c: number) => Array.from({ length: config.roundsToWin }, (_, i) =>
       `<span class="dot" style="--c:${hex(c)}" data-on="${i < n}"></span>`).join('');
