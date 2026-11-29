@@ -97,12 +97,10 @@ export const config = {
   poolDrag: 0.35, // plus this fraction of the speed per second (fast balls slow down quicker)
   poolBallBounce: 0.95, // ball on ball restitution
   poolRailBounce: 0.8, // ball off a rail or cover
-  poolPushBounce: 0.5, // a player walking or rolling into a ball sends it off with (1 + this) x their closing speed
   poolHitSpeed: 4.5, // a ball coming at a player faster than this (m/s) knocks them back and stuns them
   poolBallKnock: 0.22, // knockback meters per m/s of the ball's speed into the player
   poolBallKnockMax: 4.5,
-  poolShotKnock: 2.4, // meters a rifle shot pushes a player (shots don't hurt in Pool Brawl, they shove)
-  poolRailKnock: 5.5, // meters a Rail Shot pushes a player
+  poolRespawnTime: 2.5, // a player shot or pocketed is out this long (a shot one comes back where they fell, protected for respawnInvulnTime)
   poolKillCredit: 3, // seconds after you knock someone around that their fall into a pocket counts as your kill
   poolRespot: 2, // seconds before an 8 ball sunk too early comes back to the middle
   // 8-Ball mode (sim/eightball.ts): the bullet is the cue
