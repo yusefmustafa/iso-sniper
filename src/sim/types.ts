@@ -77,7 +77,7 @@ export interface Arena {
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
 
 export type SimEvent =
-  | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; blocked: boolean }
+  | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean }
   | { type: 'hit'; player: number; by: number; damage: number; dirX: number; dirZ: number }
   | { type: 'charged'; player: number }
   | { type: 'boltReady'; player: number }

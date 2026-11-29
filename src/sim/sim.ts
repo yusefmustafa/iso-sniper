@@ -434,11 +434,12 @@ function separatePlayers(state: GameState, cfg: Config) {
  * Where a shot from (ox, oz) along (dx, dz) stops, and who it hits. `beam` widens the
  * shot (the empowered shot is a thick beam): a player whose body comes within `beam`
  * meters of the line is hit too, as long as cover doesn't hide their body from the shooter.
+ * A normal shot stops on the first player. A piercing one runs on to the wall and hits
+ * everyone on the way (`hits`, nearest first).
  */
-export function traceShot(state: GameState, shooter: number, ox: number, oz: number, dx: number, dz: number, beam: number, cfg: Config = defaultConfig) {
+export function traceShot(state: GameState, shooter: number, ox: number, oz: number, dx: number, dz: number, beam: number, cfg: Config = defaultConfig, pierce = false) {
   const wallDist = rayToWorld(state.arena, ox, oz, dx, dz, cfg.shotRange);
-  let hit: number | null = null;
-  let dist = wallDist;
+  const found: { id: number; t: number }[] = [];
   for (const o of state.players) {
     if (o.id === shooter || o.hp <= 0) continue;
     const r = hitRadius(o, cfg);
@@ -446,15 +447,18 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
     if (t === Infinity && beam > 0) {
       // Only the beam's edge reaches them: it counts if the line from the muzzle to their body is clear.
       t = rayToCircle(ox, oz, dx, dz, o.x, o.z, r + beam);
-      if (t < dist) {
+      if (t < wallDist) {
         const cx = o.x - ox, cz = o.z - oz;
         const dc = dhypot(cx, cz);
         if (dc > r && rayToWorld(state.arena, ox, oz, cx / dc, cz / dc, dc - r) < dc - r) t = Infinity;
       }
     }
-    if (t < dist) { dist = t; hit = o.id; }
+    if (t < wallDist) found.push({ id: o.id, t });
   }
-  return { hit, dist };
+  found.sort((u, v) => u.t - v.t || u.id - v.id);
+  const hits = pierce ? found.map((f) => f.id) : found.slice(0, 1).map((f) => f.id);
+  const dist = pierce || !found.length ? wallDist : found[0].t;
+  return { hit: hits.length ? hits[0] : null, hits, dist, hitDists: found.slice(0, hits.length).map((f) => f.t) };
 }
 
 function fire(state: GameState, p: PlayerState, cfg: Config) {
@@ -466,12 +470,14 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   const dx = dcos(ang), dz = dsin(ang);
   const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);
 
-  const { hit, dist } = traceShot(state, p.id, ox, oz, dx, dz, charged ? cfg.chargedBeamRadius : 0, cfg);
+  // The empowered shot is a thick beam, and (with chargedPierce) it runs through everyone on its line.
+  const pierce = charged && cfg.chargedPierce >= 0.5;
+  const { hit, hits, dist, hitDists } = traceShot(state, p.id, ox, oz, dx, dz, charged ? cfg.chargedBeamRadius : 0, cfg, pierce);
 
   state.events.push({
     type: 'shot', player: p.id, fromX: ox, fromZ: oz,
-    toX: ox + dx * dist, toZ: oz + dz * dist, charged, aimed, hit,
-    blocked: hit !== null && state.players[hit].invulnTicks > 0,
+    toX: ox + dx * dist, toZ: oz + dz * dist, charged, aimed, hit, hits,
+    blocked: !pierce && hit !== null && state.players[hit].invulnTicks > 0,
   });
 
   p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(charged ? cfg.chargedBoltTime : cfg.boltTime, cfg));
@@ -486,63 +492,74 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
     p.knockTicks = secToTicks(cfg.knockbackTime, cfg);
   }
 
-  // A shot that hits an invulnerable player stops on them but does nothing.
+  // A shot that hits an invulnerable player stops on them but does nothing (a piercing one goes on through).
   state.stats.shots[p.id]++;
   // Blitz: shooting ends your respawn protection, so nobody fires from behind it.
   if (state.blitz) p.invulnTicks = 0;
-  if (hit !== null && state.players[hit].invulnTicks === 0) {
-    const o = state.players[hit];
-    state.stats.hits[p.id]++;
-    if (charged) state.stats.charged[p.id]++;
-    state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], dist);
-    const damage = charged ? cfg.chargedDamage : 1;
-    // Sandbox "no damage": the hit lands (knockback, stun, flash) but takes no HP and grants no invulnerability.
-    const sb = state.sandbox;
-    const harmless = !!sb && !(o.id === 0 ? sb.youTakeDamage : sb.targetsTakeDamage);
-    if (!harmless) o.hp = Math.max(0, o.hp - damage);
-    o.knockX = dx * cfg.knockback / cfg.knockbackTime;
-    o.knockZ = dz * cfg.knockback / cfg.knockbackTime;
-    o.knockTicks = secToTicks(cfg.knockbackTime, cfg);
-    o.stunTicks = secToTicks(cfg.hitStunTime, cfg);
-    o.invulnTicks = harmless ? 0 : secToTicks(cfg.invulnTime, cfg);
-    // Getting shot breaks your aim.
-    // Getting hit cancels focus and any charge (empowered shot included); focus needs a fresh press.
-    o.ads = false; o.adsTicks = 0; o.adsLock = true;
-    if (o.stance === 'kneel') o.stance = 'normal';
-    state.hitstop = charged ? cfg.chargedHitstopFrames : cfg.hitstopFrames;
-    state.events.push({ type: 'hit', player: o.id, by: p.id, damage, dirX: dx, dirZ: dz });
-
-    if (o.hp === 0) {
-      // Last one standing wins the round. In a duel that is the first kill.
-      state.stats.kills[p.id]++;
-      if (sb) { sb.respawnTicks[o.id] = secToTicks(SANDBOX_RESPAWN_TIME, cfg); return; } // no rounds in the sandbox
-      const standing = state.players.filter((q) => q.hp > 0);
-      const bz = state.blitz;
-      if (bz) {
-        // Blitz: a kill is a point, and the player comes back after a moment. In overtime, the kill that breaks the tie wins.
-        state.score[p.id]++;
-        bz.respawnTicks[o.id] = secToTicks(cfg.respawnTime, cfg);
-        state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length });
-        const w = bz.overtime ? soleLeader(state) : null;
-        if (w !== null) endBlitz(state, w, cfg, false);
-        return;
-      }
-      state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length });
-      if (standing.length > 1) return;
-      const winner = standing[0]?.id ?? p.id;
-      state.score[winner]++;
-      // finalShotSlowmoTime is game time; in real time it lasts 1/finalShotSlowmo longer.
-      state.slowmoTicks = secToTicks(cfg.finalShotSlowmoTime / cfg.finalShotSlowmo, cfg);
-      state.events.push({ type: 'roundWon', player: winner, score: [...state.score] });
-      if (state.score[winner] >= cfg.roundsToWin) {
-        state.phase = 'matchEnd';
-        state.events.push({ type: 'matchWon', player: winner });
-      } else {
-        state.phase = 'roundEnd';
-        state.phaseTicks = secToTicks(cfg.roundEndTime, cfg);
-      }
+  let landed = false;
+  for (let i = 0; i < hits.length; i++) {
+    const o = state.players[hits[i]];
+    if (o.invulnTicks > 0) continue;
+    if (!landed) {
+      // Stats count shots, so a double kill is one hit (accuracy stays within 100%).
+      landed = true;
+      state.stats.hits[p.id]++;
+      if (charged) state.stats.charged[p.id]++;
     }
+    state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], hitDists[i]);
+    if (applyHit(state, p, o, charged, dx, dz, cfg)) return; // the round or match just ended
   }
+}
+
+/** One player is struck by p's shot. Returns true when that ended the round or match. */
+function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boolean, dx: number, dz: number, cfg: Config): boolean {
+  const damage = charged ? cfg.chargedDamage : 1;
+  // Sandbox "no damage": the hit lands (knockback, stun, flash) but takes no HP and grants no invulnerability.
+  const sb = state.sandbox;
+  const harmless = !!sb && !(o.id === 0 ? sb.youTakeDamage : sb.targetsTakeDamage);
+  if (!harmless) o.hp = Math.max(0, o.hp - damage);
+  o.knockX = dx * cfg.knockback / cfg.knockbackTime;
+  o.knockZ = dz * cfg.knockback / cfg.knockbackTime;
+  o.knockTicks = secToTicks(cfg.knockbackTime, cfg);
+  o.stunTicks = secToTicks(cfg.hitStunTime, cfg);
+  o.invulnTicks = harmless ? 0 : secToTicks(cfg.invulnTime, cfg);
+  // Getting shot breaks your aim.
+  // Getting hit cancels focus and any charge (empowered shot included); focus needs a fresh press.
+  o.ads = false; o.adsTicks = 0; o.adsLock = true;
+  if (o.stance === 'kneel') o.stance = 'normal';
+  state.hitstop = charged ? cfg.chargedHitstopFrames : cfg.hitstopFrames;
+  state.events.push({ type: 'hit', player: o.id, by: p.id, damage, dirX: dx, dirZ: dz });
+
+  if (o.hp > 0) return false;
+  // Last one standing wins the round. In a duel that is the first kill.
+  state.stats.kills[p.id]++;
+  if (sb) { sb.respawnTicks[o.id] = secToTicks(SANDBOX_RESPAWN_TIME, cfg); return false; } // no rounds in the sandbox
+  const standing = state.players.filter((q) => q.hp > 0);
+  const bz = state.blitz;
+  if (bz) {
+    // Blitz: a kill is a point, and the player comes back after a moment. In overtime, the kill that breaks the tie wins.
+    state.score[p.id]++;
+    bz.respawnTicks[o.id] = secToTicks(cfg.respawnTime, cfg);
+    state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length });
+    const w = bz.overtime ? soleLeader(state) : null;
+    if (w !== null) { endBlitz(state, w, cfg, false); return true; }
+    return false;
+  }
+  state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length });
+  if (standing.length > 1) return false;
+  const winner = standing[0]?.id ?? p.id;
+  state.score[winner]++;
+  // finalShotSlowmoTime is game time; in real time it lasts 1/finalShotSlowmo longer.
+  state.slowmoTicks = secToTicks(cfg.finalShotSlowmoTime / cfg.finalShotSlowmo, cfg);
+  state.events.push({ type: 'roundWon', player: winner, score: [...state.score] });
+  if (state.score[winner] >= cfg.roundsToWin) {
+    state.phase = 'matchEnd';
+    state.events.push({ type: 'matchWon', player: winner });
+  } else {
+    state.phase = 'roundEnd';
+    state.phaseTicks = secToTicks(cfg.roundEndTime, cfg);
+  }
+  return true;
 }
 
 /** Seconds a knocked-out player stays down in the practice sandbox. */

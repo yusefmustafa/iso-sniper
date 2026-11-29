@@ -20,13 +20,13 @@ export interface Settings {
   botLevel: 'easy' | 'normal' | 'hard';
   /** Touch controls only: while aiming, the laser is pulled a little toward a player it nearly covers. */
   touchAssist: 'on' | 'off';
-  /** Dev: the empowered shot's style. Practice only; online matches always use the default (thick + fast). */
-  empoweredShot: 'thin' | 'thick' | 'thickFast';
+  /** Dev: the empowered shot's style (renamed from empoweredShot so old saved picks don't hide Pierce). Practice only; online matches always use the default (thick + fast + pierce). */
+  empoweredStyle: 'thin' | 'thick' | 'thickFast' | 'pierce';
 }
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal', touchAssist: 'on', empoweredShot: 'thickFast' };
+const defaults: Settings = { coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal', touchAssist: 'on', empoweredStyle: 'pierce' };
 
 function load(): Settings {
   try {
@@ -74,9 +74,9 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'move', label: 'Where I move' }, { value: 'cursor', label: 'Toward cursor' }],
   },
   {
-    key: 'empoweredShot', label: 'Empowered shot', dev: true,
-    hint: 'Practice and sandbox only (online uses Thick + fast). Thick: a wide beam that hits within 0.25 m of the line. Fast: reloads in 0.6 s instead of 1.2 s. Exact numbers are in the ` panel.',
-    options: [{ value: 'thin', label: 'Old (thin)' }, { value: 'thick', label: 'Thick' }, { value: 'thickFast', label: 'Thick + fast' }],
+    key: 'empoweredStyle', label: 'Empowered shot', dev: true,
+    hint: 'Practice and sandbox only (online uses + Pierce). Thick: a wide beam that hits within 0.25 m of the line. Fast: reloads in 0.6 s instead of 1.2 s. Pierce: goes through every player on its line (walls still stop it). Exact numbers are in the ` panel.',
+    options: [{ value: 'thin', label: 'Old (thin)' }, { value: 'thick', label: 'Thick' }, { value: 'thickFast', label: 'Thick + fast' }, { value: 'pierce', label: '+ Pierce' }],
   },
   {
     key: 'sprintFacing', label: 'Sprint facing', dev: true,
