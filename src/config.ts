@@ -105,6 +105,20 @@ export const config = {
   poolRailKnock: 5.5, // meters a Rail Shot pushes a player
   poolKillCredit: 3, // seconds after you knock someone around that their fall into a pocket counts as your kill
   poolRespot: 2, // seconds before an 8 ball sunk too early comes back to the middle
+  // 8-Ball mode (sim/eightball.ts): the bullet is the cue
+  eightBallRadius: 0.3,
+  eightMaxSpeed: 26, // m/s the cue ball leaves at full power (an aimed shot at the top of the meter)
+  eightHipPower: 0.5, // hip fire hits at this share of full power (and with the usual spread)
+  eightMinPower: 0.12, // the aimed power meter swings between this and 1
+  eightPowerCycle: 1.1, // seconds for the meter to go from empty to full (then it swings back)
+  eightRailPower: 1.45, // a Rail Shot (roll into a kneel) breaks this much harder than full power
+  eightFriction: 0.8, // m/s^2 a rolling ball always slows down by
+  eightDrag: 0.25, // plus this share of its speed per second (so fast balls slow quicker and slow ones roll on)
+  eightCushion: 0.72, // speed kept bouncing off a cushion
+  eightBallBounce: 0.94, // ball-on-ball restitution
+  eightShotClock: 30, // seconds to take your shot, then it's a foul
+  eightCornerPocket: 0.72, // capture radius of a corner pocket, m
+  eightSidePocket: 0.6, // and of a side pocket
 
   // Round flow
   countdownTime: 3,
