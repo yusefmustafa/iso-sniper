@@ -36,10 +36,10 @@ export const config = {
   kneelWindow: 0.25, // focus within this long after a roll ends, roll still held = kneel
 
   // Shooting
-  hipSpreadDeg: 8, // full spread width of a hip shot (the cone or crosshair shows it). With hipBloom, the width while walking
+  hipSpreadDeg: 12, // (was 8 until 2026-11-29) full spread width of a hip shot (the cone or crosshair shows it). With hipBloom, the width while walking
   hipBloom: 0, // 1 = hip spread depends on speed: hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting
-  hipSpreadStillDeg: 3, // hipBloom: spread when standing still
-  hipSpreadSprintDeg: 11, // hipBloom: spread at full sprint speed
+  hipSpreadStillDeg: 5, // hipBloom: spread when standing still
+  hipSpreadSprintDeg: 16, // hipBloom: spread at full sprint speed
   boltTime: 1.2,
   kneelChargeTime: 0.5, // empowered shot charge; only charges while kneeling (roll into focus)
   chargedBeamRadius: 0.25, // the empowered shot is a thick beam: it hits anyone within this many meters of its line
