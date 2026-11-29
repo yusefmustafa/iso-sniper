@@ -79,6 +79,8 @@ export const config = {
   shotgunKnockback: 2.4, // meters of push on hit (a sniper hit is knockback)
   ricochetShots: 3, // Ricochet: this many rifle shots bounce off the first wall they hit (angle in = angle out)
   tripwireShots: 1, // Tripwire: this many rifle shots string a wire
+  shieldHits: 1, // Shield: the bubble absorbs this many hits, then breaks
+  shieldKnockback: 0.9, // meters a shot that breaks the shield still pushes you
   tripwireSpeed: 45, // m/s the wire grows from where the shot landed back to the wall behind the shooter
   tripwireLifetime: 12, // seconds a wire stays up (0 = until someone trips it or the round ends)
   tripwireSnap: 1, // 1 = a wire snaps after it catches someone, 0 = it stays up
