@@ -294,6 +294,10 @@ export interface PoolState {
   attacker: number[]; // by player slot: who last knocked them around (-1 = nobody), for pocket kills
   attackerTicks: number[]; // ticks left on that credit
   respot: number; // ticks until a fouled 8 ball comes back to the middle (0 = not waiting)
+  /** By player slot: shot players come back where they fell. 1 = respawn at (spotX, spotZ), 0 = at a map respawn point (after a pocket). */
+  spot: number[];
+  spotX: number[];
+  spotZ: number[];
 }
 
 export interface SandboxRules {
