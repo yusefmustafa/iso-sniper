@@ -288,7 +288,7 @@ export class GameRenderer {
       if (e.type === 'shot' && e.pellets) {
         // Shotgun blast: a fan of short tracers, a big flash and kick.
         for (const q of e.pellets) {
-          this.spawnTracer(e.fromX, e.fromZ, q.toX, q.toZ, false, e.player, e.fmj ? 'fmj' : 'pellet');
+          this.spawnTracer(e.fromX, e.fromZ, q.toX, q.toZ, false, e.player, 'pellet');
           this.spawnSparks(q.toX, q.toZ, 0xffe2b0, 2);
         }
         for (const id of e.hits) this.spawnSparks(state.players[id].x, state.players[id].z, e.blocked ? 0xffffff : PLAYER_COLORS[id], 16);
@@ -296,40 +296,31 @@ export class GameRenderer {
         this.muzzleLight.position.set(e.fromX, AIM_HEIGHT + 0.2, e.fromZ);
         this.muzzleLight.intensity = 45;
         this.addTrauma(0.35);
-        if (e.fmj) this.coverSparks(e.fromX, e.fromZ, e.toX, e.toZ, state);
       } else if (e.type === 'shot' && e.bounce) {
         // Ricochet: two legs, a green streak on each, and a spray of sparks off the wall it glanced off.
-        const kind = e.fmj ? 'fmj' : 'ricochet';
+        const kind = e.railshot ? 'railshot' : 'ricochet';
         this.spawnTracer(e.fromX, e.fromZ, e.bounce.x, e.bounce.z, e.charged, e.player, kind);
         this.spawnTracer(e.bounce.x, e.bounce.z, e.toX, e.toZ, e.charged, e.player, kind, false);
         this.spawnSparks(e.bounce.x, e.bounce.z, POWERUP_COLORS.ricochet, 12);
         this.powerups.bounce(e.bounce.x, e.bounce.z);
-        if (e.fmj) this.coverSparks(e.fromX, e.fromZ, e.bounce.x, e.bounce.z, state);
-        this.views[e.player].char.recoil = e.charged ? 2.2 : 1;
-        this.muzzleLight.position.set(e.fromX, AIM_HEIGHT + 0.2, e.fromZ);
-        this.muzzleLight.intensity = e.charged ? 110 : 25;
-        this.addTrauma(e.charged ? 0.75 : 0.2);
-        if (e.charged) this.zoomVel -= 7; // the camera flinches in with the blast
+        if (e.railshot) this.coverBurn(e.fromX, e.fromZ, e.bounce.x, e.bounce.z, state), this.coverBurn(e.bounce.x, e.bounce.z, e.toX, e.toZ, state);
+        this.shotKick(e.player, e.fromX, e.fromZ, e.charged, !!e.railshot);
         for (const id of e.hits) this.spawnSparks(state.players[id].x, state.players[id].z, e.blocked ? 0xffffff : PLAYER_COLORS[id], 14);
         if (e.hit === null || e.hits.length > 1) this.spawnSparks(e.toX, e.toZ, 0xffe2b0, 8);
       } else if (e.type === 'tripwire') {
         this.powerups.wireShot(e.ax, e.az);
       } else if (e.type === 'railBurn') {
         this.rail.burn(e.x, e.z);
-        this.spawnSparks(e.x, e.z, 0xbfe6ff, 22);
+        this.spawnSparks(e.x, e.z, POWERUP_COLORS.railshot, 22);
         this.addTrauma(0.5);
       } else if (e.type === 'tripped') {
         this.powerups.snap(e.wire, e.x, e.z);
         this.spawnSparks(e.x, e.z, POWERUP_COLORS.tripwire, 18);
         this.addTrauma(0.4);
       } else if (e.type === 'shot') {
-        this.spawnTracer(e.fromX, e.fromZ, e.toX, e.toZ, e.charged, e.player, e.fmj ? 'fmj' : 'normal');
-        if (e.fmj) this.coverSparks(e.fromX, e.fromZ, e.toX, e.toZ, state);
-        this.views[e.player].char.recoil = e.charged ? 2.2 : 1;
-        this.muzzleLight.position.set(e.fromX, AIM_HEIGHT + 0.2, e.fromZ);
-        this.muzzleLight.intensity = e.charged ? 110 : 25;
-        this.addTrauma(e.charged ? 0.75 : 0.2);
-        if (e.charged) this.zoomVel -= 7; // the camera flinches in with the blast
+        this.spawnTracer(e.fromX, e.fromZ, e.toX, e.toZ, e.charged, e.player, e.railshot ? 'railshot' : 'normal');
+        if (e.railshot) this.coverBurn(e.fromX, e.fromZ, e.toX, e.toZ, state);
+        this.shotKick(e.player, e.fromX, e.fromZ, e.charged, !!e.railshot);
         // A shot into an invulnerable player stops in a burst of white: no damage.
         const pierced = e.hits.length > 0 && Math.hypot(e.toX - state.players[e.hits[0]].x, e.toZ - state.players[e.hits[0]].z) > 1.5;
         if (pierced) {
@@ -406,25 +397,21 @@ export class GameRenderer {
 
   private addTrauma(t: number) { this.trauma = Math.min(1, this.trauma + t); }
 
-  /** FMJ: sparks where the shot punches into and out of each piece of cover on its way. */
-  private coverSparks(fx: number, fz: number, tx: number, tz: number, state: GameState) {
-    const len = Math.hypot(tx - fx, tz - fz);
-    if (len < 0.01) return;
-    const dx = (tx - fx) / len, dz = (tz - fz) / len;
-    let t = 0;
-    for (let n = 0; n < 6 && t < len; n++) {
-      const d = rayToWorld(state.arena, fx + dx * t, fz + dz * t, dx, dz, len - t);
-      if (t + d >= len - 0.05) break;
-      t += d;
-      this.spawnSparks(fx + dx * t, fz + dz * t, 0xffc24a, 10);
-      // Step through the box to its far side.
-      let inside = 0;
-      while (inside < 6 && rayToWorld(state.arena, fx + dx * (t + 0.05), fz + dz * (t + 0.05), dx, dz, 0.05) === 0) { t += 0.1; inside += 0.1; }
-      t += 0.05;
-    }
+  /** Enhanced Railshot: the structures it blasted through light up, with sparks out of each burn hole. */
+  private coverBurn(fx: number, fz: number, tx: number, tz: number, state: GameState) {
+    for (const q of this.rail.throughCover(fx, fz, tx, tz, state.arena)) this.spawnSparks(q.x, q.z, 0xff9a3a, 10);
   }
 
-  private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number, kind: 'normal' | 'fmj' | 'pellet' | 'ricochet' = 'normal', muzzle = true) {
+  /** Recoil, muzzle flash and shake for a rifle shot. The Enhanced Railshot hits much harder. */
+  private shotKick(player: number, fx: number, fz: number, charged: boolean, railshot: boolean) {
+    this.views[player].char.recoil = railshot ? 2.2 : charged ? 1.6 : 1;
+    this.muzzleLight.position.set(fx, AIM_HEIGHT + 0.2, fz);
+    this.muzzleLight.intensity = railshot ? 110 : charged ? 40 : 25;
+    this.addTrauma(railshot ? 0.75 : charged ? 0.35 : 0.2);
+    if (railshot) this.zoomVel -= 7; // the camera flinches in with the blast
+  }
+
+  private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number, kind: 'normal' | 'railshot' | 'pellet' | 'ricochet' = 'normal', muzzle = true) {
     const len = Math.hypot(tx - fx, tz - fz);
     const add = (color: number, w: number, h: number, life: number, opacity: number) => {
       const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -434,23 +421,23 @@ export class GameRenderer {
       this.scene.add(mesh);
       this.tracers.push({ mesh, life, max: life, peak: opacity });
     };
-    if (charged) {
-      // The Rail Shot is an energy blast (render/rail.ts); the trail it leaves is drawn from the sim's rails.
+    if (kind === 'railshot') {
+      // The Enhanced Railshot is an energy blast (render/rail.ts); the trail it leaves is drawn from the sim's rails.
       this.rail.blast(fx, fz, tx, tz, muzzle);
-      const len2 = Math.hypot(tx - fx, tz - fz);
-      for (let d = 0.5; d < len2; d += 1.4) this.spawnSparks(fx + ((tx - fx) * d) / len2, fz + ((tz - fz) * d) / len2, 0xbfe6ff, 2);
+      for (let d = 0.5; d < len; d += 1.4) this.spawnSparks(fx + ((tx - fx) * d) / len, fz + ((tz - fz) * d) / len, POWERUP_COLORS.railshot, 2);
+    } else if (charged) {
+      // The empowered shot is a thick beam: a soft band as wide as what it hits, around a hot white core.
+      const beamW = Math.max(0.2, config.chargedBeamRadius * 2);
+      add(0xcfe6ff, beamW, beamW * 0.5, 0.32, 0.55);
+      add(0xffffff, 0.16, 0.16, 0.24, 1);
     } else if (kind === 'pellet') {
       add(0xffd2a0, 0.04, 0.04, 0.12, 0.9);
     } else if (kind === 'ricochet') {
       add(0x8dff5a, 0.16, 0.16, 0.3, 0.5); // green glow: this one bounced
       add(0xeaffd8, 0.07, 0.07, 0.22, 1);
-    } else if (kind === 'fmj') {
-      add(0xffc24a, 0.16, 0.16, 0.3, 0.5); // gold glow: this one went through cover
-      add(0xfff1c8, 0.07, 0.07, 0.22, 1);
     } else {
       add(0xffe7b8, 0.07, 0.07, 0.18, 1);
     }
-    if (charged && kind === 'fmj') add(0xffc24a, 0.3, 0.3, 0.32, 0.4);
     void player;
   }
 
@@ -528,27 +515,30 @@ export class GameRenderer {
       // including cover right in front of you. It's drawn from the rifle's tip.
       const o0 = shotOrigin(pos.x, pos.z, p.aim);
       const charged = isCharged(p);
+      // Holding an Enhanced Railshot, the laser shows that beam (wide, through cover and players).
+      const beamR = mods.railshot ? config.railshotBeamRadius : charged ? config.chargedBeamRadius : 0;
+      const wide = charged || mods.railshot;
       // Once the empowered shot is ready the laser stops where the thick beam would (at the wall when it
       // pierces), and shows its width.
       // In eight the shot ignores players and stops on the first ball.
       const end = state.eight
         ? Math.min(rayToWorld(state.arena, o0.x, o0.z, fwdX, fwdZ, config.shotRange), firstBall(state.eight, o0.x, o0.z, fwdX, fwdZ).dist)
-        : traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, charged ? config.chargedBeamRadius : 0, config, charged && config.chargedPierce >= 0.5, { throughCover: mods.fmj }).dist;
+        : traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, beamR, config, mods.railshot || (charged && config.chargedPierce >= 0.5), { throughCover: mods.railshot }).dist;
       const tip = Math.min(end, MUZZLE_REACH - MUZZLE_OFFSET * 0.5);
       const ox = o0.x + fwdX * tip, oz = o0.z + fwdZ * tip;
       const dist = Math.max(0.001, end - tip);
-      const pulse = charged ? 1 + Math.sin(this.time * 30) * 0.12 : 1;
+      const pulse = wide ? 1 + Math.sin(this.time * 30) * 0.12 : 1;
       const progress = chargeProgress(p);
-      const outerW = (charged ? Math.max(0.16, config.chargedBeamRadius * 2) : 0.07 + progress * 0.04) * pulse;
-      const coreW = charged ? 0.05 : 0.025;
+      const outerW = (wide ? Math.max(0.16, beamR * 2) : 0.07 + progress * 0.04) * pulse;
+      const coreW = wide ? 0.05 : 0.025;
       for (const [m, w] of [[v.laserOuter, outerW], [v.laserCore, coreW]] as const) {
         m.scale.set(dist, w, w);
         m.position.set(ox + fwdX * dist / 2, AIM_HEIGHT, oz + fwdZ * dist / 2);
         m.rotation.y = -p.aim;
       }
-      (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = charged ? (outerW > 0.25 ? 0.5 : 0.85) : 0.4 + progress * 0.3;
-      // Gold while FMJ goes through cover, green while shots ricochet, violet while the next one strings a tripwire.
-      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(mods.fmj ? 0xffb020 : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
+      (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = wide ? (outerW > 0.25 ? 0.5 : 0.85) : 0.4 + progress * 0.3;
+      // Gold while an Enhanced Railshot is loaded, green while shots ricochet, violet while the next one strings a tripwire.
+      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(mods.railshot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
     }
 
     // Ground ring: bolt progress while cycling, otherwise charge progress in ADS.

@@ -58,7 +58,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     rollTicks: 0, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
-    phaseCharges: 0, rollPhased: false, fmjShots: 0, shotgunShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0,
+    phaseCharges: 0, rollPhased: false, railshotShots: 0, shotgunShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0,
   };
 }
 
@@ -498,7 +498,7 @@ function separatePlayers(state: GameState, cfg: Config) {
  */
 export function traceShot(state: GameState, shooter: number, ox: number, oz: number, dx: number, dz: number, beam: number, cfg: Config = defaultConfig, pierce = false,
   opts: { throughCover?: boolean; range?: number } = {}) {
-  // FMJ: cover doesn't stop the shot (the arena's outer walls still do).
+  // Enhanced Railshot: cover doesn't stop the shot (the arena's outer walls still do).
   const arena = opts.throughCover ? openArena(state.arena) : state.arena;
   let wallDist = rayToWorld(arena, ox, oz, dx, dz, opts.range ?? cfg.shotRange);
   // Pool Brawl: the balls are the cover.
@@ -526,7 +526,7 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
 }
 
 const openArenas = new WeakMap<Arena, Arena>();
-/** The arena without its cover (for FMJ shots). Cached per arena. */
+/** The arena without its cover (for Enhanced Railshot beams). Cached per arena. */
 export function openArena(arena: Arena): Arena {
   let o = openArenas.get(arena);
   if (!o) { o = { ...arena, boxes: [] }; openArenas.set(arena, o); }
@@ -537,7 +537,7 @@ export function openArena(arena: Arena): Arena {
 export const shotMods = (p: PlayerState) => {
   const shotgun = p.shotgunShots > 0;
   // Ricochet and Tripwire are rifle rounds: they wait while the shotgun is out.
-  return { fmj: p.fmjShots > 0, shotgun, ricochet: !shotgun && p.ricochetShots > 0, tripwire: !shotgun && p.tripwireShots > 0 };
+  return { railshot: p.railshotShots > 0, shotgun, ricochet: !shotgun && p.ricochetShots > 0, tripwire: !shotgun && p.tripwireShots > 0 };
 };
 
 /**
@@ -554,41 +554,45 @@ export function hipSpreadDeg(p: PlayerState, cfg: Config = defaultConfig): numbe
 
 function fire(state: GameState, p: PlayerState, cfg: Config) {
   if (state.eight) { eightFire(state, p, cfg); return; }
-  const { fmj, shotgun, ricochet, tripwire } = shotMods(p);
-  if (fmj) p.fmjShots--;
-  if (shotgun) { fireShotgun(state, p, fmj, cfg); return; }
+  const { railshot, shotgun, ricochet, tripwire } = shotMods(p);
+  if (railshot) p.railshotShots--;
+  if (shotgun) { fireShotgun(state, p, false, cfg); return; }
   if (state.pool) { firePool(state, p, cfg); return; }
   if (ricochet) p.ricochetShots--;
   if (tripwire) p.tripwireShots--;
   const aimed = p.ads;
   const charged = isCharged(p, cfg);
   // Hip-fire lands at a random angle within the spread; an aimed shot goes exactly down the laser.
-  const spread = aimed ? 0 : (nextRandom(state) - 0.5) * hipSpreadDeg(p, cfg) * DEG;
+  // An Enhanced Railshot is a beam: it always goes straight down the aim (still draws the random number, to keep the sequence).
+  const roll = aimed ? 0 : nextRandom(state) - 0.5;
+  const spread = railshot ? 0 : roll * hipSpreadDeg(p, cfg) * DEG;
   const ang = p.aim + spread;
   const dx = dcos(ang), dz = dsin(ang);
   const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);
 
   // The empowered shot is a thick beam, and (with chargedPierce) it runs through everyone on its line.
-  const pierce = charged && cfg.chargedPierce >= 0.5;
-  const path = shotPath(state, p.id, ox, oz, dx, dz, charged ? cfg.chargedBeamRadius : 0, cfg, pierce, fmj, ricochet);
+  // Enhanced Railshot (power-up): a huge beam through every player and all cover, lethal, that leaves a burning trail.
+  const pierce = railshot || (charged && cfg.chargedPierce >= 0.5);
+  const beam = railshot ? cfg.railshotBeamRadius : charged ? cfg.chargedBeamRadius : 0;
+  const path = shotPath(state, p.id, ox, oz, dx, dz, beam, cfg, pierce, railshot, ricochet);
   const { hits, end } = path;
   const hit = hits.length ? hits[0].id : null;
 
   state.events.push({
     type: 'shot', player: p.id, fromX: ox, fromZ: oz,
     toX: end.x, toZ: end.z, charged, aimed, hit, hits: hits.map((h) => h.id),
-    blocked: !pierce && hit !== null && state.players[hit].invulnTicks > 0, fmj,
+    blocked: !pierce && hit !== null && state.players[hit].invulnTicks > 0, railshot,
     ...(path.bounce ? { bounce: path.bounce } : {}),
   });
-  if (tripwire) stringWire(state, p, end.x, end.z, end.dx, end.dz, fmj, cfg);
-  if (charged) leaveRailTrail(state, p, ox, oz, path.bounce, end, cfg);
+  if (tripwire) stringWire(state, p, end.x, end.z, end.dx, end.dz, false, cfg);
+  if (railshot) leaveRailTrail(state, p, ox, oz, path.bounce, end, cfg);
 
   p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(charged ? cfg.chargedBoltTime : cfg.boltTime, cfg));
   p.adsTicks = 0; // the next charge starts over
 
   // The empowered shot kicks the shooter back out of the kneel (Graves-style, short).
-  // To empower again you roll into focus again.
-  if (charged) {
+  // To empower again you roll into focus again. The Enhanced Railshot kicks too.
+  if (charged || railshot) {
     p.stance = 'normal';
     p.knockX = -dx * cfg.selfKnockback / cfg.knockbackTime;
     p.knockZ = -dz * cfg.selfKnockback / cfg.knockbackTime;
@@ -610,7 +614,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
       if (charged) state.stats.charged[p.id]++;
     }
     state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], h.t);
-    if (applyHit(state, p, o, charged, h.dx, h.dz, cfg)) return; // the round or match just ended
+    if (applyHit(state, p, o, charged || railshot, h.dx, h.dz, cfg, cfg.knockback, railshot ? o.hp : undefined)) return; // the round or match just ended
   }
 }
 
@@ -676,14 +680,14 @@ function firePool(state: GameState, p: PlayerState, cfg: Config) {
  * `end` is where it stopped and the direction it was going.
  */
 export function shotPath(state: GameState, shooter: number, ox: number, oz: number, dx: number, dz: number, beam: number, cfg: Config,
-  pierce: boolean, fmj: boolean, ricochet: boolean) {
-  const leg1 = traceShot(state, shooter, ox, oz, dx, dz, beam, cfg, pierce, { throughCover: fmj });
+  pierce: boolean, railshot: boolean, ricochet: boolean) {
+  const leg1 = traceShot(state, shooter, ox, oz, dx, dz, beam, cfg, pierce, { throughCover: railshot });
   const hits = leg1.hits.map((id, i) => ({ id, t: leg1.hitDists[i], dx, dz }));
   let end = { x: ox + dx * leg1.dist, z: oz + dz * leg1.dist, dx, dz };
   let bounce: { x: number; z: number } | undefined;
   const stoppedOnPlayer = !pierce && leg1.hit !== null;
   if (ricochet && !stoppedOnPlayer) {
-    const arena = fmj ? openArena(state.arena) : state.arena;
+    const arena = railshot ? openArena(state.arena) : state.arena;
     const w = rayHitWorld(arena, ox, oz, dx, dz, cfg.shotRange);
     const left = cfg.shotRange - w.dist;
     if ((w.nx !== 0 || w.nz !== 0) && left > 0.05) {
@@ -692,7 +696,7 @@ export function shotPath(state: GameState, shooter: number, ox: number, oz: numb
       const rx = dx - k * w.nx, rz = dz - k * w.nz;
       const bx = ox + dx * w.dist, bz = oz + dz * w.dist;
       const sx = bx + w.nx * 0.01, sz = bz + w.nz * 0.01;
-      const leg2 = traceShot(state, shooter, sx, sz, rx, rz, beam, cfg, pierce, { throughCover: fmj, range: left });
+      const leg2 = traceShot(state, shooter, sx, sz, rx, rz, beam, cfg, pierce, { throughCover: railshot, range: left });
       leg2.hits.forEach((id, i) => { if (!hits.some((h) => h.id === id)) hits.push({ id, t: w.dist + leg2.hitDists[i], dx: rx, dz: rz }); });
       bounce = { x: bx, z: bz };
       end = { x: sx + rx * leg2.dist, z: sz + rz * leg2.dist, dx: rx, dz: rz };
@@ -703,7 +707,7 @@ export function shotPath(state: GameState, shooter: number, ox: number, oz: numb
 
 // ---------------------------------------------------------------- Rail Shot trail
 
-/** A Rail Shot's line stays lethal for railTrailTime seconds (one trail per leg of a ricochet). */
+/** An Enhanced Railshot's line stays lethal for railTrailTime seconds (one trail per leg of a ricochet). */
 function leaveRailTrail(state: GameState, p: PlayerState, ox: number, oz: number, bounce: { x: number; z: number } | undefined,
   end: { x: number; z: number }, cfg: Config) {
   if (!(cfg.railTrailTime > 0)) return;
@@ -724,7 +728,7 @@ function tickRails(state: GameState, cfg: Config) {
       const t = len2 > 1e-9 ? Math.max(0, Math.min(1, ((o.x - w.ax) * lx + (o.z - w.az) * lz) / len2)) : 0;
       const cx = w.ax + lx * t, cz = w.az + lz * t;
       const ex = o.x - cx, ez = o.z - cz;
-      const r = hitRadius(o, cfg) + cfg.chargedBeamRadius;
+      const r = hitRadius(o, cfg) + cfg.railshotBeamRadius;
       const d2 = ex * ex + ez * ez;
       if (d2 >= r * r) continue;
       w.caught |= 1 << o.id;
@@ -745,10 +749,10 @@ function tickRails(state: GameState, cfg: Config) {
  * A Tripwire shot strings a wire. It anchors where the shot stopped and runs back the way the
  * bullet came (past the shooter) until it meets a wall: a shot from 5 toward 1 anchors at 1 and
  * runs to 10, or to 7 if there is cover at 7. It isn't live all at once: it grows from the anchor
- * at tripwireSpeed. An FMJ shot's wire passes through cover like the shot did.
+ * at tripwireSpeed. A wire strung with throughCover passes through cover too.
  */
-function stringWire(state: GameState, p: PlayerState, ax: number, az: number, dx: number, dz: number, fmj: boolean, cfg: Config) {
-  const arena = fmj ? openArena(state.arena) : state.arena;
+function stringWire(state: GameState, p: PlayerState, ax: number, az: number, dx: number, dz: number, railshot: boolean, cfg: Config) {
+  const arena = railshot ? openArena(state.arena) : state.arena;
   // Back off the anchor a little so the wall the shot hit isn't found again at distance 0.
   const back = 0.02;
   const len = back + rayToWorld(arena, ax - dx * back, az - dz * back, -dx, -dz, cfg.shotRange);
@@ -796,7 +800,7 @@ function tickWires(state: GameState, cfg: Config) {
  * each stopping on the first player or wall within shotgunRange. Every player any pellet
  * touches takes one hit. After the last shell the shotgun is dropped.
  */
-function fireShotgun(state: GameState, p: PlayerState, fmj: boolean, cfg: Config) {
+function fireShotgun(state: GameState, p: PlayerState, railshot: boolean, cfg: Config) {
   const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);
   const n = Math.max(1, Math.round(cfg.shotgunPellets));
   const half = (cfg.shotgunSpreadDeg / 2) * DEG;
@@ -805,7 +809,7 @@ function fireShotgun(state: GameState, p: PlayerState, fmj: boolean, cfg: Config
   for (let i = 0; i < n; i++) {
     const ang = n === 1 ? p.aim : p.aim - half + (2 * half * i) / (n - 1);
     const dx = dcos(ang), dz = dsin(ang);
-    const { hit, dist } = traceShot(state, p.id, ox, oz, dx, dz, 0, cfg, false, { throughCover: fmj, range: cfg.shotgunRange });
+    const { hit, dist } = traceShot(state, p.id, ox, oz, dx, dz, 0, cfg, false, { throughCover: railshot, range: cfg.shotgunRange });
     pellets.push({ toX: ox + dx * dist, toZ: oz + dz * dist });
     if (hit !== null && !(nearest.get(hit)! <= dist)) nearest.set(hit, dist);
   }
@@ -814,7 +818,7 @@ function fireShotgun(state: GameState, p: PlayerState, fmj: boolean, cfg: Config
   state.events.push({
     type: 'shot', player: p.id, fromX: ox, fromZ: oz, toX: ox + fx * cfg.shotgunRange, toZ: oz + fz * cfg.shotgunRange,
     charged: false, aimed: p.ads, hit: hits[0] ?? null, hits, blocked: hits.length > 0 && hits.every((id) => state.players[id].invulnTicks > 0),
-    fmj, pellets,
+    railshot, pellets,
   });
   p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(cfg.shotgunBoltTime, cfg));
   p.adsTicks = 0;
@@ -901,7 +905,7 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
 
 /** Take away every power-up a player holds (on death). */
 export function clearPowerups(p: PlayerState) {
-  p.phaseCharges = 0; p.rollPhased = false; p.fmjShots = 0; p.shotgunShots = 0; p.ricochetShots = 0; p.tripwireShots = 0; p.shield = 0;
+  p.phaseCharges = 0; p.rollPhased = false; p.railshotShots = 0; p.shotgunShots = 0; p.ricochetShots = 0; p.tripwireShots = 0; p.shield = 0;
 }
 
 /** Seconds a knocked-out player stays down in the practice sandbox. */
