@@ -1,6 +1,7 @@
 import { emptyCommand, type Command } from '../sim/types';
 import { aimThrough } from '../sim/sim';
 import { screenToWorldDir, type InputDevice, type ScreenToWorld } from './devices';
+import { aimSens } from './sensitivity';
 
 export class KeyboardMouse implements InputDevice {
   readonly id = 'kbm';
@@ -63,8 +64,8 @@ export class KeyboardMouse implements InputDevice {
       this.syncButtons(e.buttons);
       if (this.locked) {
         // Pointer lock hides the OS cursor; move a virtual one, kept on screen.
-        this.mouseX = Math.min(window.innerWidth, Math.max(0, this.mouseX + e.movementX));
-        this.mouseY = Math.min(window.innerHeight, Math.max(0, this.mouseY + e.movementY));
+        this.mouseX = Math.min(window.innerWidth, Math.max(0, this.mouseX + e.movementX * aimSens.value));
+        this.mouseY = Math.min(window.innerHeight, Math.max(0, this.mouseY + e.movementY * aimSens.value));
       } else {
         this.mouseX = e.clientX; this.mouseY = e.clientY;
       }
