@@ -53,7 +53,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     id, x: s.x, z: s.z, vx: 0, vz: 0, aim: s.aim, hp: startHp(state, cfg),
     stance: 'normal', ads: false, adsTicks: 0, boltTicks: 0, gunRaiseTicks: 0,
     rollTicks: 0, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
-    fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0,
+    fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
   };
 }
@@ -247,6 +247,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (p.rollBuffer > 0) p.rollBuffer--;
   if (p.rollCooldownTicks > 0) p.rollCooldownTicks--;
   if (p.gunRaiseTicks > 0) p.gunRaiseTicks--;
+  if (p.sprintBlockTicks > 0) p.sprintBlockTicks--;
   if (p.boltTicks > 0) {
     p.boltTicks--;
     if (p.boltTicks === 0) state.events.push({ type: 'boltReady', player: p.id });
@@ -315,8 +316,16 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   // input is ignored while kneeling, so a player still holding the stick stays planted.
   if (p.stance === 'kneel' && (!wantsAds || !holdingRoll)) p.stance = 'normal';
 
+  // A hipfire press interrupts a sprint: the gun snaps up and the shot goes out this tick.
+  // Sprint resumes on its own after a short pause if the button is still held.
+  if (p.stance === 'sprint' && p.fireBuffer > 0 && p.boltTicks === 0 && !wantsAds) {
+    p.stance = 'normal';
+    p.gunRaiseTicks = 0;
+    p.sprintBlockTicks = secToTicks(cfg.sprintShotPause, cfg);
+  }
+
   // Sprint: needs movement, and ADS overrides it.
-  if (p.stance === 'normal' && c?.sprint && moving && !wantsAds) p.stance = 'sprint';
+  if (p.stance === 'normal' && c?.sprint && moving && !wantsAds && p.sprintBlockTicks === 0) p.stance = 'sprint';
   else if (p.stance === 'sprint' && (!c?.sprint || !moving || wantsAds)) {
     p.stance = 'normal';
     p.gunRaiseTicks = secToTicks(cfg.gunRaiseTime, cfg);
@@ -337,8 +346,8 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     p.ads = false; p.adsTicks = 0;
   }
 
-  // Fire (buffered press)
-  if (p.fireBuffer > 0 && p.boltTicks === 0 && gunUp(p)) {
+  // Fire (buffered press). The gun-raise delay after a sprint only holds back ADS, not hipfire.
+  if (p.fireBuffer > 0 && p.boltTicks === 0 && p.stance !== 'roll' && p.stance !== 'sprint') {
     p.fireBuffer = 0;
     fire(state, p, cfg);
   }

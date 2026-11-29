@@ -97,12 +97,27 @@ describe('shooting', () => {
     expect(g.players[1].hp).toBe(config.maxHp);
   });
 
-  it('cannot shoot while sprinting', () => {
+  it('a hipfire press interrupts a sprint and shoots on the same tick', () => {
     const g = playing();
     run(g, 10, () => cmd({ moveZ: 1, sprint: true, aim: 0 }));
     expect(g.players[0].stance).toBe('sprint');
     const ev = run(g, 1, () => cmd({ moveZ: 1, sprint: true, fire: true, aim: 0 }));
-    expect(ev.filter((e) => e.type === 'shot')).toHaveLength(0);
+    expect(ev.filter((e) => e.type === 'shot')).toHaveLength(1);
+    expect(g.players[0].stance).toBe('normal');
+    // Still holding sprint: it waits out the pause, then picks back up.
+    run(g, T(config.sprintShotPause) - 1, () => cmd({ moveZ: 1, sprint: true, aim: 0 }));
+    expect(g.players[0].stance).toBe('normal');
+    run(g, 2, () => cmd({ moveZ: 1, sprint: true, aim: 0 }));
+    expect(g.players[0].stance).toBe('sprint');
+  });
+
+  it('hipfire is not held back by the gun raise after a sprint', () => {
+    const g = playing();
+    run(g, 10, () => cmd({ moveZ: 1, sprint: true, aim: 0 }));
+    run(g, 1, () => cmd({ moveZ: 1, aim: 0 })); // let go of sprint: gun raise starts
+    expect(g.players[0].gunRaiseTicks).toBeGreaterThan(0);
+    const ev = run(g, 1, () => cmd({ moveZ: 1, fire: true, aim: 0 }));
+    expect(ev.filter((e) => e.type === 'shot')).toHaveLength(1);
   });
 });
 
