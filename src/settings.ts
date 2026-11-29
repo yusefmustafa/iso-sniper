@@ -19,6 +19,8 @@ export interface Settings {
   sprintFacing: 'snap' | 'turn' | 'aim';
   /** How the rifle is carried while sprinting. */
   sprintCarry: 'port' | 'low' | 'onehand';
+  /** Look only. Tactical: a faceted mannequin with a plate carrier in a muted take on your color. Robot: the first white robot. */
+  bodyStyle: 'tactical' | 'robot';
   /** Look only. Tactical: a low, bent-knee walk with a steady rifle and the hips doing the work. Old: the first, bouncier walk. */
   walkStyle: 'tactical' | 'old';
   /** Look only. Eye: the rifle rides lower at the hip and comes up to the eye, head down on the scope, while aiming. Old: one shouldered pose. */
@@ -59,7 +61,7 @@ export interface Settings {
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', bodyStyle: 'tactical', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', empoweredStyle: 'pierce',
   rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap',
   powerupLook: 'badge', powerupNames: 'on' };
 
@@ -80,6 +82,11 @@ function save() {
 interface Choice<K extends keyof Settings> { key: K; label: string; hint: string; dev?: boolean; options: { value: Settings[K]; label: string }[] }
 
 const choices: Choice<keyof Settings>[] = [
+  {
+    key: 'bodyStyle', label: 'Body', dev: true,
+    hint: 'Look only. Tactical: a faceted mannequin body (broad shoulders, dark joints, plate carrier, faceless head) in a muted take on your color, with a color patch on each shoulder. Robot: the first white robot with color trim.',
+    options: [{ value: 'tactical', label: 'Tactical' }, { value: 'robot', label: 'Robot' }],
+  },
   {
     key: 'walkStyle', label: 'Walk', dev: true,
     hint: 'Look only. Tactical: knees bent and low, longer and calmer steps, the hips and shoulders turn with the stride and the rifle stays steady. Old: the first walk (quick, bouncy steps).',
