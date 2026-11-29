@@ -224,6 +224,12 @@ export class PowerupFx {
   }
 
   /** A Tripwire shot lands: the spike punches in with a flash (the wire then zips out of it, see update). */
+  /** A Shield bubble broke: a fast ring out along the floor. */
+  shieldBreak(x: number, z: number) {
+    this.flatRing(x, z, POWERUP_COLORS.shield, 0.9, 0.35, 1, 6);
+    this.flatRing(x, z, 0xffffff, 0.7, 0.22, 0.9, 9);
+  }
+
   wireShot(x: number, z: number) {
     const c = POWERUP_COLORS.tripwire;
     this.flatRing(x, z, c, 0.25, 0.3, 1, 7);

@@ -56,7 +56,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     rollTicks: 0, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
-    phaseCharges: 0, rollPhased: false, fmjShots: 0, shotgunShots: 0, ricochetShots: 0, tripwireShots: 0,
+    phaseCharges: 0, rollPhased: false, fmjShots: 0, shotgunShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0,
   };
 }
 
@@ -717,6 +717,18 @@ function fireShotgun(state: GameState, p: PlayerState, fmj: boolean, cfg: Config
 /** One player is struck by p's shot. Returns true when that ended the round or match. */
 function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boolean, dx: number, dz: number, cfg: Config, knockback = cfg.knockback,
   damage = charged ? cfg.chargedDamage : 1): boolean {
+  // Shield: the bubble takes the hit instead (any hit, empowered shots and tripwires too) and
+  // breaks. You keep your HP, aim and footing; the shot only nudges you.
+  if (o.shield > 0) {
+    o.shield--;
+    const push = cfg.shieldKnockback;
+    o.knockX = dx * push / cfg.knockbackTime;
+    o.knockZ = dz * push / cfg.knockbackTime;
+    o.knockTicks = secToTicks(cfg.knockbackTime, cfg);
+    state.hitstop = cfg.hitstopFrames;
+    state.events.push({ type: 'shieldBreak', player: o.id, by: p.id, dirX: dx, dirZ: dz });
+    return false;
+  }
   // Sandbox "no damage": the hit lands (knockback, stun, flash) but takes no HP and grants no invulnerability.
   const sb = state.sandbox;
   const harmless = !!sb && !(o.id === 0 ? sb.youTakeDamage : sb.targetsTakeDamage);

@@ -78,6 +78,12 @@ export class Sfx {
           this.tone({ freq: e.damage > 1 ? 70 : 110, to: 35, dur: e.damage > 1 ? 0.5 : 0.3, gain: 0.9, type: 'sine' });
           this.burst({ dur: 0.12, gain: 0.5, freq: 600, q: 1 });
           break;
+        case 'shieldBreak':
+          // Glass-like crack and a bright shimmer: the hit was absorbed.
+          this.burst({ dur: 0.1, gain: 0.6, freq: 5200, q: 1.2, type: 'highpass' });
+          this.tone({ freq: 1760, to: 440, dur: 0.25, gain: 0.18, type: 'triangle' });
+          this.tone({ freq: 2640, to: 880, dur: 0.2, gain: 0.1, type: 'sine', delay: 0.03 });
+          break;
         case 'charged':
           this.tone({ freq: 1320, dur: 0.18, gain: 0.18, type: 'sine' });
           this.tone({ freq: 1980, dur: 0.12, gain: 0.08, type: 'sine', delay: 0.04 });
