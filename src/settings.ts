@@ -23,8 +23,8 @@ export interface Settings {
   walkStyle: 'tactical' | 'old';
   /** Look only. Eye: the rifle rides lower at the hip and comes up to the eye, head down on the scope, while aiming. Old: one shouldered pose. */
   aimPose: 'eye' | 'old';
-  /** Look only. Slide: the body lands from a Phase blink in a long, low slide to a stop (sparks, skid marks, a held beat). Old: the quick skid. */
-  phaseLanding: 'slide' | 'old';
+  /** Look only. Recover: a slight settle out of a Phase blink. Slide: a long, low slide to a stop (sparks, skid marks, a held beat). Old: the quick skid. Renamed from phaseLanding so the old saved pick doesn't stick. */
+  phaseLand: 'skate' | 'recover' | 'slide' | 'old';
   /**
    * Roll toward the move direction or the cursor. This one is a game rule: it is
    * copied into the sim config (online, the host's choice is used for both players).
@@ -46,8 +46,8 @@ export interface Settings {
   powerups: 'on' | 'off';
   pickupRate: 'few' | 'normal' | 'lots';
   phaseDistance: 'short' | 'normal' | 'long';
-  /** Game rule: how much of the blink is the slide at the end (the total distance stays the same). */
-  phaseSkid: 'long' | 'short';
+  /** Game rule: how much of the blink is the slide at the end (the total distance stays the same). Renamed from phaseSkid when Slight became the default. */
+  phaseSlideLen: 'slight' | 'short' | 'medium' | 'long';
   shotgunSpread: 'tight' | 'wide' | 'huge';
   tripwireLife: '6' | '12' | 'round';
   tripwireSnap: 'snap' | 'stay';
@@ -59,8 +59,8 @@ export interface Settings {
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', walkStyle: 'tactical', aimPose: 'eye', phaseLanding: 'slide', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', empoweredStyle: 'pierce',
-  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSkid: 'long', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', empoweredStyle: 'pierce',
+  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap',
   powerupLook: 'badge', powerupNames: 'on' };
 
 function load(): Settings {
@@ -91,9 +91,9 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'eye', label: 'To the eye' }, { value: 'old', label: 'Old' }],
   },
   {
-    key: 'phaseLanding', label: 'Phase landing', dev: true,
-    hint: 'Look only (the blink covers the same ground either way). Slide: you land low and slide to a stop, front leg braced, back knee and free hand dragging sparks and skid marks, then spring up. Old: the quick skid.',
-    options: [{ value: 'slide', label: 'Slide to stop' }, { value: 'old', label: 'Old' }],
+    key: 'phaseLand', label: 'Phase landing', dev: true,
+    hint: 'Look only. Skate: you land turning side-on and slide to a stop on both feet, knees bent, like stopping a skateboard, then turn back to your aim. Recover: a slight dip out of the blink and a quick settle, with a few flecks off the heel. Big slide: low slide to a stop, back knee and free hand dragging sparks and skid marks (best with a Long slide). Old: the first quick skid.',
+    options: [{ value: 'skate', label: 'Skate stop' }, { value: 'recover', label: 'Recover' }, { value: 'slide', label: 'Big slide' }, { value: 'old', label: 'Old' }],
   },
   {
     key: 'aimStyle', label: 'Hip-fire aim', dev: true,
@@ -169,9 +169,9 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'short', label: 'Short' }, { value: 'normal', label: 'Normal' }, { value: 'long', label: 'Long' }],
   },
   {
-    key: 'phaseSkid', label: 'Phase slide length', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). How much of the blink is the slide at the end; the total distance stays the same. Long: 2.2 m over 0.34 s, so you see the slide to a stop. Short: the first 1.1 m over 0.16 s.',
-    options: [{ value: 'long', label: 'Long' }, { value: 'short', label: 'Short' }],
+    key: 'phaseSlideLen', label: 'Phase slide length', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). How much of the blink is the slide at the end; the total distance stays the same. Slight: 0.5 m over 0.12 s. Short: 1.1 m over 0.16 s (the first one). Medium: 1.5 m over 0.26 s. Long: 2.2 m over 0.34 s.',
+    options: [{ value: 'slight', label: 'Slight' }, { value: 'short', label: 'Short' }, { value: 'medium', label: 'Medium' }, { value: 'long', label: 'Long' }],
   },
   {
     key: 'shotgunSpread', label: 'Shotgun cone', dev: true,

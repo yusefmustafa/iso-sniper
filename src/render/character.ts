@@ -70,13 +70,13 @@ export class Character {
   private stepDir = new THREE.Vector2(1, 0);
   private head = new THREE.Group(); // head + visor, pivots at the neck (drops onto the scope while aiming)
   private aimAmt = 0; // 0..1 smoothed: rifle up at the eye (aimPose 'eye')
-  private slideAge = SLIDE_DONE; // seconds since a Phase blink landed (phaseLanding 'slide')
+  private slideAge = SLIDE_DONE; // seconds since a Phase blink landed (phaseLand 'slide')
   private slideAmt = 0; // 0..1 the slide-to-stop pose
   private slideDir = new THREE.Vector2(1, 0);
   private sparkClock = 0;
   /** World-space effects (slide sparks and skid marks). The scene adds them to the world. */
   readonly fx = new THREE.Group();
-  private sparks: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }[] = [];
+  private sparks: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number; size: number }[] = [];
   private marks: { mesh: THREE.Mesh; from: THREE.Vector3; life: number }[] = [];
   private sparkMat: THREE.MeshBasicMaterial;
   private markMat: THREE.MeshBasicMaterial;
@@ -242,7 +242,7 @@ export class Character {
       const mesh = new THREE.Mesh(sparkGeo, i % 3 ? this.sparkMat : _whiteSpark);
       mesh.visible = false;
       this.fx.add(mesh);
-      this.sparks.push({ mesh, vel: new THREE.Vector3(), life: 0 });
+      this.sparks.push({ mesh, vel: new THREE.Vector3(), life: 0, size: 1 });
     }
     const markGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0); // along +X from its start
     for (let i = 0; i < 2; i++) {
@@ -308,6 +308,9 @@ export class Character {
 
   /** Slide sparks off the back knee and the dragging hand, and the skid marks they leave. */
   private updateFx(dt: number) {
+    const big = settings.phaseLand === 'slide';
+    const skate = settings.phaseLand === 'skate';
+    const SLIDE_HOLD = big ? SLIDE_HOLD_BIG : skate ? SLIDE_HOLD_SKATE : SLIDE_HOLD_REC;
     const sliding = this.slideAmt > 0.4 && this.slideAge < SLIDE_HOLD;
     if (sliding) {
       this.root.updateMatrixWorld(true);
@@ -315,28 +318,33 @@ export class Character {
       const hand = this.arms[1].hand.getWorldPosition(_p2);
       const heel = this.legs[0].ankle.getWorldPosition(_p3);
       // Marks: one under the dragging knee, one under the braced front heel.
-      [knee, heel].forEach((pt, i) => {
+      const otherHeel = this.legs[1].ankle.getWorldPosition(_p4);
+      (big ? [knee, heel] : skate ? [] : [heel]).forEach( // skate: sparks only, no scuff lines
+        (pt, j, list) => {
+        const i = list.length === 1 ? 1 : j;
         const m = this.marks[i];
         if (m.life <= 0) { m.from.set(pt.x, 0.012 + i * 0.002, pt.z); m.life = 1; }
         const dx = pt.x - m.from.x, dz = pt.z - m.from.z;
         const len = Math.hypot(dx, dz);
         m.mesh.position.copy(m.from);
         m.mesh.rotation.y = -Math.atan2(dz, dx);
-        m.mesh.scale.set(Math.max(0.05, len), 1, i === 0 ? 0.2 : 0.14);
+        m.mesh.scale.set(Math.max(0.05, len), 1, big ? (i === 0 ? 0.2 : 0.14) : skate ? 0.1 : 0.08);
         m.mesh.visible = true;
       });
       this.sparkClock += dt;
-      while (this.sparkClock > 0.008) {
-        this.sparkClock -= 0.008;
-        const from = Math.random() < 0.6 ? knee : hand;
+      const every = big ? 0.008 : skate ? 0.02 : 0.045; // recover and skate: a few flecks off the feet, not a grind
+      while (this.sparkClock > every) {
+        this.sparkClock -= every;
+        const from = skate ? (Math.random() < 0.5 ? heel : otherHeel) : !big ? heel : Math.random() < 0.6 ? knee : hand;
         const s = this.sparks.find((q) => q.life <= 0);
         if (!s) break;
         s.mesh.position.set(from.x, 0.06, from.z);
         // Thrown back along the slide and up, fanned out.
         const a = Math.atan2(-this.slideDir.y, -this.slideDir.x) + (Math.random() - 0.5) * 1.3;
-        const sp = 2 + Math.random() * 4;
-        s.vel.set(Math.cos(a) * sp, 1.5 + Math.random() * 3, Math.sin(a) * sp);
-        s.life = 0.18 + Math.random() * 0.2;
+        const sp = skate ? 1 + Math.random() * 2 : 2 + Math.random() * 4;
+        s.vel.set(Math.cos(a) * sp, (skate ? 0.6 : 1.5) + Math.random() * (skate ? 1.4 : 3), Math.sin(a) * sp);
+        s.life = skate ? 0.12 + Math.random() * 0.12 : 0.18 + Math.random() * 0.2;
+        s.size = skate ? 0.5 : 1; // skate: small, faint flecks
         s.mesh.visible = true;
       }
     }
@@ -346,17 +354,17 @@ export class Character {
       s.vel.y -= 14 * dt;
       s.mesh.position.addScaledVector(s.vel, dt);
       if (s.mesh.position.y < 0.03) { s.mesh.position.y = 0.03; s.vel.y *= -0.3; }
-      s.mesh.scale.setScalar(Math.max(0, s.life / 0.3));
+      s.mesh.scale.setScalar(s.size * Math.max(0, s.life / 0.3));
       if (s.life <= 0) s.mesh.visible = false;
     }
     let markLife = 0;
     for (const m of this.marks) {
       if (m.life <= 0) continue;
-      if (!sliding) m.life -= dt / 0.9;
+      if (!sliding) m.life -= dt / (big ? 0.9 : skate ? 0.6 : 0.4);
       if (m.life <= 0) m.mesh.visible = false;
       markLife = Math.max(markLife, m.life);
     }
-    this.markMat.opacity = 0.9 * markLife * markLife;
+    this.markMat.opacity = (big ? 0.9 : skate ? 0.45 : 0.35) * markLife * markLife;
   }
 
   /** Show every afterimage once (for shader prewarming). */
@@ -372,20 +380,28 @@ export class Character {
     if (!frozen) this.updateGhosts(dt);
     const tactical = settings.walkStyle === 'tactical';
     const eyeAim = settings.aimPose === 'eye';
-    const slideOn = settings.phaseLanding === 'slide';
+    const slideOn = settings.phaseLand !== 'old';
+    const bigSlide = settings.phaseLand === 'slide';
+    const skate = settings.phaseLand === 'skate';
+    const SLIDE_HOLD = bigSlide ? SLIDE_HOLD_BIG : skate ? SLIDE_HOLD_SKATE : SLIDE_HOLD_REC;
+    const SLIDE_END = bigSlide ? SLIDE_DONE_BIG : skate ? SLIDE_DONE_SKATE : SLIDE_DONE_REC;
+    const W = bigSlide ? 1 : skate ? 0 : 0.4; // recover: a much lighter version of the heel-slide pose; skate has its own
     const skidding = p.stance === 'roll' && p.rollPhased;
     if (!frozen) {
       // The slide plays out on its own clock, a beat longer than the sim's skid. Moving off or aiming cuts it short.
       const cut = !skidding && (p.ads || Math.hypot(p.vx, p.vz) > config.walkSpeed * 0.5 || p.stance === 'roll' || p.stance === 'sprint');
       this.slideAge = Math.min(SLIDE_DONE, this.slideAge + dt * (cut ? 3 : 1));
+      if (this.slideAge >= SLIDE_END) this.slideAge = SLIDE_DONE;
       if (skidding) this.slideAge = Math.min(this.slideAge, SLIDE_HOLD - 0.06); // hold for as long as the sim's slide lasts
       if (!slideOn) this.slideAge = SLIDE_DONE;
     }
     // Pose amount: snaps in on landing, holds through the slide, then lets go (the spring up is in the rise term).
     const sa = this.slideAge;
-    this.slideAmt = sa >= SLIDE_DONE ? 0 : ramp(sa, 0, SLIDE_IN) * (1 - ramp(sa, SLIDE_HOLD, SLIDE_DONE));
+    this.slideAmt = sa >= SLIDE_DONE ? 0 : ramp(sa, 0, SLIDE_IN) * (1 - ramp(sa, SLIDE_HOLD, SLIDE_END));
+    // Skate: turned side-on, feet wide, sliding to a stop like on a skateboard.
+    const sk = skate ? this.slideAmt : 0;
     // Spring out of it: a quick rise that overshoots tall, then settles.
-    const rise = sa > SLIDE_HOLD && sa < SLIDE_DONE ? Math.sin(Math.PI * (sa - SLIDE_HOLD) / (SLIDE_DONE - SLIDE_HOLD)) : 0;
+    const rise = sa > SLIDE_HOLD && sa < SLIDE_END ? W * Math.sin(Math.PI * (sa - SLIDE_HOLD) / (SLIDE_END - SLIDE_HOLD)) : 0;
 
     // ---- roll phase, 0..1, straight from the sim's roll timer so it lines up with the movement.
     const total = secToTicks(config.rollTime);
@@ -398,8 +414,15 @@ export class Character {
     if (!frozen) {
       const rollYaw = Math.atan2(p.rollDirZ, p.rollDirX);
       const runYaw = speed > 0.5 ? Math.atan2(p.vz, p.vx) : this.yaw;
-      if (p.stance === 'roll' && p.rollPhased) {
+      if (p.stance === 'roll' && p.rollPhased && skate) {
+        this.yaw = approachAngle(this.yaw, rollYaw + SKATE_TURN, 26 * dt); // the blink lands you turning side-on
+        this.recovering = true;
+      } else if (p.stance === 'roll' && p.rollPhased) {
         this.yaw = rollYaw; // a blink faces where it went, then turns back to the aim
+        this.recovering = true;
+      } else if (skate && this.slideAmt > 0.3 && !p.ads && this.slideAge < SLIDE_HOLD) {
+        // Swing side-on to the slide (left shoulder leading), fast, as you land.
+        this.yaw = approachAngle(this.yaw, Math.atan2(this.slideDir.y, this.slideDir.x) + SKATE_TURN, 26 * dt);
         this.recovering = true;
       } else if (this.slideAmt > 0.5 && !p.ads && this.slideAge < SLIDE_HOLD) {
         this.yaw = Math.atan2(this.slideDir.y, this.slideDir.x); // still sliding: keep facing the way you went
@@ -469,32 +492,33 @@ export class Character {
     }
 
     // ---- body: lean, kneel crouch, step bob, and lowered to the floor while tucked.
-    const sl = this.slideAmt;
+    const sl = this.slideAmt * W;
     // Tactical: a low, smooth glide (a small dip as each foot passes) instead of a hop on every step.
     const bobY = tactical
       ? (0.5 - 0.5 * Math.cos(this.bob * 2)) * (0.014 + 0.05 * this.sprintAmt) * this.walk * (1 - this.tuck) - 0.07 * this.walk * (1 - this.sprintAmt)
       : Math.abs(Math.sin(this.bob)) * (0.05 + 0.04 * this.sprintAmt) * this.walk * (1 - this.tuck);
     const low = Math.max(this.kneel, 0.6 * this.skid);
-    this.body.position.y = bobY - low * THIGH - (PIVOT_Y - BALL_HEIGHT) * this.tuck - 0.36 * sl + 0.05 * rise;
+    this.body.position.y = bobY - low * THIGH - (PIVOT_Y - BALL_HEIGHT) * this.tuck - 0.36 * sl + 0.05 * rise - 0.2 * sk;
     // Tactical: the hips shift over the planted foot.
     this.body.position.z = tactical ? Math.sin(this.bob) * 0.025 * this.walk * (1 - this.sprintAmt) : 0;
     // Hit stun: rock back from the impact, easing out as the stun ends.
     const stun = Math.min(1, p.stunTicks / Math.max(1, secToTicks(config.hitStunTime)));
-    this.body.rotation.set(this.lean.y, 0, -this.lean.x + 0.35 * stun * stun + 0.32 * this.skid + 0.42 * sl - 0.12 * rise);
+    // (Skate leans away from the slide, toward the trailing right side.)
+    this.body.rotation.set(this.lean.y + 0.2 * sk, 0, -this.lean.x + 0.35 * stun * stun + 0.32 * this.skid + 0.42 * sl - 0.12 * rise);
     // Tactical: the pelvis turns with the stride and the chest turns back against it, so the rifle stays on the aim.
     const twist = tactical ? Math.sin(this.bob) * (0.2 + 0.1 * this.sprintAmt) * this.walk * (1 - this.tuck) * (1 - low) : 0;
     this.model.rotation.y = twist;
-    const hunch = (tactical ? 0.1 * this.walk * (1 - this.sprintAmt) : 0) + 0.08 * this.aimAmt + 0.5 * sl;
+    const hunch = (tactical ? 0.1 * this.walk * (1 - this.sprintAmt) : 0) + 0.08 * this.aimAmt + 0.5 * sl + 0.1 * sk;
     this.spine.rotation.set(0, -twist + Math.sin(this.bob) * (tactical ? 0.06 : 0.14) * this.sprintAmt * (1 - this.tuck), -this.curl - 0.06 * this.sprintAmt - hunch);
     // Head: drops onto the scope while aiming (cheek on the stock, tilted toward the rifle); looks up out of a slide.
     this.head.position.set(0.06 * this.aimAmt, NECK_Y - 0.05 * this.aimAmt, 0.035 * this.aimAmt);
     this.head.rotation.set(0.18 * this.aimAmt, 0, -0.32 * this.aimAmt + 0.35 * sl);
     // Landing squash, then a stretch as you spring up.
-    const squash = sa < SLIDE_DONE ? 0.16 * (1 - ramp(sa, 0, 0.12)) * ramp(sa, 0, 0.02) : 0;
+    const squash = sa < SLIDE_DONE ? 0.16 * W * (1 - ramp(sa, 0, 0.12)) * ramp(sa, 0, 0.02) : 0;
     this.pivot.scale.set(1 - 0.1 * this.tuck + squash, 1 - 0.1 * this.tuck - squash + 0.06 * rise, 1 - 0.1 * this.tuck);
 
     // ---- legs
-    const walkAmt = this.walk * (1 - low) * (1 - this.tuck) * (1 - sl);
+    const walkAmt = this.walk * (1 - low) * (1 - this.tuck) * (1 - sl) * (1 - sk);
     // Tactical: shorter swing and a low foot (it rolls heel to toe), knees always a little bent.
     const swingAmp = tactical ? 0.46 + 0.16 * this.sprintAmt : 0.55 + 0.1 * this.sprintAmt;
     const liftAmp = tactical ? 0.5 + 0.8 * this.sprintAmt : 0.9 + 0.5 * this.sprintAmt;
@@ -513,10 +537,13 @@ export class Character {
       // Slide: front leg kicked out straight and braced, back leg folded under with the knee dragging.
       if (i === 0) { hipPitch += 1.05 * sl; kneeBend += -0.15 * sl; }
       else { hipPitch += -0.55 * sl; kneeBend += -1.75 * sl; }
-      leg.hip.rotation.set(-swing * dir.y + (i === 0 ? -0.12 : 0.18) * sl, 0, swing * dir.x + hipPitch);
+      // Skate: feet planted wide along the slide, knees bent in a low athletic stance.
+      hipPitch += 0.55 * sk; kneeBend += -1.0 * sk;
+      leg.hip.rotation.set(-swing * dir.y + (i === 0 ? -0.12 : 0.18) * sl + (i === 0 ? 0.42 : -0.42) * sk, 0, swing * dir.x + hipPitch);
       leg.knee.rotation.z = kneeBend;
       // Keep the boot roughly flat (in a slide the front toe points up, the back one trails).
       leg.ankle.rotation.z = -(hipPitch + kneeBend + swing * dir.x) * 0.85 + (i === 0 ? 0.55 : -0.4) * sl;
+      leg.ankle.rotation.x = -(i === 0 ? 0.42 : -0.42) * sk; // boots flat on the floor
     });
 
     // ---- rifle: blend between the aim pose, the sprint carry pose (per settings) and the roll pose.
@@ -526,7 +553,7 @@ export class Character {
     const a = this.aimAmt;
     const rest = eyeAim ? HIP_POSE : AIM_POSE;
     const aimPose = (which: 'pos' | 'rot', i: number) => rest[which][i] + (EYE_POSE[which][i] - rest[which][i]) * a;
-    const c = Math.max(this.gunDown, sl);
+    const c = Math.max(this.gunDown * (1 - sk), sl); // skate: rifle held ready across the body, not pointed at the floor
     const carryPose = sl > 0 ? SLIDE_POSE : carry;
     const pose = (i: number, which: 'pos' | 'rot') => {
       const base = aimPose(which, i) + (carryPose[which][i] - aimPose(which, i)) * c;
@@ -538,7 +565,8 @@ export class Character {
     this.gun.updateMatrix();
     // One-hand carry frees the left arm to swing with the stride.
     // In a slide the left hand lets go and drags on the floor out to the side.
-    const freeLeft = Math.max((settings.sprintCarry === 'onehand' ? this.gunDown : 0) * (1 - this.tuck), sl);
+    // (Recover keeps both hands on the rifle.)
+    const freeLeft = Math.max((settings.sprintCarry === 'onehand' ? this.gunDown : 0) * (1 - this.tuck), bigSlide ? sl : 0);
     this.arms.forEach((arm, i) => {
       if (i === 1 && freeLeft > 0.01) {
         const swingFwd = -Math.sin(this.bob) * 0.26 * this.walk; // opposite the left leg
@@ -655,13 +683,19 @@ function approachAngle(a: number, b: number, maxStep: number) {
 }
 
 const _free = new THREE.Vector3();
-const _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _p3 = new THREE.Vector3();
+const _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _p3 = new THREE.Vector3(), _p4 = new THREE.Vector3();
 /** Where the free left hand reaches in a slide (upper-body space): down and out to the side, trailing. */
 const _slideHand = new THREE.Vector3(-0.35, 0.55, -0.75);
 const _whiteSpark = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
 const NECK_Y = 1.55;
 /** Phase slide timeline (seconds after landing): snap into the pose, hold it sliding, spring up. */
-const SLIDE_IN = 0.035, SLIDE_HOLD = 0.26, SLIDE_DONE = 0.56;
+const SLIDE_IN = 0.035;
+/** Big slide: hold it, then spring up. Recover (default): a short settle out of the blink. */
+const SLIDE_HOLD_BIG = 0.26, SLIDE_DONE_BIG = 0.56, SLIDE_HOLD_REC = 0.1, SLIDE_DONE_REC = 0.34;
+const SLIDE_HOLD_SKATE = 0.14, SLIDE_DONE_SKATE = 0.44;
+/** Skate: how far the body turns from the slide direction (left shoulder leading). */
+const SKATE_TURN = 1.35;
+const SLIDE_DONE = SLIDE_DONE_BIG; // the longest, for "not sliding" 
 const GHOSTS = 7;
 const _white = new THREE.Color(0xffffff);
 
