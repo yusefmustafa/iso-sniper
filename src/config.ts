@@ -86,6 +86,26 @@ export const config = {
   tripwireSnap: 1, // 1 = a wire snaps after it catches someone, 0 = it stays up
   tripwireMax: 4, // at most this many wires on the map; a new one takes down the oldest
 
+  // Pool Brawl (sim/pool.ts). Online, the host's numbers are used.
+  poolBallRadius: 0.45,
+  poolBoltTime: 0.7, // reload between shots in Pool Brawl (quicker than the duel's boltTime)
+  poolShotSpeed: 15, // m/s an aimed shot gives the ball it strikes (along the line from the contact point to the ball's center)
+  poolHipShotSpeed: 11, // m/s from a hip-fire shot
+  poolRailSpeed: 26, // m/s from a Rail Shot (roll into Aim, kneel, charge)
+  poolMaxSpeed: 28, // balls never go faster than this
+  poolRollDecel: 2.2, // m/s lost per second to rolling resistance
+  poolDrag: 0.35, // plus this fraction of the speed per second (fast balls slow down quicker)
+  poolBallBounce: 0.95, // ball on ball restitution
+  poolRailBounce: 0.8, // ball off a rail or cover
+  poolPushBounce: 0.5, // a player walking or rolling into a ball sends it off with (1 + this) x their closing speed
+  poolHitSpeed: 4.5, // a ball coming at a player faster than this (m/s) knocks them back and stuns them
+  poolBallKnock: 0.22, // knockback meters per m/s of the ball's speed into the player
+  poolBallKnockMax: 4.5,
+  poolShotKnock: 2.4, // meters a rifle shot pushes a player (shots don't hurt in Pool Brawl, they shove)
+  poolRailKnock: 5.5, // meters a Rail Shot pushes a player
+  poolKillCredit: 3, // seconds after you knock someone around that their fall into a pocket counts as your kill
+  poolRespot: 2, // seconds before an 8 ball sunk too early comes back to the middle
+
   // Round flow
   countdownTime: 3,
   roundEndTime: 2.2,

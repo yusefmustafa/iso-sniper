@@ -78,6 +78,19 @@ export class Sfx {
           this.tone({ freq: e.damage > 1 ? 70 : 110, to: 35, dur: e.damage > 1 ? 0.5 : 0.3, gain: 0.9, type: 'sine' });
           this.burst({ dur: 0.12, gain: 0.5, freq: 600, q: 1 });
           break;
+        case 'ballHit':
+          // Pool Brawl: a ball slams into someone.
+          this.burst({ dur: 0.05, gain: 0.7, freq: 2600, q: 3 });
+          this.tone({ freq: 140, to: 50, dur: 0.25, gain: 0.7, type: 'sine' });
+          break;
+        case 'potted':
+          // A thunk into the pocket, a bright chime when it scores.
+          this.tone({ freq: 160, to: 70, dur: 0.22, gain: 0.6, type: 'triangle' });
+          this.tone({ freq: e.foul ? 220 : 880, to: e.foul ? 140 : 1320, dur: 0.2, gain: 0.14, type: 'sine', delay: 0.12 });
+          break;
+        case 'pocketed':
+          this.tone({ freq: 400, to: 60, dur: 0.6, gain: 0.5, type: 'triangle' });
+          break;
         case 'shieldBreak':
           // Glass-like crack and a bright shimmer: the hit was absorbed.
           this.burst({ dur: 0.1, gain: 0.6, freq: 5200, q: 1.2, type: 'highpass' });

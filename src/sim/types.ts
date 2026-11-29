@@ -126,6 +126,8 @@ export interface Arena {
   spawns: { x: number; z: number; aim: number }[];
   /** Blitz respawn points. Each map lists its own; the sim picks one far from everyone still alive. */
   respawns: { x: number; z: number }[];
+  /** Pool Brawl tables only: holes along the rails. Balls and players whose center crosses one fall in. */
+  pockets?: { x: number; z: number; r: number }[];
 }
 
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
@@ -154,7 +156,11 @@ export type SimEvent =
   | { type: 'matchWon'; player: number; timeUp?: boolean }
   | { type: 'respawn'; player: number }
   | { type: 'clock'; secondsLeft: number } // Blitz: the last ten seconds tick down
-  | { type: 'overtime' }; // Blitz: time ran out on a tie
+  | { type: 'overtime' } // Blitz: time ran out on a tie
+  | { type: 'potted'; ball: number; owner: number; by: number; x: number; z: number; foul: boolean } // Pool Brawl: a ball dropped into a pocket (foul: the 8 ball went down too early)
+  | { type: 'pocketed'; player: number; by: number; x: number; z: number } // Pool Brawl: a player fell into a pocket (by = who knocked them, or their own slot)
+  | { type: 'ballHit'; ball: number; player: number; speed: number } // Pool Brawl: a fast ball slammed into a player
+  | { type: 'eightLive'; player: number }; // Pool Brawl: this player has cleared their balls; the 8 ball wins it for them
 
 /** Per-player match totals for the end screen, by player slot. Part of the sim, so rollback keeps them right. */
 export interface MatchStats {
@@ -175,7 +181,7 @@ export const emptyStats = (n = 2): MatchStats => ({ shots: zeros(n), hits: zeros
  * every shot kills, players respawn; most kills when time runs out wins. HP: the
  * original rounds mode, last one standing wins a round, first to 3 rounds.
  */
-export type GameMode = 'blitz' | 'hp';
+export type GameMode = 'blitz' | 'hp' | 'pool';
 export interface MatchRules {
   mode: GameMode;
   hp: number; // HP mode: health per player (1, 3 or 5)
@@ -189,7 +195,7 @@ export const DEFAULT_RULES: MatchRules = { mode: 'blitz', hp: 3, minutes: 1 };
 /** Anything off the wire (or out of storage) made into valid rules. */
 export function cleanRules(r: unknown): MatchRules {
   const o = (r && typeof r === 'object' ? r : {}) as Partial<MatchRules>;
-  const mode: GameMode = o.mode === 'hp' ? 'hp' : 'blitz';
+  const mode: GameMode = o.mode === 'hp' || o.mode === 'pool' ? o.mode : 'blitz';
   const hp = HP_CHOICES.includes(Number(o.hp)) ? Number(o.hp) : DEFAULT_RULES.hp;
   const m = Math.round(Number(o.minutes));
   const minutes = Number.isFinite(m) ? Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) : DEFAULT_RULES.minutes;
@@ -217,7 +223,8 @@ export interface GameState {
   arena: Arena;
   events: SimEvent[]; // cleared at the start of every step
   rules: MatchRules; // fixed for the match; every peer gets the host's copy
-  blitz?: BlitzState; // Blitz matches only
+  blitz?: BlitzState; // Blitz and Pool Brawl matches (the clock and respawns)
+  pool?: PoolState; // Pool Brawl matches only
   pickups: Pickup[]; // power-ups on the floor
   pickupClock: number; // ticks until the next random power-up spawn
   nextPickupId: number;
@@ -225,6 +232,28 @@ export interface GameState {
   waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;
+}
+
+/**
+ * Pool Brawl (sim/pool.ts): balls roll around the table in real time. Shooting a ball sends it
+ * rolling, a fast ball knocks players around, and players knocked into a pocket are out.
+ */
+export interface PoolBall {
+  id: number; // the number painted on it; 8 is the 8 ball
+  owner: number; // player slot whose ball this is, -1 for the 8 ball
+  x: number; z: number;
+  vx: number; vz: number;
+  by: number; // who last sent it moving (credit for a pocketing), -1 for nobody yet
+  down: boolean; // in a pocket
+}
+
+export interface PoolState {
+  balls: PoolBall[];
+  sunk: number[]; // by player slot: how many of their own balls are down
+  owned: number[]; // by player slot: how many balls they own
+  attacker: number[]; // by player slot: who last knocked them around (-1 = nobody), for pocket kills
+  attackerTicks: number[]; // ticks left on that credit
+  respot: number; // ticks until a fouled 8 ball comes back to the middle (0 = not waiting)
 }
 
 export interface SandboxRules {

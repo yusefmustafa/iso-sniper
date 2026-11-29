@@ -349,3 +349,26 @@ describe('waiting for a phone to turn sideways', () => {
     for (const k of common) expect(ha.get(k)).toBe(hb.get(k));
   });
 });
+
+describe('pool brawl online', () => {
+  it('four peers play Pool Brawl (balls rolling, shoves, pockets) in sync', () => {
+    const rules = { mode: 'pool' as const, hp: 3, minutes: 1 };
+    const { net, sessions } = mesh(4, { latencyMs: 45, jitterMs: 15, loss: 0.03, random: lcg(11) }, {}, () => createGame({ seed: 7, players: 4, rules }));
+    for (let i = 0; i < 2400; i++) {
+      sessions.forEach((s, k) => s.tick({ ...scripted(k, s.frame, s.state), start: false }));
+      net.advance(1000 / 60);
+    }
+    for (let i = 0; i < 90; i++) { sessions.forEach((s) => s.tick(emptyCommand())); net.advance(1000 / 60); }
+    const [a, ...rest] = sessions;
+    let common = 0;
+    for (const [f, h] of a.hashes.local) if (rest.every((b) => b.hashes.local.get(f) === h)) common++;
+    for (const s of sessions) expect(s.stats.desyncFrame).toBeNull();
+    expect(common).toBeGreaterThan(5);
+    const moved = a.state.pool!.balls.filter((b) => b.down || b.x !== 0 || b.z !== 0).length;
+    expect(moved).toBeGreaterThan(3); // the rack was broken up
+    for (const s of rest) {
+      expect(s.state.score).toEqual(a.state.score);
+      expect(s.state.pool!.balls.map((b) => b.down)).toEqual(a.state.pool!.balls.map((b) => b.down));
+    }
+  });
+});

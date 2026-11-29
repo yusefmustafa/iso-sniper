@@ -1,5 +1,6 @@
 import { config as defaultConfig, type Config } from '../config';
 import { rayToWorld } from '../sim/arena';
+import { rayToBalls } from '../sim/pool';
 import { aimThrough, chargeTicksFor, gunUp, shotOrigin } from '../sim/sim';
 import { emptyCommand, type Command, type GameState, type PlayerState } from '../sim/types';
 
@@ -54,6 +55,8 @@ export class BotBrain {
   private detour = 0; // seconds left walking sideways around cover
   private target = -1; // player slot it is fighting
   private retarget = 0; // seconds until it reconsiders the target
+  private poolPick: { x: number; z: number } | null = null; // Pool Brawl: the point on a ball to shoot to pot it
+  private poolPickT = 0;
 
   constructor(level: BotLevel = 'normal') {
     this.skill = SKILLS[level];
@@ -69,7 +72,13 @@ export class BotBrain {
     const dx = o.x - p.x, dz = o.z - p.z;
     const dist = Math.hypot(dx, dz);
     const toward = Math.atan2(dz, dx);
-    const visible = this.lineOfSight(state, p, o);
+    let visible = this.lineOfSight(state, p, o);
+    // Pool Brawl: now and then go for a pot instead of the player.
+    if (state.pool && state.phase === 'playing') {
+      this.poolPickT -= dt;
+      if (this.poolPickT <= 0) { this.poolPickT = rand(0.5, 1.1); this.poolPick = Math.random() < 0.75 ? potShot(state, p, cfg) : null; }
+      if (this.poolPick) visible = true;
+    } else this.poolPick = null;
     this.seenFor = visible ? this.seenFor + dt : 0;
 
     if (state.phase === 'matchEnd') {
@@ -90,7 +99,7 @@ export class BotBrain {
 
     // Where to point: the opponent, a little ahead of where they're moving, plus a settling error.
     const lead = dist / 60; // bullets are instant; this is the bot's own reaction lag compensation
-    const target = aimThrough(p.x, p.z, o.x + o.vx * lead, o.z + o.vz * lead);
+    const target = this.poolPick ? aimThrough(p.x, p.z, this.poolPick.x, this.poolPick.z) : aimThrough(p.x, p.z, o.x + o.vx * lead, o.z + o.vz * lead);
     this.err *= Math.pow(0.5, dt / this.skill.settle);
     const want = target + this.err;
     const delta = wrap(want - this.aim);
@@ -115,6 +124,11 @@ export class BotBrain {
     const hx = state.arena.width / 2 - 2.5, hz = state.arena.depth / 2 - 2.5;
     if (p.x > hx) mx -= 1; if (p.x < -hx) mx += 1;
     if (p.z > hz) mz -= 1; if (p.z < -hz) mz += 1;
+    // Pool Brawl: keep well clear of the pockets.
+    for (const k of state.arena.pockets ?? []) {
+      const ex = p.x - k.x, ez = p.z - k.z, ed = Math.hypot(ex, ez);
+      if (ed < k.r + 3.5 && ed > 1e-3) { mx += (ex / ed) * 2; mz += (ez / ed) * 2; }
+    }
     // Unstick: if we barely moved while trying to, go sideways for a bit.
     const moved = Math.hypot(p.x - this.lastPos.x, p.z - this.lastPos.z);
     this.lastPos = { x: p.x, z: p.z };
@@ -129,7 +143,7 @@ export class BotBrain {
 
     const loaded = p.boltTicks === 0;
     // Blitz: wait out a fresh respawn's shield rather than waste the shot.
-    const canShoot = visible && loaded && this.seenFor >= this.skill.reaction && o.hp > 0 && !p.adsLock && !(state.blitz && o.invulnTicks > 0);
+    const canShoot = visible && loaded && this.seenFor >= this.skill.reaction && o.hp > 0 && !p.adsLock && (!!this.poolPick || !(state.blitz && o.invulnTicks > 0));
 
     // Dodge: someone is focusing at us. Roll across their laser now and then.
     const threatened = state.players.some((q) => {
@@ -146,7 +160,7 @@ export class BotBrain {
     switch (this.plan) {
       case 'reposition':
         if (canShoot && p.stance !== 'roll') {
-          const empowerOk = p.rollCooldownTicks === 0 && dist > 7 && Math.random() < this.skill.empower;
+          const empowerOk = !this.poolPick && p.rollCooldownTicks === 0 && dist > 7 && Math.random() < this.skill.empower;
           if (empowerOk) {
             // Roll sideways and keep holding roll + focus: land in a kneel and charge.
             this.startRoll(-uz * this.strafe, ux * this.strafe, 999);
@@ -265,4 +279,43 @@ export class BotBrain {
     }
     return false;
   }
+}
+
+/**
+ * Pool Brawl: the best pot this bot has right now, as the point on the ball to put the shot on.
+ * Its own balls (the 8 once they're all down), into any pocket, with the cut under 60 degrees and
+ * nothing in the way of the shot or the ball's run to the pocket. Null when there's no good one.
+ */
+function potShot(state: GameState, p: PlayerState, cfg: Config): { x: number; z: number } | null {
+  const pool = state.pool!;
+  const r = cfg.poolBallRadius;
+  const cleared = pool.sunk[p.id] >= pool.owned[p.id];
+  const mine = pool.balls.filter((b) => !b.down && (cleared ? b.id === 8 : b.owner === p.id));
+  let best: { x: number; z: number } | null = null, bestScore = Infinity;
+  for (const b of mine) for (const k of state.arena.pockets ?? []) {
+    const tx = k.x - b.x, tz = k.z - b.z, td = Math.hypot(tx, tz);
+    if (td < 1e-3) continue;
+    const ux = tx / td, uz = tz / td;
+    const cx = b.x - ux * r, cz = b.z - uz * r; // strike here to send it at the pocket
+    const sx = cx - p.x, sz = cz - p.z, sd = Math.hypot(sx, sz);
+    if (sd < 2 || sd > 22) continue;
+    const cos = (sx * ux + sz * uz) / sd;
+    if (cos < 0.5) continue;
+    const a = aimThrough(p.x, p.z, cx, cz);
+    const o = shotOrigin(p.x, p.z, a);
+    const ox = cx - o.x, oz = cz - o.z, od = Math.hypot(ox, oz);
+    const first = rayToBalls(pool, o.x, o.z, ox / od, oz / od, 60, r);
+    if (first.index < 0 || pool.balls[first.index] !== b) continue;
+    // Nothing else on the ball's way to the pocket.
+    const blocked = pool.balls.some((c) => {
+      if (c === b || c.down) return false;
+      const t = (c.x - b.x) * ux + (c.z - b.z) * uz;
+      if (t < 0 || t > td) return false;
+      return Math.abs((c.x - b.x) * uz - (c.z - b.z) * ux) < 2 * r;
+    });
+    if (blocked) continue;
+    const score = sd + td * 1.5 - cos * 6;
+    if (score < bestScore) { bestScore = score; best = { x: cx, z: cz }; }
+  }
+  return best;
 }
