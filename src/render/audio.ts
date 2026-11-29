@@ -88,6 +88,27 @@ export class Sfx {
           this.tone({ freq: 160, to: 70, dur: 0.22, gain: 0.6, type: 'triangle' });
           this.tone({ freq: e.foul ? 220 : 880, to: e.foul ? 140 : 1320, dur: 0.2, gain: 0.14, type: 'sine', delay: 0.12 });
           break;
+        case 'clack': {
+          // 8-Ball: balls knocking together, louder the harder they hit.
+          const k = Math.min(1, e.speed / 12);
+          this.burst({ dur: 0.035, gain: 0.15 + 0.6 * k, freq: 3200, q: 6 });
+          this.tone({ freq: 1900, dur: 0.04, gain: 0.05 + 0.15 * k, type: 'triangle' });
+          break;
+        }
+        case 'cushion':
+          this.burst({ dur: 0.08, gain: Math.min(0.5, e.speed / 20), freq: 300, q: 1.5 });
+          break;
+        case 'pocket':
+          this.tone({ freq: 170, to: 70, dur: 0.25, gain: 0.6, type: 'triangle' });
+          this.burst({ dur: 0.1, gain: 0.3, freq: 500, q: 2, delay: 0.05 });
+          break;
+        case 'eightHit':
+          // The bullet striking the cue ball: a sharp crack on top of the rifle shot.
+          this.burst({ dur: 0.05, gain: 0.4 + 0.3 * Math.min(1, e.power), freq: 2800, q: 4 });
+          break;
+        case 'eightTurn':
+          if (e.foul) this.tone({ freq: 240, to: 150, dur: 0.3, gain: 0.25, type: 'square' });
+          break;
         case 'pocketed':
           this.tone({ freq: 400, to: 60, dur: 0.6, gain: 0.5, type: 'triangle' });
           break;

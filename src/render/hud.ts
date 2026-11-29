@@ -233,6 +233,7 @@ export class Hud {
         ${profileBox(view.name, 'create', 'Create online match', view.color, view.photo)}
         <div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Practice')}</div>
         <button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>
+        <button data-id="eightpractice" class="linkish pool-practice">New: practice 8-Ball vs a bot</button>
         <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
     } else if (view.kind === 'invite') {
@@ -820,7 +821,7 @@ function eightBar(state: GameState, labels: string[], me: number | null): string
   const shooter = eight.turn;
   const yours = shooter === me;
   const clock = Math.max(0, Math.ceil(eight.clock / config.tickRate));
-  const mid = state.phase !== 'playing' ? (eight.breakShot ? `${escapeHtml(labels[shooter] ?? '')} BREAKS` : '')
+  const mid = state.phase !== 'playing' ? (eight.breakShot ? (yours ? 'YOUR BREAK' : `${escapeHtml((labels[shooter] ?? '').toUpperCase())} BREAKS`) : '')
     : eight.rolling ? 'ROLLING…' : yours ? 'YOUR SHOT' : `${escapeHtml((labels[shooter] ?? '').toUpperCase())}'S SHOT`;
   const sub = state.phase === 'playing' && !eight.rolling
     ? `<small class="${clock <= 10 ? 'low' : ''}">${clock}s${eight.visits > 1 ? ' · 2 SHOTS' : ''}${eight.breakShot ? ' · BREAK' : ''}</small>` : '<small>&nbsp;</small>';

@@ -607,3 +607,29 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .score .pool-left i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
 .score .pool-left i.eight { width: 14px; height: 14px; background: #111; color: #fff; font: 900 9px/14px system-ui, sans-serif; font-style: normal; text-align: center; box-shadow: 0 0 0 2px var(--c); }
 .join button.pool-practice { display: block; margin: 8px auto 0; color: #7fe0a8; }
+
+/* 8-Ball: each side's group and balls left, whose shot it is in the middle. */
+.score.eight { gap: 18px; padding: 6px 16px; border-radius: 14px; }
+.score .eight-side { display: flex; flex-direction: column; align-items: center; gap: 3px; opacity: 0.6; transition: opacity 0.2s; }
+.score .eight-side.on { opacity: 1; }
+.score .eight-side .who { display: flex; gap: 4px; align-items: center; }
+.score .eight-side .name { color: var(--c); }
+.score .eight-side .amp { color: var(--quiet); font-style: normal; font-size: 11px; }
+.score .eight-side .grp { display: flex; gap: 3px; align-items: center; font-size: 9px; color: var(--quiet); letter-spacing: 0.08em; }
+.score .eight-side .grp span { margin-right: 3px; }
+.score .pb { width: 10px; height: 10px; border-radius: 50%; background: var(--b); display: inline-block; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.score .pb.stripe { background: linear-gradient(#f4f1e6 0 28%, var(--b) 28% 72%, #f4f1e6 72%); }
+.score .pb.down { opacity: 0.18; }
+.score .pb.eight { width: 13px; height: 13px; box-shadow: 0 0 0 2px #fff; }
+.score .eight-mid { display: flex; flex-direction: column; align-items: center; min-width: 9em; line-height: 1.15; }
+.score .eight-mid b { color: var(--c); font-size: 14px; }
+.score .eight-mid small { font-size: 10px; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.score .eight-mid small.low { color: #ff6b5a; }
+@media (max-width: 560px) { .score.eight { gap: 10px; } .score .eight-mid { min-width: 7em; } .score .pb { width: 8px; height: 8px; } }
+.hud-tag.eight-turn, .eight-turn { filter: drop-shadow(0 0 6px var(--c)); }
+.eight-power { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); display: none; align-items: center; gap: 10px;
+  background: rgba(10, 12, 16, 0.6); padding: 6px 14px; border-radius: 999px; font-weight: 800; letter-spacing: 0.08em; font-size: 12px; color: var(--quiet); }
+.eight-power .bar { width: 180px; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.eight-power .bar i { display: block; height: 100%; border-radius: 5px; }
+.eight-power b { min-width: 5.5em; color: #fff; text-align: right; font-variant-numeric: tabular-nums; }
+.eight-power.rail b { color: #cfe6ff; }

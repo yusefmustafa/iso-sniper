@@ -104,7 +104,7 @@ export class EightFx {
     const W = t.w + 2 * t.rail, D = t.d + 2 * t.rail;
     // Body under the felt, and a pedestal and legs to the floor.
     const body = add(new THREE.Mesh(new THREE.BoxGeometry(W, 0.4, D), darkWood));
-    body.position.set(0, top - 0.2, 0);
+    body.position.set(0, top - 0.23, 0); // its top sits just under the felt (no z-fighting)
     const base = add(new THREE.Mesh(new THREE.BoxGeometry(W - 3, top - 0.4, D - 3), darkWood));
     base.position.set(0, (top - 0.4) / 2, 0);
     for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {

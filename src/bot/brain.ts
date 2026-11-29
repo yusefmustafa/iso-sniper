@@ -1,6 +1,7 @@
 import { config as defaultConfig, type Config } from '../config';
 import { rayToWorld } from '../sim/arena';
 import { rayToBalls } from '../sim/pool';
+import { EightBot } from './eightball';
 import { aimThrough, chargeTicksFor, gunUp, shotOrigin } from '../sim/sim';
 import { emptyCommand, type Command, type GameState, type PlayerState } from '../sim/types';
 
@@ -57,12 +58,18 @@ export class BotBrain {
   private retarget = 0; // seconds until it reconsiders the target
   private poolPick: { x: number; z: number } | null = null; // Pool Brawl: the point on a ball to shoot to pot it
   private poolPickT = 0;
+  private eightBot: EightBot | null = null;
 
   constructor(level: BotLevel = 'normal') {
     this.skill = SKILLS[level];
   }
 
   think(state: GameState, me: number, cfg: Config = defaultConfig): Command {
+    if (state.eight) {
+      // 8-Ball is a different game: lining up pots, not fighting.
+      this.eightBot ??= new EightBot(this.skill.aimError * 0.12);
+      return this.eightBot.think(state, me, cfg);
+    }
     const dt = 1 / cfg.tickRate;
     const c = emptyCommand();
     const p = state.players[me];

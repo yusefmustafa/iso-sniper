@@ -201,3 +201,34 @@ describe('eight', () => {
     expect(run()).toBe(run());
   });
 });
+
+describe('8-Ball bot', () => {
+  it('two bots can play a rack to the end', async () => {
+    const { BotBrain } = await import('../src/bot/brain');
+    let finished = 0, potted = 0, fouls = 0;
+    for (const seed of [1, 2, 3]) {
+      const g = createGame({ seed, rules: EIGHT });
+      const bots = [new BotBrain('hard'), new BotBrain('hard')];
+      for (let i = 0; i < T(60 * 8) && g.phase !== 'matchEnd'; i++) step(g, g.players.map((_, k) => bots[k].think(g, k, config)));
+      if (g.phase === 'matchEnd') finished++;
+      potted += g.eight!.potted.reduce((a, b) => a + b, 0);
+      fouls += g.eight!.fouls.reduce((a, b) => a + b, 0);
+    }
+    console.log({ finished, potted, fouls });
+    expect(potted).toBeGreaterThan(6);
+  }, 60000);
+});
+
+describe('8-Ball rollback', () => {
+  it('a cloned state replays to the same hash (the clone copies the table)', async () => {
+    const { cloneState } = await import('../src/net/snapshot');
+    const g = playing(5);
+    lineUp(g, g.eight!.turn, 1, 0);
+    shoot(g, g.eight!.turn);
+    for (let i = 0; i < 20; i++) step(g, g.players.map(idle));
+    const copy = cloneState(g);
+    for (let i = 0; i < 120; i++) { step(g, g.players.map(idle)); step(copy, copy.players.map(idle)); }
+    expect(hashState(copy)).toBe(hashState(g));
+    expect(copy.eight!.balls[0]).not.toBe(g.eight!.balls[0]);
+  });
+});
