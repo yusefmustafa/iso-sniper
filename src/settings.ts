@@ -21,7 +21,9 @@ export interface Settings {
   /** Where the body faces while sprinting: snaps to the run direction, turns toward it, or keeps facing the cursor. */
   sprintFacing: 'snap' | 'turn' | 'aim';
   /** How the rifle is carried while sprinting. */
-  sprintCarry: 'port' | 'low' | 'onehand';
+  sprintCarry: 'port' | 'portTight' | 'high' | 'sling' | 'compact' | 'low' | 'onehand';
+  /** Look only. How the body runs while sprinting. Current: the first sprint. Tactical: low and compact, shoulders square, quick short steps. Charge: a deep forward lean and long, driving strides. */
+  sprintGait: 'current' | 'tactical' | 'charge';
   /** Look only. Tactical: a faceted mannequin with a plate carrier in a muted take on your color. Robot: the first white robot. */
   bodyStyle: 'tactical' | 'robot';
   /** Look only. Tactical: a low, bent-knee walk with a steady rifle and the hips doing the work. Old: the first, bouncier walk. */
@@ -75,7 +77,7 @@ export interface Settings {
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', bodyStyle: 'tactical', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', sprintGait: 'current', bodyStyle: 'tactical', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.5',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
@@ -245,7 +247,15 @@ const choices: Choice<keyof Settings>[] = [
   {
     key: 'sprintCarry', label: 'Sprint rifle carry', dev: true,
     hint: 'How the rifle is held while sprinting (look only).',
-    options: [{ value: 'port', label: 'Across chest' }, { value: 'low', label: 'Low ready' }, { value: 'onehand', label: 'One hand' }],
+    options: [
+      { value: 'port', label: 'Across chest' }, { value: 'portTight', label: 'Across chest, tight' }, { value: 'high', label: 'High ready' },
+      { value: 'sling', label: 'Muzzle down' }, { value: 'compact', label: 'Compact tuck' }, { value: 'low', label: 'Low ready' }, { value: 'onehand', label: 'One hand' },
+    ],
+  },
+  {
+    key: 'sprintGait', label: 'Sprint body', dev: true,
+    hint: 'How the body runs while sprinting (look only).',
+    options: [{ value: 'current', label: 'Current' }, { value: 'tactical', label: 'Tactical' }, { value: 'charge', label: 'Charge' }],
   },
 ];
 
