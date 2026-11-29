@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { aimThrough, createGame, secToTicks, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
-import { grant, phaseTarget, PRACTICE_PADS } from '../src/sim/powerups';
+import { grant, MATCH_SPAWN_KINDS, phaseTarget, PRACTICE_PADS } from '../src/sim/powerups';
 import { cloneState, hashState } from '../src/net/snapshot';
 import { emptyCommand, type Command, type GameState, type SimEvent } from '../src/sim/types';
 
@@ -400,5 +400,21 @@ describe('shield', () => {
     g.players[0].shield = 1;
     expect(hashState(g)).not.toBe(h);
     expect(cloneState(g).players[0].shield).toBe(1);
+  });
+});
+
+describe('match spawns', () => {
+  it('never spawn FMJ online, but practice still has its pad', () => {
+    expect(MATCH_SPAWN_KINDS).not.toContain('fmj');
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const g = duel(seed);
+      g.players[0].x = -100; g.players[1].x = 100;
+      g.pickupClock = 1;
+      for (let i = 0; i < T(config.pickupInterval * 4); i++) { step(g, [emptyCommand(), emptyCommand()]); for (const k of g.pickups) seen.add(k.kind); }
+    }
+    expect(seen.has('fmj')).toBe(false);
+    expect(seen.size).toBe(MATCH_SPAWN_KINDS.length);
+    expect(createSandbox(1).pickups.some((k) => k.kind === 'fmj')).toBe(true);
   });
 });
