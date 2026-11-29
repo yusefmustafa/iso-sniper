@@ -4,7 +4,7 @@ import type { MatchRules } from '../sim/types';
 
 /** The messages peers send each other. Transports live in mesh.ts and webrtc.ts. */
 
-export const PROTOCOL_VERSION = 9; // 6: power-ups, 7: Ricochet and Tripwire, 8: Shield and power-up categories, 9: no FMJ in match spawns
+export const PROTOCOL_VERSION = 10; // 10: Pool Brawl, 6: power-ups, 7: Ricochet and Tripwire, 8: Shield and power-up categories, 9: no FMJ in match spawns
 
 export type BotLevelName = 'easy' | 'normal' | 'hard';
 
