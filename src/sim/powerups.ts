@@ -9,6 +9,10 @@ import { POWERUP_KINDS, type Arena, type GameState, type Pickup, type PlayerStat
  *            short skid. It can cross cover when there is room on the far side.
  *   FMJ      the next fmjShots shots go through cover (not the arena's outer walls).
  *   Shotgun  the next shotgunShots shots are short range blasts that fill a wide cone.
+ *   Ricochet the next ricochetShots rifle shots bounce once off the first wall they hit, like a
+ *            ball off a cushion (angle in = angle out), and fly on.
+ *   Tripwire the next rifle shot strings a deadly wire: it anchors where the shot lands, then
+ *            grows back along the shot's line, past the shooter, to the wall behind them.
  *
  * Online matches spawn them at random clear spots from the match seed (deterministic, so
  * every peer agrees). The practice sandbox has a fixed row of pads that refill instead.
@@ -51,6 +55,8 @@ export const PRACTICE_PADS: { kind: PowerupKind; x: number; z: number }[] = [
   { kind: 'phase', x: -18.6, z: -1 },
   { kind: 'fmj', x: -16.8, z: -2.8 },
   { kind: 'shotgun', x: -15, z: -4.6 },
+  { kind: 'ricochet', x: -13.2, z: -6.4 },
+  { kind: 'tripwire', x: -11.4, z: -8.2 },
 ];
 
 export function practicePickups(): Pickup[] {
@@ -59,6 +65,7 @@ export function practicePickups(): Pickup[] {
 
 /** Pickup state for the start of a match or HP round. */
 export function resetPickups(state: GameState, cfg: Config) {
+  state.wires = [];
   if (state.sandbox) {
     for (const k of state.pickups) k.cooldown = 0;
     return;
@@ -71,7 +78,9 @@ export function resetPickups(state: GameState, cfg: Config) {
 export function grant(p: PlayerState, kind: PowerupKind, cfg: Config) {
   if (kind === 'phase') p.phaseCharges = Math.round(cfg.phaseCharges);
   else if (kind === 'fmj') p.fmjShots = Math.round(cfg.fmjShots);
-  else p.shotgunShots = Math.round(cfg.shotgunShots);
+  else if (kind === 'shotgun') p.shotgunShots = Math.round(cfg.shotgunShots);
+  else if (kind === 'ricochet') p.ricochetShots = Math.round(cfg.ricochetShots);
+  else p.tripwireShots = Math.round(cfg.tripwireShots);
 }
 
 /** One tick of power-ups during play: timers, random spawns, and players running into bubbles. */

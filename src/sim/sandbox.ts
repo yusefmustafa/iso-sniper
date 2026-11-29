@@ -24,7 +24,7 @@ export function createSandbox(seed: number, cfg: Config = defaultConfig): GameSt
     tick: 0, seed, phase: 'playing', phaseTicks: 0, round: 1, score: [0], hitstop: 0, slowmoTicks: 0,
     players: [], stats: emptyStats(1), arena, events: [], rules: { mode: 'hp', hp: cfg.maxHp, minutes: 1 },
     sandbox: { youTakeDamage: true, targetsTakeDamage: true, respawnTicks: [0] },
-    pickups: practicePickups(), pickupClock: 0, nextPickupId: 100,
+    pickups: practicePickups(), pickupClock: 0, nextPickupId: 100, wires: [],
   };
   state.players.push(newPlayer(0, state, false, cfg));
   addPlayer(state, FIRST_DUMMY, true, cfg);
@@ -56,6 +56,9 @@ export function removePlayer(state: GameState, id: number): boolean {
   state.score.splice(id, 1);
   for (const k of ['shots', 'hits', 'charged', 'longest', 'kills'] as const) state.stats[k].splice(id, 1);
   state.sandbox.respawnTicks.splice(id, 1);
+  // Their wires go with them; later owners move down a slot like the players did.
+  state.wires = state.wires.filter((w) => w.owner !== id);
+  for (const w of state.wires) { if (w.owner > id) w.owner--; w.caught = 0; }
   return true;
 }
 
@@ -65,5 +68,6 @@ export function resetSandbox(state: GameState, cfg: Config = defaultConfig) {
   state.stats = emptyStats(state.players.length);
   state.hitstop = 0;
   state.pickups = practicePickups();
+  state.wires = [];
   if (state.sandbox) state.sandbox.respawnTicks = state.players.map(() => 0);
 }
