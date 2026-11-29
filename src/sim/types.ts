@@ -35,6 +35,7 @@ export interface PlayerState {
   ads: boolean;
   adsTicks: number; // ticks spent in ADS since it started or since the last shot
   boltTicks: number; // >0 while the bolt cycles
+  boltTotalTicks: number; // length of the current bolt cycle (empowered shots reload faster)
   gunRaiseTicks: number; // >0 while the gun comes up after a sprint
   rollTicks: number; // ticks left in the current roll
   rollDirX: number;

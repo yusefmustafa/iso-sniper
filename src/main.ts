@@ -725,9 +725,23 @@ function frame(now: number) {
   if (mode !== 'lobby') renderer.adaptQuality(dt);
   // The roll direction setting is a game rule; online matches run on the host's copy of the config.
   if (mode !== 'online') config.rollTowardCursor = settings.rollDirection === 'cursor' ? 1 : 0;
+  applyEmpoweredShot();
   hud.setControlScheme(input.active === kbm ? 'kbm' : input.active === touch ? 'touch' : 'pad');
   updateNetHud();
   requestAnimationFrame(frame);
+}
+
+// The empowered shot's F2 style is a game rule too. Online matches always use the shipped
+// numbers so every peer simulates the same shot; practice uses the F2 pick (and the ` panel).
+const EMPOWERED_DEFAULTS = { beam: config.chargedBeamRadius, bolt: config.chargedBoltTime };
+let empoweredApplied: string | null = null;
+function applyEmpoweredShot() {
+  const want = mode === 'online' ? 'online' : settings.empoweredShot;
+  if (want === empoweredApplied) return; // set once per change, so the ` panel can still fine-tune
+  empoweredApplied = want;
+  const style = want === 'online' ? 'thickFast' : want;
+  config.chargedBeamRadius = style === 'thin' ? 0 : EMPOWERED_DEFAULTS.beam;
+  config.chargedBoltTime = style === 'thickFast' ? EMPOWERED_DEFAULTS.bolt : config.boltTime;
 }
 
 // ---------------------------------------------------------------- bot tab

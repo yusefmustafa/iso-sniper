@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
-import { aimThrough, createGame, resetRound as restartRoundForTest, secToTicks, shotOrigin, step } from '../src/sim/sim';
+import { aimThrough, createGame, resetRound as restartRoundForTest, secToTicks, shotOrigin, step, traceShot } from '../src/sim/sim';
 import { emptyCommand, type Command, type GameState } from '../src/sim/types';
 import { defaultArena, MAPS, resolveCircle } from '../src/sim/arena';
 
@@ -57,6 +57,31 @@ describe('shooting', () => {
     run(g, config.chargedHitstopFrames + T(config.knockbackTime) + 2, () => cmd({ aim: 0 }));
     // P1 starts on the left aiming right (+X), so the kick pushes toward -X.
     expect(x0 - g.players[0].x).toBeGreaterThan(config.selfKnockback * 0.7);
+  });
+
+  it('the empowered shot is a thick beam: it hits a near miss, but not through cover', () => {
+    const g = playing();
+    const t = g.players[1];
+    t.x = 10; t.z = 0;
+    const r = config.playerRadius;
+    // A line that passes just outside the body: a normal shot misses, the beam hits.
+    const z = r + config.chargedBeamRadius * 0.5;
+    expect(traceShot(g, 0, 0, z, 1, 0, 0).hit).toBe(null);
+    expect(traceShot(g, 0, 0, z, 1, 0, config.chargedBeamRadius).hit).toBe(1);
+    expect(traceShot(g, 0, 0, r + config.chargedBeamRadius + 0.05, 1, 0, config.chargedBeamRadius).hit).toBe(null);
+    // Cover between the shooter and the body blocks the beam's edge even if the line itself is clear.
+    g.arena.boxes = [{ x: 5, z: -0.325, w: 2, d: 1.35, h: 1 }];
+    expect(traceShot(g, 0, 0, z, 1, 0, config.chargedBeamRadius).hit).toBe(null);
+  });
+
+  it('the empowered shot reloads faster than a normal one', () => {
+    const g = playing();
+    run(g, 1, (g) => cmd({ moveZ: 1, roll: true, aim: aimAt(g, 0, 1) }));
+    run(g, T(config.rollTime) + 1, (g) => cmd({ ads: true, roll: true, aim: aimAt(g, 0, 1) }));
+    run(g, T(config.kneelChargeTime) + 1, (g) => cmd({ ads: true, roll: true, aim: aimAt(g, 0, 1) }));
+    run(g, 1, (g) => cmd({ ads: true, roll: true, fire: true, aim: aimAt(g, 0, 1) }));
+    expect(g.players[0].boltTotalTicks).toBe(T(config.chargedBoltTime));
+    expect(config.chargedBoltTime).toBeLessThan(config.boltTime);
   });
 
   it('rollTowardCursor rolls along the aim instead of the move direction', () => {
