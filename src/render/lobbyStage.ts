@@ -17,6 +17,8 @@ const LINEUP_HEIGHT = 2.75; // a bit smaller when several share the stage, so ri
 const LOOK_Y = 0.98;
 const FACE = Math.PI / 2; // aim +Z: straight at the camera
 const TURN = 0.55; // ...turned a little to the side so the rifle and visor read
+const SPIN_PER_PX = 0.012; // drag to spin: radians per pixel (about a full turn across 520px)
+const MAX_SPIN_VEL = 14; // radians per second of coast after a flick
 const LINEUP_TURN = 0.28; // less in a lineup, so the rifle points out of the screen, not into the next player
 
 export class LobbyStage {
@@ -34,6 +36,10 @@ export class LobbyStage {
   private w = 0;
   private h = 0;
   private failed = false;
+  // Drag to spin (front screen only, where you're alone on the stage): the angle you leave it at, plus a little coast.
+  private spin = 0;
+  private spinVel = 0; // radians per second, after letting go
+  private drag: { id: number; x: number; t: number } | null = null;
 
   constructor() {
     this.canvas.className = 'stage-canvas';
@@ -48,6 +54,42 @@ export class LobbyStage {
     // A low three-quarter view from the front, a little above eye level.
     this.camera.position.set(0, 2.1, 9);
     this.camera.lookAt(0, LOOK_Y, 0);
+    this.wireSpin();
+  }
+
+  /** Mouse or finger drag across the canvas turns your character. Vertical swipes still scroll the page. */
+  private wireSpin() {
+    const c = this.canvas;
+    const solo = () => this.colors.length === 1;
+    c.addEventListener('pointerdown', (e) => {
+      if (!solo() || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      this.drag = { id: e.pointerId, x: e.clientX, t: performance.now() };
+      this.spinVel = 0;
+      c.setPointerCapture(e.pointerId);
+      c.classList.add('dragging');
+      e.preventDefault();
+    });
+    c.addEventListener('pointermove', (e) => {
+      const d = this.drag;
+      if (!d || d.id !== e.pointerId) return;
+      const now = performance.now(), dx = e.clientX - d.x;
+      const turn = dx * SPIN_PER_PX;
+      this.spin += turn;
+      const dt = Math.max(1, now - d.t) / 1000;
+      this.spinVel = this.spinVel * 0.5 + (turn / dt) * 0.5;
+      d.x = e.clientX; d.t = now;
+    });
+    const end = (e: PointerEvent) => {
+      const d = this.drag;
+      if (!d || d.id !== e.pointerId) return;
+      // A held finger that stopped moving shouldn't fling.
+      if (performance.now() - d.t > 80) this.spinVel = 0;
+      this.spinVel = Math.max(-MAX_SPIN_VEL, Math.min(MAX_SPIN_VEL, this.spinVel));
+      this.drag = null;
+      c.classList.remove('dragging');
+    };
+    c.addEventListener('pointerup', end);
+    c.addEventListener('pointercancel', (e) => { end(e); this.spinVel = 0; });
   }
 
   /** Colors (PALETTE hex) of the players to show, left to right. */
@@ -93,11 +135,19 @@ export class LobbyStage {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
     if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.renderer.setSize(w, h, false); this.layout(); }
+    const solo = this.colors.length === 1;
+    this.canvas.classList.toggle('spin', solo);
+    if (!solo) { this.spin = this.spinVel = 0; this.drag = null; }
+    if (!this.drag && this.spinVel) {
+      this.spin += this.spinVel * dt;
+      this.spinVel *= Math.exp(-3.5 * dt);
+      if (Math.abs(this.spinVel) < 0.05) this.spinVel = 0;
+    }
     for (let i = 0; i < this.colors.length; i++) {
       const p = this.players[i];
       // Idle: weight shifts and a slow look around, each player on their own beat.
       const t = this.time + i * 1.7;
-      p.aim = FACE + (this.colors.length === 1 ? -TURN : -LINEUP_TURN) + 0.16 * Math.sin(t * 0.55) + 0.06 * Math.sin(t * 1.3);
+      p.aim = FACE + (solo ? this.spin - TURN : -LINEUP_TURN) + 0.16 * Math.sin(t * 0.55) + 0.06 * Math.sin(t * 1.3);
       this.chars[i].update(p, dt, false, this.time);
       this.chars[i].root.position.y = 0.012 * Math.sin(t * 2.1);
     }

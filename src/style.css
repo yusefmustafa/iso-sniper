@@ -459,8 +459,8 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   .join { padding: 22px 18px; }
   .join h1 { font-size: 28px; }
   .join .profile { gap: 12px; }
-  .join .profile .model, .join .profile .stage { width: 112px; }
-  .join .profile .stage { height: 146px; }
+  .join .profile .model { width: 112px; }
+  .join .profile .stage { width: 101px; height: 131px; }
 }
 
 /* Room: invite box on top, one row for open seats, Leave in the footer. */
@@ -530,10 +530,13 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 /* The stage is a WebGL canvas sized by its box; a soft floor glow in your color sits behind each character. */
 .join .stage { position: relative; }
 .join .stage .stage-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Front screen: drag the character to spin it (horizontal drags only, so a phone can still scroll). */
+.join .stage .stage-canvas.spin { cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.join .stage .stage-canvas.spin.dragging { cursor: grabbing; }
 /* Front screen: your character with the color button under it; photo and name beside. */
 .join .profile { display: flex; gap: 16px; align-items: center; text-align: left; }
 .join .profile .model { flex: none; width: 132px; display: flex; flex-direction: column; align-items: center; }
-.join .profile .stage { width: 132px; height: 168px; border-radius: 12px;
+.join .profile .stage { width: 119px; height: 151px; border-radius: 12px;
   background: radial-gradient(ellipse 60% 22% at 50% 88%, color-mix(in srgb, var(--c) 34%, transparent), transparent 70%),
     linear-gradient(to bottom, rgba(255,255,255,0.03), rgba(255,255,255,0.06)); }
 .join .profile .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
@@ -559,14 +562,14 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .join .lineup .col b { color: var(--c); font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
 .join .lineup .col .color-btn { margin: 0; }
 /* The color panel: a small floating card under the button. */
-.color-panel { position: fixed; z-index: 5; width: min(300px, calc(100vw - 16px)); padding: 12px; border-radius: 14px;
+.color-panel { position: fixed; z-index: 5; width: min(232px, calc(100vw - 16px)); padding: 12px; border-radius: 14px;
   background: rgba(16, 18, 24, 0.98); border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 16px 48px rgba(0,0,0,0.6);
   animation: panel-in 0.14s ease-out; }
 .color-panel[hidden] { display: none; }
 @keyframes panel-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 .color-panel .eyebrow { margin: 0 2px 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--quiet); }
 .color-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.color-grid button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 2px 6px; margin: 0; border-radius: 10px;
+.color-grid button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 2px; margin: 0; border-radius: 10px;
   font: inherit; font-size: 11px; font-weight: 700; color: var(--quiet); background: transparent; border: 1px solid transparent; cursor: pointer; }
 .color-grid button:hover:not(:disabled) { background: rgba(255,255,255,0.06); color: var(--ink); }
 .color-grid button i { width: 30px; height: 30px; border-radius: 50%; background: var(--c); border: 2px solid rgba(255,255,255,0.12); }
@@ -577,8 +580,8 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .color-grid button:focus-visible { outline: 2px solid rgba(255,255,255,0.6); outline-offset: 1px; }
 /* A phone on its side: smaller character and lineup. */
 @media (max-height: 520px) {
-  .join .profile .model, .join .profile .stage { width: 104px; }
-  .join .profile .stage { height: 124px; }
+  .join .profile .model { width: 104px; }
+  .join .profile .stage { width: 94px; height: 112px; }
   .join .profile .avatar.big { width: 44px; height: 44px; }
   .join .profile .who { gap: 8px; }
   .join .lineup .stage { height: 112px; }
