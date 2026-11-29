@@ -29,7 +29,7 @@ import { warnIfSoftwareRendering } from './render/hwaccel';
 import { aimThrough, createGame, secToTicks, step } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
-import { cleanRules, DEFAULT_RULES, emptyCommand, MAX_PLAYERS, type Command, type GameState, type MatchRules, type PowerupKind, type SimEvent } from './sim/types';
+import { cleanRules, DEFAULT_RULES, emptyCommand, MAX_PLAYERS, type Command, type GameState, type MatchRules, type PowerupKind, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 // Before the renderer, so the note still shows if WebGL can't start at all.
@@ -174,6 +174,9 @@ function onLobby(id: string, value?: string) {
   } else if (id === 'practice') {
     if (value !== undefined && !nameError(value)) saveName(value);
     startPractice();
+  } else if (id === 'eightpractice') {
+    if (value !== undefined && !nameError(value)) saveName(value);
+    startEightPractice();
   } else if (id === 'poolpractice') {
     if (value !== undefined && !nameError(value)) saveName(value);
     startPoolPractice();
@@ -317,6 +320,11 @@ lockHook.fn = (pos, stickAim, laser) => {
   if (settings.lockOn !== 'on' || mode === 'lobby') { lockHook.lock.clear(); return null; }
   if (laser) return null; // the laser is aimed by hand; the lock waits
   const me = mode === 'online' && session ? session.local : 0;
+  // 8-Ball: the only thing worth locking onto is the cue ball.
+  if (state.eight) {
+    const cue = state.eight.balls[0];
+    return lockHook.lock.update(me, pos, stickAim, [...state.players.map(() => ({ x: 0, z: 0, alive: false })), { x: cue.x, z: cue.z, alive: !cue.down }]);
+  }
   return lockHook.lock.update(me, pos, stickAim, state.players.map((o) => ({ x: o.x, z: o.z, alive: o.hp > 0 })));
 };
 
@@ -333,7 +341,7 @@ if (touch) {
     return dx * dx + dz * dz > 0.01 ? aimThrough(pos.x, pos.z, p.x, p.z) : null;
   };
   touch.assist = (pos, aim) => {
-    if (settings.laserAssist !== 'on') return aim;
+    if (settings.laserAssist !== 'on' || state.eight) return aim;
     const me = mode === 'online' && session ? session.local : 0;
     return touchAssist(state, me, pos, aim, config);
   };
@@ -427,6 +435,21 @@ function startPractice() {
 function startPoolPractice() {
   leaveOnline();
   state = createGame({ seed: (Math.random() * 2 ** 31) | 0, players: 2, rules: { mode: 'pool', hp: 3, minutes: 3 } });
+  sbSlots = [{ bot: false, mode: 'still', color: myColor }, { bot: true, mode: 'still', color: freeColor([myColor]) }];
+  brains = new Map([[1, new BotBrain(sb.botLevel)]]);
+  sandboxChanged();
+  prev = state.players.map((p) => ({ x: p.x, z: p.z }));
+  slotPhotos = [myPhoto];
+  mode = 'practice';
+  setPlaying(true);
+  hud.hideJoin();
+  handleEvents(state.events);
+}
+
+/** 8-Ball practice: you against a bot at the pool table, one rack (offline). */
+function startEightPractice() {
+  leaveOnline();
+  state = createGame({ seed: (Math.random() * 2 ** 31) | 0, players: 2, rules: { mode: 'eight', hp: 3, minutes: 1 } });
   sbSlots = [{ bot: false, mode: 'still', color: myColor }, { bot: true, mode: 'still', color: freeColor([myColor]) }];
   brains = new Map([[1, new BotBrain(sb.botLevel)]]);
   sandboxChanged();
@@ -567,22 +590,43 @@ function handleEvents(events: SimEvent[]) {
   const pool = !!state.pool;
   const blitz = !!state.blitz && !pool;
   for (const e of events) {
-    if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', 'SINK YOUR BALLS · SHOVE RIVALS INTO POCKETS', 2);
+    if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', `${names[state.eight.turn]?.toUpperCase()} BREAKS · YOUR BULLET IS THE CUE`, 2.2);
+    else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', 'SINK YOUR BALLS · SHOVE RIVALS INTO POCKETS', 2);
     else if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, blitz ? `${state.rules.minutes} MIN · MOST KILLS WINS` : '', blitz ? 1.6 : 0.9);
     if (e.type === 'potted' && e.owner >= 0) hud.feed(`${tag(e.owner)} +1 · ball ${e.ball} sunk${e.by >= 0 && e.by !== e.owner ? ` by ${tag(e.by)}` : ''}`);
     if (e.type === 'potted' && e.owner < 0) hud.feed(e.foul ? `${e.by >= 0 ? tag(e.by) : 'Someone'} sank the 8 too early · −1, it comes back` : `${tag(e.by)} sank the 8!`, 4);
     if (e.type === 'pocketed') hud.feed(e.by !== e.player ? `${tag(e.by)} +1 · knocked ${tag(e.player)} into a pocket` : `${tag(e.player)} fell into a pocket`);
     if (e.type === 'eightLive') hud.flash(`${names[e.player]?.toUpperCase()} IS ON THE 8`, 'ALL THEIR BALLS ARE DOWN · SINK THE 8 TO WIN', 2.2);
-    if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? 'FIGHT' : String(e.secondsLeft), '', e.secondsLeft === 0 ? 0.6 : 0.9);
+    if (e.type === 'eightTurn') {
+      const me = localSlot();
+      const who = e.player === me ? 'YOUR SHOT' : `${names[e.player]?.toUpperCase()}'S SHOT`;
+      if (e.foul) hud.flash(`FOUL · ${FOUL_TEXT[e.foul]}`, `${who} · 2 SHOTS`, 2);
+      else if (e.again) hud.flash(e.visits > 1 ? 'SHOOT AGAIN' : who, e.visits > 1 ? '' : 'SHOOT AGAIN', 1.1);
+      else hud.flash(who, '', 1.1);
+    }
+    if (e.type === 'eightGroups') {
+      const team = state.players.filter((p) => p.id % 2 === e.team).map((p) => names[p.id]).join(' & ');
+      hud.feed(`<b>${escapeHtml(team)}</b> ${e.group === 1 ? 'take SOLIDS' : 'take STRIPES'}`, 4);
+    }
+    if (e.type === 'eightWin') hud.feed(EIGHT_WIN_TEXT[e.how], 5);
+    if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? (state.eight ? 'BREAK' : 'FIGHT') : String(e.secondsLeft), '', e.secondsLeft === 0 ? 0.6 : 0.9);
     // Practice names the colors ("ORANGE WINS"); online uses the players' names.
     const winner = names[('player' in e ? e.player : 0) as number]?.toUpperCase();
     if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(`${tag(e.by)} eliminated ${tag(e.player)}`);
     if (e.type === 'pickup' && e.player === localSlot()) hud.feed(POWERUP_HINTS[e.kind](), 3);
     if (e.type === 'overtime') hud.flash('OVERTIME', pool ? 'TIED ON POINTS · NEXT POINT WINS' : 'TIED ON KILLS · NEXT KILL THAT BREAKS THE TIE WINS', 2.2);
     if (e.type === 'roundWon') hud.flash(`${winner} WINS`, ffa ? 'LAST ONE STANDING' : `${e.score[0]} - ${e.score[1]}`, 2);
-    if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, e.timeUp ? 'TIME\'S UP' : pool && !state.blitz?.overtime ? 'SANK THE 8' : '', 2.8); // the results card follows
+    if (e.type === 'matchWon' && state.eight) hud.flash(`${winner} WINS THE RACK`, '', 2.8);
+    else if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, e.timeUp ? 'TIME\'S UP' : pool && !state.blitz?.overtime ? 'SANK THE 8' : '', 2.8); // the results card follows
   }
 }
+
+const FOUL_TEXT: Record<EightFoul, string> = {
+  scratch: 'SCRATCH', miss: 'MISSED EVERY BALL', noHit: 'HIT NOTHING', wrongFirst: 'WRONG BALL FIRST', objectFirst: 'SHOT THE WRONG BALL', time: 'OUT OF TIME',
+};
+const EIGHT_WIN_TEXT: Record<EightWin, string> = {
+  eight: 'The 8 goes down. Rack over!', golden: 'GOLDEN BREAK: the 8 on the break!', eightEarly: 'The 8 went down early: that loses the rack', eightFoul: 'The 8 went down on a foul: that loses the rack',
+};
 
 const POWERUP_HINTS: Record<PowerupKind, () => string> = {
   phase: () => `<b style="--c:#6fe7ff">PHASE</b> your next ${config.phaseCharges} rolls blink, even over cover`,
