@@ -1,9 +1,9 @@
 import { config as defaultConfig, type Config } from '../config';
-import { defaultArena, rayToCircle, rayToWorld, resolveCircle } from './arena';
+import { defaultArena, rayHitWorld, rayToCircle, rayToWorld, resolveCircle } from './arena';
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
-import { emptyStats, MAX_PLAYERS, type Arena, type Command, type GameState, type MatchRules, type PlayerState } from './types';
+import { emptyStats, MAX_PLAYERS, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire } from './types';
 
 /**
  * The game rules. step() is a pure function of (state, commands, config):
@@ -56,7 +56,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     rollTicks: 0, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
-    phaseCharges: 0, rollPhased: false, fmjShots: 0, shotgunShots: 0,
+    phaseCharges: 0, rollPhased: false, fmjShots: 0, shotgunShots: 0, ricochetShots: 0, tripwireShots: 0,
   };
 }
 
@@ -72,7 +72,7 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
     tick: 0, seed: opts.seed ?? 12345, phase: 'countdown', phaseTicks: secToTicks(cfg.countdownTime, cfg),
     round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: defaultArena(n), events: [],
     rules, blitz: rules.mode === 'blitz' ? newBlitz(n, rules, cfg) : undefined,
-    pickups: [], pickupClock: 0, nextPickupId: 1,
+    pickups: [], pickupClock: 0, nextPickupId: 1, wires: [],
   };
   resetPickups(state, cfg);
   for (let i = 0; i < n; i++) state.players.push(newPlayer(i, state, i > 0 && !!opts.dummyP2, cfg));
@@ -174,6 +174,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
     else if (state.blitz && --state.blitz.respawnTicks[p.id] <= 0) blitzRespawn(state, p.id, cfg);
   }
   separatePlayers(state, cfg);
+  if (state.phase === 'playing') tickWires(state, cfg);
   if (state.phase === 'playing') tickPickups(state, cfg);
 }
 
@@ -508,7 +509,11 @@ export function openArena(arena: Arena): Arena {
 }
 
 /** How this player's next shot behaves, for the sim and for the cone, laser and HUD. */
-export const shotMods = (p: PlayerState) => ({ fmj: p.fmjShots > 0, shotgun: p.shotgunShots > 0 });
+export const shotMods = (p: PlayerState) => {
+  const shotgun = p.shotgunShots > 0;
+  // Ricochet and Tripwire are rifle rounds: they wait while the shotgun is out.
+  return { fmj: p.fmjShots > 0, shotgun, ricochet: !shotgun && p.ricochetShots > 0, tripwire: !shotgun && p.tripwireShots > 0 };
+};
 
 /**
  * Full width, in degrees, of this player's hip-fire spread right now. With hipBloom it follows
@@ -523,9 +528,11 @@ export function hipSpreadDeg(p: PlayerState, cfg: Config = defaultConfig): numbe
 }
 
 function fire(state: GameState, p: PlayerState, cfg: Config) {
-  const { fmj, shotgun } = shotMods(p);
+  const { fmj, shotgun, ricochet, tripwire } = shotMods(p);
   if (fmj) p.fmjShots--;
   if (shotgun) { fireShotgun(state, p, fmj, cfg); return; }
+  if (ricochet) p.ricochetShots--;
+  if (tripwire) p.tripwireShots--;
   const aimed = p.ads;
   const charged = isCharged(p, cfg);
   // Hip-fire lands at a random angle within the spread; an aimed shot goes exactly down the laser.
@@ -536,13 +543,17 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
 
   // The empowered shot is a thick beam, and (with chargedPierce) it runs through everyone on its line.
   const pierce = charged && cfg.chargedPierce >= 0.5;
-  const { hit, hits, dist, hitDists } = traceShot(state, p.id, ox, oz, dx, dz, charged ? cfg.chargedBeamRadius : 0, cfg, pierce, { throughCover: fmj });
+  const path = shotPath(state, p.id, ox, oz, dx, dz, charged ? cfg.chargedBeamRadius : 0, cfg, pierce, fmj, ricochet);
+  const { hits, end } = path;
+  const hit = hits.length ? hits[0].id : null;
 
   state.events.push({
     type: 'shot', player: p.id, fromX: ox, fromZ: oz,
-    toX: ox + dx * dist, toZ: oz + dz * dist, charged, aimed, hit, hits,
+    toX: end.x, toZ: end.z, charged, aimed, hit, hits: hits.map((h) => h.id),
     blocked: !pierce && hit !== null && state.players[hit].invulnTicks > 0, fmj,
+    ...(path.bounce ? { bounce: path.bounce } : {}),
   });
+  if (tripwire) stringWire(state, p, end.x, end.z, end.dx, end.dz, fmj, cfg);
 
   p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(charged ? cfg.chargedBoltTime : cfg.boltTime, cfg));
   p.adsTicks = 0; // the next charge starts over
@@ -561,8 +572,8 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   // Blitz: shooting ends your respawn protection, so nobody fires from behind it.
   if (state.blitz) p.invulnTicks = 0;
   let landed = false;
-  for (let i = 0; i < hits.length; i++) {
-    const o = state.players[hits[i]];
+  for (const h of hits) {
+    const o = state.players[h.id];
     if (o.invulnTicks > 0) continue;
     if (!landed) {
       // Stats count shots, so a double kill is one hit (accuracy stays within 100%).
@@ -570,8 +581,93 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
       state.stats.hits[p.id]++;
       if (charged) state.stats.charged[p.id]++;
     }
-    state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], hitDists[i]);
-    if (applyHit(state, p, o, charged, dx, dz, cfg)) return; // the round or match just ended
+    state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], h.t);
+    if (applyHit(state, p, o, charged, h.dx, h.dz, cfg)) return; // the round or match just ended
+  }
+}
+
+/**
+ * Where a rifle shot goes. Without Ricochet: one straight line (traceShot). With it, a shot that
+ * reaches a wall without being stopped by a player bounces off it once, mirror-like (angle in =
+ * angle out, like a ball off a cushion), and flies on for the rest of its range. Each hit carries
+ * the direction it was travelling (for knockback) and how far the bullet had flown.
+ * `end` is where it stopped and the direction it was going.
+ */
+export function shotPath(state: GameState, shooter: number, ox: number, oz: number, dx: number, dz: number, beam: number, cfg: Config,
+  pierce: boolean, fmj: boolean, ricochet: boolean) {
+  const leg1 = traceShot(state, shooter, ox, oz, dx, dz, beam, cfg, pierce, { throughCover: fmj });
+  const hits = leg1.hits.map((id, i) => ({ id, t: leg1.hitDists[i], dx, dz }));
+  let end = { x: ox + dx * leg1.dist, z: oz + dz * leg1.dist, dx, dz };
+  let bounce: { x: number; z: number } | undefined;
+  const stoppedOnPlayer = !pierce && leg1.hit !== null;
+  if (ricochet && !stoppedOnPlayer) {
+    const arena = fmj ? openArena(state.arena) : state.arena;
+    const w = rayHitWorld(arena, ox, oz, dx, dz, cfg.shotRange);
+    const left = cfg.shotRange - w.dist;
+    if ((w.nx !== 0 || w.nz !== 0) && left > 0.05) {
+      // Reflect: d' = d - 2 (d . n) n. Start a hair off the wall so the new line doesn't hit it again.
+      const k = 2 * (dx * w.nx + dz * w.nz);
+      const rx = dx - k * w.nx, rz = dz - k * w.nz;
+      const bx = ox + dx * w.dist, bz = oz + dz * w.dist;
+      const sx = bx + w.nx * 0.01, sz = bz + w.nz * 0.01;
+      const leg2 = traceShot(state, shooter, sx, sz, rx, rz, beam, cfg, pierce, { throughCover: fmj, range: left });
+      leg2.hits.forEach((id, i) => { if (!hits.some((h) => h.id === id)) hits.push({ id, t: w.dist + leg2.hitDists[i], dx: rx, dz: rz }); });
+      bounce = { x: bx, z: bz };
+      end = { x: sx + rx * leg2.dist, z: sz + rz * leg2.dist, dx: rx, dz: rz };
+    }
+  }
+  return { hits, end, bounce };
+}
+
+// ---------------------------------------------------------------- Tripwire
+
+/**
+ * A Tripwire shot strings a wire. It anchors where the shot stopped and runs back the way the
+ * bullet came (past the shooter) until it meets a wall: a shot from 5 toward 1 anchors at 1 and
+ * runs to 10, or to 7 if there is cover at 7. It isn't live all at once: it grows from the anchor
+ * at tripwireSpeed. An FMJ shot's wire passes through cover like the shot did.
+ */
+function stringWire(state: GameState, p: PlayerState, ax: number, az: number, dx: number, dz: number, fmj: boolean, cfg: Config) {
+  const arena = fmj ? openArena(state.arena) : state.arena;
+  // Back off the anchor a little so the wall the shot hit isn't found again at distance 0.
+  const back = 0.02;
+  const len = back + rayToWorld(arena, ax - dx * back, az - dz * back, -dx, -dz, cfg.shotRange);
+  const wire: Tripwire = {
+    id: state.nextPickupId++, owner: p.id, ax, az, bx: ax - dx * len, bz: az - dz * len, len, grown: 0, caught: 0,
+    life: cfg.tripwireLifetime > 0 ? Math.max(1, secToTicks(cfg.tripwireLifetime, cfg)) : 0,
+  };
+  state.wires.push(wire);
+  while (state.wires.length > Math.max(1, Math.round(cfg.tripwireMax))) state.wires.shift();
+  state.events.push({ type: 'tripwire', wire: wire.id, player: p.id, ax, az, bx: wire.bx, bz: wire.bz });
+}
+
+/** Grow the wires, age them, and kill anyone (but the owner) who touches a live part. */
+function tickWires(state: GameState, cfg: Config) {
+  const grow = cfg.tripwireSpeed / cfg.tickRate;
+  for (const w of [...state.wires]) {
+    if (w.grown < w.len) w.grown = Math.min(w.len, w.grown + grow);
+    if (w.life > 0 && --w.life === 0) { state.wires = state.wires.filter((q) => q !== w); continue; }
+    const ux = (w.bx - w.ax) / w.len, uz = (w.bz - w.az) / w.len;
+    for (const o of state.players) {
+      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || w.caught & (1 << o.id)) continue;
+      // Distance from their body to the formed part of the wire.
+      const t = Math.max(0, Math.min(w.grown, (o.x - w.ax) * ux + (o.z - w.az) * uz));
+      const cx = w.ax + ux * t, cz = w.az + uz * t;
+      const ex = o.x - cx, ez = o.z - cz;
+      const r = hitRadius(o, cfg);
+      const d2 = ex * ex + ez * ez;
+      if (d2 >= r * r) continue;
+      // Thrown off the wire, to whichever side they were on.
+      const d = Math.sqrt(d2);
+      const nx = d > 1e-6 ? ex / d : -uz, nz = d > 1e-6 ? ez / d : ux;
+      const snap = cfg.tripwireSnap >= 0.5;
+      if (snap) state.wires = state.wires.filter((q) => q !== w);
+      state.events.push({ type: 'tripped', wire: w.id, player: o.id, owner: w.owner, x: cx, z: cz });
+      w.caught |= 1 << o.id; // a wire that stays up catches each player once
+      const owner = state.players[w.owner] ?? o;
+      if (applyHit(state, owner, o, false, nx, nz, cfg, cfg.knockback, o.hp)) return; // the round or match just ended
+      if (snap) break;
+    }
   }
 }
 
@@ -619,8 +715,8 @@ function fireShotgun(state: GameState, p: PlayerState, fmj: boolean, cfg: Config
 }
 
 /** One player is struck by p's shot. Returns true when that ended the round or match. */
-function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boolean, dx: number, dz: number, cfg: Config, knockback = cfg.knockback): boolean {
-  const damage = charged ? cfg.chargedDamage : 1;
+function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boolean, dx: number, dz: number, cfg: Config, knockback = cfg.knockback,
+  damage = charged ? cfg.chargedDamage : 1): boolean {
   // Sandbox "no damage": the hit lands (knockback, stun, flash) but takes no HP and grants no invulnerability.
   const sb = state.sandbox;
   const harmless = !!sb && !(o.id === 0 ? sb.youTakeDamage : sb.targetsTakeDamage);

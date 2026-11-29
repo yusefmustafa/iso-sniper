@@ -39,12 +39,14 @@ export interface Settings {
   pickupRate: 'few' | 'normal' | 'lots';
   phaseDistance: 'short' | 'normal' | 'long';
   shotgunSpread: 'tight' | 'wide' | 'huge';
+  tripwireLife: '6' | '12' | 'round';
+  tripwireSnap: 'snap' | 'stay';
 }
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal', touchAssist: 'on', lockOn: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', shotgunSpread: 'wide' };
+  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap' };
 
 function load(): Settings {
   try {
@@ -135,6 +137,16 @@ const choices: Choice<keyof Settings>[] = [
     key: 'shotgunSpread', label: 'Shotgun cone', dev: true,
     hint: 'Game rule. Tight 18°, Wide 28°, Huge 40°. Range is 8 m either way (exact numbers in the \` panel).',
     options: [{ value: 'tight', label: 'Tight' }, { value: 'wide', label: 'Wide' }, { value: 'huge', label: 'Huge' }],
+  },
+  {
+    key: 'tripwireLife', label: 'Tripwire lasts', dev: true,
+    hint: 'Game rule. How long a tripwire stays up if nobody walks into it. Whole round: until it catches someone or the round ends (Blitz: the match).',
+    options: [{ value: '6', label: '6 s' }, { value: '12', label: '12 s' }, { value: 'round', label: 'Whole round' }],
+  },
+  {
+    key: 'tripwireSnap', label: 'Tripwire after a catch', dev: true,
+    hint: 'Game rule. Snaps: the wire breaks once it catches someone. Stays: it stays up and can catch others (each player once).',
+    options: [{ value: 'snap', label: 'Snaps' }, { value: 'stay', label: 'Stays' }],
   },
   {
     key: 'sprintFacing', label: 'Sprint facing', dev: true,

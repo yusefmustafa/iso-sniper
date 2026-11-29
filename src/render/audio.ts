@@ -98,6 +98,16 @@ export class Sfx {
           this.tone({ freq: 300, to: 1800, dur: 0.12, gain: 0.14, type: 'sawtooth' });
           this.burst({ dur: 0.18, gain: 0.3, freq: 3000, q: 0.8, type: 'highpass' });
           break;
+        case 'tripwire':
+          // A spike punching in, then the wire zipping out.
+          this.burst({ dur: 0.05, gain: 0.35, freq: 1800, q: 5 });
+          this.tone({ freq: 500, to: 2400, dur: 0.45, gain: 0.08, type: 'sawtooth', delay: 0.05 });
+          break;
+        case 'tripped':
+          // The wire snaps: a twang dropping in pitch.
+          this.tone({ freq: 1400, to: 180, dur: 0.3, gain: 0.18, type: 'triangle' });
+          this.burst({ dur: 0.08, gain: 0.3, freq: 3500, q: 3 });
+          break;
         case 'gunDrop':
           this.burst({ dur: 0.06, gain: 0.3, freq: 2200, q: 6, delay: 0.35 });
           this.burst({ dur: 0.08, gain: 0.25, freq: 1500, q: 4, delay: 0.5 });

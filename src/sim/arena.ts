@@ -101,33 +101,45 @@ export function resolveCircle(arena: Arena, p: { x: number; z: number }, r: numb
 
 /** Distance along a ray (unit dir) to the first box or arena wall. */
 export function rayToWorld(arena: Arena, ox: number, oz: number, dx: number, dz: number, maxDist: number): number {
-  let best = maxDist;
+  return rayHitWorld(arena, ox, oz, dx, dz, maxDist).dist;
+}
+
+/**
+ * Like rayToWorld, plus the surface it hit: (nx, nz) is the outward normal of the face the ray
+ * struck (0, 0 when it ran the full maxDist or started inside a box). Ricochets bounce off it.
+ */
+export function rayHitWorld(arena: Arena, ox: number, oz: number, dx: number, dz: number, maxDist: number) {
+  let best = maxDist, nx = 0, nz = 0;
   const test = (minX: number, maxX: number, minZ: number, maxZ: number) => {
     let tmin = -Infinity, tmax = Infinity;
+    let ax = 0, az = 0; // normal of the face that set tmin
     if (Math.abs(dx) < 1e-9) { if (ox < minX || ox > maxX) return; }
     else {
       let t1 = (minX - ox) / dx, t2 = (maxX - ox) / dx;
       if (t1 > t2) [t1, t2] = [t2, t1];
-      tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+      if (t1 > tmin) { tmin = t1; ax = dx > 0 ? -1 : 1; az = 0; }
+      tmax = Math.min(tmax, t2);
     }
     if (Math.abs(dz) < 1e-9) { if (oz < minZ || oz > maxZ) return; }
     else {
       let t1 = (minZ - oz) / dz, t2 = (maxZ - oz) / dz;
       if (t1 > t2) [t1, t2] = [t2, t1];
-      tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+      if (t1 > tmin) { tmin = t1; ax = 0; az = dz > 0 ? -1 : 1; }
+      tmax = Math.min(tmax, t2);
     }
     if (tmax < Math.max(tmin, 0)) return;
     const t = tmin >= 0 ? tmin : 0;
-    if (t < best) best = t;
+    if (t < best) { best = t; nx = tmin >= 0 ? ax : 0; nz = tmin >= 0 ? az : 0; }
   };
   for (const b of arena.boxes) test(b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2);
   // Arena walls: distance to leaving the inner rectangle.
   const hx = arena.width / 2, hz = arena.depth / 2;
-  if (dx > 1e-9) best = Math.min(best, (hx - ox) / dx);
-  if (dx < -1e-9) best = Math.min(best, (-hx - ox) / dx);
-  if (dz > 1e-9) best = Math.min(best, (hz - oz) / dz);
-  if (dz < -1e-9) best = Math.min(best, (-hz - oz) / dz);
-  return Math.max(0, best);
+  const wall = (t: number, wx: number, wz: number) => { if (t < best) { best = t; nx = wx; nz = wz; } };
+  if (dx > 1e-9) wall((hx - ox) / dx, -1, 0);
+  if (dx < -1e-9) wall((-hx - ox) / dx, 1, 0);
+  if (dz > 1e-9) wall((hz - oz) / dz, 0, -1);
+  if (dz < -1e-9) wall((-hz - oz) / dz, 0, 1);
+  return { dist: Math.max(0, best), nx, nz };
 }
 
 /** Distance along a ray (unit dir) to a circle, or Infinity. */

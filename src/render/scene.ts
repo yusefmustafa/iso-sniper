@@ -274,6 +274,26 @@ export class GameRenderer {
         this.muzzleLight.intensity = 45;
         this.addTrauma(0.35);
         if (e.fmj) this.coverSparks(e.fromX, e.fromZ, e.toX, e.toZ, state);
+      } else if (e.type === 'shot' && e.bounce) {
+        // Ricochet: two legs, a green streak on each, and a spray of sparks off the wall it glanced off.
+        const kind = e.fmj ? 'fmj' : 'ricochet';
+        this.spawnTracer(e.fromX, e.fromZ, e.bounce.x, e.bounce.z, e.charged, e.player, kind);
+        this.spawnTracer(e.bounce.x, e.bounce.z, e.toX, e.toZ, e.charged, e.player, kind);
+        this.spawnSparks(e.bounce.x, e.bounce.z, POWERUP_COLORS.ricochet, 12);
+        this.powerups.bounce(e.bounce.x, e.bounce.z);
+        if (e.fmj) this.coverSparks(e.fromX, e.fromZ, e.bounce.x, e.bounce.z, state);
+        this.views[e.player].char.recoil = e.charged ? 1.6 : 1;
+        this.muzzleLight.position.set(e.fromX, AIM_HEIGHT + 0.2, e.fromZ);
+        this.muzzleLight.intensity = e.charged ? 40 : 25;
+        this.addTrauma(e.charged ? 0.35 : 0.2);
+        for (const id of e.hits) this.spawnSparks(state.players[id].x, state.players[id].z, e.blocked ? 0xffffff : PLAYER_COLORS[id], 14);
+        if (e.hit === null || e.hits.length > 1) this.spawnSparks(e.toX, e.toZ, 0xffe2b0, 8);
+      } else if (e.type === 'tripwire') {
+        this.powerups.wireShot(e.ax, e.az);
+      } else if (e.type === 'tripped') {
+        this.powerups.snap(e.wire, e.x, e.z);
+        this.spawnSparks(e.x, e.z, POWERUP_COLORS.tripwire, 18);
+        this.addTrauma(0.4);
       } else if (e.type === 'shot') {
         this.spawnTracer(e.fromX, e.fromZ, e.toX, e.toZ, e.charged, e.player, e.fmj ? 'fmj' : 'normal');
         if (e.fmj) this.coverSparks(e.fromX, e.fromZ, e.toX, e.toZ, state);
@@ -356,7 +376,7 @@ export class GameRenderer {
     }
   }
 
-  private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number, kind: 'normal' | 'fmj' | 'pellet' = 'normal') {
+  private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number, kind: 'normal' | 'fmj' | 'pellet' | 'ricochet' = 'normal') {
     const len = Math.hypot(tx - fx, tz - fz);
     const add = (color: number, w: number, h: number, life: number, opacity: number) => {
       const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -373,6 +393,9 @@ export class GameRenderer {
       add(0xffffff, 0.16, 0.16, 0.24, 1);
     } else if (kind === 'pellet') {
       add(0xffd2a0, 0.04, 0.04, 0.12, 0.9);
+    } else if (kind === 'ricochet') {
+      add(0x8dff5a, 0.16, 0.16, 0.3, 0.5); // green glow: this one bounced
+      add(0xeaffd8, 0.07, 0.07, 0.22, 1);
     } else if (kind === 'fmj') {
       add(0xffc24a, 0.16, 0.16, 0.3, 0.5); // gold glow: this one went through cover
       add(0xfff1c8, 0.07, 0.07, 0.22, 1);
@@ -464,7 +487,8 @@ export class GameRenderer {
         m.rotation.y = -p.aim;
       }
       (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = charged ? (outerW > 0.25 ? 0.5 : 0.85) : 0.4 + progress * 0.3;
-      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(mods.fmj ? 0xffb020 : 0xff2a2a); // gold while FMJ goes through cover
+      // Gold while FMJ goes through cover, green while shots ricochet, violet while the next one strings a tripwire.
+      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(mods.fmj ? 0xffb020 : mods.ricochet ? 0x6dff3a : mods.tripwire ? 0xc060ff : 0xff2a2a);
     }
 
     // Ground ring: bolt progress while cycling, otherwise charge progress in ADS.
