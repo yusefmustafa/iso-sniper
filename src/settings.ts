@@ -63,7 +63,7 @@ interface Choice<K extends keyof Settings> { key: K; label: string; hint: string
 const choices: Choice<keyof Settings>[] = [
   {
     key: 'aimStyle', label: 'Hip-fire aim', dev: true,
-    hint: 'Hip shots go one random way within the spread, so a target inside the cone is not a sure hit. Crosshair: brackets show how wide the spread is where you aim; the smaller they are next to a player, the likelier the hit. On a stick or touch the crosshair locks onto the player in front of you (greyed, with a mark on the cover, if cover blocks that shot). + line: a dotted line to where the shot stops. The shotgun keeps its cone (its blast fills it).',
+    hint: 'Hip shots go one random way within the spread, so a target inside the cone is not a sure hit. Crosshair: brackets show how wide the spread is where you aim; the smaller they are next to a player, the likelier the hit. On a stick or touch the crosshair slides out to the range of the player you point at, so it passes right over them (greyed, with a mark on the cover, if cover blocks that shot). + line: a dotted line to where the shot stops. The shotgun keeps its cone (its blast fills it).',
     options: [{ value: 'cone', label: 'Cone' }, { value: 'crosshair', label: 'Crosshair' }, { value: 'crosshairLine', label: 'Crosshair + line' }],
   },
   {

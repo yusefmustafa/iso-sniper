@@ -4,11 +4,11 @@ import { rayToWorld } from '../sim/arena';
 import { chargeProgress, gunUp, hipSpreadDeg, isCharged } from '../sim/sim';
 import type { Arena, GameState } from '../sim/types';
 import { AIM_HEIGHT, PLAYER_COLORS } from './scene';
+import { stickCrosshair } from './stickAim';
 
 const DEG = Math.PI / 180;
 const PAD_REACH = 7; // meters: cone length for players aiming with a stick
 const MIN_REACH = 1.5;
-const LOCK_SLACK = 4 * DEG; // stick crosshair: a player this far outside the spread still pulls the crosshair onto them
 
 type ToScreen = (x: number, y: number, z: number) => { x: number; y: number };
 type ToWorld = (x: number, y: number) => { x: number; z: number } | null;
@@ -27,8 +27,8 @@ export interface AimSource {
  * Crosshair styles (settings.aimStyle) drop the cone: brackets around the crosshair open to the
  * spread at that distance, so it reads as "one shot, somewhere in here" instead of an area hit.
  * A mouse puts the crosshair at the cursor. A stick or touch has no distance, so the crosshair
- * locks onto the nearest player in front of you; with nobody there it floats a fixed distance
- * ahead and never snaps to cover.
+ * goes out to the range of the player you point most nearly at and slides over them as you sweep;
+ * with nobody in front it floats a fixed distance ahead. It never snaps to cover.
  */
 export class AimCursor {
   private canvas: HTMLCanvasElement;
@@ -36,6 +36,8 @@ export class AimCursor {
   private open: number[] = [1, 1, 1, 1]; // 1 = hip cone, 0 = crosshair (smoothed)
   private dpr = 1;
   private reachS: number[] = [PAD_REACH, PAD_REACH, PAD_REACH, PAD_REACH]; // stick crosshair distance (smoothed)
+  private lockT: number[] = [-1, -1, -1, -1]; // stick crosshair: whose range it uses
+  private easeT: number[] = [0, 0, 0, 0]; // seconds left easing to a new range
   private spreadS: number[] = [0, 0, 0, 0]; // spread in degrees (smoothed, for bloom)
 
   constructor(before: Element) {
@@ -200,24 +202,17 @@ export class AimCursor {
         const w = toWorld(src.mouse.x, src.mouse.y);
         if (w) reach = Math.max(MIN_REACH, Math.hypot(w.x - pos.x, w.z - pos.z));
       } else if (!useCone) {
-        // Stick or touch: lock the crosshair onto the closest player near the aim line, even one behind
-        // cover (the crosshair then shows the cover blocks that shot). Otherwise it floats at a fixed
-        // distance and never snaps to cover.
+        // Stick or touch: the crosshair goes out to the range of the player you point most nearly at,
+        // so it slides straight over them as you sweep (see stickAim.ts). It never stops on cover.
         const outer = rayToWorld(this.openArena(state.arena), pos.x, pos.z, aimDx, aimDz, config.shotRange);
-        let want = Math.min(outer, PAD_REACH);
-        let best = Infinity;
-        const half = (spreadDeg / 2) * DEG;
-        state.players.forEach((o, j) => {
-          if (j === i || o.hp <= 0) return;
-          const q = positions[j];
-          const ox = q.x - pos.x, oz = q.z - pos.z;
-          const along = ox * aimDx + oz * aimDz;
-          if (along < MIN_REACH || along > outer) return;
-          const off = Math.abs(ox * aimDz - oz * aimDx);
-          if (Math.atan2(off, along) > half + LOCK_SLACK + Math.atan2(config.playerRadius, along)) return;
-          if (along < best) { best = along; want = along; locked = true; }
-        });
-        this.reachS[i] += (want - this.reachS[i]) * (1 - Math.exp(-14 * dt));
+        const others = state.players.map((o, j) => (j === i || o.hp <= 0 ? null : positions[j]));
+        const pick = stickCrosshair(pos.x, pos.z, p.aim, others, outer, (spreadDeg / 2) * DEG, config.playerRadius, PAD_REACH, MIN_REACH);
+        const want = pick.dist;
+        locked = pick.onTarget;
+        // Follow the same player's range directly; ease over when the range switches to someone else.
+        if (pick.target !== this.lockT[i]) { this.lockT[i] = pick.target; this.easeT[i] = 0.18; }
+        if (this.easeT[i] > 0) { this.easeT[i] -= dt; this.reachS[i] += (want - this.reachS[i]) * (1 - Math.exp(-20 * dt)); }
+        else this.reachS[i] = want;
         reach = Math.max(MIN_REACH, this.reachS[i]);
       }
       const at = (ang: number, dist: number) =>
