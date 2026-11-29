@@ -1,6 +1,6 @@
 // Dev only (not shipped): a close-up stage for one character driven by the real sim, for pose screenshots.
 import * as THREE from 'three';
-import { Character, makeGlintTexture } from '../render/character';
+import { Character, makeGlintTexture, CARRY_POSES } from '../render/character';
 import { createGame, openArena, step } from '../sim/sim';
 import { config } from '../config';
 import { emptyCommand, type Command } from '../sim/types';
@@ -63,7 +63,7 @@ function frame(cmd: Command) {
 
 const w = window as unknown as Record<string, unknown>;
 w.lab = {
-  settings, p, char, cfg: config,
+  settings, p, char, cfg: config, carry: CARRY_POSES,
   setCam(c: keyof typeof cams, z = 3) { cam = c; zoom = z; },
   reset(x = 0, z = 0, aim = 0) { p.x = x; p.z = z; p.vx = p.vz = 0; p.aim = aim; p.stance = 'normal'; p.ads = false; },
   run(n: number, c: Partial<Command>) {
