@@ -29,6 +29,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .pips { display: flex; gap: 4px; }
 .pips span { width: 14px; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); }
 .pips span[data-on='true'] { background: var(--c); box-shadow: 0 0 8px var(--c); }
+.buffs { display: flex; gap: 4px; }
+.buffs:empty { display: none; }
+.buff { display: flex; align-items: center; gap: 2px; padding: 1px 5px 1px 2px; border-radius: 9px; background: rgba(10,12,16,0.7);
+  border: 1px solid var(--k); color: var(--k); font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.buff img { width: 16px; height: 16px; }
 
 .join { position: relative; width: min(440px, 100%); flex: none;
   background: rgba(10, 12, 16, 0.82); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 28px; text-align: center; }

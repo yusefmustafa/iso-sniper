@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { isTouchDevice } from '../input/touch';
 import { config } from '../config';
 import { PALETTE } from '../colors';
-import { chargeProgress, isCharged, MUZZLE_OFFSET, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
+import { chargeProgress, isCharged, MUZZLE_OFFSET, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
+import { rayToWorld } from '../sim/arena';
+import { PowerupFx } from './powerups';
+import { POWERUP_COLORS } from './powerIcons';
 import { MAX_PLAYERS, type GameState, type PlayerState, type SimEvent } from '../sim/types';
 import { Character, makeGlintTexture, SHOULDER_HEIGHT } from './character';
 import { DeathFx } from './death';
@@ -54,6 +57,7 @@ export class GameRenderer {
   private time = 0;
   private glintTexture: THREE.Texture | null = null;
   private deaths = new DeathFx(this.scene);
+  private powerups = new PowerupFx(this.scene);
   /** Interpolated player positions from the last render, for overlays. */
   positions: { x: number; z: number }[] = [];
   private arenaBuilt = false;
@@ -251,14 +255,28 @@ export class GameRenderer {
     root.add(glow);
 
     this.scene.add(root);
+    for (const gh of char.ghosts) this.scene.add(gh.root); // Phase afterimages live in world space
     return { char, laserOuter, laserCore, ring, glow, alive: true, hitDir: { x: 1, z: 0 }, color: PLAYER_COLORS[i] };
   }
 
   /** React to sim events with one-off effects. */
   onEvents(events: SimEvent[], state: GameState) {
     for (const e of events) {
-      if (e.type === 'shot') {
-        this.spawnTracer(e.fromX, e.fromZ, e.toX, e.toZ, e.charged, e.player);
+      if (e.type === 'shot' && e.pellets) {
+        // Shotgun blast: a fan of short tracers, a big flash and kick.
+        for (const q of e.pellets) {
+          this.spawnTracer(e.fromX, e.fromZ, q.toX, q.toZ, false, e.player, e.fmj ? 'fmj' : 'pellet');
+          this.spawnSparks(q.toX, q.toZ, 0xffe2b0, 2);
+        }
+        for (const id of e.hits) this.spawnSparks(state.players[id].x, state.players[id].z, e.blocked ? 0xffffff : PLAYER_COLORS[id], 16);
+        this.views[e.player].char.recoil = 1.5;
+        this.muzzleLight.position.set(e.fromX, AIM_HEIGHT + 0.2, e.fromZ);
+        this.muzzleLight.intensity = 45;
+        this.addTrauma(0.35);
+        if (e.fmj) this.coverSparks(e.fromX, e.fromZ, e.toX, e.toZ, state);
+      } else if (e.type === 'shot') {
+        this.spawnTracer(e.fromX, e.fromZ, e.toX, e.toZ, e.charged, e.player, e.fmj ? 'fmj' : 'normal');
+        if (e.fmj) this.coverSparks(e.fromX, e.fromZ, e.toX, e.toZ, state);
         this.views[e.player].char.recoil = e.charged ? 1.6 : 1;
         this.muzzleLight.position.set(e.fromX, AIM_HEIGHT + 0.2, e.fromZ);
         this.muzzleLight.intensity = e.charged ? 40 : 25;
@@ -276,11 +294,20 @@ export class GameRenderer {
         this.views[e.player].char.flash = 0.12;
         this.views[e.player].hitDir = { x: e.dirX, z: e.dirZ };
         this.addTrauma(e.damage > 1 ? 0.8 : 0.5);
+      } else if (e.type === 'pickup') {
+        this.powerups.pickup(e.kind, e.x, e.z);
+        this.spawnSparks(e.x, e.z, POWERUP_COLORS[e.kind], 12);
+      } else if (e.type === 'phase') {
+        this.views[e.player].char.phaseTrail(e.fromX, e.fromZ, e.toX, e.toZ);
+        this.powerups.phase(e.fromX, e.fromZ, e.toX, e.toZ, PLAYER_COLORS[e.player]);
+      } else if (e.type === 'gunDrop') {
+        this.powerups.dropGun(e.player, e.x, e.z, e.aim, PLAYER_COLORS[e.player]);
       } else if (e.type === 'charged') {
         this.views[e.player].char.glintBurst = 1;
       } else if (e.type === 'roundStart') {
         this.camVel.set(0, 0, 0);
         this.deaths.clear();
+        this.powerups.clear();
       }
     }
     void state;
@@ -294,9 +321,13 @@ export class GameRenderer {
     this.spawnTracer(0, 0, 1, 0, true, 0);
     this.spawnSparks(0, 0, 0xffffff, 1);
     this.deaths.spawn(0, 0, PLAYER_COLORS[0], 1, 0);
-    for (const v of this.views) v.char.glint.visible = true;
+    for (const v of this.views) { v.char.glint.visible = true; v.char.showGhosts(true); }
+    this.powerups.setWarm(true);
+    this.powerups.phase(0, 0, 1, 0, PLAYER_COLORS[0]);
     this.renderer.compile(this.scene, this.camera);
-    for (const v of this.views) v.char.glint.visible = false;
+    for (const v of this.views) { v.char.glint.visible = false; v.char.showGhosts(false); }
+    this.powerups.setWarm(false);
+    this.powerups.clear();
     for (const t of this.tracers) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); (t.mesh.material as THREE.Material).dispose(); }
     for (const sp of this.sparks) { this.scene.remove(sp.mesh); sp.mesh.geometry.dispose(); (sp.mesh.material as THREE.Material).dispose(); }
     this.tracers = []; this.sparks = [];
@@ -305,7 +336,25 @@ export class GameRenderer {
 
   private addTrauma(t: number) { this.trauma = Math.min(1, this.trauma + t); }
 
-  private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number) {
+  /** FMJ: sparks where the shot punches into and out of each piece of cover on its way. */
+  private coverSparks(fx: number, fz: number, tx: number, tz: number, state: GameState) {
+    const len = Math.hypot(tx - fx, tz - fz);
+    if (len < 0.01) return;
+    const dx = (tx - fx) / len, dz = (tz - fz) / len;
+    let t = 0;
+    for (let n = 0; n < 6 && t < len; n++) {
+      const d = rayToWorld(state.arena, fx + dx * t, fz + dz * t, dx, dz, len - t);
+      if (t + d >= len - 0.05) break;
+      t += d;
+      this.spawnSparks(fx + dx * t, fz + dz * t, 0xffc24a, 10);
+      // Step through the box to its far side.
+      let inside = 0;
+      while (inside < 6 && rayToWorld(state.arena, fx + dx * (t + 0.05), fz + dz * (t + 0.05), dx, dz, 0.05) === 0) { t += 0.1; inside += 0.1; }
+      t += 0.05;
+    }
+  }
+
+  private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number, kind: 'normal' | 'fmj' | 'pellet' = 'normal') {
     const len = Math.hypot(tx - fx, tz - fz);
     const add = (color: number, w: number, h: number, life: number, opacity: number) => {
       const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -320,9 +369,15 @@ export class GameRenderer {
       const beamW = Math.max(0.2, config.chargedBeamRadius * 2);
       add(0xcfe6ff, beamW, beamW * 0.5, 0.32, 0.55);
       add(0xffffff, 0.16, 0.16, 0.24, 1);
+    } else if (kind === 'pellet') {
+      add(0xffd2a0, 0.04, 0.04, 0.12, 0.9);
+    } else if (kind === 'fmj') {
+      add(0xffc24a, 0.16, 0.16, 0.3, 0.5); // gold glow: this one went through cover
+      add(0xfff1c8, 0.07, 0.07, 0.22, 1);
     } else {
       add(0xffe7b8, 0.07, 0.07, 0.18, 1);
     }
+    if (charged && kind === 'fmj') add(0xffc24a, 0.3, 0.3, 0.32, 0.4);
     void player;
   }
 
@@ -367,6 +422,7 @@ export class GameRenderer {
     state.players.forEach((p, i) => this.updatePlayerView(state, p, this.views[i], positions[i], dt, frozen));
     this.updateCamera(state, positions, dt);
     this.updateEffects(dt);
+    this.powerups.update(state, dt);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -382,7 +438,8 @@ export class GameRenderer {
     const fwdX = Math.cos(p.aim), fwdZ = Math.sin(p.aim);
 
     // Laser: from the muzzle to the first wall or player along the aim.
-    const showLaser = alive && p.ads && state.phase !== 'countdown';
+    const mods = shotMods(p);
+    const showLaser = alive && p.ads && state.phase !== 'countdown' && !mods.shotgun; // the shotgun always fires its cone
     v.laserOuter.visible = v.laserCore.visible = showLaser;
     if (showLaser) {
       // The exact line a shot takes (the sim's), so whatever the laser stops on is what a shot hits,
@@ -391,7 +448,7 @@ export class GameRenderer {
       const charged = isCharged(p);
       // Once the empowered shot is ready the laser stops where the thick beam would (at the wall when it
       // pierces), and shows its width.
-      const end = traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, charged ? config.chargedBeamRadius : 0, config, charged && config.chargedPierce >= 0.5).dist;
+      const end = traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, charged ? config.chargedBeamRadius : 0, config, charged && config.chargedPierce >= 0.5, { throughCover: mods.fmj }).dist;
       const tip = Math.min(end, MUZZLE_REACH - MUZZLE_OFFSET * 0.5);
       const ox = o0.x + fwdX * tip, oz = o0.z + fwdZ * tip;
       const dist = Math.max(0.001, end - tip);
@@ -405,6 +462,7 @@ export class GameRenderer {
         m.rotation.y = -p.aim;
       }
       (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = charged ? (outerW > 0.25 ? 0.5 : 0.85) : 0.4 + progress * 0.3;
+      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(mods.fmj ? 0xffb020 : 0xff2a2a); // gold while FMJ goes through cover
     }
 
     // Ground ring: bolt progress while cycling, otherwise charge progress in ADS.

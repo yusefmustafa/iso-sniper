@@ -53,6 +53,25 @@ export const config = {
   selfKnockback: 0.8, // meters the shooter is kicked back by an empowered shot
   knockbackTime: 0.15,
 
+  // Power-ups (sim/powerups.ts). Online, the host's numbers are used.
+  powerups: 1, // 1 = power-ups spawn in online matches (practice always has its power-up pads)
+  pickupFirstDelay: 6, // first spawn this long into a match or round
+  pickupInterval: 10, // then one more every this many seconds
+  pickupMax: 2, // at most this many on the floor at once
+  pickupLifetime: 25, // an untaken power-up pops after this long
+  pickupRadius: 0.55, // bubble radius; touching it with your body takes it
+  pickupPadRespawn: 2, // practice: a taken pad refills after this long
+  phaseDuration: 5, // Phase lasts this long
+  phaseDistance: 7, // a blink covers this much (a roll covers rollDistance)
+  phaseTime: 0.12, // the short recovery after a blink (it still counts as a roll for the kneel)
+  fmjShots: 3, // FMJ: this many shots go through cover
+  shotgunShots: 3, // Shotgun: this many blasts, then you drop it
+  shotgunSpreadDeg: 28, // cone the pellets fill
+  shotgunPellets: 9,
+  shotgunRange: 8, // pellets stop after this many meters
+  shotgunBoltTime: 0.7, // pump time between blasts
+  shotgunKnockback: 2.4, // meters of push on hit (a sniper hit is knockback)
+
   // Round flow
   countdownTime: 3,
   roundEndTime: 2.2,

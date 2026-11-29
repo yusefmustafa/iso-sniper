@@ -27,7 +27,7 @@ import { GameRenderer } from './render/scene';
 import { aimThrough, createGame, secToTicks, step } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
-import { cleanRules, DEFAULT_RULES, emptyCommand, MAX_PLAYERS, type Command, type GameState, type MatchRules, type SimEvent } from './sim/types';
+import { cleanRules, DEFAULT_RULES, emptyCommand, MAX_PLAYERS, type Command, type GameState, type MatchRules, type PowerupKind, type SimEvent } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const renderer = new GameRenderer(canvas);
@@ -536,11 +536,20 @@ function handleEvents(events: SimEvent[]) {
     // Practice names the colors ("ORANGE WINS"); online uses the players' names.
     const winner = names[('player' in e ? e.player : 0) as number]?.toUpperCase();
     if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(`${tag(e.by)} eliminated ${tag(e.player)}`);
+    if (e.type === 'pickup' && e.player === localSlot()) hud.feed(POWERUP_HINTS[e.kind](), 3);
     if (e.type === 'overtime') hud.flash('OVERTIME', 'TIED ON KILLS · NEXT KILL THAT BREAKS THE TIE WINS', 2.2);
     if (e.type === 'roundWon') hud.flash(`${winner} WINS`, ffa ? 'LAST ONE STANDING' : `${e.score[0]} - ${e.score[1]}`, 2);
     if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, e.timeUp ? 'TIME\'S UP' : '', 2.8); // the results card follows
   }
 }
+
+const POWERUP_HINTS: Record<PowerupKind, () => string> = {
+  phase: () => `<b style="--c:#6fe7ff">PHASE</b> your roll blinks for ${config.phaseDuration} s, even over cover`,
+  fmj: () => `<b style="--c:#ffc24a">FMJ</b> next ${config.fmjShots} shots go through cover`,
+  shotgun: () => `<b style="--c:#ff6b4a">SHOTGUN</b> next ${config.shotgunShots} shots are close range blasts`,
+};
+/** The player this browser controls. */
+const localSlot = () => (mode === 'online' && session ? session.local : 0);
 
 /** Input for a bot seat this browser plays (a host-run bot, or a dropped player on the host). */
 function botCommand(slot: number, s: GameState): Command {
@@ -726,6 +735,7 @@ function frame(now: number) {
   // The roll direction setting is a game rule; online matches run on the host's copy of the config.
   if (mode !== 'online') config.rollTowardCursor = settings.rollDirection === 'cursor' ? 1 : 0;
   applyEmpoweredShot();
+  applyPowerupSettings();
   hud.setControlScheme(input.active === kbm ? 'kbm' : input.active === touch ? 'touch' : 'pad');
   updateNetHud();
   requestAnimationFrame(frame);
@@ -743,6 +753,21 @@ function applyEmpoweredShot() {
   config.chargedBeamRadius = style === 'thin' ? 0 : EMPOWERED_DEFAULTS.beam;
   config.chargedBoltTime = style === 'thickFast' || style === 'pierce' ? EMPOWERED_DEFAULTS.bolt : config.boltTime;
   config.chargedPierce = style === 'pierce' ? EMPOWERED_DEFAULTS.pierce : 0;
+}
+
+// Power-up F2 picks are game rules: practice uses them, and the host's copy of the config
+// (sent at match start) carries them to everyone. Set once per change so the ` panel can fine-tune.
+let powerupsApplied = '';
+function applyPowerupSettings() {
+  if (mode === 'online') return;
+  const key = `${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.shotgunSpread}`;
+  if (key === powerupsApplied) return;
+  powerupsApplied = key;
+  config.powerups = settings.powerups === 'on' ? 1 : 0;
+  config.pickupInterval = { few: 15, normal: 10, lots: 6 }[settings.pickupRate];
+  config.pickupMax = { few: 1, normal: 2, lots: 3 }[settings.pickupRate];
+  config.phaseDistance = { short: 6, normal: 7, long: 8.5 }[settings.phaseDistance];
+  config.shotgunSpreadDeg = { tight: 18, wide: 28, huge: 40 }[settings.shotgunSpread];
 }
 
 // ---------------------------------------------------------------- bot tab
