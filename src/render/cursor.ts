@@ -4,7 +4,7 @@ import { rayToWorld } from '../sim/arena';
 import { chargeProgress, gunUp, hipSpreadDeg, isCharged } from '../sim/sim';
 import type { Arena, GameState } from '../sim/types';
 import { AIM_HEIGHT, PLAYER_COLORS } from './scene';
-import { stickCrosshair } from './stickAim';
+import { playerAtCrosshair, stickDistance } from './stickAim';
 
 const DEG = Math.PI / 180;
 const PAD_REACH = 7; // meters: cone length for players aiming with a stick
@@ -14,8 +14,10 @@ type ToScreen = (x: number, y: number, z: number) => { x: number; y: number };
 type ToWorld = (x: number, y: number) => { x: number; z: number } | null;
 
 export interface AimSource {
-  /** Screen position of this player's mouse, or null for a gamepad. */
+  /** Screen position of this player's mouse, or null for a gamepad or touch. */
   mouse: { x: number; y: number } | null;
+  /** Gamepad or touch: how far the aim stick is pushed (0..1), which sets the crosshair's distance. */
+  push?: number;
 }
 
 /**
@@ -27,8 +29,8 @@ export interface AimSource {
  * Crosshair styles (settings.aimStyle) drop the cone: brackets around the crosshair open to the
  * spread at that distance, so it reads as "one shot, somewhere in here" instead of an area hit.
  * A mouse puts the crosshair at the cursor. A stick or touch has no distance, so the crosshair
- * goes out to the range of the player you point most nearly at and slides over them as you sweep;
- * with nobody in front it floats a fixed distance ahead. It never snaps to cover.
+ * sits as far out as the stick is pushed (a light push near, a full push far), so it follows the
+ * thumb directly. It never snaps to players or cover.
  */
 export class AimCursor {
   private canvas: HTMLCanvasElement;
@@ -36,8 +38,6 @@ export class AimCursor {
   private open: number[] = [1, 1, 1, 1]; // 1 = hip cone, 0 = crosshair (smoothed)
   private dpr = 1;
   private reachS: number[] = [PAD_REACH, PAD_REACH, PAD_REACH, PAD_REACH]; // stick crosshair distance (smoothed)
-  private lockT: number[] = [-1, -1, -1, -1]; // stick crosshair: whose range it uses
-  private easeT: number[] = [0, 0, 0, 0]; // seconds left easing to a new range
   private spreadS: number[] = [0, 0, 0, 0]; // spread in degrees (smoothed, for bloom)
 
   constructor(before: Element) {
@@ -202,17 +202,13 @@ export class AimCursor {
         const w = toWorld(src.mouse.x, src.mouse.y);
         if (w) reach = Math.max(MIN_REACH, Math.hypot(w.x - pos.x, w.z - pos.z));
       } else if (!useCone) {
-        // Stick or touch: the crosshair goes out to the range of the player you point most nearly at,
-        // so it slides straight over them as you sweep (see stickAim.ts). It never stops on cover.
+        // Stick or touch: how far the stick is pushed sets how far out the crosshair sits (see
+        // stickAim.ts). A direct mapping: it follows the thumb, never snaps to players or cover.
         const outer = rayToWorld(this.openArena(state.arena), pos.x, pos.z, aimDx, aimDz, config.shotRange);
+        const want = Math.min(outer, stickDistance(src.push ?? 0.55));
+        this.reachS[i] += (want - this.reachS[i]) * (1 - Math.exp(-30 * dt)); // only smooths the stick's jitter
         const others = state.players.map((o, j) => (j === i || o.hp <= 0 ? null : positions[j]));
-        const pick = stickCrosshair(pos.x, pos.z, p.aim, others, outer, (spreadDeg / 2) * DEG, config.playerRadius, PAD_REACH, MIN_REACH);
-        const want = pick.dist;
-        locked = pick.onTarget;
-        // Follow the same player's range directly; ease over when the range switches to someone else.
-        if (pick.target !== this.lockT[i]) { this.lockT[i] = pick.target; this.easeT[i] = 0.18; }
-        if (this.easeT[i] > 0) { this.easeT[i] -= dt; this.reachS[i] += (want - this.reachS[i]) * (1 - Math.exp(-20 * dt)); }
-        else this.reachS[i] = want;
+        locked = playerAtCrosshair(pos.x, pos.z, p.aim, this.reachS[i], others, (spreadDeg / 2) * DEG, config.playerRadius) !== null;
         reach = Math.max(MIN_REACH, this.reachS[i]);
       }
       const at = (ang: number, dist: number) =>
