@@ -176,7 +176,7 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'move', label: 'Where I move' }, { value: 'cursor', label: 'Toward cursor' }],
   },
   {
-    key: 'empoweredStyle', label: 'Empowered shot', dev: true,
+    key: 'empoweredStyle', label: 'Rail Shot', dev: true,
     hint: 'Practice and sandbox only (online uses + Pierce). Thick: a wide beam that hits within 0.25 m of the line. Fast: reloads in 0.6 s instead of 1.2 s. Pierce: goes through every player on its line (walls still stop it). Exact numbers are in the ` panel.',
     options: [{ value: 'thin', label: 'Old (thin)' }, { value: 'thick', label: 'Thick' }, { value: 'thickFast', label: 'Thick + fast' }, { value: 'pierce', label: '+ Pierce' }],
   },
