@@ -3,6 +3,7 @@ import { defaultArena, rayHitWorld, rayToCircle, rayToWorld, resolveCircle } fro
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
+import { newPool, rayToBalls, shove, strikeBall, tickPool } from './pool';
 import { emptyStats, MAX_PLAYERS, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire } from './types';
 
 /**
@@ -46,7 +47,7 @@ export const spawnIndex = (id: number, state: Pick<GameState, 'arena' | 'round'>
 
 /** Health everyone starts with: 1 in Blitz (every shot kills), the room's pick in HP mode, the tuning value in practice. */
 export const startHp = (state: Pick<GameState, 'rules' | 'sandbox'>, cfg: Config = defaultConfig) =>
-  state.sandbox ? cfg.maxHp : state.rules.mode === 'blitz' ? 1 : state.rules.hp;
+  state.sandbox ? cfg.maxHp : state.rules.mode === 'hp' ? state.rules.hp : 1;
 
 export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Config): PlayerState {
   const s = state.arena.spawns[spawnIndex(id, state)];
@@ -70,8 +71,9 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
   const rules = opts.rules ? { ...opts.rules } : { mode: 'hp' as const, hp: cfg.maxHp, minutes: 1 };
   const state: GameState = {
     tick: 0, seed: opts.seed ?? 12345, phase: 'countdown', phaseTicks: secToTicks(cfg.countdownTime, cfg),
-    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: defaultArena(n), events: [],
-    rules, blitz: rules.mode === 'blitz' ? newBlitz(n, rules, cfg) : undefined,
+    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: defaultArena(n, rules.mode === 'pool' ? 'table' : undefined), events: [],
+    rules, blitz: rules.mode !== 'hp' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
+    pool: rules.mode === 'pool' ? newPool(n, cfg) : undefined,
     pickups: [], pickupClock: 0, nextPickupId: 1, wires: [], waiting: 0,
   };
   resetPickups(state, cfg);
@@ -164,6 +166,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
     }
     case 'matchEnd':
       state.players.forEach((p) => integrate(state, p, cfg, true));
+      if (state.pool) tickPool(state, cfg, timeScale(state, cfg) / cfg.tickRate, false); // the balls roll to a stop
       // Either player can call the rematch. It goes through the sim so both
       // machines restart on the same tick.
       if (state.slowmoTicks === 0 && commands.some((c) => c?.start)) restartMatch(state, cfg);
@@ -183,8 +186,9 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
     else if (state.blitz && --state.blitz.respawnTicks[p.id] <= 0) blitzRespawn(state, p.id, cfg);
   }
   separatePlayers(state, cfg);
+  if (state.phase === 'playing' && state.pool) tickPool(state, cfg, timeScale(state, cfg) / cfg.tickRate, true);
   if (state.phase === 'playing') tickWires(state, cfg);
-  if (state.phase === 'playing') tickPickups(state, cfg);
+  if (state.phase === 'playing' && !state.pool) tickPickups(state, cfg); // no power-ups on the pool table (yet)
 }
 
 // ---------------------------------------------------------------- Blitz
@@ -486,7 +490,9 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
   opts: { throughCover?: boolean; range?: number } = {}) {
   // FMJ: cover doesn't stop the shot (the arena's outer walls still do).
   const arena = opts.throughCover ? openArena(state.arena) : state.arena;
-  const wallDist = rayToWorld(arena, ox, oz, dx, dz, opts.range ?? cfg.shotRange);
+  let wallDist = rayToWorld(arena, ox, oz, dx, dz, opts.range ?? cfg.shotRange);
+  // Pool Brawl: the balls are the cover.
+  if (state.pool) wallDist = rayToBalls(state.pool, ox, oz, dx, dz, wallDist, cfg.poolBallRadius).t;
   const found: { id: number; t: number }[] = [];
   for (const o of state.players) {
     if (o.id === shooter || o.hp <= 0) continue;
@@ -540,6 +546,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   const { fmj, shotgun, ricochet, tripwire } = shotMods(p);
   if (fmj) p.fmjShots--;
   if (shotgun) { fireShotgun(state, p, fmj, cfg); return; }
+  if (state.pool) { firePool(state, p, cfg); return; }
   if (ricochet) p.ricochetShots--;
   if (tripwire) p.tripwireShots--;
   const aimed = p.ads;
@@ -592,6 +599,51 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
     }
     state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], h.t);
     if (applyHit(state, p, o, charged, h.dx, h.dz, cfg)) return; // the round or match just ended
+  }
+}
+
+/**
+ * Pool Brawl: a shot stops on the first ball, player or rail. A ball takes off away from where it
+ * was struck; a player is shoved (shots don't hurt here) and stunned. The Rail Shot hits harder.
+ */
+function firePool(state: GameState, p: PlayerState, cfg: Config) {
+  const pool = state.pool!;
+  const aimed = p.ads;
+  const charged = isCharged(p, cfg);
+  const spread = aimed ? 0 : (nextRandom(state) - 0.5) * hipSpreadDeg(p, cfg) * DEG;
+  const ang = p.aim + spread;
+  const dx = dcos(ang), dz = dsin(ang);
+  const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);
+  const wall = rayToWorld(state.arena, ox, oz, dx, dz, cfg.shotRange);
+  const ball = rayToBalls(pool, ox, oz, dx, dz, wall, cfg.poolBallRadius);
+  const { hit, dist } = traceShot(state, p.id, ox, oz, dx, dz, 0, cfg); // stops at the ball, if one is first
+  const tx = ox + dx * dist, tz = oz + dz * dist;
+  const o = hit !== null ? state.players[hit] : null;
+  state.events.push({
+    type: 'shot', player: p.id, fromX: ox, fromZ: oz, toX: tx, toZ: tz, charged, aimed, hit, hits: hit !== null ? [hit] : [],
+    blocked: !!o && o.invulnTicks > 0,
+  });
+  p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(charged ? cfg.chargedBoltTime : cfg.poolBoltTime, cfg));
+  p.adsTicks = 0;
+  if (charged) {
+    p.stance = 'normal';
+    p.knockX = -dx * cfg.selfKnockback / cfg.knockbackTime;
+    p.knockZ = -dz * cfg.selfKnockback / cfg.knockbackTime;
+    p.knockTicks = secToTicks(cfg.knockbackTime, cfg);
+  }
+  state.stats.shots[p.id]++;
+  p.invulnTicks = 0; // shooting ends your respawn protection
+  if (o) {
+    if (o.invulnTicks > 0) return;
+    state.stats.hits[p.id]++;
+    if (charged) state.stats.charged[p.id]++;
+    state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], dist);
+    shove(state, o, dx, dz, charged ? cfg.poolRailKnock : cfg.poolShotKnock, p.id, cfg);
+    state.hitstop = charged ? cfg.chargedHitstopFrames : cfg.hitstopFrames;
+    state.events.push({ type: 'hit', player: o.id, by: p.id, damage: 0, dirX: dx, dirZ: dz });
+  } else if (ball.index >= 0 && ball.t <= dist + 1e-9) {
+    const speed = charged ? cfg.poolRailSpeed : aimed ? cfg.poolShotSpeed : cfg.poolHipShotSpeed;
+    strikeBall(pool, ball.index, tx, tz, speed, p.id, cfg);
   }
 }
 
@@ -812,6 +864,7 @@ export function restartMatch(state: GameState, cfg: Config = defaultConfig): voi
   state.round = 1;
   state.hitstop = 0;
   if (state.blitz) state.blitz = newBlitz(state.players.length, state.rules, cfg);
+  if (state.pool) state.pool = newPool(state.players.length, cfg);
   state.slowmoTicks = 0;
   state.nextPickupId = 1;
   resetRound(state, cfg);

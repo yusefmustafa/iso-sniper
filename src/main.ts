@@ -104,7 +104,7 @@ const saveName = (n: string) => { myName = cleanName(n); if (BOT) return; try { 
 // The rules this browser last picked as host. A hosting bot tab can be told `&mode=hp`.
 const RULES_KEY = 'snipefight:rules';
 let myRules: MatchRules = BOT
-  ? cleanRules({ ...DEFAULT_RULES, mode: params.get('mode') === 'hp' ? 'hp' : 'blitz', minutes: Number(params.get('minutes')) || 1 })
+  ? cleanRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || 1 })
   : (() => { try { return cleanRules(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES); } catch { return { ...DEFAULT_RULES }; } })();
 const saveRules = (r: MatchRules) => { myRules = cleanRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
 // The bot tab shares the player's storage too: it plays without a photo.
@@ -174,6 +174,9 @@ function onLobby(id: string, value?: string) {
   } else if (id === 'practice') {
     if (value !== undefined && !nameError(value)) saveName(value);
     startPractice();
+  } else if (id === 'poolpractice') {
+    if (value !== undefined && !nameError(value)) saveName(value);
+    startPoolPractice();
   } else if (id === 'color' && value !== undefined && isColor(Number(value))) {
     saveColor(Number(value));
     if (room) room.setColor(myColor);
@@ -420,6 +423,21 @@ function startPractice() {
   handleEvents(state.events);
 }
 
+/** Pool Brawl practice: you against a bot on the pool table, a full 3 minute match (offline). */
+function startPoolPractice() {
+  leaveOnline();
+  state = createGame({ seed: (Math.random() * 2 ** 31) | 0, players: 2, rules: { mode: 'pool', hp: 3, minutes: 3 } });
+  sbSlots = [{ bot: false, mode: 'still', color: myColor }, { bot: true, mode: 'still', color: freeColor([myColor]) }];
+  brains = new Map([[1, new BotBrain(sb.botLevel)]]);
+  sandboxChanged();
+  prev = state.players.map((p) => ({ x: p.x, z: p.z }));
+  slotPhotos = [myPhoto];
+  mode = 'practice';
+  setPlaying(true);
+  hud.hideJoin();
+  handleEvents(state.events);
+}
+
 function applySandboxRules() {
   if (!state.sandbox) return;
   state.sandbox.youTakeDamage = sb.youTakeDamage;
@@ -462,7 +480,7 @@ function removeTarget(slot: number) {
 }
 
 function sandboxAction(a: string) {
-  if (mode !== 'practice') return;
+  if (mode !== 'practice' || !state.sandbox) return;
   const [what, arg] = a.split(':');
   if (what === 'dummy') spawnTarget(false);
   else if (what === 'bot') spawnTarget(true);
@@ -526,7 +544,7 @@ function sandboxView(): SandboxView | null {
 
 const SANDBOX_KEYS: Record<string, string> = { Digit1: 'dummy', Digit2: 'bot', Digit3: 'removeLast', Digit4: 'youDmg', Digit5: 'targetDmg', Digit6: 'speed', Digit0: 'reset', KeyH: 'collapse' };
 window.addEventListener('keydown', (e) => {
-  if (mode !== 'practice' || menuOpen || settingsUi.open || e.repeat) return;
+  if (mode !== 'practice' || !state.sandbox || menuOpen || settingsUi.open || e.repeat) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
   if (e.code === 'Tab') {
@@ -546,17 +564,23 @@ function handleEvents(events: SimEvent[]) {
   renderer.onEvents(events, state);
   sfx.play(events);
   const ffa = state.players.length > 2 && !state.sandbox;
-  const blitz = !!state.blitz;
+  const pool = !!state.pool;
+  const blitz = !!state.blitz && !pool;
   for (const e of events) {
-    if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, blitz ? `${state.rules.minutes} MIN · MOST KILLS WINS` : '', blitz ? 1.6 : 0.9);
+    if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', 'SINK YOUR BALLS · SHOVE RIVALS INTO POCKETS', 2);
+    else if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, blitz ? `${state.rules.minutes} MIN · MOST KILLS WINS` : '', blitz ? 1.6 : 0.9);
+    if (e.type === 'potted' && e.owner >= 0) hud.feed(`${tag(e.owner)} +1 · ball ${e.ball} sunk${e.by >= 0 && e.by !== e.owner ? ` by ${tag(e.by)}` : ''}`);
+    if (e.type === 'potted' && e.owner < 0) hud.feed(e.foul ? `${e.by >= 0 ? tag(e.by) : 'Someone'} sank the 8 too early · −1, it comes back` : `${tag(e.by)} sank the 8!`, 4);
+    if (e.type === 'pocketed') hud.feed(e.by !== e.player ? `${tag(e.by)} +1 · knocked ${tag(e.player)} into a pocket` : `${tag(e.player)} fell into a pocket`);
+    if (e.type === 'eightLive') hud.flash(`${names[e.player]?.toUpperCase()} IS ON THE 8`, 'ALL THEIR BALLS ARE DOWN · SINK THE 8 TO WIN', 2.2);
     if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? 'FIGHT' : String(e.secondsLeft), '', e.secondsLeft === 0 ? 0.6 : 0.9);
     // Practice names the colors ("ORANGE WINS"); online uses the players' names.
     const winner = names[('player' in e ? e.player : 0) as number]?.toUpperCase();
     if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(`${tag(e.by)} eliminated ${tag(e.player)}`);
     if (e.type === 'pickup' && e.player === localSlot()) hud.feed(POWERUP_HINTS[e.kind](), 3);
-    if (e.type === 'overtime') hud.flash('OVERTIME', 'TIED ON KILLS · NEXT KILL THAT BREAKS THE TIE WINS', 2.2);
+    if (e.type === 'overtime') hud.flash('OVERTIME', pool ? 'TIED ON POINTS · NEXT POINT WINS' : 'TIED ON KILLS · NEXT KILL THAT BREAKS THE TIE WINS', 2.2);
     if (e.type === 'roundWon') hud.flash(`${winner} WINS`, ffa ? 'LAST ONE STANDING' : `${e.score[0]} - ${e.score[1]}`, 2);
-    if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, e.timeUp ? 'TIME\'S UP' : '', 2.8); // the results card follows
+    if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, e.timeUp ? 'TIME\'S UP' : pool && !state.blitz?.overtime ? 'SANK THE 8' : '', 2.8); // the results card follows
   }
 }
 

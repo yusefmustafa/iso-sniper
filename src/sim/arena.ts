@@ -16,6 +16,8 @@ export interface MapDef {
   corners: { x: number; z: number }[];
   /** Blitz respawn points: open ground, spread over the whole map, symmetric so no side is favored. */
   respawns: { x: number; z: number }[];
+  /** Pool Brawl tables: pockets along the rails. */
+  pockets?: { x: number; z: number; r: number }[];
 }
 
 const H = 1.4;
@@ -49,7 +51,31 @@ const YARD: MapDef = {
   ],
 };
 
-export const MAPS: Record<string, MapDef> = { yard: YARD };
+/**
+ * The Pool Brawl table: a 40 x 22 m felt with six pockets (four corners, two in the middle of the
+ * long rails) and no cover (the balls are the cover). Symmetric under a 180 degree rotation.
+ */
+const TABLE: MapDef = {
+  id: 'table',
+  name: 'Table',
+  width: 40,
+  depth: 22,
+  boxes: [],
+  duel: [{ x: -15, z: 0, aim: 0 }, { x: 15, z: 0, aim: Math.PI }],
+  corners: [{ x: -15, z: -6.5 }, { x: 15, z: 6.5 }, { x: 15, z: -6.5 }, { x: -15, z: 6.5 }],
+  respawns: [
+    { x: -15, z: 0 }, { x: 15, z: 0 },
+    { x: -15, z: -6.5 }, { x: 15, z: 6.5 }, { x: 15, z: -6.5 }, { x: -15, z: 6.5 },
+    { x: -8, z: -6 }, { x: 8, z: 6 }, { x: -8, z: 6 }, { x: 8, z: -6 },
+    { x: -9, z: 0 }, { x: 9, z: 0 },
+  ],
+  pockets: [
+    { x: -20, z: -11, r: 1.7 }, { x: 0, z: -11, r: 1.35 }, { x: 20, z: -11, r: 1.7 },
+    { x: -20, z: 11, r: 1.7 }, { x: 0, z: 11, r: 1.35 }, { x: 20, z: 11, r: 1.7 },
+  ],
+};
+
+export const MAPS: Record<string, MapDef> = { yard: YARD, table: TABLE };
 export const DEFAULT_MAP = 'yard';
 
 /** Start points for a match of `players`, every one facing the middle. */
@@ -66,6 +92,7 @@ export function defaultArena(players = 2, mapId = DEFAULT_MAP): Arena {
     boxes: map.boxes.map((b) => ({ ...b })),
     spawns: spawnsFor(players, map),
     respawns: map.respawns.map((r) => ({ ...r })),
+    ...(map.pockets ? { pockets: map.pockets.map((k) => ({ ...k })) } : {}),
   };
 }
 

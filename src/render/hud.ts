@@ -26,6 +26,7 @@ export type LobbyView =
 /** One line naming the mode, and one saying how it plays. */
 export function rulesSummary(r: MatchRules): { title: string; detail: string } {
   if (r.mode === 'blitz') return { title: `Blitz · ${r.minutes} min`, detail: 'Every shot kills. Respawn after each kill. Most kills when time runs out wins.' };
+  if (r.mode === 'pool') return { title: `Pool Brawl · ${r.minutes} min`, detail: 'Shoot balls into pockets: a point for each of yours that drops. Shots shove, fast balls slam. Knock someone into a pocket for a point. Clear your balls, then sink the 8 to win.' };
   return { title: `HP · ${r.hp} HP`, detail: `Last one standing wins the round. First to ${config.roundsToWin} rounds wins.` };
 }
 
@@ -228,6 +229,7 @@ export class Hud {
       body = `<p class="tag">Fast online sniper duels, 1v1 up to 4 players</p>
         ${profileBox(view.name, 'create', 'Create online match', view.color, view.photo)}
         <div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Practice')}</div>
+        <button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>
         <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
     } else if (view.kind === 'invite') {
@@ -343,13 +345,13 @@ export class Hud {
         `<button data-id="${id}" data-slot="${v}" role="radio" aria-checked="${v === current}">${text}</button>`).join('')}</div>`;
     let editor = '';
     if (editing) {
-      const field = r.mode === 'blitz'
+      const field = r.mode !== 'hp'
         ? `<div class="field"><span>Time</span><div class="stepper">
             <button data-id="rule-min" data-slot="-1" aria-label="Shorter" ${r.minutes <= MINUTES_MIN ? 'disabled' : ''}>−</button>
             <button data-id="rule-min" data-slot="cycle" class="value" title="Tap to cycle">${r.minutes} min</button>
             <button data-id="rule-min" data-slot="1" aria-label="Longer" ${r.minutes >= MINUTES_MAX ? 'disabled' : ''}>+</button></div></div>`
         : `<div class="field"><span>Health</span>${seg('rule-hp', HP_CHOICES.map((h) => [String(h), `${h} HP`]), String(r.hp), 'Health')}</div>`;
-      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', [['blitz', 'Blitz'], ['hp', 'HP']], r.mode, 'Mode')}</div>${field}`;
+      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', [['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl']], r.mode, 'Mode')}</div>${field}`;
     }
     return `<div class="rules${editing ? ' open' : ''}">
       <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}</p></div>
@@ -462,13 +464,16 @@ export class Hud {
     const { stats, score } = r.state;
     const n = score.length;
     const winner = score.indexOf(Math.max(...score));
-    const blitz = r.state.rules.mode === 'blitz';
+    const pool = r.state.rules.mode === 'pool';
+    const blitz = r.state.rules.mode === 'blitz' || pool;
+    const unit = pool ? 'POINTS' : 'KILLS';
     const key = JSON.stringify([r.names, score, stats, r.rematch, r.photos[winner] ?? null]);
     if (key === this.resultsKey) return;
     this.resultsKey = key;
     const pct = (i: number) => (stats.shots[i] ? `${Math.round((100 * stats.hits[i]) / stats.shots[i])}%` : '–');
     const col = (i: number) => `style="--c:${hex(PLAYER_COLORS[i])}"`;
     const rows: [string, (i: number) => string, boolean?][] = [
+      ...(pool ? [['Balls sunk', (i: number) => `${r.state.pool!.sunk[i]} / ${r.state.pool!.owned[i]}`], ['Pocket kills', (i: number) => String(stats.kills[i])]] as [string, (i: number) => string][] : []),
       ['Accuracy', pct, true],
       ['Shots landed', (i) => `${stats.hits[i]} / ${stats.shots[i]}`],
       ['Rail Shot hits', (i) => String(stats.charged[i])],
@@ -485,7 +490,7 @@ export class Hud {
       // Free-for-all: one column per player, best first.
       const order = [...score.keys()].sort((a, b) => score[b] - score[a] || stats.kills[b] - stats.kills[a]);
       const ffaRows: (typeof rows) = blitz
-        ? [['Kills', (i) => String(score[i]), true], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)]
+        ? [[pool ? 'Points' : 'Kills', (i) => String(score[i]), true], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)]
         : [['Rounds won', (i) => String(score[i]), true], ['Eliminations', (i) => String(stats.kills[i])], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)];
       table = `<table class="ffa">
         <tr class="who"><th></th>${order.map((i) => `<td ${col(i)}>${escapeHtml(r.names[i])}</td>`).join('')}</tr>
@@ -493,9 +498,9 @@ export class Hud {
     }
     this.results.innerHTML = `<div class="card${n > 2 ? ' wide' : ''}">
       ${r.photos[winner] ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
-      <p class="eyebrow">${blitz ? 'TIME\'S UP · MOST KILLS' : 'MATCH OVER'}</p>
+      <p class="eyebrow">${pool ? 'POOL BRAWL' : blitz ? 'TIME\'S UP · MOST KILLS' : 'MATCH OVER'}</p>
       <h1 ${col(winner)}>${escapeHtml(r.names[winner].toUpperCase())} ${r.names[winner].toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}</h1>
-      ${n === 2 ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>${blitz ? '<p class="final-label">KILLS</p>' : ''}` : ''}
+      ${n === 2 ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>${blitz ? `<p class="final-label">${unit}</p>` : ''}` : ''}
       ${table}
       <div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>
       ${r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : ''}</div>`;
@@ -638,9 +643,16 @@ export class Hud {
     const name = (i: number) => `<span class="name">${escapeHtml(labels[i] ?? '')}</span>`;
     const bz = state.blitz;
     // Blitz counts kills under a match clock; HP mode fills a dot per round won.
-    const tally = (i: number) => (bz ? `<span class="kills">${state.score[i]}</span>` : dots(state.score[i], PLAYER_COLORS[i]));
+    // Pool Brawl adds a ball per ball still to sink (the 8 once they're all down).
+    const balls = (i: number) => {
+      const pl = state.pool;
+      if (!pl) return '';
+      const left = pl.owned[i] - pl.sunk[i];
+      return `<span class="pool-left" title="Balls left">${left > 0 ? Array.from({ length: left }, () => '<i></i>').join('') : '<i class="eight">8</i>'}</span>`;
+    };
+    const tally = (i: number) => (bz ? `<span class="kills">${state.score[i]}</span>${balls(i)}` : dots(state.score[i], PLAYER_COLORS[i]));
     const middle = bz
-      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : 'MOST KILLS'}</small></div>`
+      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : state.pool ? 'MOST POINTS' : 'MOST KILLS'}</small></div>`
       : '';
     let html: string;
     if (n === 2) {
@@ -732,7 +744,7 @@ export class Hud {
 
 /** The rules after a tap in the Customize editor. Time cycles 1..10 minutes, HP picks 1, 3 or 5. */
 export function nextRules(r: MatchRules, id: string, v: string): MatchRules {
-  if (id === 'rule-mode') return { ...r, mode: v === 'hp' ? 'hp' : 'blitz' };
+  if (id === 'rule-mode') return { ...r, mode: v === 'hp' || v === 'pool' ? v : 'blitz' };
   if (id === 'rule-hp') return { ...r, hp: Number(v) };
   if (id === 'rule-min') {
     const m = v === 'cycle' ? (r.minutes >= MINUTES_MAX ? MINUTES_MIN : r.minutes + 1) : r.minutes + Number(v);

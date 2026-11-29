@@ -601,3 +601,9 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .join .profile .photo-hint small { font-weight: 400; font-size: 11px; opacity: 0.8; }
 .join .lineup .col .color-btn { max-width: 100%; padding: 5px 9px 5px 6px; }
 @media (max-height: 520px) { .join .profile .who > .eyebrow { display: none; } }
+
+/* Pool Brawl: the balls each player still has to sink, then the 8 once they're all down. */
+.score .pool-left { display: inline-flex; gap: 2px; align-items: center; }
+.score .pool-left i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.score .pool-left i.eight { width: 14px; height: 14px; background: #111; color: #fff; font: 900 9px/14px system-ui, sans-serif; font-style: normal; text-align: center; box-shadow: 0 0 0 2px var(--c); }
+.join button.pool-practice { display: block; margin: 8px auto 0; color: #7fe0a8; }
