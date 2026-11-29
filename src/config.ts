@@ -21,7 +21,8 @@ export const config = {
   accelTime: 0.08, // time to reach full speed from rest
   stopTime: 0.06, // time to stop from full speed
   sprintRampTime: 0.15,
-  gunRaiseTime: 0.2, // after sprinting, before you can aim or shoot
+  gunRaiseTime: 0.2, // after sprinting, before you can aim (hipfire is never held back)
+  sprintShotPause: 0.35, // a hipfire shot interrupts a sprint for this long
   playerRadius: 0.4,
   kneelRadius: 0.3,
 

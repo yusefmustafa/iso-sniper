@@ -50,6 +50,7 @@ export interface PlayerState {
   invulnTicks: number;
   adsLock: boolean; // set by a hit: focus stays off until the focus button is released and pressed again // >0 after being hit: shots can't damage you (you can still shoot) // fractional during slow motion
   sprintRamp: number; // 0..1
+  sprintBlockTicks: number; // >0 right after a shot out of a sprint: sprint can't resume yet
   prevFire: boolean;
   prevRoll: boolean;
   dummy: boolean; // training dummy: ignores commands
