@@ -1,0 +1,147 @@
+import * as THREE from 'three';
+import { Character, makeGlintTexture } from './character';
+import { createGame } from '../sim/sim';
+import { MAX_PLAYERS, type PlayerState } from '../sim/types';
+
+/**
+ * The lobby's lineup: each player's character standing in an idle pose, in
+ * their color, side by side. One small WebGL canvas of its own, made on first
+ * use and moved into whichever screen is showing (the HUD re-renders its HTML).
+ * Render only; nothing here touches the sim.
+ *
+ * Columns are equal width, so HTML labels laid out with flex line up under
+ * the models: column i of n is centered at (i + 0.5) / n of the width.
+ */
+const VIEW_HEIGHT = 2.45; // world units shown top to bottom, whatever the canvas size
+const LINEUP_HEIGHT = 2.75; // a bit smaller when several share the stage, so rifles stay in their column
+const LOOK_Y = 0.98;
+const FACE = Math.PI / 2; // aim +Z: straight at the camera
+const TURN = 0.55; // ...turned a little to the side so the rifle and visor read
+const LINEUP_TURN = 0.28; // less in a lineup, so the rifle points out of the screen, not into the next player
+
+export class LobbyStage {
+  readonly canvas = document.createElement('canvas');
+  private renderer: THREE.WebGLRenderer | null = null;
+  private scene = new THREE.Scene();
+  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
+  private chars: Character[] = [];
+  private pads: THREE.Mesh[] = [];
+  private players: PlayerState[] = createGame({ players: MAX_PLAYERS }).players;
+  private colors: number[] = [];
+  private preview: { i: number; hex: number } | null = null;
+  private time = Math.random() * 10;
+  private last = 0;
+  private w = 0;
+  private h = 0;
+  private failed = false;
+
+  constructor() {
+    this.canvas.className = 'stage-canvas';
+    this.canvas.setAttribute('aria-hidden', 'true');
+    this.scene.add(new THREE.HemisphereLight(0xbcd4ff, 0x2a2420, 1.25));
+    const key = new THREE.DirectionalLight(0xfff1dd, 2.4);
+    key.position.set(-3, 6, 7);
+    this.scene.add(key);
+    const rim = new THREE.DirectionalLight(0x9fc4ff, 1.4);
+    rim.position.set(4, 3, -6);
+    this.scene.add(rim);
+    // A low three-quarter view from the front, a little above eye level.
+    this.camera.position.set(0, 2.1, 9);
+    this.camera.lookAt(0, LOOK_Y, 0);
+  }
+
+  /** Colors (PALETTE hex) of the players to show, left to right. */
+  setPlayers(colors: number[]) {
+    this.colors = colors.slice(0, MAX_PLAYERS);
+    if (!this.ensure()) return;
+    const glint = (this.glint ??= makeGlintTexture());
+    while (this.chars.length < this.colors.length) {
+      const c = new Character(this.colors[this.chars.length], glint);
+      c.glint.visible = false;
+      this.scene.add(c.root);
+      this.chars.push(c);
+      // A soft dark disc to stand on.
+      const pad = new THREE.Mesh(new THREE.CircleGeometry(0.55, 40), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.y = 0.005;
+      this.scene.add(pad);
+      this.pads.push(pad);
+    }
+    this.chars.forEach((c, i) => { c.root.visible = this.pads[i].visible = i < this.colors.length; });
+    this.applyColors();
+    this.layout();
+  }
+
+  /** Show `hex` on player `i` while hovering a color; null puts the real colors back. */
+  setPreview(p: { i: number; hex: number } | null) {
+    this.preview = p;
+    this.applyColors();
+  }
+
+  /** Put the canvas in `host` (a box sized by CSS). */
+  mount(host: HTMLElement) {
+    if (this.canvas.parentElement !== host) host.prepend(this.canvas);
+  }
+
+  /** Called every lobby frame. Draws only while the canvas is on screen. */
+  tick(now: number) {
+    if (!this.renderer || !this.canvas.isConnected || !this.colors.length) { this.last = now; return; }
+    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    this.time += dt;
+    const host = this.canvas.parentElement!;
+    const w = host.clientWidth, h = host.clientHeight;
+    if (!w || !h) return;
+    if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.renderer.setSize(w, h, false); this.layout(); }
+    for (let i = 0; i < this.colors.length; i++) {
+      const p = this.players[i];
+      // Idle: weight shifts and a slow look around, each player on their own beat.
+      const t = this.time + i * 1.7;
+      p.aim = FACE + (this.colors.length === 1 ? -TURN : -LINEUP_TURN) + 0.16 * Math.sin(t * 0.55) + 0.06 * Math.sin(t * 1.3);
+      this.chars[i].update(p, dt, false, this.time);
+      this.chars[i].root.position.y = 0.012 * Math.sin(t * 2.1);
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private glint: THREE.Texture | null = null;
+
+  private ensure() {
+    if (this.renderer) return true;
+    if (this.failed) return false;
+    try {
+      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+    } catch {
+      this.failed = true; // no second WebGL context: the lobby still works, just without models
+      return false;
+    }
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    return true;
+  }
+
+  private applyColors() {
+    this.chars.forEach((c, i) => {
+      const hex = this.preview?.i === i ? this.preview.hex : this.colors[i];
+      if (hex !== undefined) c.recolor(hex);
+    });
+  }
+
+  /** Fit the camera to the canvas and spread the players over equal columns. */
+  private layout() {
+    const aspect = this.w && this.h ? this.w / this.h : 1;
+    const halfH = (this.colors.length > 1 ? LINEUP_HEIGHT : VIEW_HEIGHT) / 2, halfW = halfH * aspect;
+    Object.assign(this.camera, { left: -halfW, right: halfW, top: halfH, bottom: -halfH });
+    this.camera.updateProjectionMatrix();
+    const n = Math.max(1, this.colors.length);
+    for (let i = 0; i < n && i < this.chars.length; i++) {
+      const x = ((i + 0.5) / n - 0.5) * halfW * 2;
+      const p = this.players[i];
+      p.x = x; p.z = 0;
+      this.chars[i].root.position.x = x;
+      this.pads[i].position.x = x;
+    }
+  }
+}
