@@ -1,4 +1,5 @@
 import { emptyCommand, type Command } from '../sim/types';
+import { PushHold } from '../render/stickAim';
 import { screenToWorldDir, type InputDevice } from './devices';
 
 // Standard Gamepad mapping (Xbox names / PlayStation names)
@@ -20,6 +21,8 @@ export class Gamepad implements InputDevice {
   private prevButtons: boolean[] = [];
   private nowButtons: boolean[] = [];
   private lastAim = 0;
+  private push = new PushHold();
+  get aimPush() { return this.push.value; }
   private prevAds = false;
   /**
    * LT went down while A (roll) was held: roll stays "held" for as long as LT is, so the
@@ -51,6 +54,7 @@ export class Gamepad implements InputDevice {
     const r = stick(p.axes[2] ?? 0, p.axes[3] ?? 0, AIM_DEADZONE);
     const move = screenToWorldDir(l.x, -l.y);
     c.moveX = move.x; c.moveZ = move.z;
+    this.push.update(r.mag > 0 ? r.mag : null, performance.now());
     if (r.mag > 0) {
       const a = screenToWorldDir(r.x, -r.y);
       this.lastAim = Math.atan2(a.z, a.x);

@@ -1,4 +1,5 @@
 import { emptyCommand, type Command } from '../sim/types';
+import { PushHold } from '../render/stickAim';
 import { screenToWorldDir, type InputDevice } from './devices';
 
 /**
@@ -64,6 +65,8 @@ export class TouchControls implements InputDevice {
   private startTap = false;
   private pressed = false;
   private lastAim = 0;
+  private push = new PushHold();
+  get aimPush() { return this.push.value; }
 
   constructor(parent: HTMLElement) {
     this.el = document.createElement('div');
@@ -152,8 +155,8 @@ export class TouchControls implements InputDevice {
   }
 
   /**
-   * A button that turns into a stick under the thumb (FIRE and ADS): its center is the stick's
-   * center. Lifting shoots: along the drag, or straight ahead for a plain tap. Dragging out and
+   * A button that turns into a stick under the thumb (FIRE and ADS): the stick is centered where
+   * the thumb lands. Lifting shoots: along the drag, or straight ahead for a plain tap. Dragging out and
    * back to the middle before lifting cancels.
    */
   private bindShooter(b: HTMLElement, s: Stick, laser: boolean) {
@@ -161,9 +164,9 @@ export class TouchControls implements InputDevice {
       e.preventDefault();
       if (s.id !== null) return;
       try { b.setPointerCapture?.(e.pointerId); } catch { /* already gone */ }
-      const r = b.getBoundingClientRect();
-      s.id = e.pointerId; s.ox = r.left + r.width / 2; s.oy = r.top + r.height / 2;
-      s.x = e.clientX; s.y = e.clientY; s.moved = false;
+      // The stick's center is where the thumb lands, not the button's middle: a tap anywhere on
+      // the button is a plain tap (shoot ahead), never an aim toward wherever it happened to land.
+      s.id = e.pointerId; s.ox = s.x = e.clientX; s.oy = s.y = e.clientY; s.moved = false;
       b.classList.add('down');
       if (laser) this.el.classList.add('ads-on');
       this.placeShooter(s, b);
@@ -265,10 +268,16 @@ export class TouchControls implements InputDevice {
     if (inWindow && adsDown) this.rollLatched = true;
 
     // Aim: whichever stick is pushed past its deadzone, the shooting sticks first.
+    let push: number | null = null;
     for (const s of [this.ads, this.fire, this.look]) {
       const a = this.read(s);
-      if (a.mag > AIM_DEAD) { this.lastAim = this.toAim(playerPos, a); this.hasAimed = true; break; }
+      if (a.mag > AIM_DEAD) {
+        this.lastAim = this.toAim(playerPos, a); this.hasAimed = true;
+        push = (a.mag - AIM_DEAD) / (1 - AIM_DEAD);
+        break;
+      }
     }
+    this.push.update(push, performance.now());
     // Once you've aimed, you keep facing that way (like a mouse cursor) instead of turning to where you walk.
     c.aimActive = this.hasAimed;
     c.ads = adsDown;
