@@ -9,9 +9,11 @@ export function createTuningPanel(locked: () => boolean = () => false) {
     Roll: ['rollDistance', 'rollTime', 'rollCooldown', 'rollEndSpeedFactor', 'rollTowardCursor', 'kneelWindow'],
     Shooting: ['hipSpreadDeg', 'boltTime', 'kneelChargeTime', 'chargedBeamRadius', 'chargedBoltTime', 'chargedPierce', 'inputBuffer'],
     'Hit feel': ['hitstopFrames', 'chargedHitstopFrames', 'knockback', 'hitStunTime', 'invulnTime', 'selfKnockback', 'knockbackTime', 'finalShotSlowmo', 'finalShotSlowmoTime'],
+    'Power-ups': ['powerups', 'pickupFirstDelay', 'pickupInterval', 'pickupMax', 'pickupLifetime', 'pickupRadius', 'pickupPadRespawn',
+      'phaseDuration', 'phaseDistance', 'phaseTime', 'fmjShots', 'shotgunShots', 'shotgunSpreadDeg', 'shotgunPellets', 'shotgunRange', 'shotgunBoltTime', 'shotgunKnockback'],
     Match: ['maxHp', 'chargedDamage', 'roundsToWin', 'respawnTime', 'respawnInvulnTime'],
   };
-  const ints = new Set(['rollTowardCursor', 'chargedPierce', 'hitstopFrames', 'chargedHitstopFrames', 'maxHp', 'chargedDamage', 'roundsToWin']);
+  const ints = new Set(['powerups', 'pickupMax', 'fmjShots', 'shotgunShots', 'shotgunPellets', 'rollTowardCursor', 'chargedPierce', 'hitstopFrames', 'chargedHitstopFrames', 'maxHp', 'chargedDamage', 'roundsToWin']);
   for (const [name, keys] of Object.entries(groups)) {
     const f = gui.addFolder(name);
     for (const k of keys) {

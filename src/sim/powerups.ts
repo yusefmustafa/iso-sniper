@@ -1,0 +1,128 @@
+import type { Config } from '../config';
+import { nextRandom } from './rng';
+import { POWERUP_KINDS, type Arena, type GameState, type Pickup, type PlayerState, type PowerupKind } from './types';
+
+/**
+ * Power-ups: bubbles on the floor that you run into to take.
+ *
+ *   Phase    for phaseDuration seconds a roll press is an instant blink (phaseDistance, a bit
+ *            more than a roll). It can cross cover when there is room on the far side.
+ *   FMJ      the next fmjShots shots go through cover (not the arena's outer walls).
+ *   Shotgun  the next shotgunShots shots are short range blasts that fill a wide cone.
+ *
+ * Online matches spawn them at random clear spots from the match seed (deterministic, so
+ * every peer agrees). The practice sandbox has a fixed row of pads that refill instead.
+ */
+
+const secToTicks = (s: number, cfg: Config) => Math.round(s * cfg.tickRate);
+
+/** True when a circle of radius r at (x, z) is inside the arena and touches no cover. */
+export function clearSpot(arena: Arena, x: number, z: number, r: number): boolean {
+  if (Math.abs(x) > arena.width / 2 - r || Math.abs(z) > arena.depth / 2 - r) return false;
+  for (const b of arena.boxes) {
+    const cx = Math.max(b.x - b.w / 2, Math.min(x, b.x + b.w / 2));
+    const cz = Math.max(b.z - b.d / 2, Math.min(z, b.z + b.d / 2));
+    const dx = x - cx, dz = z - cz;
+    if (dx * dx + dz * dz < r * r) return false;
+  }
+  return true;
+}
+
+/**
+ * Where a Phase blink from (x, z) along the unit direction (dx, dz) lands: the farthest clear
+ * spot along the line, up to `dist`. Cover in between doesn't matter (you blink over it, like a
+ * flash); if the far side has no room, you land short of the wall instead.
+ */
+export function phaseTarget(arena: Arena, x: number, z: number, dx: number, dz: number, dist: number, r: number) {
+  const steps = Math.max(1, Math.ceil(dist / 0.1));
+  for (let i = steps; i > 0; i--) {
+    const d = (dist * i) / steps;
+    const tx = x + dx * d, tz = z + dz * d;
+    if (clearSpot(arena, tx, tz, r)) return { x: tx, z: tz };
+  }
+  return { x, z };
+}
+
+/**
+ * The practice power-up section: a row of pads one per kind, just past where you start (-14, 0)
+ * toward the top of the screen, laid out left to right as the camera sees it.
+ */
+export const PRACTICE_PADS: { kind: PowerupKind; x: number; z: number }[] = [
+  { kind: 'phase', x: -18.6, z: -1 },
+  { kind: 'fmj', x: -16.8, z: -2.8 },
+  { kind: 'shotgun', x: -15, z: -4.6 },
+];
+
+export function practicePickups(): Pickup[] {
+  return PRACTICE_PADS.map((p, i) => ({ id: i + 1, kind: p.kind, x: p.x, z: p.z, life: 0, pad: true, cooldown: 0 }));
+}
+
+/** Pickup state for the start of a match or HP round. */
+export function resetPickups(state: GameState, cfg: Config) {
+  if (state.sandbox) {
+    for (const k of state.pickups) k.cooldown = 0;
+    return;
+  }
+  state.pickups = [];
+  state.pickupClock = secToTicks(cfg.pickupFirstDelay, cfg);
+}
+
+/** Give a player a power-up. Taking one you already have refills it. */
+export function grant(p: PlayerState, kind: PowerupKind, cfg: Config) {
+  if (kind === 'phase') p.phaseBuffTicks = secToTicks(cfg.phaseDuration, cfg);
+  else if (kind === 'fmj') p.fmjShots = Math.round(cfg.fmjShots);
+  else p.shotgunShots = Math.round(cfg.shotgunShots);
+}
+
+/** One tick of power-ups during play: timers, random spawns, and players running into bubbles. */
+export function tickPickups(state: GameState, cfg: Config) {
+  for (const p of state.players) if (p.phaseBuffTicks > 0) p.phaseBuffTicks--;
+
+  if (state.sandbox) {
+    for (const k of state.pickups) if (k.cooldown > 0) k.cooldown--;
+  } else if (cfg.powerups >= 0.5) {
+    // Untaken bubbles pop after a while, so the map keeps changing.
+    state.pickups = state.pickups.filter((k) => k.life <= 0 || --k.life > 0);
+    if (--state.pickupClock <= 0) {
+      state.pickupClock = Math.max(1, secToTicks(cfg.pickupInterval, cfg));
+      if (state.pickups.length < cfg.pickupMax) spawnRandom(state, cfg);
+    }
+  }
+
+  // Players run into them. Dummies stand still, so they never take one.
+  for (const k of state.pickups) {
+    if (k.cooldown > 0) continue;
+    for (const p of state.players) {
+      if (p.hp <= 0 || p.dummy) continue;
+      const r = cfg.playerRadius + cfg.pickupRadius;
+      const dx = p.x - k.x, dz = p.z - k.z;
+      if (dx * dx + dz * dz > r * r) continue;
+      grant(p, k.kind, cfg);
+      state.events.push({ type: 'pickup', player: p.id, kind: k.kind, x: k.x, z: k.z });
+      if (k.pad) k.cooldown = Math.max(1, secToTicks(cfg.pickupPadRespawn, cfg));
+      else k.life = -1; // taken: removed below
+      break;
+    }
+  }
+  if (!state.sandbox) state.pickups = state.pickups.filter((k) => k.life >= 0);
+}
+
+/**
+ * A new bubble at a random open spot: clear of cover, a few meters from every living player
+ * and from the other bubbles. Uses the match RNG, so every peer picks the same spot.
+ */
+function spawnRandom(state: GameState, cfg: Config) {
+  const kind = POWERUP_KINDS[Math.min(POWERUP_KINDS.length - 1, Math.floor(nextRandom(state) * POWERUP_KINDS.length))];
+  const a = state.arena;
+  for (let tries = 0; tries < 16; tries++) {
+    const x = (nextRandom(state) * 2 - 1) * (a.width / 2 - 2);
+    const z = (nextRandom(state) * 2 - 1) * (a.depth / 2 - 2);
+    if (!clearSpot(a, x, z, 1)) continue;
+    if (state.players.some((p) => p.hp > 0 && (p.x - x) ** 2 + (p.z - z) ** 2 < 25)) continue;
+    if (state.pickups.some((k) => (k.x - x) ** 2 + (k.z - z) ** 2 < 16)) continue;
+    // Snap to a 5 cm grid so the position is a short, exact number on every machine.
+    const q = (v: number) => Math.round(v * 20) / 20 || 0; // `|| 0` turns -0 into 0
+    state.pickups.push({ id: state.nextPickupId++, kind, x: q(x), z: q(z), life: Math.max(1, secToTicks(cfg.pickupLifetime, cfg)), pad: false, cooldown: 0 });
+    return;
+  }
+}

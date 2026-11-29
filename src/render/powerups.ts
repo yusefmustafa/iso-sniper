@@ -1,0 +1,254 @@
+import * as THREE from 'three';
+import { config } from '../config';
+import { POWERUP_KINDS, type GameState, type PowerupKind } from '../sim/types';
+import { buildShotgun } from './character';
+import { iconCanvas, POWERUP_COLORS } from './powerIcons';
+
+/**
+ * Power-ups in the world: the bubbles on the floor, the practice section's floor marking,
+ * the Phase streak, pickup bursts and the shotgun dropped after its last shell.
+ * Render only, like the rest of render/: it reads state and events and never changes the sim.
+ * Everything is built up front so no shader compiles mid-match.
+ */
+
+const POOL = 8;
+const BOB_Y = 0.85;
+
+interface BubbleView { group: THREE.Group; shell: THREE.Mesh; rim: THREE.Mesh; icon: THREE.Sprite; ring: THREE.Mesh; kind: PowerupKind | null; id: number; spawnedAt: number }
+interface Fading { mesh: THREE.Mesh; life: number; max: number; peak: number; grow: number }
+interface Dropped { group: THREE.Group; accent: THREE.MeshStandardMaterial; vel: THREE.Vector3; spin: THREE.Vector3; life: number; landed: boolean }
+
+export class PowerupFx {
+  private bubbles: BubbleView[] = [];
+  private icons: Record<PowerupKind, THREE.Texture>;
+  private fades: Fading[] = [];
+  private drops: Dropped[] = [];
+  private section: THREE.Group | null = null;
+  private time = 0;
+
+  constructor(private scene: THREE.Scene) {
+    this.icons = Object.fromEntries(POWERUP_KINDS.map((k) => {
+      const t = new THREE.CanvasTexture(iconCanvas(k));
+      t.colorSpace = THREE.SRGBColorSpace;
+      return [k, t];
+    })) as unknown as Record<PowerupKind, THREE.Texture>;
+    const shellGeo = new THREE.SphereGeometry(1, 28, 18);
+    const ringGeo = new THREE.RingGeometry(0.85, 1, 40);
+    for (let i = 0; i < POOL; i++) {
+      const group = new THREE.Group();
+      // Glassy bubble: a faint tinted shell plus a brighter rim seen from behind.
+      const shell = new THREE.Mesh(shellGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.1, emissive: 0xffffff, emissiveIntensity: 0.25, depthWrite: false }));
+      const rim = new THREE.Mesh(shellGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+      rim.scale.setScalar(1.06);
+      const icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.icons.phase, transparent: true, depthWrite: false }));
+      const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2;
+      icon.renderOrder = 1; // drawn after the glass, so the icon stays crisp inside it
+      group.add(shell, rim, icon);
+      group.visible = false;
+      ring.visible = false;
+      scene.add(group, ring);
+      this.bubbles.push({ group, shell, rim, icon, ring, kind: null, id: -1, spawnedAt: 0 });
+    }
+    // One dropped shotgun per player, reused.
+    for (let i = 0; i < 4; i++) {
+      const accent = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.3, emissive: 0xffffff, emissiveIntensity: 0.4 });
+      const group = buildShotgun({
+        joint: new THREE.MeshStandardMaterial({ color: 0x2b2f38, roughness: 0.6, metalness: 0.4 }),
+        metal: new THREE.MeshStandardMaterial({ color: 0x1d2026, roughness: 0.45, metalness: 0.7 }),
+        wood: new THREE.MeshStandardMaterial({ color: 0x5a3a24, roughness: 0.7, metalness: 0.05 }),
+        accent,
+      });
+      group.scale.set(1.15, 1.5, 1.5); // the held one is scaled like the rifle
+      group.visible = false;
+      scene.add(group);
+      this.drops.push({ group, accent, vel: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, landed: true });
+    }
+  }
+
+  /** Show everything once so its shaders compile before the match (see GameRenderer.prewarm). */
+  setWarm(on: boolean) {
+    for (const b of this.bubbles) { b.group.visible = on; b.ring.visible = on; }
+    for (const d of this.drops) d.group.visible = on;
+    if (!on) for (const b of this.bubbles) b.id = -1;
+  }
+
+  /** A burst when someone takes a bubble. */
+  pickup(kind: PowerupKind, x: number, z: number) {
+    const c = POWERUP_COLORS[kind];
+    this.flatRing(x, z, c, 0.4, 0.45, 0.9, 4);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(config.pickupRadius, 20, 14), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+    orb.position.set(x, BOB_Y, z);
+    this.scene.add(orb);
+    this.fades.push({ mesh: orb, life: 0.25, max: 0.25, peak: 0.8, grow: 3 });
+  }
+
+  /**
+   * Phase blink: a bright streak from where you were to where you are, and a ring at each end
+   * (out at the start, in at the end). The afterimages are on the character.
+   */
+  phase(fromX: number, fromZ: number, toX: number, toZ: number, color: number) {
+    const len = Math.hypot(toX - fromX, toZ - fromZ);
+    if (len > 0.05) {
+      const yaw = -Math.atan2(toZ - fromZ, toX - fromX);
+      const band = (c: number, w: number, h: number, y: number, life: number, peak: number) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, w), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: peak, blending: THREE.AdditiveBlending, depthWrite: false }));
+        m.position.set((fromX + toX) / 2, y, (fromZ + toZ) / 2);
+        m.rotation.y = yaw;
+        this.scene.add(m);
+        this.fades.push({ mesh: m, life, max: life, peak, grow: 0 });
+      };
+      band(color, 0.7, 1.4, 0.9, 0.3, 0.28); // body-height smear
+      band(0xffffff, 0.12, 0.12, 1.0, 0.22, 0.9); // hot core
+    }
+    this.flatRing(fromX, fromZ, color, 0.9, 0.3, 0.2, -2.5); // collapses where you left
+    this.flatRing(toX, toZ, color, 0.3, 0.35, 0.8, 4); // bursts where you land
+    this.flatRing(toX, toZ, 0xffffff, 0.2, 0.2, 0.9, 6);
+  }
+
+  /** The shotgun leaves the player's hands after its last shell: it flips away and lands on the floor. */
+  dropGun(player: number, x: number, z: number, aim: number, color: number) {
+    const d = this.drops[player];
+    if (!d) return;
+    d.accent.color.setHex(color); d.accent.emissive.setHex(color);
+    d.group.visible = true;
+    d.group.position.set(x + Math.cos(aim) * 0.4, 1.35, z + Math.sin(aim) * 0.4);
+    d.group.rotation.set(0, -aim, 0);
+    // Tossed to the left of the aim, a little up, spinning.
+    const sx = Math.sin(aim), sz = -Math.cos(aim);
+    d.vel.set(sx * 2.2 + Math.cos(aim) * 0.6, 2.6, sz * 2.2 + Math.sin(aim) * 0.6);
+    d.spin.set(7, 4, 0);
+    d.life = 3.5;
+    d.landed = false;
+  }
+
+  /** Clear one-off effects (a new round). */
+  clear() {
+    for (const f of this.fades) this.disposeFade(f);
+    this.fades = [];
+    for (const d of this.drops) d.group.visible = false;
+  }
+
+  private flatRing(x: number, z: number, color: number, size: number, life: number, peak: number, grow: number) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 40), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: peak, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.05, z);
+    m.scale.setScalar(size);
+    this.scene.add(m);
+    this.fades.push({ mesh: m, life, max: life, peak, grow });
+  }
+
+  private disposeFade(f: Fading) {
+    this.scene.remove(f.mesh);
+    f.mesh.geometry.dispose();
+    (f.mesh.material as THREE.Material).dispose();
+  }
+
+  update(state: GameState, dt: number) {
+    this.time += dt;
+    this.updateSection(state);
+    // Bubbles: one pooled view per pickup on the floor.
+    const live = state.pickups.filter((k) => k.cooldown === 0).slice(0, POOL);
+    const used = new Set<BubbleView>();
+    for (const k of live) {
+      const b = this.bubbles.find((v) => v.id === k.id && !used.has(v)) ?? this.bubbles.find((v) => !used.has(v) && !live.some((q) => q.id === v.id))!;
+      used.add(b);
+      if (b.id !== k.id) { b.id = k.id; b.spawnedAt = this.time; }
+      if (b.kind !== k.kind) {
+        b.kind = k.kind;
+        const c = POWERUP_COLORS[k.kind];
+        (b.shell.material as THREE.MeshStandardMaterial).color.setHex(c);
+        (b.shell.material as THREE.MeshStandardMaterial).emissive.setHex(c);
+        (b.rim.material as THREE.MeshBasicMaterial).color.setHex(c);
+        (b.ring.material as THREE.MeshBasicMaterial).color.setHex(c);
+        (b.icon.material as THREE.SpriteMaterial).map = this.icons[k.kind];
+      }
+      const r = config.pickupRadius;
+      const pop = Math.min(1, (this.time - b.spawnedAt) / 0.25); // grows in when it appears
+      const ease = 1 - (1 - pop) * (1 - pop);
+      const phase = k.id * 1.7;
+      b.group.position.set(k.x, BOB_Y + Math.sin(this.time * 2.4 + phase) * 0.08, k.z);
+      b.group.scale.setScalar(ease * (1 + Math.sin(this.time * 4 + phase) * 0.03));
+      b.shell.scale.setScalar(r);
+      b.rim.scale.setScalar(r * 1.06);
+      b.icon.scale.setScalar(r * 1.35);
+      // About to pop on its own: blink.
+      const ending = k.life > 0 && k.life < 3 * config.tickRate;
+      b.group.visible = !ending || Math.floor(this.time * 8) % 2 === 0;
+      b.ring.visible = true;
+      b.ring.position.set(k.x, 0.03, k.z);
+      b.ring.scale.setScalar(r * (1.05 + 0.08 * Math.sin(this.time * 3 + phase)));
+    }
+    for (const b of this.bubbles) if (!used.has(b)) { b.group.visible = false; b.ring.visible = false; b.id = -1; }
+
+    // Fading one-offs.
+    this.fades = this.fades.filter((f) => {
+      f.life -= dt;
+      const t = Math.max(0, f.life / f.max);
+      (f.mesh.material as THREE.MeshBasicMaterial).opacity = f.peak * t;
+      if (f.grow) f.mesh.scale.multiplyScalar(Math.max(0.01, 1 + f.grow * dt));
+      if (f.life > 0) return true;
+      this.disposeFade(f);
+      return false;
+    });
+
+    // Dropped shotguns: fall, bounce once, lie on the floor, then sink away.
+    for (const d of this.drops) {
+      if (!d.group.visible || d.life <= 0) { if (d.life <= 0) d.group.visible = false; continue; }
+      d.life -= dt;
+      const g = d.group;
+      if (!d.landed) {
+        d.vel.y -= 14 * dt;
+        g.position.addScaledVector(d.vel, dt);
+        g.rotation.x += d.spin.x * dt;
+        g.rotation.y += d.spin.y * dt;
+        if (g.position.y <= 0.08) {
+          g.position.y = 0.08;
+          if (d.vel.y < -3) { d.vel.y *= -0.3; d.vel.x *= 0.5; d.vel.z *= 0.5; d.spin.multiplyScalar(0.4); }
+          else { d.landed = true; g.rotation.x = Math.PI / 2; } // settles on its side
+        }
+      } else if (d.life < 0.6) {
+        g.position.y = 0.08 - (0.6 - d.life) * 0.3; // sinks into the floor
+      }
+      if (d.life <= 0) g.visible = false;
+    }
+  }
+
+  /** Practice: a marked-out "POWER-UPS" area on the floor around the pads. */
+  private updateSection(state: GameState) {
+    const pads = state.sandbox ? state.pickups.filter((k) => k.pad) : [];
+    if (!pads.length) { if (this.section) this.section.visible = false; return; }
+    if (!this.section) {
+      // A strip along the row of pads (the row runs left to right on screen), with a label above it.
+      const a = pads[0], z = pads[pads.length - 1];
+      const len = Math.hypot(z.x - a.x, z.z - a.z);
+      const w = len + 2.8, d = 2.9;
+      const g = new THREE.Group();
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.05, depthWrite: false }));
+      floor.rotation.x = -Math.PI / 2;
+      g.add(floor);
+      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(w, d)), new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 }));
+      edge.rotation.x = -Math.PI / 2;
+      g.add(edge);
+      // Label painted on the floor along the section's top edge.
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 64;
+      const x = c.getContext('2d')!;
+      x.fillStyle = 'rgba(255,255,255,0.75)';
+      x.font = '700 40px system-ui, sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText('P O W E R - U P S', 256, 34);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const label = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 0.6), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+      label.rotation.x = -Math.PI / 2;
+      label.position.set(0, 0.001, -d / 2 - 0.45); // just outside the strip, on the side away from the camera
+      g.add(label);
+      g.position.set((a.x + z.x) / 2, 0.015, (a.z + z.z) / 2);
+      g.rotation.y = -Math.atan2(z.z - a.z, z.x - a.x);
+      this.scene.add(g);
+      this.section = g;
+    }
+    this.section.visible = true;
+  }
+}

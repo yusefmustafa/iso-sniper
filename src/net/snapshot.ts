@@ -1,9 +1,9 @@
-import type { GameState, Phase, Stance } from '../sim/types';
+import { POWERUP_KINDS, type GameState, type Phase, type Stance } from '../sim/types';
 
 /** Copy everything the sim mutates. The arena is static during a match, so it is shared. */
 export function cloneState(s: GameState): GameState {
   return {
-    ...s, score: [...s.score], players: s.players.map((p) => ({ ...p })), events: [],
+    ...s, score: [...s.score], players: s.players.map((p) => ({ ...p })), events: [], pickups: s.pickups.map((k) => ({ ...k })),
     blitz: s.blitz ? { ...s.blitz, respawnTicks: [...s.blitz.respawnTicks] } : undefined,
     stats: { shots: [...s.stats.shots], hits: [...s.stats.hits], charged: [...s.stats.charged], longest: [...s.stats.longest], kills: [...s.stats.kills] },
   };
@@ -17,10 +17,13 @@ export function hashState(s: GameState): number {
   const nums: number[] = [s.tick, s.seed, PHASES.indexOf(s.phase), s.phaseTicks, s.round, ...s.score, s.hitstop, s.slowmoTicks,
     ...s.stats.shots, ...s.stats.hits, ...s.stats.charged, ...s.stats.longest, ...s.stats.kills, s.players.length];
   if (s.blitz) nums.push(s.blitz.clock, +s.blitz.overtime, ...s.blitz.respawnTicks);
+  nums.push(s.pickupClock, s.nextPickupId, s.pickups.length);
+  for (const k of s.pickups) nums.push(k.id, POWERUP_KINDS.indexOf(k.kind), k.x, k.z, k.life, +k.pad, k.cooldown);
   for (const p of s.players) {
     nums.push(p.x, p.z, p.vx, p.vz, p.aim, p.hp, STANCES.indexOf(p.stance), +p.ads, p.adsTicks, p.boltTicks, p.boltTotalTicks, p.gunRaiseTicks,
       p.rollTicks, p.rollDirX, p.rollDirZ, p.rollCooldownTicks, p.sinceRollTicks, p.fireBuffer, p.rollBuffer,
-      p.knockX, p.knockZ, p.knockTicks, p.stunTicks, p.invulnTicks, +p.adsLock, p.sprintRamp, p.sprintBlockTicks, +p.prevFire, +p.prevRoll);
+      p.knockX, p.knockZ, p.knockTicks, p.stunTicks, p.invulnTicks, +p.adsLock, p.sprintRamp, p.sprintBlockTicks, +p.prevFire, +p.prevRoll,
+      p.phaseBuffTicks, +p.rollPhased, p.fmjShots, p.shotgunShots);
   }
   const bytes = new Uint8Array(new Float64Array(nums).buffer);
   let h = 0x811c9dc5;

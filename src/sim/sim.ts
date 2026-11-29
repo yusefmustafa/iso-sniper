@@ -2,7 +2,8 @@ import { config as defaultConfig, type Config } from '../config';
 import { defaultArena, rayToCircle, rayToWorld, resolveCircle } from './arena';
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
-import { emptyStats, MAX_PLAYERS, type Command, type GameState, type MatchRules, type PlayerState } from './types';
+import { phaseTarget, resetPickups, tickPickups } from './powerups';
+import { emptyStats, MAX_PLAYERS, type Arena, type Command, type GameState, type MatchRules, type PlayerState } from './types';
 
 /**
  * The game rules. step() is a pure function of (state, commands, config):
@@ -55,6 +56,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     rollTicks: 0, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
+    phaseBuffTicks: 0, rollPhased: false, fmjShots: 0, shotgunShots: 0,
   };
 }
 
@@ -70,7 +72,9 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
     tick: 0, seed: opts.seed ?? 12345, phase: 'countdown', phaseTicks: secToTicks(cfg.countdownTime, cfg),
     round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: defaultArena(n), events: [],
     rules, blitz: rules.mode === 'blitz' ? newBlitz(n, rules, cfg) : undefined,
+    pickups: [], pickupClock: 0, nextPickupId: 1,
   };
+  resetPickups(state, cfg);
   for (let i = 0; i < n; i++) state.players.push(newPlayer(i, state, i > 0 && !!opts.dummyP2, cfg));
   state.events.push({ type: 'roundStart', round: 1 });
   return state;
@@ -81,6 +85,7 @@ const newBlitz = (n: number, rules: MatchRules, cfg: Config) =>
 
 export function resetRound(state: GameState, cfg: Config = defaultConfig) {
   state.players = state.players.map((p) => newPlayer(p.id, state, p.dummy, cfg));
+  resetPickups(state, cfg); // HP mode: every round starts with a clean floor
   state.phase = 'countdown';
   state.phaseTicks = secToTicks(cfg.countdownTime, cfg);
   state.events.push({ type: 'roundStart', round: state.round });
@@ -98,10 +103,10 @@ export const chargeTicksFor = (_p: PlayerState, cfg: Config = defaultConfig) =>
 
 /** 0..1 progress of the empowered charge; 0 unless kneeling in focus. */
 export const chargeProgress = (p: PlayerState, cfg: Config = defaultConfig) =>
-  p.ads && p.stance === 'kneel' ? Math.min(1, p.adsTicks / Math.max(1, chargeTicksFor(p, cfg))) : 0;
+  p.ads && p.stance === 'kneel' && p.shotgunShots === 0 ? Math.min(1, p.adsTicks / Math.max(1, chargeTicksFor(p, cfg))) : 0;
 
 export const isCharged = (p: PlayerState, cfg: Config = defaultConfig) =>
-  p.ads && p.stance === 'kneel' && p.adsTicks >= chargeTicksFor(p, cfg);
+  p.ads && p.stance === 'kneel' && p.shotgunShots === 0 && p.adsTicks >= chargeTicksFor(p, cfg);
 
 /** Can this player's gun fire or aim right now (ignoring the bolt)? */
 export const gunUp = (p: PlayerState) => p.stance !== 'roll' && p.stance !== 'sprint' && p.gunRaiseTicks === 0;
@@ -169,6 +174,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
     else if (state.blitz && --state.blitz.respawnTicks[p.id] <= 0) blitzRespawn(state, p.id, cfg);
   }
   separatePlayers(state, cfg);
+  if (state.phase === 'playing') tickPickups(state, cfg);
 }
 
 // ---------------------------------------------------------------- Blitz
@@ -293,15 +299,27 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     const n = dhypot(dx, dz) || 1;
     p.rollDirX = dx / n; p.rollDirZ = dz / n;
     p.stance = 'roll';
-    p.rollTicks = secToTicks(cfg.rollTime, cfg);
     p.ads = false; p.adsTicks = 0;
     p.gunRaiseTicks = 0;
-    state.events.push({ type: 'roll', player: p.id });
+    if (p.phaseBuffTicks > 0) {
+      // Phase: the roll becomes an instant blink, over cover if there's room on the far side,
+      // then a short recovery that still counts as a roll (so roll into focus still kneels).
+      const to = phaseTarget(state.arena, p.x, p.z, p.rollDirX, p.rollDirZ, cfg.phaseDistance, cfg.playerRadius);
+      state.events.push({ type: 'phase', player: p.id, fromX: p.x, fromZ: p.z, toX: to.x, toZ: to.z });
+      p.x = to.x; p.z = to.z;
+      p.rollPhased = true;
+      p.rollTicks = Math.max(1, secToTicks(cfg.phaseTime, cfg));
+    } else {
+      p.rollPhased = false;
+      p.rollTicks = secToTicks(cfg.rollTime, cfg);
+      state.events.push({ type: 'roll', player: p.id });
+    }
   }
 
   // Roll end: ADS held (or pressed shortly after) drops you into a kneel.
   if (p.stance === 'roll' && p.rollTicks === 0) {
     p.stance = 'normal';
+    p.rollPhased = false;
     p.sinceRollTicks = 0;
     p.rollCooldownTicks = secToTicks(cfg.rollCooldown, cfg);
   }
@@ -359,7 +377,12 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (p.stance === 'kneel') speed = 0;
 
   const dt = 1 / cfg.tickRate;
-  if (p.stance === 'roll') {
+  if (p.stance === 'roll' && p.rollPhased) {
+    // After a blink you come out of it at walking speed, still heading the same way.
+    p.vx = p.rollDirX * cfg.walkSpeed;
+    p.vz = p.rollDirZ * cfg.walkSpeed;
+    p.rollTicks--;
+  } else if (p.stance === 'roll') {
     const total = secToTicks(cfg.rollTime, cfg);
     const t = (total - p.rollTicks) / total; // 0..1 through the roll
     // Full speed for the first half, then a smooth ease down to rollEndSpeedFactor,
@@ -437,8 +460,11 @@ function separatePlayers(state: GameState, cfg: Config) {
  * A normal shot stops on the first player. A piercing one runs on to the wall and hits
  * everyone on the way (`hits`, nearest first).
  */
-export function traceShot(state: GameState, shooter: number, ox: number, oz: number, dx: number, dz: number, beam: number, cfg: Config = defaultConfig, pierce = false) {
-  const wallDist = rayToWorld(state.arena, ox, oz, dx, dz, cfg.shotRange);
+export function traceShot(state: GameState, shooter: number, ox: number, oz: number, dx: number, dz: number, beam: number, cfg: Config = defaultConfig, pierce = false,
+  opts: { throughCover?: boolean; range?: number } = {}) {
+  // FMJ: cover doesn't stop the shot (the arena's outer walls still do).
+  const arena = opts.throughCover ? openArena(state.arena) : state.arena;
+  const wallDist = rayToWorld(arena, ox, oz, dx, dz, opts.range ?? cfg.shotRange);
   const found: { id: number; t: number }[] = [];
   for (const o of state.players) {
     if (o.id === shooter || o.hp <= 0) continue;
@@ -450,7 +476,7 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
       if (t < wallDist) {
         const cx = o.x - ox, cz = o.z - oz;
         const dc = dhypot(cx, cz);
-        if (dc > r && rayToWorld(state.arena, ox, oz, cx / dc, cz / dc, dc - r) < dc - r) t = Infinity;
+        if (dc > r && rayToWorld(arena, ox, oz, cx / dc, cz / dc, dc - r) < dc - r) t = Infinity;
       }
     }
     if (t < wallDist) found.push({ id: o.id, t });
@@ -461,7 +487,21 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
   return { hit: hits.length ? hits[0] : null, hits, dist, hitDists: found.slice(0, hits.length).map((f) => f.t) };
 }
 
+const openArenas = new WeakMap<Arena, Arena>();
+/** The arena without its cover (for FMJ shots). Cached per arena. */
+export function openArena(arena: Arena): Arena {
+  let o = openArenas.get(arena);
+  if (!o) { o = { ...arena, boxes: [] }; openArenas.set(arena, o); }
+  return o;
+}
+
+/** How this player's next shot behaves, for the sim and for the cone, laser and HUD. */
+export const shotMods = (p: PlayerState) => ({ fmj: p.fmjShots > 0, shotgun: p.shotgunShots > 0 });
+
 function fire(state: GameState, p: PlayerState, cfg: Config) {
+  const { fmj, shotgun } = shotMods(p);
+  if (fmj) p.fmjShots--;
+  if (shotgun) { fireShotgun(state, p, fmj, cfg); return; }
   const aimed = p.ads;
   const charged = isCharged(p, cfg);
   // Hip-fire spreads randomly inside the cone; an aimed shot goes exactly down the laser.
@@ -472,12 +512,12 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
 
   // The empowered shot is a thick beam, and (with chargedPierce) it runs through everyone on its line.
   const pierce = charged && cfg.chargedPierce >= 0.5;
-  const { hit, hits, dist, hitDists } = traceShot(state, p.id, ox, oz, dx, dz, charged ? cfg.chargedBeamRadius : 0, cfg, pierce);
+  const { hit, hits, dist, hitDists } = traceShot(state, p.id, ox, oz, dx, dz, charged ? cfg.chargedBeamRadius : 0, cfg, pierce, { throughCover: fmj });
 
   state.events.push({
     type: 'shot', player: p.id, fromX: ox, fromZ: oz,
     toX: ox + dx * dist, toZ: oz + dz * dist, charged, aimed, hit, hits,
-    blocked: !pierce && hit !== null && state.players[hit].invulnTicks > 0,
+    blocked: !pierce && hit !== null && state.players[hit].invulnTicks > 0, fmj,
   });
 
   p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(charged ? cfg.chargedBoltTime : cfg.boltTime, cfg));
@@ -511,15 +551,58 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   }
 }
 
+/**
+ * Shotgun: pellets spread evenly across a wide cone (no randomness: the blast fills the cone),
+ * each stopping on the first player or wall within shotgunRange. Every player any pellet
+ * touches takes one hit. After the last shell the shotgun is dropped.
+ */
+function fireShotgun(state: GameState, p: PlayerState, fmj: boolean, cfg: Config) {
+  const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);
+  const n = Math.max(1, Math.round(cfg.shotgunPellets));
+  const half = (cfg.shotgunSpreadDeg / 2) * DEG;
+  const pellets: { toX: number; toZ: number }[] = [];
+  const nearest = new Map<number, number>(); // player -> closest pellet hit
+  for (let i = 0; i < n; i++) {
+    const ang = n === 1 ? p.aim : p.aim - half + (2 * half * i) / (n - 1);
+    const dx = dcos(ang), dz = dsin(ang);
+    const { hit, dist } = traceShot(state, p.id, ox, oz, dx, dz, 0, cfg, false, { throughCover: fmj, range: cfg.shotgunRange });
+    pellets.push({ toX: ox + dx * dist, toZ: oz + dz * dist });
+    if (hit !== null && !(nearest.get(hit)! <= dist)) nearest.set(hit, dist);
+  }
+  const hits = [...nearest.entries()].sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([id]) => id);
+  const fx = dcos(p.aim), fz = dsin(p.aim);
+  state.events.push({
+    type: 'shot', player: p.id, fromX: ox, fromZ: oz, toX: ox + fx * cfg.shotgunRange, toZ: oz + fz * cfg.shotgunRange,
+    charged: false, aimed: p.ads, hit: hits[0] ?? null, hits, blocked: hits.length > 0 && hits.every((id) => state.players[id].invulnTicks > 0),
+    fmj, pellets,
+  });
+  p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(cfg.shotgunBoltTime, cfg));
+  p.adsTicks = 0;
+  p.shotgunShots--;
+  if (p.shotgunShots === 0) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim });
+  state.stats.shots[p.id]++;
+  if (state.blitz) p.invulnTicks = 0;
+  let landed = false;
+  for (const id of hits) {
+    const o = state.players[id];
+    if (o.invulnTicks > 0) continue;
+    if (!landed) { landed = true; state.stats.hits[p.id]++; }
+    state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], nearest.get(id)!);
+    // Pushed straight away from the shooter.
+    const dx = o.x - p.x, dz = o.z - p.z, d = dhypot(dx, dz) || 1;
+    if (applyHit(state, p, o, false, dx / d, dz / d, cfg, cfg.shotgunKnockback)) return;
+  }
+}
+
 /** One player is struck by p's shot. Returns true when that ended the round or match. */
-function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boolean, dx: number, dz: number, cfg: Config): boolean {
+function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boolean, dx: number, dz: number, cfg: Config, knockback = cfg.knockback): boolean {
   const damage = charged ? cfg.chargedDamage : 1;
   // Sandbox "no damage": the hit lands (knockback, stun, flash) but takes no HP and grants no invulnerability.
   const sb = state.sandbox;
   const harmless = !!sb && !(o.id === 0 ? sb.youTakeDamage : sb.targetsTakeDamage);
   if (!harmless) o.hp = Math.max(0, o.hp - damage);
-  o.knockX = dx * cfg.knockback / cfg.knockbackTime;
-  o.knockZ = dz * cfg.knockback / cfg.knockbackTime;
+  o.knockX = dx * knockback / cfg.knockbackTime;
+  o.knockZ = dz * knockback / cfg.knockbackTime;
   o.knockTicks = secToTicks(cfg.knockbackTime, cfg);
   o.stunTicks = secToTicks(cfg.hitStunTime, cfg);
   o.invulnTicks = harmless ? 0 : secToTicks(cfg.invulnTime, cfg);
@@ -582,5 +665,6 @@ export function restartMatch(state: GameState, cfg: Config = defaultConfig): voi
   state.hitstop = 0;
   if (state.blitz) state.blitz = newBlitz(state.players.length, state.rules, cfg);
   state.slowmoTicks = 0;
+  state.nextPickupId = 1;
   resetRound(state, cfg);
 }
