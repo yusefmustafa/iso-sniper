@@ -1,3 +1,4 @@
+import { clonePool, hashPool } from '../sim/pool';
 import { POWERUP_KINDS, type GameState, type Phase, type Stance } from '../sim/types';
 
 /** Copy everything the sim mutates. The arena is static during a match, so it is shared. */
@@ -5,6 +6,7 @@ export function cloneState(s: GameState): GameState {
   return {
     ...s, score: [...s.score], players: s.players.map((p) => ({ ...p })), events: [], pickups: s.pickups.map((k) => ({ ...k })), wires: s.wires.map((w) => ({ ...w })),
     blitz: s.blitz ? { ...s.blitz, respawnTicks: [...s.blitz.respawnTicks] } : undefined,
+    pool: s.pool ? clonePool(s.pool) : undefined,
     stats: { shots: [...s.stats.shots], hits: [...s.stats.hits], charged: [...s.stats.charged], longest: [...s.stats.longest], kills: [...s.stats.kills] },
   };
 }
@@ -17,6 +19,7 @@ export function hashState(s: GameState): number {
   const nums: number[] = [s.tick, s.seed, PHASES.indexOf(s.phase), s.phaseTicks, s.round, ...s.score, s.hitstop, s.slowmoTicks,
     ...s.stats.shots, ...s.stats.hits, ...s.stats.charged, ...s.stats.longest, ...s.stats.kills, s.players.length, s.waiting];
   if (s.blitz) nums.push(s.blitz.clock, +s.blitz.overtime, ...s.blitz.respawnTicks);
+  if (s.pool) hashPool(s.pool, nums);
   nums.push(s.pickupClock, s.nextPickupId, s.pickups.length);
   for (const k of s.pickups) nums.push(k.id, POWERUP_KINDS.indexOf(k.kind), k.x, k.z, k.life, +k.pad, k.cooldown);
   nums.push(s.wires.length);
