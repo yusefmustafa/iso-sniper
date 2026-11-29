@@ -19,7 +19,7 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type GameSt
  * Shield). You hold one per category: a new pickup replaces the old one in its category, and
  * power-ups from different categories work together.
  *
- * Online matches spawn them at random clear spots from the match seed (deterministic, so
+ * Online matches spawn them (all but FMJ) at random clear spots from the match seed (deterministic, so
  * every peer agrees). The practice sandbox has a fixed row of pads that refill instead.
  */
 
@@ -134,12 +134,15 @@ export function tickPickups(state: GameState, cfg: Config) {
   if (!state.sandbox) state.pickups = state.pickups.filter((k) => k.life >= 0);
 }
 
+/** The kinds that spawn in online matches. FMJ is left out (yusef, 2026-11-29); it stays on its Practice pad. */
+export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS.filter((k) => k !== 'fmj');
+
 /**
  * A new bubble at a random open spot: clear of cover, a few meters from every living player
  * and from the other bubbles. Uses the match RNG, so every peer picks the same spot.
  */
 function spawnRandom(state: GameState, cfg: Config) {
-  const kind = POWERUP_KINDS[Math.min(POWERUP_KINDS.length - 1, Math.floor(nextRandom(state) * POWERUP_KINDS.length))];
+  const kind = MATCH_SPAWN_KINDS[Math.min(MATCH_SPAWN_KINDS.length - 1, Math.floor(nextRandom(state) * MATCH_SPAWN_KINDS.length))];
   const a = state.arena;
   for (let tries = 0; tries < 16; tries++) {
     const x = (nextRandom(state) * 2 - 1) * (a.width / 2 - 2);
