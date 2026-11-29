@@ -122,6 +122,15 @@ export function resolveCircle(arena: Arena, p: { x: number; z: number }, r: numb
       else p.z = maxZ + r;
     }
   }
+  // Eight-ball: the table blocks players (shots fly over it). Pushed out the nearest side.
+  const t = arena.table;
+  if (t) {
+    const ex = t.w / 2 + t.rail + r, ez = t.d / 2 + t.rail + r;
+    if (Math.abs(p.x) < ex && Math.abs(p.z) < ez) {
+      if (ex - Math.abs(p.x) < ez - Math.abs(p.z)) p.x = p.x < 0 ? -ex : ex;
+      else p.z = p.z < 0 ? -ez : ez;
+    }
+  }
   p.x = Math.max(-hx, Math.min(hx, p.x));
   p.z = Math.max(-hz, Math.min(hz, p.z));
 }

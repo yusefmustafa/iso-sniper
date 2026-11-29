@@ -69,6 +69,26 @@ table: everyone moves and shoots in real time on a felt with six pockets and a r
 Physics lives in `src/sim/pool.ts` (deterministic, rolled back like the rest of the sim), drawing in
 `src/render/pool.ts`, numbers under "Pool Brawl" in `src/config.ts`.
 
+## 8-Ball (prototype)
+
+A fourth mode in the room's Customize, and **New: practice 8-Ball vs a bot** on the front screen. Turn-based
+8-ball where your bullet is the cue. The camera squares up to a big table; you walk the walkway around it.
+
+- On your turn you get one shot. The bullet flies over the table and strikes the first ball on its line; hit the
+  white cue ball and it rolls off along the bullet's line. Shots never hurt players.
+- Power: hip fire is a medium shot. Hold Aim and a power meter swings (the ring at your feet and a bar at the
+  bottom); fire when it's where you want it. A Rail Shot (roll into a kneel) is a power break.
+- While you aim, a guide shows where the cue ball goes, the ball it hits and where that ball heads (red if it's not
+  a legal ball for you).
+- 8-ball rules, kept simple: sink one of yours and you shoot again. The first legal pot claims solids or stripes.
+  Fouls (missing every ball, shooting an object ball, the cue touching nothing or the wrong ball first, a scratch,
+  or the 30 s shot clock) pass the turn and give the other side two shots. Sink the 8 after your group to win; early
+  or on a foul loses. The 8 on the break wins (golden break).
+- 3 or 4 players play as two teams (slots 1 + 3 against 2 + 4), taking turns.
+
+Rules and physics live in `src/sim/eightball.ts`, drawing in `src/render/eightball.ts`, the bot in
+`src/bot/eightball.ts`, numbers under "8-Ball" in `src/config.ts`.
+
 ## Online play
 
 Flow: type a name, click **Create online match**, send the link. Your friend opens it, types a name (it

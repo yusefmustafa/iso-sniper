@@ -4,6 +4,7 @@ import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
 import { newPool, rayToBalls, shove, strikeBall, tickPool } from './pool';
+import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
 import { emptyStats, MAX_PLAYERS, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire } from './types';
 
 /**
@@ -71,13 +72,14 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
   const rules = opts.rules ? { ...opts.rules } : { mode: 'hp' as const, hp: cfg.maxHp, minutes: 1 };
   const state: GameState = {
     tick: 0, seed: opts.seed ?? 12345, phase: 'countdown', phaseTicks: secToTicks(cfg.countdownTime, cfg),
-    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: defaultArena(n, rules.mode === 'pool' ? 'table' : undefined), events: [],
-    rules, blitz: rules.mode !== 'hp' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
+    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : undefined), events: [],
+    rules, blitz: rules.mode === 'blitz' || rules.mode === 'pool' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
     pool: rules.mode === 'pool' ? newPool(n, cfg) : undefined,
     pickups: [], pickupClock: 0, nextPickupId: 1, wires: [], waiting: 0,
   };
   resetPickups(state, cfg);
   for (let i = 0; i < n; i++) state.players.push(newPlayer(i, state, i > 0 && !!opts.dummyP2, cfg));
+  if (rules.mode === 'eight') state.eight = newEight(state, cfg);
   state.events.push({ type: 'roundStart', round: 1 });
   return state;
 }
@@ -187,6 +189,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   }
   separatePlayers(state, cfg);
   if (state.phase === 'playing' && state.pool) tickPool(state, cfg, timeScale(state, cfg) / cfg.tickRate, true);
+  if (state.eight) { if (state.phase === 'playing') tickEight(state, cfg); return; } // eight: no wires or power-ups
   if (state.phase === 'playing') tickWires(state, cfg);
   if (state.phase === 'playing' && !state.pool) tickPickups(state, cfg); // no power-ups on the pool table (yet)
 }
@@ -386,6 +389,8 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     p.ads = false; p.adsTicks = 0;
   }
 
+  // Eight-ball: only the player whose turn it is can shoot, and only once every ball has stopped.
+  if (state.eight && !eightCanShoot(state, p)) p.fireBuffer = 0;
   // Fire (buffered press). The gun-raise delay after a sprint only holds back ADS, not hipfire.
   if (p.fireBuffer > 0 && p.boltTicks === 0 && p.stance !== 'roll' && p.stance !== 'sprint') {
     p.fireBuffer = 0;
@@ -543,6 +548,7 @@ export function hipSpreadDeg(p: PlayerState, cfg: Config = defaultConfig): numbe
 }
 
 function fire(state: GameState, p: PlayerState, cfg: Config) {
+  if (state.eight) { eightFire(state, p, cfg); return; }
   const { fmj, shotgun, ricochet, tripwire } = shotMods(p);
   if (fmj) p.fmjShots--;
   if (shotgun) { fireShotgun(state, p, fmj, cfg); return; }
@@ -868,4 +874,5 @@ export function restartMatch(state: GameState, cfg: Config = defaultConfig): voi
   state.slowmoTicks = 0;
   state.nextPickupId = 1;
   resetRound(state, cfg);
+  if (state.eight) state.eight = newEight(state, cfg);
 }

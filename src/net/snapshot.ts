@@ -7,6 +7,10 @@ export function cloneState(s: GameState): GameState {
     ...s, score: [...s.score], players: s.players.map((p) => ({ ...p })), events: [], pickups: s.pickups.map((k) => ({ ...k })), wires: s.wires.map((w) => ({ ...w })),
     blitz: s.blitz ? { ...s.blitz, respawnTicks: [...s.blitz.respawnTicks] } : undefined,
     pool: s.pool ? clonePool(s.pool) : undefined,
+    eight: s.eight ? {
+      ...s.eight, balls: s.eight.balls.map((b) => ({ ...b })), groups: [...s.eight.groups], rot: [...s.eight.rot], sunk: [...s.eight.sunk],
+      potted: [...s.eight.potted], fouls: [...s.eight.fouls],
+    } : undefined,
     stats: { shots: [...s.stats.shots], hits: [...s.stats.hits], charged: [...s.stats.charged], longest: [...s.stats.longest], kills: [...s.stats.kills] },
   };
 }
@@ -20,6 +24,11 @@ export function hashState(s: GameState): number {
     ...s.stats.shots, ...s.stats.hits, ...s.stats.charged, ...s.stats.longest, ...s.stats.kills, s.players.length, s.waiting];
   if (s.blitz) nums.push(s.blitz.clock, +s.blitz.overtime, ...s.blitz.respawnTicks);
   if (s.pool) hashPool(s.pool, nums);
+  const pl = s.eight;
+  if (pl) {
+    nums.push(pl.turn, +pl.rolling, pl.clock, pl.visits, ...pl.groups, ...pl.rot, pl.first, pl.sunk.length, ...pl.sunk, pl.foul, +pl.breakShot, pl.shooter, ...pl.potted, ...pl.fouls);
+    for (const b of pl.balls) nums.push(b.x, b.z, b.vx, b.vz, +b.down);
+  }
   nums.push(s.pickupClock, s.nextPickupId, s.pickups.length);
   for (const k of s.pickups) nums.push(k.id, POWERUP_KINDS.indexOf(k.kind), k.x, k.z, k.life, +k.pad, k.cooldown);
   nums.push(s.wires.length);
