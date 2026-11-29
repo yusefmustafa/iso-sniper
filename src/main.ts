@@ -733,15 +733,16 @@ function frame(now: number) {
 
 // The empowered shot's F2 style is a game rule too. Online matches always use the shipped
 // numbers so every peer simulates the same shot; practice uses the F2 pick (and the ` panel).
-const EMPOWERED_DEFAULTS = { beam: config.chargedBeamRadius, bolt: config.chargedBoltTime };
+const EMPOWERED_DEFAULTS = { beam: config.chargedBeamRadius, bolt: config.chargedBoltTime, pierce: config.chargedPierce };
 let empoweredApplied: string | null = null;
 function applyEmpoweredShot() {
-  const want = mode === 'online' ? 'online' : settings.empoweredShot;
+  const want = mode === 'online' ? 'online' : settings.empoweredStyle;
   if (want === empoweredApplied) return; // set once per change, so the ` panel can still fine-tune
   empoweredApplied = want;
-  const style = want === 'online' ? 'thickFast' : want;
+  const style = want === 'online' ? 'pierce' : want;
   config.chargedBeamRadius = style === 'thin' ? 0 : EMPOWERED_DEFAULTS.beam;
-  config.chargedBoltTime = style === 'thickFast' ? EMPOWERED_DEFAULTS.bolt : config.boltTime;
+  config.chargedBoltTime = style === 'thickFast' || style === 'pierce' ? EMPOWERED_DEFAULTS.bolt : config.boltTime;
+  config.chargedPierce = style === 'pierce' ? EMPOWERED_DEFAULTS.pierce : 0;
 }
 
 // ---------------------------------------------------------------- bot tab
