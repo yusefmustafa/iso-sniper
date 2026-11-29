@@ -304,8 +304,9 @@ window.addEventListener('pointerup', (e) => {
 });
 
 // Sticks and touch lock onto the player you point at (input/lockOn.ts). Mouse aim never does.
-lockHook.fn = (pos, stickAim) => {
+lockHook.fn = (pos, stickAim, laser) => {
   if (settings.lockOn !== 'on' || mode === 'lobby') { lockHook.lock.clear(); return null; }
+  if (laser) return null; // the laser is aimed by hand; the lock waits
   const me = mode === 'online' && session ? session.local : 0;
   return lockHook.lock.update(me, pos, stickAim, state.players.map((o) => ({ x: o.x, z: o.z, alive: o.hp > 0 })));
 };
@@ -323,7 +324,7 @@ if (touch) {
     return dx * dx + dz * dz > 0.01 ? aimThrough(pos.x, pos.z, p.x, p.z) : null;
   };
   touch.assist = (pos, aim) => {
-    if (settings.touchAssist !== 'on') return aim;
+    if (settings.laserAssist !== 'on') return aim;
     const me = mode === 'online' && session ? session.local : 0;
     return touchAssist(state, me, pos, aim, config);
   };

@@ -62,13 +62,14 @@ export class Gamepad implements InputDevice {
       stickAim = this.lastAim = Math.atan2(a.z, a.x);
       c.aimActive = true;
     }
-    // Lock-on: pointing roughly at a player keeps the aim on them as you both move (lockOn.ts).
-    const locked = lockHook.fn?.(pos, stickAim) ?? null;
-    if (locked !== null) { this.lastAim = locked; c.aimActive = true; }
-    c.aim = this.lastAim;
     const b = (i: number) => this.nowButtons[i] ?? false;
     const trigger = (i: number, t: number) => (p.buttons[i]?.value ?? 0) > t || b(i);
     c.ads = trigger(BTN.LT, 0.3);
+    // Lock-on: pointing roughly at a player keeps the aim on them as you both move (lockOn.ts).
+    // Hip fire only: the laser is always aimed by hand.
+    const locked = lockHook.fn?.(pos, stickAim, c.ads) ?? null;
+    if (locked !== null) { this.lastAim = locked; c.aimActive = true; }
+    c.aim = this.lastAim;
     c.fire = trigger(BTN.RT, 0.5);
     c.sprint = b(BTN.LB) || b(BTN.L3);
     if (c.ads && !this.prevAds && b(BTN.A)) this.rollLatched = true;

@@ -209,7 +209,7 @@ export class AimCursor {
         const outer = rayToWorld(this.openArena(state.arena), pos.x, pos.z, aimDx, aimDz, config.shotRange);
         // Locked onto a player (input/lockOn.ts): the crosshair sits on them.
         const lockT = lockHook.lock.target;
-        const lockPos = lockT !== null && lockT !== i && state.players[lockT]?.hp > 0 ? positions[lockT] : null;
+        const lockPos = lockT !== null && lockT !== i && !p.ads && state.players[lockT]?.hp > 0 ? positions[lockT] : null; // the laser never locks
         const want = lockPos ? Math.min(outer, Math.hypot(lockPos.x - pos.x, lockPos.z - pos.z)) : Math.min(outer, stickDistance(src.push ?? 0.55));
         this.reachS[i] += (want - this.reachS[i]) * (1 - Math.exp(-22 * dt)); // eases onto a new lock, smooths jitter
         const others = state.players.map((o, j) => (j === i || o.hp <= 0 ? null : positions[j]));
