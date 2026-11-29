@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { isTouchDevice } from '../input/touch';
 import { config } from '../config';
-import { rayToCircle, rayToWorld } from '../sim/arena';
 import { PALETTE } from '../colors';
-import { chargeProgress, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotOrigin, spawnIndex } from '../sim/sim';
+import { chargeProgress, isCharged, MUZZLE_OFFSET, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
 import { MAX_PLAYERS, type GameState, type PlayerState, type SimEvent } from '../sim/types';
 import { Character, makeGlintTexture, SHOULDER_HEIGHT } from './character';
 import { DeathFx } from './death';
@@ -33,7 +32,7 @@ interface PlayerView {
 
 const MUZZLE_REACH = 1.68; // muzzle distance in front of the character, for the laser
 
-interface Tracer { mesh: THREE.Mesh; life: number; max: number }
+interface Tracer { mesh: THREE.Mesh; life: number; max: number; peak: number }
 interface Spark { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
 
 export class GameRenderer {
@@ -301,13 +300,22 @@ export class GameRenderer {
 
   private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number) {
     const len = Math.hypot(tx - fx, tz - fz);
-    const mat = new THREE.MeshBasicMaterial({ color: charged ? 0xffffff : 0xffe7b8, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
-    const w = charged ? 0.14 : 0.07;
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, w, w), mat);
-    mesh.position.set((fx + tx) / 2, AIM_HEIGHT, (fz + tz) / 2);
-    mesh.rotation.y = -Math.atan2(tz - fz, tx - fx);
-    this.scene.add(mesh);
-    this.tracers.push({ mesh, life: 0.18, max: 0.18 });
+    const add = (color: number, w: number, h: number, life: number, opacity: number) => {
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(len, h, w), mat);
+      mesh.position.set((fx + tx) / 2, AIM_HEIGHT, (fz + tz) / 2);
+      mesh.rotation.y = -Math.atan2(tz - fz, tx - fx);
+      this.scene.add(mesh);
+      this.tracers.push({ mesh, life, max: life, peak: opacity });
+    };
+    if (charged) {
+      // The empowered shot is a thick beam: a soft band as wide as what it hits, around a hot white core.
+      const beamW = Math.max(0.2, config.chargedBeamRadius * 2);
+      add(0xcfe6ff, beamW, beamW * 0.5, 0.32, 0.55);
+      add(0xffffff, 0.16, 0.16, 0.24, 1);
+    } else {
+      add(0xffe7b8, 0.07, 0.07, 0.18, 1);
+    }
     void player;
   }
 
@@ -373,32 +381,29 @@ export class GameRenderer {
       // The exact line a shot takes (the sim's), so whatever the laser stops on is what a shot hits,
       // including cover right in front of you. It's drawn from the rifle's tip.
       const o0 = shotOrigin(pos.x, pos.z, p.aim);
-      let end = rayToWorld(state.arena, o0.x, o0.z, fwdX, fwdZ, config.shotRange);
-      for (const o of state.players) {
-        if (o.id === p.id || o.hp <= 0) continue;
-        end = Math.min(end, rayToCircle(o0.x, o0.z, fwdX, fwdZ, o.x, o.z, hitRadius(o)));
-      }
+      const charged = isCharged(p);
+      // Once the empowered shot is ready the laser stops where the thick beam would, and shows its width.
+      const end = traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, charged ? config.chargedBeamRadius : 0).dist;
       const tip = Math.min(end, MUZZLE_REACH - MUZZLE_OFFSET * 0.5);
       const ox = o0.x + fwdX * tip, oz = o0.z + fwdZ * tip;
       const dist = Math.max(0.001, end - tip);
-      const charged = isCharged(p);
-      const pulse = charged ? 1 + Math.sin(this.time * 30) * 0.25 : 1;
+      const pulse = charged ? 1 + Math.sin(this.time * 30) * 0.12 : 1;
       const progress = chargeProgress(p);
-      const outerW = (charged ? 0.16 : 0.07 + progress * 0.04) * pulse;
+      const outerW = (charged ? Math.max(0.16, config.chargedBeamRadius * 2) : 0.07 + progress * 0.04) * pulse;
       const coreW = charged ? 0.05 : 0.025;
       for (const [m, w] of [[v.laserOuter, outerW], [v.laserCore, coreW]] as const) {
         m.scale.set(dist, w, w);
         m.position.set(ox + fwdX * dist / 2, AIM_HEIGHT, oz + fwdZ * dist / 2);
         m.rotation.y = -p.aim;
       }
-      (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = charged ? 0.85 : 0.4 + progress * 0.3;
+      (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = charged ? (outerW > 0.25 ? 0.5 : 0.85) : 0.4 + progress * 0.3;
     }
 
     // Ground ring: bolt progress while cycling, otherwise charge progress in ADS.
     const ringMat = v.ring.material as THREE.MeshBasicMaterial;
     let frac = 0;
     if (p.boltTicks > 0) {
-      frac = 1 - p.boltTicks / secToTicks(config.boltTime);
+      frac = 1 - p.boltTicks / Math.max(1, p.boltTotalTicks);
       ringMat.color.setHex(0x8b909b);
     } else if (p.ads && p.stance === 'kneel') {
       frac = chargeProgress(p);
@@ -466,7 +471,7 @@ export class GameRenderer {
     this.tracers = this.tracers.filter((t) => {
       t.life -= dt;
       const m = t.mesh.material as THREE.MeshBasicMaterial;
-      m.opacity = Math.max(0, t.life / t.max);
+      m.opacity = Math.max(0, t.life / t.max) * t.peak;
       t.mesh.scale.y = t.mesh.scale.z = 0.4 + 0.6 * (t.life / t.max);
       if (t.life <= 0) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); m.dispose(); return false; }
       return true;
