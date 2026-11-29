@@ -29,12 +29,17 @@ const TAU = Math.PI * 2;
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 interface Leg { hip: THREE.Group; knee: THREE.Group; ankle: THREE.Group }
-interface Arm { shoulder: THREE.Vector3; upper: THREE.Mesh; fore: THREE.Mesh; elbow: THREE.Mesh; hand: THREE.Mesh; grip: THREE.Vector3; pole: THREE.Vector3 }
+interface ArmMeshes { upper: THREE.Mesh; fore: THREE.Mesh; elbow: THREE.Mesh; hand: THREE.Mesh }
+interface Arm extends ArmMeshes { shoulder: THREE.Vector3; grip: THREE.Vector3; pole: THREE.Vector3; tac: ArmMeshes }
 
 export class Character {
   readonly root = new THREE.Group();
   /** Hit flash: [shell, accent] materials. */
   private materials: THREE.MeshStandardMaterial[];
+  /** Body parts per look (F2 'Body'), toggled by visibility; the rifle and the pivots are shared. */
+  private robotParts: THREE.Object3D[] = [];
+  private tacParts: THREE.Object3D[] = [];
+  private bodyTac: boolean | null = null;
   private body = new THREE.Group();
   private pivot = new THREE.Group();
   private model = new THREE.Group();
@@ -93,9 +98,16 @@ export class Character {
     const tan = new THREE.MeshStandardMaterial({ color: 0xa48d62, roughness: 0.75, metalness: 0.05 });
     const shotgunWood = new THREE.MeshStandardMaterial({ color: 0x5a3a24, roughness: 0.7, metalness: 0.05 });
     const lens = new THREE.MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.1, metalness: 0.9, emissive: c, emissiveIntensity: 0.35 });
-    this.materials = [shell, accent];
+    // Tactical look: a faceted mannequin in a muted take on your color, with dark joints and a plate carrier.
+    const tacTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0x3a4048), 0.48);
+    const tShell = new THREE.MeshStandardMaterial({ color: tacTint(color), roughness: 0.72, metalness: 0.08, flatShading: true, emissive: c, emissiveIntensity: 0.04 });
+    const tBand = new THREE.MeshStandardMaterial({ color: 0x1b1e23, roughness: 0.8, metalness: 0.15, flatShading: true });
+    // Visor: brighter than the other color trim, with an additive halo around it.
+    const visorMat = new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, metalness: 0.1, emissive: c, emissiveIntensity: 2.2 });
+    const visorHalo = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.materials = [shell, accent, tShell];
     this.recolor = (hex: number) => {
-      this.color = hex; accent.color.setHex(hex); lens.emissive.setHex(hex);
+      this.color = hex; accent.color.setHex(hex); lens.emissive.setHex(hex); tShell.color.copy(tacTint(hex)); visorMat.color.setHex(hex); visorMat.emissive.setHex(hex); visorHalo.color.setHex(hex);
       this.sparkMat?.color.setHex(hex); this.markMat?.color.setHex(hex);
       for (const gh of this.ghosts) gh.mat.color.setHex(hex);
     };
@@ -122,35 +134,66 @@ export class Character {
     const ellipsoid = (rx: number, ry: number, rz: number) => new THREE.SphereGeometry(1, 20, 14).scale(rx, ry, rz);
     const alongX = (geo: THREE.BufferGeometry) => geo.rotateZ(-Math.PI / 2);
 
-    // ---- torso
-    add(m, ellipsoid(0.17, 0.11, 0.2), shell, 0, HIP_Y + 0.02, 0); // pelvis
-    add(m, new THREE.CylinderGeometry(0.1, 0.12, 0.2, 14), joint, 0, HIP_Y + 0.16, 0); // waist
-    add(u, ellipsoid(0.19, 0.25, 0.25), shell, 0, 1.3, 0); // chest
-    add(u, new THREE.BoxGeometry(0.06, 0.16, 0.24), accent, 0.17, 1.33, 0); // chest plate
-    add(u, ellipsoid(0.12, 0.08, 0.1), joint, -0.17, 1.3, 0); // back pack
-    add(u, new THREE.CylinderGeometry(0.05, 0.06, 0.1, 10), joint, 0, 1.55, 0); // neck
+    const robot = (o: THREE.Object3D) => { this.robotParts.push(o); return o; };
+    const tac = (o: THREE.Object3D) => { this.tacParts.push(o); return o; };
+    const facet = (rx: number, ry: number, rz: number, w = 16, h = 12) => new THREE.SphereGeometry(1, w, h).scale(rx, ry, rz);
+    const taper = (top: number, bottom: number, height: number, sides = 14) => new THREE.CylinderGeometry(top, bottom, height, sides);
+
+    // ---- torso (robot)
+    robot(add(m, ellipsoid(0.17, 0.11, 0.2), shell, 0, HIP_Y + 0.02, 0)); // pelvis
+    robot(add(m, new THREE.CylinderGeometry(0.1, 0.12, 0.2, 14), joint, 0, HIP_Y + 0.16, 0)); // waist
+    robot(add(u, ellipsoid(0.19, 0.25, 0.25), shell, 0, 1.3, 0)); // chest
+    robot(add(u, new THREE.BoxGeometry(0.06, 0.16, 0.24), accent, 0.17, 1.33, 0)); // chest plate
+    robot(add(u, ellipsoid(0.12, 0.08, 0.1), joint, -0.17, 1.3, 0)); // back pack
+    robot(add(u, new THREE.CylinderGeometry(0.05, 0.06, 0.1, 10), joint, 0, 1.55, 0)); // neck
     this.head.position.set(0, NECK_Y, 0);
     u.add(this.head);
-    add(this.head, ellipsoid(0.14, 0.16, 0.13), shell, 0.01, 1.68 - NECK_Y, 0); // head
-    add(this.head, new THREE.BoxGeometry(0.05, 0.06, 0.2), accent, 0.13, 1.7 - NECK_Y, 0); // visor
-    for (const side of [-1, 1]) add(u, new THREE.SphereGeometry(0.085, 14, 10), shell, 0, SHOULDER_HEIGHT + 0.06, side * 0.25); // shoulder caps
+    robot(add(this.head, ellipsoid(0.14, 0.16, 0.13), shell, 0.01, 1.68 - NECK_Y, 0)); // head
+    robot(add(this.head, new THREE.BoxGeometry(0.05, 0.06, 0.2), accent, 0.13, 1.7 - NECK_Y, 0)); // visor
+    for (const side of [-1, 1]) robot(add(u, new THREE.SphereGeometry(0.085, 14, 10), shell, 0, SHOULDER_HEIGHT + 0.06, side * 0.25)); // shoulder caps
+
+    // ---- torso (tactical): V-taper chest under a plate carrier, belt, faceless head
+    tac(add(m, facet(0.15, 0.11, 0.18), tShell, 0, HIP_Y + 0.03, 0)); // pelvis
+    tac(add(m, taper(0.125, 0.135, 0.06, 16), tBand, 0, HIP_Y + 0.11, 0)); // belt
+    tac(add(u, taper(0.13, 0.12, 0.14, 16), tShell, 0, 1.09, 0)); // abdomen
+    tac(add(u, taper(0.16, 0.135, 0.05, 16), tBand, 0, 1.175, 0)); // band under the chest
+    tac(add(u, taper(0.27, 0.165, 0.3, 12).scale(0.66, 1, 1), tShell, 0, 1.34, 0)); // chest, wide at the shoulders
+    tac(add(u, taper(0.11, 0.27, 0.08, 12).scale(0.66, 1, 1), tShell, 0, 1.53, 0)); // shoulder slope up to the neck
+    tac(add(u, new THREE.BoxGeometry(0.05, 0.21, 0.25), tBand, 0.145, 1.3, 0)); // plate carrier, front
+    tac(add(u, new THREE.BoxGeometry(0.06, 0.24, 0.27), tBand, -0.15, 1.31, 0)); // plate carrier, back
+    tac(add(u, taper(0.05, 0.062, 0.09, 12), tBand, 0, 1.585, 0)); // neck
+    tac(add(this.head, facet(0.125, 0.155, 0.115, 18, 14), tShell, 0.015, 1.69 - NECK_Y, 0)); // head
+    tac(add(this.head, new THREE.BoxGeometry(0.05, 0.05, 0.19), visorMat, 0.12, 1.705 - NECK_Y, 0)); // glowing visor
+    const halo = tac(add(this.head, new THREE.BoxGeometry(0.075, 0.085, 0.24), visorHalo, 0.118, 1.705 - NECK_Y, 0)) as THREE.Mesh; // its soft glow
+    halo.castShadow = false;
+    for (const side of [-1, 1]) {
+      tac(add(u, facet(0.075, 0.075, 0.075), tBand, 0, SHOULDER_HEIGHT + 0.04, side * 0.25)); // shoulder joint
+      tac(add(u, facet(0.09, 0.085, 0.08), tShell, -0.005, SHOULDER_HEIGHT + 0.08, side * 0.275)); // deltoid
+      tac(add(u, new THREE.BoxGeometry(0.07, 0.05, 0.02), accent, 0, SHOULDER_HEIGHT + 0.05, side * 0.36)); // patch in your color
+    }
 
     // ---- legs: hip -> knee -> ankle, each a pivot
     for (const side of [-1, 1]) {
       const hip = new THREE.Group();
       hip.position.set(0, HIP_Y, side * 0.11);
-      add(hip, new THREE.SphereGeometry(0.075, 12, 10), joint);
-      add(hip, new THREE.CapsuleGeometry(0.075, THIGH - 0.15, 4, 10), shell, 0, -THIGH / 2, 0);
+      robot(add(hip, new THREE.SphereGeometry(0.075, 12, 10), joint));
+      robot(add(hip, new THREE.CapsuleGeometry(0.075, THIGH - 0.15, 4, 10), shell, 0, -THIGH / 2, 0));
+      tac(add(hip, facet(0.072, 0.072, 0.072), tBand));
+      tac(add(hip, taper(0.07, 0.088, THIGH - 0.05, 14), tShell, 0, -THIGH / 2, 0)); // thigh
       const knee = new THREE.Group();
       knee.position.y = -THIGH;
       hip.add(knee);
-      add(knee, new THREE.SphereGeometry(0.065, 12, 10), joint);
-      add(knee, new THREE.CapsuleGeometry(0.065, SHIN - 0.13, 4, 10), shell, 0, -SHIN / 2, 0);
+      robot(add(knee, new THREE.SphereGeometry(0.065, 12, 10), joint));
+      robot(add(knee, new THREE.CapsuleGeometry(0.065, SHIN - 0.13, 4, 10), shell, 0, -SHIN / 2, 0));
+      tac(add(knee, facet(0.062, 0.062, 0.062), tBand));
+      tac(add(knee, facet(0.035, 0.06, 0.055, 10, 8), tBand, 0.06, -0.03, 0)); // knee pad
+      tac(add(knee, taper(0.048, 0.066, SHIN - 0.05, 14), tShell, 0, -SHIN / 2, 0)); // shin
       const ankle = new THREE.Group();
       ankle.position.y = -SHIN;
       knee.add(ankle);
-      add(ankle, new THREE.BoxGeometry(0.24, 0.08, 0.12), joint, 0.05, -0.02, 0); // boot
-      add(ankle, new THREE.BoxGeometry(0.1, 0.03, 0.125), accent, 0.12, -0.05, 0); // toe cap
+      robot(add(ankle, new THREE.BoxGeometry(0.24, 0.08, 0.12), joint, 0.05, -0.02, 0)); // boot
+      robot(add(ankle, new THREE.BoxGeometry(0.1, 0.03, 0.125), accent, 0.12, -0.05, 0)); // toe cap
+      tac(add(ankle, new THREE.BoxGeometry(0.25, 0.09, 0.115), tBand, 0.05, -0.025, 0)); // boot
       m.add(hip);
       this.legs.push({ hip, knee, ankle });
     }
@@ -204,14 +247,21 @@ export class Character {
     g.add(this.glint);
 
     // ---- arms: solved each frame from shoulder to the hand holds on the rifle (two-bone IK)
-    const armSeg = (r: number) => add(u, new THREE.CylinderGeometry(r, r * 0.9, 1, 10), shell);
+    const armSeg = (r: number) => robot(add(u, new THREE.CylinderGeometry(r, r * 0.9, 1, 10), shell)) as THREE.Mesh;
+    // Tactical arms taper from shoulder to wrist (the cylinder's +Y end points down the arm).
+    const tacSeg = (r: number) => tac(add(u, taper(r * 0.8, r, 1, 14), tShell)) as THREE.Mesh;
     for (const side of [1, -1]) {
       this.arms.push({
         shoulder: new THREE.Vector3(0, SHOULDER_HEIGHT + 0.04, side * 0.25),
         upper: armSeg(0.055),
         fore: armSeg(0.048),
-        elbow: add(u, new THREE.SphereGeometry(0.055, 10, 8), joint),
-        hand: add(u, new THREE.SphereGeometry(0.05, 10, 8), joint),
+        elbow: robot(add(u, new THREE.SphereGeometry(0.055, 10, 8), joint)) as THREE.Mesh,
+        hand: robot(add(u, new THREE.SphereGeometry(0.05, 10, 8), joint)) as THREE.Mesh,
+        tac: {
+          upper: tacSeg(0.062), fore: tacSeg(0.052),
+          elbow: tac(add(u, facet(0.05, 0.05, 0.05), tBand)) as THREE.Mesh,
+          hand: tac(add(u, facet(0.05, 0.045, 0.045, 12, 8), tBand)) as THREE.Mesh,
+        },
         // Right hand on the pistol grip, left hand under the handguard.
         grip: side === 1 ? new THREE.Vector3(0.11, -0.08, 0.0) : new THREE.Vector3(0.44, -0.06, 0),
         pole: side === 1 ? new THREE.Vector3(-0.4, -1, 0.35) : new THREE.Vector3(0.1, -1, -0.5),
@@ -378,6 +428,12 @@ export class Character {
     this.rifle.visible = p.shotgunShots === 0;
     this.shotgun.visible = p.shotgunShots > 0;
     if (!frozen) this.updateGhosts(dt);
+    const bodyTac = settings.bodyStyle === 'tactical';
+    if (bodyTac !== this.bodyTac) {
+      this.bodyTac = bodyTac;
+      for (const o of this.robotParts) o.visible = !bodyTac;
+      for (const o of this.tacParts) o.visible = bodyTac;
+    }
     const tactical = settings.walkStyle === 'tactical';
     const eyeAim = settings.aimPose === 'eye';
     const slideOn = settings.phaseLand !== 'old';
@@ -596,7 +652,7 @@ export class Character {
       const white = this.flash > 0 || blink;
       const glow = !white && this.phaseFlash > 0;
       mat.emissive.setHex(white ? 0xffffff : this.color);
-      mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? 0.6 + 2.4 * this.phaseFlash : i === 0 ? 0.12 : 0.6 + shimmer;
+      mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? 0.6 + 2.4 * this.phaseFlash : i === 0 ? 0.12 : i === 2 ? 0.04 + shimmer * 0.25 : 0.6 + shimmer;
     });
     if (!frozen) this.updateFx(dt);
     // Afterimages take the pose just computed (the skid), so they read as the body mid-blink.
@@ -620,10 +676,12 @@ export class Character {
     const perp = arm.pole.clone().sub(dir.clone().multiplyScalar(arm.pole.dot(dir))).normalize();
     const elbow = s.clone().addScaledVector(dir, Math.cos(a) * UPPER_ARM).addScaledVector(perp, Math.sin(a) * UPPER_ARM);
     const hand = s.clone().addScaledVector(dir, d);
-    placeSegment(arm.upper, s, elbow);
-    placeSegment(arm.fore, elbow, hand);
-    arm.elbow.position.copy(elbow);
-    arm.hand.position.copy(hand);
+    for (const set of [arm, arm.tac]) {
+      placeSegment(set.upper, s, elbow);
+      placeSegment(set.fore, elbow, hand);
+      set.elbow.position.copy(elbow);
+      set.hand.position.copy(hand);
+    }
   }
 }
 
@@ -692,7 +750,7 @@ const NECK_Y = 1.55;
 const SLIDE_IN = 0.035;
 /** Big slide: hold it, then spring up. Recover (default): a short settle out of the blink. */
 const SLIDE_HOLD_BIG = 0.26, SLIDE_DONE_BIG = 0.56, SLIDE_HOLD_REC = 0.1, SLIDE_DONE_REC = 0.34;
-const SLIDE_HOLD_SKATE = 0.14, SLIDE_DONE_SKATE = 0.44;
+const SLIDE_HOLD_SKATE = 0.11, SLIDE_DONE_SKATE = 0.35;
 /** Skate: how far the body turns from the slide direction (left shoulder leading). */
 const SKATE_TURN = 1.35;
 const SLIDE_DONE = SLIDE_DONE_BIG; // the longest, for "not sliding" 
