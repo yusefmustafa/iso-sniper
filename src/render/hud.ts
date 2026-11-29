@@ -9,6 +9,7 @@ import { PALETTE } from '../colors';
 import { photoFromFile } from '../profile';
 import { formatCode } from '../net/roomCode';
 import { isTouchDevice } from '../input/touch';
+import { LobbyStage } from './lobbyStage';
 
 type On = (id: string, value?: string) => void;
 export type LobbyView =
@@ -71,9 +72,12 @@ const held = (p: PlayerState): Record<PowerupKind, number> => ({
 /** A row of pips: filled for uses left, hollow for used. */
 const usePips = (left: number, max: number) => Array.from({ length: Math.max(max, left) }, (_, i) => `<i data-on="${i < left}"></i>`).join('');
 
-/** A row of color buttons. `taken`: colors other players have. */
-const swatches = (current: number, taken: number[] = []) => `<div class="swatches" role="radiogroup" aria-label="Your color">${PALETTE.map((c, i) =>
-  `<button class="swatch" data-id="color" data-slot="${i}" style="--c:${hex(c.hex)}" role="radio" aria-checked="${i === current}" title="${c.name}${taken.includes(i) ? ' (taken)' : ''}" aria-label="${c.name}" ${taken.includes(i) && i !== current ? 'disabled' : ''}></button>`).join('')}</div>`;
+/** The compact color button under your character; it opens the color panel. */
+const colorButton = (current: number, label?: string) => {
+  const c = PALETTE[current] ?? PALETTE[0];
+  return `<button class="color-btn" data-id="colorpanel" style="--c:${hex(c.hex)}" aria-haspopup="dialog" title="Change your color" aria-label="Change your color (${c.name})">
+    <i aria-hidden="true"></i><span>${label ?? c.name}</span><small aria-hidden="true">▾</small></button>`;
+};
 
 /**
  * A round profile picture. Without a photo: the first letter of the name (or a
@@ -111,6 +115,12 @@ export class Hud {
   private heldEl: HTMLElement; // your power-ups, bottom center
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
+  /** Everyone's character in an idle pose, on the front screen and in the room. */
+  private stage = new LobbyStage();
+  /** The color panel: open over the lobby; what it needs to draw itself. */
+  private colorPanel: HTMLElement;
+  private colorOpen = false;
+  private colorCtx: { current: number; taken: number[]; stageIndex: number; on: On } | null = null;
 
   constructor(parent: HTMLElement) {
     if (isTouchDevice()) this.scheme = 'touch';
@@ -132,6 +142,20 @@ export class Hud {
     close.setAttribute('aria-label', 'Close controls');
     close.addEventListener('click', () => this.lobbyWrap.classList.remove('show-controls'));
     this.lobbyWrap.addEventListener('click', (e) => { if (e.target === this.lobbyWrap) this.lobbyWrap.classList.remove('show-controls'); });
+    this.colorPanel = el('div', 'color-panel', this.lobbyWrap);
+    this.colorPanel.setAttribute('role', 'dialog');
+    this.colorPanel.setAttribute('aria-label', 'Pick your color');
+    this.colorPanel.hidden = true;
+    // Tapping anywhere else, or Esc, closes it.
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.colorOpen) return;
+      const t = e.target as HTMLElement;
+      if (this.colorPanel.contains(t) || t.closest?.('.color-btn')) return;
+      this.closeColors();
+    }, true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.colorOpen) { e.preventDefault(); this.closeColors(); } });
+    window.addEventListener('resize', () => { if (this.colorOpen) this.placeColorPanel(); });
+    this.lobbyWrap.addEventListener('scroll', () => { if (this.colorOpen) this.placeColorPanel(); }, { passive: true });
     this.net = el('div', 'net', this.root);
     this.pause = el('div', 'pause', this.root);
     this.results = el('div', 'results', this.root);
@@ -159,6 +183,7 @@ export class Hud {
     this.heldEl.style.display = 'none';
     this.lastHeld = [];
     this.net.style.display = 'none';
+    this.stage.tick(performance.now());
     // Re-render only when something other than the typed name changes, so the text box keeps focus.
     const key = JSON.stringify(view, (k, v) => (typeof v === 'function' || k === 'name' ? undefined : v));
     if (key === this.lobbyKey) return;
@@ -168,13 +193,17 @@ export class Hud {
       <label class="name-label" for="name">Your name</label>
       <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
       <p class="name-error"></p>${btn(action, label, true)}`;
-    // Front screen and invite: photo (tap to change) beside the name, colors underneath, then the main action.
+    // Front screen and invite: your character with its color button under it; photo (tap to change) and name beside it.
     const profileBox = (name: string, action: string, label: string, color: number, photo: string | null) => `
       <div class="profile">
-        <div class="me">${avatar(photo, name || '?', 'big pick', 'data-id="pickphoto" role="button" tabindex="0" title="Add or change your photo (optional)"')}
-          ${photo ? '<button class="unphoto" data-id="removephoto" title="Remove photo" aria-label="Remove photo">✕</button>' : ''}</div>
-        <div class="who"><input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Your name" aria-label="Your name" value="${escapeHtml(name)}" data-action="${action}" />
-          ${swatches(color)}</div>
+        <div class="model"><div class="stage" style="--c:${hex(PALETTE[color]?.hex ?? 0xffffff)}"></div>${colorButton(color)}</div>
+        <div class="who">
+          <label class="eyebrow" for="name">Your name</label>
+          <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
+          <div class="photo-line"><div class="me">${avatar(photo, name || '?', 'big pick', 'data-id="pickphoto" role="button" tabindex="0" title="Add or change your photo (optional)"')}
+            ${photo ? '<button class="unphoto" data-id="removephoto" title="Remove photo" aria-label="Remove photo">✕</button>' : ''}</div>
+            <span class="photo-hint" data-id="pickphoto" role="button" tabindex="0">${photo ? 'Change photo' : 'Add a photo<br><small>optional</small>'}</span></div>
+        </div>
       </div>
       <p class="name-error"></p>${btn(action, label, true)}`;
     const footer = `<div class="foot"><button data-id="controls" class="linkish">Controls</button><button data-id="settings" class="linkish">Settings</button></div>`;
@@ -205,11 +234,10 @@ export class Hud {
         const state = !s.name ? '<span class="wait">joining…</span>' : !s.linked ? '<span class="wait">connecting…</span>'
           : ready ? '<span class="ready">READY</span>' : '<span class="notready">NOT READY</span>';
         const remove = view.isHost && s.bot ? `<button class="x" data-id="removebot" data-slot="${i}" title="Remove bot" aria-label="Remove bot">✕</button>` : '';
-        const pick = i === view.local ? swatches(s.color, view.slots.flatMap((o, k) => (o && k !== i ? [o.color] : []))) : '';
         const face = i === view.local
           ? avatar(view.photos[i] ?? null, s.name || view.name, 'pick', 'data-id="pickphoto" role="button" tabindex="0" title="Change your photo"')
           : avatar(view.photos[i] ?? null, s.bot ? 'Bot' : s.name || '?');
-        return `<div class="slot${pick ? ' mine' : ''}${ready ? ' is-ready' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${mark}${face}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${level}${state}${remove}${pick}</div>`;
+        return `<div class="slot${i === view.local ? ' mine' : ''}${ready ? ' is-ready' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${mark}${face}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${level}${state}${remove}</div>`;
       };
       const me = view.local !== null ? view.slots[view.local] : null;
       let actions = '';
@@ -236,12 +264,18 @@ export class Hud {
       // Open seats fold into one row; the host can fill one with a bot from there.
       const openRow = open > 0 ? `<div class="slot open-row"><span>${open === 1 ? '1 open seat' : `${open} open seats`}</span>
           ${view.isHost && view.hostFound ? '<button class="addbot" data-id="addbot">+ Add a bot</button>' : ''}</div>` : '';
-      body = `${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${invite}
+      // The lineup: everyone's character, with their name under it; yours has the color button.
+      const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
+      const cols = seated.map(({ s, i }) => `<div class="col" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">
+          ${i === view.local ? colorButton(s.color, 'You') : `<b>${s.name ? escapeHtml(s.name) : '…'}</b>`}</div>`).join('');
+      const lineup = seated.length ? `<div class="lineup"><div class="stage"></div><div class="cols">${cols}</div></div>` : '';
+      body = `${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${invite}${lineup}
         ${view.slots.map((_, i) => slot(i)).join('')}${openRow}${this.rulesCard(view)}${actions}
         <div class="foot"><button data-id="cancel" class="linkish">Leave</button></div>`;
     }
     const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
     this.join.innerHTML = `<h1>SNIPEFIGHT</h1>${body}`;
+    this.setupStage(view);
     const codeInput = this.join.querySelector<HTMLInputElement>('input.code');
     if (codeInput && typedCode) codeInput.value = typedCode;
     this.join.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => {
@@ -254,6 +288,7 @@ export class Hud {
         return;
       }
       if (b.dataset.id === 'controls') { this.lobbyWrap.classList.add('show-controls'); return; }
+      if (b.dataset.id === 'colorpanel') { if (this.colorOpen) this.closeColors(); else this.openColors(); return; }
       if (b.dataset.id === 'customize') { this.rulesOpen = !this.rulesOpen; this.lobbyKey = ''; this.showLobby(view); return; }
       if (b.dataset.id?.startsWith('rule-') && view.kind === 'room') { view.on('rules', JSON.stringify(nextRules(view.rules, b.dataset.id, b.dataset.slot!))); return; }
       const name = this.join.querySelector<HTMLInputElement>('input.name')?.value;
@@ -304,6 +339,84 @@ export class Hud {
       <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}</p></div>
         ${view.isHost ? `<button data-id="customize" class="${editing ? 'primary' : ''}">${editing ? 'Done' : 'Customize'}</button>` : ''}</div>
       ${editor}<p class="rules-detail">${escapeHtml(detail)}</p></div>`;
+  }
+
+  /** Who stands on the stage (and in which order), and where the color panel points. */
+  private setupStage(view: LobbyView) {
+    const host = this.join.querySelector<HTMLElement>('.stage');
+    let colors: number[] = [];
+    this.colorCtx = null;
+    if (view.kind === 'menu' || view.kind === 'invite') {
+      colors = [view.color];
+      this.colorCtx = { current: view.color, taken: [], stageIndex: 0, on: view.on };
+    } else if (view.kind === 'room') {
+      const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
+      colors = seated.map(({ s }) => s.color);
+      const k = seated.findIndex(({ i }) => i === view.local);
+      if (k >= 0) {
+        this.colorCtx = { current: seated[k].s.color, taken: seated.filter((_, j) => j !== k).map(({ s }) => s.color), stageIndex: k, on: view.on };
+      }
+    }
+    this.stage.setPlayers(colors.map((c) => PALETTE[c]?.hex ?? 0xffffff));
+    if (host) this.stage.mount(host);
+    if (!this.colorCtx || !this.join.querySelector('.color-btn')) this.closeColors();
+    else if (this.colorOpen) this.renderColors();
+  }
+
+  private openColors() {
+    if (!this.colorCtx) return;
+    this.colorOpen = true;
+    this.renderColors();
+    this.colorPanel.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
+  }
+
+  private closeColors() {
+    if (!this.colorOpen) return;
+    this.colorOpen = false;
+    this.colorPanel.hidden = true;
+    this.join.querySelector('.color-btn')?.setAttribute('aria-expanded', 'false');
+    this.stage.setPreview(null);
+  }
+
+  /** Eight big named swatches; colors other players have are crossed out. Hovering one tries it on your character. */
+  private renderColors() {
+    const ctx = this.colorCtx;
+    if (!ctx) return;
+    this.colorPanel.innerHTML = `<p class="eyebrow">Your color</p><div class="color-grid" role="radiogroup" aria-label="Your color">${PALETTE.map((c, i) => {
+      const taken = ctx.taken.includes(i) && i !== ctx.current;
+      return `<button data-color="${i}" style="--c:${hex(c.hex)}" role="radio" aria-checked="${i === ctx.current}" ${taken ? 'disabled' : ''}
+        title="${c.name}${taken ? ' (taken)' : ''}"><i></i><span>${taken ? 'Taken' : c.name}</span></button>`;
+    }).join('')}</div>`;
+    this.colorPanel.hidden = false;
+    this.join.querySelector('.color-btn')?.setAttribute('aria-expanded', 'true');
+    this.colorPanel.querySelectorAll<HTMLButtonElement>('button[data-color]').forEach((b) => {
+      const i = Number(b.dataset.color);
+      b.addEventListener('click', () => { this.closeColors(); ctx.on('color', String(i)); });
+      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !b.disabled) this.stage.setPreview({ i: ctx.stageIndex, hex: PALETTE[i].hex }); });
+      b.addEventListener('pointerleave', () => this.stage.setPreview(null));
+    });
+    this.placeColorPanel();
+  }
+
+  /** Just under the color button (above it when there's no room), kept on screen. */
+  private placeColorPanel() {
+    const btn = this.join.querySelector<HTMLElement>('.color-btn');
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    const p = this.colorPanel;
+    const pw = p.offsetWidth, ph = p.offsetHeight;
+    const vw = window.innerWidth, vh = window.innerHeight, m = 8;
+    let left = r.left + r.width / 2 - pw / 2;
+    let top = r.bottom + 8;
+    if (top + ph > vh - m) {
+      // No room below (a phone on its side): beside the button if it fits, else above, else wherever it fits.
+      if (r.right + 8 + pw <= vw - m) { left = r.right + 8; top = r.bottom - ph; }
+      else top = r.top - ph - 8;
+    }
+    left = Math.max(m, Math.min(vw - pw - m, left));
+    top = Math.max(m, Math.min(vh - ph - m, top));
+    p.style.left = `${left}px`;
+    p.style.top = `${top}px`;
   }
 
   /** Anything with data-id="pickphoto" opens the file picker; the photo is shrunk here and handed on as a data URL. */
