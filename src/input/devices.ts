@@ -16,6 +16,8 @@ export interface InputDevice {
   startPressed(): boolean;
   /** Called once per tick after polling, so edge detection works. */
   endTick(): void;
+  /** Sticks and touch: how far out the crosshair sits, 0 (near) to 1 (far), from how far the aim stick is pushed. */
+  readonly aimPush?: number;
 }
 
 /** Maps a screen position to the point on the aim plane, provided by the renderer. */

@@ -1,41 +1,52 @@
 /**
- * Where the crosshair sits for a stick or touch aim, which has a direction but no distance.
- *
- * It goes out to the range of the player you are pointing most nearly at, so sweeping the
- * stick slides it along that range and straight over them: no angle magnet, nothing to stop on.
- * With nobody in front of you it floats `fallback` meters ahead. It never stops on cover; it
- * only stops early at the arena's outer wall (`outer`), which the shot can't pass either.
+ * Stick and touch crosshair distance. A stick gives a direction, and how far it is pushed
+ * says how far out the crosshair goes: a light push puts it close, a full push far. It is a
+ * direct mapping (the crosshair follows the thumb), with no lock-on and nothing to snap to.
+ * The distance only changes what the crosshair shows (how wide the spread is out there);
+ * the shot itself goes along the aim either way.
  */
-export interface StickPick {
-  dist: number; // meters from the shooter along the aim
-  target: number; // index into `others` of the player whose range it uses, or -1
-  onTarget: boolean; // the spread covers part of that player: a hip shot could hit them
+export const STICK_NEAR = 2.5; // meters, just past the deadzone
+export const STICK_FAR = 14; // meters, stick pushed all the way
+
+/** Push (0 = just past the deadzone, 1 = all the way) to meters. */
+export const stickDistance = (push: number) => STICK_NEAR + (STICK_FAR - STICK_NEAR) * Math.min(1, Math.max(0, push));
+
+/**
+ * The push that sets the distance. While the stick is held it follows the push; when the
+ * stick is let go it keeps the last push from before the thumb (or the spring) let off, so the
+ * crosshair stays where you left it instead of sliding back toward you.
+ */
+export class PushHold {
+  private recent: { t: number; v: number }[] = [];
+  value = 0.55; // before you've aimed: about mid range
+
+  /** Call every tick: the push now (0..1), or null while the stick is in its deadzone or let go. */
+  update(push: number | null, nowMs: number) {
+    if (push === null) { this.recent = []; return; }
+    this.recent.push({ t: nowMs, v: push });
+    while (this.recent.length && nowMs - this.recent[0].t > 80) this.recent.shift();
+    // Pushing out follows at once; easing back in follows too, but a sudden drop (the stick
+    // springing back on release) is ignored by holding the highest push of the last 80 ms.
+    this.value = Math.max(...this.recent.map((r) => r.v));
+  }
 }
 
-const FRONT = (80 * Math.PI) / 180; // players further than this off the aim don't set the range
-
-export function stickCrosshair(
-  px: number, pz: number, aim: number,
-  others: ({ x: number; z: number } | null)[],
-  outer: number, halfSpread: number, bodyRadius: number, fallback = 7, minDist = 1.5,
-): StickPick {
-  let target = -1, bestOff = Infinity, dist = fallback;
+/**
+ * The player the crosshair is on, if any: someone the spread at the crosshair's distance
+ * could hit. Used only to say "cover blocks this shot" for a target you're aiming at.
+ */
+export function playerAtCrosshair(
+  px: number, pz: number, aim: number, dist: number,
+  others: ({ x: number; z: number } | null)[], halfSpread: number, bodyRadius: number,
+): { index: number; dist: number } | null {
+  const cx = px + Math.cos(aim) * dist, cz = pz + Math.sin(aim) * dist;
+  let best: { index: number; dist: number } | null = null, bestGap = Infinity;
   others.forEach((o, j) => {
     if (!o) return;
-    const dx = o.x - px, dz = o.z - pz;
-    const d = Math.hypot(dx, dz);
-    if (d < minDist) return;
-    const off = Math.abs(wrap(Math.atan2(dz, dx) - aim));
-    if (off > FRONT || off >= bestOff) return;
-    bestOff = off; target = j; dist = d;
+    const d = Math.hypot(o.x - px, o.z - pz);
+    const reach = Math.tan(halfSpread) * d + bodyRadius + 0.4; // how close to the crosshair counts as "on them"
+    const gap = Math.hypot(o.x - cx, o.z - cz);
+    if (gap <= reach && gap < bestGap) { bestGap = gap; best = { index: j, dist: d }; }
   });
-  let onTarget = false;
-  if (target >= 0) onTarget = bestOff <= halfSpread + Math.atan2(bodyRadius, dist);
-  return { dist: Math.max(minDist, Math.min(dist, outer)), target, onTarget };
-}
-
-function wrap(a: number) {
-  while (a > Math.PI) a -= 2 * Math.PI;
-  while (a < -Math.PI) a += 2 * Math.PI;
-  return a;
+  return best;
 }
