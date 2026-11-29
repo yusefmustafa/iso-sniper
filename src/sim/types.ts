@@ -123,6 +123,8 @@ export interface Arena {
   width: number; // along X
   depth: number; // along Z
   boxes: Box[];
+  /** 8-Ball mode: the table. Players walk around it (it blocks them), shots fly over it. */
+  table?: EightTable;
   spawns: { x: number; z: number; aim: number }[];
   /** Blitz respawn points. Each map lists its own; the sim picks one far from everyone still alive. */
   respawns: { x: number; z: number }[];
@@ -160,7 +162,43 @@ export type SimEvent =
   | { type: 'potted'; ball: number; owner: number; by: number; x: number; z: number; foul: boolean } // Pool Brawl: a ball dropped into a pocket (foul: the 8 ball went down too early)
   | { type: 'pocketed'; player: number; by: number; x: number; z: number } // Pool Brawl: a player fell into a pocket (by = who knocked them, or their own slot)
   | { type: 'ballHit'; ball: number; player: number; speed: number } // Pool Brawl: a fast ball slammed into a player
-  | { type: 'eightLive'; player: number }; // Pool Brawl: this player has cleared their balls; the 8 ball wins it for them
+  | { type: 'eightLive'; player: number } // Pool Brawl: this player has cleared their balls; the 8 ball wins it for them
+  // 8-Ball mode (sim/eightball.ts)
+  | { type: 'eightHit'; player: number; ball: number; x: number; z: number; power: number; rail: boolean } // the bullet struck a ball (the cue ball on a legal shot)
+  | { type: 'clack'; x: number; z: number; speed: number } // two balls knocked together
+  | { type: 'cushion'; x: number; z: number; speed: number } // a ball bounced off a cushion
+  | { type: 'pocket'; ball: number; x: number; z: number; pocket: number } // a ball dropped (pocket = index in eightPockets)
+  | { type: 'eightTurn'; player: number; again: boolean; visits: number; foul: EightFoul | null; by: number } // whose shot it is now (by = who shot last)
+  | { type: 'eightGroups'; team: number; group: 1 | 2 } // the table is no longer open: this team has solids (1) or stripes (2)
+  | { type: 'eightWin'; team: number; player: number; how: EightWin };
+
+export type EightFoul = 'scratch' | 'miss' | 'noHit' | 'wrongFirst' | 'objectFirst' | 'time';
+export type EightWin = 'eight' | 'golden' | 'eightEarly' | 'eightFoul';
+
+/** The eight table: a playing surface `w` x `d` centered on the origin, with a rail of `rail` m around it. */
+export interface EightTable { w: number; d: number; rail: number }
+
+/** One eight ball. n: 0 is the cue ball, 1-7 solids, 8 the eight ball, 9-15 stripes. */
+export interface EightBall { n: number; x: number; z: number; vx: number; vz: number; down: boolean }
+
+/** 8-Ball bookkeeping, part of the simulated state (rolled back with it). */
+export interface EightState {
+  balls: EightBall[]; // indexed by number
+  turn: number; // the player slot whose shot it is
+  rolling: boolean; // a shot is out: balls are moving, nobody can shoot
+  clock: number; // ticks left to take this shot
+  visits: number; // shots left before the turn passes (2 after the other side's foul)
+  groups: number[]; // by team (slot % 2): 0 open table, 1 solids, 2 stripes
+  rot: number[]; // by team: how many turns each team has had (picks the next shooter in a team)
+  first: number; // the first ball the cue ball touched this shot (-1 none yet)
+  sunk: number[]; // balls pocketed this shot, in order
+  foul: number; // index into EIGHT_FOULS + 1 for a foul decided when the shot was fired (0 none)
+  breakShot: boolean; // the opening shot hasn't been taken yet
+  shooter: number; // who fired the shot that is rolling
+  potted: number[]; // by player slot: balls of their side they sank (results card)
+  fouls: number[]; // by player slot
+}
+export const EIGHT_FOULS: EightFoul[] = ['scratch', 'miss', 'noHit', 'wrongFirst', 'objectFirst', 'time'];
 
 /** Per-player match totals for the end screen, by player slot. Part of the sim, so rollback keeps them right. */
 export interface MatchStats {
@@ -179,9 +217,10 @@ export const emptyStats = (n = 2): MatchStats => ({ shots: zeros(n), hits: zeros
 /**
  * The match rules the host picks in the room. Blitz (the default): a timed match,
  * every shot kills, players respawn; most kills when time runs out wins. HP: the
- * original rounds mode, last one standing wins a round, first to 3 rounds.
+ * original rounds mode, last one standing wins a round, first to 3 rounds. 8-Ball: a
+ * turn-based game of 8-ball where your bullet is the cue (sim/eightball.ts).
  */
-export type GameMode = 'blitz' | 'hp' | 'pool';
+export type GameMode = 'blitz' | 'hp' | 'pool' | 'eight';
 export interface MatchRules {
   mode: GameMode;
   hp: number; // HP mode: health per player (1, 3 or 5)
@@ -195,7 +234,7 @@ export const DEFAULT_RULES: MatchRules = { mode: 'blitz', hp: 3, minutes: 1 };
 /** Anything off the wire (or out of storage) made into valid rules. */
 export function cleanRules(r: unknown): MatchRules {
   const o = (r && typeof r === 'object' ? r : {}) as Partial<MatchRules>;
-  const mode: GameMode = o.mode === 'hp' || o.mode === 'pool' ? o.mode : 'blitz';
+  const mode: GameMode = o.mode === 'hp' || o.mode === 'pool' || o.mode === 'eight' ? o.mode : 'blitz';
   const hp = HP_CHOICES.includes(Number(o.hp)) ? Number(o.hp) : DEFAULT_RULES.hp;
   const m = Math.round(Number(o.minutes));
   const minutes = Number.isFinite(m) ? Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) : DEFAULT_RULES.minutes;
@@ -225,6 +264,7 @@ export interface GameState {
   rules: MatchRules; // fixed for the match; every peer gets the host's copy
   blitz?: BlitzState; // Blitz and Pool Brawl matches (the clock and respawns)
   pool?: PoolState; // Pool Brawl matches only
+  eight?: EightState; // 8-Ball matches only
   pickups: Pickup[]; // power-ups on the floor
   pickupClock: number; // ticks until the next random power-up spawn
   nextPickupId: number;

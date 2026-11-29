@@ -12,6 +12,9 @@ import { POWERUP_COLORS } from './powerIcons';
 import { MAX_PLAYERS, type GameState, type PlayerState, type SimEvent } from '../sim/types';
 import { Character, makeGlintTexture, SHOULDER_HEIGHT } from './character';
 import { DeathFx } from './death';
+import { EightFx } from './eightball';
+import { firstBall, eightCanShoot, eightPower } from '../sim/eightball';
+import { setCameraYaw } from '../input/devices';
 
 /**
  * The renderer only reads game state and sim events. It never changes the
@@ -23,7 +26,8 @@ import { DeathFx } from './death';
 export const PLAYER_COLORS: number[] = PALETTE.slice(0, MAX_PLAYERS).map((c) => c.hex);
 export function setPlayerColors(colors: number[]) { colors.slice(0, MAX_PLAYERS).forEach((c, i) => (PLAYER_COLORS[i] = c)); }
 export const AIM_HEIGHT = SHOULDER_HEIGHT; // rifle height: lasers, tracers and the mouse aim plane
-const CAM_OFFSET = new THREE.Vector3(20, 24, 20);
+const CAM_OFFSET = new THREE.Vector3(20, 24, 20); // isometric: yaw 45 degrees
+const CAM_FLAT = Math.hypot(20, 20); // the offset's length along the ground
 
 interface PlayerView {
   char: Character; // body, rifle and animation
@@ -61,6 +65,8 @@ export class GameRenderer {
   private glintTexture: THREE.Texture | null = null;
   private deaths = new DeathFx(this.scene);
   private powerups = new PowerupFx(this.scene);
+  private eight = new EightFx(this.scene);
+  private yaw = Math.PI / 4;
   /** Interpolated player positions from the last render, for overlays. */
   positions: { x: number; z: number }[] = [];
   private arenaKey = ''; // the map the floor, cover and walls were built for (rebuilt when it changes)
@@ -346,6 +352,12 @@ export class GameRenderer {
         this.zoomVel -= 9; // a quick zoom-in punch that springs back
       } else if (e.type === 'gunDrop') {
         this.powerups.dropGun(e.player, e.x, e.z, e.aim, PLAYER_COLORS[e.player]);
+      } else if (e.type === 'eightHit') {
+        this.spawnSparks(e.x, e.z, e.ball === 0 ? 0xffffff : 0xff5050, e.rail ? 20 : 8);
+        this.addTrauma(e.rail ? 0.45 : 0.1 + 0.15 * Math.min(1, e.power));
+      } else if (e.type === 'pocket') {
+        this.spawnSparks(e.x, e.z, e.ball === 0 ? 0xff5050 : 0xfff1c0, 10);
+        this.addTrauma(0.12);
       } else if (e.type === 'charged') {
         this.views[e.player].char.glintBurst = 1;
       } else if (e.type === 'roundStart') {
@@ -354,6 +366,7 @@ export class GameRenderer {
         this.powerups.clear();
       }
     }
+    this.eight.onEvents(events);
     void state;
   }
 
@@ -446,8 +459,13 @@ export class GameRenderer {
    * so motion is smooth at any refresh rate.
    */
   render(state: GameState, prev: { x: number; z: number }[], alpha: number, dt: number, frozen: boolean) {
-    const arenaKey = `${state.arena.width}x${state.arena.depth}:${JSON.stringify(state.arena.boxes)}`;
-    if (arenaKey !== this.arenaKey) { this.buildArena(state); this.arenaKey = arenaKey; }
+    // The arena is rebuilt when the map changes (the 8-Ball table has its own room).
+    const a = state.arena;
+    const arenaKey = `${a.width}x${a.depth}:${JSON.stringify(a.boxes)}:${a.table ? 'eight' : ''}`;
+    if (arenaKey !== this.arenaKey) { this.arenaKey = arenaKey; this.buildArena(state); }
+    // Eight turns the camera square to the table so the whole table fits the screen.
+    const yaw = a.table ? 0 : Math.PI / 4;
+    if (yaw !== this.yaw) { this.yaw = yaw; setCameraYaw(yaw); CAM_OFFSET.set(Math.sin(yaw) * CAM_FLAT, 24, Math.cos(yaw) * CAM_FLAT); this.camVel.set(0, 0, 0); }
     this.updatePads(state);
     // All four players are built up front (and their shaders prewarmed); the ones not in this match are hidden.
     while (this.views.length < MAX_PLAYERS) this.views.push(this.buildPlayer(this.views.length));
@@ -474,6 +492,7 @@ export class GameRenderer {
     this.updateEffects(dt);
     this.powerups.update(state, dt);
     this.pool.update(state, alpha, dt);
+    this.eight.update(state, alpha, dt);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -499,7 +518,10 @@ export class GameRenderer {
       const charged = isCharged(p);
       // Once the empowered shot is ready the laser stops where the thick beam would (at the wall when it
       // pierces), and shows its width.
-      const end = traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, charged ? config.chargedBeamRadius : 0, config, charged && config.chargedPierce >= 0.5, { throughCover: mods.fmj }).dist;
+      // In eight the shot ignores players and stops on the first ball.
+      const end = state.eight
+        ? Math.min(rayToWorld(state.arena, o0.x, o0.z, fwdX, fwdZ, config.shotRange), firstBall(state.eight, o0.x, o0.z, fwdX, fwdZ).dist)
+        : traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, charged ? config.chargedBeamRadius : 0, config, charged && config.chargedPierce >= 0.5, { throughCover: mods.fmj }).dist;
       const tip = Math.min(end, MUZZLE_REACH - MUZZLE_OFFSET * 0.5);
       const ox = o0.x + fwdX * tip, oz = o0.z + fwdZ * tip;
       const dist = Math.max(0.001, end - tip);
@@ -523,6 +545,10 @@ export class GameRenderer {
     if (p.boltTicks > 0) {
       frac = 1 - p.boltTicks / Math.max(1, p.boltTotalTicks);
       ringMat.color.setHex(0x8b909b);
+    } else if (state.eight && p.ads && eightCanShoot(state, p) && !isCharged(p)) {
+      // Eight-ball: the ring is the power meter, green to red as it fills.
+      frac = Math.min(1, eightPower(p));
+      ringMat.color.setHSL((1 - frac) * 0.33, 0.9, 0.55);
     } else if (p.ads && p.stance === 'kneel') {
       frac = chargeProgress(p);
       ringMat.color.setHex(isCharged(p) ? 0xffffff : PLAYER_COLORS[p.id]);
@@ -560,7 +586,9 @@ export class GameRenderer {
       minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x);
       minZ = Math.min(minZ, q.z); maxZ = Math.max(maxZ, q.z);
     }
-    const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+    // Eight-ball: the camera holds still on the whole table (and the walkway around it).
+    const table = state.arena.table;
+    const cx = table ? 0 : (minX + maxX) / 2, cz = table ? 0.6 : (minZ + maxZ) / 2;
 
     // Critically damped spring toward the target: smooth, never overshoots.
     const omega = 6;
@@ -578,7 +606,9 @@ export class GameRenderer {
     // A free-for-all can spread across the whole arena, so it may zoom out further than a duel.
     const { sw, sh } = screenSpread([...pos, ...extra]);
     // Every screen shape sees the same amount of arena (render/framing.ts).
-    const want = viewHeight(sw, sh, aspect, maxZoom, settings.cameraView, CAMERA_ZOOM[settings.cameraZoom]);
+    const want = table
+      ? Math.max(state.arena.depth * 0.65 + 2.5, (state.arena.width + 0.5) / aspect)
+      : viewHeight(sw, sh, aspect, maxZoom, settings.cameraView, CAMERA_ZOOM[settings.cameraZoom]);
     [this.zoom, this.zoomVel] = spring(this.zoom, this.zoomVel, want);
     this.applyZoom();
 

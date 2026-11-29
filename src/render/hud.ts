@@ -10,6 +10,8 @@ import { photoFromFile } from '../profile';
 import { formatCode } from '../net/roomCode';
 import { isTouchDevice } from '../input/touch';
 import { LobbyStage } from './lobbyStage';
+import { ballCss } from './eightball';
+import { GROUP_NAMES, groupOf, eightPower, eightTeam } from '../sim/eightball';
 
 type On = (id: string, value?: string) => void;
 export type LobbyView =
@@ -27,6 +29,7 @@ export type LobbyView =
 export function rulesSummary(r: MatchRules): { title: string; detail: string } {
   if (r.mode === 'blitz') return { title: `Blitz · ${r.minutes} min`, detail: 'Every shot kills. Respawn after each kill. Most kills when time runs out wins.' };
   if (r.mode === 'pool') return { title: `Pool Brawl · ${r.minutes} min`, detail: 'Shoot balls into pockets: a point for each of yours that drops. Shots shove, fast balls slam. Knock someone into a pocket for a point. Clear your balls, then sink the 8 to win.' };
+  if (r.mode === 'eight') return { title: '8-Ball', detail: 'Take turns. Your bullet is the cue: shoot the white ball, sink your group, then the 8. Hold Aim for the power meter. Rail Shot breaks hard.' };
   return { title: `HP · ${r.hp} HP`, detail: `Last one standing wins the round. First to ${config.roundsToWin} rounds wins.` };
 }
 
@@ -352,6 +355,7 @@ export class Hud {
             <button data-id="rule-min" data-slot="1" aria-label="Longer" ${r.minutes >= MINUTES_MAX ? 'disabled' : ''}>+</button></div></div>`
         : `<div class="field"><span>Health</span>${seg('rule-hp', HP_CHOICES.map((h) => [String(h), `${h} HP`]), String(r.hp), 'Health')}</div>`;
       editor = `<div class="field"><span>Mode</span>${seg('rule-mode', [['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl']], r.mode, 'Mode')}</div>${field}`;
+      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', [['blitz', 'Blitz'], ['hp', 'HP'], ['eight', '8-Ball']], r.mode, 'Mode')}</div>${r.mode === 'eight' ? '' : field}`;
     }
     return `<div class="rules${editing ? ' open' : ''}">
       <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}</p></div>
@@ -472,7 +476,13 @@ export class Hud {
     this.resultsKey = key;
     const pct = (i: number) => (stats.shots[i] ? `${Math.round((100 * stats.hits[i]) / stats.shots[i])}%` : '–');
     const col = (i: number) => `style="--c:${hex(PLAYER_COLORS[i])}"`;
-    const rows: [string, (i: number) => string, boolean?][] = [
+    const eight = r.state.eight;
+    const rows: [string, (i: number) => string, boolean?][] = eight ? [
+      ['Balls sunk', (i) => String(eight.potted[i] ?? 0), true],
+      ['Shots', (i) => String(stats.shots[i])],
+      ['Fouls', (i) => String(eight.fouls[i] ?? 0)],
+      ['Rail Shots', (i) => String(stats.charged[i])],
+    ] : [
       ...(pool ? [['Balls sunk', (i: number) => `${r.state.pool!.sunk[i]} / ${r.state.pool!.owned[i]}`], ['Pocket kills', (i: number) => String(stats.kills[i])]] as [string, (i: number) => string][] : []),
       ['Accuracy', pct, true],
       ['Shots landed', (i) => `${stats.hits[i]} / ${stats.shots[i]}`],
@@ -489,7 +499,7 @@ export class Hud {
     } else {
       // Free-for-all: one column per player, best first.
       const order = [...score.keys()].sort((a, b) => score[b] - score[a] || stats.kills[b] - stats.kills[a]);
-      const ffaRows: (typeof rows) = blitz
+      const ffaRows: (typeof rows) = eight ? rows : blitz
         ? [[pool ? 'Points' : 'Kills', (i) => String(score[i]), true], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)]
         : [['Rounds won', (i) => String(score[i]), true], ['Eliminations', (i) => String(stats.kills[i])], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)];
       table = `<table class="ffa">
@@ -501,6 +511,9 @@ export class Hud {
       <p class="eyebrow">${pool ? 'POOL BRAWL' : blitz ? 'TIME\'S UP · MOST KILLS' : 'MATCH OVER'}</p>
       <h1 ${col(winner)}>${escapeHtml(r.names[winner].toUpperCase())} ${r.names[winner].toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}</h1>
       ${n === 2 ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>${blitz ? `<p class="final-label">${unit}</p>` : ''}` : ''}
+      <p class="eyebrow">${eight ? 'RACK OVER' : blitz ? 'TIME\'S UP · MOST KILLS' : 'MATCH OVER'}</p>
+      <h1 ${col(winner)}>${escapeHtml(r.names[winner].toUpperCase())} ${r.names[winner].toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}</h1>
+      ${n === 2 && !eight ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>${blitz ? '<p class="final-label">KILLS</p>' : ''}` : ''}
       ${table}
       <div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>
       ${r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : ''}</div>`;
@@ -665,9 +678,12 @@ export class Hud {
       html = `${bz ? middle : `<div class="round">ROUND ${state.round}<small>FIRST TO ${config.roundsToWin}</small></div>`}${state.players.map((p) =>
         `<div class="side${p.hp > 0 ? '' : ' out'}" style="--c:${hex(PLAYER_COLORS[p.id])}">${name(p.id)} ${tally(p.id)}</div>`).join('')}`;
     }
+    if (state.eight) html = eightBar(state, labels, me);
     if (this.scoreKey !== html) { this.scoreKey = html; this.score.innerHTML = html; }
+    this.score.classList.toggle('eight', !!state.eight);
+    this.updateEightPower(state, me);
     this.score.style.display = state.sandbox ? 'none' : 'flex'; // the practice sandbox has no rounds
-    this.score.classList.toggle('many', n > 2);
+    this.score.classList.toggle('many', n > 2 && !state.eight);
 
     this.tags.forEach((el, i) => { if (i >= n) el.style.display = 'none'; });
     state.players.forEach((p, i) => {
@@ -677,6 +693,7 @@ export class Hud {
       el.style.display = p.hp > 0 || (n === 2 && !state.sandbox && !state.blitz) ? 'flex' : 'none';
       el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
       el.style.setProperty('--c', hex(PLAYER_COLORS[i]));
+      el.classList.toggle('eight-turn', !!state.eight && state.eight.turn === i && state.phase === 'playing');
       const [row, pips, buffs] = el.children as unknown as HTMLElement[];
       const [av, who] = row.children as unknown as HTMLElement[];
       const label = labels[i] ?? '';
@@ -708,6 +725,30 @@ export class Hud {
     });
     this.lastHeld.length = n;
     this.updateHeld(me !== null ? state.players[me] : undefined);
+  }
+
+  private powerEl: HTMLElement | null = null;
+  /** 8-Ball: your power meter, bottom center, while you hold Aim on your shot. */
+  private updateEightPower(state: GameState, me: number | null) {
+    const eight = state.eight;
+    const p = me !== null ? state.players[me] : undefined;
+    const show = !!eight && !!p && eight.turn === me && !eight.rolling && state.phase === 'playing' && p.ads;
+    if (!this.powerEl) {
+      if (!show) return;
+      this.powerEl = el('div', 'eight-power', this.root);
+      this.powerEl.innerHTML = '<span>POWER</span><div class="bar"><i></i></div><b></b>';
+    }
+    this.powerEl.style.display = show ? 'flex' : 'none';
+    if (!show || !p) return;
+    const v = eightPower(p);
+    const rail = v > 1;
+    const fill = this.powerEl.querySelector<HTMLElement>('i')!;
+    fill.style.width = `${Math.min(100, v * 100)}%`;
+    fill.style.background = rail ? '#ffffff' : `hsl(${(1 - v) * 120}, 90%, 55%)`;
+    const label = rail ? 'RAIL SHOT' : `${Math.round(v * 100)}%`;
+    const b = this.powerEl.querySelector('b')!;
+    if (b.textContent !== label) b.textContent = label;
+    this.powerEl.classList.toggle('rail', rail);
   }
 
   /** Your power-ups, bottom center: a card per kind with its badge, name, what it does and pips for uses left. */
@@ -745,6 +786,7 @@ export class Hud {
 /** The rules after a tap in the Customize editor. Time cycles 1..10 minutes, HP picks 1, 3 or 5. */
 export function nextRules(r: MatchRules, id: string, v: string): MatchRules {
   if (id === 'rule-mode') return { ...r, mode: v === 'hp' || v === 'pool' ? v : 'blitz' };
+  if (id === 'rule-mode') return { ...r, mode: v === 'hp' || v === 'eight' ? v : 'blitz' };
   if (id === 'rule-hp') return { ...r, hp: Number(v) };
   if (id === 'rule-min') {
     const m = v === 'cycle' ? (r.minutes >= MINUTES_MAX ? MINUTES_MIN : r.minutes + 1) : r.minutes + Number(v);
@@ -758,4 +800,30 @@ function el(tag: string, cls: string, parent: HTMLElement) {
   e.className = cls;
   parent.appendChild(e);
   return e;
+}
+
+/** 8-Ball's top bar: each side with its group and the balls it has left, and whose shot it is in the middle. */
+function eightBar(state: GameState, labels: string[], me: number | null): string {
+  const eight = state.eight!;
+  const n = state.players.length;
+  const side = (team: number) => {
+    const members = state.players.filter((p) => eightTeam(p.id) === team).map((p) => p.id);
+    const g = eight.groups[team];
+    const names = members.map((i) => `<span class="name" style="--c:${hex(PLAYER_COLORS[i])}">${escapeHtml(labels[i] ?? '')}</span>`).join('<i class="amp">&amp;</i>');
+    const balls = g === 0 ? '' : eight.balls.filter((b) => groupOf(b.n) === g).map((b) =>
+      `<i class="pb${b.n > 8 ? ' stripe' : ''}${b.down ? ' down' : ''}" style="--b:${ballCss(b.n)}"></i>`).join('');
+    const eightIcon = g !== 0 && state.eight!.balls.every((b) => groupOf(b.n) !== g || b.down) ? `<i class="pb eight" style="--b:${ballCss(8)}"></i>` : '';
+    const on = eightTeam(eight.turn) === team && state.phase === 'playing';
+    return `<div class="eight-side${on ? ' on' : ''}" style="--c:${hex(PLAYER_COLORS[members[0] ?? team])}"><div class="who">${names}</div>
+      <div class="grp"><span>${GROUP_NAMES[g].toUpperCase()}</span>${balls}${eightIcon}</div></div>`;
+  };
+  const shooter = eight.turn;
+  const yours = shooter === me;
+  const clock = Math.max(0, Math.ceil(eight.clock / config.tickRate));
+  const mid = state.phase !== 'playing' ? (eight.breakShot ? `${escapeHtml(labels[shooter] ?? '')} BREAKS` : '')
+    : eight.rolling ? 'ROLLING…' : yours ? 'YOUR SHOT' : `${escapeHtml((labels[shooter] ?? '').toUpperCase())}'S SHOT`;
+  const sub = state.phase === 'playing' && !eight.rolling
+    ? `<small class="${clock <= 10 ? 'low' : ''}">${clock}s${eight.visits > 1 ? ' · 2 SHOTS' : ''}${eight.breakShot ? ' · BREAK' : ''}</small>` : '<small>&nbsp;</small>';
+  void n;
+  return `${side(0)}<div class="eight-mid" style="--c:${hex(PLAYER_COLORS[shooter])}"><b>${mid}</b>${sub}</div>${side(1)}`;
 }
