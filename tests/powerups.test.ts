@@ -67,27 +67,45 @@ describe('phase', () => {
   });
 });
 
-describe('FMJ', () => {
-  it('goes through cover for 3 shots, then cover stops shots again', () => {
+describe('Enhanced Railshot', () => {
+  it('a huge lethal beam through cover', () => {
     const g = duel();
     g.arena = { ...g.arena, boxes: [{ x: 0, z: 0, w: 1, d: 4, h: 1.4 }] };
-    g.players[0].fmjShots = config.fmjShots;
-    // Damage off the target's invulnerability so every hit counts.
+    g.players[0].railshotShots = 1;
+    const ev = run(g, 1, () => cmd({ aim: 0, ads: true, fire: true }));
+    const s = ev.find((e) => e.type === 'shot') as Extract<SimEvent, { type: 'shot' }>;
+    expect(s.railshot).toBe(true);
+    expect(s.hit).toBe(1);
+    expect(g.players[1].hp).toBe(0); // lethal even with HP to spare
+    expect(g.players[0].railshotShots).toBe(0);
+  });
+
+  it('lasts railshotShots shots, then cover stops shots again', () => {
+    const g = duel();
+    g.arena = { ...g.arena, boxes: [{ x: 0, z: 0, w: 1, d: 4, h: 1.4 }] };
+    g.players[1].z = 9; // out of the line
+    g.players[0].railshotShots = config.railshotShots;
     const shoot = () => {
-      g.players[1].invulnTicks = 0;
       const ev = run(g, 1, () => cmd({ aim: 0, ads: true, fire: true }));
-      run(g, T(config.boltTime) + 12, () => cmd({ aim: 0, ads: true }));
+      run(g, T(config.boltTime) + 30, () => cmd({ aim: 0, ads: true }));
       return ev.find((e) => e.type === 'shot') as Extract<SimEvent, { type: 'shot' }>;
     };
-    for (let i = 0; i < 3; i++) {
-      const s = shoot();
-      expect(s.fmj).toBe(true);
-      expect(s.hit).toBe(1);
-      g.players[1].hp = 3; g.players[1].x = 5; g.players[1].z = 0;
-    }
-    expect(g.players[0].fmjShots).toBe(0);
+    for (let i = 0; i < config.railshotShots; i++) expect(shoot().railshot).toBe(true);
+    expect(g.players[0].railshotShots).toBe(0);
+    g.players[1].z = 0; g.players[1].invulnTicks = 0;
     const s = shoot();
+    expect(s.railshot).toBeFalsy();
     expect(s.hit).toBe(null);
+  });
+
+  it('hits a near miss within railshotBeamRadius', () => {
+    const g = duel();
+    g.arena = { ...g.arena, boxes: [] };
+    g.players[0].railshotShots = 1;
+    g.players[1].x = 5; g.players[1].z = config.playerRadius + config.railshotBeamRadius * 0.6;
+    const ev = run(g, 1, () => cmd({ aim: 0, ads: true, fire: true }));
+    const s = ev.find((e) => e.type === 'shot') as Extract<SimEvent, { type: 'shot' }>;
+    expect(s.hit).toBe(1);
   });
 });
 
@@ -142,7 +160,7 @@ describe('pickups', () => {
     expect(a.pickups.length).toBe(0);
     expect(a.events.some((e) => e.type === 'pickup' && e.player === 0)).toBe(true);
     const p = a.players[0];
-    expect(p.phaseCharges > 0 || p.fmjShots > 0 || p.shotgunShots > 0 || p.ricochetShots > 0 || p.tripwireShots > 0 || p.shield > 0).toBe(true);
+    expect(p.phaseCharges > 0 || p.railshotShots > 0 || p.shotgunShots > 0 || p.ricochetShots > 0 || p.tripwireShots > 0 || p.shield > 0).toBe(true);
   });
 
   it('never exceed pickupMax and pop after their lifetime', () => {
@@ -169,7 +187,7 @@ describe('pickups', () => {
 
   it('practice has a pad for every power-up, which refills after being taken', () => {
     const g = createSandbox(1);
-    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fmj', 'phase', 'ricochet', 'shield', 'shotgun', 'tripwire']);
+    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['phase', 'railshot', 'ricochet', 'shield', 'shotgun', 'tripwire']);
     const pad = PRACTICE_PADS[2];
     g.players[0].x = pad.x; g.players[0].z = pad.z;
     step(g, [emptyCommand(), emptyCommand()]);
@@ -339,9 +357,9 @@ describe('categories', () => {
     expect(grant(p, 'shotgun', config)).toEqual(['ricochet']);
     expect(p.ricochetShots).toBe(0);
     expect(p.shotgunShots).toBe(config.shotgunShots);
-    expect(grant(p, 'fmj', config)).toEqual(['shotgun']);
+    expect(grant(p, 'railshot', config)).toEqual(['shotgun']);
     expect(p.shotgunShots).toBe(0);
-    expect(p.fmjShots).toBe(config.fmjShots);
+    expect(p.railshotShots).toBe(config.railshotShots);
     // Dash and shield untouched.
     expect(p.phaseCharges).toBe(config.phaseCharges);
     expect(p.shield).toBe(config.shieldHits);
@@ -404,8 +422,8 @@ describe('shield', () => {
 });
 
 describe('match spawns', () => {
-  it('never spawn FMJ online, but practice still has its pad', () => {
-    expect(MATCH_SPAWN_KINDS).not.toContain('fmj');
+  it('every kind spawns online (the Enhanced Railshot too), and practice has its pad', () => {
+    expect(MATCH_SPAWN_KINDS).toContain('railshot');
     const seen = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) {
       const g = duel(seed);
@@ -413,9 +431,9 @@ describe('match spawns', () => {
       g.pickupClock = 1;
       for (let i = 0; i < T(config.pickupInterval * 4); i++) { step(g, [emptyCommand(), emptyCommand()]); for (const k of g.pickups) seen.add(k.kind); }
     }
-    expect(seen.has('fmj')).toBe(false);
+    expect(seen.has('railshot')).toBe(true);
     expect(seen.size).toBe(MATCH_SPAWN_KINDS.length);
-    expect(createSandbox(1).pickups.some((k) => k.kind === 'fmj')).toBe(true);
+    expect(createSandbox(1).pickups.some((k) => k.kind === 'railshot')).toBe(true);
   });
 });
 
@@ -423,13 +441,13 @@ describe('death', () => {
   it('dying takes away every power-up you held', () => {
     const g = duel();
     const o = g.players[1];
-    for (const k of ['phase', 'fmj', 'ricochet', 'tripwire'] as const) grant(o, k, config);
+    for (const k of ['phase', 'railshot', 'ricochet', 'tripwire'] as const) grant(o, k, config);
     o.shotgunShots = 2; // the shotgun takes a gun slot of its own in some rules: set it directly
     o.hp = 1; o.invulnTicks = 0;
     const ev = run(g, 1, () => cmd({ aim: 0, ads: true, fire: true }), () => cmd({ aim: Math.PI }));
     expect(ev.some((e) => e.type === 'eliminated' && e.player === 1)).toBe(true);
     expect(o.hp).toBe(0);
-    expect([o.phaseCharges, o.fmjShots, o.shotgunShots, o.ricochetShots, o.tripwireShots, o.shield]).toEqual([0, 0, 0, 0, 0, 0]);
+    expect([o.phaseCharges, o.railshotShots, o.shotgunShots, o.ricochetShots, o.tripwireShots, o.shield]).toEqual([0, 0, 0, 0, 0, 0]);
     expect(o.rollPhased).toBe(false);
   });
 });
