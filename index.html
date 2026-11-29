@@ -2,6 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!-- Fallback: if someone lands on http://, bounce to https:// before anything loads.
+         GitHub Pages "Enforce HTTPS" does this server-side; this covers the gap until it is on.
+         Keeps the #room code so shared match links still work. Skipped on localhost for dev. -->
+    <script>
+      if (location.protocol === 'http:' && /(^|\.)snipefight\.com$/.test(location.hostname)) {
+        location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+      }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
