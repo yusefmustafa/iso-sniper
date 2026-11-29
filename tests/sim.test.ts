@@ -360,6 +360,41 @@ describe('blitz', () => {
     expect(g.arena.respawns.some((r) => r.x === p.x && r.z === p.z) || p.vx !== 0).toBe(true);
   });
 
+  it('the empowered shot pierces: one shot through two players in a line kills both, a wall still stops it', () => {
+    const setup = (wall: boolean) => {
+      const g = blitz(1, 3);
+      const [a, b, c] = g.players;
+      a.x = -6; a.z = 0; b.x = 0; b.z = 0; c.x = 6; c.z = 0;
+      if (wall) g.arena.boxes = [{ x: 3, z: 0, w: 1, d: 2, h: 1 }];
+      // Already kneeling with a full charge.
+      a.stance = 'kneel'; a.prevRoll = true; a.rollCooldownTicks = 30; a.ads = true; a.adsTicks = T(config.kneelChargeTime) + 1; a.boltTicks = 0; a.aim = aimThrough(a.x, a.z, b.x, b.z);
+      const ev = [];
+      step(g, [cmd({ ads: true, roll: true, fire: true, aim: a.aim }), cmd({ aim: Math.PI }), cmd({ aim: Math.PI })]);
+      ev.push(...g.events);
+      return { g, ev };
+    };
+    const open = setup(false);
+    const shot = open.ev.find((e) => e.type === 'shot');
+    expect(shot?.type === 'shot' && shot.hits).toEqual([1, 2]);
+    expect(open.g.players[1].hp).toBe(0);
+    expect(open.g.players[2].hp).toBe(0);
+    expect(open.g.score).toEqual([2, 0, 0]);
+    expect(open.g.stats.hits[0]).toBe(1);
+    const walled = setup(true);
+    expect(walled.g.players[1].hp).toBe(0);
+    expect(walled.g.players[2].hp).toBe(1);
+  });
+
+  it('a normal shot still stops on the first player', () => {
+    const g = blitz(1, 3);
+    const [a, b, c] = g.players;
+    a.x = -6; a.z = 0; b.x = 0; b.z = 0; c.x = 6; c.z = 0;
+    const aim = aimThrough(a.x, a.z, b.x, b.z);
+    step(g, [cmd({ ads: true, fire: true, aim }), cmd({ aim: Math.PI }), cmd({ aim: Math.PI })]);
+    expect(g.players[1].hp).toBe(0);
+    expect(g.players[2].hp).toBe(1);
+  });
+
   it('respawns far from the living', () => {
     const g = blitz(3, 2);
     const killer = g.players[0];
