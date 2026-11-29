@@ -54,7 +54,9 @@ export class TouchControls implements InputDevice {
   private rollHeld = false;
   private rollTap = false;
   private rollAt = -1e9;
-  private rollLatched = false; // ADS held soon after a roll tap: keep "holding" roll while it lasts
+  private rollLatched = false;
+  private rollOut = false; // what the last poll sent for roll
+  private rollGap = false; // send roll up for one tick, then the tap // ADS held soon after a roll tap: keep "holding" roll while it lasts
   private hasAimed = false; // a stick has aimed: keep facing that way instead of the move direction
   private shotQueued = false; // a shooting stick lifted: fire on the next tick
   private shotRoll = false; // ...still kneeling, if it was
@@ -84,7 +86,13 @@ export class TouchControls implements InputDevice {
     this.bindShooter(this.adsEl, this.ads, true);
     this.bindButton(this.el.querySelector('.tbtn.roll')!, (down) => {
       this.rollHeld = down;
-      if (down) { this.rollTap = true; this.rollAt = performance.now(); }
+      if (down) {
+        // Roll may still read as held from the last tap (the kneel window). The sim rolls on a
+        // press, so let go for one tick first; otherwise quick taps blur into one long hold and
+        // no roll comes out until you stop tapping for the whole window.
+        if (this.rollOut) this.rollGap = true;
+        this.rollTap = true; this.rollAt = performance.now();
+      }
     });
     this.bindButton(this.el.querySelector('.tbtn.menu')!, (down) => { if (down) this.onMenu(); });
     // Touches never turn into mouse clicks, page scrolls, zooms (double tap, pinch) or text selection
@@ -281,6 +289,8 @@ export class TouchControls implements InputDevice {
   private finish(c: Command, aim: number, inWindow: boolean, shotRoll = false) {
     c.aim = aim;
     c.roll = this.rollHeld || this.rollTap || inWindow || this.rollLatched || shotRoll;
+    if (this.rollGap) { c.roll = false; this.rollGap = false; this.keepTap = true; }
+    this.rollOut = c.roll;
     return c;
   }
 
@@ -288,6 +298,9 @@ export class TouchControls implements InputDevice {
   startPressed() { return this.startTap; }
 
   endTick() {
-    this.rollTap = this.startTap = this.pressed = false;
+    this.rollTap = this.keepTap; // a tap held back by the one-tick gap goes out next tick
+    this.keepTap = false;
+    this.startTap = this.pressed = false;
   }
+  private keepTap = false;
 }
