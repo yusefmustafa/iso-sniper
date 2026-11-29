@@ -258,6 +258,7 @@ export class GameRenderer {
 
     this.scene.add(root);
     for (const gh of char.ghosts) this.scene.add(gh.root); // Phase afterimages live in world space
+    this.scene.add(char.fx); // and the Phase slide sparks and skid marks
     return { char, laserOuter, laserCore, ring, glow, alive: true, hitDir: { x: 1, z: 0 }, color: PLAYER_COLORS[i] };
   }
 

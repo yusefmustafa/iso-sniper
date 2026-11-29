@@ -67,8 +67,8 @@ export const config = {
   pickupPadRespawn: 2, // practice: a taken pad refills after this long
   phaseCharges: 5, // Phase: your next this-many rolls are blinks
   phaseDistance: 7, // total distance of a blink (a roll covers rollDistance): most of it instant, the rest a skid
-  phaseSlide: 1.1, // the last part of the blink is a quick skid over this many meters
-  phaseTime: 0.16, // the skid's length in time (it still counts as a roll for the kneel)
+  phaseSlide: 2.2, // the last part of the blink is a slide to a stop over this many meters (F2 'Phase slide length': Long 2.2, Short 1.1)
+  phaseTime: 0.34, // the slide's length in time (Short: 0.16) (it still counts as a roll for the kneel)
   phaseCooldown: 0.35, // between blinks (a roll's cooldown is rollCooldown)
   fmjShots: 3, // FMJ: this many shots go through cover
   shotgunShots: 3, // Shotgun: this many blasts, then you drop it
