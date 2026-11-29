@@ -460,3 +460,21 @@ describe('blitz', () => {
     }
   });
 });
+
+describe('hip spread bloom', () => {
+  it('is fixed when off and follows speed when on', async () => {
+    const { hipSpreadDeg } = await import('../src/sim/sim');
+    const { config } = await import('../src/config');
+    const cfg = { ...config };
+    const p = { vx: 0, vz: 0 } as Parameters<typeof hipSpreadDeg>[0];
+    expect(hipSpreadDeg(p, cfg)).toBe(cfg.hipSpreadDeg);
+    cfg.hipBloom = 1;
+    expect(hipSpreadDeg(p, cfg)).toBeCloseTo(cfg.hipSpreadStillDeg);
+    p.vx = cfg.walkSpeed;
+    expect(hipSpreadDeg(p, cfg)).toBeCloseTo(cfg.hipSpreadDeg);
+    p.vx = cfg.sprintSpeed;
+    expect(hipSpreadDeg(p, cfg)).toBeCloseTo(cfg.hipSpreadSprintDeg);
+    p.vx = cfg.sprintSpeed * 3; // knockback etc. never goes past the sprint spread
+    expect(hipSpreadDeg(p, cfg)).toBeCloseTo(cfg.hipSpreadSprintDeg);
+  });
+});
