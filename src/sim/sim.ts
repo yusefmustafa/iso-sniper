@@ -498,7 +498,7 @@ function separatePlayers(state: GameState, cfg: Config) {
  */
 export function traceShot(state: GameState, shooter: number, ox: number, oz: number, dx: number, dz: number, beam: number, cfg: Config = defaultConfig, pierce = false,
   opts: { throughCover?: boolean; range?: number } = {}) {
-  // Enhanced Railshot: cover doesn't stop the shot (the arena's outer walls still do).
+  // Super Railshot: cover doesn't stop the shot (the arena's outer walls still do).
   const arena = opts.throughCover ? openArena(state.arena) : state.arena;
   let wallDist = rayToWorld(arena, ox, oz, dx, dz, opts.range ?? cfg.shotRange);
   // Pool Brawl: the balls are the cover.
@@ -526,7 +526,7 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
 }
 
 const openArenas = new WeakMap<Arena, Arena>();
-/** The arena without its cover (for Enhanced Railshot beams). Cached per arena. */
+/** The arena without its cover (for Super Railshot beams). Cached per arena. */
 export function openArena(arena: Arena): Arena {
   let o = openArenas.get(arena);
   if (!o) { o = { ...arena, boxes: [] }; openArenas.set(arena, o); }
@@ -554,24 +554,25 @@ export function hipSpreadDeg(p: PlayerState, cfg: Config = defaultConfig): numbe
 
 function fire(state: GameState, p: PlayerState, cfg: Config) {
   if (state.eight) { eightFire(state, p, cfg); return; }
-  const { railshot, shotgun, ricochet, tripwire } = shotMods(p);
-  if (railshot) p.railshotShots--;
+  const { railshot: superLoaded, shotgun, ricochet, tripwire } = shotMods(p);
   if (shotgun) { fireShotgun(state, p, false, cfg); return; }
   if (state.pool) { firePool(state, p, cfg); return; }
   if (ricochet) p.ricochetShots--;
   if (tripwire) p.tripwireShots--;
   const aimed = p.ads;
   const charged = isCharged(p, cfg);
+  // Super Railshot (power-up): it only changes the Rail Shot (roll into the kneel). Hip fire and plain
+  // Aim stay normal and don't use it up.
+  const railshot = superLoaded && charged;
+  if (railshot) p.railshotShots--;
   // Hip-fire lands at a random angle within the spread; an aimed shot goes exactly down the laser.
-  // An Enhanced Railshot is a beam: it always goes straight down the aim (still draws the random number, to keep the sequence).
-  const roll = aimed ? 0 : nextRandom(state) - 0.5;
-  const spread = railshot ? 0 : roll * hipSpreadDeg(p, cfg) * DEG;
+  const spread = aimed ? 0 : (nextRandom(state) - 0.5) * hipSpreadDeg(p, cfg) * DEG;
   const ang = p.aim + spread;
   const dx = dcos(ang), dz = dsin(ang);
   const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);
 
   // The empowered shot is a thick beam, and (with chargedPierce) it runs through everyone on its line.
-  // Enhanced Railshot (power-up): a huge beam through every player and all cover, lethal, that leaves a burning trail.
+  // Super Railshot: a huge beam through every player and all cover, lethal, that leaves a burning trail.
   const pierce = railshot || (charged && cfg.chargedPierce >= 0.5);
   const beam = railshot ? cfg.railshotBeamRadius : charged ? cfg.chargedBeamRadius : 0;
   const path = shotPath(state, p.id, ox, oz, dx, dz, beam, cfg, pierce, railshot, ricochet);
@@ -591,8 +592,8 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   p.adsTicks = 0; // the next charge starts over
 
   // The empowered shot kicks the shooter back out of the kneel (Graves-style, short).
-  // To empower again you roll into focus again. The Enhanced Railshot kicks too.
-  if (charged || railshot) {
+  // To empower again you roll into focus again. 
+  if (charged) {
     p.stance = 'normal';
     p.knockX = -dx * cfg.selfKnockback / cfg.knockbackTime;
     p.knockZ = -dz * cfg.selfKnockback / cfg.knockbackTime;
@@ -614,7 +615,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
       if (charged) state.stats.charged[p.id]++;
     }
     state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], h.t);
-    if (applyHit(state, p, o, charged || railshot, h.dx, h.dz, cfg, cfg.knockback, railshot ? o.hp : undefined)) return; // the round or match just ended
+    if (applyHit(state, p, o, charged, h.dx, h.dz, cfg, cfg.knockback, railshot ? o.hp : undefined)) return; // the round or match just ended
   }
 }
 
@@ -707,7 +708,7 @@ export function shotPath(state: GameState, shooter: number, ox: number, oz: numb
 
 // ---------------------------------------------------------------- Rail Shot trail
 
-/** An Enhanced Railshot's line stays lethal for railTrailTime seconds (one trail per leg of a ricochet). */
+/** An Super Railshot's line stays lethal for railTrailTime seconds (one trail per leg of a ricochet). */
 function leaveRailTrail(state: GameState, p: PlayerState, ox: number, oz: number, bounce: { x: number; z: number } | undefined,
   end: { x: number; z: number }, cfg: Config) {
   if (!(cfg.railTrailTime > 0)) return;
