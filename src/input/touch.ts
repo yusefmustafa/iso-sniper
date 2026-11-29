@@ -1,6 +1,7 @@
 import { emptyCommand, type Command } from '../sim/types';
 import { PushHold } from '../render/stickAim';
 import { lockHook } from './lockOn';
+import { ScaledAim } from './sensitivity';
 import { screenToWorldDir, type InputDevice } from './devices';
 
 /**
@@ -66,6 +67,7 @@ export class TouchControls implements InputDevice {
   private startTap = false;
   private pressed = false;
   private lastAim = 0;
+  private scaled = new ScaledAim();
   private push = new PushHold();
   get aimPush() { return this.push.value; }
 
@@ -270,16 +272,21 @@ export class TouchControls implements InputDevice {
 
     // Aim: whichever stick is pushed past its deadzone, the shooting sticks first.
     let push: number | null = null;
-    let stickAim: number | null = null;
+    let raw: number | null = null;
+    let active: Stick | null = null;
     for (const s of [this.ads, this.fire, this.look]) {
       const a = this.read(s);
       if (a.mag > AIM_DEAD) {
-        stickAim = this.toAim(playerPos, a);
-        this.lastAim = stickAim; this.hasAimed = true;
+        raw = this.toAim(playerPos, a);
+        active = s;
         push = (a.mag - AIM_DEAD) / (1 - AIM_DEAD);
         break;
       }
     }
+    // Sensitivity (Settings): turning the thumb turns the aim by that much times the sensitivity.
+    // The stick's id is part of the key, so each new press starts from where the thumb points.
+    const stickAim = this.scaled.update(raw, undefined, active ? `${active === this.ads ? 'a' : active === this.fire ? 'f' : 'l'}${active.id}` : null);
+    if (stickAim !== null) { this.lastAim = stickAim; this.hasAimed = true; }
     this.push.update(push, performance.now());
     // Lock-on: pointing roughly at a player keeps the aim on them as you both move (lockOn.ts).
     // Hip fire only: the laser is always aimed by hand (also on the tick an AIM lift fires it).

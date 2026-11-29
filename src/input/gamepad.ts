@@ -1,6 +1,7 @@
 import { emptyCommand, type Command } from '../sim/types';
 import { PushHold } from '../render/stickAim';
 import { lockHook } from './lockOn';
+import { ScaledAim } from './sensitivity';
 import { screenToWorldDir, type InputDevice } from './devices';
 
 // Standard Gamepad mapping (Xbox names / PlayStation names)
@@ -22,6 +23,7 @@ export class Gamepad implements InputDevice {
   private prevButtons: boolean[] = [];
   private nowButtons: boolean[] = [];
   private lastAim = 0;
+  private scaled = new ScaledAim();
   private push = new PushHold();
   get aimPush() { return this.push.value; }
   private prevAds = false;
@@ -56,12 +58,14 @@ export class Gamepad implements InputDevice {
     const move = screenToWorldDir(l.x, -l.y);
     c.moveX = move.x; c.moveZ = move.z;
     this.push.update(r.mag > 0 ? r.mag : null, performance.now());
-    let stickAim: number | null = null;
+    let raw: number | null = null;
     if (r.mag > 0) {
       const a = screenToWorldDir(r.x, -r.y);
-      stickAim = this.lastAim = Math.atan2(a.z, a.x);
-      c.aimActive = true;
+      raw = Math.atan2(a.z, a.x);
     }
+    // Sensitivity (Settings): turning the stick turns the aim by that much times the sensitivity.
+    const stickAim = this.scaled.update(raw);
+    if (stickAim !== null) { this.lastAim = stickAim; c.aimActive = true; }
     const b = (i: number) => this.nowButtons[i] ?? false;
     const trigger = (i: number, t: number) => (p.buttons[i]?.value ?? 0) > t || b(i);
     c.ads = trigger(BTN.LT, 0.3);
