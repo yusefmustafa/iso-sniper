@@ -544,13 +544,16 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .join .profile .avatar.big { width: 56px; height: 56px; }
 .join .profile .unphoto { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; margin: 0; padding: 0; border-radius: 50%;
   font-size: 11px; line-height: 1; background: #2a2e37; border: 1px solid rgba(255,255,255,0.25); }
-/* The color button: a dot, the color's name, a caret. */
+/* The color button: a dot (plus a label and caret in the room lineup). */
 .join button.color-btn { display: inline-flex; align-items: center; gap: 7px; width: auto; margin: 8px 0 0; padding: 6px 10px 6px 7px;
   border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: 0.02em; color: var(--ink);
   background: rgba(255,255,255,0.06); border: 1px solid color-mix(in srgb, var(--c) 55%, rgba(255,255,255,0.1)); white-space: nowrap; }
 .join button.color-btn:hover, .join button.color-btn[aria-expanded='true'] { background: color-mix(in srgb, var(--c) 18%, transparent); }
 .color-btn i { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
 .color-btn small { font-size: 10px; color: var(--quiet); }
+/* Front screen: just the dot. */
+.join button.color-btn.dot { width: 36px; height: 36px; padding: 0; justify-content: center; border-radius: 50%; }
+.color-btn.dot i { width: 22px; height: 22px; }
 /* Room: everyone's character in a row, a name (or your color button) under each. */
 .join .lineup { position: relative; margin: 12px 0 4px; border-radius: 12px; background: linear-gradient(to bottom, rgba(255,255,255,0.02), rgba(255,255,255,0.05)); }
 .join .lineup .stage { height: 150px; }

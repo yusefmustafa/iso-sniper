@@ -73,7 +73,7 @@ export class LobbyStage {
       const d = this.drag;
       if (!d || d.id !== e.pointerId) return;
       const now = performance.now(), dx = e.clientX - d.x;
-      const turn = dx * SPIN_PER_PX;
+      const turn = -dx * SPIN_PER_PX; // the front of the character follows the pointer
       this.spin += turn;
       const dt = Math.max(1, now - d.t) / 1000;
       this.spinVel = this.spinVel * 0.5 + (turn / dt) * 0.5;

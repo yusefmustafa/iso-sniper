@@ -83,11 +83,11 @@ const held = (p: PlayerState): Record<PowerupKind, number> => ({
 /** A row of pips: filled for uses left, hollow for used. */
 const usePips = (left: number, max: number) => Array.from({ length: Math.max(max, left) }, (_, i) => `<i data-on="${i < left}"></i>`).join('');
 
-/** The compact color button under your character; it opens the color panel. */
+/** The compact color button under your character; it opens the color panel. No label: just the color dot. */
 const colorButton = (current: number, label?: string) => {
   const c = PALETTE[current] ?? PALETTE[0];
-  return `<button class="color-btn" data-id="colorpanel" style="--c:${hex(c.hex)}" aria-haspopup="dialog" title="Change your color" aria-label="Change your color (${c.name})">
-    <i aria-hidden="true"></i><span>${label ?? c.name}</span><small aria-hidden="true">▾</small></button>`;
+  return `<button class="color-btn${label ? '' : ' dot'}" data-id="colorpanel" style="--c:${hex(c.hex)}" aria-haspopup="dialog" title="Change your color" aria-label="Change your color (${c.name})">
+    <i aria-hidden="true"></i>${label ? `<span>${label}</span><small aria-hidden="true">▾</small>` : ''}</button>`;
 };
 
 /**
