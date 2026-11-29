@@ -41,11 +41,16 @@ export class Character {
   private spine = new THREE.Group();
   private upper = new THREE.Group();
   private gun = new THREE.Group();
+  private rifle = new THREE.Group();
+  private shotgun: THREE.Group;
+  /** Phase afterimages: copies of the body, posed when a blink happens. The scene adds them to the world. */
+  readonly ghosts: { root: THREE.Group; parts: THREE.Object3D[]; mat: THREE.MeshBasicMaterial; life: number; max: number; peak: number }[] = [];
   private legs: Leg[] = [];
   private arms: Arm[] = [];
   readonly glint: THREE.Sprite;
 
   flash = 0; // seconds of white hit flash left
+  phaseFlash = 0; // 0..1, the body glows as it comes out of a Phase blink
   recoil = 0; // 0..1 (empowered shots kick to >1)
   glintBurst = 0; // 0..1, flares when the empowered shot becomes ready
   private rollSpin = 0;
@@ -72,9 +77,13 @@ export class Character {
     const joint = new THREE.MeshStandardMaterial({ color: 0x2b2f38, roughness: 0.6, metalness: 0.4 });
     const metal = new THREE.MeshStandardMaterial({ color: 0x1d2026, roughness: 0.45, metalness: 0.7 });
     const tan = new THREE.MeshStandardMaterial({ color: 0xa48d62, roughness: 0.75, metalness: 0.05 });
+    const shotgunWood = new THREE.MeshStandardMaterial({ color: 0x5a3a24, roughness: 0.7, metalness: 0.05 });
     const lens = new THREE.MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.1, metalness: 0.9, emissive: c, emissiveIntensity: 0.35 });
     this.materials = [shell, accent];
-    this.recolor = (hex: number) => { this.color = hex; accent.color.setHex(hex); lens.emissive.setHex(hex); };
+    this.recolor = (hex: number) => {
+      this.color = hex; accent.color.setHex(hex); lens.emissive.setHex(hex);
+      for (const gh of this.ghosts) gh.mat.color.setHex(hex);
+    };
 
     this.root.add(this.body);
     this.body.add(this.pivot);
@@ -134,34 +143,40 @@ export class Character {
     const g = this.gun;
     g.position.set(0.2, SHOULDER_HEIGHT, 0.13);
     g.scale.set(1, 1.3, 1.3); // chunkier cross-section so it still reads at game zoom (length unchanged)
-    add(g, new THREE.BoxGeometry(0.04, 0.17, 0.07), joint, -0.25, -0.04, 0); // butt pad
-    add(g, new THREE.BoxGeometry(0.24, 0.05, 0.06), tan, -0.12, -0.095, 0); // stock, lower spine
-    add(g, new THREE.BoxGeometry(0.22, 0.06, 0.065), tan, -0.11, 0.04, 0); // stock, cheek riser (gap below = thumbhole)
-    add(g, new THREE.BoxGeometry(0.05, 0.19, 0.06), tan, -0.2, -0.03, 0); // stock, rear upright
-    add(g, new THREE.BoxGeometry(0.06, 0.12, 0.06), tan, 0.03, -0.04, 0); // stock, wrist
-    add(g, new THREE.BoxGeometry(0.42, 0.095, 0.078), tan, 0.27, 0, 0); // chassis / receiver
-    const grip = add(g, new THREE.BoxGeometry(0.05, 0.13, 0.05), metal, 0.1, -0.1, 0);
+    const r = this.rifle;
+    g.add(r);
+    add(r, new THREE.BoxGeometry(0.04, 0.17, 0.07), joint, -0.25, -0.04, 0); // butt pad
+    add(r, new THREE.BoxGeometry(0.24, 0.05, 0.06), tan, -0.12, -0.095, 0); // stock, lower spine
+    add(r, new THREE.BoxGeometry(0.22, 0.06, 0.065), tan, -0.11, 0.04, 0); // stock, cheek riser (gap below = thumbhole)
+    add(r, new THREE.BoxGeometry(0.05, 0.19, 0.06), tan, -0.2, -0.03, 0); // stock, rear upright
+    add(r, new THREE.BoxGeometry(0.06, 0.12, 0.06), tan, 0.03, -0.04, 0); // stock, wrist
+    add(r, new THREE.BoxGeometry(0.42, 0.095, 0.078), tan, 0.27, 0, 0); // chassis / receiver
+    const grip = add(r, new THREE.BoxGeometry(0.05, 0.13, 0.05), metal, 0.1, -0.1, 0);
     grip.rotation.z = 0.35;
-    add(g, new THREE.BoxGeometry(0.09, 0.012, 0.03), metal, 0.17, -0.07, 0); // trigger guard
-    const mag = add(g, new THREE.BoxGeometry(0.09, 0.12, 0.062), metal, 0.31, -0.1, 0); // box magazine
+    add(r, new THREE.BoxGeometry(0.09, 0.012, 0.03), metal, 0.17, -0.07, 0); // trigger guard
+    const mag = add(r, new THREE.BoxGeometry(0.09, 0.12, 0.062), metal, 0.31, -0.1, 0); // box magazine
     mag.rotation.z = 0.08;
-    add(g, new THREE.CylinderGeometry(0.01, 0.01, 0.08, 8).rotateX(Math.PI / 2), metal, 0.2, 0.025, 0.07); // bolt
-    add(g, new THREE.SphereGeometry(0.024, 10, 8), metal, 0.2, 0.025, 0.11); // bolt knob
-    add(g, new THREE.BoxGeometry(0.36, 0.08, 0.072), tan, 0.66, -0.005, 0); // handguard
-    add(g, new THREE.BoxGeometry(0.36, 0.016, 0.04), metal, 0.66, 0.042, 0); // top rail
-    add(g, new THREE.BoxGeometry(0.2, 0.022, 0.074), accent, 0.66, -0.01, 0); // player-color band
-    for (const z of [-0.022, 0.022]) add(g, alongX(new THREE.CylinderGeometry(0.011, 0.011, 0.3, 8)), metal, 0.68, -0.06, z); // folded bipod legs
-    add(g, new THREE.BoxGeometry(0.04, 0.03, 0.06), metal, 0.83, -0.05, 0); // bipod hinge
-    add(g, alongX(new THREE.CylinderGeometry(0.019, 0.023, 0.56, 12)), metal, 1.12, 0, 0); // barrel
-    add(g, new THREE.BoxGeometry(0.12, 0.055, 0.06), metal, 1.45, 0, 0); // muzzle brake
+    add(r, new THREE.CylinderGeometry(0.01, 0.01, 0.08, 8).rotateX(Math.PI / 2), metal, 0.2, 0.025, 0.07); // bolt
+    add(r, new THREE.SphereGeometry(0.024, 10, 8), metal, 0.2, 0.025, 0.11); // bolt knob
+    add(r, new THREE.BoxGeometry(0.36, 0.08, 0.072), tan, 0.66, -0.005, 0); // handguard
+    add(r, new THREE.BoxGeometry(0.36, 0.016, 0.04), metal, 0.66, 0.042, 0); // top rail
+    add(r, new THREE.BoxGeometry(0.2, 0.022, 0.074), accent, 0.66, -0.01, 0); // player-color band
+    for (const z of [-0.022, 0.022]) add(r, alongX(new THREE.CylinderGeometry(0.011, 0.011, 0.3, 8)), metal, 0.68, -0.06, z); // folded bipod legs
+    add(r, new THREE.BoxGeometry(0.04, 0.03, 0.06), metal, 0.83, -0.05, 0); // bipod hinge
+    add(r, alongX(new THREE.CylinderGeometry(0.019, 0.023, 0.56, 12)), metal, 1.12, 0, 0); // barrel
+    add(r, new THREE.BoxGeometry(0.12, 0.055, 0.06), metal, 1.45, 0, 0); // muzzle brake
     // Scope: big objective bell, turrets, two rings
-    add(g, alongX(new THREE.CylinderGeometry(0.033, 0.033, 0.36, 16)), metal, 0.31, 0.11, 0);
-    add(g, alongX(new THREE.CylinderGeometry(0.042, 0.035, 0.09, 16)), metal, 0.1, 0.11, 0); // eyepiece
-    add(g, alongX(new THREE.CylinderGeometry(0.058, 0.034, 0.11, 16)), metal, 0.54, 0.11, 0); // objective bell
-    add(g, alongX(new THREE.CylinderGeometry(0.052, 0.052, 0.006, 16)), lens, 0.597, 0.11, 0);
-    add(g, new THREE.CylinderGeometry(0.02, 0.02, 0.045, 10), metal, 0.31, 0.155, 0); // elevation turret
-    add(g, new THREE.CylinderGeometry(0.018, 0.018, 0.04, 10).rotateX(Math.PI / 2), metal, 0.31, 0.11, 0.05); // windage turret
-    for (const x of [0.22, 0.4]) add(g, new THREE.BoxGeometry(0.03, 0.06, 0.05), metal, x, 0.065, 0); // rings
+    add(r, alongX(new THREE.CylinderGeometry(0.033, 0.033, 0.36, 16)), metal, 0.31, 0.11, 0);
+    add(r, alongX(new THREE.CylinderGeometry(0.042, 0.035, 0.09, 16)), metal, 0.1, 0.11, 0); // eyepiece
+    add(r, alongX(new THREE.CylinderGeometry(0.058, 0.034, 0.11, 16)), metal, 0.54, 0.11, 0); // objective bell
+    add(r, alongX(new THREE.CylinderGeometry(0.052, 0.052, 0.006, 16)), lens, 0.597, 0.11, 0);
+    add(r, new THREE.CylinderGeometry(0.02, 0.02, 0.045, 10), metal, 0.31, 0.155, 0); // elevation turret
+    add(r, new THREE.CylinderGeometry(0.018, 0.018, 0.04, 10).rotateX(Math.PI / 2), metal, 0.31, 0.11, 0.05); // windage turret
+    for (const x of [0.22, 0.4]) add(r, new THREE.BoxGeometry(0.03, 0.06, 0.05), metal, x, 0.065, 0); // rings
+    // Shotgun (the power-up): same pivot and hand holds, shown instead of the rifle while you have shells.
+    this.shotgun = buildShotgun({ joint, metal, accent, wood: shotgunWood });
+    this.shotgun.visible = false;
+    g.add(this.shotgun);
     u.add(g);
 
     // Scope glint (shows when the empowered shot is ready)
@@ -185,12 +200,69 @@ export class Character {
         pole: side === 1 ? new THREE.Vector3(-0.4, -1, 0.35) : new THREE.Vector3(0.1, -1, -0.5),
       });
     }
+
+    // Phase afterimages: the whole body cloned (geometry shared) in one flat glowing material.
+    for (let i = 0; i < GHOSTS; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+      const body = this.body.clone(true);
+      const sprites: THREE.Object3D[] = [];
+      body.traverse((o) => {
+        if (o instanceof THREE.Mesh) { o.material = mat; o.castShadow = false; }
+        if (o instanceof THREE.Sprite) sprites.push(o);
+      });
+      for (const o of sprites) o.removeFromParent();
+      const root = new THREE.Group();
+      root.add(body);
+      root.visible = false;
+      this.ghosts.push({ root, parts: flatten(body), mat, life: 0, max: 1, peak: 0 });
+    }
   }
+
+  /**
+   * A Phase blink from one spot to another: afterimages strung along the path in the current
+   * pose, faint at the start and bright near the end, each fading out a moment after the last.
+   */
+  phaseTrail(fromX: number, fromZ: number, toX: number, toZ: number) {
+    const src = flatten(this.body);
+    const yaw = Math.atan2(toZ - fromZ, toX - fromX);
+    this.ghosts.forEach((gh, i) => {
+      const t = i / GHOSTS; // 0 = where the blink started
+      gh.parts.forEach((o, j) => {
+        const s = src[j];
+        if (!s) return;
+        o.position.copy(s.position); o.quaternion.copy(s.quaternion); o.scale.copy(s.scale); o.visible = s.visible;
+      });
+      gh.root.position.set(fromX + (toX - fromX) * t, 0, fromZ + (toZ - fromZ) * t);
+      gh.root.rotation.y = -yaw;
+      gh.root.scale.setScalar(1 + 0.04 * (1 - t));
+      gh.max = gh.life = 0.22 + 0.25 * t;
+      gh.peak = 0.25 + 0.5 * t;
+      gh.root.visible = true;
+    });
+    this.phaseFlash = 1;
+  }
+
+  private updateGhosts(dt: number) {
+    for (const gh of this.ghosts) {
+      if (!gh.root.visible) continue;
+      gh.life -= dt;
+      const f = Math.max(0, gh.life / gh.max);
+      gh.mat.opacity = gh.peak * f * f;
+      if (gh.life <= 0) gh.root.visible = false;
+    }
+  }
+
+  /** Show every afterimage once (for shader prewarming). */
+  showGhosts(on: boolean) { for (const gh of this.ghosts) gh.root.visible = on; }
 
   /** Called once per frame. */
   update(p: PlayerState, dt: number, frozen: boolean, time: number) {
     const k = (rate: number) => 1 - Math.exp(-rate * dt); // framerate-independent smoothing
-    const rolling = p.stance === 'roll';
+    // A Phase blink uses the roll stance for its short recovery, but the body doesn't tumble.
+    const rolling = p.stance === 'roll' && !p.rollPhased;
+    this.rifle.visible = p.shotgunShots === 0;
+    this.shotgun.visible = p.shotgunShots > 0;
+    if (!frozen) this.updateGhosts(dt);
 
     // ---- roll phase, 0..1, straight from the sim's roll timer so it lines up with the movement.
     const total = secToTicks(config.rollTime);
@@ -203,7 +275,10 @@ export class Character {
     if (!frozen) {
       const rollYaw = Math.atan2(p.rollDirZ, p.rollDirX);
       const runYaw = speed > 0.5 ? Math.atan2(p.vz, p.vx) : this.yaw;
-      if (rolling) {
+      if (p.stance === 'roll' && p.rollPhased) {
+        this.yaw = rollYaw; // a blink faces where it went, then turns back to the aim
+        this.recovering = true;
+      } else if (rolling) {
         this.yaw = approachAngle(this.yaw, rollYaw, 40 * dt);
         this.recovering = true;
       } else if (sprinting && settings.sprintFacing !== 'aim') {
@@ -325,10 +400,14 @@ export class Character {
     // ---- hit flash, then a white blink for as long as the player is invulnerable
     this.flash = Math.max(0, this.flash - (frozen ? dt * 0.3 : dt));
     const blink = p.invulnTicks > 0 && Math.floor(time * 12) % 2 === 0;
+    if (!frozen) this.phaseFlash = Math.max(0, this.phaseFlash - dt / 0.25);
+    // Phase active: the color parts shimmer, and the body glows in your color right after a blink.
+    const shimmer = p.phaseBuffTicks > 0 ? 0.6 + 0.6 * (0.5 + 0.5 * Math.sin(time * 14)) : 0;
     this.materials.forEach((mat, i) => {
       const white = this.flash > 0 || blink;
+      const glow = !white && this.phaseFlash > 0;
       mat.emissive.setHex(white ? 0xffffff : this.color);
-      mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : i === 0 ? 0.12 : 0.6;
+      mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? 0.6 + 2.4 * this.phaseFlash : i === 0 ? 0.12 : 0.6 + shimmer;
     });
   }
 
@@ -408,6 +487,46 @@ function approachAngle(a: number, b: number, maxStep: number) {
 }
 
 const _free = new THREE.Vector3();
+const GHOSTS = 5;
+
+/** Every object under root, in a fixed order (a clone lists its parts in the same order). */
+function flatten(root: THREE.Object3D) {
+  const out: THREE.Object3D[] = [];
+  root.traverse((o) => { if (!(o instanceof THREE.Sprite)) out.push(o); });
+  return out;
+}
+
+/**
+ * The power-up pump shotgun, in the rifle's frame (barrel along +X, pivot at the shoulder pocket).
+ * Shorter than the rifle, with a fat barrel, tube magazine and a player-color pump where the
+ * left hand already holds the rifle. Also used for the shotgun dropped on the floor.
+ */
+export function buildShotgun(m: { joint: THREE.Material; metal: THREE.Material; accent: THREE.Material; wood: THREE.Material }) {
+  const g = new THREE.Group();
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z = 0) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    g.add(mesh);
+    return mesh;
+  };
+  const alongX = (geo: THREE.BufferGeometry) => geo.rotateZ(-Math.PI / 2);
+  add(new THREE.BoxGeometry(0.04, 0.16, 0.07), m.joint, -0.25, -0.05); // recoil pad
+  const stock = add(new THREE.BoxGeometry(0.26, 0.08, 0.06), m.wood, -0.12, -0.04); // stock
+  stock.rotation.z = 0.12;
+  add(new THREE.BoxGeometry(0.1, 0.07, 0.06), m.wood, 0.03, -0.04); // wrist
+  add(new THREE.BoxGeometry(0.26, 0.1, 0.075), m.metal, 0.2, 0.0); // receiver
+  add(new THREE.BoxGeometry(0.09, 0.012, 0.03), m.metal, 0.12, -0.065); // trigger guard
+  add(alongX(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 12)), m.metal, 0.62, 0.025); // barrel
+  add(alongX(new THREE.CylinderGeometry(0.022, 0.022, 0.5, 10)), m.metal, 0.56, -0.035); // tube magazine
+  add(alongX(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 12)), m.wood, 0.47, -0.035); // pump
+  add(alongX(new THREE.CylinderGeometry(0.047, 0.047, 0.05, 12)), m.accent, 0.47, -0.035); // player-color band on the pump
+  add(alongX(new THREE.CylinderGeometry(0.036, 0.034, 0.05, 12)), m.joint, 0.92, 0.025); // muzzle
+  add(new THREE.SphereGeometry(0.012, 8, 6), m.accent, 0.9, 0.06); // bead sight
+  // Shells in a side saddle, so it reads as a shotgun even from above.
+  for (let i = 0; i < 3; i++) add(alongX(new THREE.CylinderGeometry(0.014, 0.014, 0.05, 8)).rotateZ(Math.PI / 2), m.accent, 0.16 + i * 0.045, 0.0, 0.05);
+  return g;
+}
 
 interface GunPose { pos: [number, number, number]; rot: [number, number, number] }
 /** Shouldered, barrel along the aim. */

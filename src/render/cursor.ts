@@ -79,7 +79,9 @@ export class AimCursor {
     state.players.forEach((p, i) => {
       const src = sources[i];
       if (!src || p.dummy || p.hp <= 0) return;
-      this.open[i] += ((p.ads ? 0 : 1) - this.open[i]) * k;
+      // Shotgun: the cone is the blast (wide, short, and open even while aiming). FMJ: cover doesn't cut it.
+      const sg = p.shotgunShots > 0, fmj = p.fmjShots > 0;
+      this.open[i] += ((p.ads && !sg ? 0 : 1) - this.open[i]) * k;
       const open = this.open[i];
       const pos = positions[i];
 
@@ -96,14 +98,15 @@ export class AimCursor {
       const ready = gunUp(p) && p.boltTicks === 0 && state.phase !== 'countdown';
       const coneAlpha = ready ? 1 : 0.35;
       const alpha = 1;
-      const half = (config.hipSpreadDeg / 2) * DEG * open;
+      const half = ((sg ? config.shotgunSpreadDeg : config.hipSpreadDeg) / 2) * DEG * open;
+      const range = sg ? config.shotgunRange : config.shotRange;
       const start = 0.7; // start the cone just past the muzzle
       // Settings: end the cone at the cursor, or project it the whole way out to the arena edge.
       // Projected, each ray is colored up to where a shot along it would stop; past cover the
       // rest of it is greyed out ("Grey out blocked"), or colored all the way ("Through walls").
-      const full = settings.coneLength === 'full';
+      const full = settings.coneLength === 'full' || sg;
       const style = settings.coneWalls; // how the part of the cone behind cover is shown
-      const blocks = full && style !== 'through';
+      const blocks = full && style !== 'through' && !fmj;
       const open2 = this.openArena(state.arena);
       let clearPct: number | null = null;
 
@@ -116,8 +119,8 @@ export class AimCursor {
           const ang = p.aim - half + (2 * half * s) / steps;
           const dx = Math.cos(ang), dz = Math.sin(ang);
           if (!full) { hit.push(at(ang, reach)); continue; }
-          const edge = Math.max(start, rayToWorld(open2, pos.x, pos.z, dx, dz, config.shotRange));
-          const stop = blocks ? Math.max(start, Math.min(edge, rayToWorld(state.arena, pos.x, pos.z, dx, dz, config.shotRange))) : edge;
+          const edge = Math.max(start, rayToWorld(open2, pos.x, pos.z, dx, dz, range));
+          const stop = blocks ? Math.max(start, Math.min(edge, rayToWorld(state.arena, pos.x, pos.z, dx, dz, range))) : edge;
           hit.push(at(ang, stop));
           far.push(at(ang, edge));
           blocked.push(stop < edge - 0.05);

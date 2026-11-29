@@ -55,6 +55,26 @@ export interface PlayerState {
   prevFire: boolean;
   prevRoll: boolean;
   dummy: boolean; // training dummy: ignores commands
+  // Power-ups (see sim/powerups.ts). All cleared on death.
+  phaseBuffTicks: number; // >0 while Phase is active: a roll press is an instant blink instead
+  rollPhased: boolean; // the current 'roll' stance is a Phase blink (a short recovery), not a ground roll
+  fmjShots: number; // shots left that go through cover
+  shotgunShots: number; // shots left as a shotgun blast
+}
+
+/** The three power-ups. Order matters: it is the index the RNG picks and the hash stores. */
+export const POWERUP_KINDS = ['phase', 'fmj', 'shotgun'] as const;
+export type PowerupKind = (typeof POWERUP_KINDS)[number];
+
+/** A power-up bubble on the floor. Run into it to take it. */
+export interface Pickup {
+  id: number; // unique in the match, so the renderer can follow it
+  kind: PowerupKind;
+  x: number;
+  z: number;
+  life: number; // ticks until it pops on its own (0 = stays until taken)
+  pad: boolean; // practice pad: comes back after `cooldown` instead of going away
+  cooldown: number; // practice pad: >0 while taken (hidden)
 }
 
 export interface Box {
@@ -77,7 +97,13 @@ export interface Arena {
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
 
 export type SimEvent =
-  | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean }
+  | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
+      fmj?: boolean; // went through cover
+      pellets?: { toX: number; toZ: number }[]; // a shotgun blast: where each pellet stopped
+    }
+  | { type: 'pickup'; player: number; kind: PowerupKind; x: number; z: number }
+  | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
+  | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last shotgun shell is spent
   | { type: 'hit'; player: number; by: number; damage: number; dirX: number; dirZ: number }
   | { type: 'charged'; player: number }
   | { type: 'boltReady'; player: number }
@@ -154,6 +180,9 @@ export interface GameState {
   events: SimEvent[]; // cleared at the start of every step
   rules: MatchRules; // fixed for the match; every peer gets the host's copy
   blitz?: BlitzState; // Blitz matches only
+  pickups: Pickup[]; // power-ups on the floor
+  pickupClock: number; // ticks until the next random power-up spawn
+  nextPickupId: number;
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;
 }

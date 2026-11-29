@@ -22,11 +22,17 @@ export interface Settings {
   touchAssist: 'on' | 'off';
   /** Dev: the empowered shot's style (renamed from empoweredShot so old saved picks don't hide Pierce). Practice only; online matches always use the default (thick + fast + pierce). */
   empoweredStyle: 'thin' | 'thick' | 'thickFast' | 'pierce';
+  /** Power-ups (game rules: practice uses them, and online the host's picks apply to everyone). */
+  powerups: 'on' | 'off';
+  pickupRate: 'few' | 'normal' | 'lots';
+  phaseDistance: 'short' | 'normal' | 'long';
+  shotgunSpread: 'tight' | 'wide' | 'huge';
 }
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal', touchAssist: 'on', empoweredStyle: 'pierce' };
+const defaults: Settings = { coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal', touchAssist: 'on', empoweredStyle: 'pierce',
+  powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', shotgunSpread: 'wide' };
 
 function load(): Settings {
   try {
@@ -77,6 +83,26 @@ const choices: Choice<keyof Settings>[] = [
     key: 'empoweredStyle', label: 'Empowered shot', dev: true,
     hint: 'Practice and sandbox only (online uses + Pierce). Thick: a wide beam that hits within 0.25 m of the line. Fast: reloads in 0.6 s instead of 1.2 s. Pierce: goes through every player on its line (walls still stop it). Exact numbers are in the ` panel.',
     options: [{ value: 'thin', label: 'Old (thin)' }, { value: 'thick', label: 'Thick' }, { value: 'thickFast', label: 'Thick + fast' }, { value: 'pierce', label: '+ Pierce' }],
+  },
+  {
+    key: 'powerups', label: 'Power-ups in matches', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). Practice always has its power-up section.',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'pickupRate', label: 'Power-up spawns', dev: true,
+    hint: 'Game rule. Few: every 15 s, 1 at a time. Normal: every 10 s, up to 2. Lots: every 6 s, up to 3. The first one comes 6 s in.',
+    options: [{ value: 'few', label: 'Few' }, { value: 'normal', label: 'Normal' }, { value: 'lots', label: 'Lots' }],
+  },
+  {
+    key: 'phaseDistance', label: 'Phase distance', dev: true,
+    hint: 'Game rule. How far a Phase blink goes (a roll goes 5.25 m). Short 6 m, Normal 7 m, Long 8.5 m.',
+    options: [{ value: 'short', label: 'Short' }, { value: 'normal', label: 'Normal' }, { value: 'long', label: 'Long' }],
+  },
+  {
+    key: 'shotgunSpread', label: 'Shotgun cone', dev: true,
+    hint: 'Game rule. Tight 18°, Wide 28°, Huge 40°. Range is 8 m either way (exact numbers in the \` panel).',
+    options: [{ value: 'tight', label: 'Tight' }, { value: 'wide', label: 'Wide' }, { value: 'huge', label: 'Huge' }],
   },
   {
     key: 'sprintFacing', label: 'Sprint facing', dev: true,

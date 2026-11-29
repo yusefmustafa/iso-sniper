@@ -1,6 +1,7 @@
 import { config } from '../config';
 import type { LobbySlot } from '../net/lobby';
-import { HP_CHOICES, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, type GameState, type MatchRules } from '../sim/types';
+import { HP_CHOICES, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, type GameState, type MatchRules, type PowerupKind } from '../sim/types';
+import { iconUrl, POWERUP_COLORS, POWERUP_NAMES } from './powerIcons';
 import { startHp } from '../sim/sim';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
@@ -132,6 +133,7 @@ export class Hud {
       av.append(document.createElement('img'));
       el('div', 'who', row);
       el('div', 'pips', t);
+      el('div', 'buffs', t);
       this.tags.push(t);
     }
   }
@@ -470,7 +472,7 @@ export class Hud {
       el.style.display = p.hp > 0 || (n === 2 && !state.sandbox && !state.blitz) ? 'flex' : 'none';
       el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
       el.style.setProperty('--c', hex(PLAYER_COLORS[i]));
-      const [row, pips] = el.children as unknown as HTMLElement[];
+      const [row, pips, buffs] = el.children as unknown as HTMLElement[];
       const [av, who] = row.children as unknown as HTMLElement[];
       const label = labels[i] ?? '';
       if (who.textContent !== label) who.textContent = label;
@@ -482,6 +484,11 @@ export class Hud {
       const max = startHp(state);
       const html = max > 1 ? Array.from({ length: max }, (_, h) => `<span data-on="${h < p.hp}"></span>`).join('') : '';
       if (pips.innerHTML !== html) pips.innerHTML = html;
+      // Power-ups this player holds: Phase seconds left, FMJ and shotgun shots left.
+      const chip = (kind: PowerupKind, n: string) => `<span class="buff" style="--k:${hex(POWERUP_COLORS[kind])}"><img src="${iconUrl(kind)}" alt="${POWERUP_NAMES[kind]}" />${n}</span>`;
+      const bh = (p.phaseBuffTicks > 0 ? chip('phase', `${Math.ceil(p.phaseBuffTicks / config.tickRate)}s`) : '')
+        + (p.fmjShots > 0 ? chip('fmj', `×${p.fmjShots}`) : '') + (p.shotgunShots > 0 ? chip('shotgun', `×${p.shotgunShots}`) : '');
+      if (buffs.innerHTML !== bh) buffs.innerHTML = bh;
     });
   }
 }
