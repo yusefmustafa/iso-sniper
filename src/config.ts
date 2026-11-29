@@ -38,6 +38,8 @@ export const config = {
   hipSpreadDeg: 8, // full cone width (the cone cursor shows it)
   boltTime: 1.2,
   kneelChargeTime: 0.5, // empowered shot charge; only charges while kneeling (roll into focus)
+  chargedBeamRadius: 0.25, // the empowered shot is a thick beam: it hits anyone within this many meters of its line
+  chargedBoltTime: 0.6, // reload after an empowered shot (a normal shot reloads in boltTime)
   shotRange: 60,
   inputBuffer: 0.12,
 

@@ -1,7 +1,7 @@
 import { config } from '../config';
 import { settings } from '../settings';
 import { rayToWorld } from '../sim/arena';
-import { chargeProgress, gunUp, isCharged, secToTicks } from '../sim/sim';
+import { chargeProgress, gunUp, isCharged } from '../sim/sim';
 import type { Arena, GameState } from '../sim/types';
 import { AIM_HEIGHT, PLAYER_COLORS } from './scene';
 
@@ -222,7 +222,7 @@ export class AimCursor {
 
       // Reload (bolt cycle): a ring around the crosshair fills clockwise until the next round is chambered.
       if (p.boltTicks > 0) {
-        const total = Math.max(1, secToTicks(config.boltTime));
+        const total = Math.max(1, p.boltTotalTicks);
         const frac = 1 - p.boltTicks / total;
         const r = 12;
         g.globalAlpha = 0.9;
