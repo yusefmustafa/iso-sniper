@@ -60,6 +60,9 @@ if (TOUCH) {
   turn.innerHTML = '<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn\'t turn, switch off rotation lock.</span>';
   document.body.append(turn);
 }
+/** A phone still in portrait holds the match's first countdown for everyone until it turns (the sim keeps it in sync). */
+const portrait = TOUCH ? matchMedia('(orientation: portrait)') : null;
+const holdForTurn = (s: GameState) => !!portrait?.matches && s.phase === 'countdown' && s.round === 1;
 const hud = new Hud(document.querySelector<HTMLElement>('#hud')!);
 const sfx = new Sfx();
 const cursor = new AimCursor(document.querySelector('#hud')!);
@@ -621,6 +624,7 @@ function tick() {
   if (mode === 'online' && session) {
     const me = session.state.players[session.local];
     const cmd = BOT ? botCommand(session.local, session.state) : input.command(me);
+    if (!BOT) cmd.wait = holdForTurn(session.state);
     if (playAgain) { cmd.start = true; playAgain = false; }
     // A hosting bot calls the rematch a few seconds after the results, so a stress test keeps going.
     if (BOT_HOST && session.state.phase === 'matchEnd' && session.state.slowmoTicks === 0) cmd.start = ++botResultsTicks > 5 * config.tickRate;
@@ -647,6 +651,7 @@ function tick() {
     prev = state.players.map((p) => ({ x: p.x, z: p.z }));
     const me = state.players[0];
     const cmd = input.command(me);
+    cmd.wait = holdForTurn(state);
     if (playAgain) { cmd.start = true; playAgain = false; }
     input.endTick();
     // New targets spawn at the cursor (while the game has the mouse), or 8 m ahead on a controller.

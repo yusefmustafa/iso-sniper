@@ -478,3 +478,29 @@ describe('hip spread bloom', () => {
     expect(hipSpreadDeg(p, cfg)).toBeCloseTo(cfg.hipSpreadSprintDeg);
   });
 });
+
+describe('waiting for phones to turn sideways', () => {
+  const wait = { ...emptyCommand(), wait: true };
+  it('holds the first countdown while a player waits, then counts the full time from a fresh 3', () => {
+    const g = createGame({ players: 2 });
+    for (let i = 0; i < 100; i++) step(g, [emptyCommand(), wait]);
+    expect(g.phase).toBe('countdown');
+    expect(g.waiting).toBe(2);
+    step(g, [emptyCommand(), emptyCommand()]);
+    expect(g.waiting).toBe(0);
+    expect(g.events).toContainEqual({ type: 'countdown', secondsLeft: 3 });
+    let ticks = 1;
+    while (g.phase === 'countdown') { step(g, [emptyCommand(), emptyCommand()]); ticks++; }
+    expect(ticks).toBe(secToTicks(config.countdownTime, config) + 1);
+  });
+  it('does not flash the count while held', () => {
+    const g = createGame({ players: 2 });
+    for (let i = 0; i < 300; i++) { step(g, [wait, emptyCommand()]); expect(g.events.filter((e) => e.type === 'countdown')).toEqual([]); }
+  });
+  it('ignores the flag once the match is under way', () => {
+    const g = createGame({ players: 2 });
+    while (g.phase === 'countdown') step(g, [emptyCommand(), emptyCommand()]);
+    step(g, [wait, wait]);
+    expect(g.phase).toBe('playing');
+  });
+});

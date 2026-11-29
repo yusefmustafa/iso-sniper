@@ -21,6 +21,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .banner.pop { animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
 .banner-sub { position: absolute; top: calc(38% + 84px); left: 0; right: 0; text-align: center; font-size: 18px;
   color: var(--quiet); opacity: 0; transition: opacity 0.2s; }
+.wait-note { position: absolute; top: calc(38% + 120px); left: 0; right: 0; text-align: center; font-size: 18px; font-weight: 700;
+  letter-spacing: 0.04em; text-shadow: 0 2px 12px rgba(0,0,0,0.7); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
 @keyframes pop { from { transform: scale(1.5); } to { transform: scale(1); } }
 
 .nametag { position: absolute; left: 0; top: 0; display: none; flex-direction: column; align-items: center; gap: 4px; will-change: transform; }
@@ -410,6 +412,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   .controls td { padding: 3px 6px 3px 0; }
   .banner { font-size: 40px; top: 30%; }
   .banner-sub { top: calc(30% + 54px); font-size: 15px; }
+  .wait-note { top: calc(30% + 84px); font-size: 15px; }
   .score { top: calc(8px + env(safe-area-inset-top)); padding: 6px 12px; font-size: 12px; }
   .net { top: calc(10px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); }
   .results, .pause { align-items: flex-start; align-content: flex-start; overflow-y: auto; padding: 10px; }
