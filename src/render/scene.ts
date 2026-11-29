@@ -317,6 +317,13 @@ export class GameRenderer {
         this.views[e.player].char.flash = 0.12;
         this.views[e.player].hitDir = { x: e.dirX, z: e.dirZ };
         this.addTrauma(e.damage > 1 ? 0.8 : 0.5);
+      } else if (e.type === 'shieldBreak') {
+        this.views[e.player].char.shieldBreak();
+        const o = state.players[e.player];
+        this.spawnSparks(o.x, o.z, POWERUP_COLORS.shield, 22);
+        this.spawnSparks(o.x, o.z, 0xffffff, 10);
+        this.powerups.shieldBreak(o.x, o.z);
+        this.addTrauma(0.35);
       } else if (e.type === 'pickup') {
         this.powerups.pickup(e.kind, e.x, e.z);
         this.spawnSparks(e.x, e.z, POWERUP_COLORS[e.kind], 12);

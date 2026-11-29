@@ -62,11 +62,26 @@ export interface PlayerState {
   shotgunShots: number; // shots left as a shotgun blast
   ricochetShots: number; // rifle shots left that bounce off the first wall they hit
   tripwireShots: number; // rifle shots left that string a tripwire along their line
+  shield: number; // Shield: hits a bubble shield will still absorb (it breaks on the first)
 }
 
-/** The three power-ups. Order matters: it is the index the RNG picks and the hash stores. */
-export const POWERUP_KINDS = ['phase', 'fmj', 'shotgun', 'ricochet', 'tripwire'] as const;
+/** The power-ups. Order matters: it is the index the RNG picks and the hash stores. */
+export const POWERUP_KINDS = ['phase', 'fmj', 'shotgun', 'ricochet', 'tripwire', 'shield'] as const;
 export type PowerupKind = (typeof POWERUP_KINDS)[number];
+
+/**
+ * Power-ups come in categories (never shown to players). You hold at most one of each: taking
+ * a new one drops whatever you had in the same category, and different categories stack.
+ */
+export type PowerupCategory = 'bullet' | 'dash' | 'shield';
+export const POWERUP_CATEGORY: Record<PowerupKind, PowerupCategory> = {
+  phase: 'dash', fmj: 'bullet', shotgun: 'bullet', ricochet: 'bullet', tripwire: 'bullet', shield: 'shield',
+};
+
+/** The player field that counts what is left of each power-up. */
+export const POWERUP_FIELD = {
+  phase: 'phaseCharges', fmj: 'fmjShots', shotgun: 'shotgunShots', ricochet: 'ricochetShots', tripwire: 'tripwireShots', shield: 'shield',
+} as const satisfies Record<PowerupKind, keyof PlayerState>;
 
 /** A power-up bubble on the floor. Run into it to take it. */
 export interface Pickup {
@@ -124,7 +139,8 @@ export type SimEvent =
   | { type: 'tripped'; wire: number; player: number; owner: number; x: number; z: number } // someone walked into a wire and it snapped
   | { type: 'pickup'; player: number; kind: PowerupKind; x: number; z: number }
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
-  | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last shotgun shell is spent
+  | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last shotgun shell is spent (or it was swapped for another gun power-up)
+  | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
   | { type: 'hit'; player: number; by: number; damage: number; dirX: number; dirZ: number }
   | { type: 'charged'; player: number }
   | { type: 'boltReady'; player: number }
