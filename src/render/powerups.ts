@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { config } from '../config';
 import { POWERUP_KINDS, type GameState, type PowerupKind } from '../sim/types';
 import { buildShotgun } from './character';
-import { iconCanvas, POWERUP_COLORS } from './powerIcons';
+import { settings } from '../settings';
+import { badgeCanvas, bubbleIconCanvas, nameCanvas, POWERUP_COLORS, sparkleCanvas } from './powerIcons';
 
 /**
  * Power-ups in the world: the bubbles on the floor, the practice section's floor marking,
@@ -13,9 +14,20 @@ import { iconCanvas, POWERUP_COLORS } from './powerIcons';
 
 const POOL = 8;
 const BOB_Y = 0.85;
+const BADGE_Y = 1.05; // the badge floats a little higher than the old bubble so it clears heads less often
+const BADGE_SIZE = 1.5; // meters across: bigger than the pickup radius so the picture reads from across the map
 
-interface BubbleView { group: THREE.Group; shell: THREE.Mesh; rim: THREE.Mesh; icon: THREE.Sprite; ring: THREE.Mesh; kind: PowerupKind | null; id: number; spawnedAt: number }
-interface Fading { mesh: THREE.Mesh; life: number; max: number; peak: number; grow: number; squash?: boolean; vel?: THREE.Vector3 }
+const SPARKLES = 3;
+/**
+ * One power-up on the floor. Two looks (F2 "Power-up look"): badge = a big sticker that bobs, wobbles,
+ * hops and twinkles over a glow on the floor, with its name under it; bubble = the first look.
+ */
+interface BubbleView {
+  group: THREE.Group; shell: THREE.Mesh; rim: THREE.Mesh; icon: THREE.Sprite; ring: THREE.Mesh;
+  glow: THREE.Mesh; label: THREE.Sprite; sparkles: THREE.Sprite[];
+  kind: PowerupKind | null; look: string; id: number; spawnedAt: number;
+}
+interface Fading { mesh: THREE.Mesh | THREE.Sprite; life: number; max: number; peak: number; grow: number; squash?: boolean; vel?: THREE.Vector3 }
 /** A tripwire: a glowing line, a spike at each end and a bright head while it is still growing. */
 interface WireView { group: THREE.Group; glow: THREE.Mesh; core: THREE.Mesh; spikeA: THREE.Group; spikeB: THREE.Group; head: THREE.Mesh; done: boolean; seen: number }
 const WIRE_Y = 0.32; // shin height
@@ -23,7 +35,10 @@ interface Dropped { group: THREE.Group; accent: THREE.MeshStandardMaterial; vel:
 
 export class PowerupFx {
   private bubbles: BubbleView[] = [];
-  private icons: Record<PowerupKind, THREE.Texture>;
+  private icons: Record<PowerupKind, THREE.Texture>; // the old bubble look
+  private badges: Record<PowerupKind, THREE.Texture>;
+  private labels: Record<PowerupKind, THREE.Texture>;
+  private sparkleTex: THREE.Texture;
   private fades: Fading[] = [];
   private drops: Dropped[] = [];
   private section: THREE.Group | null = null;
@@ -34,11 +49,21 @@ export class PowerupFx {
   private time = 0;
 
   constructor(private scene: THREE.Scene) {
-    this.icons = Object.fromEntries(POWERUP_KINDS.map((k) => {
-      const t = new THREE.CanvasTexture(iconCanvas(k));
-      t.colorSpace = THREE.SRGBColorSpace;
-      return [k, t];
-    })) as unknown as Record<PowerupKind, THREE.Texture>;
+    const tex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+    const each = (f: (k: PowerupKind) => HTMLCanvasElement) => Object.fromEntries(POWERUP_KINDS.map((k) => [k, tex(f(k))])) as unknown as Record<PowerupKind, THREE.Texture>;
+    this.icons = each(bubbleIconCanvas);
+    this.badges = each(badgeCanvas);
+    this.labels = each(nameCanvas);
+    this.sparkleTex = tex(sparkleCanvas());
+    // A soft round glow for the floor under a badge.
+    const gc = document.createElement('canvas');
+    gc.width = gc.height = 64;
+    const gx = gc.getContext('2d')!;
+    const rg = gx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    rg.addColorStop(0, 'rgba(255,255,255,0.9)'); rg.addColorStop(0.5, 'rgba(255,255,255,0.35)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    gx.fillStyle = rg; gx.fillRect(0, 0, 64, 64);
+    const glowTex = tex(gc);
+    const glowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const shellGeo = new THREE.SphereGeometry(1, 28, 18);
     const ringGeo = new THREE.RingGeometry(0.85, 1, 40);
     for (let i = 0; i < POOL; i++) {
@@ -51,11 +76,19 @@ export class PowerupFx {
       const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
       ring.rotation.x = -Math.PI / 2;
       icon.renderOrder = 1; // drawn after the glass, so the icon stays crisp inside it
-      group.add(shell, rim, icon);
+      const glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: glowTex, color: 0xffffff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.labels.phase, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
+      label.renderOrder = 3;
+      const sparkles = Array.from({ length: SPARKLES }, () => {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.sparkleTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+        sp.renderOrder = 2;
+        return sp;
+      });
+      group.add(shell, rim, icon, ...sparkles);
       group.visible = false;
-      ring.visible = false;
-      scene.add(group, ring);
-      this.bubbles.push({ group, shell, rim, icon, ring, kind: null, id: -1, spawnedAt: 0 });
+      ring.visible = glow.visible = label.visible = false;
+      scene.add(group, ring, glow, label);
+      this.bubbles.push({ group, shell, rim, icon, ring, glow, label, sparkles, kind: null, look: '', id: -1, spawnedAt: 0 });
     }
     // One dropped shotgun per player, reused.
     for (let i = 0; i < 4; i++) {
@@ -75,7 +108,7 @@ export class PowerupFx {
 
   /** Show everything once so its shaders compile before the match (see GameRenderer.prewarm). */
   setWarm(on: boolean) {
-    for (const b of this.bubbles) { b.group.visible = on; b.ring.visible = on; }
+    for (const b of this.bubbles) { b.group.visible = b.ring.visible = b.glow.visible = b.label.visible = on; }
     for (const d of this.drops) d.group.visible = on;
     if (!on) for (const b of this.bubbles) b.id = -1;
   }
@@ -84,10 +117,36 @@ export class PowerupFx {
   pickup(kind: PowerupKind, x: number, z: number) {
     const c = POWERUP_COLORS[kind];
     this.flatRing(x, z, c, 0.4, 0.45, 0.9, 4);
-    const orb = new THREE.Mesh(new THREE.SphereGeometry(config.pickupRadius, 20, 14), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
-    orb.position.set(x, BOB_Y, z);
-    this.scene.add(orb);
-    this.fades.push({ mesh: orb, life: 0.25, max: 0.25, peak: 0.8, grow: 3 });
+    if (settings.powerupLook === 'bubble') {
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(config.pickupRadius, 20, 14), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+      orb.position.set(x, BOB_Y, z);
+      this.scene.add(orb);
+      this.fades.push({ mesh: orb, life: 0.25, max: 0.25, peak: 0.8, grow: 3 });
+      return;
+    }
+    // Badge look: the badge swells and fades like a popped balloon, a white flash, a second ring,
+    // and a spray of sparkles in its color that arc up and fall.
+    const ghost = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.badges[kind], transparent: true, depthWrite: false, toneMapped: false }));
+    ghost.position.set(x, BADGE_Y, z);
+    ghost.scale.setScalar(BADGE_SIZE);
+    ghost.renderOrder = 4;
+    this.scene.add(ghost);
+    this.fades.push({ mesh: ghost, life: 0.22, max: 0.22, peak: 1, grow: 4 });
+    const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.sparkleTex, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    flash.position.set(x, BADGE_Y, z);
+    flash.scale.setScalar(2.4);
+    this.scene.add(flash);
+    this.fades.push({ mesh: flash, life: 0.16, max: 0.16, peak: 1, grow: 3 });
+    this.flatRing(x, z, 0xffffff, 0.3, 0.3, 0.9, 7);
+    for (let i = 0; i < 14; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.sparkleTex, color: i % 3 ? c : 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      sp.position.set(x, BADGE_Y, z);
+      sp.scale.setScalar(0.25 + Math.random() * 0.3);
+      const a = (i / 14) * Math.PI * 2 + Math.random() * 0.4, v = 3 + Math.random() * 3.5;
+      this.scene.add(sp);
+      const life = 0.45 + Math.random() * 0.3;
+      this.fades.push({ mesh: sp, life, max: life, peak: 1, grow: -1.2, vel: new THREE.Vector3(Math.cos(a) * v, 3 + Math.random() * 4, Math.sin(a) * v) });
+    }
   }
 
   /**
@@ -291,7 +350,7 @@ export class PowerupFx {
 
   private disposeFade(f: Fading) {
     this.scene.remove(f.mesh);
-    f.mesh.geometry.dispose();
+    if (!(f.mesh instanceof THREE.Sprite)) f.mesh.geometry.dispose(); // sprites share one geometry
     (f.mesh.material as THREE.Material).dispose();
   }
 
@@ -306,38 +365,95 @@ export class PowerupFx {
       const b = this.bubbles.find((v) => v.id === k.id && !used.has(v)) ?? this.bubbles.find((v) => !used.has(v) && !live.some((q) => q.id === v.id))!;
       used.add(b);
       if (b.id !== k.id) { b.id = k.id; b.spawnedAt = this.time; }
-      if (b.kind !== k.kind) {
+      const look = settings.powerupLook;
+      if (b.kind !== k.kind || b.look !== look) {
         b.kind = k.kind;
+        b.look = look;
         const c = POWERUP_COLORS[k.kind];
+        const badge = look === 'badge';
         (b.shell.material as THREE.MeshStandardMaterial).color.setHex(c);
         (b.shell.material as THREE.MeshStandardMaterial).emissive.setHex(c);
+        (b.shell.material as THREE.MeshStandardMaterial).opacity = badge ? 0.07 : 0.18;
         (b.rim.material as THREE.MeshBasicMaterial).color.setHex(c);
+        (b.rim.material as THREE.MeshBasicMaterial).opacity = badge ? 0.22 : 0.35;
         (b.ring.material as THREE.MeshBasicMaterial).color.setHex(c);
-        (b.icon.material as THREE.SpriteMaterial).map = this.icons[k.kind];
+        (b.glow.material as THREE.MeshBasicMaterial).color.setHex(c);
+        const im = b.icon.material as THREE.SpriteMaterial;
+        im.map = badge ? this.badges[k.kind] : this.icons[k.kind];
+        im.toneMapped = !badge; // stickers keep their true colors
+        im.needsUpdate = true;
+        (b.label.material as THREE.SpriteMaterial).map = this.labels[k.kind];
+        for (const sp of b.sparkles) (sp.material as THREE.SpriteMaterial).color.setHex(c).lerp(new THREE.Color(0xffffff), 0.5);
       }
       const r = config.pickupRadius;
-      const pop = Math.min(1, (this.time - b.spawnedAt) / 0.25); // grows in when it appears
-      const ease = 1 - (1 - pop) * (1 - pop);
+      const age = this.time - b.spawnedAt;
       const phase = k.id * 1.7;
-      b.group.position.set(k.x, BOB_Y + Math.sin(this.time * 2.4 + phase) * 0.08, k.z);
-      b.group.scale.setScalar(ease * (1 + Math.sin(this.time * 4 + phase) * 0.03));
-      b.shell.scale.setScalar(r);
-      b.rim.scale.setScalar(r * 1.06);
-      b.icon.scale.setScalar(r * 1.35);
       // About to pop on its own: blink.
       const ending = k.life > 0 && k.life < 3 * config.tickRate;
-      b.group.visible = !ending || Math.floor(this.time * 8) % 2 === 0;
+      const blinkOn = !ending || Math.floor(this.time * 8) % 2 === 0;
+      if (look === 'bubble') {
+        const pop = Math.min(1, age / 0.25); // grows in when it appears
+        const ease = 1 - (1 - pop) * (1 - pop);
+        b.group.position.set(k.x, BOB_Y + Math.sin(this.time * 2.4 + phase) * 0.08, k.z);
+        b.group.scale.setScalar(ease * (1 + Math.sin(this.time * 4 + phase) * 0.03));
+        b.shell.scale.setScalar(r);
+        b.rim.scale.setScalar(r * 1.06);
+        b.icon.scale.setScalar(r * 1.35);
+        b.icon.position.set(0, 0, 0);
+        (b.icon.material as THREE.SpriteMaterial).rotation = 0;
+        for (const sp of b.sparkles) sp.visible = false;
+        b.group.visible = blinkOn;
+        b.glow.visible = b.label.visible = false;
+        b.ring.visible = true;
+        b.ring.position.set(k.x, 0.03, k.z);
+        b.ring.scale.setScalar(r * (1.05 + 0.08 * Math.sin(this.time * 3 + phase)));
+        continue;
+      }
+      // Badge look. Pops in with an elastic overshoot.
+      const pop = Math.min(1, age / 0.45);
+      const ease = pop >= 1 ? 1 : 1 - Math.exp(-6 * pop) * Math.cos(pop * 11);
+      // Every 2.6 s it does a little hop: up, then a squash as it lands.
+      const hopT = ((this.time + phase) % 2.6) / 0.42;
+      const hop = hopT < 1 ? Math.sin(hopT * Math.PI) * 0.22 : 0;
+      const land = hopT >= 1 && hopT < 1.5 ? Math.sin((hopT - 1) * 2 * Math.PI) * 0.16 : 0; // squash after landing
+      const stretch = hopT < 1 ? Math.sin(hopT * Math.PI) * 0.08 : 0;
+      const breathe = Math.sin(this.time * 3.2 + phase) * 0.03;
+      const y = BADGE_Y + Math.sin(this.time * 2.2 + phase) * 0.07 + hop;
+      b.group.position.set(k.x, y, k.z);
+      b.group.scale.setScalar(Math.max(0.001, ease));
+      b.group.visible = blinkOn;
+      b.shell.scale.setScalar(r * 1.05);
+      b.rim.scale.setScalar(r * 1.1);
+      b.icon.position.set(0, 0, 0);
+      b.icon.scale.set(BADGE_SIZE * (1 + breathe + land - stretch * 0.5), BADGE_SIZE * (1 + breathe - land + stretch), 1);
+      (b.icon.material as THREE.SpriteMaterial).rotation = Math.sin(this.time * 1.9 + phase) * 0.13;
+      // Sparkles circle it and twinkle in turn.
+      b.sparkles.forEach((sp, i) => {
+        const a = this.time * 1.3 + phase + (i / SPARKLES) * Math.PI * 2;
+        const tw = Math.max(0, Math.sin(this.time * 4.5 + i * 2.1 + phase));
+        sp.visible = true;
+        sp.position.set(Math.cos(a) * 0.62, 0.15 + Math.sin(a * 1.7) * 0.3, Math.sin(a) * 0.62);
+        sp.scale.setScalar(0.08 + tw * tw * 0.3);
+      });
+      // Floor: a pulsing ring and a soft glow that shrinks while the badge is up in a hop.
       b.ring.visible = true;
       b.ring.position.set(k.x, 0.03, k.z);
-      b.ring.scale.setScalar(r * (1.05 + 0.08 * Math.sin(this.time * 3 + phase)));
+      b.ring.scale.setScalar(ease * r * (1.15 + 0.1 * Math.sin(this.time * 3 + phase)));
+      b.glow.visible = blinkOn;
+      b.glow.position.set(k.x, 0.025, k.z);
+      b.glow.scale.setScalar(ease * (2.1 - hop * 1.5));
+      // Its name on the floor just in front of it (toward the camera, so under it on screen).
+      b.label.visible = blinkOn && settings.powerupNames === 'on';
+      b.label.position.set(k.x + 0.62, 0.12, k.z + 0.62);
+      b.label.scale.set(1.5 * ease, 0.375 * ease, 1);
     }
-    for (const b of this.bubbles) if (!used.has(b)) { b.group.visible = false; b.ring.visible = false; b.id = -1; }
+    for (const b of this.bubbles) if (!used.has(b)) { b.group.visible = b.ring.visible = b.glow.visible = b.label.visible = false; b.id = -1; }
 
     // Fading one-offs.
     this.fades = this.fades.filter((f) => {
       f.life -= dt;
       const t = Math.max(0, f.life / f.max);
-      (f.mesh.material as THREE.MeshBasicMaterial).opacity = f.peak * t;
+      (f.mesh.material as THREE.MeshBasicMaterial | THREE.SpriteMaterial).opacity = f.peak * t;
       if (f.grow) f.mesh.scale.multiplyScalar(Math.max(0.01, 1 + f.grow * dt));
       if (f.squash) { f.mesh.scale.y = f.mesh.scale.z = 0.25 + 0.75 * t; } // the streak thins out as it fades
       if (f.vel) { f.vel.y -= 12 * dt; f.vel.multiplyScalar(Math.max(0, 1 - 4 * dt)); f.mesh.position.addScaledVector(f.vel, dt); }

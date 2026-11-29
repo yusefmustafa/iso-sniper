@@ -1,7 +1,7 @@
 import { config } from '../config';
 import type { LobbySlot } from '../net/lobby';
-import { HP_CHOICES, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, type GameState, type MatchRules, type PowerupKind } from '../sim/types';
-import { iconUrl, POWERUP_COLORS, POWERUP_NAMES } from './powerIcons';
+import { HP_CHOICES, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, POWERUP_KINDS, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
+import { iconUrl, POWERUP_COLORS, POWERUP_NAMES, powerupTagline, powerupUses } from './powerIcons';
 import { startHp } from '../sim/sim';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
@@ -64,6 +64,13 @@ const SCHEME_KEY = 'snipefight:controls';
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
+/** Uses left of each power-up a player holds. */
+const held = (p: PlayerState): Record<PowerupKind, number> => ({
+  phase: p.phaseCharges, fmj: p.fmjShots, shotgun: p.shotgunShots, ricochet: p.ricochetShots, tripwire: p.tripwireShots,
+});
+/** A row of pips: filled for uses left, hollow for used. */
+const usePips = (left: number, max: number) => Array.from({ length: Math.max(max, left) }, (_, i) => `<i data-on="${i < left}"></i>`).join('');
+
 /** A row of color buttons. `taken`: colors other players have. */
 const swatches = (current: number, taken: number[] = []) => `<div class="swatches" role="radiogroup" aria-label="Your color">${PALETTE.map((c, i) =>
   `<button class="swatch" data-id="color" data-slot="${i}" style="--c:${hex(c.hex)}" role="radio" aria-checked="${i === current}" title="${c.name}${taken.includes(i) ? ' (taken)' : ''}" aria-label="${c.name}" ${taken.includes(i) && i !== current ? 'disabled' : ''}></button>`).join('')}</div>`;
@@ -101,6 +108,9 @@ export class Hud {
   private codeOpen = false; // the front screen's "Join with code" box is open
   private rulesOpen = false; // the host opened Customize in the room
   private scoreKey = '';
+  private heldEl: HTMLElement; // your power-ups, bottom center
+  private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
+  private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
 
   constructor(parent: HTMLElement) {
     if (isTouchDevice()) this.scheme = 'touch';
@@ -134,8 +144,10 @@ export class Hud {
       el('div', 'who', row);
       el('div', 'pips', t);
       el('div', 'buffs', t);
+      el('div', 'pu-pop', t);
       this.tags.push(t);
     }
+    this.heldEl = el('div', 'held', this.root);
   }
 
   /** The front screen: name, create a match link or join one, the ready-up room, or practice. */
@@ -144,6 +156,8 @@ export class Hud {
     this.join.classList.add('lobby');
     this.score.style.display = 'none';
     this.tags.forEach((p) => (p.style.display = 'none'));
+    this.heldEl.style.display = 'none';
+    this.lastHeld = [];
     this.net.style.display = 'none';
     // Re-render only when something other than the typed name changes, so the text box keeps focus.
     const key = JSON.stringify(view, (k, v) => (typeof v === 'function' || k === 'name' ? undefined : v));
@@ -434,7 +448,7 @@ export class Hud {
     this.bannerUntil = now + seconds * 1000;
   }
 
-  update(state: GameState, toScreen: (x: number, y: number, z: number) => { x: number; y: number }, labels: string[], photos: (string | null)[] = []) {
+  update(state: GameState, toScreen: (x: number, y: number, z: number) => { x: number; y: number }, labels: string[], photos: (string | null)[] = [], me: number | null = 0) {
     const now = performance.now();
     const visible = now < this.bannerUntil;
     this.banner.style.opacity = this.sub.style.opacity = visible ? '1' : '0';
@@ -484,13 +498,56 @@ export class Hud {
       const max = startHp(state);
       const html = max > 1 ? Array.from({ length: max }, (_, h) => `<span data-on="${h < p.hp}"></span>`).join('') : '';
       if (pips.innerHTML !== html) pips.innerHTML = html;
-      // Power-ups this player holds: Phase seconds left, FMJ and shotgun shots left.
-      const chip = (kind: PowerupKind, n: string) => `<span class="buff" style="--k:${hex(POWERUP_COLORS[kind])}"><img src="${iconUrl(kind)}" alt="${POWERUP_NAMES[kind]}" />${n}</span>`;
-      const bh = (p.phaseCharges > 0 ? chip('phase', `×${p.phaseCharges}`) : '')
-        + (p.fmjShots > 0 ? chip('fmj', `×${p.fmjShots}`) : '') + (p.shotgunShots > 0 ? chip('shotgun', `×${p.shotgunShots}`) : '')
-        + (p.ricochetShots > 0 ? chip('ricochet', `×${p.ricochetShots}`) : '') + (p.tripwireShots > 0 ? chip('tripwire', `×${p.tripwireShots}`) : '');
-      if (buffs.innerHTML !== bh) buffs.innerHTML = bh;
+      // Power-ups this player holds: the badge and a pip per use left.
+      const has = held(p);
+      const bh = POWERUP_KINDS.filter((k) => has[k] > 0).map((k) => `<span class="buff" style="--k:${hex(POWERUP_COLORS[k])}"><img src="${iconUrl(k)}" alt="${POWERUP_NAMES[k]}" /><b>${usePips(has[k], powerupUses(k))}</b></span>`).join('');
+      if (buffs.dataset.key !== bh) { buffs.dataset.key = bh; buffs.innerHTML = bh; } // compare what we wrote: the browser may reserialize it
+      // A pickup (a count went up): pop its name over their head. Yours also says what it does.
+      const before = this.lastHeld[i];
+      const got = before ? POWERUP_KINDS.find((k) => has[k] > before[k]) : undefined;
+      this.lastHeld[i] = has;
+      if (got) {
+        const pop = el.children[3] as HTMLElement;
+        pop.style.setProperty('--k', hex(POWERUP_COLORS[got]));
+        pop.innerHTML = `<img src="${iconUrl(got)}" alt="" /><span class="pu-name">${POWERUP_NAMES[got]}!</span>${i === me ? `<span class="pu-tag">${powerupTagline(got)}</span>` : ''}`;
+        pop.classList.remove('go');
+        void pop.offsetWidth; // restart the animation
+        pop.classList.add('go');
+      }
     });
+    this.lastHeld.length = n;
+    this.updateHeld(me !== null ? state.players[me] : undefined);
+  }
+
+  /** Your power-ups, bottom center: a card per kind with its badge, name, what it does and pips for uses left. */
+  private updateHeld(p: PlayerState | undefined) {
+    this.heldEl.style.display = 'flex';
+    const has = p && p.hp > 0 ? held(p) : null;
+    for (const k of POWERUP_KINDS) {
+      const left = has?.[k] ?? 0;
+      let card = this.heldCards.get(k);
+      if (!left) {
+        if (card) { card.el.remove(); this.heldCards.delete(k); }
+        continue;
+      }
+      if (!card) {
+        const c = document.createElement('div');
+        c.className = 'held-card';
+        c.style.setProperty('--k', hex(POWERUP_COLORS[k]));
+        this.heldEl.appendChild(c);
+        card = { el: c, key: '' };
+        this.heldCards.set(k, card);
+      }
+      const max = powerupUses(k);
+      const key = `${left}/${max}`;
+      if (card.key === key) continue;
+      const used = card.key !== '' && left < Number(card.key.split('/')[0]);
+      card.key = key;
+      card.el.innerHTML = `<img src="${iconUrl(k)}" alt="" /><div><div class="held-name">${POWERUP_NAMES[k]}</div><div class="held-pips">${usePips(left, max)}</div><div class="held-tag">${powerupTagline(k)}</div></div>`;
+      // A little kick each time one gets used.
+      card.el.classList.remove('used');
+      if (used) { void card.el.offsetWidth; card.el.classList.add('used'); }
+    }
   }
 }
 
