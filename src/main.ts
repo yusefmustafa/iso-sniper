@@ -25,12 +25,15 @@ import { Hud, rulesSummary, type LobbyView } from './render/hud';
 import { PLAYER_COLORS, setPlayerColors } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
 import { GameRenderer } from './render/scene';
+import { warnIfSoftwareRendering } from './render/hwaccel';
 import { aimThrough, createGame, secToTicks, step } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAX_PLAYERS, type Command, type GameState, type MatchRules, type PowerupKind, type SimEvent } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
+// Before the renderer, so the note still shows if WebGL can't start at all.
+warnIfSoftwareRendering({ skip: isTouchDevice() || new URLSearchParams(location.search).has('bot') });
 const renderer = new GameRenderer(canvas);
 const kbm = new KeyboardMouse(canvas, renderer.screenToWorld);
 // Phones and tablets get on-screen sticks and buttons (landscape). `?touch` shows them anywhere.
