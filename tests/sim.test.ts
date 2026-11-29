@@ -74,11 +74,13 @@ describe('shooting', () => {
     expect(traceShot(g, 0, 0, z, 1, 0, config.chargedBeamRadius).hit).toBe(null);
   });
 
-  /** P0 fires an Enhanced Railshot straight down +Z, well clear of P1. Returns the shot's x line. */
+  /** P0 fires a Super Railshot straight down +Z, well clear of P1. Returns the shot's x line. */
   function railShotPastP1(g: GameState) {
     g.players[1].x = g.players[0].x + 3; g.players[1].z = g.players[0].z + 3;
-    g.players[0].railshotShots = 1;
-    const ev = run(g, 1, () => cmd({ ads: true, fire: true, aim: Math.PI / 2 }), () => cmd());
+    const p = g.players[0];
+    p.railshotShots = 1;
+    p.stance = 'kneel'; p.ads = true; p.adsTicks = T(config.kneelChargeTime) + 5; p.prevRoll = true;
+    const ev = run(g, 1, () => cmd({ ads: true, roll: true, fire: true, aim: Math.PI / 2 }), () => cmd());
     const shot = ev.find((e) => e.type === 'shot');
     expect(shot && shot.type === 'shot' && shot.railshot && shot.hit === null).toBe(true);
     expect(g.rails.length).toBe(1);
@@ -95,7 +97,7 @@ describe('shooting', () => {
     expect(g.rails.length).toBe(0);
   });
 
-  it('the Enhanced Railshot leaves a short lethal trail: walking into it kills', () => {
+  it('the Super Railshot leaves a short lethal trail: walking into it kills', () => {
     const g = playing();
     expect(g.players[1].hp).toBeGreaterThan(1);
     const lineX = railShotPastP1(g);
@@ -106,7 +108,7 @@ describe('shooting', () => {
     expect(g.players[1].hp).toBe(0);
   });
 
-  it('the Enhanced Railshot trail burns out after railTrailTime, and never hurts the shooter', () => {
+  it('the Super Railshot trail burns out after railTrailTime, and never hurts the shooter', () => {
     const g = playing();
     const hp = g.players[1].hp;
     const lineX = railShotPastP1(g);

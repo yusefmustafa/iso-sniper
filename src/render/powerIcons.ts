@@ -4,7 +4,7 @@ import type { PowerupKind } from '../sim/types';
 
 /** Each power-up's color: the bubble, its icon, the pickup burst and the chip over your head. */
 export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, shotgun: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff };
-export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'ENHANCED RAILSHOT', shotgun: 'SHOTGUN', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD' };
+export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'SUPER RAILSHOT', shotgun: 'SHOTGUN', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD' };
 
 /** How many uses a fresh pickup gives (the pips in the HUD). */
 export const powerupUses = (kind: PowerupKind) => usesFor(kind, config);
@@ -14,7 +14,7 @@ export function powerupTagline(kind: PowerupKind): string {
   const n = powerupUses(kind);
   const s = (w: string) => (n === 1 ? w : `${w}s`);
   if (kind === 'phase') return n === 1 ? 'Your next roll blinks' : `Next ${n} rolls blink`;
-  if (kind === 'railshot') return n === 1 ? 'Next shot: a lethal beam through walls' : `Next ${n} shots: lethal beams through walls`;
+  if (kind === 'railshot') return n === 1 ? 'Next Rail Shot: a lethal beam through walls' : `Next ${n} Rail Shots: lethal beams through walls`;
   if (kind === 'shotgun') return `${n} close-range ${n === 1 ? 'blast' : 'blasts'}`;
   if (kind === 'ricochet') return `Next ${n} ${s('shot')} bounce off walls`;
   if (kind === 'shield') return n === 1 ? 'Blocks the next hit' : `Blocks the next ${n} hits`;
@@ -27,7 +27,7 @@ const cache = new Map<PowerupKind, HTMLCanvasElement>();
 /**
  * The icon inside each bubble, drawn on a 128 px canvas (transparent around it).
  *   Phase: three chevrons, the back two fading like afterimages.
- *   Enhanced Railshot: a fat energy beam blasting through a wall.
+ *   Super Railshot: a fat energy beam blasting through a wall.
  *   Shotgun: a shell.
  *   Ricochet: a shot glancing off a wall in a V.
  *   Tripwire: a wire pulled taut between two spikes.
@@ -148,7 +148,7 @@ const urls = new Map<PowerupKind, string>();
  * glowing edge in the power-up's color, each kind its own shape so they differ even without
  * color, and a flat glyph in that color with a soft glow. 256 px, transparent around it.
  *   Phase (circle): a stick figure sprinting.
- *   Enhanced Railshot (hexagon): an energy beam blasting through a wall.
+ *   Super Railshot (hexagon): an energy beam blasting through a wall.
  *   Shotgun (rounded square): a double-barrel shotgun.
  *   Ricochet (diamond): a 45 degree angle with its arc, a bullet at the end.
  *   Tripwire (triangle): a spy gadget, a laser emitter beaming to a receiver.
@@ -323,7 +323,7 @@ export function nameCanvas(kind: PowerupKind): HTMLCanvasElement {
   c.width = 256; c.height = 64;
   const g = c.getContext('2d')!;
   g.font = '800 34px system-ui, sans-serif';
-  // Long names (Enhanced Railshot) shrink to fit the tag.
+  // Long names shrink to fit the tag.
   const wide = g.measureText(POWERUP_NAMES[kind]).width;
   if (wide > 240) g.font = `800 ${Math.floor(34 * 240 / wide)}px system-ui, sans-serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle';

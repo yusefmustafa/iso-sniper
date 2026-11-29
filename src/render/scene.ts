@@ -397,12 +397,12 @@ export class GameRenderer {
 
   private addTrauma(t: number) { this.trauma = Math.min(1, this.trauma + t); }
 
-  /** Enhanced Railshot: the structures it blasted through light up, with sparks out of each burn hole. */
+  /** Super Railshot: the structures it blasted through light up, with sparks out of each burn hole. */
   private coverBurn(fx: number, fz: number, tx: number, tz: number, state: GameState) {
     for (const q of this.rail.throughCover(fx, fz, tx, tz, state.arena)) this.spawnSparks(q.x, q.z, 0xff9a3a, 10);
   }
 
-  /** Recoil, muzzle flash and shake for a rifle shot. The Enhanced Railshot hits much harder. */
+  /** Recoil, muzzle flash and shake for a rifle shot. The Super Railshot hits much harder. */
   private shotKick(player: number, fx: number, fz: number, charged: boolean, railshot: boolean) {
     this.views[player].char.recoil = railshot ? 2.2 : charged ? 1.6 : 1;
     this.muzzleLight.position.set(fx, AIM_HEIGHT + 0.2, fz);
@@ -422,7 +422,7 @@ export class GameRenderer {
       this.tracers.push({ mesh, life, max: life, peak: opacity });
     };
     if (kind === 'railshot') {
-      // The Enhanced Railshot is an energy blast (render/rail.ts); the trail it leaves is drawn from the sim's rails.
+      // The Super Railshot is an energy blast (render/rail.ts); the trail it leaves is drawn from the sim's rails.
       this.rail.blast(fx, fz, tx, tz, muzzle);
       for (let d = 0.5; d < len; d += 1.4) this.spawnSparks(fx + ((tx - fx) * d) / len, fz + ((tz - fz) * d) / len, POWERUP_COLORS.railshot, 2);
     } else if (charged) {
@@ -515,15 +515,16 @@ export class GameRenderer {
       // including cover right in front of you. It's drawn from the rifle's tip.
       const o0 = shotOrigin(pos.x, pos.z, p.aim);
       const charged = isCharged(p);
-      // Holding an Enhanced Railshot, the laser shows that beam (wide, through cover and players).
-      const beamR = mods.railshot ? config.railshotBeamRadius : charged ? config.chargedBeamRadius : 0;
-      const wide = charged || mods.railshot;
+      // A charged Rail Shot with Super Railshot loaded: the laser shows that beam (wide, through cover and players).
+      const superShot = mods.railshot && charged;
+      const beamR = superShot ? config.railshotBeamRadius : charged ? config.chargedBeamRadius : 0;
+      const wide = charged;
       // Once the empowered shot is ready the laser stops where the thick beam would (at the wall when it
       // pierces), and shows its width.
       // In eight the shot ignores players and stops on the first ball.
       const end = state.eight
         ? Math.min(rayToWorld(state.arena, o0.x, o0.z, fwdX, fwdZ, config.shotRange), firstBall(state.eight, o0.x, o0.z, fwdX, fwdZ).dist)
-        : traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, beamR, config, mods.railshot || (charged && config.chargedPierce >= 0.5), { throughCover: mods.railshot }).dist;
+        : traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, beamR, config, superShot || (charged && config.chargedPierce >= 0.5), { throughCover: superShot }).dist;
       const tip = Math.min(end, MUZZLE_REACH - MUZZLE_OFFSET * 0.5);
       const ox = o0.x + fwdX * tip, oz = o0.z + fwdZ * tip;
       const dist = Math.max(0.001, end - tip);
@@ -537,8 +538,8 @@ export class GameRenderer {
         m.rotation.y = -p.aim;
       }
       (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = wide ? (outerW > 0.25 ? 0.5 : 0.85) : 0.4 + progress * 0.3;
-      // Gold while an Enhanced Railshot is loaded, green while shots ricochet, violet while the next one strings a tripwire.
-      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(mods.railshot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
+      // Gold while a charged Rail Shot is super, green while shots ricochet, violet while the next one strings a tripwire.
+      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
     }
 
     // Ground ring: bolt progress while cycling, otherwise charge progress in ADS.
