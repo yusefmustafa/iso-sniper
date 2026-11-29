@@ -174,6 +174,20 @@ body.playing.results-up #game { cursor: default; }
 .controls kbd { font: inherit; font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 6px; background: rgba(255,255,255,0.08);
   border: 1px solid rgba(255,255,255,0.12); white-space: nowrap; }
 .controls .tip { margin: 12px 0 0; color: var(--quiet); font-size: 12px; line-height: 1.5; }
+/* Gameplay clip for the hovered (or tapped) control, floating over the box next to its row. */
+.controls { position: relative; }
+.controls tr[data-clip] { cursor: pointer; outline: none; }
+.controls tr[data-clip]:hover td, .controls tr.clip-on td { background: rgba(255,138,61,0.08); }
+.controls tr.clip-on td:first-child { color: var(--ink); }
+.controls .play { display: inline-block; width: 0; height: 0; margin-left: 7px; vertical-align: 1px; opacity: 0.45;
+  border-left: 6px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
+.controls tr.clip-on .play { opacity: 1; color: #ff8a3d; }
+.controls .clip-tip { margin-top: 10px; }
+.controls .clip { position: absolute; left: 12px; right: 12px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; z-index: 3;
+  background: #15171c; border: 1px solid rgba(255,138,61,0.55); box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+  opacity: 0; visibility: hidden; transform: scale(0.97); transition: opacity 0.12s, transform 0.12s, visibility 0s 0.12s; pointer-events: none; }
+.controls .clip.show { opacity: 1; visibility: visible; transform: none; transition: opacity 0.12s, transform 0.12s; }
+.controls .clip video { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 /* Esc menu: big and centered. */
 .pause { position: fixed; inset: 0; display: none; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: center; align-content: center;

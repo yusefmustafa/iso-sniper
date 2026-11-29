@@ -43,21 +43,32 @@ const CONTROLS: [string, string, string, string][] = [
   ['Cancel shot', '', '', 'Drag back to center, then lift'],
   ['Sprint', 'Hold Shift', 'Hold LB', 'Left thumb to the edge'],
   ['Roll', 'Space', 'A', 'ROLL'],
-  // Roll, keep holding roll, and aim as you land: kneel and charge the 2-damage shot.
-  ['Empowered shot', 'Roll + hold Space + right click', 'Roll, hold A, pull LT, then free A', 'ROLL, then hold AIM; lift to fire'],
+  // Roll, keep holding roll, and aim as you land: kneel and charge the Rail Shot.
+  ['Rail Shot', 'Roll + hold Space + right click', 'Roll, hold A, pull LT, then free A', 'ROLL, then hold AIM; lift to fire'],
 ];
 
 export type ControlScheme = 'kbm' | 'pad' | 'touch';
 
+/** A few seconds of gameplay per control (public/controls/*.mp4), played when the row is hovered or tapped. */
+const CLIPS: Record<string, string> = {
+  Move: 'move', Look: 'look', Aim: 'aim', Shoot: 'shoot', Sprint: 'sprint', Roll: 'roll', 'Rail Shot': 'rail',
+};
+const clipUrl = (name: string) => `${import.meta.env.BASE_URL}controls/${name}.mp4`;
+
 /** Controls for one scheme at a time, with tabs to switch. All tables are in the DOM; `data-scheme` picks one. */
 const controlsHtml = () => {
   const table = (scheme: ControlScheme, col: 1 | 2 | 3) => `<table data-for="${scheme}">
-    ${CONTROLS.filter((r) => r[col]).map((r) => `<tr><td>${r[0]}</td><td><kbd>${r[col]}</kbd></td></tr>`).join('')}</table>`;
+    ${CONTROLS.filter((r) => r[col]).map((r) => {
+      const clip = CLIPS[r[0]];
+      return `<tr${clip ? ` data-clip="${clip}"` : ''}><td>${r[0]}${clip ? '<i class="play" aria-hidden="true"></i>' : ''}</td><td><kbd>${r[col]}</kbd></td></tr>`;
+    }).join('')}</table>`;
   // The touch tab only on phones and tablets; a touch screen there gets it first.
   const touch = isTouchDevice();
   return `<div class="controls-head"><h2>Controls</h2><div class="tabs" role="tablist">
       ${touch ? '<button role="tab" data-scheme="touch">Touch</button>' : ''}<button role="tab" data-scheme="kbm">Mouse &amp; keyboard</button><button role="tab" data-scheme="pad">Controller</button></div></div>
-    ${touch ? table('touch', 3) : ''}${table('kbm', 1)}${table('pad', 2)}`;
+    ${touch ? table('touch', 3) : ''}${table('kbm', 1)}${table('pad', 2)}
+    <p class="tip clip-tip">${touch ? 'Tap' : 'Hover'} a control to see it in action.</p>
+    <div class="clip" aria-hidden="true"><video muted loop playsinline preload="none"></video></div>`;
 };
 
 const SCHEME_KEY = 'snipefight:controls';
@@ -455,7 +466,7 @@ export class Hud {
     const rows: [string, (i: number) => string, boolean?][] = [
       ['Accuracy', pct, true],
       ['Shots landed', (i) => `${stats.hits[i]} / ${stats.shots[i]}`],
-      ['Empowered hits', (i) => String(stats.charged[i])],
+      ['Rail Shot hits', (i) => String(stats.charged[i])],
       ['Longest hit', (i) => (stats.hits[i] ? `${stats.longest[i].toFixed(1)} m` : '–')],
     ];
     let table: string;
@@ -516,8 +527,53 @@ export class Hud {
       try { localStorage.setItem(SCHEME_KEY, b.dataset.scheme!); } catch { /* not saved */ }
       this.setControlScheme(b.dataset.scheme as ControlScheme, true);
     }));
+    this.wireClips(box);
     this.controlBoxes = this.controlBoxes.filter((b) => b.isConnected).concat(box);
     this.applyScheme();
+  }
+
+  /**
+   * Hovering a control row (or tapping it on a touch screen) plays a short looping clip of it,
+   * floating just above or below the row. Clips load only when first shown.
+   */
+  private wireClips(box: HTMLElement) {
+    const pop = box.querySelector<HTMLElement>('.clip')!;
+    const video = pop.querySelector('video')!;
+    let current: HTMLElement | null = null;
+    const show = (row: HTMLElement) => {
+      if (current === row) return;
+      current?.classList.remove('clip-on');
+      current = row;
+      row.classList.add('clip-on');
+      const src = clipUrl(row.dataset.clip!);
+      if (video.getAttribute('src') !== src) video.src = src;
+      video.currentTime = 0;
+      video.play().catch(() => { /* autoplay refused: the first frame still shows */ });
+      // Sit above the row when there's room in the box, else below it.
+      const b = box.getBoundingClientRect(), r = row.getBoundingClientRect();
+      const h = pop.offsetHeight || (b.width - 24) * 9 / 16;
+      const above = r.top - b.top - h - 6;
+      pop.style.top = `${above >= 0 ? above : r.bottom - b.top + 6}px`;
+      pop.classList.add('show');
+    };
+    const hide = () => {
+      current?.classList.remove('clip-on');
+      current = null;
+      pop.classList.remove('show');
+      video.pause();
+    };
+    box.querySelectorAll<HTMLElement>('tr[data-clip]').forEach((row) => {
+      row.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') show(row); });
+      row.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hide(); });
+      // Touch and pen: tap a row to play it, tap it again (or anywhere else in the box) to close.
+      row.addEventListener('pointerup', (e) => {
+        if (e.pointerType === 'mouse') return;
+        e.stopPropagation();
+        if (current === row) hide(); else show(row);
+      });
+    });
+    box.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') hide(); });
+    box.querySelectorAll('[data-scheme]').forEach((b) => b.addEventListener('click', hide));
   }
 
   /**
