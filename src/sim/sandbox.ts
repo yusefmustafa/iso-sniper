@@ -1,6 +1,7 @@
 import { config as defaultConfig, type Config } from '../config';
 import { defaultArena, resolveCircle } from './arena';
 import { datan2 } from './dmath';
+import { practicePickups } from './powerups';
 import { newPlayer } from './sim';
 import { MAX_PLAYERS, emptyStats, type GameState } from './types';
 
@@ -23,6 +24,7 @@ export function createSandbox(seed: number, cfg: Config = defaultConfig): GameSt
     tick: 0, seed, phase: 'playing', phaseTicks: 0, round: 1, score: [0], hitstop: 0, slowmoTicks: 0,
     players: [], stats: emptyStats(1), arena, events: [], rules: { mode: 'hp', hp: cfg.maxHp, minutes: 1 },
     sandbox: { youTakeDamage: true, targetsTakeDamage: true, respawnTicks: [0] },
+    pickups: practicePickups(), pickupClock: 0, nextPickupId: 100,
   };
   state.players.push(newPlayer(0, state, false, cfg));
   addPlayer(state, FIRST_DUMMY, true, cfg);
@@ -62,5 +64,6 @@ export function resetSandbox(state: GameState, cfg: Config = defaultConfig) {
   state.players = state.players.map((p) => newPlayer(p.id, state, p.dummy, cfg));
   state.stats = emptyStats(state.players.length);
   state.hitstop = 0;
+  state.pickups = practicePickups();
   if (state.sandbox) state.sandbox.respawnTicks = state.players.map(() => 0);
 }

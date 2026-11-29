@@ -59,6 +59,15 @@ export class Sfx {
     for (const e of events) {
       switch (e.type) {
         case 'shot':
+          if (e.pellets) {
+            // Shotgun: a fat low boom and a pump rack after it.
+            this.burst({ dur: 0.18, gain: 1, freq: 900, q: 0.5, type: 'lowpass' });
+            this.tone({ freq: 95, to: 35, dur: 0.3, gain: 0.8, type: 'triangle' });
+            this.burst({ dur: 0.05, gain: 0.35, freq: 1800, q: 5, delay: 0.32 });
+            this.burst({ dur: 0.05, gain: 0.35, freq: 1400, q: 5, delay: 0.42 });
+            break;
+          }
+          if (e.fmj) this.tone({ freq: 2400, to: 800, dur: 0.12, gain: 0.15, type: 'sawtooth' }); // metallic ring through cover
           // Crack + body + echo tail
           this.burst({ dur: 0.08, gain: 0.9, freq: 3200, q: 0.7, type: 'highpass' });
           this.tone({ freq: e.charged ? 120 : 180, to: 40, dur: e.charged ? 0.35 : 0.22, gain: 0.7, type: 'triangle' });
@@ -79,6 +88,19 @@ export class Sfx {
           break;
         case 'roll':
           this.burst({ dur: 0.25, gain: 0.25, freq: 500, q: 0.6, type: 'lowpass' });
+          break;
+        case 'pickup':
+          this.tone({ freq: 660, to: 1320, dur: 0.14, gain: 0.16, type: 'sine' });
+          this.tone({ freq: 990, to: 1980, dur: 0.18, gain: 0.1, type: 'sine', delay: 0.06 });
+          break;
+        case 'phase':
+          // A quick electric zip.
+          this.tone({ freq: 300, to: 1800, dur: 0.12, gain: 0.14, type: 'sawtooth' });
+          this.burst({ dur: 0.18, gain: 0.3, freq: 3000, q: 0.8, type: 'highpass' });
+          break;
+        case 'gunDrop':
+          this.burst({ dur: 0.06, gain: 0.3, freq: 2200, q: 6, delay: 0.35 });
+          this.burst({ dur: 0.08, gain: 0.25, freq: 1500, q: 4, delay: 0.5 });
           break;
         case 'kneel':
           this.burst({ dur: 0.08, gain: 0.3, freq: 300, q: 1, type: 'lowpass' });
