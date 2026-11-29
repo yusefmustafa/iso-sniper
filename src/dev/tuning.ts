@@ -7,7 +7,7 @@ export function createTuningPanel(locked: () => boolean = () => false) {
   const groups: Record<string, (keyof typeof config)[]> = {
     Movement: ['walkSpeed', 'sprintSpeed', 'adsSpeed', 'accelTime', 'stopTime', 'sprintRampTime', 'gunRaiseTime', 'sprintShotPause'],
     Roll: ['rollDistance', 'rollTime', 'rollCooldown', 'rollEndSpeedFactor', 'rollTowardCursor', 'kneelWindow'],
-    Shooting: ['hipSpreadDeg', 'boltTime', 'kneelChargeTime', 'inputBuffer'],
+    Shooting: ['hipSpreadDeg', 'boltTime', 'kneelChargeTime', 'chargedBeamRadius', 'chargedBoltTime', 'inputBuffer'],
     'Hit feel': ['hitstopFrames', 'chargedHitstopFrames', 'knockback', 'hitStunTime', 'invulnTime', 'selfKnockback', 'knockbackTime', 'finalShotSlowmo', 'finalShotSlowmoTime'],
     Match: ['maxHp', 'chargedDamage', 'roundsToWin', 'respawnTime', 'respawnInvulnTime'],
   };

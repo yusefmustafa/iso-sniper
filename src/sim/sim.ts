@@ -51,7 +51,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
   const s = state.arena.spawns[spawnIndex(id, state)];
   return {
     id, x: s.x, z: s.z, vx: 0, vz: 0, aim: s.aim, hp: startHp(state, cfg),
-    stance: 'normal', ads: false, adsTicks: 0, boltTicks: 0, gunRaiseTicks: 0,
+    stance: 'normal', ads: false, adsTicks: 0, boltTicks: 0, boltTotalTicks: 1, gunRaiseTicks: 0,
     rollTicks: 0, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
@@ -430,6 +430,33 @@ function separatePlayers(state: GameState, cfg: Config) {
   }
 }
 
+/**
+ * Where a shot from (ox, oz) along (dx, dz) stops, and who it hits. `beam` widens the
+ * shot (the empowered shot is a thick beam): a player whose body comes within `beam`
+ * meters of the line is hit too, as long as cover doesn't hide their body from the shooter.
+ */
+export function traceShot(state: GameState, shooter: number, ox: number, oz: number, dx: number, dz: number, beam: number, cfg: Config = defaultConfig) {
+  const wallDist = rayToWorld(state.arena, ox, oz, dx, dz, cfg.shotRange);
+  let hit: number | null = null;
+  let dist = wallDist;
+  for (const o of state.players) {
+    if (o.id === shooter || o.hp <= 0) continue;
+    const r = hitRadius(o, cfg);
+    let t = rayToCircle(ox, oz, dx, dz, o.x, o.z, r);
+    if (t === Infinity && beam > 0) {
+      // Only the beam's edge reaches them: it counts if the line from the muzzle to their body is clear.
+      t = rayToCircle(ox, oz, dx, dz, o.x, o.z, r + beam);
+      if (t < dist) {
+        const cx = o.x - ox, cz = o.z - oz;
+        const dc = dhypot(cx, cz);
+        if (dc > r && rayToWorld(state.arena, ox, oz, cx / dc, cz / dc, dc - r) < dc - r) t = Infinity;
+      }
+    }
+    if (t < dist) { dist = t; hit = o.id; }
+  }
+  return { hit, dist };
+}
+
 function fire(state: GameState, p: PlayerState, cfg: Config) {
   const aimed = p.ads;
   const charged = isCharged(p, cfg);
@@ -439,14 +466,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   const dx = dcos(ang), dz = dsin(ang);
   const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);
 
-  const wallDist = rayToWorld(state.arena, ox, oz, dx, dz, cfg.shotRange);
-  let hit: number | null = null;
-  let dist = wallDist;
-  for (const o of state.players) {
-    if (o.id === p.id || o.hp <= 0) continue;
-    const t = rayToCircle(ox, oz, dx, dz, o.x, o.z, hitRadius(o, cfg));
-    if (t < dist) { dist = t; hit = o.id; }
-  }
+  const { hit, dist } = traceShot(state, p.id, ox, oz, dx, dz, charged ? cfg.chargedBeamRadius : 0, cfg);
 
   state.events.push({
     type: 'shot', player: p.id, fromX: ox, fromZ: oz,
@@ -454,7 +474,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
     blocked: hit !== null && state.players[hit].invulnTicks > 0,
   });
 
-  p.boltTicks = secToTicks(cfg.boltTime, cfg);
+  p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(charged ? cfg.chargedBoltTime : cfg.boltTime, cfg));
   p.adsTicks = 0; // the next charge starts over
 
   // The empowered shot kicks the shooter back out of the kneel (Graves-style, short).
