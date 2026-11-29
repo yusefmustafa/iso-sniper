@@ -119,6 +119,8 @@ let menuOpen = false; // the Esc menu during a match
 let playAgain = false; // the results card's Play again button: sent as Start on the next tick
 let resultsShown = false; // the results card frees the mouse so its buttons can be clicked
 let state: GameState = createGame(); // rendered behind the lobby
+// Dev builds only: lets browser tests read the live game (aim, positions) instead of guessing from pixels.
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor };
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
 let session: RollbackSession | null = null;
@@ -711,7 +713,7 @@ function frame(now: number) {
     const toScreen = (x: number, y: number, z: number) => renderer.worldToScreen(x, y, z);
     hud.update(s, toScreen, labels, slotPhotos);
     const me = mode === 'online' && session ? session.local : 0;
-    const sources = s.players.map((_, i) => (i === me ? { mouse: input.active === kbm ? kbm.cursor : null } : null));
+    const sources = s.players.map((_, i) => (i === me ? { mouse: input.active === kbm ? kbm.cursor : null, push: input.active.aimPush } : null));
     cursor.draw(s, renderer.positions, sources, toScreen, renderer.screenToWorld, dt);
   }
   const over = mode !== 'lobby' && state.phase === 'matchEnd' && state.slowmoTicks === 0;
