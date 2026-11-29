@@ -127,7 +127,9 @@ let playAgain = false; // the results card's Play again button: sent as Start on
 let resultsShown = false; // the results card frees the mouse so its buttons can be clicked
 let state: GameState = createGame(); // rendered behind the lobby
 // Dev builds only: lets browser tests read the live game (aim, positions) instead of guessing from pixels.
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock };
+/** Dev only: scripted inputs for practice targets (by slot), for recording clips. */
+const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds };
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
 let session: RollbackSession | null = null;
@@ -528,6 +530,8 @@ function sandboxAction(a: string) {
 function sandboxCommand(i: number): Command {
   const p = state.players[i];
   const you = state.players[0];
+  const scripted = import.meta.env.DEV ? devTargetCmds[i] : undefined;
+  if (scripted) return { ...emptyCommand(), ...scripted };
   const brain = brains.get(i);
   if (brain) {
     // "Only you": the bot doesn't see the other targets, so it never picks them.
@@ -840,7 +844,7 @@ function applyEmpoweredShot() {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.shotgunSpread}|${settings.tripwireLife}|${settings.tripwireSnap}`;
+  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.shotgunSpread}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 1;
@@ -853,6 +857,7 @@ function applyPowerupSettings() {
   config.phaseTime = { slight: 0.12, short: 0.16, medium: 0.21, long: 0.34 }[settings.phaseSlideLen];
   config.shotgunSpreadDeg = { tight: 18, wide: 28, huge: 40 }[settings.shotgunSpread];
   config.tripwireLifetime = { '6': 6, '12': 12, round: 0 }[settings.tripwireLife];
+  config.railTrailTime = settings.railTrail === 'off' ? 0 : Number(settings.railTrail);
   config.tripwireSnap = settings.tripwireSnap === 'snap' ? 1 : 0;
 }
 

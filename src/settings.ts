@@ -59,6 +59,8 @@ export interface Settings {
   phaseSlideLen: 'slight' | 'short' | 'medium' | 'long';
   shotgunSpread: 'tight' | 'wide' | 'huge';
   tripwireLife: '6' | '12' | 'round';
+  /** Game rule: how long a Rail Shot's line stays lethal after the blast. */
+  railTrail: 'off' | '0.3' | '0.5' | '0.8' | '1.2';
   tripwireSnap: 'snap' | 'stay';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
@@ -74,7 +76,7 @@ export interface Settings {
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', bodyStyle: 'tactical', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap',
+  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.5',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
 function load(): Settings {
@@ -179,6 +181,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'empoweredStyle', label: 'Rail Shot', dev: true,
     hint: 'Practice and sandbox only (online uses + Pierce). Thick: a wide beam that hits within 0.25 m of the line. Fast: reloads in 0.6 s instead of 1.2 s. Pierce: goes through every player on its line (walls still stop it). Exact numbers are in the ` panel.',
     options: [{ value: 'thin', label: 'Old (thin)' }, { value: 'thick', label: 'Thick' }, { value: 'thickFast', label: 'Thick + fast' }, { value: 'pierce', label: '+ Pierce' }],
+  },
+  {
+    key: 'railTrail', label: 'Rail Shot trail', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). After the blast the beam\'s line stays lethal this long: anyone but the shooter who runs into it dies. Off: no trail.',
+    options: [{ value: 'off', label: 'Off' }, { value: '0.3', label: '0.3 s' }, { value: '0.5', label: '0.5 s' }, { value: '0.8', label: '0.8 s' }, { value: '1.2', label: '1.2 s' }],
   },
   {
     key: 'rollCooldown', label: 'Roll cooldown', dev: true,

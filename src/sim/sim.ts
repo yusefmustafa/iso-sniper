@@ -75,7 +75,7 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
     round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : undefined), events: [],
     rules, blitz: rules.mode === 'blitz' || rules.mode === 'pool' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
     pool: rules.mode === 'pool' ? newPool(n, cfg) : undefined,
-    pickups: [], pickupClock: 0, nextPickupId: 1, wires: [], waiting: 0,
+    pickups: [], pickupClock: 0, nextPickupId: 1, wires: [], rails: [], waiting: 0,
   };
   resetPickups(state, cfg);
   for (let i = 0; i < n; i++) state.players.push(newPlayer(i, state, i > 0 && !!opts.dummyP2, cfg));
@@ -190,6 +190,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   separatePlayers(state, cfg);
   if (state.phase === 'playing' && state.pool) tickPool(state, cfg, timeScale(state, cfg) / cfg.tickRate, true);
   if (state.eight) { if (state.phase === 'playing') tickEight(state, cfg); return; } // eight: no wires or power-ups
+  if (state.phase === 'playing') tickRails(state, cfg);
   if (state.phase === 'playing') tickWires(state, cfg);
   if (state.phase === 'playing' && !state.pool) tickPickups(state, cfg); // no power-ups on the pool table (yet)
 }
@@ -580,6 +581,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
     ...(path.bounce ? { bounce: path.bounce } : {}),
   });
   if (tripwire) stringWire(state, p, end.x, end.z, end.dx, end.dz, fmj, cfg);
+  if (charged) leaveRailTrail(state, p, ox, oz, path.bounce, end, cfg);
 
   p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(charged ? cfg.chargedBoltTime : cfg.boltTime, cfg));
   p.adsTicks = 0; // the next charge starts over
@@ -697,6 +699,44 @@ export function shotPath(state: GameState, shooter: number, ox: number, oz: numb
     }
   }
   return { hits, end, bounce };
+}
+
+// ---------------------------------------------------------------- Rail Shot trail
+
+/** A Rail Shot's line stays lethal for railTrailTime seconds (one trail per leg of a ricochet). */
+function leaveRailTrail(state: GameState, p: PlayerState, ox: number, oz: number, bounce: { x: number; z: number } | undefined,
+  end: { x: number; z: number }, cfg: Config) {
+  if (!(cfg.railTrailTime > 0)) return;
+  const life = Math.max(1, secToTicks(cfg.railTrailTime, cfg));
+  const legs = bounce ? [[ox, oz, bounce.x, bounce.z], [bounce.x, bounce.z, end.x, end.z]] : [[ox, oz, end.x, end.z]];
+  for (const [ax, az, bx, bz] of legs) {
+    state.rails.push({ id: state.nextPickupId++, owner: p.id, ax, az, bx, bz, life, total: life, caught: 0 });
+  }
+}
+
+/** Burn anyone (but the shooter) who touches a live trail, then age the trails. */
+function tickRails(state: GameState, cfg: Config) {
+  for (const w of [...state.rails]) {
+    const lx = w.bx - w.ax, lz = w.bz - w.az;
+    const len2 = lx * lx + lz * lz;
+    for (const o of state.players) {
+      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || w.caught & (1 << o.id)) continue;
+      const t = len2 > 1e-9 ? Math.max(0, Math.min(1, ((o.x - w.ax) * lx + (o.z - w.az) * lz) / len2)) : 0;
+      const cx = w.ax + lx * t, cz = w.az + lz * t;
+      const ex = o.x - cx, ez = o.z - cz;
+      const r = hitRadius(o, cfg) + cfg.chargedBeamRadius;
+      const d2 = ex * ex + ez * ez;
+      if (d2 >= r * r) continue;
+      w.caught |= 1 << o.id;
+      // Thrown off the beam, to whichever side they came from.
+      const d = Math.sqrt(d2), len = Math.sqrt(len2) || 1;
+      const nx = d > 1e-6 ? ex / d : -lz / len, nz = d > 1e-6 ? ez / d : lx / len;
+      state.events.push({ type: 'railBurn', player: o.id, owner: w.owner, x: cx, z: cz });
+      const owner = state.players[w.owner] ?? o;
+      if (applyHit(state, owner, o, true, nx, nz, cfg, cfg.knockback, o.hp)) return; // the round or match just ended
+    }
+    if (--w.life <= 0) state.rails = state.rails.filter((q) => q !== w);
+  }
 }
 
 // ---------------------------------------------------------------- Tripwire

@@ -111,6 +111,21 @@ export interface Tripwire {
   caught: number; // bit per player slot: already caught by this wire (it only stays up when tripwireSnap is off)
 }
 
+/**
+ * What a Rail Shot leaves behind: for a moment after the blast its line stays lethal. Anyone but
+ * the shooter whose body touches it (within chargedBeamRadius, like the beam) dies. A ricocheted
+ * Rail Shot leaves one per leg.
+ */
+export interface RailTrail {
+  id: number;
+  owner: number;
+  ax: number; az: number; // where the beam started (the muzzle, or the bounce)
+  bx: number; bz: number; // where it stopped
+  life: number; // ticks left
+  total: number; // ticks it started with (the renderer fades it out)
+  caught: number; // bit per player slot: already struck by this trail (a Shield only absorbs it once)
+}
+
 export interface Box {
   x: number; // center
   z: number;
@@ -141,6 +156,7 @@ export type SimEvent =
       bounce?: { x: number; z: number }; // a ricochet: the shot went from -> bounce -> to
     }
   | { type: 'tripwire'; wire: number; player: number; ax: number; az: number; bx: number; bz: number } // a wire is strung (it then grows from a to b)
+  | { type: 'railBurn'; player: number; owner: number; x: number; z: number } // someone ran into a Rail Shot's lingering trail
   | { type: 'tripped'; wire: number; player: number; owner: number; x: number; z: number } // someone walked into a wire and it snapped
   | { type: 'pickup'; player: number; kind: PowerupKind; x: number; z: number }
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
@@ -269,6 +285,7 @@ export interface GameState {
   pickupClock: number; // ticks until the next random power-up spawn
   nextPickupId: number;
   wires: Tripwire[]; // tripwires strung across the map
+  rails: RailTrail[]; // Rail Shot trails still burning
   waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;
