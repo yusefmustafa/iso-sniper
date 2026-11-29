@@ -75,6 +75,9 @@ export class Character {
   private yaw = 0; // where the body faces (the aim, unless rolling or sprinting)
   private recovering = false; // turning back to the aim after a roll or sprint
   private sprintAmt = 0; // 0..1 smoothed sprint
+  private barrel!: THREE.Mesh;
+  private brake!: THREE.Mesh;
+  private shortRifle = false;
   private bob = 0;
   private lean = new THREE.Vector2();
   private kneel = 0;
@@ -262,8 +265,8 @@ export class Character {
     add(r, new THREE.BoxGeometry(0.2, 0.022, 0.074), accent, 0.66, -0.01, 0); // player-color band
     for (const z of [-0.022, 0.022]) add(r, alongX(new THREE.CylinderGeometry(0.011, 0.011, 0.3, 8)), metal, 0.68, -0.06, z); // folded bipod legs
     add(r, new THREE.BoxGeometry(0.04, 0.03, 0.06), metal, 0.83, -0.05, 0); // bipod hinge
-    add(r, alongX(new THREE.CylinderGeometry(0.019, 0.023, 0.56, 12)), metal, 1.12, 0, 0); // barrel
-    add(r, new THREE.BoxGeometry(0.12, 0.055, 0.06), metal, 1.45, 0, 0); // muzzle brake
+    this.barrel = add(r, alongX(new THREE.CylinderGeometry(0.019, 0.023, 0.56, 12)), metal, 1.12, 0, 0); // barrel
+    this.brake = add(r, new THREE.BoxGeometry(0.12, 0.055, 0.06), metal, 1.45, 0, 0); // muzzle brake
     // Scope: big objective bell, turrets, two rings
     add(r, alongX(new THREE.CylinderGeometry(0.033, 0.033, 0.36, 16)), metal, 0.31, 0.11, 0);
     add(r, alongX(new THREE.CylinderGeometry(0.042, 0.035, 0.09, 16)), metal, 0.1, 0.11, 0); // eyepiece
@@ -473,7 +476,17 @@ export class Character {
       for (const o of this.robotParts) o.visible = !bodyTac;
       for (const o of this.tacParts) o.visible = bodyTac;
     }
+    const shortRifle = settings.rifleLength === 'short';
+    if (shortRifle !== this.shortRifle) {
+      // Short: half the barrel (the brake moves in with it); the chassis and scope stay.
+      this.shortRifle = shortRifle;
+      this.barrel.scale.x = shortRifle ? 0.5 : 1;
+      this.barrel.position.x = shortRifle ? 0.98 : 1.12;
+      this.brake.position.x = shortRifle ? 1.17 : 1.45;
+    }
     const tactical = settings.walkStyle === 'tactical';
+    const G = GAITS[settings.sprintGait] ?? GAITS.current;
+    const swayAmt = SWAY[settings.sprintSway] ?? 0;
     const eyeAim = settings.aimPose === 'eye';
     const slideOn = settings.phaseLand !== 'old';
     const bigSlide = settings.phaseLand === 'slide';
@@ -562,10 +575,10 @@ export class Character {
 
     if (!frozen) {
       this.sprintAmt += ((sprinting ? 1 : 0) - this.sprintAmt) * k(10);
-      this.lean.x += ((rolling ? 0 : localFwd * (sprinting ? 0.24 : 0.28)) - this.lean.x) * k(10);
+      this.lean.x += ((rolling ? 0 : localFwd * (sprinting ? G.lean : 0.28)) - this.lean.x) * k(10);
       this.lean.y += ((rolling ? 0 : localSide * 0.28) - this.lean.y) * k(10);
       // Tactical: longer, calmer steps (a slow creep while aiming), so the legs stop windmilling.
-      const cadence = tactical ? 3.6 + Math.min(speed, config.sprintSpeed) * 1.5 : 6 + Math.min(speed, config.sprintSpeed) * 1.6;
+      const cadence = (tactical ? 3.6 + Math.min(speed, config.sprintSpeed) * 1.5 : 6 + Math.min(speed, config.sprintSpeed) * 1.6) * (1 + (G.cadence - 1) * this.sprintAmt);
       this.bob += dt * cadence * (speed > 0.3 ? 1 : 0);
       this.aimAmt += ((eyeAim && p.ads && !sprinting && !rolling ? 1 : 0) - this.aimAmt) * k(16);
       this.kneel += ((p.stance === 'kneel' ? 1 : 0) - this.kneel) * k(16);
@@ -590,10 +603,11 @@ export class Character {
     const sl = this.slideAmt * W;
     // Tactical: a low, smooth glide (a small dip as each foot passes) instead of a hop on every step.
     const bobY = tactical
-      ? (0.5 - 0.5 * Math.cos(this.bob * 2)) * (0.014 + 0.05 * this.sprintAmt) * this.walk * (1 - this.tuck) - 0.07 * this.walk * (1 - this.sprintAmt)
+      ? (0.5 - 0.5 * Math.cos(this.bob * 2)) * (0.014 + G.bob * this.sprintAmt) * this.walk * (1 - this.tuck) - 0.07 * this.walk * (1 - this.sprintAmt)
       : Math.abs(Math.sin(this.bob)) * (0.05 + 0.04 * this.sprintAmt) * this.walk * (1 - this.tuck);
     const low = Math.max(this.kneel, 0.6 * this.skid);
-    this.body.position.y = bobY - low * THIGH - (PIVOT_Y - BALL_HEIGHT) * this.tuck - 0.36 * sl + 0.05 * rise - 0.2 * sk;
+    const sprintLow = G.crouch * this.sprintAmt * this.walk * (1 - this.tuck);
+    this.body.position.y = bobY - sprintLow - low * THIGH - (PIVOT_Y - BALL_HEIGHT) * this.tuck - 0.36 * sl + 0.05 * rise - 0.2 * sk;
     // Tactical: the hips shift over the planted foot.
     this.body.position.z = tactical ? Math.sin(this.bob) * 0.025 * this.walk * (1 - this.sprintAmt) : 0;
     // Hit stun: rock back from the impact, easing out as the stun ends.
@@ -601,10 +615,17 @@ export class Character {
     // (Skate leans away from the slide, toward the trailing right side.)
     this.body.rotation.set(this.lean.y + 0.2 * sk, 0, -this.lean.x + 0.35 * stun * stun + 0.32 * this.skid + 0.42 * sl - 0.12 * rise);
     // Tactical: the pelvis turns with the stride and the chest turns back against it, so the rifle stays on the aim.
-    const twist = tactical ? Math.sin(this.bob) * (0.2 + 0.1 * this.sprintAmt) * this.walk * (1 - this.tuck) * (1 - low) : 0;
+    const twist = tactical ? Math.sin(this.bob) * (0.2 + G.twist * this.sprintAmt) * this.walk * (1 - this.tuck) * (1 - low) : 0;
     this.model.rotation.y = twist;
-    const hunch = (tactical ? 0.1 * this.walk * (1 - this.sprintAmt) : 0) + 0.08 * this.aimAmt + 0.5 * sl + 0.1 * sk;
-    this.spine.rotation.set(0, -twist + Math.sin(this.bob) * (tactical ? 0.06 : 0.14) * this.sprintAmt * (1 - this.tuck), -this.curl - 0.06 * this.sprintAmt - hunch);
+    const hunch = (tactical ? 0.1 * this.walk * (1 - this.sprintAmt) : 0) + G.hunch * this.sprintAmt * (1 - this.tuck) + 0.08 * this.aimAmt + 0.5 * sl + 0.1 * sk;
+    // Sprint sway: the chest and arms swing the rifle across the body with each stride
+    // (a beat behind the step, so it reads as the rifle's weight being carried, not a twitch).
+    // Torso-led gaits (graceful): the shoulders turn against the hips with each stride and carry the rifle with them,
+    // so the sway comes from the body, not the arms.
+    const torsoLed = G.torso > 0;
+    const swayPhase = torsoLed ? -Math.sin(this.bob - 0.25) : Math.sin(this.bob - 0.5);
+    const sway = swayAmt * this.sprintAmt * this.gunDown * this.walk * (1 - this.tuck) * (1 - sl) * (1 - sk);
+    this.spine.rotation.set(0.25 * sway * swayPhase, -twist + (torsoLed ? G.torso : 0.55) * sway * swayPhase + Math.sin(this.bob) * (tactical ? G.sway : 0.14) * this.sprintAmt * (1 - this.tuck), -this.curl - 0.06 * this.sprintAmt - hunch);
     // Head: drops onto the scope while aiming (cheek on the stock, tilted toward the rifle); looks up out of a slide.
     this.head.position.set(0.06 * this.aimAmt, NECK_Y - 0.05 * this.aimAmt, 0.035 * this.aimAmt);
     this.head.rotation.set(0.18 * this.aimAmt, 0, -0.32 * this.aimAmt + 0.35 * sl);
@@ -615,8 +636,8 @@ export class Character {
     // ---- legs
     const walkAmt = this.walk * (1 - low) * (1 - this.tuck) * (1 - sl) * (1 - sk);
     // Tactical: shorter swing and a low foot (it rolls heel to toe), knees always a little bent.
-    const swingAmp = tactical ? 0.46 + 0.16 * this.sprintAmt : 0.55 + 0.1 * this.sprintAmt;
-    const liftAmp = tactical ? 0.5 + 0.8 * this.sprintAmt : 0.9 + 0.5 * this.sprintAmt;
+    const swingAmp = tactical ? 0.46 + G.swing * this.sprintAmt : 0.55 + 0.1 * this.sprintAmt;
+    const liftAmp = tactical ? 0.5 + G.lift * this.sprintAmt : 0.9 + 0.5 * this.sprintAmt;
     const softKnee = tactical ? 0.32 * this.walk * (1 - this.sprintAmt) * (1 - low) * (1 - sl) : 0;
     this.legs.forEach((leg, i) => {
       const sign = i === 0 ? 1 : -1; // i 0 = left leg
@@ -625,7 +646,11 @@ export class Character {
       const dir = this.stepDir;
       // Forward pitch = +rotation.z on the hip; knees bend with -rotation.z.
       let hipPitch = 1.9 * this.tuck + softKnee * 0.5;
-      let kneeBend = -2.2 * this.tuck - (liftPhase * liftAmp + 0.3 * this.sprintAmt) * walkAmt - softKnee;
+      let kneeBend = -2.2 * this.tuck - (liftPhase * liftAmp + (0.3 + G.knee) * this.sprintAmt) * walkAmt - softKnee;
+      hipPitch += G.knee * 0.5 * this.sprintAmt * walkAmt; // a lower run: hips and knees stay bent
+      // Planted leg: the knee gives as the weight lands on it and pushes off again (sinks, then drives).
+      const plant = Math.max(0, -Math.cos(this.bob) * sign) * G.flex * this.sprintAmt * walkAmt;
+      kneeBend -= plant; hipPitch += plant * 0.5;
       // Kneel: left foot planted in front, right knee on the ground.
       if (i === 0) { hipPitch += 1.45 * low; kneeBend += -1.45 * low; }
       else { hipPitch += -0.05 * low; kneeBend += -1.5 * low; }
@@ -654,9 +679,12 @@ export class Character {
       const base = aimPose(which, i) + (carryPose[which][i] - aimPose(which, i)) * c;
       return base + (ROLL_POSE[which][i] - base) * this.tuck;
     };
-    const bounce = Math.sin(this.bob * 2) * (tactical ? 0.012 : 0.025) * this.sprintAmt;
-    this.gun.position.set(pose(0, 'pos') - kick * 0.1, pose(1, 'pos') + bounce + (p.ads && !eyeAim ? 0.02 : 0), pose(2, 'pos'));
-    this.gun.rotation.set(pose(0, 'rot'), pose(1, 'rot'), pose(2, 'rot') + kick * 0.22);
+    const bounce = Math.sin(this.bob * 2) * (tactical ? G.bounce : 0.025) * this.sprintAmt;
+    // Sway: the muzzle sweeps across (yaw), the rifle rolls with it and rides a little side to side;
+    // the muzzle also dips at each footfall.
+    const swayDip = sway * (0.5 - 0.5 * Math.cos(this.bob * 2));
+    this.gun.position.set(pose(0, 'pos') - kick * 0.1, pose(1, 'pos') + bounce + (p.ads && !eyeAim ? 0.02 : 0) - 0.06 * swayDip, pose(2, 'pos') - (torsoLed ? 0.03 : 0.12) * sway * swayPhase);
+    this.gun.rotation.set(pose(0, 'rot') + (torsoLed ? 0.3 : 0.6) * sway * swayPhase, pose(1, 'rot') + (torsoLed ? 0.15 : 0.9) * sway * swayPhase, pose(2, 'rot') + kick * 0.22 - 0.35 * swayDip);
     this.gun.updateMatrix();
     // One-hand carry frees the left arm to swing with the stride.
     // In a slide the left hand lets go and drags on the floor out to the side.
@@ -872,8 +900,27 @@ const EYE_POSE: GunPose = { pos: [0.17, SHOULDER_HEIGHT + 0.06, 0.08], rot: [0, 
 const SLIDE_POSE: GunPose = { pos: [0.1, SHOULDER_HEIGHT - 0.12, 0.3], rot: [0.2, -0.35, 0.15] };
 /** Tucked across the chest during a roll so it rolls with the body. */
 const ROLL_POSE: GunPose = { pos: [0.05, SHOULDER_HEIGHT, 0.13], rot: [0, -1.25, -0.5] };
+/** Sprint body styles (settings.sprintGait). Values are what sprinting adds on top of the tactical walk. */
+interface Gait { lean: number; crouch: number; hunch: number; bob: number; twist: number; sway: number; bounce: number; swing: number; lift: number; knee: number; cadence: number; torso: number; flex: number }
+const GAITS: Record<'current' | 'tactical' | 'charge' | 'graceful', Gait> = {
+  current: { lean: 0.24, crouch: 0, hunch: 0, bob: 0.05, twist: 0.1, sway: 0.06, bounce: 0.012, swing: 0.16, lift: 0.8, knee: 0, cadence: 1, torso: 0, flex: 0 },
+  // Graceful: same ground speed with far fewer, longer strides; leaning into it; the shoulders turn
+  // against the hips each step and the rifle at the chest rides that turn.
+  graceful: { lean: 0.4, crouch: 0.11, hunch: 0.1, bob: 0.07, twist: 0.12, sway: 0, bounce: 0.006, swing: 0.4, lift: 1.1, knee: 0.32, cadence: 0.66, torso: 1.25, flex: 0.45 },
+  // Low and compact: sunk hips, chest over the knees, shoulders square, quick short steps, the rifle barely moves.
+  tactical: { lean: 0.22, crouch: 0.09, hunch: 0.14, bob: 0.02, twist: -0.06, sway: 0.012, bounce: 0.004, swing: 0.06, lift: 0.5, knee: 0.22, cadence: 1.2, torso: 0, flex: 0 },
+  // Driving forward: a deep lean, long strides, a bit more push in each step.
+  charge: { lean: 0.38, crouch: 0.05, hunch: 0.08, bob: 0.04, twist: 0.14, sway: 0.04, bounce: 0.01, swing: 0.28, lift: 1.0, knee: 0.1, cadence: 0.92, torso: 0, flex: 0 },
+};
+/** Sprint rifle sway strength (settings.sprintSway), radians of chest swing before the per-part multipliers. */
+const SWAY: Record<'off' | 'light' | 'medium' | 'heavy', number> = { off: 0, light: 0.16, medium: 0.28, heavy: 0.42 };
 /** Sprint carries. Euler order XYZ: rot[2] pitches the barrel, then rot[1] swings it (positive = toward the left side). */
-const CARRY_POSES: Record<'port' | 'low' | 'onehand', GunPose> = {
+export const CARRY_POSES: Record<'port' | 'portBack' | 'portTight' | 'high' | 'sling' | 'compact' | 'low' | 'onehand', GunPose> = {
+  portBack: { pos: [0.14, SHOULDER_HEIGHT - 0.16, 0.3], rot: [0.3, 1.55, 0.38] }, // across the chest, slid back: stock out past the right hip, barrel up behind the left shoulder
+  portTight: { pos: [0.22, SHOULDER_HEIGHT - 0.16, 0.0], rot: [0.2, 1.45, 0.95] }, // across the chest, pulled in tight and steeper
+  high: { pos: [0.16, SHOULDER_HEIGHT - 0.16, 0.08], rot: [0, 0.25, 1.05] }, // high ready: stock low at the chest, muzzle up in front
+  sling: { pos: [0.22, SHOULDER_HEIGHT - 0.14, 0.04], rot: [0.15, 0.85, -0.8] }, // muzzle down, hung across the body on the sling
+  compact: { pos: [0.16, SHOULDER_HEIGHT - 0.06, 0.05], rot: [0.05, 0.55, -0.3] }, // compact: stock tucked high, elbows in, muzzle down and in
   port: { pos: [0.24, SHOULDER_HEIGHT - 0.18, 0.04], rot: [0.25, 1.3, 0.32] }, // across the chest, muzzle up and to the left
   low: { pos: [0.16, SHOULDER_HEIGHT - 0.03, 0.13], rot: [0, 0, -0.62] }, // low ready, muzzle down in front
   onehand: { pos: [0.2, SHOULDER_HEIGHT - 0.4, 0.27], rot: [0, 0, -0.25] }, // in the right hand at the hip
