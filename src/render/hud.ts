@@ -355,8 +355,7 @@ export class Hud {
             <button data-id="rule-min" data-slot="cycle" class="value" title="Tap to cycle">${r.minutes} min</button>
             <button data-id="rule-min" data-slot="1" aria-label="Longer" ${r.minutes >= MINUTES_MAX ? 'disabled' : ''}>+</button></div></div>`
         : `<div class="field"><span>Health</span>${seg('rule-hp', HP_CHOICES.map((h) => [String(h), `${h} HP`]), String(r.hp), 'Health')}</div>`;
-      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', [['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl']], r.mode, 'Mode')}</div>${field}`;
-      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', [['blitz', 'Blitz'], ['hp', 'HP'], ['eight', '8-Ball']], r.mode, 'Mode')}</div>${r.mode === 'eight' ? '' : field}`;
+      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', [['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl'], ['eight', '8-Ball']], r.mode, 'Mode')}</div>${r.mode === 'eight' ? '' : field}`;
     }
     return `<div class="rules${editing ? ' open' : ''}">
       <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}</p></div>
@@ -509,12 +508,9 @@ export class Hud {
     }
     this.results.innerHTML = `<div class="card${n > 2 ? ' wide' : ''}">
       ${r.photos[winner] ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
-      <p class="eyebrow">${pool ? 'POOL BRAWL' : blitz ? 'TIME\'S UP · MOST KILLS' : 'MATCH OVER'}</p>
+      <p class="eyebrow">${eight ? 'RACK OVER' : pool ? 'POOL BRAWL' : blitz ? 'TIME\'S UP · MOST KILLS' : 'MATCH OVER'}</p>
       <h1 ${col(winner)}>${escapeHtml(r.names[winner].toUpperCase())} ${r.names[winner].toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}</h1>
-      ${n === 2 ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>${blitz ? `<p class="final-label">${unit}</p>` : ''}` : ''}
-      <p class="eyebrow">${eight ? 'RACK OVER' : blitz ? 'TIME\'S UP · MOST KILLS' : 'MATCH OVER'}</p>
-      <h1 ${col(winner)}>${escapeHtml(r.names[winner].toUpperCase())} ${r.names[winner].toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}</h1>
-      ${n === 2 && !eight ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>${blitz ? '<p class="final-label">KILLS</p>' : ''}` : ''}
+      ${n === 2 && !eight ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>${blitz ? `<p class="final-label">${unit}</p>` : ''}` : ''}
       ${table}
       <div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>
       ${r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : ''}</div>`;
@@ -786,8 +782,7 @@ export class Hud {
 
 /** The rules after a tap in the Customize editor. Time cycles 1..10 minutes, HP picks 1, 3 or 5. */
 export function nextRules(r: MatchRules, id: string, v: string): MatchRules {
-  if (id === 'rule-mode') return { ...r, mode: v === 'hp' || v === 'pool' ? v : 'blitz' };
-  if (id === 'rule-mode') return { ...r, mode: v === 'hp' || v === 'eight' ? v : 'blitz' };
+  if (id === 'rule-mode') return { ...r, mode: v === 'hp' || v === 'pool' || v === 'eight' ? v : 'blitz' };
   if (id === 'rule-hp') return { ...r, hp: Number(v) };
   if (id === 'rule-min') {
     const m = v === 'cycle' ? (r.minutes >= MINUTES_MAX ? MINUTES_MIN : r.minutes + 1) : r.minutes + Number(v);
