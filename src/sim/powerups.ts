@@ -1,6 +1,6 @@
 import type { Config } from '../config';
 import { nextRandom } from './rng';
-import { POWERUP_KINDS, type Arena, type GameState, type Pickup, type PlayerState, type PowerupKind } from './types';
+import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type GameState, type Pickup, type PlayerState, type PowerupKind } from './types';
 
 /**
  * Power-ups: bubbles on the floor that you run into to take.
@@ -13,6 +13,11 @@ import { POWERUP_KINDS, type Arena, type GameState, type Pickup, type PlayerStat
  *            ball off a cushion (angle in = angle out), and fly on.
  *   Tripwire the next rifle shot strings a deadly wire: it anchors where the shot lands, then
  *            grows back along the shot's line, past the shooter, to the wall behind them.
+ *   Shield   a bubble around you that takes the next hit for you, then breaks.
+ *
+ * Each kind has a category (bullet: FMJ, Shotgun, Ricochet, Tripwire; dash: Phase; shield:
+ * Shield). You hold one per category: a new pickup replaces the old one in its category, and
+ * power-ups from different categories work together.
  *
  * Online matches spawn them at random clear spots from the match seed (deterministic, so
  * every peer agrees). The practice sandbox has a fixed row of pads that refill instead.
@@ -57,6 +62,7 @@ export const PRACTICE_PADS: { kind: PowerupKind; x: number; z: number }[] = [
   { kind: 'shotgun', x: -15, z: -4.6 },
   { kind: 'ricochet', x: -13.2, z: -6.4 },
   { kind: 'tripwire', x: -11.4, z: -8.2 },
+  { kind: 'shield', x: -9.6, z: -10 },
 ];
 
 export function practicePickups(): Pickup[] {
@@ -74,13 +80,25 @@ export function resetPickups(state: GameState, cfg: Config) {
   state.pickupClock = secToTicks(cfg.pickupFirstDelay, cfg);
 }
 
-/** Give a player a power-up. Taking one you already have refills it. */
-export function grant(p: PlayerState, kind: PowerupKind, cfg: Config) {
-  if (kind === 'phase') p.phaseCharges = Math.round(cfg.phaseCharges);
-  else if (kind === 'fmj') p.fmjShots = Math.round(cfg.fmjShots);
-  else if (kind === 'shotgun') p.shotgunShots = Math.round(cfg.shotgunShots);
-  else if (kind === 'ricochet') p.ricochetShots = Math.round(cfg.ricochetShots);
-  else p.tripwireShots = Math.round(cfg.tripwireShots);
+/** Uses a fresh pickup of this kind gives. */
+export function usesFor(kind: PowerupKind, cfg: Config): number {
+  const n = { phase: cfg.phaseCharges, fmj: cfg.fmjShots, shotgun: cfg.shotgunShots, ricochet: cfg.ricochetShots, tripwire: cfg.tripwireShots, shield: cfg.shieldHits }[kind];
+  return Math.max(1, Math.round(n));
+}
+
+/**
+ * Give a player a power-up. Taking one you already have refills it. Anything else held in the
+ * same category is dropped. Returns the kinds that were dropped.
+ */
+export function grant(p: PlayerState, kind: PowerupKind, cfg: Config): PowerupKind[] {
+  const dropped: PowerupKind[] = [];
+  for (const k of POWERUP_KINDS) {
+    if (k === kind || POWERUP_CATEGORY[k] !== POWERUP_CATEGORY[kind] || p[POWERUP_FIELD[k]] <= 0) continue;
+    p[POWERUP_FIELD[k]] = 0;
+    dropped.push(k);
+  }
+  p[POWERUP_FIELD[kind]] = usesFor(kind, cfg);
+  return dropped;
 }
 
 /** One tick of power-ups during play: timers, random spawns, and players running into bubbles. */
@@ -104,8 +122,10 @@ export function tickPickups(state: GameState, cfg: Config) {
       const r = cfg.playerRadius + cfg.pickupRadius;
       const dx = p.x - k.x, dz = p.z - k.z;
       if (dx * dx + dz * dz > r * r) continue;
-      grant(p, k.kind, cfg);
+      const dropped = grant(p, k.kind, cfg);
       state.events.push({ type: 'pickup', player: p.id, kind: k.kind, x: k.x, z: k.z });
+      // Swapping the shotgun for another gun power-up drops the shotgun on the floor.
+      if (dropped.includes('shotgun')) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim });
       if (k.pad) k.cooldown = Math.max(1, secToTicks(cfg.pickupPadRespawn, cfg));
       else k.life = -1; // taken: removed below
       break;

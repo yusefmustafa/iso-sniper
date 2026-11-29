@@ -15,6 +15,9 @@ import type { PlayerState } from '../sim/types';
  *                                                                      -> spine (curl) -> upper (torso, head, arms, rifle)
  */
 
+/** The Shield power-up's bubble (render/powerIcons POWERUP_COLORS.shield matches). */
+const SHIELD_COLOR = 0x5b8cff;
+const SHIELD_RADIUS = 1.05;
 export const SHOULDER_HEIGHT = 1.38; // where the rifle sits; the aim plane uses this
 const HIP_Y = 0.92;
 const THIGH = 0.44;
@@ -53,6 +56,11 @@ export class Character {
   private legs: Leg[] = [];
   private arms: Arm[] = [];
   readonly glint: THREE.Sprite;
+  /** Shield power-up: a bubble around the body while it is up, and a quick pop when it breaks. */
+  private shieldBubble: THREE.Mesh;
+  private shieldMat: THREE.ShaderMaterial;
+  private shieldUp = 0; // 0..1, eases in when you take one
+  private shieldPop = 0; // 1 -> 0 after it breaks
 
   flash = 0; // seconds of white hit flash left
   phaseFlash = 0; // 0..1, the body glows as it comes out of a Phase blink
@@ -114,6 +122,37 @@ export class Character {
 
     this.root.add(this.body);
     this.body.add(this.pivot);
+
+    // Shield bubble: a see-through sphere with a bright rim (fresnel), a few slow bands of
+    // light sliding over it, and a soft fill. Additive, so it glows over the floor.
+    this.shieldMat = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(SHIELD_COLOR) }, uTime: { value: 0 }, uAlpha: { value: 1 } },
+      vertexShader: `
+        varying vec3 vN; varying vec3 vV; varying vec3 vP;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vN = normalize(mat3(modelMatrix) * normal);
+          vV = normalize(cameraPosition - wp.xyz);
+          vP = position;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: `
+        uniform vec3 uColor; uniform float uTime; uniform float uAlpha;
+        varying vec3 vN; varying vec3 vV; varying vec3 vP;
+        void main() {
+          float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.4);
+          float bands = smoothstep(0.82, 1.0, sin(vP.y * 9.0 - uTime * 2.6)) * 0.35;
+          float a = (0.07 + rim * 0.95 + bands * (0.3 + rim)) * uAlpha;
+          gl_FragColor = vec4(mix(uColor, vec3(1.0), rim * 0.45) * a, a);
+        }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
+    });
+    this.shieldBubble = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), this.shieldMat);
+    this.shieldBubble.position.y = 0.92;
+    this.shieldBubble.scale.setScalar(SHIELD_RADIUS);
+    this.shieldBubble.renderOrder = 5;
+    this.shieldBubble.visible = false;
+    this.root.add(this.shieldBubble);
     this.pivot.position.y = PIVOT_Y;
     this.pivot.add(this.model);
     this.model.position.y = -PIVOT_Y;
@@ -655,11 +694,37 @@ export class Character {
       mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? 0.6 + 2.4 * this.phaseFlash : i === 0 ? 0.12 : i === 2 ? 0.04 + shimmer * 0.25 : 0.6 + shimmer;
     });
     if (!frozen) this.updateFx(dt);
+    this.updateShield(p, frozen ? 0 : dt, time);
     // Afterimages take the pose just computed (the skid), so they read as the body mid-blink.
     if (this.pendingTrail) {
       this.root.updateMatrixWorld(true);
       this.placeTrail(this.pendingTrail);
       this.pendingTrail = null;
+    }
+  }
+
+  /** The shield just broke: the bubble swells and fades out. */
+  shieldBreak() { this.shieldPop = 1; this.shieldUp = 0; }
+
+  private updateShield(p: PlayerState, dt: number, time: number) {
+    const has = p.shield > 0 && p.hp > 0;
+    this.shieldUp = has ? Math.min(1, this.shieldUp + dt / 0.18) : 0;
+    this.shieldPop = Math.max(0, this.shieldPop - dt / 0.28);
+    const m = this.shieldBubble;
+    m.visible = has || this.shieldPop > 0;
+    if (!m.visible) return;
+    this.shieldMat.uniforms.uTime.value = time;
+    if (has) {
+      // Pops in with a little overshoot, then breathes.
+      const t = this.shieldUp;
+      const ease = 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
+      const breathe = 1 + 0.025 * Math.sin(time * 3.1);
+      m.scale.set(SHIELD_RADIUS * ease * breathe, SHIELD_RADIUS * ease * (2 - breathe), SHIELD_RADIUS * ease * breathe);
+      this.shieldMat.uniforms.uAlpha.value = 0.85 + 0.15 * Math.sin(time * 5.3);
+    } else {
+      const t = 1 - this.shieldPop;
+      m.scale.setScalar(SHIELD_RADIUS * (1 + 0.55 * t));
+      this.shieldMat.uniforms.uAlpha.value = 2.2 * this.shieldPop;
     }
   }
 

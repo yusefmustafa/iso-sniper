@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { aimThrough, createGame, secToTicks, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
-import { phaseTarget, PRACTICE_PADS } from '../src/sim/powerups';
+import { grant, phaseTarget, PRACTICE_PADS } from '../src/sim/powerups';
 import { cloneState, hashState } from '../src/net/snapshot';
 import { emptyCommand, type Command, type GameState, type SimEvent } from '../src/sim/types';
 
@@ -142,7 +142,7 @@ describe('pickups', () => {
     expect(a.pickups.length).toBe(0);
     expect(a.events.some((e) => e.type === 'pickup' && e.player === 0)).toBe(true);
     const p = a.players[0];
-    expect(p.phaseCharges > 0 || p.fmjShots > 0 || p.shotgunShots > 0 || p.ricochetShots > 0 || p.tripwireShots > 0).toBe(true);
+    expect(p.phaseCharges > 0 || p.fmjShots > 0 || p.shotgunShots > 0 || p.ricochetShots > 0 || p.tripwireShots > 0 || p.shield > 0).toBe(true);
   });
 
   it('never exceed pickupMax and pop after their lifetime', () => {
@@ -169,7 +169,7 @@ describe('pickups', () => {
 
   it('practice has a pad for every power-up, which refills after being taken', () => {
     const g = createSandbox(1);
-    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fmj', 'phase', 'ricochet', 'shotgun', 'tripwire']);
+    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fmj', 'phase', 'ricochet', 'shield', 'shotgun', 'tripwire']);
     const pad = PRACTICE_PADS[2];
     g.players[0].x = pad.x; g.players[0].z = pad.z;
     step(g, [emptyCommand(), emptyCommand()]);
@@ -326,5 +326,79 @@ describe('tripwire', () => {
       step(g, c); step(copy, c);
     }
     expect(hashState(copy)).toBe(hashState(g));
+  });
+});
+
+describe('categories', () => {
+  it('a new bullet power-up replaces the old one; other categories stay', () => {
+    const g = duel();
+    const p = g.players[0];
+    grant(p, 'phase', config);
+    grant(p, 'shield', config);
+    grant(p, 'ricochet', config);
+    expect(grant(p, 'shotgun', config)).toEqual(['ricochet']);
+    expect(p.ricochetShots).toBe(0);
+    expect(p.shotgunShots).toBe(config.shotgunShots);
+    expect(grant(p, 'fmj', config)).toEqual(['shotgun']);
+    expect(p.shotgunShots).toBe(0);
+    expect(p.fmjShots).toBe(config.fmjShots);
+    // Dash and shield untouched.
+    expect(p.phaseCharges).toBe(config.phaseCharges);
+    expect(p.shield).toBe(config.shieldHits);
+  });
+
+  it('running into a gun power-up while holding the shotgun drops the shotgun', () => {
+    const g = duel();
+    g.players[0].shotgunShots = 2;
+    g.pickups = [{ id: 1, kind: 'ricochet', x: -5, z: 0, life: 100, pad: false, cooldown: 0 }];
+    const ev = run(g, 1, () => cmd({ aim: 0 }));
+    expect(g.players[0].shotgunShots).toBe(0);
+    expect(g.players[0].ricochetShots).toBe(config.ricochetShots);
+    expect(ev.some((e) => e.type === 'gunDrop' && e.player === 0)).toBe(true);
+  });
+});
+
+describe('shield', () => {
+  const shoot = (g: GameState) => {
+    let i = 0;
+    return run(g, T(0.5), () => cmd({ aim: 0, ads: true, fire: i++ === 2 })); // aimed: straight down the laser
+  };
+
+  it('absorbs the first hit and breaks: no damage, no stun, no invulnerability', () => {
+    const g = duel();
+    g.players[1].shield = 1;
+    const ev = shoot(g);
+    expect(ev.some((e) => e.type === 'shieldBreak' && e.player === 1 && e.by === 0)).toBe(true);
+    expect(ev.some((e) => e.type === 'hit')).toBe(false);
+    expect(g.players[1].hp).toBe(3);
+    expect(g.players[1].shield).toBe(0);
+    expect(g.players[1].invulnTicks).toBe(0);
+  });
+
+  it('the next hit after it breaks lands as usual', () => {
+    const g = duel();
+    g.players[1].shield = 1;
+    shoot(g);
+    run(g, T(config.boltTime + 0.5), () => cmd({ aim: 0 }));
+    const ev = shoot(g);
+    expect(ev.some((e) => e.type === 'hit' && e.player === 1)).toBe(true);
+    expect(g.players[1].hp).toBe(2);
+  });
+
+  it('blocks a tripwire too', () => {
+    const g = duel();
+    g.players[1].shield = 1;
+    g.wires = [{ id: 1, owner: 0, ax: 5, az: -3, bx: 5, bz: 3, len: 6, grown: 6, life: 100, caught: 0 }];
+    const ev = run(g, 1, () => cmd({ aim: 0 }));
+    expect(ev.some((e) => e.type === 'shieldBreak' && e.player === 1)).toBe(true);
+    expect(g.players[1].hp).toBe(3);
+  });
+
+  it('is in the rollback hash and copies', () => {
+    const g = duel();
+    const h = hashState(g);
+    g.players[0].shield = 1;
+    expect(hashState(g)).not.toBe(h);
+    expect(cloneState(g).players[0].shield).toBe(1);
   });
 });

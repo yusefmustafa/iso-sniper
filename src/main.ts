@@ -560,6 +560,7 @@ const POWERUP_HINTS: Record<PowerupKind, () => string> = {
   shotgun: () => `<b style="--c:#ff6b4a">SHOTGUN</b> next ${config.shotgunShots} shots are close range blasts`,
   ricochet: () => `<b style="--c:#8dff5a">RICOCHET</b> next ${config.ricochetShots} shots bounce off one wall`,
   tripwire: () => `<b style="--c:#d27bff">TRIPWIRE</b> your next shot strings a deadly wire back along its line`,
+  shield: () => `<b style="--c:#5b8cff">SHIELD</b> a bubble that blocks the next hit, then breaks`,
 };
 /** The player this browser controls. */
 const localSlot = () => (mode === 'online' && session ? session.local : 0);

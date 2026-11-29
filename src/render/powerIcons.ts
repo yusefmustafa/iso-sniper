@@ -1,14 +1,13 @@
 import { config } from '../config';
+import { usesFor } from '../sim/powerups';
 import type { PowerupKind } from '../sim/types';
 
 /** Each power-up's color: the bubble, its icon, the pickup burst and the chip over your head. */
-export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, fmj: 0xffc24a, shotgun: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff };
-export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', fmj: 'FMJ', shotgun: 'SHOTGUN', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE' };
+export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, fmj: 0xffc24a, shotgun: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff };
+export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', fmj: 'FMJ', shotgun: 'SHOTGUN', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD' };
 
 /** How many uses a fresh pickup gives (the pips in the HUD). */
-export const powerupUses = (kind: PowerupKind) => Math.max(1, Math.round(
-  kind === 'phase' ? config.phaseCharges : kind === 'fmj' ? config.fmjShots : kind === 'shotgun' ? config.shotgunShots
-    : kind === 'ricochet' ? config.ricochetShots : config.tripwireShots));
+export const powerupUses = (kind: PowerupKind) => usesFor(kind, config);
 
 /** One line on what it does, for the pickup pop-up and the HUD card. */
 export function powerupTagline(kind: PowerupKind): string {
@@ -18,6 +17,7 @@ export function powerupTagline(kind: PowerupKind): string {
   if (kind === 'fmj') return `Next ${n} ${s('shot')} punch through cover`;
   if (kind === 'shotgun') return `${n} close-range ${n === 1 ? 'blast' : 'blasts'}`;
   if (kind === 'ricochet') return `Next ${n} ${s('shot')} bounce off walls`;
+  if (kind === 'shield') return n === 1 ? 'Blocks the next hit' : `Blocks the next ${n} hits`;
   return n === 1 ? 'Next shot strings a deadly wire' : `Next ${n} shots string deadly wires`;
 }
 
@@ -87,6 +87,12 @@ export function bubbleIconCanvas(kind: PowerupKind): HTMLCanvasElement {
     // Spark where it hit.
     g.fillStyle = '#ffffff';
     g.beginPath(); g.arc(64, 90, 7, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'shield') {
+    g.fillStyle = color;
+    g.beginPath(); g.moveTo(64, 14); g.lineTo(108, 30); g.quadraticCurveTo(108, 88, 64, 116); g.quadraticCurveTo(20, 88, 20, 30); g.closePath(); g.fill();
+    g.fillStyle = '#ffffff'; g.globalAlpha = 0.5;
+    g.beginPath(); g.moveTo(64, 26); g.lineTo(64, 104); g.quadraticCurveTo(32, 82, 32, 38); g.closePath(); g.fill();
+    g.globalAlpha = 1;
   } else if (kind === 'tripwire') {
     // Two spikes in the ground and a glowing wire strung low between them.
     g.shadowBlur = 0;
@@ -146,6 +152,7 @@ const urls = new Map<PowerupKind, string>();
  *   Shotgun (rounded square): a double-barrel shotgun.
  *   Ricochet (diamond): a 45 degree angle with its arc, a bullet at the end.
  *   Tripwire (triangle): a spy gadget, a laser emitter beaming to a receiver.
+ *   Shield (pentagon, point down): a heater shield.
  */
 export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
   const hit = badgeCache.get(kind);
@@ -166,6 +173,7 @@ export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
     else if (kind === 'fmj') poly(6, 116 - inset, Math.PI / 6, 18);
     else if (kind === 'shotgun') poly(4, 150 - inset * 1.41, Math.PI / 4, 30);
     else if (kind === 'ricochet') poly(4, 122 - inset, 0, 20);
+    else if (kind === 'shield') poly(5, 116 - inset, Math.PI / 2, 22, 122);
     else poly(3, 132 - inset, -Math.PI / 2, 20, 150);
     g.closePath();
   };
@@ -240,6 +248,23 @@ export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
     g.strokeStyle = '#ffffff'; g.lineWidth = 5;
     g.beginPath(); g.arc(vx, vy, 50, -Math.PI / 4, 0); g.stroke();
     g.save(); g.translate(vx + len + 6, vy - len - 6); g.rotate(-Math.PI / 4); bullet(54, 22); g.restore();
+  } else if (kind === 'shield') {
+    // A heater shield: flat top, sides curving to a point, a dark split down the middle
+    // with the left half a touch brighter, like light catching it.
+    const top = 70, bot = 196, hw = 52;
+    const outline = () => {
+      g.beginPath();
+      g.moveTo(128 - hw, top + 6); g.quadraticCurveTo(128, top - 8, 128 + hw, top + 6);
+      g.bezierCurveTo(128 + hw, top + 74, 128 + hw * 0.55, bot - 26, 128, bot);
+      g.bezierCurveTo(128 - hw * 0.55, bot - 26, 128 - hw, top + 74, 128 - hw, top + 6);
+      g.closePath();
+    };
+    outline(); g.fill();
+    g.save(); outline(); g.clip();
+    g.shadowBlur = 0;
+    g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(128 - hw, top - 10, hw, bot - top + 20);
+    g.fillStyle = DARK; g.fillRect(124, top - 10, 8, bot - top + 20); g.fillRect(128 - hw, top + 46, hw * 2, 8);
+    g.restore();
   } else {
     const y = 168;
     g.save(); // the beam
