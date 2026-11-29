@@ -75,6 +75,9 @@ export class Character {
   private yaw = 0; // where the body faces (the aim, unless rolling or sprinting)
   private recovering = false; // turning back to the aim after a roll or sprint
   private sprintAmt = 0; // 0..1 smoothed sprint
+  private barrel!: THREE.Mesh;
+  private brake!: THREE.Mesh;
+  private shortRifle = false;
   private bob = 0;
   private lean = new THREE.Vector2();
   private kneel = 0;
@@ -262,8 +265,8 @@ export class Character {
     add(r, new THREE.BoxGeometry(0.2, 0.022, 0.074), accent, 0.66, -0.01, 0); // player-color band
     for (const z of [-0.022, 0.022]) add(r, alongX(new THREE.CylinderGeometry(0.011, 0.011, 0.3, 8)), metal, 0.68, -0.06, z); // folded bipod legs
     add(r, new THREE.BoxGeometry(0.04, 0.03, 0.06), metal, 0.83, -0.05, 0); // bipod hinge
-    add(r, alongX(new THREE.CylinderGeometry(0.019, 0.023, 0.56, 12)), metal, 1.12, 0, 0); // barrel
-    add(r, new THREE.BoxGeometry(0.12, 0.055, 0.06), metal, 1.45, 0, 0); // muzzle brake
+    this.barrel = add(r, alongX(new THREE.CylinderGeometry(0.019, 0.023, 0.56, 12)), metal, 1.12, 0, 0); // barrel
+    this.brake = add(r, new THREE.BoxGeometry(0.12, 0.055, 0.06), metal, 1.45, 0, 0); // muzzle brake
     // Scope: big objective bell, turrets, two rings
     add(r, alongX(new THREE.CylinderGeometry(0.033, 0.033, 0.36, 16)), metal, 0.31, 0.11, 0);
     add(r, alongX(new THREE.CylinderGeometry(0.042, 0.035, 0.09, 16)), metal, 0.1, 0.11, 0); // eyepiece
@@ -473,8 +476,17 @@ export class Character {
       for (const o of this.robotParts) o.visible = !bodyTac;
       for (const o of this.tacParts) o.visible = bodyTac;
     }
+    const shortRifle = settings.rifleLength === 'short';
+    if (shortRifle !== this.shortRifle) {
+      // Short: half the barrel (the brake moves in with it); the chassis and scope stay.
+      this.shortRifle = shortRifle;
+      this.barrel.scale.x = shortRifle ? 0.5 : 1;
+      this.barrel.position.x = shortRifle ? 0.98 : 1.12;
+      this.brake.position.x = shortRifle ? 1.17 : 1.45;
+    }
     const tactical = settings.walkStyle === 'tactical';
     const G = GAITS[settings.sprintGait] ?? GAITS.current;
+    const swayAmt = SWAY[settings.sprintSway] ?? 0;
     const eyeAim = settings.aimPose === 'eye';
     const slideOn = settings.phaseLand !== 'old';
     const bigSlide = settings.phaseLand === 'slide';
@@ -606,7 +618,11 @@ export class Character {
     const twist = tactical ? Math.sin(this.bob) * (0.2 + G.twist * this.sprintAmt) * this.walk * (1 - this.tuck) * (1 - low) : 0;
     this.model.rotation.y = twist;
     const hunch = (tactical ? 0.1 * this.walk * (1 - this.sprintAmt) : 0) + G.hunch * this.sprintAmt * (1 - this.tuck) + 0.08 * this.aimAmt + 0.5 * sl + 0.1 * sk;
-    this.spine.rotation.set(0, -twist + Math.sin(this.bob) * (tactical ? G.sway : 0.14) * this.sprintAmt * (1 - this.tuck), -this.curl - 0.06 * this.sprintAmt - hunch);
+    // Sprint sway: the chest and arms swing the rifle across the body with each stride
+    // (a beat behind the step, so it reads as the rifle's weight being carried, not a twitch).
+    const swayPhase = Math.sin(this.bob - 0.5);
+    const sway = swayAmt * this.sprintAmt * this.gunDown * this.walk * (1 - this.tuck) * (1 - sl) * (1 - sk);
+    this.spine.rotation.set(0.25 * sway * swayPhase, -twist + 0.55 * sway * swayPhase + Math.sin(this.bob) * (tactical ? G.sway : 0.14) * this.sprintAmt * (1 - this.tuck), -this.curl - 0.06 * this.sprintAmt - hunch);
     // Head: drops onto the scope while aiming (cheek on the stock, tilted toward the rifle); looks up out of a slide.
     this.head.position.set(0.06 * this.aimAmt, NECK_Y - 0.05 * this.aimAmt, 0.035 * this.aimAmt);
     this.head.rotation.set(0.18 * this.aimAmt, 0, -0.32 * this.aimAmt + 0.35 * sl);
@@ -658,8 +674,11 @@ export class Character {
       return base + (ROLL_POSE[which][i] - base) * this.tuck;
     };
     const bounce = Math.sin(this.bob * 2) * (tactical ? G.bounce : 0.025) * this.sprintAmt;
-    this.gun.position.set(pose(0, 'pos') - kick * 0.1, pose(1, 'pos') + bounce + (p.ads && !eyeAim ? 0.02 : 0), pose(2, 'pos'));
-    this.gun.rotation.set(pose(0, 'rot'), pose(1, 'rot'), pose(2, 'rot') + kick * 0.22);
+    // Sway: the muzzle sweeps across (yaw), the rifle rolls with it and rides a little side to side;
+    // the muzzle also dips at each footfall.
+    const swayDip = sway * (0.5 - 0.5 * Math.cos(this.bob * 2));
+    this.gun.position.set(pose(0, 'pos') - kick * 0.1, pose(1, 'pos') + bounce + (p.ads && !eyeAim ? 0.02 : 0) - 0.06 * swayDip, pose(2, 'pos') - 0.12 * sway * swayPhase);
+    this.gun.rotation.set(pose(0, 'rot') + 0.6 * sway * swayPhase, pose(1, 'rot') + 0.9 * sway * swayPhase, pose(2, 'rot') + kick * 0.22 - 0.35 * swayDip);
     this.gun.updateMatrix();
     // One-hand carry frees the left arm to swing with the stride.
     // In a slide the left hand lets go and drags on the floor out to the side.
@@ -884,8 +903,11 @@ const GAITS: Record<'current' | 'tactical' | 'charge', Gait> = {
   // Driving forward: a deep lean, long strides, a bit more push in each step.
   charge: { lean: 0.38, crouch: 0.05, hunch: 0.08, bob: 0.04, twist: 0.14, sway: 0.04, bounce: 0.01, swing: 0.28, lift: 1.0, knee: 0.1, cadence: 0.92 },
 };
+/** Sprint rifle sway strength (settings.sprintSway), radians of chest swing before the per-part multipliers. */
+const SWAY: Record<'off' | 'light' | 'medium' | 'heavy', number> = { off: 0, light: 0.16, medium: 0.28, heavy: 0.42 };
 /** Sprint carries. Euler order XYZ: rot[2] pitches the barrel, then rot[1] swings it (positive = toward the left side). */
-const CARRY_POSES: Record<'port' | 'portTight' | 'high' | 'sling' | 'compact' | 'low' | 'onehand', GunPose> = {
+export const CARRY_POSES: Record<'port' | 'portBack' | 'portTight' | 'high' | 'sling' | 'compact' | 'low' | 'onehand', GunPose> = {
+  portBack: { pos: [0.14, SHOULDER_HEIGHT - 0.16, 0.3], rot: [0.3, 1.55, 0.38] }, // across the chest, slid back: stock out past the right hip, barrel up behind the left shoulder
   portTight: { pos: [0.22, SHOULDER_HEIGHT - 0.16, 0.0], rot: [0.2, 1.45, 0.95] }, // across the chest, pulled in tight and steeper
   high: { pos: [0.16, SHOULDER_HEIGHT - 0.16, 0.08], rot: [0, 0.25, 1.05] }, // high ready: stock low at the chest, muzzle up in front
   sling: { pos: [0.22, SHOULDER_HEIGHT - 0.14, 0.04], rot: [0.15, 0.85, -0.8] }, // muzzle down, hung across the body on the sling

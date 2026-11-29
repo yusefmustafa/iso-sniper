@@ -525,7 +525,7 @@ export class GameRenderer {
       const end = state.eight
         ? Math.min(rayToWorld(state.arena, o0.x, o0.z, fwdX, fwdZ, config.shotRange), firstBall(state.eight, o0.x, o0.z, fwdX, fwdZ).dist)
         : traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, beamR, config, superShot || (charged && config.chargedPierce >= 0.5), { throughCover: superShot }).dist;
-      const tip = Math.min(end, MUZZLE_REACH - MUZZLE_OFFSET * 0.5);
+      const tip = Math.min(end, MUZZLE_REACH - (settings.rifleLength === 'short' ? 0.28 : 0) - MUZZLE_OFFSET * 0.5);
       const ox = o0.x + fwdX * tip, oz = o0.z + fwdZ * tip;
       const dist = Math.max(0.001, end - tip);
       const pulse = wide ? 1 + Math.sin(this.time * 30) * 0.12 : 1;
