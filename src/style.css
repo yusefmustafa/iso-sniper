@@ -511,3 +511,9 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .results .final-label { margin: -6px 0 6px; font-size: 11px; letter-spacing: 0.2em; color: var(--quiet); font-weight: 700; }
 .score:not(.many) .round.clock { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
 @media (max-width: 560px) { .score.many .round.clock { display: flex; } }
+
+.settings-panel .slider { display: flex; align-items: center; gap: 10px; }
+.settings-panel .slider input { width: 140px; accent-color: #ff8a3d; }
+.settings-panel .slider output { min-width: 42px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.settings-panel .slider button { font: inherit; font-size: 12px; padding: 5px 9px; border-radius: 8px; color: var(--quiet); background: transparent;
+  border: 1px solid rgba(255,255,255,0.16); cursor: pointer; }

@@ -1,3 +1,6 @@
+import { isTouchDevice } from './input/touch';
+import { aimSens, SENS_MAX, SENS_MIN } from './input/sensitivity';
+
 /**
  * Player preferences (display only, never sent to the sim or the other player).
  * Saved in this browser's localStorage when it is available.
@@ -61,13 +64,18 @@ export interface Settings {
   powerupLook: 'badge' | 'bubble';
   /** Dev (look only): name tags under the power-ups on the floor. */
   powerupNames: 'on' | 'off';
+  /**
+   * How far the aim turns for a turn of the aim stick (touch, controller) or a mouse move, 0.5..1.5.
+   * Phones and tablets start at 0.85 (the first feel minus 15%), everything else at 1.
+   */
+  aimSensitivity: number;
 }
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', bodyStyle: 'tactical', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap',
-  powerupLook: 'badge', powerupNames: 'on' };
+  powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
 function load(): Settings {
   try {
@@ -78,6 +86,9 @@ function load(): Settings {
 }
 
 export const settings: Settings = load();
+const clampSens = (v: unknown) => (typeof v === 'number' && isFinite(v) ? Math.min(SENS_MAX, Math.max(SENS_MIN, v)) : defaults.aimSensitivity);
+settings.aimSensitivity = clampSens(settings.aimSensitivity);
+aimSens.value = settings.aimSensitivity;
 
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* not saved, still applies this session */ }
@@ -277,7 +288,13 @@ export class SettingsUi {
         <div class="seg">${c.options.map((o) => `<button data-key="${c.key}" data-value="${o.value}" class="${settings[c.key] === o.value ? 'on' : ''}">${o.label}</button>`).join('')}</div>
       </div>`;
     const rows = (dev: boolean) => choices.filter((c) => !!c.dev === dev).map(row).join('');
-    this.panel.innerHTML = `<h2>Settings</h2>${rows(false)}
+    const pct = (v: number) => `${Math.round(v * 100)}%`;
+    const sens = `
+      <div class="row"><div class="label">Aim sensitivity<small>How far your aim turns when you turn the aim stick (touch or controller) or move the mouse, for hip fire and Aim. Lower is steadier for small corrections. Phones start at 85%.</small></div>
+        <div class="slider"><input type="range" data-sens min="${SENS_MIN * 100}" max="${SENS_MAX * 100}" step="5" value="${Math.round(settings.aimSensitivity * 100)}"><output>${pct(settings.aimSensitivity)}</output>
+          <button data-sens-reset${settings.aimSensitivity === defaults.aimSensitivity ? ' hidden' : ''}>Reset</button></div>
+      </div>`;
+    this.panel.innerHTML = `<h2>Settings</h2>${sens}${rows(false)}
       <h3>Dev: feel testing<small>Changes apply instantly. F2 opens this mid-match. For the numbers, press \` for the tuning panel.</small></h3>${rows(true)}
       <button class="done">Done</button>`;
     this.panel.querySelectorAll<HTMLButtonElement>('button[data-key]').forEach((b) => b.addEventListener('click', () => {
@@ -285,6 +302,18 @@ export class SettingsUi {
       save();
       this.render();
     }));
+    const slider = this.panel.querySelector<HTMLInputElement>('input[data-sens]')!;
+    const setSens = (v: number, redraw: boolean) => {
+      settings.aimSensitivity = aimSens.value = clampSens(v);
+      save();
+      if (redraw) this.render();
+      else {
+        this.panel.querySelector('.slider output')!.textContent = pct(settings.aimSensitivity);
+        this.panel.querySelector<HTMLButtonElement>('[data-sens-reset]')!.hidden = settings.aimSensitivity === defaults.aimSensitivity;
+      }
+    };
+    slider.addEventListener('input', () => setSens(Number(slider.value) / 100, false));
+    this.panel.querySelector('[data-sens-reset]')!.addEventListener('click', () => setSens(defaults.aimSensitivity, true));
     this.panel.querySelector('.done')!.addEventListener('click', () => this.toggle(false));
   }
 }
