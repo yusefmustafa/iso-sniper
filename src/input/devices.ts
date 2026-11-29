@@ -27,7 +27,9 @@ export type ScreenToWorld = (clientX: number, clientY: number) => { x: number; z
  * The camera is isometric: screen "up" points along world (-X, -Z) at 45 degrees.
  * Rotate stick/WASD input so pushing up moves the character up the screen.
  */
-export const CAMERA_YAW = Math.PI / 4;
+export let CAMERA_YAW = Math.PI / 4;
+/** Pool mode turns the camera square to the table (yaw 0: screen up is world -Z). The renderer sets it. */
+export function setCameraYaw(yaw: number) { CAMERA_YAW = yaw; }
 export function screenToWorldDir(sx: number, sy: number): { x: number; z: number } {
   // sx: right, sy: up on screen.
   const c = Math.cos(CAMERA_YAW), s = Math.sin(CAMERA_YAW);
