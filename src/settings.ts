@@ -41,12 +41,17 @@ export interface Settings {
   shotgunSpread: 'tight' | 'wide' | 'huge';
   tripwireLife: '6' | '12' | 'round';
   tripwireSnap: 'snap' | 'stay';
+  /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
+  powerupLook: 'badge' | 'bubble';
+  /** Dev (look only): name tags under the power-ups on the floor. */
+  powerupNames: 'on' | 'off';
 }
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap' };
+  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap',
+  powerupLook: 'badge', powerupNames: 'on' };
 
 function load(): Settings {
   try {
@@ -147,6 +152,16 @@ const choices: Choice<keyof Settings>[] = [
     key: 'tripwireSnap', label: 'Tripwire after a catch', dev: true,
     hint: 'Game rule. Snaps: the wire breaks once it catches someone. Stays: it stays up and can catch others (each player once).',
     options: [{ value: 'snap', label: 'Snaps' }, { value: 'stay', label: 'Stays' }],
+  },
+  {
+    key: 'powerupLook', label: 'Power-up look', dev: true,
+    hint: 'Look only. Badges: a bold sticker per power-up (its own shape and picture) that bobs, wobbles and sparkles. Bubbles: the first look, a small icon in a glass bubble.',
+    options: [{ value: 'badge', label: 'Badges' }, { value: 'bubble', label: 'Old bubbles' }],
+  },
+  {
+    key: 'powerupNames', label: 'Power-up names on the floor', dev: true,
+    hint: 'Look only. A name tag under each power-up waiting to be picked up.',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'sprintFacing', label: 'Sprint facing', dev: true,

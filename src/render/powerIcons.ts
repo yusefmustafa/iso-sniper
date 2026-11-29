@@ -1,12 +1,28 @@
+import { config } from '../config';
 import type { PowerupKind } from '../sim/types';
 
 /** Each power-up's color: the bubble, its icon, the pickup burst and the chip over your head. */
 export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, fmj: 0xffc24a, shotgun: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff };
 export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', fmj: 'FMJ', shotgun: 'SHOTGUN', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE' };
 
+/** How many uses a fresh pickup gives (the pips in the HUD). */
+export const powerupUses = (kind: PowerupKind) => Math.max(1, Math.round(
+  kind === 'phase' ? config.phaseCharges : kind === 'fmj' ? config.fmjShots : kind === 'shotgun' ? config.shotgunShots
+    : kind === 'ricochet' ? config.ricochetShots : config.tripwireShots));
+
+/** One line on what it does, for the pickup pop-up and the HUD card. */
+export function powerupTagline(kind: PowerupKind): string {
+  const n = powerupUses(kind);
+  const s = (w: string) => (n === 1 ? w : `${w}s`);
+  if (kind === 'phase') return n === 1 ? 'Your next roll blinks' : `Next ${n} rolls blink`;
+  if (kind === 'fmj') return `Next ${n} ${s('shot')} punch through cover`;
+  if (kind === 'shotgun') return `${n} close-range ${n === 1 ? 'blast' : 'blasts'}`;
+  if (kind === 'ricochet') return `Next ${n} ${s('shot')} bounce off walls`;
+  return n === 1 ? 'Next shot strings a deadly wire' : `Next ${n} shots string deadly wires`;
+}
+
 const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
 const cache = new Map<PowerupKind, HTMLCanvasElement>();
-const urls = new Map<PowerupKind, string>();
 
 /**
  * The icon inside each bubble, drawn on a 128 px canvas (transparent around it).
@@ -16,7 +32,7 @@ const urls = new Map<PowerupKind, string>();
  *   Ricochet: a shot glancing off a wall in a V.
  *   Tripwire: a wire pulled taut between two spikes.
  */
-export function iconCanvas(kind: PowerupKind): HTMLCanvasElement {
+export function bubbleIconCanvas(kind: PowerupKind): HTMLCanvasElement {
   const hit = cache.get(kind);
   if (hit) return hit;
   const c = document.createElement('canvas');
@@ -110,9 +126,177 @@ export function iconCanvas(kind: PowerupKind): HTMLCanvasElement {
   return c;
 }
 
-/** The icon as an image URL, for the HTML chips over heads. */
+
+/** Lighten (amt > 0) or darken (amt < 0) a color, amt in -1..1. */
+const shade = (hex: number, amt: number) => {
+  const ch = (v: number) => Math.round(amt >= 0 ? v + (255 - v) * amt : v * (1 + amt));
+  return `rgb(${ch(hex >> 16)},${ch((hex >> 8) & 255)},${ch(hex & 255)})`;
+};
+
+const DARK = '#0e1016'; // the panel, and cut-outs in the glyphs
+const badgeCache = new Map<PowerupKind, HTMLCanvasElement>();
+const urls = new Map<PowerupKind, string>();
+
+/**
+ * The badge, in the game's own look (like the HUD cards and lasers): a dark panel with a thin
+ * glowing edge in the power-up's color, each kind its own shape so they differ even without
+ * color, and a flat glyph in that color with a soft glow. 256 px, transparent around it.
+ *   Phase (circle): a stick figure sprinting.
+ *   FMJ (hexagon): a bullet punching through a wall.
+ *   Shotgun (rounded square): a double-barrel shotgun.
+ *   Ricochet (diamond): a 45 degree angle with its arc, a bullet at the end.
+ *   Tripwire (triangle): a spy gadget, a laser emitter beaming to a receiver.
+ */
+export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
+  const hit = badgeCache.get(kind);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  const col = POWERUP_COLORS[kind];
+  const fg = shade(col, 0.25); // the glyph
+  const soft = css(col);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+
+  // ---- the panel
+  const shape = (inset: number) => {
+    g.beginPath();
+    if (kind === 'phase') g.arc(128, 128, 110 - inset, 0, Math.PI * 2);
+    else if (kind === 'fmj') poly(6, 116 - inset, Math.PI / 6, 18);
+    else if (kind === 'shotgun') poly(4, 150 - inset * 1.41, Math.PI / 4, 30);
+    else if (kind === 'ricochet') poly(4, 122 - inset, 0, 20);
+    else poly(3, 132 - inset, -Math.PI / 2, 20, 150);
+    g.closePath();
+  };
+  /** A rounded regular polygon centered on (128, cy). */
+  function poly(n: number, r: number, rot: number, round: number, cy = 128) {
+    const pts = Array.from({ length: n }, (_, i) => [128 + Math.cos(rot + (i / n) * Math.PI * 2) * r, cy + Math.sin(rot + (i / n) * Math.PI * 2) * r]);
+    const mid = (a: number[], b: number[]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const start = mid(pts[n - 1], pts[0]);
+    g.moveTo(start[0], start[1]);
+    for (let i = 0; i < n; i++) g.arcTo(pts[i][0], pts[i][1], ...(mid(pts[i], pts[(i + 1) % n]) as [number, number]), round);
+  }
+  shape(6);
+  g.fillStyle = 'rgba(14,16,22,0.9)'; g.fill();
+  // A faint wash of the color from the middle, then the glowing edge.
+  const wash = g.createRadialGradient(128, 120, 0, 128, 128, 120);
+  wash.addColorStop(0, `rgba(${col >> 16},${(col >> 8) & 255},${col & 255},0.22)`); wash.addColorStop(1, 'rgba(0,0,0,0)');
+  shape(6); g.fillStyle = wash; g.fill();
+  g.save();
+  g.shadowColor = soft; g.shadowBlur = 14;
+  shape(6); g.strokeStyle = soft; g.lineWidth = 6; g.stroke();
+  g.restore();
+
+  // ---- the glyph: flat, one color, a soft glow
+  g.shadowColor = soft; g.shadowBlur = 12;
+  g.fillStyle = fg; g.strokeStyle = fg;
+  const stroke = (pts: number[][], w: number, alpha = 1) => {
+    g.globalAlpha = alpha; g.lineWidth = w;
+    g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const q of pts.slice(1)) g.lineTo(q[0], q[1]); g.stroke();
+    g.globalAlpha = 1;
+  };
+  /** A bullet pointing along +X from the origin: case then ogive nose. */
+  const bullet = (len: number, h: number) => {
+    g.beginPath();
+    g.rect(0, -h / 2, len * 0.42, h);
+    g.moveTo(len * 0.46, -h / 2); g.lineTo(len * 0.62, -h / 2); g.quadraticCurveTo(len, -h * 0.4, len, 0); g.quadraticCurveTo(len, h * 0.4, len * 0.62, h / 2); g.lineTo(len * 0.46, h / 2); g.closePath();
+    g.fill();
+  };
+
+  if (kind === 'phase') {
+    for (const [y, x0, a] of [[100, 50, 0.35], [128, 42, 0.6], [156, 54, 0.35]] as const) stroke([[x0, y], [x0 + 26, y]], 7, a);
+    for (const p of [
+      [[150, 94], [128, 140]], // torso, leaning into the run
+      [[145, 104], [166, 120], [184, 104]], // front arm
+      [[145, 104], [120, 112], [104, 130]], // back arm
+      [[128, 140], [156, 154], [150, 190]], // front leg
+      [[128, 140], [110, 166], [82, 162]], // back leg kicked up
+    ]) stroke(p, 11);
+    g.beginPath(); g.arc(160, 72, 16, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'fmj') {
+    // A wall slab with a break, and the bullet through it.
+    g.lineWidth = 6;
+    g.beginPath(); g.moveTo(122, 58); g.lineTo(122, 106); g.moveTo(122, 150); g.lineTo(122, 198);
+    g.moveTo(146, 58); g.lineTo(146, 106); g.moveTo(146, 150); g.lineTo(146, 198); g.moveTo(122, 58); g.lineTo(146, 58); g.moveTo(122, 198); g.lineTo(146, 198); g.stroke();
+    g.save(); g.translate(56, 128); bullet(150, 30); g.restore();
+    for (const [x, y, s] of [[172, 98, 8], [184, 160, 7], [196, 116, 5]] as const) { g.fillRect(x - s / 2, y - s / 2, s, s); }
+  } else if (kind === 'shotgun') {
+    g.save(); g.translate(124, 134); g.rotate(-0.2); g.scale(0.84, 0.84);
+    g.beginPath(); // stock
+    g.moveTo(-98, -4); g.lineTo(-38, -12); g.lineTo(-30, 10); g.lineTo(-56, 16); g.quadraticCurveTo(-86, 30, -100, 26); g.closePath(); g.fill();
+    g.beginPath(); g.roundRect(-38, -18, 40, 32, 4); g.fill(); // action
+    g.beginPath(); g.roundRect(0, -18, 100, 14, 4); g.roundRect(0, -1, 100, 14, 4); g.fill(); // barrels
+    g.beginPath(); g.roundRect(6, 14, 42, 8, 3); g.fill(); // fore-end
+    g.lineWidth = 5; g.beginPath(); g.arc(-16, 18, 9, 0.2, Math.PI - 0.2); g.stroke(); // trigger guard
+    g.shadowBlur = 0; g.fillStyle = DARK; // the seam between the barrels, and the muzzles
+    g.fillRect(2, -4.5, 96, 3);
+    g.beginPath(); g.arc(98, -11, 3.5, 0, Math.PI * 2); g.arc(98, 6, 3.5, 0, Math.PI * 2); g.fill();
+    g.restore();
+  } else if (kind === 'ricochet') {
+    const vx = 72, vy = 166, len = 74;
+    stroke([[vx, vy], [184, vy]], 9);
+    stroke([[vx, vy], [vx + len, vy - len]], 9);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 5;
+    g.beginPath(); g.arc(vx, vy, 50, -Math.PI / 4, 0); g.stroke();
+    g.save(); g.translate(vx + len + 6, vy - len - 6); g.rotate(-Math.PI / 4); bullet(54, 22); g.restore();
+  } else {
+    const y = 168;
+    g.save(); // the beam
+    g.shadowColor = '#ffffff'; g.shadowBlur = 10;
+    g.strokeStyle = '#ffffff'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(118, y); g.lineTo(172, y); g.stroke();
+    g.restore();
+    stroke([[96, 140], [106, 98]], 5); // antenna
+    g.beginPath(); g.roundRect(66, 140, 50, 50, 10); g.fill(); // emitter
+    g.beginPath(); g.roundRect(172, 154, 18, 30, 6); g.fill(); // receiver
+    g.shadowBlur = 0; g.fillStyle = DARK;
+    for (const vy of [158, 166, 174]) g.fillRect(74, vy, 22, 3); // vents
+    g.beginPath(); g.arc(116, y, 9, 0, Math.PI * 2); g.fill(); // lens
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(116, y, 4.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ff4d5e'; // the spy's red lights
+    g.beginPath(); g.arc(107, 94, 5, 0, Math.PI * 2); g.arc(181, 163, 3, 0, Math.PI * 2); g.fill();
+  }
+  badgeCache.set(kind, c);
+  return c;
+}
+
+/** The badge as an image URL, for the HTML chips, pop-ups and the HUD card. */
 export function iconUrl(kind: PowerupKind): string {
   let u = urls.get(kind);
-  if (!u) { u = iconCanvas(kind).toDataURL(); urls.set(kind, u); }
+  if (!u) { u = badgeCanvas(kind).toDataURL(); urls.set(kind, u); }
   return u;
+}
+
+/** A white four-point sparkle on a soft glow, for the twinkles around a power-up and its pickup burst. */
+let sparkle: HTMLCanvasElement | null = null;
+export function sparkleCanvas(): HTMLCanvasElement {
+  if (sparkle) return sparkle;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const glow = g.createRadialGradient(32, 32, 0, 32, 32, 30);
+  glow.addColorStop(0, 'rgba(255,255,255,0.7)'); glow.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, 64, 64);
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.moveTo(32, 2); g.quadraticCurveTo(35, 29, 62, 32); g.quadraticCurveTo(35, 35, 32, 62); g.quadraticCurveTo(29, 35, 2, 32); g.quadraticCurveTo(29, 29, 32, 2);
+  g.fill();
+  sparkle = c;
+  return c;
+}
+
+/** A floor name tag: the name in the power-up's color with a dark outline. */
+export function nameCanvas(kind: PowerupKind): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const g = c.getContext('2d')!;
+  g.font = '800 34px system-ui, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.strokeStyle = 'rgba(12,14,19,0.75)'; g.lineWidth = 6;
+  g.strokeText(POWERUP_NAMES[kind], 128, 34);
+  g.fillStyle = shade(POWERUP_COLORS[kind], 0.25);
+  g.fillText(POWERUP_NAMES[kind], 128, 34);
+  return c;
 }
