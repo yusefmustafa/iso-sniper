@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { isTouchDevice } from '../input/touch';
+import { viewHeight } from './framing';
+import { settings } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
 import { chargeProgress, isCharged, MUZZLE_OFFSET, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
@@ -544,7 +546,8 @@ export class GameRenderer {
     }
     // A free-for-all can spread across the whole arena, so it may zoom out further than a duel.
     const maxZoom = state.players.length > 2 ? 36 : 30;
-    const want = Math.max(13, Math.min(maxZoom, Math.max(sh + 7, (sw + 9) / aspect)));
+    // Every screen shape sees the same amount of arena (render/framing.ts).
+    const want = viewHeight(sw, sh, aspect, maxZoom, settings.cameraView);
     [this.zoom, this.zoomVel] = spring(this.zoom, this.zoomVel, want);
     this.applyZoom();
 
