@@ -56,7 +56,7 @@ export interface PlayerState {
   prevRoll: boolean;
   dummy: boolean; // training dummy: ignores commands
   // Power-ups (see sim/powerups.ts). All cleared on death.
-  phaseBuffTicks: number; // >0 while Phase is active: a roll press is an instant blink instead
+  phaseCharges: number; // Phase: this many of your next rolls are instant blinks instead
   rollPhased: boolean; // the current 'roll' stance is a Phase blink (a short recovery), not a ground roll
   fmjShots: number; // shots left that go through cover
   shotgunShots: number; // shots left as a shotgun blast

@@ -28,15 +28,17 @@ function run(g: GameState, ticks: number, c0: () => Command, c1: () => Command =
 }
 
 describe('phase', () => {
-  it('a roll with Phase is an instant blink, longer than a roll', () => {
+  it('a roll with Phase blinks most of the way at once, then skids the rest', () => {
     const g = duel();
-    g.players[0].phaseBuffTicks = T(5);
+    g.players[0].phaseCharges = 5;
     g.players[0].z = 6; // away from player 1
     const ev = run(g, 1, () => cmd({ aim: 0, moveX: 1, roll: true }));
-    const ph = ev.find((e) => e.type === 'phase');
-    expect(ph).toBeTruthy();
-    expect(g.players[0].x).toBeGreaterThan(-5 + config.phaseDistance - 0.2); // moved the full distance in one tick
+    expect(ev.some((e) => e.type === 'phase')).toBe(true);
     expect(ev.some((e) => e.type === 'roll')).toBe(false);
+    expect(g.players[0].x).toBeGreaterThan(-5 + config.phaseDistance - config.phaseSlide - 0.1); // the jump, in one tick
+    run(g, T(config.phaseTime) + 1, () => cmd({ aim: 0, moveX: 1 }));
+    expect(g.players[0].x).toBeGreaterThan(-5 + config.phaseDistance - 0.25); // plus the skid
+    expect(g.players[0].x).toBeLessThan(-5 + config.phaseDistance + 0.5);
   });
 
   it('blinks over cover when the far side is clear, and lands short when it is not', () => {
@@ -50,11 +52,18 @@ describe('phase', () => {
     expect(short.x).toBeGreaterThan(-2.6);
   });
 
-  it('wears off after phaseDuration', () => {
+  it('is used up after phaseCharges blinks, with a short cooldown between them', () => {
     const g = duel();
-    g.players[0].phaseBuffTicks = T(config.phaseDuration);
-    run(g, T(config.phaseDuration) + 1, () => cmd({ aim: 0 }));
-    expect(g.players[0].phaseBuffTicks).toBe(0);
+    g.players[0].phaseCharges = config.phaseCharges;
+    g.players[0].z = 6;
+    const ev: SimEvent[] = [];
+    for (let t = 0; t < T(6); t++) {
+      step(g, [cmd({ aim: 0, moveX: t % 40 < 20 ? 1 : -1, roll: t % 4 < 2 }), cmd({ aim: Math.PI })]);
+      ev.push(...g.events);
+    }
+    expect(ev.filter((e) => e.type === 'phase').length).toBe(config.phaseCharges);
+    expect(ev.some((e) => e.type === 'roll')).toBe(true); // back to normal rolls after
+    expect(g.players[0].phaseCharges).toBe(0);
   });
 });
 
@@ -133,7 +142,7 @@ describe('pickups', () => {
     expect(a.pickups.length).toBe(0);
     expect(a.events.some((e) => e.type === 'pickup' && e.player === 0)).toBe(true);
     const p = a.players[0];
-    expect(p.phaseBuffTicks > 0 || p.fmjShots > 0 || p.shotgunShots > 0).toBe(true);
+    expect(p.phaseCharges > 0 || p.fmjShots > 0 || p.shotgunShots > 0).toBe(true);
   });
 
   it('never exceed pickupMax and pop after their lifetime', () => {
@@ -170,5 +179,19 @@ describe('pickups', () => {
     g.players[0].x = -14; g.players[0].z = 0;
     for (let i = 0; i < T(config.pickupPadRespawn) + 1; i++) step(g, [emptyCommand(), emptyCommand()]);
     expect(k.cooldown).toBe(0);
+  });
+});
+
+describe('roll cooldown', () => {
+  it('a roll pressed just before the cooldown ends goes off when it does', () => {
+    const g = duel();
+    g.players[0].z = 6;
+    run(g, 1, () => cmd({ aim: 0, moveX: 1, roll: true }));
+    // Wait out the roll and most of the cooldown, then tap once, slightly early.
+    run(g, T(config.rollTime) + T(config.rollCooldown) - T(0.2), () => cmd({ aim: 0, moveX: 1 }));
+    expect(g.players[0].rollCooldownTicks).toBeGreaterThan(0);
+    const ev = run(g, 1, () => cmd({ aim: 0, moveX: 1, roll: true }));
+    ev.push(...run(g, T(0.3), () => cmd({ aim: 0, moveX: 1 })));
+    expect(ev.some((e) => e.type === 'roll')).toBe(true);
   });
 });
