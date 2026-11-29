@@ -418,3 +418,18 @@ describe('match spawns', () => {
     expect(createSandbox(1).pickups.some((k) => k.kind === 'fmj')).toBe(true);
   });
 });
+
+describe('death', () => {
+  it('dying takes away every power-up you held', () => {
+    const g = duel();
+    const o = g.players[1];
+    for (const k of ['phase', 'fmj', 'ricochet', 'tripwire'] as const) grant(o, k, config);
+    o.shotgunShots = 2; // the shotgun takes a gun slot of its own in some rules: set it directly
+    o.hp = 1; o.invulnTicks = 0;
+    const ev = run(g, 1, () => cmd({ aim: 0, ads: true, fire: true }), () => cmd({ aim: Math.PI }));
+    expect(ev.some((e) => e.type === 'eliminated' && e.player === 1)).toBe(true);
+    expect(o.hp).toBe(0);
+    expect([o.phaseCharges, o.fmjShots, o.shotgunShots, o.ricochetShots, o.tripwireShots, o.shield]).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(o.rollPhased).toBe(false);
+  });
+});
