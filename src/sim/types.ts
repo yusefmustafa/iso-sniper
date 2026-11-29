@@ -14,11 +14,12 @@ export interface Command {
   fire: boolean; // held state; the sim detects presses
   roll: boolean; // held state; the sim detects presses
   start: boolean; // rematch request at the end of a match
+  wait: boolean; // a phone still in portrait: hold the match's first countdown until it turns
 }
 
 export const emptyCommand = (): Command => ({
   moveX: 0, moveZ: 0, aim: 0, aimActive: false,
-  sprint: false, ads: false, fire: false, roll: false, start: false,
+  sprint: false, ads: false, fire: false, roll: false, start: false, wait: false,
 });
 
 export type Stance = 'normal' | 'sprint' | 'roll' | 'kneel';
@@ -221,6 +222,7 @@ export interface GameState {
   pickupClock: number; // ticks until the next random power-up spawn
   nextPickupId: number;
   wires: Tripwire[]; // tripwires strung across the map
+  waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;
 }
