@@ -56,7 +56,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     rollTicks: 0, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
-    phaseBuffTicks: 0, rollPhased: false, fmjShots: 0, shotgunShots: 0,
+    phaseCharges: 0, rollPhased: false, fmjShots: 0, shotgunShots: 0,
   };
 }
 
@@ -242,7 +242,12 @@ function blitzRespawn(state: GameState, id: number, cfg: Config) {
 function bufferPresses(p: PlayerState, c: Command | undefined, cfg: Config) {
   if (!c) return;
   if (c.fire && !p.prevFire) p.fireBuffer = secToTicks(cfg.inputBuffer, cfg);
-  if (c.roll && !p.prevRoll) p.rollBuffer = secToTicks(cfg.inputBuffer, cfg);
+  if (c.roll && !p.prevRoll) {
+    // A roll pressed just before the cooldown is up waits for it, instead of being dropped
+    // (a dropped press feels like the roll is broken).
+    const early = p.rollCooldownTicks <= secToTicks(cfg.rollEarlyBuffer, cfg) ? p.rollCooldownTicks : 0;
+    p.rollBuffer = secToTicks(cfg.inputBuffer, cfg) + early;
+  }
   p.prevFire = c.fire;
   p.prevRoll = c.roll;
 }
@@ -301,10 +306,13 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     p.stance = 'roll';
     p.ads = false; p.adsTicks = 0;
     p.gunRaiseTicks = 0;
-    if (p.phaseBuffTicks > 0) {
-      // Phase: the roll becomes an instant blink, over cover if there's room on the far side,
-      // then a short recovery that still counts as a roll (so roll into focus still kneels).
-      const to = phaseTarget(state.arena, p.x, p.z, p.rollDirX, p.rollDirZ, cfg.phaseDistance, cfg.playerRadius);
+    if (p.phaseCharges > 0) {
+      // Phase: the roll becomes a blink. Most of the distance is instant (over cover if there's
+      // room on the far side), the rest a quick skid that still counts as a roll (so roll into
+      // focus still kneels). Uses one charge.
+      p.phaseCharges--;
+      const jump = Math.max(0, cfg.phaseDistance - cfg.phaseSlide);
+      const to = phaseTarget(state.arena, p.x, p.z, p.rollDirX, p.rollDirZ, jump, cfg.playerRadius);
       state.events.push({ type: 'phase', player: p.id, fromX: p.x, fromZ: p.z, toX: to.x, toZ: to.z });
       p.x = to.x; p.z = to.z;
       p.rollPhased = true;
@@ -319,9 +327,9 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   // Roll end: ADS held (or pressed shortly after) drops you into a kneel.
   if (p.stance === 'roll' && p.rollTicks === 0) {
     p.stance = 'normal';
-    p.rollPhased = false;
     p.sinceRollTicks = 0;
-    p.rollCooldownTicks = secToTicks(cfg.rollCooldown, cfg);
+    p.rollCooldownTicks = secToTicks(p.rollPhased ? cfg.phaseCooldown : cfg.rollCooldown, cfg);
+    p.rollPhased = false;
   }
   // The kneel (and with it the empowered shot) needs the roll button still held.
   const holdingRoll = !!c?.roll;
@@ -378,9 +386,13 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
 
   const dt = 1 / cfg.tickRate;
   if (p.stance === 'roll' && p.rollPhased) {
-    // After a blink you come out of it at walking speed, still heading the same way.
-    p.vx = p.rollDirX * cfg.walkSpeed;
-    p.vz = p.rollDirZ * cfg.walkSpeed;
+    // The skid after a blink: fast at first, easing down to walking speed, so it covers phaseSlide.
+    const total = Math.max(1, secToTicks(cfg.phaseTime, cfg));
+    const v0 = Math.max(cfg.walkSpeed, (2 * cfg.phaseSlide) / Math.max(1e-6, cfg.phaseTime) - cfg.walkSpeed);
+    const u = (total - p.rollTicks) / total; // 0..1 through the skid
+    const v = v0 + (cfg.walkSpeed - v0) * u;
+    p.vx = p.rollDirX * v;
+    p.vz = p.rollDirZ * v;
     p.rollTicks--;
   } else if (p.stance === 'roll') {
     const total = secToTicks(cfg.rollTime, cfg);
