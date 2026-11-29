@@ -782,8 +782,8 @@ function applyPowerupSettings() {
   config.pickupInterval = { few: 15, normal: 10, lots: 6 }[settings.pickupRate];
   config.pickupMax = { few: 1, normal: 2, lots: 3 }[settings.pickupRate];
   config.phaseDistance = { short: 6, normal: 7, long: 8.5 }[settings.phaseDistance];
-  config.phaseSlide = { slight: 0.5, short: 1.1, medium: 1.5, long: 2.2 }[settings.phaseSlideLen];
-  config.phaseTime = { slight: 0.12, short: 0.16, medium: 0.26, long: 0.34 }[settings.phaseSlideLen];
+  config.phaseSlide = { slight: 0.5, short: 1.1, medium: 1.2, long: 2.2 }[settings.phaseSlideLen];
+  config.phaseTime = { slight: 0.12, short: 0.16, medium: 0.21, long: 0.34 }[settings.phaseSlideLen];
   config.shotgunSpreadDeg = { tight: 18, wide: 28, huge: 40 }[settings.shotgunSpread];
   config.tripwireLifetime = { '6': 6, '12': 12, round: 0 }[settings.tripwireLife];
   config.tripwireSnap = settings.tripwireSnap === 'snap' ? 1 : 0;
