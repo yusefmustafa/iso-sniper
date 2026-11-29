@@ -7,11 +7,11 @@ export function createTuningPanel(locked: () => boolean = () => false) {
   const groups: Record<string, (keyof typeof config)[]> = {
     Movement: ['walkSpeed', 'sprintSpeed', 'adsSpeed', 'accelTime', 'stopTime', 'sprintRampTime', 'gunRaiseTime', 'sprintShotPause'],
     Roll: ['rollDistance', 'rollTime', 'rollCooldown', 'rollEndSpeedFactor', 'rollTowardCursor', 'kneelWindow'],
-    Shooting: ['hipSpreadDeg', 'boltTime', 'kneelChargeTime', 'chargedBeamRadius', 'chargedBoltTime', 'inputBuffer'],
+    Shooting: ['hipSpreadDeg', 'boltTime', 'kneelChargeTime', 'chargedBeamRadius', 'chargedBoltTime', 'chargedPierce', 'inputBuffer'],
     'Hit feel': ['hitstopFrames', 'chargedHitstopFrames', 'knockback', 'hitStunTime', 'invulnTime', 'selfKnockback', 'knockbackTime', 'finalShotSlowmo', 'finalShotSlowmoTime'],
     Match: ['maxHp', 'chargedDamage', 'roundsToWin', 'respawnTime', 'respawnInvulnTime'],
   };
-  const ints = new Set(['rollTowardCursor', 'hitstopFrames', 'chargedHitstopFrames', 'maxHp', 'chargedDamage', 'roundsToWin']);
+  const ints = new Set(['rollTowardCursor', 'chargedPierce', 'hitstopFrames', 'chargedHitstopFrames', 'maxHp', 'chargedDamage', 'roundsToWin']);
   for (const [name, keys] of Object.entries(groups)) {
     const f = gui.addFolder(name);
     for (const k of keys) {

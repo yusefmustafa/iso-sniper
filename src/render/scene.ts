@@ -264,7 +264,14 @@ export class GameRenderer {
         this.muzzleLight.intensity = e.charged ? 40 : 25;
         this.addTrauma(e.charged ? 0.35 : 0.2);
         // A shot into an invulnerable player stops in a burst of white: no damage.
-        this.spawnSparks(e.toX, e.toZ, e.blocked ? 0xffffff : e.hit !== null ? PLAYER_COLORS[e.hit] : 0xffe2b0, e.hit !== null ? 14 : 8);
+        const pierced = e.hits.length > 0 && Math.hypot(e.toX - state.players[e.hits[0]].x, e.toZ - state.players[e.hits[0]].z) > 1.5;
+        if (pierced) {
+          // A piercing shot bursts through each body it passes and still hits the wall behind.
+          for (const id of e.hits) this.spawnSparks(state.players[id].x, state.players[id].z, PLAYER_COLORS[id], 14);
+          this.spawnSparks(e.toX, e.toZ, 0xffe2b0, 8);
+        } else {
+          this.spawnSparks(e.toX, e.toZ, e.blocked ? 0xffffff : e.hit !== null ? PLAYER_COLORS[e.hit] : 0xffe2b0, e.hit !== null ? 14 : 8);
+        }
       } else if (e.type === 'hit') {
         this.views[e.player].char.flash = 0.12;
         this.views[e.player].hitDir = { x: e.dirX, z: e.dirZ };
@@ -382,8 +389,9 @@ export class GameRenderer {
       // including cover right in front of you. It's drawn from the rifle's tip.
       const o0 = shotOrigin(pos.x, pos.z, p.aim);
       const charged = isCharged(p);
-      // Once the empowered shot is ready the laser stops where the thick beam would, and shows its width.
-      const end = traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, charged ? config.chargedBeamRadius : 0).dist;
+      // Once the empowered shot is ready the laser stops where the thick beam would (at the wall when it
+      // pierces), and shows its width.
+      const end = traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, charged ? config.chargedBeamRadius : 0, config, charged && config.chargedPierce >= 0.5).dist;
       const tip = Math.min(end, MUZZLE_REACH - MUZZLE_OFFSET * 0.5);
       const ox = o0.x + fwdX * tip, oz = o0.z + fwdZ * tip;
       const dist = Math.max(0.001, end - tip);
