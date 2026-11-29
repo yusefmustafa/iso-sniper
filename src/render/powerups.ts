@@ -207,7 +207,7 @@ export class PowerupFx {
     const add = () => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
     const group = new THREE.Group();
     const glow = new THREE.Mesh(this.wireGeo, add());
-    const core = new THREE.Mesh(this.wireGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false }));
+    const core = new THREE.Mesh(this.wireGeo, new THREE.MeshBasicMaterial({ color: 0xf3e2ff, transparent: true, opacity: 0.95, depthWrite: false }));
     const spike = () => {
       const s = new THREE.Group();
       s.add(new THREE.Mesh(this.spikeGeo, new THREE.MeshStandardMaterial({ color: 0xc9ced8, roughness: 0.4, metalness: 0.8 })));
@@ -242,13 +242,13 @@ export class PowerupFx {
       const ux = (w.bx - w.ax) / w.len, uz = (w.bz - w.az) / w.len;
       const yaw = -Math.atan2(uz, ux);
       const g = Math.max(0.01, w.grown);
-      for (const [m, r] of [[v.glow, 0.06], [v.core, 0.018]] as const) {
+      for (const [m, r] of [[v.glow, 0.085], [v.core, 0.02]] as const) {
         m.position.set(w.ax, WIRE_Y, w.az);
         m.rotation.y = yaw;
         m.scale.set(g, r, r);
       }
       // A faint shimmer runs along a finished wire so it reads as live.
-      (v.glow.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.15 * Math.sin(this.time * 9 + w.id);
+      (v.glow.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.2 * Math.sin(this.time * 9 + w.id);
       v.spikeA.position.set(w.ax, 0, w.az);
       v.spikeB.position.set(w.bx, 0, w.bz);
       const growing = w.grown < w.len;

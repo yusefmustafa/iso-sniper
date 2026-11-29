@@ -488,7 +488,7 @@ export class GameRenderer {
       }
       (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = charged ? (outerW > 0.25 ? 0.5 : 0.85) : 0.4 + progress * 0.3;
       // Gold while FMJ goes through cover, green while shots ricochet, violet while the next one strings a tripwire.
-      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(mods.fmj ? 0xffb020 : mods.ricochet ? 0x6dff3a : mods.tripwire ? 0xc060ff : 0xff2a2a);
+      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(mods.fmj ? 0xffb020 : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
     }
 
     // Ground ring: bolt progress while cycling, otherwise charge progress in ADS.
