@@ -65,7 +65,7 @@ export const config = {
   pickupLifetime: 25, // an untaken power-up pops after this long
   pickupRadius: 0.55, // bubble radius; touching it with your body takes it
   pickupPadRespawn: 2, // practice: a taken pad refills after this long
-  phaseCharges: 5, // Phase: your next this-many rolls are blinks
+  phaseCharges: 3, // Phase: your next this-many rolls are blinks (was 5 until 2026-11-29)
   phaseDistance: 7, // total distance of a blink (a roll covers rollDistance): most of it instant, the rest a skid
   phaseSlide: 1.2, // the last part of the blink is a slide to a stop over this many meters (F2 'Phase slide length': Slight 0.5, Short 1.1, Medium 1.2, Long 2.2)
   phaseTime: 0.21, // the slide's length in time (Slight 0.12, Short 0.16, Long 0.34; it still counts as a roll for the kneel)
