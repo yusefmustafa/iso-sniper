@@ -773,7 +773,7 @@ function applyEmpoweredShot() {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.shotgunSpread}|${settings.tripwireLife}|${settings.tripwireSnap}`;
+  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSkid}|${settings.shotgunSpread}|${settings.tripwireLife}|${settings.tripwireSnap}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 1;
@@ -782,6 +782,8 @@ function applyPowerupSettings() {
   config.pickupInterval = { few: 15, normal: 10, lots: 6 }[settings.pickupRate];
   config.pickupMax = { few: 1, normal: 2, lots: 3 }[settings.pickupRate];
   config.phaseDistance = { short: 6, normal: 7, long: 8.5 }[settings.phaseDistance];
+  config.phaseSlide = settings.phaseSkid === 'long' ? 2.2 : 1.1;
+  config.phaseTime = settings.phaseSkid === 'long' ? 0.34 : 0.16;
   config.shotgunSpreadDeg = { tight: 18, wide: 28, huge: 40 }[settings.shotgunSpread];
   config.tripwireLifetime = { '6': 6, '12': 12, round: 0 }[settings.tripwireLife];
   config.tripwireSnap = settings.tripwireSnap === 'snap' ? 1 : 0;

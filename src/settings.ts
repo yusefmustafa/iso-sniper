@@ -19,6 +19,12 @@ export interface Settings {
   sprintFacing: 'snap' | 'turn' | 'aim';
   /** How the rifle is carried while sprinting. */
   sprintCarry: 'port' | 'low' | 'onehand';
+  /** Look only. Tactical: a low, bent-knee walk with a steady rifle and the hips doing the work. Old: the first, bouncier walk. */
+  walkStyle: 'tactical' | 'old';
+  /** Look only. Eye: the rifle rides lower at the hip and comes up to the eye, head down on the scope, while aiming. Old: one shouldered pose. */
+  aimPose: 'eye' | 'old';
+  /** Look only. Slide: the body lands from a Phase blink in a long, low slide to a stop (sparks, skid marks, a held beat). Old: the quick skid. */
+  phaseLanding: 'slide' | 'old';
   /**
    * Roll toward the move direction or the cursor. This one is a game rule: it is
    * copied into the sim config (online, the host's choice is used for both players).
@@ -38,6 +44,8 @@ export interface Settings {
   powerups: 'on' | 'off';
   pickupRate: 'few' | 'normal' | 'lots';
   phaseDistance: 'short' | 'normal' | 'long';
+  /** Game rule: how much of the blink is the slide at the end (the total distance stays the same). */
+  phaseSkid: 'long' | 'short';
   shotgunSpread: 'tight' | 'wide' | 'huge';
   tripwireLife: '6' | '12' | 'round';
   tripwireSnap: 'snap' | 'stay';
@@ -49,8 +57,8 @@ export interface Settings {
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', walkStyle: 'tactical', aimPose: 'eye', phaseLanding: 'slide', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', empoweredStyle: 'pierce',
+  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSkid: 'long', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap',
   powerupLook: 'badge', powerupNames: 'on' };
 
 function load(): Settings {
@@ -70,6 +78,21 @@ function save() {
 interface Choice<K extends keyof Settings> { key: K; label: string; hint: string; dev?: boolean; options: { value: Settings[K]; label: string }[] }
 
 const choices: Choice<keyof Settings>[] = [
+  {
+    key: 'walkStyle', label: 'Walk', dev: true,
+    hint: 'Look only. Tactical: knees bent and low, longer and calmer steps, the hips and shoulders turn with the stride and the rifle stays steady. Old: the first walk (quick, bouncy steps).',
+    options: [{ value: 'tactical', label: 'Tactical' }, { value: 'old', label: 'Old' }],
+  },
+  {
+    key: 'aimPose', label: 'Aim pose', dev: true,
+    hint: 'Look only. To the eye: at the hip the rifle rides a little lower; while aiming it comes up and the head drops onto the scope. Old: the same shouldered pose either way.',
+    options: [{ value: 'eye', label: 'To the eye' }, { value: 'old', label: 'Old' }],
+  },
+  {
+    key: 'phaseLanding', label: 'Phase landing', dev: true,
+    hint: 'Look only (the blink covers the same ground either way). Slide: you land low and slide to a stop, front leg braced, back knee and free hand dragging sparks and skid marks, then spring up. Old: the quick skid.',
+    options: [{ value: 'slide', label: 'Slide to stop' }, { value: 'old', label: 'Old' }],
+  },
   {
     key: 'aimStyle', label: 'Hip-fire aim', dev: true,
     hint: 'Hip shots go one random way within the spread, so a target inside the cone is not a sure hit. Crosshair: brackets show how wide the spread is where you aim; the smaller they are next to a player, the likelier the hit. On a stick or touch the crosshair slides out to the range of the player you point at, so it passes right over them (greyed, with a mark on the cover, if cover blocks that shot). + line: a dotted line to where the shot stops. The shotgun keeps its cone (its blast fills it).',
@@ -137,6 +160,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'phaseDistance', label: 'Phase distance', dev: true,
     hint: 'Game rule. How far a Phase blink goes (a roll goes 5.25 m). Short 6 m, Normal 7 m, Long 8.5 m.',
     options: [{ value: 'short', label: 'Short' }, { value: 'normal', label: 'Normal' }, { value: 'long', label: 'Long' }],
+  },
+  {
+    key: 'phaseSkid', label: 'Phase slide length', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). How much of the blink is the slide at the end; the total distance stays the same. Long: 2.2 m over 0.34 s, so you see the slide to a stop. Short: the first 1.1 m over 0.16 s.',
+    options: [{ value: 'long', label: 'Long' }, { value: 'short', label: 'Short' }],
   },
   {
     key: 'shotgunSpread', label: 'Shotgun cone', dev: true,
