@@ -133,8 +133,8 @@ export class Character {
 
     const robot = (o: THREE.Object3D) => { this.robotParts.push(o); return o; };
     const tac = (o: THREE.Object3D) => { this.tacParts.push(o); return o; };
-    const facet = (rx: number, ry: number, rz: number, w = 8, h = 6) => new THREE.SphereGeometry(1, w, h).scale(rx, ry, rz);
-    const taper = (top: number, bottom: number, height: number, sides = 7) => new THREE.CylinderGeometry(top, bottom, height, sides);
+    const facet = (rx: number, ry: number, rz: number, w = 16, h = 12) => new THREE.SphereGeometry(1, w, h).scale(rx, ry, rz);
+    const taper = (top: number, bottom: number, height: number, sides = 14) => new THREE.CylinderGeometry(top, bottom, height, sides);
 
     // ---- torso (robot)
     robot(add(m, ellipsoid(0.17, 0.11, 0.2), shell, 0, HIP_Y + 0.02, 0)); // pelvis
@@ -151,15 +151,16 @@ export class Character {
 
     // ---- torso (tactical): V-taper chest under a plate carrier, belt, faceless head
     tac(add(m, facet(0.15, 0.11, 0.18), tShell, 0, HIP_Y + 0.03, 0)); // pelvis
-    tac(add(m, taper(0.125, 0.135, 0.06, 8), tBand, 0, HIP_Y + 0.11, 0)); // belt
-    tac(add(u, taper(0.13, 0.12, 0.14, 8), tShell, 0, 1.09, 0)); // abdomen
-    tac(add(u, taper(0.16, 0.135, 0.05, 8), tBand, 0, 1.175, 0)); // band under the chest
-    tac(add(u, taper(0.27, 0.165, 0.3, 6).scale(0.66, 1, 1), tShell, 0, 1.34, 0)); // chest, wide at the shoulders
-    tac(add(u, taper(0.11, 0.27, 0.08, 6).scale(0.66, 1, 1), tShell, 0, 1.53, 0)); // shoulder slope up to the neck
+    tac(add(m, taper(0.125, 0.135, 0.06, 16), tBand, 0, HIP_Y + 0.11, 0)); // belt
+    tac(add(u, taper(0.13, 0.12, 0.14, 16), tShell, 0, 1.09, 0)); // abdomen
+    tac(add(u, taper(0.16, 0.135, 0.05, 16), tBand, 0, 1.175, 0)); // band under the chest
+    tac(add(u, taper(0.27, 0.165, 0.3, 12).scale(0.66, 1, 1), tShell, 0, 1.34, 0)); // chest, wide at the shoulders
+    tac(add(u, taper(0.11, 0.27, 0.08, 12).scale(0.66, 1, 1), tShell, 0, 1.53, 0)); // shoulder slope up to the neck
     tac(add(u, new THREE.BoxGeometry(0.05, 0.21, 0.25), tBand, 0.145, 1.3, 0)); // plate carrier, front
     tac(add(u, new THREE.BoxGeometry(0.06, 0.24, 0.27), tBand, -0.15, 1.31, 0)); // plate carrier, back
-    tac(add(u, taper(0.05, 0.062, 0.09, 6), tBand, 0, 1.585, 0)); // neck
-    tac(add(this.head, facet(0.125, 0.155, 0.115, 9, 7), tShell, 0.015, 1.69 - NECK_Y, 0)); // head
+    tac(add(u, taper(0.05, 0.062, 0.09, 12), tBand, 0, 1.585, 0)); // neck
+    tac(add(this.head, facet(0.125, 0.155, 0.115, 18, 14), tShell, 0.015, 1.69 - NECK_Y, 0)); // head
+    tac(add(this.head, new THREE.BoxGeometry(0.05, 0.05, 0.19), accent, 0.12, 1.705 - NECK_Y, 0)); // glowing visor
     for (const side of [-1, 1]) {
       tac(add(u, facet(0.075, 0.075, 0.075), tBand, 0, SHOULDER_HEIGHT + 0.04, side * 0.25)); // shoulder joint
       tac(add(u, facet(0.09, 0.085, 0.08), tShell, -0.005, SHOULDER_HEIGHT + 0.08, side * 0.275)); // deltoid
@@ -173,15 +174,15 @@ export class Character {
       robot(add(hip, new THREE.SphereGeometry(0.075, 12, 10), joint));
       robot(add(hip, new THREE.CapsuleGeometry(0.075, THIGH - 0.15, 4, 10), shell, 0, -THIGH / 2, 0));
       tac(add(hip, facet(0.072, 0.072, 0.072), tBand));
-      tac(add(hip, taper(0.07, 0.088, THIGH - 0.05, 7), tShell, 0, -THIGH / 2, 0)); // thigh
+      tac(add(hip, taper(0.07, 0.088, THIGH - 0.05, 14), tShell, 0, -THIGH / 2, 0)); // thigh
       const knee = new THREE.Group();
       knee.position.y = -THIGH;
       hip.add(knee);
       robot(add(knee, new THREE.SphereGeometry(0.065, 12, 10), joint));
       robot(add(knee, new THREE.CapsuleGeometry(0.065, SHIN - 0.13, 4, 10), shell, 0, -SHIN / 2, 0));
       tac(add(knee, facet(0.062, 0.062, 0.062), tBand));
-      tac(add(knee, facet(0.035, 0.06, 0.055, 6, 4), tBand, 0.06, -0.03, 0)); // knee pad
-      tac(add(knee, taper(0.048, 0.066, SHIN - 0.05, 7), tShell, 0, -SHIN / 2, 0)); // shin
+      tac(add(knee, facet(0.035, 0.06, 0.055, 10, 8), tBand, 0.06, -0.03, 0)); // knee pad
+      tac(add(knee, taper(0.048, 0.066, SHIN - 0.05, 14), tShell, 0, -SHIN / 2, 0)); // shin
       const ankle = new THREE.Group();
       ankle.position.y = -SHIN;
       knee.add(ankle);
@@ -243,7 +244,7 @@ export class Character {
     // ---- arms: solved each frame from shoulder to the hand holds on the rifle (two-bone IK)
     const armSeg = (r: number) => robot(add(u, new THREE.CylinderGeometry(r, r * 0.9, 1, 10), shell)) as THREE.Mesh;
     // Tactical arms taper from shoulder to wrist (the cylinder's +Y end points down the arm).
-    const tacSeg = (r: number) => tac(add(u, taper(r * 0.8, r, 1, 7), tShell)) as THREE.Mesh;
+    const tacSeg = (r: number) => tac(add(u, taper(r * 0.8, r, 1, 14), tShell)) as THREE.Mesh;
     for (const side of [1, -1]) {
       this.arms.push({
         shoulder: new THREE.Vector3(0, SHOULDER_HEIGHT + 0.04, side * 0.25),
@@ -254,7 +255,7 @@ export class Character {
         tac: {
           upper: tacSeg(0.062), fore: tacSeg(0.052),
           elbow: tac(add(u, facet(0.05, 0.05, 0.05), tBand)) as THREE.Mesh,
-          hand: tac(add(u, facet(0.05, 0.045, 0.045, 6, 4), tBand)) as THREE.Mesh,
+          hand: tac(add(u, facet(0.05, 0.045, 0.045, 12, 8), tBand)) as THREE.Mesh,
         },
         // Right hand on the pistol grip, left hand under the handguard.
         grip: side === 1 ? new THREE.Vector3(0.11, -0.08, 0.0) : new THREE.Vector3(0.44, -0.06, 0),
