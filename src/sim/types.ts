@@ -59,7 +59,7 @@ export interface PlayerState {
   // Power-ups (see sim/powerups.ts). All cleared on death.
   phaseCharges: number; // Phase: this many of your next rolls are instant blinks instead
   rollPhased: boolean; // the current 'roll' stance is a Phase blink (a short recovery), not a ground roll
-  fmjShots: number; // shots left that go through cover
+  railshotShots: number; // Enhanced Railshot: shots left as huge lethal beams through cover
   shotgunShots: number; // shots left as a shotgun blast
   ricochetShots: number; // rifle shots left that bounce off the first wall they hit
   tripwireShots: number; // rifle shots left that string a tripwire along their line
@@ -67,7 +67,7 @@ export interface PlayerState {
 }
 
 /** The power-ups. Order matters: it is the index the RNG picks and the hash stores. */
-export const POWERUP_KINDS = ['phase', 'fmj', 'shotgun', 'ricochet', 'tripwire', 'shield'] as const;
+export const POWERUP_KINDS = ['phase', 'railshot', 'shotgun', 'ricochet', 'tripwire', 'shield'] as const;
 export type PowerupKind = (typeof POWERUP_KINDS)[number];
 
 /**
@@ -76,12 +76,12 @@ export type PowerupKind = (typeof POWERUP_KINDS)[number];
  */
 export type PowerupCategory = 'bullet' | 'dash' | 'shield';
 export const POWERUP_CATEGORY: Record<PowerupKind, PowerupCategory> = {
-  phase: 'dash', fmj: 'bullet', shotgun: 'bullet', ricochet: 'bullet', tripwire: 'bullet', shield: 'shield',
+  phase: 'dash', railshot: 'bullet', shotgun: 'bullet', ricochet: 'bullet', tripwire: 'bullet', shield: 'shield',
 };
 
 /** The player field that counts what is left of each power-up. */
 export const POWERUP_FIELD = {
-  phase: 'phaseCharges', fmj: 'fmjShots', shotgun: 'shotgunShots', ricochet: 'ricochetShots', tripwire: 'tripwireShots', shield: 'shield',
+  phase: 'phaseCharges', railshot: 'railshotShots', shotgun: 'shotgunShots', ricochet: 'ricochetShots', tripwire: 'tripwireShots', shield: 'shield',
 } as const satisfies Record<PowerupKind, keyof PlayerState>;
 
 /** A power-up bubble on the floor. Run into it to take it. */
@@ -112,9 +112,8 @@ export interface Tripwire {
 }
 
 /**
- * What a Rail Shot leaves behind: for a moment after the blast its line stays lethal. Anyone but
- * the shooter whose body touches it (within chargedBeamRadius, like the beam) dies. A ricocheted
- * Rail Shot leaves one per leg.
+ * What an Enhanced Railshot leaves behind: for a moment after the blast its line stays lethal. Anyone but
+ * the shooter whose body touches it (within railshotBeamRadius, like the beam) dies.
  */
 export interface RailTrail {
   id: number;
@@ -151,12 +150,12 @@ export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
 
 export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
-      fmj?: boolean; // went through cover
+      railshot?: boolean; // an Enhanced Railshot: a huge lethal beam that went through cover
       pellets?: { toX: number; toZ: number }[]; // a shotgun blast: where each pellet stopped
       bounce?: { x: number; z: number }; // a ricochet: the shot went from -> bounce -> to
     }
   | { type: 'tripwire'; wire: number; player: number; ax: number; az: number; bx: number; bz: number } // a wire is strung (it then grows from a to b)
-  | { type: 'railBurn'; player: number; owner: number; x: number; z: number } // someone ran into a Rail Shot's lingering trail
+  | { type: 'railBurn'; player: number; owner: number; x: number; z: number } // someone ran into an Enhanced Railshot's lingering trail
   | { type: 'tripped'; wire: number; player: number; owner: number; x: number; z: number } // someone walked into a wire and it snapped
   | { type: 'pickup'; player: number; kind: PowerupKind; x: number; z: number }
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }

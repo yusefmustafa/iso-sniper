@@ -43,7 +43,6 @@ export const config = {
   boltTime: 1.2,
   kneelChargeTime: 0.5, // empowered shot charge; only charges while kneeling (roll into focus)
   chargedBeamRadius: 0.25, // the empowered shot is a thick beam: it hits anyone within this many meters of its line
-  railTrailTime: 0.5, // seconds a Rail Shot's line stays lethal after the blast (0 = no trail)
   chargedPierce: 1, // 1 = the empowered shot goes through every player on its line (walls still stop it)
   chargedBoltTime: 0.6, // reload after an empowered shot (a normal shot reloads in boltTime)
   shotRange: 60,
@@ -71,7 +70,9 @@ export const config = {
   phaseSlide: 1.2, // the last part of the blink is a slide to a stop over this many meters (F2 'Phase slide length': Slight 0.5, Short 1.1, Medium 1.2, Long 2.2)
   phaseTime: 0.21, // the slide's length in time (Slight 0.12, Short 0.16, Long 0.34; it still counts as a roll for the kneel)
   phaseCooldown: 0.35, // between blinks (a roll's cooldown is rollCooldown)
-  fmjShots: 3, // FMJ: this many shots go through cover
+  railshotShots: 2, // Enhanced Railshot: this many shots are huge lethal beams through cover
+  railshotBeamRadius: 0.4, // Enhanced Railshot: hits (and its trail burns) anyone within this many meters of the line
+  railTrailTime: 0.5, // Enhanced Railshot: seconds its line stays lethal after the blast (0 = no trail)
   shotgunShots: 3, // Shotgun: this many blasts, then you drop it
   shotgunSpreadDeg: 28, // cone the pellets fill
   shotgunPellets: 9,
