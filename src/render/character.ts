@@ -76,7 +76,7 @@ export class Character {
   private sparkClock = 0;
   /** World-space effects (slide sparks and skid marks). The scene adds them to the world. */
   readonly fx = new THREE.Group();
-  private sparks: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }[] = [];
+  private sparks: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number; size: number }[] = [];
   private marks: { mesh: THREE.Mesh; from: THREE.Vector3; life: number }[] = [];
   private sparkMat: THREE.MeshBasicMaterial;
   private markMat: THREE.MeshBasicMaterial;
@@ -242,7 +242,7 @@ export class Character {
       const mesh = new THREE.Mesh(sparkGeo, i % 3 ? this.sparkMat : _whiteSpark);
       mesh.visible = false;
       this.fx.add(mesh);
-      this.sparks.push({ mesh, vel: new THREE.Vector3(), life: 0 });
+      this.sparks.push({ mesh, vel: new THREE.Vector3(), life: 0, size: 1 });
     }
     const markGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0); // along +X from its start
     for (let i = 0; i < 2; i++) {
@@ -319,7 +319,8 @@ export class Character {
       const heel = this.legs[0].ankle.getWorldPosition(_p3);
       // Marks: one under the dragging knee, one under the braced front heel.
       const otherHeel = this.legs[1].ankle.getWorldPosition(_p4);
-      (big ? [knee, heel] : skate ? [otherHeel, heel] : [heel]).forEach((pt, j, list) => {
+      (big ? [knee, heel] : skate ? [] : [heel]).forEach( // skate: sparks only, no scuff lines
+        (pt, j, list) => {
         const i = list.length === 1 ? 1 : j;
         const m = this.marks[i];
         if (m.life <= 0) { m.from.set(pt.x, 0.012 + i * 0.002, pt.z); m.life = 1; }
@@ -331,7 +332,7 @@ export class Character {
         m.mesh.visible = true;
       });
       this.sparkClock += dt;
-      const every = big ? 0.008 : skate ? 0.03 : 0.045; // recover and skate: a few flecks off the feet, not a grind
+      const every = big ? 0.008 : skate ? 0.02 : 0.045; // recover and skate: a few flecks off the feet, not a grind
       while (this.sparkClock > every) {
         this.sparkClock -= every;
         const from = skate ? (Math.random() < 0.5 ? heel : otherHeel) : !big ? heel : Math.random() < 0.6 ? knee : hand;
@@ -340,9 +341,10 @@ export class Character {
         s.mesh.position.set(from.x, 0.06, from.z);
         // Thrown back along the slide and up, fanned out.
         const a = Math.atan2(-this.slideDir.y, -this.slideDir.x) + (Math.random() - 0.5) * 1.3;
-        const sp = 2 + Math.random() * 4;
-        s.vel.set(Math.cos(a) * sp, 1.5 + Math.random() * 3, Math.sin(a) * sp);
-        s.life = 0.18 + Math.random() * 0.2;
+        const sp = skate ? 1 + Math.random() * 2 : 2 + Math.random() * 4;
+        s.vel.set(Math.cos(a) * sp, (skate ? 0.6 : 1.5) + Math.random() * (skate ? 1.4 : 3), Math.sin(a) * sp);
+        s.life = skate ? 0.12 + Math.random() * 0.12 : 0.18 + Math.random() * 0.2;
+        s.size = skate ? 0.5 : 1; // skate: small, faint flecks
         s.mesh.visible = true;
       }
     }
@@ -352,7 +354,7 @@ export class Character {
       s.vel.y -= 14 * dt;
       s.mesh.position.addScaledVector(s.vel, dt);
       if (s.mesh.position.y < 0.03) { s.mesh.position.y = 0.03; s.vel.y *= -0.3; }
-      s.mesh.scale.setScalar(Math.max(0, s.life / 0.3));
+      s.mesh.scale.setScalar(s.size * Math.max(0, s.life / 0.3));
       if (s.life <= 0) s.mesh.visible = false;
     }
     let markLife = 0;
