@@ -59,9 +59,10 @@ table: everyone moves and shoots in real time on a felt with six pockets and a r
   balls dropping scores you a point, whoever knocked it in.
 - Shooting a ball sends it away from where the bullet struck it, so cut shots work like real pool. The laser stops
   on the first ball and a short guide shows where it would go. A Rail Shot hits much harder. Walking or rolling
-  into a ball shoves it.
-- Shots don't hurt here: they shove and stun. A fast ball slams into a player too. Fall into a pocket and you're out
-  for 1.5 s; if someone shoved you in the last 3 s, it's their point.
+  into a ball doesn't move it: balls are solid, and they bounce off players.
+- One shot kills (a point for the shooter). The player comes back where they fell after 2.5 s, protected for 2 s
+  (until they shoot). A fast ball slams a player back and stuns them: knocked into a pocket, it's the hitter's point,
+  and the player comes back at a respawn point.
 - Once all your balls are down, sink the 8 to win on the spot. Sinking it earlier is a foul: -1 point and it comes
   back to the middle.
 - The match clock runs like Blitz: most points when time is up wins, a tie goes to overtime. No power-ups yet.

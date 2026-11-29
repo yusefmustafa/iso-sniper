@@ -1,4 +1,5 @@
 import type { Config } from '../config';
+import { resolveCircle } from './arena';
 import { dhypot } from './dmath';
 import type { Arena, GameState, PlayerState, PoolBall, PoolState } from './types';
 
@@ -9,10 +10,12 @@ import type { Arena, GameState, PlayerState, PoolBall, PoolState } from './types
  *   - Each player owns a set of balls (their color). Any of your balls dropping into a pocket
  *     scores you a point, whoever knocked it in, so careful where you shoot the other's balls.
  *   - Shooting a ball sends it rolling away from where the bullet struck it (cut shots work like
- *     real pool). Walking or rolling into a ball shoves it. Balls bounce off the rails and each other.
- *   - Shots don't hurt here: they shove. A fast ball slams a player back and stuns them.
- *   - Fall into a pocket and you're out for a moment. If someone shoved you (shot or ball) in the
- *     last few seconds, it's their kill: a point for them.
+ *     real pool). Players can't move balls with their bodies: a ball is solid to walk into, and
+ *     balls bounce off the rails, each other and players.
+ *   - A shot kills in one hit (a point for the shooter), and the player comes back where they fell.
+ *     A fast ball slams a player back and stuns them.
+ *   - Fall into a pocket and you're out for a moment (back at a respawn point). If someone hit you
+ *     with a ball in the last few seconds, it's their kill: a point for them.
  *   - Once all your balls are down, the 8 ball is yours: sink it and you win on the spot.
  *     Sink it earlier and it's a foul: you lose a point and it comes back to the middle.
  *   - The match clock (Blitz's) still runs: when time is up, most points wins (a tie goes to
@@ -78,15 +81,16 @@ export function newPool(players: number, cfg: Config): PoolState {
   return {
     balls, owned, sunk: Array(players).fill(0),
     attacker: Array(players).fill(-1), attackerTicks: Array(players).fill(0), respot: 0,
+    spot: Array(players).fill(0), spotX: Array(players).fill(0), spotZ: Array(players).fill(0),
   };
 }
 
 export function clonePool(p: PoolState): PoolState {
-  return { ...p, balls: p.balls.map((b) => ({ ...b })), sunk: [...p.sunk], owned: [...p.owned], attacker: [...p.attacker], attackerTicks: [...p.attackerTicks] };
+  return { ...p, balls: p.balls.map((b) => ({ ...b })), sunk: [...p.sunk], owned: [...p.owned], attacker: [...p.attacker], attackerTicks: [...p.attackerTicks], spot: [...p.spot], spotX: [...p.spotX], spotZ: [...p.spotZ] };
 }
 
 export function hashPool(p: PoolState, nums: number[]) {
-  nums.push(p.respot, ...p.sunk, ...p.owned, ...p.attacker, ...p.attackerTicks, p.balls.length);
+  nums.push(p.respot, ...p.sunk, ...p.owned, ...p.attacker, ...p.attackerTicks, ...p.spot, ...p.spotX, ...p.spotZ, p.balls.length);
   for (const b of p.balls) nums.push(b.id, b.owner, b.x, b.z, b.vx, b.vz, b.by, +b.down);
 }
 
@@ -152,13 +156,6 @@ export function shove(state: GameState, o: PlayerState, dx: number, dz: number, 
 }
 
 const radius = (p: PlayerState, cfg: Config) => (p.stance === 'kneel' ? cfg.kneelRadius : cfg.playerRadius);
-
-/** The knockback part of a player's velocity right now (as sim.ts integrates it). */
-function knockVel(p: PlayerState, cfg: Config) {
-  if (p.knockTicks <= 0) return { x: 0, z: 0 };
-  const f = p.knockTicks / Math.max(1, secToTicks(cfg.knockbackTime, cfg));
-  return { x: p.knockX * f * 2, z: p.knockZ * f * 2 };
-}
 
 /**
  * One tick of the table. `live` is false outside of play (after the match is won): the balls
@@ -295,10 +292,10 @@ function pocketBall(state: GameState, pool: PoolState, b: PoolBall, cfg: Config)
 }
 
 /**
- * Balls and players: a fast ball slams into a player (knockback and stun, the ball bounces off);
- * otherwise the player shoves the ball (walking dribbles it, a roll launches it). Players are heavy:
- * a ball never pushes them except by knockback. A ball pinned between a player and a rail pushes the
- * player back instead, so nobody walks through one.
+ * Balls and players: a fast ball slams into a player (knockback and stun). Any ball rolling into a
+ * player bounces off them like off a rail. Players can't move balls with their bodies (yusef,
+ * 2026-11-29: shoving them by walking felt bad): a ball is solid, and a player walking or rolling
+ * into one is stopped by it.
  */
 function hitPlayers(state: GameState, pool: PoolState, r: number, cfg: Config) {
   for (const p of state.players) {
@@ -307,12 +304,14 @@ function hitPlayers(state: GameState, pool: PoolState, r: number, cfg: Config) {
     const min = r + pr;
     for (const b of pool.balls) {
       if (b.down) continue;
-      let dx = b.x - p.x, dz = b.z - p.z;
-      let d2 = dx * dx + dz * dz;
+      const dx = b.x - p.x, dz = b.z - p.z;
+      const d2 = dx * dx + dz * dz;
       if (d2 >= min * min) continue;
-      let d = Math.sqrt(d2);
+      const d = Math.sqrt(d2);
       const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0;
-      b.x = p.x + nx * min; b.z = p.z + nz * min;
+      // The player gives way; the ball stays where it is.
+      p.x = b.x - nx * min; p.z = b.z - nz * min;
+      resolveCircle(state.arena, p, pr);
       const into = -(b.vx * nx + b.vz * nz); // the ball's own speed toward the player
       if (into > cfg.poolHitSpeed && p.invulnTicks === 0) {
         // Slammed. Knocked along the ball's line of travel into them.
@@ -322,24 +321,10 @@ function hitPlayers(state: GameState, pool: PoolState, r: number, cfg: Config) {
         if (into > 9) state.hitstop = Math.max(state.hitstop, 3);
         const k = (1 + 0.35) * -into;
         b.vx -= k * nx; b.vz -= k * nz;
-      } else {
-        const kv = knockVel(p, cfg);
-        const vrel = (b.vx - p.vx - kv.x) * nx + (b.vz - p.vz - kv.z) * nz;
-        if (vrel < 0) {
-          b.vx -= (1 + cfg.poolPushBounce) * vrel * nx;
-          b.vz -= (1 + cfg.poolPushBounce) * vrel * nz;
-          capSpeed(b, cfg);
-          b.by = p.id;
-        }
-      }
-      railBounce(state.arena, b, r, cfg);
-      // Pinned against a rail: the player gives way.
-      dx = b.x - p.x; dz = b.z - p.z;
-      d2 = dx * dx + dz * dz;
-      if (d2 < min * min && d2 > 1e-12) {
-        d = Math.sqrt(d2);
-        const back = min - d;
-        p.x -= (dx / d) * back; p.z -= (dz / d) * back;
+      } else if (into > 0) {
+        // A slow ball just bounces off them.
+        b.vx += (1 + cfg.poolRailBounce) * into * nx;
+        b.vz += (1 + cfg.poolRailBounce) * into * nz;
       }
     }
   }
@@ -360,7 +345,7 @@ function fallIntoPockets(state: GameState, pool: PoolState, cfg: Config) {
     p.vx = 0; p.vz = 0; p.knockTicks = 0; p.ads = false; p.stance = 'normal';
     const by = pool.attackerTicks[p.id] > 0 ? pool.attacker[p.id] : -1;
     pool.attacker[p.id] = -1; pool.attackerTicks[p.id] = 0;
-    if (bz) bz.respawnTicks[p.id] = Math.max(1, secToTicks(cfg.respawnTime, cfg));
+    if (bz) bz.respawnTicks[p.id] = Math.max(1, secToTicks(cfg.poolRespawnTime, cfg));
     state.events.push({ type: 'pocketed', player: p.id, by: by >= 0 ? by : p.id, x: k.x, z: k.z });
     if (by >= 0) {
       state.score[by]++;
@@ -371,7 +356,7 @@ function fallIntoPockets(state: GameState, pool: PoolState, cfg: Config) {
 }
 
 /** In overtime, the first point that breaks the tie wins. */
-function checkOvertime(state: GameState, cfg: Config) {
+export function checkOvertime(state: GameState, cfg: Config) {
   if (!state.blitz?.overtime || state.phase !== 'playing') return;
   const best = Math.max(...state.score);
   const leaders = state.score.filter((s) => s === best).length;

@@ -94,7 +94,7 @@ describe('pool brawl', () => {
     expect(fell && fell.type === 'pocketed' && fell.by).toBe(0);
     expect(g.score[0]).toBe(1);
     expect(o.hp).toBe(0);
-    run(g, T(config.respawnTime) + 2);
+    run(g, T(config.poolRespawnTime) + 12);
     expect(g.players[1].hp).toBe(1); // back on the table
   });
 
@@ -133,5 +133,36 @@ describe('pool brawl', () => {
     const a = play(), b = play();
     expect(hashState(a)).toBe(hashState(b));
     expect(a.pool!.balls.some((x) => x.vx !== 0 || x.x !== b.pool!.balls[0].x)).toBe(true);
+  });
+
+  it('a shot kills in one hit, a point for the shooter, and they come back where they fell', () => {
+    const g = table();
+    for (const b of g.pool!.balls) b.down = true; // clear line
+    const o = g.players[1];
+    o.x = 4; o.z = 3; o.invulnTicks = 0;
+    run(g, 20, () => cmd({ ads: true, aim: aimAtPoint(g, o.x, o.z) }));
+    const ev = run(g, 1, () => cmd({ ads: true, fire: true, aim: aimAtPoint(g, o.x, o.z) }));
+    expect(ev.some((e) => e.type === 'eliminated' && e.player === 1 && e.by === 0)).toBe(true);
+    expect(o.hp).toBe(0);
+    expect(g.score[0]).toBe(1);
+    run(g, T(config.poolRespawnTime) + 12);
+    const back = g.players[1];
+    expect(back.hp).toBe(1);
+    expect(Math.hypot(back.x - 4, back.z - 3)).toBeLessThan(0.01);
+    expect(back.invulnTicks).toBeGreaterThan(0);
+  });
+
+  it('walking into a ball does not move it: the ball is solid', () => {
+    const g = table();
+    const pool = g.pool!;
+    for (const b of pool.balls) b.down = true;
+    const b = pool.balls[1];
+    const p = g.players[0];
+    const bx = p.x + 2;
+    Object.assign(b, { down: false, x: bx, z: p.z, vx: 0, vz: 0 });
+    run(g, 60, () => cmd({ moveX: 1, aim: 0 }));
+    expect(b.x).toBe(bx);
+    expect(b.vx).toBe(0);
+    expect(p.x).toBeLessThan(b.x - config.poolBallRadius - config.playerRadius + 0.01);
   });
 });

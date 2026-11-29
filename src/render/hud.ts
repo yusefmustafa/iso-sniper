@@ -28,7 +28,7 @@ export type LobbyView =
 /** One line naming the mode, and one saying how it plays. */
 export function rulesSummary(r: MatchRules): { title: string; detail: string } {
   if (r.mode === 'blitz') return { title: `Blitz · ${r.minutes} min`, detail: 'Every shot kills. Respawn after each kill. Most kills when time runs out wins.' };
-  if (r.mode === 'pool') return { title: `Pool Brawl · ${r.minutes} min`, detail: 'Shoot balls into pockets: a point for each of yours that drops. Shots shove, fast balls slam. Knock someone into a pocket for a point. Clear your balls, then sink the 8 to win.' };
+  if (r.mode === 'pool') return { title: `Pool Brawl · ${r.minutes} min`, detail: 'Shoot balls into pockets: a point for each of yours that drops. One shot kills (a point), and they come back where they fell. Fast balls slam players, maybe into a pocket. Clear your balls, then sink the 8 to win.' };
   if (r.mode === 'eight') return { title: '8-Ball', detail: 'Take turns. Your bullet is the cue: shoot the white ball, sink your group, then the 8. Hold Aim for the power meter. Rail Shot breaks hard.' };
   return { title: `HP · ${r.hp} HP`, detail: `Last one standing wins the round. First to ${config.roundsToWin} rounds wins.` };
 }
@@ -483,7 +483,7 @@ export class Hud {
       ['Fouls', (i) => String(eight.fouls[i] ?? 0)],
       ['Rail Shots', (i) => String(stats.charged[i])],
     ] : [
-      ...(pool ? [['Balls sunk', (i: number) => `${r.state.pool!.sunk[i]} / ${r.state.pool!.owned[i]}`], ['Pocket kills', (i: number) => String(stats.kills[i])]] as [string, (i: number) => string][] : []),
+      ...(pool ? [['Balls sunk', (i: number) => `${r.state.pool!.sunk[i]} / ${r.state.pool!.owned[i]}`], ['Kills', (i: number) => String(stats.kills[i])]] as [string, (i: number) => string][] : []),
       ['Accuracy', pct, true],
       ['Shots landed', (i) => `${stats.hits[i]} / ${stats.shots[i]}`],
       ['Rail Shot hits', (i) => String(stats.charged[i])],
