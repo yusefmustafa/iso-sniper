@@ -5,7 +5,7 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type GameSt
 /**
  * Power-ups: bubbles on the floor that you run into to take.
  *
- *   Phase    your next phaseCharges rolls are blinks: most of phaseDistance instantly, then a
+ *   Phase    your next phaseCharges (3) rolls are blinks: most of phaseDistance instantly, then a
  *            short skid. It can cross cover when there is room on the far side.
  *   Enhanced Railshot  the next railshotShots shots are huge beams: through every player and all cover
  *            (not the arena's outer walls), lethal, and the line burns for railTrailTime after.
