@@ -1,13 +1,14 @@
 import { config } from '../config';
 import { settings } from '../settings';
 import { rayToWorld } from '../sim/arena';
-import { chargeProgress, gunUp, isCharged } from '../sim/sim';
+import { chargeProgress, gunUp, hipSpreadDeg, isCharged } from '../sim/sim';
 import type { Arena, GameState } from '../sim/types';
 import { AIM_HEIGHT, PLAYER_COLORS } from './scene';
 
 const DEG = Math.PI / 180;
 const PAD_REACH = 7; // meters: cone length for players aiming with a stick
 const MIN_REACH = 1.5;
+const LOCK_SLACK = 4 * DEG; // stick crosshair: a player this far outside the spread still pulls the crosshair onto them
 
 type ToScreen = (x: number, y: number, z: number) => { x: number; y: number };
 type ToWorld = (x: number, y: number) => { x: number; z: number } | null;
@@ -22,12 +23,20 @@ export interface AimSource {
  * (every hip shot lands inside it), projected from the ground so it skews with
  * the camera. Holding focus closes the cone into a crosshair, and a ring around
  * the crosshair fills as the shot charges.
+ *
+ * Crosshair styles (settings.aimStyle) drop the cone: brackets around the crosshair open to the
+ * spread at that distance, so it reads as "one shot, somewhere in here" instead of an area hit.
+ * A mouse puts the crosshair at the cursor. A stick or touch has no distance, so the crosshair
+ * goes to the nearest player in front of you (or where the shot would stop), joined to the rifle
+ * by a dotted guide line: the same idea as a mobile MOBA's skillshot indicator.
  */
 export class AimCursor {
   private canvas: HTMLCanvasElement;
   private g: CanvasRenderingContext2D;
   private open: number[] = [1, 1, 1, 1]; // 1 = hip cone, 0 = crosshair (smoothed)
   private dpr = 1;
+  private reachS: number[] = [PAD_REACH, PAD_REACH, PAD_REACH, PAD_REACH]; // stick crosshair distance (smoothed)
+  private spreadS: number[] = [0, 0, 0, 0]; // spread in degrees (smoothed, for bloom)
 
   constructor(before: Element) {
     this.canvas = document.createElement('canvas');
@@ -65,6 +74,83 @@ export class AimCursor {
     return this.openArenaCache.open;
   }
 
+  /**
+   * Crosshair styles: brackets at radius = the spread's half-width at this distance, on screen.
+   * Aiming (ADS) closes them into a tight crosshair. Cover in the way: an impact mark where the
+   * shot would stop and a dimmed crosshair. Sticks also get a dotted guide line from the rifle.
+   */
+  private drawSpreadCrosshair(aim: number, reach: number, c: { x: number; y: number }, half: number, open: number,
+    stopAt: number, mouse: boolean, ready: boolean, color: string, at: (ang: number, dist: number) => { x: number; y: number }) {
+    const g = this.g;
+    const closed = 1 - open;
+    // Screen size of the spread at the crosshair: where the spread's two edges are at this distance.
+    const ex = c.x, ey = c.y;
+    const sx = at(aim + half, reach), sy = at(aim - half, reach);
+    const r = Math.max(Math.hypot(sx.x - ex, sx.y - ey), Math.hypot(sy.x - ex, sy.y - ey));
+    const R = Math.max(5 + 3 * closed, r); // never collapses onto the dot
+    const blocked = stopAt < reach - 0.3;
+    const dim = (ready ? 1 : 0.4) * (blocked ? 0.55 : 1);
+
+    // Stick / touch guide: dots from just past the rifle to the crosshair (or to the cover that stops the shot).
+    if (!mouse || settings.aimStyle === 'crosshairLine') {
+      const end = settings.aimStyle === 'crosshairLine' ? stopAt : Math.min(reach, stopAt);
+      const from = at(aim, 0.9), to = at(aim, Math.max(0.9, end));
+      const len = Math.hypot(to.x - from.x, to.y - from.y);
+      if (len > 4) {
+        const ux = (to.x - from.x) / len, uy = (to.y - from.y) / len;
+        const stopShort = mouse || blocked ? 0 : R + 4; // don't draw through the brackets
+        g.fillStyle = color;
+        g.globalAlpha = 0.55 * (ready ? 1 : 0.5);
+        for (let d = 0; d < len - stopShort; d += 9) {
+          if (settings.aimStyle === 'crosshairLine' && Math.abs(from.x + ux * d - ex) + Math.abs(from.y + uy * d - ey) < R + 4) continue;
+          g.beginPath(); g.arc(from.x + ux * d, from.y + uy * d, 1.3, 0, Math.PI * 2); g.fill();
+        }
+      }
+    }
+
+    // Cover between you and the crosshair: a short white-red bar on the cover face.
+    if (blocked) {
+      const hit = at(aim, stopAt), a = at(aim - 0.05, stopAt), b = at(aim + 0.05, stopAt);
+      const bx = b.x - a.x, by = b.y - a.y, bl = Math.hypot(bx, by) || 1;
+      const nx = (bx / bl) * 9, ny = (by / bl) * 9;
+      g.globalAlpha = ready ? 1 : 0.5;
+      g.lineCap = 'round';
+      g.strokeStyle = '#ffffff'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(hit.x - nx, hit.y - ny); g.lineTo(hit.x + nx, hit.y + ny); g.stroke();
+      g.strokeStyle = '#ff3b3b'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(hit.x - nx, hit.y - ny); g.lineTo(hit.x + nx, hit.y + ny); g.stroke();
+      g.lineCap = 'butt';
+    }
+
+    // Brackets: four corner arcs on a circle of radius R (a dark under-stroke keeps them readable on any floor).
+    const arcs = (stroke: string, lw: number, a: number) => {
+      g.strokeStyle = stroke; g.lineWidth = lw; g.globalAlpha = a;
+      const span = 0.42 + 0.25 * closed; // half-angle of each bracket, radians
+      for (let k = 0; k < 4; k++) {
+        const mid = Math.PI / 4 + (k * Math.PI) / 2;
+        g.beginPath(); g.arc(ex, ey, R, mid - span, mid + span); g.stroke();
+      }
+    };
+    arcs('rgba(10,12,16,0.6)', 5, dim);
+    arcs(color, 2.5, dim);
+    // Faint fill: the area one shot can land in, at this distance (only while it is open).
+    if (open > 0.3 && R > 9) {
+      g.globalAlpha = 0.07 * dim * open; g.fillStyle = color;
+      g.beginPath(); g.arc(ex, ey, R, 0, Math.PI * 2); g.fill();
+    }
+    // Aiming: short ticks grow in as the spread closes, the same crosshair as the cone style.
+    if (closed > 0.05) {
+      g.globalAlpha = closed; g.strokeStyle = color; g.lineWidth = 2;
+      g.beginPath();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        g.moveTo(ex + dx * 3, ey + dy * 3); g.lineTo(ex + dx * (3 + 6 * closed), ey + dy * (3 + 6 * closed));
+      }
+      g.stroke();
+    }
+    g.globalAlpha = 1; g.fillStyle = color;
+    g.beginPath(); g.arc(ex, ey, 1.8, 0, Math.PI * 2); g.fill();
+  }
+
   clear() {
     this.g.setTransform(1, 0, 0, 1, 0, 0);
     this.g.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -85,10 +171,35 @@ export class AimCursor {
       const open = this.open[i];
       const pos = positions[i];
 
+      const useCone = settings.aimStyle === 'cone' || sg;
+      const hipDeg = sg ? config.shotgunSpreadDeg : hipSpreadDeg(p, config);
+      this.spreadS[i] += (hipDeg - this.spreadS[i]) * (this.spreadS[i] === 0 ? 1 : 1 - Math.exp(-12 * dt));
+      const spreadDeg = this.spreadS[i];
+      const aimDx = Math.cos(p.aim), aimDz = Math.sin(p.aim);
+      // Where a shot straight down the aim line stops (cover, or only the outer walls with FMJ).
+      const stopAt = rayToWorld(fmj ? this.openArena(state.arena) : state.arena, pos.x, pos.z, aimDx, aimDz, config.shotRange);
+
       let reach = PAD_REACH;
       if (src.mouse) {
         const w = toWorld(src.mouse.x, src.mouse.y);
         if (w) reach = Math.max(MIN_REACH, Math.hypot(w.x - pos.x, w.z - pos.z));
+      } else if (!useCone) {
+        // Stick or touch: put the crosshair on the closest player near the aim line, else where the shot stops.
+        let want = Math.min(stopAt, PAD_REACH);
+        let best = Infinity;
+        const half = (spreadDeg / 2) * DEG;
+        state.players.forEach((o, j) => {
+          if (j === i || o.hp <= 0) return;
+          const q = positions[j];
+          const ox = q.x - pos.x, oz = q.z - pos.z;
+          const along = ox * aimDx + oz * aimDz;
+          if (along < MIN_REACH || along > stopAt) return;
+          const off = Math.abs(ox * aimDz - oz * aimDx);
+          if (Math.atan2(off, along) > half + LOCK_SLACK + Math.atan2(config.playerRadius, along)) return;
+          if (along < best) { best = along; want = along; }
+        });
+        this.reachS[i] += (want - this.reachS[i]) * (1 - Math.exp(-14 * dt));
+        reach = Math.max(MIN_REACH, this.reachS[i]);
       }
       const at = (ang: number, dist: number) =>
         toScreen(pos.x + Math.cos(ang) * dist, AIM_HEIGHT, pos.z + Math.sin(ang) * dist);
@@ -98,7 +209,7 @@ export class AimCursor {
       const ready = gunUp(p) && p.boltTicks === 0 && state.phase !== 'countdown';
       const coneAlpha = ready ? 1 : 0.35;
       const alpha = 1;
-      const half = ((sg ? config.shotgunSpreadDeg : config.hipSpreadDeg) / 2) * DEG * open;
+      const half = (spreadDeg / 2) * DEG * open;
       const range = sg ? config.shotgunRange : config.shotRange;
       const start = 0.7; // start the cone just past the muzzle
       // Settings: end the cone at the cursor, or project it the whole way out to the arena edge.
@@ -110,7 +221,7 @@ export class AimCursor {
       const open2 = this.openArena(state.arena);
       let clearPct: number | null = null;
 
-      if (open > 0.02) {
+      if (useCone && open > 0.02) {
         const steps = full ? 48 : 12;
         const hit: { x: number; y: number }[] = [], far: { x: number; y: number }[] = [];
         const blocked: boolean[] = [];
@@ -179,7 +290,7 @@ export class AimCursor {
       }
 
       // D: "% clear" readout by the crosshair: how much of the spread gets as far as the cursor.
-      if (style === 'percent' && clearPct !== null && open > 0.3) {
+      if (useCone && style === 'percent' && clearPct !== null && open > 0.3) {
         const cp = at(p.aim, reach);
         const t = clearPct / 100;
         g.globalAlpha = coneAlpha * Math.min(1, (open - 0.3) / 0.4);
@@ -193,23 +304,27 @@ export class AimCursor {
         g.fillText(txt, cp.x + 22, cp.y);
       }
 
-      // Crosshair at the cursor: grows in as the cone closes.
       const c = at(p.aim, reach);
       const closed = 1 - open;
-      g.globalAlpha = alpha;
-      g.strokeStyle = color;
-      g.fillStyle = color;
-      g.lineWidth = 2;
-      const gap = 4 + open * 6, len = 4 + closed * 6;
-      g.beginPath();
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        g.moveTo(c.x + dx * gap, c.y + dy * gap);
-        g.lineTo(c.x + dx * (gap + len * (0.4 + 0.6 * closed)), c.y + dy * (gap + len * (0.4 + 0.6 * closed)));
+      if (useCone) {
+        // Crosshair at the cursor: grows in as the cone closes.
+        g.globalAlpha = alpha;
+        g.strokeStyle = color;
+        g.fillStyle = color;
+        g.lineWidth = 2;
+        const gap = 4 + open * 6, len = 4 + closed * 6;
+        g.beginPath();
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          g.moveTo(c.x + dx * gap, c.y + dy * gap);
+          g.lineTo(c.x + dx * (gap + len * (0.4 + 0.6 * closed)), c.y + dy * (gap + len * (0.4 + 0.6 * closed)));
+        }
+        g.stroke();
+        g.beginPath();
+        g.arc(c.x, c.y, 1.8, 0, Math.PI * 2);
+        g.fill();
+      } else {
+        this.drawSpreadCrosshair(p.aim, reach, c, (spreadDeg / 2) * DEG * open, open, stopAt, !!src.mouse, ready, color, at);
       }
-      g.stroke();
-      g.beginPath();
-      g.arc(c.x, c.y, 1.8, 0, Math.PI * 2);
-      g.fill();
 
       // Empowered-shot charge ring around the crosshair (kneeling only).
       if (p.ads && p.stance === 'kneel' && closed > 0.3) {

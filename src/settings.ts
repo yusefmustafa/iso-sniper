@@ -3,6 +3,14 @@
  * Saved in this browser's localStorage when it is available.
  */
 export interface Settings {
+  /**
+   * How hip-fire inaccuracy is shown. 'cone': the spread cone from the rifle. 'crosshair': brackets
+   * around the crosshair, sized to the spread at that distance (a stick or touch places the crosshair
+   * on the enemy in front of you, or on the wall). 'crosshairLine': the same plus a faint line to where the shot stops.
+   */
+  aimStyle: 'cone' | 'crosshair' | 'crosshairLine';
+  /** Game rule: hip spread follows speed (tight standing still, wide sprinting). Online, the host's pick. */
+  hipBloom: 'off' | 'on';
   /** 'cursor': the hip-fire cone ends at the cursor. 'full': it runs on to the first wall, as the bullet does. */
   coneLength: 'cursor' | 'full';
   /** With the full cone (which always runs to the arena edge): grey out the part behind cover, or color all of it. */
@@ -33,7 +41,7 @@ export interface Settings {
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal', touchAssist: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal', touchAssist: 'on', empoweredStyle: 'pierce',
   rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', shotgunSpread: 'wide' };
 
 function load(): Settings {
@@ -54,8 +62,18 @@ interface Choice<K extends keyof Settings> { key: K; label: string; hint: string
 
 const choices: Choice<keyof Settings>[] = [
   {
+    key: 'aimStyle', label: 'Hip-fire aim', dev: true,
+    hint: 'Hip shots go one random way within the spread, so a target inside the cone is not a sure hit. Crosshair: brackets show how wide the spread is where you aim; the smaller they are next to a player, the likelier the hit. On a stick or touch the crosshair sits on the player in front of you. The shotgun keeps its cone (its blast fills it).',
+    options: [{ value: 'cone', label: 'Cone' }, { value: 'crosshair', label: 'Crosshair' }, { value: 'crosshairLine', label: 'Crosshair + line' }],
+  },
+  {
+    key: 'hipBloom', label: 'Spread grows with speed', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). On: hip spread is 3° standing still, 8° walking, 11° sprinting, and the crosshair or cone grows and shrinks with it. Off: always 8°.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
+  },
+  {
     key: 'coneLength', label: 'Hip-fire cone',
-    hint: 'Hip shots can land anywhere inside the cone, all the way to the wall.',
+    hint: 'Cone style only. Full range runs the cone on to the wall, as the bullet does.',
     options: [{ value: 'full', label: 'Full range' }, { value: 'cursor', label: 'Stop at cursor' }],
   },
   {

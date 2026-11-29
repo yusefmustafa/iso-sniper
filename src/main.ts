@@ -760,10 +760,11 @@ function applyEmpoweredShot() {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.shotgunSpread}`;
+  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.shotgunSpread}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 1;
+  config.hipBloom = settings.hipBloom === 'on' ? 1 : 0;
   config.powerups = settings.powerups === 'on' ? 1 : 0;
   config.pickupInterval = { few: 15, normal: 10, lots: 6 }[settings.pickupRate];
   config.pickupMax = { few: 1, normal: 2, lots: 3 }[settings.pickupRate];
