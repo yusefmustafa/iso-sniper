@@ -28,6 +28,8 @@ export interface Settings {
   rollCooldown: '1' | '0.75' | '0.5';
   /** How well a bot added to an online room plays (and the sandbox's first default). */
   botLevel: 'easy' | 'normal' | 'hard';
+  /** Touch and controller: the aim locks onto the player you point the stick at, and follows them. */
+  lockOn: 'on' | 'off';
   /** Touch controls only: while aiming, the laser is pulled a little toward a player it nearly covers. */
   touchAssist: 'on' | 'off';
   /** Dev: the empowered shot's style (renamed from empoweredShot so old saved picks don't hide Pierce). Practice only; online matches always use the default (thick + fast + pierce). */
@@ -41,7 +43,7 @@ export interface Settings {
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal', touchAssist: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', rollDirection: 'move', botLevel: 'normal', touchAssist: 'on', lockOn: 'on', empoweredStyle: 'pierce',
   rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', shotgunSpread: 'wide' };
 
 function load(): Settings {
@@ -82,8 +84,13 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'easy', label: 'Easy' }, { value: 'normal', label: 'Normal' }, { value: 'hard', label: 'Hard' }],
   },
   {
+    key: 'lockOn', label: 'Lock-on (touch, controller)',
+    hint: 'Point the aim stick roughly at a player and your aim locks onto them, following them as you both move, even after you let go. Point well away to let go. Mouse never locks.',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
+  },
+  {
     key: 'touchAssist', label: 'Touch aim help',
-    hint: 'Phones and tablets: the laser leans toward a player it nearly covers. Mouse and controller never get this.',
+    hint: 'Phones and tablets, when not locked on: the laser leans toward a player it nearly covers. Mouse and controller never get this.',
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {

@@ -5,6 +5,7 @@ import { chargeProgress, gunUp, hipSpreadDeg, isCharged } from '../sim/sim';
 import type { Arena, GameState } from '../sim/types';
 import { AIM_HEIGHT, PLAYER_COLORS } from './scene';
 import { playerAtCrosshair, stickDistance } from './stickAim';
+import { lockHook } from '../input/lockOn';
 
 const DEG = Math.PI / 180;
 const PAD_REACH = 7; // meters: cone length for players aiming with a stick
@@ -29,8 +30,8 @@ export interface AimSource {
  * Crosshair styles (settings.aimStyle) drop the cone: brackets around the crosshair open to the
  * spread at that distance, so it reads as "one shot, somewhere in here" instead of an area hit.
  * A mouse puts the crosshair at the cursor. A stick or touch has no distance, so the crosshair
- * sits as far out as the stick is pushed (a light push near, a full push far), so it follows the
- * thumb directly. It never snaps to players or cover.
+ * sits on the player it is locked onto (input/lockOn.ts); with no lock it sits as far out as the
+ * stick is pushed (a light push near, a full push far). It never snaps to cover.
  */
 export class AimCursor {
   private canvas: HTMLCanvasElement;
@@ -38,7 +39,8 @@ export class AimCursor {
   private open: number[] = [1, 1, 1, 1]; // 1 = hip cone, 0 = crosshair (smoothed)
   private dpr = 1;
   private reachS: number[] = [PAD_REACH, PAD_REACH, PAD_REACH, PAD_REACH]; // stick crosshair distance (smoothed)
-  private spreadS: number[] = [0, 0, 0, 0]; // spread in degrees (smoothed, for bloom)
+  private spreadS: number[] = [0, 0, 0, 0];
+  private aimS: number[] = [0, 0, 0, 0]; // crosshair angle shown (stick aim eases over a few frames) // spread in degrees (smoothed, for bloom)
 
   constructor(before: Element) {
     this.canvas = document.createElement('canvas');
@@ -205,10 +207,13 @@ export class AimCursor {
         // Stick or touch: how far the stick is pushed sets how far out the crosshair sits (see
         // stickAim.ts). A direct mapping: it follows the thumb, never snaps to players or cover.
         const outer = rayToWorld(this.openArena(state.arena), pos.x, pos.z, aimDx, aimDz, config.shotRange);
-        const want = Math.min(outer, stickDistance(src.push ?? 0.55));
-        this.reachS[i] += (want - this.reachS[i]) * (1 - Math.exp(-30 * dt)); // only smooths the stick's jitter
+        // Locked onto a player (input/lockOn.ts): the crosshair sits on them.
+        const lockT = lockHook.lock.target;
+        const lockPos = lockT !== null && lockT !== i && state.players[lockT]?.hp > 0 ? positions[lockT] : null;
+        const want = lockPos ? Math.min(outer, Math.hypot(lockPos.x - pos.x, lockPos.z - pos.z)) : Math.min(outer, stickDistance(src.push ?? 0.55));
+        this.reachS[i] += (want - this.reachS[i]) * (1 - Math.exp(-22 * dt)); // eases onto a new lock, smooths jitter
         const others = state.players.map((o, j) => (j === i || o.hp <= 0 ? null : positions[j]));
-        locked = playerAtCrosshair(pos.x, pos.z, p.aim, this.reachS[i], others, (spreadDeg / 2) * DEG, config.playerRadius) !== null;
+        locked = !!lockPos || playerAtCrosshair(pos.x, pos.z, p.aim, this.reachS[i], others, (spreadDeg / 2) * DEG, config.playerRadius) !== null;
         reach = Math.max(MIN_REACH, this.reachS[i]);
       }
       const at = (ang: number, dist: number) =>
@@ -314,7 +319,11 @@ export class AimCursor {
         g.fillText(txt, cp.x + 22, cp.y);
       }
 
-      const c = at(p.aim, reach);
+      // Sticks: the crosshair swings to a new aim (a fresh lock) over a few frames instead of teleporting.
+      if (src.mouse || useCone) this.aimS[i] = p.aim;
+      else this.aimS[i] += Math.atan2(Math.sin(p.aim - this.aimS[i]), Math.cos(p.aim - this.aimS[i])) * (1 - Math.exp(-28 * dt));
+      const shownAim = this.aimS[i];
+      const c = at(shownAim, reach);
       const closed = 1 - open;
       if (useCone) {
         // Crosshair at the cursor: grows in as the cone closes.
@@ -333,7 +342,7 @@ export class AimCursor {
         g.arc(c.x, c.y, 1.8, 0, Math.PI * 2);
         g.fill();
       } else {
-        this.drawSpreadCrosshair(p.aim, reach, c, (spreadDeg / 2) * DEG * open, open, stopAt, !!src.mouse, locked, ready, color, at);
+        this.drawSpreadCrosshair(shownAim, reach, c, (spreadDeg / 2) * DEG * open, open, stopAt, !!src.mouse, locked, ready, color, at);
       }
 
       // Empowered-shot charge ring around the crosshair (kneeling only).

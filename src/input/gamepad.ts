@@ -1,5 +1,6 @@
 import { emptyCommand, type Command } from '../sim/types';
 import { PushHold } from '../render/stickAim';
+import { lockHook } from './lockOn';
 import { screenToWorldDir, type InputDevice } from './devices';
 
 // Standard Gamepad mapping (Xbox names / PlayStation names)
@@ -46,7 +47,7 @@ export class Gamepad implements InputDevice {
     return p;
   }
 
-  poll(): Command {
+  poll(pos: { x: number; z: number } = { x: 0, z: 0 }): Command {
     const c = emptyCommand();
     const p = this.read();
     if (!p) return c;
@@ -55,11 +56,15 @@ export class Gamepad implements InputDevice {
     const move = screenToWorldDir(l.x, -l.y);
     c.moveX = move.x; c.moveZ = move.z;
     this.push.update(r.mag > 0 ? r.mag : null, performance.now());
+    let stickAim: number | null = null;
     if (r.mag > 0) {
       const a = screenToWorldDir(r.x, -r.y);
-      this.lastAim = Math.atan2(a.z, a.x);
+      stickAim = this.lastAim = Math.atan2(a.z, a.x);
       c.aimActive = true;
     }
+    // Lock-on: pointing roughly at a player keeps the aim on them as you both move (lockOn.ts).
+    const locked = lockHook.fn?.(pos, stickAim) ?? null;
+    if (locked !== null) { this.lastAim = locked; c.aimActive = true; }
     c.aim = this.lastAim;
     const b = (i: number) => this.nowButtons[i] ?? false;
     const trigger = (i: number, t: number) => (p.buttons[i]?.value ?? 0) > t || b(i);
