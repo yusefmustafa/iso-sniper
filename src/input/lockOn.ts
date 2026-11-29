@@ -5,7 +5,8 @@ import { aimThrough } from '../sim/sim';
  * them: from then on it follows them every tick, while you move, while they move, after you let
  * go of the stick, and again after they respawn. Pointing the stick well away from them (or at
  * someone else) lets go.
- * Mouse aim never locks.
+ * Mouse aim never locks, and neither does the laser (ADS): it is always aimed by hand. The
+ * lock waits while the laser is up and picks the player up again when it comes down.
  *
  * Hysteresis keeps it steady: grabbing a player takes the stick within ACQUIRE of them, letting
  * go takes more than RELEASE, so wobbling near the edge never flickers between targets. Walking
@@ -73,4 +74,4 @@ export class LockOn {
 }
 
 /** The game sets this: it knows where everyone is. Touch and controllers call it each tick. */
-export const lockHook: { fn: ((pos: { x: number; z: number }, stickAim: number | null) => number | null) | null; lock: LockOn } = { fn: null, lock: new LockOn() };
+export const lockHook: { fn: ((pos: { x: number; z: number }, stickAim: number | null, laser: boolean) => number | null) | null; lock: LockOn } = { fn: null, lock: new LockOn() };
