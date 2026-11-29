@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { isTouchDevice } from '../input/touch';
-import { viewHeight } from './framing';
+import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
 import { settings } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
@@ -528,6 +528,22 @@ export class GameRenderer {
         minZ = Math.min(minZ, q.z); maxZ = Math.max(maxZ, q.z);
       }
     });
+    // Power-ups on the floor stay in the shot while they're up, so nobody forgets the one across
+    // the map (practice pads don't count: they're always there). The players always come first:
+    // a power-up too far away to fit alongside them is left out.
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const maxZoom = state.players.length > 2 ? 36 : 30;
+    const extra: { x: number; z: number }[] = [];
+    if (settings.cameraPowerups === 'on') {
+      for (const k of state.pickups) {
+        if (k.pad || k.cooldown > 0) continue;
+        if (fitsInView([...pos, ...extra, k], aspect, maxZoom, settings.cameraView)) extra.push({ x: k.x, z: k.z });
+      }
+    }
+    for (const q of extra) {
+      minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x);
+      minZ = Math.min(minZ, q.z); maxZ = Math.max(maxZ, q.z);
+    }
     const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
 
     // Critically damped spring toward the target: smooth, never overshoots.
@@ -542,20 +558,11 @@ export class GameRenderer {
     [this.camTarget.x, this.camVel.x] = spring(this.camTarget.x, this.camVel.x, cx);
     [this.camTarget.z, this.camVel.z] = spring(this.camTarget.z, this.camVel.z, cz);
 
-    // Zoom: fit the players' spread in screen space, within limits.
-    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-    const right = new THREE.Vector2(Math.SQRT1_2, -Math.SQRT1_2); // screen right on the ground
-    const up = new THREE.Vector2(-Math.SQRT1_2, -Math.SQRT1_2); // screen up on the ground
-    let sw = 0, sh = 0;
-    for (const a of pos) for (const b of pos) {
-      const dx = a.x - b.x, dz = a.z - b.z;
-      sw = Math.max(sw, Math.abs(dx * right.x + dz * right.y));
-      sh = Math.max(sh, Math.abs(dx * up.x + dz * up.y) * 0.78); // ground foreshortening at this camera pitch
-    }
+    // Zoom: fit the players' (and power-ups') spread in screen space, within limits.
     // A free-for-all can spread across the whole arena, so it may zoom out further than a duel.
-    const maxZoom = state.players.length > 2 ? 36 : 30;
+    const { sw, sh } = screenSpread([...pos, ...extra]);
     // Every screen shape sees the same amount of arena (render/framing.ts).
-    const want = viewHeight(sw, sh, aspect, maxZoom, settings.cameraView);
+    const want = viewHeight(sw, sh, aspect, maxZoom, settings.cameraView, CAMERA_ZOOM[settings.cameraZoom]);
     [this.zoom, this.zoomVel] = spring(this.zoom, this.zoomVel, want);
     this.applyZoom();
 

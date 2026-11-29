@@ -38,6 +38,10 @@ export interface Settings {
   botLevel: 'easy' | 'normal' | 'hard';
   /** Dev: camera framing. 'equal': every screen shape sees the same arena area. 'wide': fixed height, wider screens see more (the old way). */
   cameraView: 'equal' | 'wide';
+  /** Dev: how far out the camera sits when the players are close (render/framing.ts CAMERA_ZOOM). */
+  cameraZoom: 'close' | 'normal' | 'far';
+  /** Dev: power-ups on the floor stay in the camera's frame while they're up. */
+  cameraPowerups: 'on' | 'off';
   /** Touch and controller: the aim locks onto the player you point the stick at, and follows them. */
   lockOn: 'on' | 'off';
   /** Touch controls only: while aiming, the laser is pulled a little toward a player it nearly covers. */
@@ -61,7 +65,7 @@ export interface Settings {
 
 const KEY = 'snipefight:settings:v4'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', bodyStyle: 'tactical', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'low', bodyStyle: 'tactical', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap',
   powerupLook: 'badge', powerupNames: 'on' };
 
@@ -131,6 +135,16 @@ const choices: Choice<keyof Settings>[] = [
     key: 'cameraView', label: 'Camera view', dev: true,
     hint: 'Same area: every screen sees the same amount of arena as a 16:9 monitor, so a wide phone gets a bit more width and a bit less height instead of seeing more. Wider sees more: the old way, fixed height, so a phone in landscape saw about 20% more to the sides than a desktop.',
     options: [{ value: 'equal', label: 'Same area' }, { value: 'wide', label: 'Wider sees more' }],
+  },
+  {
+    key: 'cameraZoom', label: 'Camera zoom', dev: true,
+    hint: 'How far out the camera sits when the players are close together (it still pulls out to fit everyone). Close: the old view. Normal: about 23% more arena each way. Far: about 46% more. The same on every screen.',
+    options: [{ value: 'close', label: 'Close' }, { value: 'normal', label: 'Normal' }, { value: 'far', label: 'Far' }],
+  },
+  {
+    key: 'cameraPowerups', label: 'Camera shows power-ups', dev: true,
+    hint: 'On: while a power-up is on the floor the camera pulls out to keep it in frame, so you can see it across the map. Off: the camera frames only the players.',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'laserAssist', label: 'Touch laser help',
