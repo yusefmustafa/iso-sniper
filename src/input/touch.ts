@@ -71,7 +71,7 @@ export class TouchControls implements InputDevice {
     this.el.innerHTML = `
       <div class="tzone left"></div><div class="tzone right"></div>
       <div class="tstick move"><i></i></div><div class="tstick look"><i></i></div>
-      <button class="tbtn tjoy ads" aria-label="Aim down sights: hold, drag to aim, lift to shoot"><b>ADS</b><i></i></button>
+      <button class="tbtn tjoy ads" aria-label="Aim: hold, drag to aim, lift to shoot"><b>AIM</b><i></i></button>
       <button class="tbtn roll" aria-label="Roll">ROLL</button>
       <button class="tbtn tjoy fire" aria-label="Fire: drag to aim, lift to shoot"><b>FIRE</b><i></i></button>
       <button class="tbtn menu" aria-label="Menu"><span></span><span></span></button>`;
