@@ -1,8 +1,8 @@
 import type { PowerupKind } from '../sim/types';
 
 /** Each power-up's color: the bubble, its icon, the pickup burst and the chip over your head. */
-export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, fmj: 0xffc24a, shotgun: 0xff6b4a };
-export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', fmj: 'FMJ', shotgun: 'SHOTGUN' };
+export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, fmj: 0xffc24a, shotgun: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff };
+export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', fmj: 'FMJ', shotgun: 'SHOTGUN', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE' };
 
 const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
 const cache = new Map<PowerupKind, HTMLCanvasElement>();
@@ -13,6 +13,8 @@ const urls = new Map<PowerupKind, string>();
  *   Phase: three chevrons, the back two fading like afterimages.
  *   FMJ: a bullet punching through a wall.
  *   Shotgun: a shell.
+ *   Ricochet: a shot glancing off a wall in a V.
+ *   Tripwire: a wire pulled taut between two spikes.
  */
 export function iconCanvas(kind: PowerupKind): HTMLCanvasElement {
   const hit = cache.get(kind);
@@ -54,6 +56,38 @@ export function iconCanvas(kind: PowerupKind): HTMLCanvasElement {
     g.globalAlpha = 1;
     g.fillStyle = '#7a5a1e';
     g.fillRect(14, 50, 6, 28);
+  } else if (kind === 'ricochet') {
+    // Wall along the bottom, a bullet path coming down into it and bouncing back up.
+    g.shadowBlur = 0;
+    g.fillStyle = '#8f96a3';
+    g.fillRect(14, 96, 100, 14);
+    g.shadowBlur = 10;
+    g.strokeStyle = color; g.lineWidth = 12;
+    g.setLineDash([]);
+    g.beginPath(); g.moveTo(18, 24); g.lineTo(64, 90); g.lineTo(106, 30); g.stroke();
+    // Arrow head on the outgoing leg.
+    g.fillStyle = color;
+    g.beginPath(); g.moveTo(114, 18); g.lineTo(92, 30); g.lineTo(110, 44); g.closePath(); g.fill();
+    // Spark where it hit.
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(64, 90, 7, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'tripwire') {
+    // Two spikes in the ground and a glowing wire strung low between them.
+    g.shadowBlur = 0;
+    g.fillStyle = '#c9ced8';
+    for (const x of [22, 106]) {
+      g.beginPath(); g.moveTo(x - 9, 98); g.lineTo(x + 9, 98); g.lineTo(x, 112); g.closePath(); g.fill();
+      g.fillRect(x - 6, 58, 12, 42);
+      g.fillStyle = '#7b8190'; g.fillRect(x - 9, 54, 18, 8); g.fillStyle = '#c9ced8';
+    }
+    g.shadowBlur = 14;
+    g.strokeStyle = color; g.lineWidth = 7;
+    g.beginPath(); g.moveTo(22, 74); g.lineTo(106, 74); g.stroke();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(22, 74); g.lineTo(106, 74); g.stroke();
+    // A spark running along it.
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.arc(70, 74, 7, 0, Math.PI * 2); g.fill();
   } else {
     // A shell, tilted: color hull, brass head, crimped top.
     g.save();

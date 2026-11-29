@@ -10,10 +10,11 @@ export function createTuningPanel(locked: () => boolean = () => false) {
     Shooting: ['hipSpreadDeg', 'hipBloom', 'hipSpreadStillDeg', 'hipSpreadSprintDeg', 'boltTime', 'kneelChargeTime', 'chargedBeamRadius', 'chargedBoltTime', 'chargedPierce', 'inputBuffer'],
     'Hit feel': ['hitstopFrames', 'chargedHitstopFrames', 'knockback', 'hitStunTime', 'invulnTime', 'selfKnockback', 'knockbackTime', 'finalShotSlowmo', 'finalShotSlowmoTime'],
     'Power-ups': ['powerups', 'pickupFirstDelay', 'pickupInterval', 'pickupMax', 'pickupLifetime', 'pickupRadius', 'pickupPadRespawn',
-      'phaseCharges', 'phaseDistance', 'phaseSlide', 'phaseTime', 'phaseCooldown', 'fmjShots', 'shotgunShots', 'shotgunSpreadDeg', 'shotgunPellets', 'shotgunRange', 'shotgunBoltTime', 'shotgunKnockback'],
+      'phaseCharges', 'phaseDistance', 'phaseSlide', 'phaseTime', 'phaseCooldown', 'fmjShots', 'shotgunShots', 'shotgunSpreadDeg', 'shotgunPellets', 'shotgunRange', 'shotgunBoltTime', 'shotgunKnockback',
+      'ricochetShots', 'tripwireShots', 'tripwireSpeed', 'tripwireLifetime', 'tripwireSnap', 'tripwireMax'],
     Match: ['maxHp', 'chargedDamage', 'roundsToWin', 'respawnTime', 'respawnInvulnTime'],
   };
-  const ints = new Set(['hipBloom', 'powerups', 'phaseCharges', 'pickupMax', 'fmjShots', 'shotgunShots', 'shotgunPellets', 'rollTowardCursor', 'chargedPierce', 'hitstopFrames', 'chargedHitstopFrames', 'maxHp', 'chargedDamage', 'roundsToWin']);
+  const ints = new Set(['hipBloom', 'powerups', 'phaseCharges', 'pickupMax', 'fmjShots', 'shotgunShots', 'shotgunPellets', 'ricochetShots', 'tripwireShots', 'tripwireSnap', 'tripwireMax', 'rollTowardCursor', 'chargedPierce', 'hitstopFrames', 'chargedHitstopFrames', 'maxHp', 'chargedDamage', 'roundsToWin']);
   for (const [name, keys] of Object.entries(groups)) {
     const f = gui.addFolder(name);
     for (const k of keys) {
