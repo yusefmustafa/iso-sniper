@@ -391,14 +391,14 @@ export class Hud {
     this.stage.setPreview(null);
   }
 
-  /** Eight big named swatches; colors other players have are crossed out. Hovering one tries it on your character. */
+  /** Eight big swatches (names only in the tooltip); colors other players have are crossed out. Hovering one tries it on your character. */
   private renderColors() {
     const ctx = this.colorCtx;
     if (!ctx) return;
-    this.colorPanel.innerHTML = `<p class="eyebrow">Your color</p><div class="color-grid" role="radiogroup" aria-label="Your color">${PALETTE.map((c, i) => {
+    this.colorPanel.innerHTML = `<div class="color-grid" role="radiogroup" aria-label="Your color">${PALETTE.map((c, i) => {
       const taken = ctx.taken.includes(i) && i !== ctx.current;
       return `<button data-color="${i}" style="--c:${hex(c.hex)}" role="radio" aria-checked="${i === ctx.current}" ${taken ? 'disabled' : ''}
-        title="${c.name}${taken ? ' (taken)' : ''}"><i></i><span>${taken ? 'Taken' : c.name}</span></button>`;
+        title="${c.name}${taken ? ' (taken)' : ''}" aria-label="${c.name}${taken ? ' (taken)' : ''}"><i></i></button>`;
     }).join('')}</div>`;
     this.colorPanel.hidden = false;
     this.join.querySelector('.color-btn')?.setAttribute('aria-expanded', 'true');
