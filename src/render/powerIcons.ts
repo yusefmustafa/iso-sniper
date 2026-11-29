@@ -140,11 +140,11 @@ const urls = new Map<PowerupKind, string>();
 /**
  * The badge: a chunky sticker in the power-up's color, each kind its own shape so they differ
  * even without color, with a bold white picture in a dark outline. 256 px, transparent around it.
- *   Phase (circle): a little ghost zipping along.
+ *   Phase (circle): a stick figure sprinting.
  *   FMJ (hexagon): a bullet bursting through a brick wall.
- *   Shotgun (rounded square): three shells fanned out.
- *   Ricochet (diamond): a shot bouncing off a wall with a boing.
- *   Tripwire (warning triangle): a boot catching a wire.
+ *   Shotgun (rounded square): a double-barrel shotgun.
+ *   Ricochet (diamond): a 45 degree angle with its arc, a bullet at the end.
+ *   Tripwire (warning triangle): a spy gadget, a laser emitter beaming to a receiver.
  */
 export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
   const hit = badgeCache.get(kind);
@@ -202,30 +202,27 @@ export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
     g.strokeStyle = color; g.lineWidth = w; g.stroke();
   };
 
-  if (kind === 'phase') {
-    // Speed streaks behind it, then the ghost leaning into the dash.
-    for (const [y, x0, a] of [[106, 52, 0.55], [136, 42, 0.85], [166, 56, 0.55]] as const) {
-      g.globalAlpha = a; line([[x0, y], [x0 + 30, y]], '#ffffff', 10); g.globalAlpha = 1;
+  /** Thick limbs: every outline first, then every white stroke, so joints don't show seams. */
+  const limbs = (paths: number[][][], w: number) => {
+    for (const [pass, color, lw] of [[0, INK, w + 12], [1, '#ffffff', w]] as const) {
+      void pass;
+      g.strokeStyle = color; g.lineWidth = lw;
+      for (const pts of paths) { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const q of pts.slice(1)) g.lineTo(q[0], q[1]); g.stroke(); }
     }
-    g.save();
-    g.translate(146, 136); g.rotate(0.22);
-    sticker(() => {
-      g.beginPath();
-      g.moveTo(-46, 52); g.lineTo(-46, -8);
-      g.arc(0, -8, 46, Math.PI, 0);
-      g.lineTo(46, 52);
-      // wavy tail
-      g.quadraticCurveTo(38, 66, 30, 52); g.quadraticCurveTo(22, 38, 14, 52); g.quadraticCurveTo(6, 66, -2, 52);
-      g.quadraticCurveTo(-10, 38, -18, 52); g.quadraticCurveTo(-26, 66, -34, 52); g.quadraticCurveTo(-40, 42, -46, 52);
-      g.closePath();
-    });
-    g.fillStyle = INK;
-    g.beginPath(); g.ellipse(-4, -10, 8, 12, 0, 0, Math.PI * 2); g.ellipse(24, -10, 8, 12, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#ffffff';
-    g.beginPath(); g.arc(-2, -14, 3, 0, Math.PI * 2); g.arc(26, -14, 3, 0, Math.PI * 2); g.fill();
-    g.fillStyle = shade(col, 0.2); // little blush
-    g.beginPath(); g.ellipse(-16, 8, 7, 4, 0, 0, Math.PI * 2); g.ellipse(36, 8, 7, 4, 0, 0, Math.PI * 2); g.fill();
-    g.restore();
+  };
+  if (kind === 'phase') {
+    // A stick figure in a flat-out sprint, with speed streaks behind it.
+    for (const [y, x0, a] of [[96, 46, 0.5], [128, 38, 0.85], [160, 50, 0.5]] as const) {
+      g.globalAlpha = a; line([[x0, y], [x0 + 26, y]], '#ffffff', 10); g.globalAlpha = 1;
+    }
+    limbs([
+      [[148, 88], [124, 140]], // torso, leaning into the run
+      [[142, 100], [166, 118], [186, 100]], // front arm
+      [[142, 100], [114, 108], [96, 128]], // back arm
+      [[124, 140], [156, 154], [150, 196]], // front leg
+      [[124, 140], [104, 170], [72, 166]], // back leg kicked up
+    ], 15);
+    sticker(() => { g.beginPath(); g.arc(158, 66, 21, 0, Math.PI * 2); }, '#ffffff', 12);
   } else if (kind === 'fmj') {
     // A brick wall with the bullet's nose bursting out of it and chunks flying.
     const wall = () => { g.beginPath(); g.roundRect(118, 52, 44, 152, 6); };
@@ -248,59 +245,51 @@ export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
       g.restore();
     }
   } else if (kind === 'shotgun') {
-    // Three shells fanned out like a hand of cards.
-    for (const a of [-0.24, 0.24, 0]) {
-      g.save(); g.translate(128, 330); g.rotate(a);
-      sticker(() => { g.beginPath(); g.roundRect(-20, -272, 40, 108, [16, 16, 4, 4]); }, '#ffffff');
-      sticker(() => { g.beginPath(); g.roundRect(-23, -170, 46, 36, 4); }, '#ffd36b');
-      g.fillStyle = INK; g.fillRect(-25, -146, 50, 7);
-      g.strokeStyle = shade(col, -0.2); g.lineWidth = 5; // crimp lines
-      g.beginPath(); g.moveTo(-10, -266); g.lineTo(-5, -254); g.moveTo(10, -266); g.lineTo(5, -254); g.stroke();
-      g.restore();
-    }
+    // A double-barrel, side on: wooden stock, steel action, two barrels stacked.
+    g.save(); g.translate(124, 132); g.rotate(-0.22); g.scale(0.82, 0.82);
+    sticker(() => { // stock
+      g.beginPath(); g.moveTo(-100, -6); g.lineTo(-40, -14); g.lineTo(-30, 12); g.lineTo(-58, 18); g.quadraticCurveTo(-90, 34, -104, 30); g.closePath();
+    }, '#b8733f');
+    sticker(() => { g.beginPath(); g.roundRect(-38, -20, 44, 36, 6); }, '#d6dbe4'); // action
+    sticker(() => { g.beginPath(); g.arc(-14, 22, 11, 0, Math.PI); }, 'rgba(0,0,0,0)', 7); // trigger guard
+    sticker(() => { g.beginPath(); g.roundRect(0, -20, 104, 17, 5); }, '#ffffff'); // top barrel
+    sticker(() => { g.beginPath(); g.roundRect(0, -3, 104, 17, 5); }, '#ffffff'); // bottom barrel
+    sticker(() => { g.beginPath(); g.roundRect(4, 14, 46, 10, 4); }, '#b8733f', 9); // fore-end
+    g.fillStyle = INK; // muzzles
+    g.beginPath(); g.arc(102, -11.5, 4.5, 0, Math.PI * 2); g.arc(102, 5.5, 4.5, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff'; g.globalAlpha = 0.45; g.fillRect(-36, -16, 8, 26); g.globalAlpha = 1; // shine
+    g.restore();
   } else if (kind === 'ricochet') {
-    // A wall at the bottom, the shot coming in and springing back up, with a boing star.
-    sticker(() => { g.beginPath(); g.roundRect(58, 172, 140, 22, 8); }, '#d6dbe4');
-    line([[78, 84], [128, 160], [182, 84]], '#ffffff', 16);
-    sticker(() => { g.beginPath(); g.moveTo(200, 56); g.lineTo(158, 74); g.lineTo(192, 104); g.closePath(); }, '#ffffff', 11);
-    // Bounce star
-    g.save(); g.translate(128, 158);
-    sticker(() => {
-      g.beginPath();
-      for (let i = 0; i < 10; i++) { const r = i % 2 ? 11 : 26, a = -Math.PI / 2 + (i / 10) * Math.PI * 2; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-      g.closePath();
-    }, '#fff27a', 9);
+    // A 45 degree angle with its arc marked, and a bullet riding out along the rising side.
+    const vx = 70, vy = 168, len = 72;
+    line([[vx, vy], [182, vy]], '#ffffff', 12);
+    line([[vx, vy], [vx + len, vy - len]], '#ffffff', 12);
+    g.strokeStyle = INK; g.lineWidth = 16;
+    g.beginPath(); g.arc(vx, vy, 54, -Math.PI / 4, 0); g.stroke();
+    g.strokeStyle = '#fff27a'; g.lineWidth = 8; g.stroke();
+    g.save(); g.translate(vx + len, vy - len); g.rotate(-Math.PI / 4); g.scale(0.72, 0.72);
+    sticker(() => { g.beginPath(); g.roundRect(2, -13, 22, 26, 3); }, '#ffe08a', 11); // case
+    sticker(() => { g.beginPath(); g.moveTo(22, -13); g.lineTo(34, -13); g.quadraticCurveTo(54, -10, 56, 0); g.quadraticCurveTo(54, 10, 34, 13); g.lineTo(22, 13); g.closePath(); }, '#ffffff', 11);
     g.restore();
-    // Motion arcs by the incoming leg
-    g.strokeStyle = '#ffffff'; g.lineWidth = 6; g.globalAlpha = 0.8;
-    g.beginPath(); g.arc(68, 118, 16, -2.2, -0.9); g.stroke();
-    g.beginPath(); g.arc(196, 136, 16, -2.3, -1.0); g.stroke();
-    g.globalAlpha = 1;
   } else {
-    // Warning-sign triangle: two stakes, a taut wire, and a boot tripping over it.
-    const wireY = 190;
-    for (const x of [64, 192]) sticker(() => { g.beginPath(); g.roundRect(x - 7, wireY - 20, 14, 30, 4); }, '#d6dbe4', 9);
-    g.strokeStyle = INK; g.lineWidth = 12;
-    g.beginPath(); g.moveTo(64, wireY - 10); g.quadraticCurveTo(140, wireY + 4, 192, wireY - 10); g.stroke();
-    g.strokeStyle = '#ffffff'; g.lineWidth = 5; g.stroke();
-    // The boot: tipped forward, toe caught on the wire.
-    g.save(); g.translate(122, 140); g.rotate(0.38);
-    sticker(() => {
-      g.beginPath();
-      g.moveTo(-24, -50); g.lineTo(8, -50); g.lineTo(8, -4);
-      g.quadraticCurveTo(44, -4, 50, 14); g.lineTo(50, 22); g.lineTo(-28, 22); g.lineTo(-28, -10); g.closePath();
-    }, '#ffffff', 11);
-    g.fillStyle = INK;
-    g.beginPath(); g.roundRect(-32, 18, 86, 12, 4); g.fill(); // chunky sole
-    g.fillRect(-26, -48, 32, 8); // cuff
-    g.strokeStyle = INK; g.lineWidth = 4; // laces
-    g.beginPath(); for (const y of [-28, -16]) { g.moveTo(-2, y); g.lineTo(14, y + 6); } g.moveTo(16, -2); g.lineTo(26, 6); g.stroke();
+    // Spy gadget: a sleek emitter with an antenna and a red light, a laser beam across to a receiver.
+    const y = 168;
+    g.save(); // beam glow
+    g.shadowColor = '#ffffff'; g.shadowBlur = 14;
+    g.strokeStyle = shade(col, 0.5); g.lineWidth = 10;
+    g.beginPath(); g.moveTo(116, y); g.lineTo(172, y); g.stroke();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 4; g.stroke();
     g.restore();
-    // Little shock lines and a surprised "!".
-    g.strokeStyle = '#ffffff'; g.lineWidth = 6;
-    g.beginPath(); g.moveTo(186, 140); g.lineTo(196, 130); g.moveTo(190, 158); g.lineTo(204, 156); g.stroke();
-    g.font = '900 44px system-ui, sans-serif'; g.textAlign = 'center'; g.lineWidth = 9; g.strokeStyle = INK;
-    g.strokeText('!', 82, 132); g.fillStyle = '#fff27a'; g.fillText('!', 82, 132);
+    line([[96, 140], [108, 92]], '#d6dbe4', 5); // antenna
+    sticker(() => { g.beginPath(); g.arc(109, 86, 8, 0, Math.PI * 2); }, '#ff4d5e', 8);
+    sticker(() => { g.beginPath(); g.roundRect(64, 140, 52, 52, 12); }, '#2c303b'); // emitter body
+    g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.roundRect(70, 145, 40, 10, 5); g.fill(); // sheen
+    g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 3; // vents
+    g.beginPath(); for (const vy of [164, 172, 180]) { g.moveTo(72, vy); g.lineTo(94, vy); } g.stroke();
+    sticker(() => { g.beginPath(); g.arc(116, y, 11, 0, Math.PI * 2); }, '#ffffff', 8); // lens
+    g.fillStyle = shade(col, 0.2); g.beginPath(); g.arc(116, y, 5.5, 0, Math.PI * 2); g.fill();
+    sticker(() => { g.beginPath(); g.roundRect(170, 152, 20, 32, 7); }, '#2c303b', 9); // receiver
+    g.fillStyle = '#ff4d5e'; g.beginPath(); g.arc(180, 161, 3.5, 0, Math.PI * 2); g.fill();
   }
   badgeCache.set(kind, c);
   return c;
