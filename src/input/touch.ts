@@ -1,5 +1,6 @@
 import { emptyCommand, type Command } from '../sim/types';
 import { PushHold } from '../render/stickAim';
+import { lockHook } from './lockOn';
 import { screenToWorldDir, type InputDevice } from './devices';
 
 /**
@@ -269,15 +270,20 @@ export class TouchControls implements InputDevice {
 
     // Aim: whichever stick is pushed past its deadzone, the shooting sticks first.
     let push: number | null = null;
+    let stickAim: number | null = null;
     for (const s of [this.ads, this.fire, this.look]) {
       const a = this.read(s);
       if (a.mag > AIM_DEAD) {
-        this.lastAim = this.toAim(playerPos, a); this.hasAimed = true;
+        stickAim = this.toAim(playerPos, a);
+        this.lastAim = stickAim; this.hasAimed = true;
         push = (a.mag - AIM_DEAD) / (1 - AIM_DEAD);
         break;
       }
     }
     this.push.update(push, performance.now());
+    // Lock-on: pointing roughly at a player keeps the aim on them as you both move (lockOn.ts).
+    const locked = lockHook.fn?.(playerPos, stickAim) ?? null;
+    if (locked !== null) { this.lastAim = locked; this.hasAimed = true; }
     // Once you've aimed, you keep facing that way (like a mouse cursor) instead of turning to where you walk.
     c.aimActive = this.hasAimed;
     c.ads = adsDown;
@@ -291,7 +297,7 @@ export class TouchControls implements InputDevice {
       c.aimActive = true; c.fire = true; c.ads = this.shotAds; shotRoll = this.shotRoll;
     }
     // Aim help only for the laser: a hip shot spreads anyway.
-    if (c.ads && this.assist) aim = this.assist(playerPos, aim);
+    if (c.ads && this.assist && locked === null) aim = this.assist(playerPos, aim);
     return this.finish(c, aim, inWindow, shotRoll);
   }
 

@@ -6,6 +6,7 @@ import { KeyboardMouse } from './input/keyboardMouse';
 import { InputManager } from './input/manager';
 import { isTouchDevice, TouchControls } from './input/touch';
 import { touchAssist } from './input/assist';
+import { lockHook } from './input/lockOn';
 import { broadcastMesh, type Mesh } from './net/mesh';
 import { FULL_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from './net/lobby';
 import { cleanName, nameError } from './net/names';
@@ -120,7 +121,7 @@ let playAgain = false; // the results card's Play again button: sent as Start on
 let resultsShown = false; // the results card frees the mouse so its buttons can be clicked
 let state: GameState = createGame(); // rendered behind the lobby
 // Dev builds only: lets browser tests read the live game (aim, positions) instead of guessing from pixels.
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor };
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock };
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
 let session: RollbackSession | null = null;
@@ -301,6 +302,13 @@ window.addEventListener('pointerup', (e) => {
   if (e.pointerType !== 'touch' || mode === 'lobby') return;
   goFullscreen();
 });
+
+// Sticks and touch lock onto the player you point at (input/lockOn.ts). Mouse aim never does.
+lockHook.fn = (pos, stickAim) => {
+  if (settings.lockOn !== 'on' || mode === 'lobby') { lockHook.lock.clear(); return null; }
+  const me = mode === 'online' && session ? session.local : 0;
+  return lockHook.lock.update(me, pos, stickAim, state.players.map((o) => ({ x: o.x, z: o.z, alive: o.hp > 0 })));
+};
 
 if (touch) {
   touch.onMenu = () => { menuOpen = true; };
