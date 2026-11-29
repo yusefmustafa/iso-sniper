@@ -70,7 +70,7 @@ export class Character {
   private stepDir = new THREE.Vector2(1, 0);
   private head = new THREE.Group(); // head + visor, pivots at the neck (drops onto the scope while aiming)
   private aimAmt = 0; // 0..1 smoothed: rifle up at the eye (aimPose 'eye')
-  private slideAge = SLIDE_DONE; // seconds since a Phase blink landed (phaseLanding 'slide')
+  private slideAge = SLIDE_DONE; // seconds since a Phase blink landed (phaseLand 'slide')
   private slideAmt = 0; // 0..1 the slide-to-stop pose
   private slideDir = new THREE.Vector2(1, 0);
   private sparkClock = 0;
@@ -308,6 +308,8 @@ export class Character {
 
   /** Slide sparks off the back knee and the dragging hand, and the skid marks they leave. */
   private updateFx(dt: number) {
+    const big = settings.phaseLand === 'slide';
+    const SLIDE_HOLD = big ? SLIDE_HOLD_BIG : SLIDE_HOLD_REC;
     const sliding = this.slideAmt > 0.4 && this.slideAge < SLIDE_HOLD;
     if (sliding) {
       this.root.updateMatrixWorld(true);
@@ -315,20 +317,22 @@ export class Character {
       const hand = this.arms[1].hand.getWorldPosition(_p2);
       const heel = this.legs[0].ankle.getWorldPosition(_p3);
       // Marks: one under the dragging knee, one under the braced front heel.
-      [knee, heel].forEach((pt, i) => {
+      (big ? [knee, heel] : [heel]).forEach((pt, j, list) => {
+        const i = list.length === 1 ? 1 : j;
         const m = this.marks[i];
         if (m.life <= 0) { m.from.set(pt.x, 0.012 + i * 0.002, pt.z); m.life = 1; }
         const dx = pt.x - m.from.x, dz = pt.z - m.from.z;
         const len = Math.hypot(dx, dz);
         m.mesh.position.copy(m.from);
         m.mesh.rotation.y = -Math.atan2(dz, dx);
-        m.mesh.scale.set(Math.max(0.05, len), 1, i === 0 ? 0.2 : 0.14);
+        m.mesh.scale.set(Math.max(0.05, len), 1, !big ? 0.08 : i === 0 ? 0.2 : 0.14);
         m.mesh.visible = true;
       });
       this.sparkClock += dt;
-      while (this.sparkClock > 0.008) {
-        this.sparkClock -= 0.008;
-        const from = Math.random() < 0.6 ? knee : hand;
+      const every = big ? 0.008 : 0.045; // recover: a few flecks off the heel, not a grind
+      while (this.sparkClock > every) {
+        this.sparkClock -= every;
+        const from = !big ? heel : Math.random() < 0.6 ? knee : hand;
         const s = this.sparks.find((q) => q.life <= 0);
         if (!s) break;
         s.mesh.position.set(from.x, 0.06, from.z);
@@ -352,11 +356,11 @@ export class Character {
     let markLife = 0;
     for (const m of this.marks) {
       if (m.life <= 0) continue;
-      if (!sliding) m.life -= dt / 0.9;
+      if (!sliding) m.life -= dt / (big ? 0.9 : 0.4);
       if (m.life <= 0) m.mesh.visible = false;
       markLife = Math.max(markLife, m.life);
     }
-    this.markMat.opacity = 0.9 * markLife * markLife;
+    this.markMat.opacity = (big ? 0.9 : 0.35) * markLife * markLife;
   }
 
   /** Show every afterimage once (for shader prewarming). */
@@ -372,20 +376,24 @@ export class Character {
     if (!frozen) this.updateGhosts(dt);
     const tactical = settings.walkStyle === 'tactical';
     const eyeAim = settings.aimPose === 'eye';
-    const slideOn = settings.phaseLanding === 'slide';
+    const slideOn = settings.phaseLand !== 'old';
+    const bigSlide = settings.phaseLand === 'slide';
+    const SLIDE_HOLD = bigSlide ? SLIDE_HOLD_BIG : SLIDE_HOLD_REC, SLIDE_END = bigSlide ? SLIDE_DONE_BIG : SLIDE_DONE_REC;
+    const W = bigSlide ? 1 : 0.4; // recover: a much lighter version of the pose
     const skidding = p.stance === 'roll' && p.rollPhased;
     if (!frozen) {
       // The slide plays out on its own clock, a beat longer than the sim's skid. Moving off or aiming cuts it short.
       const cut = !skidding && (p.ads || Math.hypot(p.vx, p.vz) > config.walkSpeed * 0.5 || p.stance === 'roll' || p.stance === 'sprint');
       this.slideAge = Math.min(SLIDE_DONE, this.slideAge + dt * (cut ? 3 : 1));
+      if (this.slideAge >= SLIDE_END) this.slideAge = SLIDE_DONE;
       if (skidding) this.slideAge = Math.min(this.slideAge, SLIDE_HOLD - 0.06); // hold for as long as the sim's slide lasts
       if (!slideOn) this.slideAge = SLIDE_DONE;
     }
     // Pose amount: snaps in on landing, holds through the slide, then lets go (the spring up is in the rise term).
     const sa = this.slideAge;
-    this.slideAmt = sa >= SLIDE_DONE ? 0 : ramp(sa, 0, SLIDE_IN) * (1 - ramp(sa, SLIDE_HOLD, SLIDE_DONE));
+    this.slideAmt = sa >= SLIDE_DONE ? 0 : ramp(sa, 0, SLIDE_IN) * (1 - ramp(sa, SLIDE_HOLD, SLIDE_END));
     // Spring out of it: a quick rise that overshoots tall, then settles.
-    const rise = sa > SLIDE_HOLD && sa < SLIDE_DONE ? Math.sin(Math.PI * (sa - SLIDE_HOLD) / (SLIDE_DONE - SLIDE_HOLD)) : 0;
+    const rise = sa > SLIDE_HOLD && sa < SLIDE_END ? W * Math.sin(Math.PI * (sa - SLIDE_HOLD) / (SLIDE_END - SLIDE_HOLD)) : 0;
 
     // ---- roll phase, 0..1, straight from the sim's roll timer so it lines up with the movement.
     const total = secToTicks(config.rollTime);
@@ -469,7 +477,7 @@ export class Character {
     }
 
     // ---- body: lean, kneel crouch, step bob, and lowered to the floor while tucked.
-    const sl = this.slideAmt;
+    const sl = this.slideAmt * W;
     // Tactical: a low, smooth glide (a small dip as each foot passes) instead of a hop on every step.
     const bobY = tactical
       ? (0.5 - 0.5 * Math.cos(this.bob * 2)) * (0.014 + 0.05 * this.sprintAmt) * this.walk * (1 - this.tuck) - 0.07 * this.walk * (1 - this.sprintAmt)
@@ -490,7 +498,7 @@ export class Character {
     this.head.position.set(0.06 * this.aimAmt, NECK_Y - 0.05 * this.aimAmt, 0.035 * this.aimAmt);
     this.head.rotation.set(0.18 * this.aimAmt, 0, -0.32 * this.aimAmt + 0.35 * sl);
     // Landing squash, then a stretch as you spring up.
-    const squash = sa < SLIDE_DONE ? 0.16 * (1 - ramp(sa, 0, 0.12)) * ramp(sa, 0, 0.02) : 0;
+    const squash = sa < SLIDE_DONE ? 0.16 * W * (1 - ramp(sa, 0, 0.12)) * ramp(sa, 0, 0.02) : 0;
     this.pivot.scale.set(1 - 0.1 * this.tuck + squash, 1 - 0.1 * this.tuck - squash + 0.06 * rise, 1 - 0.1 * this.tuck);
 
     // ---- legs
@@ -538,7 +546,8 @@ export class Character {
     this.gun.updateMatrix();
     // One-hand carry frees the left arm to swing with the stride.
     // In a slide the left hand lets go and drags on the floor out to the side.
-    const freeLeft = Math.max((settings.sprintCarry === 'onehand' ? this.gunDown : 0) * (1 - this.tuck), sl);
+    // (Recover keeps both hands on the rifle.)
+    const freeLeft = Math.max((settings.sprintCarry === 'onehand' ? this.gunDown : 0) * (1 - this.tuck), bigSlide ? sl : 0);
     this.arms.forEach((arm, i) => {
       if (i === 1 && freeLeft > 0.01) {
         const swingFwd = -Math.sin(this.bob) * 0.26 * this.walk; // opposite the left leg
@@ -661,7 +670,10 @@ const _slideHand = new THREE.Vector3(-0.35, 0.55, -0.75);
 const _whiteSpark = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
 const NECK_Y = 1.55;
 /** Phase slide timeline (seconds after landing): snap into the pose, hold it sliding, spring up. */
-const SLIDE_IN = 0.035, SLIDE_HOLD = 0.26, SLIDE_DONE = 0.56;
+const SLIDE_IN = 0.035;
+/** Big slide: hold it, then spring up. Recover (default): a short settle out of the blink. */
+const SLIDE_HOLD_BIG = 0.26, SLIDE_DONE_BIG = 0.56, SLIDE_HOLD_REC = 0.1, SLIDE_DONE_REC = 0.34;
+const SLIDE_DONE = SLIDE_DONE_BIG; // the longest, for "not sliding" 
 const GHOSTS = 7;
 const _white = new THREE.Color(0xffffff);
 
