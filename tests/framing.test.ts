@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_VIEW, REF_ASPECT, viewHeight } from '../src/render/framing';
+import { fitsInView, MIN_VIEW, REF_ASPECT, screenSpread, viewHeight } from '../src/render/framing';
 
 const area = (aspect: number, h: number) => h * h * aspect;
 
@@ -25,5 +25,26 @@ describe('camera framing', () => {
     const phone = 2.16;
     const h = viewHeight(20, 0, phone, 30);
     expect(h * phone).toBeGreaterThanOrEqual(20 + 9 - 1e-9);
+  });
+});
+
+describe('camera zoom setting', () => {
+  it('sits further out at Normal and Far, the same area on every screen', () => {
+    for (const [z, h] of [[13, 13], [16, 16], [19, 19]]) expect(viewHeight(0, 0, REF_ASPECT, 30, 'equal', z)).toBe(h);
+    const ref = area(REF_ASPECT, viewHeight(0, 0, REF_ASPECT, 30, 'equal', 16));
+    expect(area(2.16, viewHeight(0, 0, 2.16, 30, 'equal', 16))).toBeCloseTo(ref, 6);
+  });
+});
+
+describe('power-ups in frame', () => {
+  it('matches the old in-scene spread math', () => {
+    const { sw, sh } = screenSpread([{ x: 0, z: 0 }, { x: 4, z: -2 }]);
+    expect(sw).toBeCloseTo(6 * Math.SQRT1_2, 6);
+    expect(sh).toBeCloseTo(2 * Math.SQRT1_2 * 0.78, 6);
+  });
+  it('leaves out a power-up too far to fit with the players', () => {
+    const players = [{ x: 0, z: 0 }, { x: 2, z: 0 }];
+    expect(fitsInView([...players, { x: 6, z: 6 }], REF_ASPECT, 30)).toBe(true);
+    expect(fitsInView([...players, { x: 40, z: -40 }], REF_ASPECT, 30)).toBe(false);
   });
 });
