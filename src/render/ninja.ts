@@ -4,9 +4,10 @@ import { patch, limb, lerp, type SuitLook } from './suit';
 
 /**
  * Sleek cyber ninja snipers (F2 'Body'): a slim, athletic, fully enclosed suit. Glossy black
- * undersuit, thin pale-steel plates that hug the body, lots of thin team-color glow seams, a high
+ * undersuit, thin plates in the player's color that hug the body (pale steel shoulder caps, ridge
+ * and knee caps), thin glow seams, a high
  * collar and a smooth full-face helmet. No cloth, no belts full of pouches, no backpack.
- *   ronin: the whole face is one mirror-black faceplate, tapering to an angular chin, under a
+ *   ronin: the whole face is one glossy faceplate glowing in the player's color, tapering to an angular chin, under a
  *          steel shell with a center ridge, and layered ear modules.
  *   shade: the face is solid steel with no visor at all, just two thin glowing slits where the
  *          eyes would be and glowing seams down the cheeks.
@@ -51,13 +52,16 @@ export function buildNinja(variant: NinjaVariant, color: number, bones: Bones): 
   const c = new THREE.Color(color);
   const DS = THREE.DoubleSide;
   const PI = Math.PI;
-  // Plates: pale steel, glossy. The team color is in the glow seams and a few accent plates.
-  const steel = new THREE.MeshStandardMaterial({ color: 0xb2b7be, roughness: 0.4, metalness: 0.35, side: DS, envMapIntensity: 0.8 });
-  const accentTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0x6b717a), 0.12);
-  const accent = new THREE.MeshStandardMaterial({ color: accentTint(color), roughness: 0.3, metalness: 0.4, emissive: c, emissiveIntensity: 0.06, side: DS, envMapIntensity: 0.7 });
+  // Plates ('steel' below): painted in the player's color, so players don't look alike. A few
+  // spots ('accent': the shoulder caps, the helmet ridge, the knee caps) stay pale steel.
+  const paintTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0x8a9098), 0.1);
+  const steel = new THREE.MeshStandardMaterial({ color: paintTint(color), roughness: 0.36, metalness: 0.3, emissive: c, emissiveIntensity: 0.04, side: DS, envMapIntensity: 0.75 });
+  const accent = new THREE.MeshStandardMaterial({ color: 0xc4c9cf, roughness: 0.38, metalness: 0.35, side: DS, envMapIntensity: 0.8 });
   const suit = new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.35, metalness: 0.4, side: DS, envMapIntensity: 0.7 }); // glossy black undersuit
   const joint = new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.3, metalness: 0.75, side: DS, envMapIntensity: 0.9 });
-  const mirror = new THREE.MeshStandardMaterial({ color: 0x101317, roughness: 0.1, metalness: 0.9, side: DS, envMapIntensity: 2.2 });
+  // The faceplate is a glossy visor that glows in the player's color.
+  const visorTint = (hex: number) => new THREE.Color(0x07080a).lerp(new THREE.Color(hex), 0.06);
+  const mirror = new THREE.MeshStandardMaterial({ color: visorTint(color), roughness: 0.12, metalness: 0.85, emissive: c, emissiveIntensity: 0.32, side: DS, envMapIntensity: 2.0 });
   const glow = new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, metalness: 0, emissive: c, emissiveIntensity: 1.6, side: DS });
   const hotTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0xffffff), 0.55);
   const hot = new THREE.MeshStandardMaterial({ color: hotTint(color), roughness: 0.3, metalness: 0, emissive: c, emissiveIntensity: 2.6, side: DS });
@@ -138,11 +142,11 @@ export function buildNinja(variant: NinjaVariant, color: number, bones: Bones): 
   if (V === 'ronin') {
     // Mirror faceplate over the whole face, under a steel shell.
     kit.add(h, hp(-1.3, 1.3, 0.72, 2.5, 0.0, 0.012, 22, 16), mirror);
-    kit.add(h, hp(-PI, PI, 0, 0.85, 0.008, 0.014, 26, 8), steel); // crown, its front edge over the faceplate's top
-    kit.add(h, hp(1.15, 2 * PI - 1.15, 0.8, 2.35, 0.008, 0.014), steel); // back and sides
+    kit.add(h, hp(-PI, PI, 0, 0.85, 0.008, 0.014, 26, 8), accent); // crown, its front edge over the faceplate's top
+    kit.add(h, hp(1.15, 2 * PI - 1.15, 0.8, 2.35, 0.008, 0.014), accent); // back and sides
     kit.add(h, hp(-1.35, 1.35, 0.84, 0.87, 0.012, 0.004, 22, 1), glow); // glow edge under the crown
-    kit.add(h, hp(-0.14, 0.14, 0.05, 0.84, 0.02, 0.012, 4, 8), accent); // center ridge
-    kit.add(h, hp(PI - 0.14, PI + 0.14, 0.05, 1.9, 0.02, 0.012, 4, 10), accent);
+    kit.add(h, hp(-0.14, 0.14, 0.05, 0.84, 0.02, 0.012, 4, 8), steel); // center ridge (player color)
+    kit.add(h, hp(PI - 0.14, PI + 0.14, 0.05, 1.9, 0.02, 0.012, 4, 10), steel);
     kit.add(h, hp(-0.55, 0.55, 2.38, 2.6, 0.01, 0.016, 10, 3), steel); // chin piece
     for (const side of [-1, 1]) for (const k of [0, 1]) kit.add(h, hp(side * (1.32 + k * 0.07), side * (1.36 + k * 0.07), 1.5, 2.3, 0.006, 0.006, 1, 6), joint); // cheek seams
   } else {
@@ -221,10 +225,11 @@ export function buildNinja(variant: NinjaVariant, color: number, bones: Bones): 
   for (const a of arms) parts.push(a.upper, a.fore, a.elbow, a.hand);
   return {
     parts, arms, glow,
-    flash: [{ mat: accent, base: 0.06, shimmer: 0.3 }, { mat: glow, base: 1.6, shimmer: 1 }, { mat: hot, base: 2.6, shimmer: 1 }],
+    flash: [{ mat: steel, base: 0.04, shimmer: 0.3 }, { mat: mirror, base: 0.32, shimmer: 0.6 }, { mat: glow, base: 1.6, shimmer: 1 }, { mat: hot, base: 2.6, shimmer: 1 }],
     recolor(hex: number) {
       const cc = new THREE.Color(hex);
-      accent.color.copy(accentTint(hex)); accent.emissive.copy(cc);
+      steel.color.copy(paintTint(hex)); steel.emissive.copy(cc);
+      mirror.color.copy(visorTint(hex)); mirror.emissive.copy(cc);
       glow.color.copy(cc); glow.emissive.copy(cc);
       hot.color.copy(hotTint(hex)); hot.emissive.copy(cc);
     },
