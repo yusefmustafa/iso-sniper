@@ -31,7 +31,16 @@ export interface MapDef {
   symmetry?: 'rot' | 'mirrorX' | 'mirrorZ';
 }
 
-const H = 1.4;
+const H = 1.6;
+
+/**
+ * Cover lower than this is shot over: it stops your feet but not your bullets (the rifle sits at
+ * 1.38 m). Anything that blocks shots must look like it, so maps keep every box either at most
+ * LOW_COVER or at least TALL_COVER tall; nothing in between, where you can't tell by looking.
+ */
+export const LOW_COVER = 1.2;
+export const TALL_COVER = 1.5;
+export const blocksShots = (b: Box) => b.h > LOW_COVER;
 
 /** A 40 x 25 m yard, symmetric under a 180 degree rotation so neither spawn is favored. */
 const YARD: MapDef = {
@@ -259,7 +268,7 @@ export function rayHitWorld(arena: Arena, ox: number, oz: number, dx: number, dz
     const t = tmin >= 0 ? tmin : 0;
     if (t < best) { best = t; nx = tmin >= 0 ? ax : 0; nz = tmin >= 0 ? az : 0; }
   };
-  for (const b of arena.boxes) test(b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2);
+  for (const b of arena.boxes) if (blocksShots(b)) test(b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2);
   // Arena walls: distance to leaving the inner rectangle.
   const hx = arena.width / 2, hz = arena.depth / 2;
   const wall = (t: number, wx: number, wz: number) => { if (t < best) { best = t; nx = wx; nz = wz; } };
