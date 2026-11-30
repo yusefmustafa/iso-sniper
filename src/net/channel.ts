@@ -4,7 +4,7 @@ import type { MatchRules } from '../sim/types';
 
 /** The messages peers send each other. Transports live in mesh.ts and webrtc.ts. */
 
-export const PROTOCOL_VERSION = 16; // 16: Rail Gun (Aim kneels) replaces the default Rail Shot, 15: Rail Gun only on the Rail Shot, 14: Rail Gun replaces FMJ, 13: Rail Shot trail, 12: Pool Brawl one-shot kills, 11: 8-Ball, 10: Pool Brawl, 6: power-ups, 7: Ricochet and Tripwire, 8: Shield and power-up categories, 9: no FMJ in match spawns
+export const PROTOCOL_VERSION = 17; // 17: thinner Rail Gun beam (0.25 m), 16: 16: Rail Gun (Aim kneels) replaces the default Rail Shot, 15: Rail Gun only on the Rail Shot, 14: Rail Gun replaces FMJ, 13: Rail Shot trail, 12: Pool Brawl one-shot kills, 11: 8-Ball, 10: Pool Brawl, 6: power-ups, 7: Ricochet and Tripwire, 8: Shield and power-up categories, 9: no FMJ in match spawns
 
 
 export type BotLevelName = 'easy' | 'normal' | 'hard';
