@@ -17,6 +17,8 @@ To try online play on one machine, open two tabs at `http://localhost:5173/?net=
 
 Live at https://snipefight.com. Pushing to `main` deploys it to GitHub Pages (`.github/workflows/pages.yml`).
 
+Changes ship to `dev` (snipefight.com/dev/) first and reach production (`main`) only after they are tested there: see [docs/release-flow.md](docs/release-flow.md).
+
 ## Controls
 
 | Action | Keyboard + mouse | Controller |
