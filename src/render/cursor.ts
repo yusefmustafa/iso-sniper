@@ -12,7 +12,7 @@ const PAD_REACH = 7; // meters: cone length for players aiming with a stick
 const MIN_REACH = 1.5;
 
 type ToScreen = (x: number, y: number, z: number) => { x: number; y: number };
-type ToWorld = (x: number, y: number) => { x: number; z: number } | null;
+type ToWorld = (x: number, y: number, from?: { x: number; z: number }) => { x: number; z: number } | null;
 
 export interface AimSource {
   /** Screen position of this player's mouse, or null for a gamepad or touch. */
@@ -200,8 +200,10 @@ export class AimCursor {
 
       let reach = PAD_REACH;
       let locked = false;
+      let mouseAt: { x: number; z: number } | null = null;
       if (src.mouse) {
-        const w = toWorld(src.mouse.x, src.mouse.y);
+        // The same point the mouse aims through (input/keyboardMouse.ts): over a body, inside its hit circle.
+        const w = mouseAt = toWorld(src.mouse.x, src.mouse.y, pos);
         if (w) reach = Math.max(MIN_REACH, Math.hypot(w.x - pos.x, w.z - pos.z));
       } else if (!useCone) {
         // Stick or touch: how far the stick is pushed sets how far out the crosshair sits (see
@@ -323,7 +325,10 @@ export class AimCursor {
       if (src.mouse || useCone) this.aimS[i] = p.aim;
       else this.aimS[i] += Math.atan2(Math.sin(p.aim - this.aimS[i]), Math.cos(p.aim - this.aimS[i])) * (1 - Math.exp(-28 * dt));
       const shownAim = this.aimS[i];
-      const c = at(shownAim, reach);
+      // Mouse: the crosshair sits exactly where the shot line passes the aim point, at rifle height, so it
+      // is always on the laser. Over a player that is on their body at shoulder height (it hops up from
+      // their legs or head): what's under the crosshair is what you hit.
+      const c = mouseAt && reach > MIN_REACH ? toScreen(mouseAt.x, AIM_HEIGHT, mouseAt.z) : at(shownAim, reach);
       const closed = 1 - open;
       if (useCone) {
         // Crosshair at the cursor: grows in as the cone closes.

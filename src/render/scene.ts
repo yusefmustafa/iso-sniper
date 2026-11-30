@@ -18,7 +18,7 @@ import { EightFx } from './eightball';
 import { firstBall, eightCanShoot, eightPower } from '../sim/eightball';
 import { setCameraYaw } from '../input/devices';
 import { BODY_TOP, pickBody, type AimBody } from '../input/aimPick';
-import { CAM_DIST, camTune, LIVE_PITCH, pitchRad } from './camTune';
+import { CAM_DIST, camTune, OLD_PITCH, pitchRad } from './camTune';
 
 /**
  * The renderer only reads game state and sim events. It never changes the
@@ -30,7 +30,7 @@ import { CAM_DIST, camTune, LIVE_PITCH, pitchRad } from './camTune';
 export const PLAYER_COLORS: number[] = PALETTE.slice(0, MAX_PLAYERS).map((c) => c.hex);
 export function setPlayerColors(colors: number[]) { colors.slice(0, MAX_PLAYERS).forEach((c, i) => (PLAYER_COLORS[i] = c)); }
 export const AIM_HEIGHT = SHOULDER_HEIGHT; // rifle height: lasers, tracers and the mouse aim plane
-const CAM_OFFSET = new THREE.Vector3(20, 24, 20); // isometric: yaw 45 degrees
+const CAM_OFFSET = new THREE.Vector3(20, 24, 20); // isometric: yaw 45 degrees (the first frame tilts it to the live 35, see render/camTune.ts)
 const CAM_FLAT = Math.hypot(20, 20); // the offset's length along the ground
 
 interface PlayerView {
@@ -92,7 +92,7 @@ export class GameRenderer {
   private rail = new RailFx(this.scene, typeof document !== 'undefined' ? document.body : null);
   private eight = new EightFx(this.scene);
   private yaw = Math.PI / 4;
-  private pitch = (LIVE_PITCH * Math.PI) / 180;
+  private pitch = (OLD_PITCH * Math.PI) / 180; // CAM_OFFSET starts at the original camera
   /** How much screen-up shrinks ground distance at this pitch (0.78 live), for framing. */
   private foreshorten = 0.78;
   /** The living players' bodies as drawn last frame, for mouse aim at the body under the cursor (practice test). */
@@ -554,15 +554,15 @@ export class GameRenderer {
     // Eight turns the camera square to the table so the whole table fits the screen.
     // Practice can turn and tilt the camera (sandbox sliders, render/camTune.ts); 8-Ball keeps its own view.
     const yaw = a.table ? 0 : Math.PI / 4 + (camTune.yaw * Math.PI) / 180;
-    const pitch = a.table ? (LIVE_PITCH * Math.PI) / 180 : pitchRad();
+    const pitch = a.table ? (OLD_PITCH * Math.PI) / 180 : pitchRad();
     if (yaw !== this.yaw || pitch !== this.pitch) {
       const turned = yaw !== this.yaw;
       this.yaw = yaw; this.pitch = pitch; setCameraYaw(yaw);
-      const live = pitch === (LIVE_PITCH * Math.PI) / 180;
-      // At the live pitch keep the exact old offset (20, 24, 20 turned).
+      const live = pitch === (OLD_PITCH * Math.PI) / 180;
+      // At the original pitch (8-Ball) keep the exact old offset (20, 24, 20 turned).
       const flat = live ? CAM_FLAT : Math.cos(pitch) * CAM_DIST, up = live ? 24 : Math.sin(pitch) * CAM_DIST;
       CAM_OFFSET.set(Math.sin(yaw) * flat, up, Math.cos(yaw) * flat);
-      this.foreshorten = live ? 0.78 : (0.78 * Math.sin(pitch)) / Math.sin((LIVE_PITCH * Math.PI) / 180);
+      this.foreshorten = live ? 0.78 : (0.78 * Math.sin(pitch)) / Math.sin((OLD_PITCH * Math.PI) / 180);
       if (turned) this.camVel.set(0, 0, 0);
     }
     this.updatePads(state);
