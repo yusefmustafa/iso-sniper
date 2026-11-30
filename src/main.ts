@@ -6,6 +6,10 @@ import { KeyboardMouse } from './input/keyboardMouse';
 import { InputManager } from './input/manager';
 import { isTouchDevice, TouchControls } from './input/touch';
 import { touchAssist } from './input/assist';
+import { FpsAim } from './input/fpsAim';
+import { Gamepad } from './input/gamepad';
+import { FpsTouch, ScopeHud } from './render/scope';
+import { rayToWorld } from './sim/arena';
 import { lockHook } from './input/lockOn';
 import { broadcastMesh, type Mesh } from './net/mesh';
 import { FULL_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from './net/lobby';
@@ -22,11 +26,11 @@ import { AimCursor } from './render/cursor';
 import { settings, SettingsUi } from './settings';
 import { escapeHtml } from './net/names';
 import { Hud, rulesSummary, type LobbyView } from './render/hud';
-import { PLAYER_COLORS, setPlayerColors } from './render/scene';
+import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
 import { GameRenderer } from './render/scene';
 import { warnIfSoftwareRendering } from './render/hwaccel';
-import { aimThrough, createGame, hipSpreadDeg, secToTicks, step } from './sim/sim';
+import { aimThrough, createGame, fpsScoped, hipSpreadDeg, secToTicks, shotOrigin, step, traceShot } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAX_PLAYERS, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
@@ -385,6 +389,57 @@ if (touch) {
   };
 }
 
+// ---------------------------------------------------------------- FPS Railgun (practice test)
+
+/**
+ * FPS Railgun (2026-11-30, practice only): once its kneel has charged you swap to first person
+ * through a sniper scope and must land the shot from there. This turns the view (fpsAim) and,
+ * on a phone, swaps the normal controls for two look sticks, SHOOT and X.
+ */
+const fpsAim = new FpsAim();
+const scopeHud = new ScopeHud(document.body);
+const fpsTouch = touch ? new FpsTouch(document.body) : null;
+const scheme = () => (input.active === kbm ? 'kbm' : input.active === touch ? 'touch' : 'pad') as 'kbm' | 'pad' | 'touch';
+
+function fpsCommand(cmd: Command, me: PlayerState) {
+  if (!fpsScoped(me, config)) { if (fpsAim.active) leaveScope(me); return; }
+  if (!fpsAim.active) { fpsAim.begin(me.aim); fpsTouch?.reset(); }
+  const sc = scheme();
+  const pad = input.active instanceof Gamepad ? input.active : null;
+  const sticks = sc === 'pad' && pad ? [pad.rightX()] : sc === 'touch' && fpsTouch ? [fpsTouch.stick(0), fpsTouch.stick(1)] : [];
+  // Sticks get the same aim help as the touch laser (it leans toward a target you nearly cover).
+  const assist = sc === 'kbm' || state.eight ? null : (yaw: number) => touchAssist(state, me.id, me, yaw, config);
+  fpsAim.update(1 / config.tickRate, sc, sticks, assist);
+  cmd.aim = fpsAim.yaw; cmd.aimActive = true;
+  cmd.moveX = cmd.moveZ = 0; cmd.roll = false; cmd.sprint = false;
+  if (sc === 'touch' && fpsTouch) { cmd.ads = !fpsTouch.cancelled; cmd.fire = fpsTouch.takeShot(); }
+}
+
+/** Out of the scope (shot, cancelled or the power-up gone): keep facing where the scope left you. */
+function leaveScope(me: PlayerState) {
+  fpsAim.end();
+  const a = me.aim;
+  if (input.active === kbm) {
+    const s = renderer.isoToScreen(me.x + Math.cos(a) * 6, AIM_HEIGHT, me.z + Math.sin(a) * 6);
+    kbm.setCursor(s.x, s.y);
+  } else if (input.active === touch) touch.setAim(a);
+  else if (input.active instanceof Gamepad) input.active.setAim(a);
+}
+
+/** The scope overlay: what's under the crosshair (the beam goes through cover). */
+function updateScope() {
+  const on = mode === 'practice' && renderer.firstPerson;
+  if (fpsTouch) fpsTouch.visible = on && input.active === touch && fpsScoped(state.players[0], config);
+  if (!on) { scopeHud.update({ on: false, target: null, wall: 0, scheme: scheme() }); return; }
+  const me = state.players[0];
+  const o = shotOrigin(me.x, me.z, me.aim), dx = Math.cos(me.aim), dz = Math.sin(me.aim);
+  const t = traceShot(state, me.id, o.x, o.z, dx, dz, config.railshotBeamRadius, config, true, { throughCover: true });
+  scopeHud.update({
+    on, target: t.hits.length ? t.hitDists[0] : null,
+    wall: rayToWorld(state.arena, o.x, o.z, dx, dz, config.shotRange), scheme: scheme(), fired: !fpsScoped(me, config),
+  });
+}
+
 function toMenu(message?: string) {
   mode = 'lobby';
   setPlaying(false);
@@ -594,7 +649,7 @@ function sandboxCommand(i: number): Command {
 }
 
 function sandboxView(): SandboxView | null {
-  if (mode !== 'practice' || !state.sandbox || BOT || menuOpen || settingsUi.open) return null;
+  if (mode !== 'practice' || !state.sandbox || BOT || menuOpen || settingsUi.open || renderer.firstPerson) return null;
   const st = state.stats;
   return {
     targets: sbSlots.slice(1).map((t, k) => ({ label: labels[k + 1], color: PALETTE[t.color].hex, bot: t.bot, mode: t.mode, down: state.players[k + 1]?.hp <= 0 })),
@@ -749,6 +804,7 @@ function tick() {
     prev = state.players.map((p) => ({ x: p.x, z: p.z }));
     const me = state.players[0];
     const cmd = input.command(me);
+    fpsCommand(cmd, me);
     cmd.wait = holdForTurn(state);
     if (playAgain) { cmd.start = true; playAgain = false; }
     input.endTick();
@@ -828,12 +884,14 @@ function frame(now: number) {
     renderer.render(state, prev, 1, dt, false);
   } else {
     const { s, p } = displayState(dt);
+    renderer.fpsPlayer = mode === 'practice' && !BOT ? 0 : null; // FPS Railgun: practice only
     renderer.render(s, p, Math.min(1, acc / TICK), dt, state.hitstop > 0);
     const toScreen = (x: number, y: number, z: number) => renderer.worldToScreen(x, y, z);
     const me = mode === 'online' && session ? session.local : 0;
     hud.update(s, toScreen, labels, slotPhotos, BOT ? null : me);
     const sources = s.players.map((_, i) => (i === me ? { mouse: input.active === kbm ? kbm.cursor : null, push: input.active.aimPush } : null));
-    cursor.draw(s, renderer.positions, sources, toScreen, renderer.screenToWorld, dt);
+    if (renderer.firstPerson) cursor.clear(); // the scope is the crosshair
+    else cursor.draw(s, renderer.positions, sources, toScreen, renderer.screenToWorld, dt);
   }
   const over = mode !== 'lobby' && state.phase === 'matchEnd' && state.slowmoTicks === 0;
   if (over !== resultsShown) {
@@ -851,7 +909,8 @@ function frame(now: number) {
   hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', on: onPause } : null);
   settingsUi.setAvailable(false); // Settings is in the front screen's footer and the in-match menu
   sandboxPanel.set(sandboxView());
-  if (touch) touch.visible = mode !== 'lobby' && !over && !paused && !settingsUi.open;
+  if (touch) touch.visible = mode !== 'lobby' && !over && !paused && !settingsUi.open && !renderer.firstPerson;
+  updateScope();
   if (mode !== 'lobby') renderer.adaptQuality(dt);
   // The roll direction setting is a game rule; online matches run on the host's copy of the config.
   if (mode !== 'online') config.rollTowardCursor = settings.rollDirection === 'cursor' ? 1 : 0;

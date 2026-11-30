@@ -3,8 +3,8 @@ import { usesFor } from '../sim/powerups';
 import type { PowerupKind } from '../sim/types';
 
 /** Each power-up's color: the bubble, its icon, the pickup burst and the chip over your head. */
-export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, shotgun: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff };
-export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'RAIL GUN', shotgun: 'SHOTGUN', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD' };
+export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, shotgun: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff, fpsrail: 0xff9e2c };
+export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'RAIL GUN', shotgun: 'SHOTGUN', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD', fpsrail: 'FPS RAILGUN' };
 
 /** How many uses a fresh pickup gives (the pips in the HUD). */
 export const powerupUses = (kind: PowerupKind) => usesFor(kind, config);
@@ -15,6 +15,7 @@ export function powerupTagline(kind: PowerupKind): string {
   const s = (w: string) => (n === 1 ? w : `${w}s`);
   if (kind === 'phase') return n === 1 ? 'Your next roll blinks' : `Next ${n} rolls blink`;
   if (kind === 'railshot') return n === 1 ? 'Aim to charge, then a lethal beam through walls' : `${n} charged shots: lethal beams through walls`;
+  if (kind === 'fpsrail') return 'Aim to scope in: first person, can\'t be hit, one lethal beam';
   if (kind === 'shotgun') return `${n} close-range ${n === 1 ? 'blast' : 'blasts'}`;
   if (kind === 'ricochet') return `Next ${n} ${s('shot')} bounce off walls`;
   if (kind === 'shield') return n === 1 ? 'Blocks the next hit' : `Blocks the next ${n} hits`;
@@ -54,6 +55,13 @@ export function bubbleIconCanvas(kind: PowerupKind): HTMLCanvasElement {
     chevron(62, 0.6);
     chevron(88, 1);
     g.globalAlpha = 1;
+  } else if (kind === 'fpsrail') {
+    // A sniper scope's reticle.
+    g.strokeStyle = color; g.lineWidth = 10;
+    g.beginPath(); g.arc(64, 64, 42, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 7; g.strokeStyle = '#ffffff';
+    g.beginPath(); g.moveTo(64, 14); g.lineTo(64, 48); g.moveTo(64, 80); g.lineTo(64, 114); g.moveTo(14, 64); g.lineTo(48, 64); g.moveTo(80, 64); g.lineTo(114, 64); g.stroke();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(64, 64, 6, 0, Math.PI * 2); g.fill();
   } else if (kind === 'railshot') {
     // Wall: a grey slab, the beam blasting straight through it, glowing where it crosses.
     g.shadowBlur = 0;
@@ -170,7 +178,7 @@ export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
   const shape = (inset: number) => {
     g.beginPath();
     if (kind === 'phase') g.arc(128, 128, 110 - inset, 0, Math.PI * 2);
-    else if (kind === 'railshot') poly(6, 116 - inset, Math.PI / 6, 18);
+    else if (kind === 'railshot' || kind === 'fpsrail') poly(6, 116 - inset, Math.PI / 6, 18);
     else if (kind === 'shotgun') poly(4, 150 - inset * 1.41, Math.PI / 4, 30);
     else if (kind === 'ricochet') poly(4, 122 - inset, 0, 20);
     else if (kind === 'shield') poly(5, 116 - inset, Math.PI / 2, 22, 122);
@@ -222,6 +230,13 @@ export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
       [[128, 140], [110, 166], [82, 162]], // back leg kicked up
     ]) stroke(p, 11);
     g.beginPath(); g.arc(160, 72, 16, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'fpsrail') {
+    // A scope reticle: ring, crosshair with a gap, a center dot.
+    g.lineWidth = 12;
+    g.beginPath(); g.arc(128, 128, 62, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 8;
+    g.beginPath(); g.moveTo(128, 46); g.lineTo(128, 108); g.moveTo(128, 148); g.lineTo(128, 210); g.moveTo(46, 128); g.lineTo(108, 128); g.moveTo(148, 128); g.lineTo(210, 128); g.stroke();
+    g.beginPath(); g.arc(128, 128, 9, 0, Math.PI * 2); g.fill();
   } else if (kind === 'railshot') {
     // A wall slab, broken where a fat beam blasts through it, a charge ball at the start.
     g.lineWidth = 6;

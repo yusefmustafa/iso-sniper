@@ -4,7 +4,7 @@ import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
 import { settings } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
-import { chargeProgress, isCharged, MUZZLE_OFFSET, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
+import { chargeProgress, fpsScoped, isCharged, MUZZLE_OFFSET, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
 import { rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
@@ -40,7 +40,24 @@ interface PlayerView {
   hitDir: { x: number; z: number }; // direction of the last shot that hit, to throw the debris
   color: number;
   glow: THREE.Mesh;
+  shell: THREE.Group; // FPS Railgun: the invulnerable shell while scoped
+  shellAmt: number; // 0..1, grows in when the scope goes up
 }
+
+/** FPS Railgun: eye height in first person (just over the 1.4 m cover, so heads show over it). */
+const FPS_EYE = 1.62;
+/** Vertical field of view through the scope, degrees (zoomed in, like a sniper scope). */
+export const FPS_FOV = 34;
+
+const SHELL_VERT = `varying vec3 vN; varying vec3 vP;
+void main() { vN = normalize(normalMatrix * normal); vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const SHELL_FRAG = `uniform vec3 uColor; uniform float uTime; uniform float uAmt; varying vec3 vN; varying vec3 vP;
+void main() {
+  float rim = pow(1.0 - abs(vN.z), 2.2);
+  float bands = 0.5 + 0.5 * sin(vP.y * 26.0 - uTime * 7.0);
+  float a = (0.08 + rim * 0.75 + bands * 0.12 * (0.4 + rim)) * uAmt;
+  gl_FragColor = vec4(uColor * (0.8 + rim), a);
+}`;
 
 const MUZZLE_REACH = 1.68; // muzzle distance in front of the character, for the laser
 
@@ -78,6 +95,15 @@ export class GameRenderer {
   private pads: THREE.Mesh[] = [];
   private padsKey = '';
   private warmed = false;
+  /** FPS Railgun (practice): this player sees in first person while scoped. Set by main. */
+  fpsPlayer: number | null = null;
+  readonly fpsCamera = new THREE.PerspectiveCamera(FPS_FOV, 1, 0.05, 140);
+  /** True while the last frame was drawn in first person. */
+  firstPerson = false;
+  /** Seconds the first person view stays up after the FPS Railgun shot, so you see the beam land. */
+  fpsLinger = 0;
+  private sceneBg = new THREE.Color(0x14161c);
+  private fpsBg = new THREE.Color(0x2b3342); // first person: a lighter sky, so the horizon reads
 
   constructor(private canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -147,6 +173,7 @@ export class GameRenderer {
     this.camera.left = -halfH * aspect; this.camera.right = halfH * aspect;
     this.camera.top = halfH; this.camera.bottom = -halfH;
     this.camera.updateProjectionMatrix();
+    if (this.fpsCamera.aspect !== aspect) { this.fpsCamera.aspect = aspect; this.fpsCamera.updateProjectionMatrix(); }
   }
 
   /** Screen position to a point on the aim plane, used for mouse aiming. */
@@ -157,8 +184,22 @@ export class GameRenderer {
     return this.raycaster.ray.intersectPlane(this.aimPlane, hit) ? { x: hit.x, z: hit.z } : null;
   };
 
+  /** World position to screen pixels through the isometric camera, even while in first person. */
+  isoToScreen(x: number, y: number, z: number) {
+    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight };
+  }
+
   /** World position to screen pixels, used to place HUD elements over heads. */
   worldToScreen(x: number, y: number, z: number) {
+    if (this.firstPerson) {
+      // Behind the eye (or your own head, right at it): off screen.
+      const c = this.fpsCamera.position;
+      if (Math.hypot(x - c.x, z - c.z) < 1.5) return { x: -9999, y: -9999 };
+      const v = new THREE.Vector3(x, y, z).project(this.fpsCamera);
+      if (v.z > 1) return { x: -9999, y: -9999 };
+      return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight };
+    }
     const v = new THREE.Vector3(x, y, z).project(this.camera);
     return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight };
   }
@@ -278,15 +319,31 @@ export class GameRenderer {
     glow.position.y = 0.02;
     root.add(glow);
 
+    // FPS Railgun: a shimmering shell (rim glow and rising bands) while scoped and untouchable.
+    // Mint, so it never reads as the blue Shield bubble or the white hit blink.
+    const shell = new THREE.Group();
+    const shellMat = new THREE.ShaderMaterial({
+      vertexShader: SHELL_VERT, fragmentShader: SHELL_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uColor: { value: new THREE.Color(0x8fffe0) }, uTime: { value: 0 }, uAmt: { value: 0 } },
+    });
+    const fill = new THREE.Mesh(new THREE.SphereGeometry(0.95, 32, 20), shellMat);
+    fill.scale.y = 1.1;
+    const cage = new THREE.Mesh(new THREE.IcosahedronGeometry(1.0, 1), new THREE.MeshBasicMaterial({ color: 0xc8fff0, wireframe: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    cage.scale.y = 1.12;
+    shell.add(fill, cage);
+    shell.visible = false;
+    this.scene.add(shell);
+
     this.scene.add(root);
     for (const gh of char.ghosts) this.scene.add(gh.root); // Phase afterimages live in world space
     this.scene.add(char.fx); // and the Phase slide sparks and skid marks
-    return { char, laserOuter, laserCore, ring, glow, alive: true, hitDir: { x: 1, z: 0 }, color: PLAYER_COLORS[i] };
+    return { char, laserOuter, laserCore, ring, glow, alive: true, hitDir: { x: 1, z: 0 }, color: PLAYER_COLORS[i], shell, shellAmt: 0 };
   }
 
   /** React to sim events with one-off effects. */
   onEvents(events: SimEvent[], state: GameState) {
     for (const e of events) {
+      if (e.type === 'shot' && e.player === this.fpsPlayer && this.firstPerson && e.railshot) this.fpsLinger = 0.45;
       if (e.type === 'shot' && e.pellets) {
         // Shotgun blast: a fan of short tracers, a big flash and kick.
         for (const q of e.pellets) {
@@ -489,12 +546,32 @@ export class GameRenderer {
 
     state.players.forEach((p, i) => this.updatePlayerView(state, p, this.views[i], positions[i], dt, frozen));
     this.updateCamera(state, positions, dt);
+    // FPS Railgun: once scoped, this player looks out from the scope (their own body hidden).
+    const me = this.fpsPlayer !== null ? state.players[this.fpsPlayer] : undefined;
+    const scoped = !!me && fpsScoped(me, config);
+    if (scoped || !me) this.fpsLinger = 0;
+    else if (this.fpsLinger > 0) this.fpsLinger = Math.max(0, this.fpsLinger - dt);
+    this.firstPerson = scoped || this.fpsLinger > 0;
+    (this.scene.background as THREE.Color).copy(this.firstPerson ? this.fpsBg : this.sceneBg);
+    (this.scene.fog as THREE.Fog).color.copy(this.firstPerson ? this.fpsBg : this.sceneBg);
+    if (me && this.firstPerson) {
+      const v = this.views[me.id];
+      v.char.root.visible = v.laserOuter.visible = v.laserCore.visible = v.shell.visible = false;
+    }
+    if (me && scoped) {
+      const o = shotOrigin(positions[me.id].x, positions[me.id].z, me.aim);
+      const s = this.trauma * this.trauma * 0.03, t = this.time * 60;
+      this.fpsCamera.position.set(o.x, FPS_EYE, o.z);
+      const yaw = me.aim + Math.sin(t * 1.3) * s, pitch = Math.sin(t * 1.7 + 1) * s;
+      this.fpsCamera.lookAt(o.x + Math.cos(yaw) * 10, FPS_EYE + pitch * 10, o.z + Math.sin(yaw) * 10);
+      this.fpsCamera.updateMatrixWorld();
+    }
     this.updateEffects(dt);
     this.powerups.update(state, dt);
     this.rail.update(state, dt);
     this.pool.update(state, alpha, dt);
     this.eight.update(state, alpha, dt);
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.firstPerson ? this.fpsCamera : this.camera);
   }
 
   private updatePlayerView(state: GameState, p: PlayerState, v: PlayerView, pos: { x: number; z: number }, dt: number, frozen: boolean) {
@@ -507,6 +584,21 @@ export class GameRenderer {
     v.char.root.visible = alive;
     v.char.update(p, dt, frozen, this.time);
     const fwdX = Math.cos(p.aim), fwdZ = Math.sin(p.aim);
+
+    // FPS Railgun shell: pops in with a little overshoot, fades out when the scope comes down.
+    const scoped = alive && fpsScoped(p, config);
+    if (!frozen) v.shellAmt = Math.max(0, Math.min(1, v.shellAmt + (scoped ? dt / 0.18 : -dt / 0.12)));
+    v.shell.visible = v.shellAmt > 0.001;
+    if (v.shell.visible) {
+      const a = v.shellAmt, pop = scoped ? 1 + 0.18 * Math.sin(a * Math.PI) : a;
+      v.shell.position.set(pos.x, 0.72, pos.z);
+      v.shell.scale.setScalar(pop);
+      v.shell.rotation.y = this.time * 0.6;
+      const [fill, cage] = v.shell.children as THREE.Mesh[];
+      const sm = fill.material as THREE.ShaderMaterial;
+      sm.uniforms.uTime.value = this.time; sm.uniforms.uAmt.value = a;
+      (cage.material as THREE.MeshBasicMaterial).opacity = a * (0.22 + 0.1 * Math.sin(this.time * 5));
+    }
 
     // Laser: from the muzzle to the first wall or player along the aim.
     const mods = shotMods(p);

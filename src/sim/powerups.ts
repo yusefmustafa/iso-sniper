@@ -65,6 +65,7 @@ export const PRACTICE_PADS: { kind: PowerupKind; x: number; z: number }[] = [
   { kind: 'ricochet', x: -13.2, z: -6.4 },
   { kind: 'tripwire', x: -11.4, z: -8.2 },
   { kind: 'shield', x: -9.6, z: -10 },
+  { kind: 'fpsrail', x: -7.8, z: -11.8 }, // a practice-only test: never spawns in matches
 ];
 
 export function practicePickups(): Pickup[] {
@@ -85,7 +86,7 @@ export function resetPickups(state: GameState, cfg: Config) {
 
 /** Uses a fresh pickup of this kind gives. */
 export function usesFor(kind: PowerupKind, cfg: Config): number {
-  const n = { phase: cfg.phaseCharges, railshot: cfg.railshotShots, shotgun: cfg.shotgunShots, ricochet: cfg.ricochetShots, tripwire: cfg.tripwireShots, shield: cfg.shieldHits }[kind];
+  const n = { phase: cfg.phaseCharges, railshot: cfg.railshotShots, shotgun: cfg.shotgunShots, ricochet: cfg.ricochetShots, tripwire: cfg.tripwireShots, shield: cfg.shieldHits, fpsrail: cfg.railshotShots }[kind];
   return Math.max(1, Math.round(n));
 }
 
@@ -137,8 +138,11 @@ export function tickPickups(state: GameState, cfg: Config) {
   if (!state.sandbox) state.pickups = state.pickups.filter((k) => k.life >= 0);
 }
 
-/** The kinds that spawn in online matches. (FMJ was left out; the Rail Gun that replaced it spawns, 2026-11-29.) */
-export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS;
+/**
+ * The kinds that spawn in online matches. (FMJ was left out; the Rail Gun that replaced it spawns, 2026-11-29.)
+ * The FPS Railgun is a practice-only test (2026-11-30): it only has a practice pad.
+ */
+export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS.filter((k) => k !== 'fpsrail');
 
 /**
  * A new bubble at a random open spot: clear of cover, a few meters from every living player

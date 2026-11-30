@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { config } from '../config';
 import { settings } from '../settings';
-import { chargeProgress, isCharged, secToTicks } from '../sim/sim';
+import { chargeProgress, fpsScoped, isCharged, secToTicks } from '../sim/sim';
 import type { PlayerState } from '../sim/types';
 import { buildCyber, type CyberLook } from './cyber';
 import { buildMech, type MechLook, type MechVariant } from './mech';
@@ -902,7 +902,7 @@ export class Character {
 
     // ---- hit flash, then a white blink for as long as the player is invulnerable
     this.flash = Math.max(0, this.flash - (frozen ? dt * 0.3 : dt));
-    const blink = p.invulnTicks > 0 && Math.floor(time * 12) % 2 === 0;
+    const blink = p.invulnTicks > 0 && !fpsScoped(p) && Math.floor(time * 12) % 2 === 0; // the FPS Railgun shell shows its own look
     if (!frozen) this.phaseFlash = Math.max(0, this.phaseFlash - dt / 0.25);
     // Phase active: the color parts shimmer, and the body glows in your color right after a blink.
     const shimmer = p.phaseCharges > 0 ? 0.6 + 0.6 * (0.5 + 0.5 * Math.sin(time * 14)) : 0;
