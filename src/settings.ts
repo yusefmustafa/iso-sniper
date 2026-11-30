@@ -69,7 +69,7 @@ export interface Settings {
   shotgunSpread: 'tight' | 'wide' | 'huge';
   tripwireLife: '6' | '12' | 'round';
   /** Game rule: how long a Rail Gun's line stays lethal after the blast. */
-  railTrail: 'off' | '0.3' | '0.5' | '0.8' | '1.2';
+  railTrail: 'off' | '0.25' | '0.5' | '0.8';
   tripwireSnap: 'snap' | 'stay';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
@@ -82,7 +82,8 @@ export interface Settings {
   aimSensitivity: number;
 }
 
-const KEY = 'snipefight:settings:v10'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle)
+const KEY = 'snipefight:settings:v11'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail)
+const V10_KEY = 'snipefight:settings:v10'; // carried over, minus the Rail Gun trail
 const PREV_KEY = 'snipefight:settings:v9';
 const V8_KEY = 'snipefight:settings:v8';
 const V7_KEY = 'snipefight:settings:v7'; // carried over, minus the body look (so the default shows)
@@ -91,13 +92,15 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'graceful', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.5',
+  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) return { ...defaults, ...JSON.parse(raw) };
+    const v10 = localStorage.getItem(V10_KEY);
+    if (v10) { const saved = JSON.parse(v10); delete saved.railTrail; return { ...defaults, ...saved }; }
     const v5 = localStorage.getItem(PREV_KEY) ?? localStorage.getItem(V8_KEY) ?? localStorage.getItem(V7_KEY) ?? localStorage.getItem(V6_KEY) ?? localStorage.getItem(V5_KEY);
     const prev = v5 ?? localStorage.getItem(V4_KEY) ?? localStorage.getItem(OLD_KEY);
     if (prev) {
@@ -209,7 +212,7 @@ const choices: Choice<keyof Settings>[] = [
   {
     key: 'railTrail', label: 'Rail Gun trail', dev: true,
     hint: 'Game rule (the host\'s pick applies online). After a Rail Gun the beam\'s line stays lethal this long: anyone but the shooter who runs into it dies. Off: no trail.',
-    options: [{ value: 'off', label: 'Off' }, { value: '0.3', label: '0.3 s' }, { value: '0.5', label: '0.5 s' }, { value: '0.8', label: '0.8 s' }, { value: '1.2', label: '1.2 s' }],
+    options: [{ value: 'off', label: 'Off' }, { value: '0.25', label: '0.25 s' }, { value: '0.5', label: '0.5 s' }, { value: '0.8', label: '0.8 s' }],
   },
   {
     key: 'rollCooldown', label: 'Roll cooldown', dev: true,
