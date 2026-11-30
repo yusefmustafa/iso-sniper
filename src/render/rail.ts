@@ -4,7 +4,7 @@ import type { Arena, GameState } from '../sim/types';
 import { SHOULDER_HEIGHT } from './character';
 
 /**
- * The Super Railshot power-up as an energy blast: a huge beam that slams out to the far wall,
+ * The Rail Gun power-up as an energy blast: a huge beam that slams out to the far wall,
  * straight through cover, and collapses into a burning line that stays lethal for
  * config.railTrailTime (sim state `rails`). Render only.
  *

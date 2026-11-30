@@ -14,8 +14,7 @@ import { screenToWorldDir, type InputDevice } from './devices';
  *   interrupts a sprint.
  * - ADS: a stick too. Holding it raises the laser (slow walk, exact shot); drag to aim it, lift
  *   to shoot. Same tap and cancel rules as FIRE.
- * - ROLL: roll. Tap ROLL, then hold ADS as the roll ends: you kneel and charge the empowered
- *   shot (the touch version of "roll, keep holding, ADS"). Lift ADS to fire it.
+ * - ROLL: roll. (Holding a Rail Gun, ADS kneels and charges it; lift ADS once charged to fire.)
  * - Anywhere else on the right half: turn without shooting.
  */
 

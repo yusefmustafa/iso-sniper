@@ -1,4 +1,4 @@
-// Records the Super Railshot clip frame by frame on a virtual clock (smooth even without a GPU):
+// Records the Rail Gun clip frame by frame on a virtual clock (smooth even without a GPU):
 // the pickup, a blast through cover, then a target sprinting into the lingering trail.
 // Run `npx vite --port 5179` first, then: node tools/record-rail-trail.cjs <outdir>
 // Writes <outdir>/f00000.png ... at 30 fps plus marks.json (frame numbers of each shot). Targets keep 3 HP: the beam kills anyway.
@@ -60,19 +60,16 @@ const FPS = 30;
   };
   const state = () => page.evaluate(() => { const s = window.__snipe.state, [p, d] = s.players; return `${p.stance} ads=${p.ads} me=${p.x.toFixed(2)},${p.z.toFixed(2)} d=${d.x.toFixed(2)},${d.z.toFixed(2)} dhp=${d.hp} rails=${s.rails.length} rs=${p.railshotShots} kills=${s.stats.kills[0]}`; });
   const aim = async (tx, tz) => { await mouse.down({ button: 'right' }); await aimAtPoint(tx, tz); await W(250); await aimAtPoint(tx, tz); console.log('aimed', await state()); };
-  // The Rail Shot: roll toward +X into Aim and keep holding roll, so the kneel charges.
+  // Holding the Rail Gun, Aim kneels and charges (no shot until it is ready).
   const charge = async (tx, tz) => {
     await aimAtPoint(tx, tz);
-    await page.keyboard.down('KeyD'); await page.keyboard.down('KeyS'); await W(66);
-    await page.keyboard.down('Space'); await W(34);
     await mouse.down({ button: 'right' });
-    await page.keyboard.up('KeyD'); await page.keyboard.up('KeyS');
-    await W(450); await aimAtPoint(tx, tz); await W(350);
+    await W(400); await aimAtPoint(tx, tz); await W(450);
     console.log('charged?', await state());
   };
   const release = async () => { await mouse.up({ button: 'right' }); await page.keyboard.up('Space'); };
   const fire = async () => { await mouse.down(); await step(); await shot(); await mouse.up(); };
-  const give = () => page.evaluate(() => { window.__snipe.state.players[0].railshotShots = 3; });
+  const give = () => page.evaluate(() => { window.__snipe.state.players[0].railshotShots = 1; });
   const marks = {};
 
   // 0) The power-up on its Practice pad: walk onto it.
@@ -88,13 +85,9 @@ const FPS = 30;
   console.log('after pickup', await state(), await page.evaluate(() => window.__snipe.state.players[0].railshotShots));
   recording = false;
 
-  // 1) Plain Aim stays a normal shot (the wall stops it); the Rail Shot goes straight through the wall into the target.
-  await place([-19, 0], [5, 0]); await give(); await mouse.move(900, 360); await step(45);
+  // 1) Aim kneels and charges; the shot goes straight through the wall into the target.
+  await place([-14, 0], [5, 0]); await give(); await mouse.move(900, 360); await step(45);
   recording = true;
-  marks.normal = frame;
-  await aim(5, 0);
-  await fire(); await W(200); await release(); await W(1100);
-  console.log('after normal', await state());
   marks.blastStart = frame;
   await charge(5, 0);
   marks.blast = frame;
@@ -104,7 +97,7 @@ const FPS = 30;
   recording = false;
 
   // 2) Miss on purpose: the target sprints toward the line and runs into it while it still burns.
-  await place([-19, 0], [4, -6]); await give(); await mouse.move(900, 360); await step(60);
+  await place([-14, 0], [4, -6]); await give(); await mouse.move(900, 360); await step(60);
   recording = true;
   marks.trailStart = frame;
   await charge(4, 0);
