@@ -31,8 +31,8 @@ export interface Settings {
   /** Look only. Streaks of wind rushing past while sprinting. */
   sprintWind: 'off' | 'subtle' | 'strong';
   /** Look only. Tactical: a faceted mannequin with a plate carrier in a muted take on your color. Robot: the first white robot. */
-  bodyStyle: 'tactical' | 'vanguard' | 'ranger' | 'cyborg' | 'heavy' | 'mech' | 'exo' | 'cyber' | 'robot';
-  rifleStyle: 'cyber' | 'classic';
+  bodyStyle: 'tactical' | 'specter' | 'warden' | 'titan' | 'vanguard' | 'ranger' | 'cyborg' | 'heavy' | 'mech' | 'exo' | 'cyber' | 'robot';
+  rifleStyle: 'cyber' | 'classic' | 'heavy';
   /** Look only. Tactical: a low, bent-knee walk with a steady rifle and the hips doing the work. Old: the first, bouncier walk. */
   walkStyle: 'tactical' | 'old';
   /** Look only. Eye: the rifle rides lower at the hip and comes up to the eye, head down on the scope, while aiming. Old: one shouldered pose. */
@@ -124,13 +124,13 @@ interface Choice<K extends keyof Settings> { key: K; label: string; hint: string
 const choices: Choice<keyof Settings>[] = [
   {
     key: 'bodyStyle', label: 'Body', dev: true,
-    hint: 'Look only. Vanguard, Ranger and Cyborg: a human cyber soldier (team-color field jacket, plate carrier, cargo pants, boots) with light augments. Vanguard: mask and glowing visor band, cyber forearm. Ranger: respirator and glowing goggles. Cyborg: metal jaw, one cyber eye, cyber arm. Heavy, Mech and Exo: armored sniper looks over the Tactical body (helmets, hard plates, no cloth). Heavy: thick chest and big boxy shoulders, wide visor slit. Mech: stepped shoulder blocks, pistons, one big glowing sniper lens. Exo: the plate carrier with an exoskeleton frame and a wraparound visor. Cyber: the hooded cyber sniper (layered armor in your color over a dark suit, hooded helmet with a glowing visor, a rangefinder that flips down when you aim, cloth tails, a glowing power cell). Tactical: the faceted mannequin with a plate carrier. Robot: the first white robot with color trim.',
-    options: [{ value: 'tactical', label: 'Tactical' }, { value: 'vanguard', label: 'Vanguard' }, { value: 'ranger', label: 'Ranger' }, { value: 'cyborg', label: 'Cyborg' }, { value: 'heavy', label: 'Heavy' }, { value: 'mech', label: 'Mech' }, { value: 'exo', label: 'Exo' }, { value: 'cyber', label: 'Cyber (hooded)' }, { value: 'robot', label: 'Robot' }],
+    hint: 'Look only. Specter, Warden and Titan: fully armored power suits with a full helmet (no face or hair). Specter: a sleek muscle suit with team-color muscle plates over a ribbed undersuit and a wraparound visor. Warden: a response trooper with layered chest and belly plates, stacked shoulder plates, a respirator helmet with a visor slit, a load belt and thigh rigs. Titan: a heavy frame with big shoulder blocks, chunky gauntlets and knee guards, skirt plates and a visor-band helmet. Vanguard, Ranger and Cyborg: a human cyber soldier (team-color field jacket, plate carrier, cargo pants, boots) with light augments. Vanguard: mask and glowing visor band, cyber forearm. Ranger: respirator and glowing goggles. Cyborg: metal jaw, one cyber eye, cyber arm. Heavy, Mech and Exo: armored sniper looks over the Tactical body (helmets, hard plates, no cloth). Heavy: thick chest and big boxy shoulders, wide visor slit. Mech: stepped shoulder blocks, pistons, one big glowing sniper lens. Exo: the plate carrier with an exoskeleton frame and a wraparound visor. Cyber: the hooded cyber sniper (layered armor in your color over a dark suit, hooded helmet with a glowing visor, a rangefinder that flips down when you aim, cloth tails, a glowing power cell). Tactical: the faceted mannequin with a plate carrier. Robot: the first white robot with color trim.',
+    options: [{ value: 'tactical', label: 'Tactical' }, { value: 'specter', label: 'Specter' }, { value: 'warden', label: 'Warden' }, { value: 'titan', label: 'Titan' }, { value: 'vanguard', label: 'Vanguard' }, { value: 'ranger', label: 'Ranger' }, { value: 'cyborg', label: 'Cyborg' }, { value: 'heavy', label: 'Heavy' }, { value: 'mech', label: 'Mech' }, { value: 'exo', label: 'Exo' }, { value: 'cyber', label: 'Cyber (hooded)' }, { value: 'robot', label: 'Robot' }],
   },
   {
     key: 'rifleStyle', label: 'Rifle model', dev: true,
-    hint: 'Look only. Cyber: the rail sniper that matches the cyber body (skeleton stock, armor panels, glowing coils and power cell). Classic: the tan bolt-action.',
-    options: [{ value: 'classic', label: 'Classic' }, { value: 'cyber', label: 'Cyber' }],
+    hint: 'Look only. Heavy: a long chunky anti-materiel sniper (boxy receiver, square shroud, big scope, fat brake). Cyber: the rail sniper that matches the cyber body (skeleton stock, armor panels, glowing coils and power cell). Classic: the tan bolt-action.',
+    options: [{ value: 'classic', label: 'Classic' }, { value: 'heavy', label: 'Heavy' }, { value: 'cyber', label: 'Cyber' }],
   },
   {
     key: 'walkStyle', label: 'Walk', dev: true,
