@@ -153,13 +153,13 @@ describe('match rules', () => {
   it('guests see the host\'s rules, only the host can change them, and the start carries them', () => {
     const { host, guest, st, started, run } = pair('Yusef', 'Rival');
     run();
-    expect(st[1]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 1, map: 'random' }); // Blitz by default
+    expect(st[1]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 1.5, map: 'range' }); // Blitz by default
     host.setRules({ mode: 'hp', hp: 5, minutes: 4, map: 'forest' });
     run();
     expect(st[1]!.rules).toEqual({ mode: 'hp', hp: 5, minutes: 4, map: 'forest' });
     host.setRules({ mode: 'blitz', hp: 7, minutes: 99 }); // out of range: cleaned up
     run();
-    expect(st[1]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 10, map: 'random' });
+    expect(st[1]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 10, map: 'range' });
     guest.setRules({ mode: 'hp', hp: 1, minutes: 1 }); // ignored
     run();
     expect(st[0]!.rules.mode).toBe('blitz');
@@ -167,7 +167,7 @@ describe('match rules', () => {
     run();
     host.start();
     run();
-    expect(started[0]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 10, map: 'random' });
+    expect(started[0]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 10, map: 'range' });
     expect(started[1]!.rules).toEqual(started[0]!.rules);
   });
 });
