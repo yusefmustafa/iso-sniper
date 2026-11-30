@@ -495,11 +495,12 @@ function startOnline(s: MatchSetup) {
  * Practice is a sandbox: you plus up to three targets (dummies or bots) you add and remove
  * from the panel on the left, with no rounds. The panel's options are remembered in this browser.
  */
-interface SandboxOptions { youTakeDamage: boolean; targetsTakeDamage: boolean; botsFight: 'you' | 'all'; botLevel: BotLevel; speed: number; collapsed: boolean; cam: CamTune }
+interface SandboxOptions { youTakeDamage: boolean; targetsTakeDamage: boolean; botsFight: 'you' | 'all'; botLevel: BotLevel; speed: number; collapsed: boolean; cam: CamTune; camV?: number }
 const SANDBOX_KEY = 'snipefight:sandbox';
 const sb: SandboxOptions = (() => {
   const d: SandboxOptions = { youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: TOUCH, cam: { ...DEFAULT_CAM } };
-  try { const o = { ...d, ...JSON.parse(localStorage.getItem(SANDBOX_KEY) ?? '{}') }; o.cam = { ...DEFAULT_CAM, ...o.cam }; return o; } catch { return d; }
+  try { const o = { ...d, ...JSON.parse(localStorage.getItem(SANDBOX_KEY) ?? '{}') }; // Camera test values saved before the 35 degree / body-aim switch (no camV) start over at the live camera.
+    o.cam = o.camV === 2 ? { ...DEFAULT_CAM, ...o.cam } : { ...DEFAULT_CAM }; o.camV = 2; return o; } catch { return d; }
 })();
 const saveSandbox = () => { try { localStorage.setItem(SANDBOX_KEY, JSON.stringify(sb)); } catch { /* not saved */ } };
 /** Per slot: what each player in the sandbox is. Slot 0 is you. */

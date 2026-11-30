@@ -59,7 +59,7 @@ export class SandboxPanel {
     el.innerHTML = `
       <h4>Camera test <span class="hint">practice only</span></h4>
       <label class="slider"><span>Tilt</span><input type="range" data-c="pitch" min="30" max="85" step="1"><output data-o="pitch"></output></label>
-      <div class="presets">${[40, 55, 65, 75].map((d) => `<button data-p="${d}">${d}°${d === DEFAULT_CAM.pitch ? ' live' : ''}</button>`).join('')}</div>
+      <div class="presets">${[35, 45, 55, 65].map((d) => `<button data-p="${d}">${d}°${d === DEFAULT_CAM.pitch ? ' live' : ''}</button>`).join('')}</div>
       <label class="slider"><span>Turn</span><input type="range" data-c="yaw" min="-180" max="180" step="5"><output data-o="yaw"></output></label>
       <button class="row" data-c="hitboxes"><span>Show real hitboxes</span><i class="pill"></i></button>
       <div class="row seg-row"><span>Mouse aims at</span><div class="seg"><button data-m="plane">Rifle height</button><button data-m="body">Body under cursor</button></div></div>
