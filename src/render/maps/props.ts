@@ -106,3 +106,27 @@ export function wheelZ(k: Kit, x: number, y: number, z: number, r: number, w: nu
   k.part(new THREE.CylinderGeometry(r, r, w, 16), color, x, y, z, { rx: Math.PI / 2, mat: 'rough' });
   k.part(new THREE.CylinderGeometry(r * 0.55, r * 0.55, w + 0.02, 12), 0x9a9ca2, x, y, z, { rx: Math.PI / 2, mat: 'metal' });
 }
+
+/** An airliner facing +x, centered at the kit origin, belly at y = 0. `len` nose to tail. */
+export function jet(k: Kit, len: number, livery = 0x2f5fb8) {
+  const R = len * 0.055, y = R + len * 0.06;
+  k.rod(0, y, 0, R, len * 0.78, 0xf2f2f0, { seg: 16, mat: 'satin' });
+  k.sphere(len * 0.39, y, 0, R, 0xf2f2f0, { seg: 16, mat: 'satin' });
+  k.part(new THREE.ConeGeometry(R, len * 0.2, 16), 0xf2f2f0, -len * 0.49, y + R * 0.25, 0, { rz: Math.PI / 2, mat: 'satin' });
+  k.box(len * 0.4, y + R * 0.3, 0, R * 0.5, R * 0.35, R * 1.3, 0x1c2633, { mat: 'glossy' }); // cockpit windows
+  k.box(-len * 0.05, y - R * 0.1, 0, len * 0.72, R * 0.18, R * 2.04, livery, { mat: 'satin' }); // cheat line
+  for (let x = -len * 0.32; x < len * 0.32; x += len * 0.03) for (const s of [-1, 1]) k.box(x, y + R * 0.35, s * R * 0.93, len * 0.012, R * 0.14, 0.02, 0x2a3440);
+  // Wings, swept back, with engines under them.
+  for (const s of [-1, 1]) {
+    k.at(-len * 0.02, y - R * 0.45, s * len * 0.24, -s * 0.5, () => k.box(0, 0, 0, len * 0.14, R * 0.18, len * 0.4, 0xe4e4e2, { mat: 'satin' }));
+    k.rod(len * 0.04, y - R * 0.95, s * len * 0.17, R * 0.42, len * 0.13, 0xd8d8d6, { seg: 14, mat: 'metal' });
+    k.part(new THREE.CircleGeometry(R * 0.36, 14), 0x1a1a1e, len * 0.105, y - R * 0.95, s * len * 0.17, { ry: Math.PI / 2 });
+    k.at(-len * 0.43, y + R * 0.3, s * len * 0.08, -s * 0.5, () => k.box(0, 0, 0, len * 0.07, R * 0.12, len * 0.15, 0xe4e4e2, { mat: 'satin' }));
+  }
+  k.at(-len * 0.42, y + R, 0, 0, () => k.box(0, 0, 0, len * 0.12, len * 0.16, R * 0.16, livery, { mat: 'satin', rz: 0.45 }));
+  // Gear.
+  for (const [x, s] of [[len * 0.33, 0], [-len * 0.02, -1], [-len * 0.02, 1]] as const) {
+    k.box(x, 0, s * R * 0.7, 0.18, y - R * 0.8, 0.18, 0x6a6e74, { mat: 'metal' });
+    k.part(new THREE.CylinderGeometry(len * 0.018, len * 0.018, 0.4, 12), 0x18181a, x, len * 0.018, s * R * 0.7, { rx: Math.PI / 2 });
+  }
+}
