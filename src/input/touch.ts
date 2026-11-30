@@ -1,7 +1,7 @@
 import { emptyCommand, type Command } from '../sim/types';
 import { PushHold } from '../render/stickAim';
 import { lockHook } from './lockOn';
-import { ScaledAim, aimSens, turn } from './sensitivity';
+import { ScaledAim, aimSens } from './sensitivity';
 import { screenToWorldDir, type InputDevice } from './devices';
 
 /**
@@ -12,8 +12,8 @@ import { screenToWorldDir, type InputDevice } from './devices';
  * - HIPFIRE: a stick. Drag it to point the hip-fire cone, lift to shoot. A plain tap shoots where
  *   you already face. Drag out and back to the middle before lifting to cancel. Shooting
  *   interrupts a sprint.
- * - ADS: a stick too. Holding it raises the laser (slow walk, exact shot); drag to aim it, lift
- *   to shoot. Same tap and cancel rules as HIPFIRE.
+ * - ADS: a stick too. Holding it raises the laser (slow walk, exact shot), starting in the hip spread; drag moves its aim point like a cursor, lift
+ *   to shoot (no cancel).
  * - ROLL: roll, in the middle of the cluster (the corner) since it's used most. (Holding a Rail Gun,
  *   ADS kneels and charges it; lift ADS once charged to fire.)
  * The rest of the right half does nothing: HIPFIRE and AIM are the aim sticks.
@@ -23,7 +23,12 @@ const STICK_R = 64; // px from the stick's center to its edge
 const MOVE_DEAD = 0.18;
 const AIM_DEAD = 0.28; // a little drag before it aims, so a tap doesn't turn you
 const SPRINT_AT = 0.92;
-const AIM_START_NEAR = (30 * Math.PI) / 180; // an AIM drag within this of where the laser starts nudges it from there
+// AIM moves the laser's aim point like a cursor: the thumb's offset from where it landed moves the
+// point that many screen pixels (times the sensitivity); held at the edge, the point keeps going.
+const NUDGE_DEAD = 0.05; // the smallest AIM drag that moves the laser (much less than AIM_DEAD)
+const NUDGE_PX = 70; // screen px the aim point moves for a full AIM drag
+const NUDGE_EDGE = 0.85; // past this much drag the point keeps sliding...
+const NUDGE_DRIFT = 260; // ...at this many px/s
 const ROLL_LATCH_MS = 900; // after tapping ROLL, holding ADS within this keeps the roll "held"
 
 interface Stick { id: number | null; ox: number; oy: number; x: number; y: number; moved: boolean }
@@ -51,6 +56,11 @@ export class TouchControls implements InputDevice {
    * hip shot. 0 or null = start straight on the current (maybe locked) aim.
    */
   aimStartOffset: ((pos: { x: number; z: number }) => number) | null = null;
+  /**
+   * The aim through the point `dx, dy` screen px from where the aim `aim` points (at the range of
+   * the player it points at, or a few meters out), set by the game. Null when off screen.
+   */
+  nudgeAim: ((pos: { x: number; z: number }, aim: number, dx: number, dy: number) => number | null) | null = null;
   onMenu: () => void = () => {};
 
   private move = stick();
@@ -70,9 +80,9 @@ export class TouchControls implements InputDevice {
   private shotRoll = false; // ...still kneeling, if it was
   private shotAds = false; // ...with the laser, if it was ADS
   private adsFresh = false; // AIM just went down: start the laser in the hip spread next poll
-  private adsBase: number | null = null; // AIM dragged near the laser: where the laser was when the drag began...
-  private adsFrom = 0; // ...and the thumb's direction then
-  private adsFar = false; // AIM dragged well away from the laser: it follows the thumb
+  private adsBase: number | null = null; // where the laser started when AIM went down (the cursor moves from there)
+  private drift = { x: 0, y: 0 }; // px the aim point has slid while AIM is held at the edge
+  private lastPoll = 0;
   private startTap = false;
   private pressed = false;
   private lastAim = 0;
@@ -195,8 +205,9 @@ export class TouchControls implements InputDevice {
       b.classList.remove('down', 'hot');
       this.knob(b, 0, 0);
       if (laser) this.el.classList.remove('ads-on');
-      // Aimed (or a plain tap): shoot on the next tick. Dragged out and back: cancel.
-      if (!cancelled && (a.mag > AIM_DEAD || !s.moved)) {
+      // Aimed (or a plain tap): shoot on the next tick. HIPFIRE dragged out and back: cancel.
+      // AIM always shoots where its laser is (it moves like a cursor, so the middle is no "cancel").
+      if (!cancelled && (laser || a.mag > AIM_DEAD || !s.moved)) {
         this.shotQueued = true;
         this.shotAds = laser;
         this.shotRoll = laser && (this.rollLatched || this.rollWindow());
@@ -284,12 +295,17 @@ export class TouchControls implements InputDevice {
     // AIM just went down: the laser starts where a hip shot could land (a random spot in the
     // spread around the aim, which may be locked on), not dead on, so it still has to be lined up.
     if (this.adsFresh && (adsDown || (this.shotQueued && this.shotAds))) { // (a quick tap can be up already)
-      this.adsFresh = false;
       this.lastAim += this.aimStartOffset?.(playerPos) ?? 0;
       this.hasAimed = true;
+      this.adsBase = this.lastAim;
+      this.drift = { x: 0, y: 0 };
     }
     this.adsFresh = false;
-    for (const s of [this.ads, this.fire]) {
+    const now = performance.now();
+    const dt = Math.min(0.1, Math.max(0, (now - this.lastPoll) / 1000));
+    this.lastPoll = now;
+    if (!adsDown) this.adsBase = null;
+    for (const s of [this.fire]) {
       const a = this.read(s);
       if (a.mag > AIM_DEAD) {
         raw = this.toAim(playerPos, a);
@@ -301,15 +317,15 @@ export class TouchControls implements InputDevice {
     // Sensitivity (Settings): turning the thumb turns the aim by that much times the sensitivity.
     // The stick's id is part of the key, so each new press starts from where the thumb points.
     let stickAim = this.scaled.update(raw, undefined, active ? `${active === this.ads ? 'a' : 'f'}${active.id}` : null);
-    // AIM dragged roughly the way the laser already points: the drag nudges the laser from where
-    // it is (it doesn't jump onto the thumb's line). Dragged well away: it swings round to the thumb.
-    if (active === this.ads && raw !== null) {
-      if (this.adsBase === null && !this.adsFar) {
-        if (Math.abs(turn(this.lastAim, raw)) < AIM_START_NEAR) { this.adsBase = this.lastAim; this.adsFrom = raw; } else this.adsFar = true;
-      }
-      if (this.adsBase !== null) { const v = this.adsBase + turn(this.adsFrom, raw) * aimSens.value; stickAim = Math.atan2(Math.sin(v), Math.cos(v)); }
-    } else {
-      this.adsBase = null; this.adsFar = false;
+    // AIM held: the drag moves the laser's aim point like a cursor, from where the laser started.
+    // Small drags make small corrections; it never jumps onto the thumb's direction.
+    if (adsDown && this.adsBase !== null) {
+      const a = this.read(this.ads);
+      if (a.mag > NUDGE_EDGE) { this.drift.x += (a.x / a.mag) * NUDGE_DRIFT * aimSens.value * dt; this.drift.y -= (a.y / a.mag) * NUDGE_DRIFT * aimSens.value * dt; }
+      const k = a.mag > NUDGE_DEAD ? NUDGE_PX * aimSens.value : 0;
+      const nudged = this.nudgeAim?.(playerPos, this.adsBase, a.x * k + this.drift.x, -a.y * k + this.drift.y) ?? null;
+      if (nudged !== null) stickAim = nudged;
+      active = this.ads; push = null;
     }
     if (stickAim !== null) { this.lastAim = stickAim; this.hasAimed = true; }
     this.push.update(push, performance.now());
