@@ -5,12 +5,15 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
  * (see src/devTools.ts). Its page is marked so search engines skip it and you can tell it apart.
  */
 function devBuildPage(): Plugin {
+  // Set by the Pages workflow: which branch + commit this dev build came from, e.g. "dev a1b2c3d · Nov 30 19:50 UTC".
+  const label = (process.env.VITE_BUILD_LABEL ?? '').replace(/[<>&"]/g, '');
+  const tag = label ? `DEV BUILD · ${label}` : 'DEV BUILD';
   return {
     name: 'dev-build-page',
     transformIndexHtml(html) {
       return html
         .replace('<title>Snipefight</title>', '<title>Snipefight (dev)</title>\n    <meta name="robots" content="noindex, nofollow" />')
-        .replace('<body>', '<body>\n    <div style="position:fixed;top:6px;right:50%;transform:translateX(50%);z-index:9999;pointer-events:none;font:700 11px/1 system-ui,sans-serif;letter-spacing:.12em;color:#14161c;background:#ffd23f;padding:4px 8px;border-radius:4px;opacity:.85">DEV BUILD</div>');
+        .replace('<body>', '<body>\n    <div style="position:fixed;top:6px;right:50%;transform:translateX(50%);z-index:9999;pointer-events:none;font:700 11px/1 system-ui,sans-serif;letter-spacing:.12em;color:#14161c;background:#ffd23f;padding:4px 8px;border-radius:4px;opacity:.85">' + tag + '</div>');
     },
   };
 }
