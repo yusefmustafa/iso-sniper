@@ -1,6 +1,6 @@
 import { datan2 } from './dmath';
 import { THEMED_MAPS } from './maps';
-import { MAP_IDS, type Arena, type Box, type MoverDef } from './types';
+import { MAP_IDS, PRACTICE_MAP, type Arena, type Box, type MoverDef } from './types';
 
 /**
  * A map: its size, cover, where players start and where Blitz respawns them.
@@ -42,10 +42,10 @@ export const LOW_COVER = 1.2;
 export const TALL_COVER = 1.5;
 export const blocksShots = (b: Box) => b.h > LOW_COVER;
 
-/** A 40 x 25 m yard, symmetric under a 180 degree rotation so neither spawn is favored. */
+/** The Arena (was the Yard): plain blocks, Practice only. 40 x 25 m, symmetric under a 180 degree rotation so neither spawn is favored. */
 const YARD: MapDef = {
-  id: 'yard',
-  name: 'Yard',
+  id: 'yard', // still 'yard' inside, so saved Practice settings keep working
+  name: 'Arena',
   width: 40,
   depth: 25,
   boxes: [
@@ -96,10 +96,12 @@ const TABLE: MapDef = {
 };
 
 export const MAPS: Record<string, MapDef> = { yard: YARD, table: TABLE, ...Object.fromEntries(THEMED_MAPS.map((m) => [m.id, m])) };
-export const DEFAULT_MAP = 'yard';
+export const DEFAULT_MAP = PRACTICE_MAP;
 
 /** The maps a room can pick, in menu order (the pool table is Pool Brawl's own). */
 export const MAP_ORDER: MapDef[] = MAP_IDS.map((id) => MAPS[id]).filter(Boolean);
+/** Practice can go anywhere: the Arena first, then every match map. */
+export const PRACTICE_MAPS: MapDef[] = [YARD, ...MAP_ORDER];
 
 /** The map a match plays on: the room's pick, or for 'random' one picked from the match seed (the same on every peer). */
 export function pickMap(map: string | undefined, seed: number): string {
@@ -158,6 +160,7 @@ const lengths = new WeakMap<MoverDef, number>();
 export function moverAt(m: MoverDef, t: number) {
   let total = lengths.get(m);
   if (total === undefined) { total = pathLength(m); lengths.set(m, total); }
+  if (m.from !== undefined && t < m.from) t = m.from;
   const phase = (((t + m.offset) % m.period) + m.period) % m.period;
   let u = (phase / m.period) * total;
   const n = m.path.length, legs = m.closed ? n : n - 1;

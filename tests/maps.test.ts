@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksShots, defaultArena, LOW_COVER, MAP_ORDER, rayToWorld, TALL_COVER, moverAt, pickMap, resolveCircle, updateMovers } from '../src/sim/arena';
+import { blocksShots, defaultArena, LOW_COVER, MAP_ORDER, MAPS, PRACTICE_MAPS, rayToWorld, TALL_COVER, moverAt, pickMap, resolveCircle, updateMovers } from '../src/sim/arena';
 import { createGame, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
@@ -33,13 +33,23 @@ describe('maps', () => {
   it('every pickable map exists, in the rules list', () => {
     expect(MAP_ORDER.map((m) => m.id)).toEqual([...MAP_IDS]);
     expect(cleanRules({ map: 'barn' }).map).toBe('barn');
-    expect(cleanRules({ map: 'nope' }).map).toBe('yard');
+    expect(cleanRules({ map: 'nope' }).map).toBe('random');
     expect(cleanRules({ map: 'random' }).map).toBe('random');
     expect(MAP_IDS).toContain(pickMap('random', 123));
     expect(pickMap('table', 1)).toBe('yard');
   });
 
-  for (const map of MAP_ORDER) {
+  // yusef, 2026-11-30: the plain Arena (the old Yard) is the Practice map now, not an online one.
+  it('the Arena is Practice only: a room can\'t pick it, and Random never lands on it', () => {
+    expect(MAPS.yard.name).toBe('Arena');
+    expect(MAP_IDS).not.toContain('yard');
+    expect(cleanRules({ map: 'yard' }).map).toBe('random');
+    for (let seed = 0; seed < 500; seed++) expect(pickMap('random', seed)).not.toBe('yard');
+    expect(PRACTICE_MAPS[0].id).toBe('yard');
+    expect(createSandbox(1, undefined, true).arena.map).toBe('yard');
+  });
+
+  for (const map of PRACTICE_MAPS) {
     describe(map.name, () => {
       const arena = staticArena(map.id);
       const points = [...map.duel, ...map.corners, ...map.respawns, ...(map.powerSpots ?? [])];
@@ -68,7 +78,8 @@ describe('maps', () => {
         const a = defaultArena(4, map.id);
         if (!a.movers) return;
         const fixed = a.boxes.slice(0, a.moverBase);
-        for (let t = 0; t < 1400; t += 3) {
+        const until = Math.max(1400, ...a.movers.map((m) => m.period));
+        for (let t = 0; t < until; t += 3) {
           updateMovers(a, t);
           for (const b of a.boxes.slice(a.moverBase)) {
             for (const p of points) {
@@ -145,39 +156,69 @@ describe('maps', () => {
     }
   });
 
-  it('a car kills a player it hits, and in Blitz that costs them a point', () => {
-    const g = createGame({ seed: 7, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'highway' } });
-    g.phase = 'playing';
-    const m = g.arena.movers![0];
-    const p = g.players[0];
-    const at = moverAt(m, 100);
-    p.x = at.x - 3; p.z = at.z; // in the lane, just ahead of a car driving toward -x
-    p.invulnTicks = 0;
-    let died = false;
-    for (let t = 0; t < 40 && !died; t++) {
-      if (g.tick < 100) t--;
-      p.invulnTicks = 0;
-      step(g, [emptyCommand(), emptyCommand()]);
-      if (g.events.some((e) => e.type === 'eliminated' && e.player === 0 && e.by === 0)) died = true;
+  /** A tick (from 100 on) when the map's first mover is well inside the arena. */
+  function onMap(arena: Arena) {
+    const m = arena.movers![0];
+    for (let t = 100; ; t++) {
+      const at = moverAt(m, t);
+      if (Math.abs(at.x) < arena.width / 2 - 6 && Math.abs(at.z) < arena.depth / 2 - 2) return { m, t, at };
     }
-    expect(died).toBe(true);
-    expect(p.hp).toBe(0);
-    expect(g.score[0]).toBe(-1);
-    expect(g.stats.kills[0]).toBe(0);
-  });
+  }
+
+  /** Stand a player 1.5 m in front of the map's first mover; run until it reaches them. */
+  function standInFront(id: string, invuln: number) {
+    const g = createGame({ seed: 7, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: id } });
+    g.phase = 'playing';
+    const { t, at } = onMap(g.arena);
+    const p = g.players[0];
+    const q = g.players[1];
+    q.x = -at.x * 0.3 + 30; q.z = -at.z; // keep the other player out of the way
+    let bumped = false, died = false;
+    while (g.tick < t + 40) {
+      if (g.tick < t) { p.x = at.x + at.hx * 1.5; p.z = at.z + at.hz * 1.5; }
+      p.invulnTicks = invuln;
+      step(g, [emptyCommand(), emptyCommand()]);
+      if (g.events.some((e) => e.type === 'bumped' && e.player === 0)) bumped = true;
+      if (g.events.some((e) => e.type === 'eliminated' && e.player === 0 && e.by === 0)) died = true;
+      if (died) break;
+    }
+    return { g, p, bumped, died };
+  }
+
+  // yusef, 2026-11-30: every moving thing kills (cars, horses, terminal carts, The Bull).
+  for (const id of ['highway', 'barn', 'airport', 'ring']) {
+    it(`on ${id}, what moves kills a player it hits, and in Blitz that costs them a point`, () => {
+      const { g, p, died } = standInFront(id, 0);
+      expect(died).toBe(true);
+      expect(p.hp).toBe(0);
+      expect(g.score[0]).toBe(-1);
+      expect(g.stats.kills[0]).toBe(0);
+    });
+  }
 
   it('respawn protection saves you from a car (it only shoves)', () => {
-    const g = createGame({ seed: 7, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'highway' } });
-    g.phase = 'playing';
-    const m = g.arena.movers![0];
-    const p = g.players[0];
-    const at = moverAt(m, 100);
-    p.x = at.x - 3; p.z = at.z;
-    let bumped = false;
-    for (let t = 0; t < 40; t++) { if (g.tick < 100) t--; p.invulnTicks = 99; step(g, [emptyCommand(), emptyCommand()]); if (g.events.some((e) => e.type === 'bumped')) bumped = true; }
+    const { g, p, bumped } = standInFront('highway', 99);
     expect(bumped).toBe(true);
     expect(p.hp).toBeGreaterThan(0);
     expect(g.score[0]).toBe(0);
+  });
+
+  it('The Bull charges every 30 s, down one lane and then back up the other', () => {
+    const a = defaultArena(2, 'ring');
+    const m = a.movers![0];
+    const onMat = (t: number) => Math.abs(moverAt(m, t).x) < a.width / 2;
+    const runs: { t: number; z: number; hx: number }[] = [];
+    for (let t = 1; t < 4 * 3600; t++) if (onMat(t) && !onMat(t - 1)) { const at = moverAt(m, t); runs.push({ t, z: at.z, hx: at.hx }); }
+    expect(runs.length).toBe(7);
+    expect(runs[0].t).toBeGreaterThan(30 * 60); // not before 30 s of play
+    runs.forEach((r, i) => {
+      if (i) expect(r.t - runs[i - 1].t).toBe(1800);
+      expect(r.z).toBeCloseTo(i % 2 ? -2.18 : 2.18); // the lanes take turns,
+      expect(r.hx).toBe(i % 2 ? -1 : 1); // each run the other one turned round
+    });
+    // He's across the mat in a few seconds.
+    let t = runs[0].t; while (onMat(t)) t++;
+    expect((t - runs[0].t) / 60).toBeLessThan(4);
   });
 
   it('players never end up inside a drop', () => {
