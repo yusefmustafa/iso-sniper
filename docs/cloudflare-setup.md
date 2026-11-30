@@ -82,7 +82,10 @@ No key or token ever needs to be pasted into chat or into the repo.
    - Public hostname: domain `snipefight.com`, path `dev*`
 3. Policy: name `Allowed people`, action **Allow**, rule **Include** → **Emails** → your email
    (add anyone else you want to let in).
-4. Login methods: leave **One-time PIN** on. Save.
+4. Login methods: new Zero Trust teams only list **Cloudflare** (sign in with your Cloudflare
+   account), which is enough if only you use /dev/. To let other people in by email code, first add
+   One-time PIN: **Zero Trust** → **Integrations** → **Identity providers** → **Add new identity
+   provider** → **One-time PIN**, then tick it on the application. Save.
 5. Test in a private window: <https://snipefight.com/dev/> should ask for your email, send a code,
    then show the dev build. <https://snipefight.com> stays open to everyone.
 
