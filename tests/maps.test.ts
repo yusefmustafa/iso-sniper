@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultArena, MAP_ORDER, moverAt, pickMap, resolveCircle, updateMovers } from '../src/sim/arena';
+import { blocksShots, defaultArena, LOW_COVER, MAP_ORDER, rayToWorld, TALL_COVER, moverAt, pickMap, resolveCircle, updateMovers } from '../src/sim/arena';
 import { createGame, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
@@ -95,11 +95,15 @@ describe('maps', () => {
         expect(f(d0).x).toBeCloseTo(d1.x); expect(f(d0).z).toBeCloseTo(d1.z);
       });
 
-      // yusef, 2026-11-30: cover lower than the rifle looks like you could shoot over it. Everything
-      // that stops a shot stands at least chest high (the original Yard and the Ring keep theirs).
-      if (!['yard', 'ring', 'table'].includes(map.id)) it('every piece of cover stands chest high, so it reads as a wall', () => {
-        for (const b of map.boxes) expect(b.h, `${map.id} ${b.kind} at ${b.x},${b.z}`).toBeGreaterThanOrEqual(1.5);
-        for (const m of map.movers ?? []) expect(m.h, `${map.id} ${m.kind}`).toBeGreaterThanOrEqual(1.5);
+      // yusef, 2026-11-30: low cover you can shoot over is fine; low cover that looks like you can
+      // shoot over it but stops the bullet is not. So every box is either low enough that shots pass
+      // over it, or chest high and blocking. Nothing in the in-between height you can't read.
+      it('cover reads right: low enough to shoot over, or chest high and blocking', () => {
+        for (const b of map.boxes) {
+          const ok = b.h <= LOW_COVER || b.h >= TALL_COVER;
+          expect(ok, `${map.id} ${b.kind} at ${b.x},${b.z} is ${b.h} m`).toBe(true);
+        }
+        for (const m of map.movers ?? []) expect(m.h, `${map.id} ${m.kind}`).toBeGreaterThanOrEqual(TALL_COVER);
       });
 
       it('practice sets up there with every pad in the clear', () => {
@@ -110,6 +114,17 @@ describe('maps', () => {
       });
     });
   }
+
+  it('shots fly over low cover and stop at tall cover', () => {
+    const arena = defaultArena(2, 'ring');
+    const table = arena.boxes.find((b) => b.kind === 'table')!;
+    const ladder = arena.boxes.find((b) => b.kind === 'ladder')!;
+    expect(blocksShots(table)).toBe(false);
+    expect(blocksShots(ladder)).toBe(true);
+    // Shoot along z straight across each one from 3 m away.
+    expect(rayToWorld({ ...arena, boxes: [table] }, table.x, table.z - 3, 0, 1, 5)).toBe(5);
+    expect(rayToWorld({ ...arena, boxes: [ladder] }, ladder.x, ladder.z - 3, 0, 1, 5)).toBeCloseTo(3 - ladder.d / 2);
+  });
 
   it('moving cover is a pure function of the tick, so rollback replays it exactly', () => {
     for (const id of ['highway', 'airport']) {

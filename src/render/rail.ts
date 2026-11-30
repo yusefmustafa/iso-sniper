@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { config } from '../config';
 import type { Arena, GameState } from '../sim/types';
 import { SHOULDER_HEIGHT } from './character';
+import { blocksShots } from '../sim/arena';
 
 /**
  * The Rail Gun power-up as an energy blast: a huge beam that slams out to the far wall,
@@ -30,6 +31,7 @@ export function coverSpans(arena: Arena, ax: number, az: number, bx: number, bz:
   const dx = (bx - ax) / len, dz = (bz - az) / len;
   const out: [number, number][] = [];
   for (const b of arena.boxes) {
+    if (!blocksShots(b)) continue;
     let t0 = 0, t1 = len;
     for (const [o, d, lo, hi] of [[ax, dx, b.x - b.w / 2, b.x + b.w / 2], [az, dz, b.z - b.d / 2, b.z + b.d / 2]]) {
       if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { t0 = 1; t1 = 0; } continue; }
@@ -92,7 +94,7 @@ export class RailFx {
         this.fade(m, life, peak, r0, r1, 'r');
       }
       // The block itself glows as the energy goes through it.
-      const b = arena.boxes.find((q) => Math.abs(q.x - (x0 + x1) / 2) <= q.w / 2 + 0.01 && Math.abs(q.z - (z0 + z1) / 2) <= q.d / 2 + 0.01);
+      const b = arena.boxes.find((q) => blocksShots(q) && Math.abs(q.x - (x0 + x1) / 2) <= q.w / 2 + 0.01 && Math.abs(q.z - (z0 + z1) / 2) <= q.d / 2 + 0.01);
       if (b) {
         const g = new THREE.Mesh(this.box, this.mat(MOLTEN, 0.45));
         g.position.set(b.x, b.h / 2, b.z);
@@ -249,7 +251,7 @@ export class RailFx {
   warm(on: boolean) {
     if (on) {
       this.blast(0, 0, 1, 0, false);
-      this.throughCover(-1, 0, 1, 0, { width: 4, depth: 4, boxes: [{ x: 0, z: 0, w: 0.5, d: 0.5, h: 1 }], spawns: [], respawns: [] });
+      this.throughCover(-1, 0, 1, 0, { width: 4, depth: 4, boxes: [{ x: 0, z: 0, w: 0.5, d: 0.5, h: 1.6 }], spawns: [], respawns: [] });
     }
     else this.clear();
   }
