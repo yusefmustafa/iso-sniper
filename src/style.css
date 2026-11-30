@@ -714,3 +714,50 @@ body.touchscreen .scope-hint { display: none; }
 .sandbox .map-pick b { min-width: 92px; text-align: center; font-size: 12px; padding: 0 4px; white-space: nowrap; }
 .sandbox .map-pick button { padding: 3px 9px; border: 0; background: none; color: var(--quiet); font-size: 14px; line-height: 1; }
 .sandbox .map-pick button:hover { background: rgba(255,255,255,0.08); color: #fff; }
+
+/* ---------------------------------------------------------------- Blitz series results (2026-11-30) */
+.results .card.series { width: min(560px, 100%); }
+.results .card.series.wide { width: min(680px, 100%); }
+.results .card.series h1 { font-size: 32px; }
+.results .card.series.final-card h1 { font-size: 38px; }
+.results .games { list-style: none; display: flex; gap: 6px; margin: 4px 0 14px; padding: 0; }
+.results .games li { flex: 1; min-width: 0; padding: 7px 6px 6px; border-radius: 9px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+  display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 11px; color: var(--quiet); }
+.results .games li .n { font-weight: 900; font-size: 13px; color: var(--ink); opacity: 0.55; }
+.results .games li .m { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.results .games li .w { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; color: var(--c); }
+.results .games li.played { border-color: color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 14%, transparent); }
+.results .games li.played .n { opacity: 1; color: var(--c); }
+.results .games li.next { border: 1px dashed #ff8a3d; color: var(--ink); }
+.results .games li.next .n { color: #ff8a3d; opacity: 1; }
+.results .actions button.next-map { display: flex; align-items: center; gap: 12px; padding: 8px 14px 8px 8px; text-align: left; font-size: 18px; }
+.results .actions button.next-map img { width: 88px; height: 50px; object-fit: cover; border-radius: 6px; flex: none; box-shadow: 0 1px 4px rgba(0,0,0,0.4); }
+.results .actions button.next-map span { display: flex; flex-direction: column; min-width: 0; }
+.results .actions button.next-map small { font-size: 10px; letter-spacing: 0.14em; opacity: 0.75; font-weight: 800; }
+.results .choose-map { display: block; margin: 8px auto 0; padding: 4px 8px; background: none; border: 0; color: var(--quiet); font: inherit; font-size: 12px;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.results .choose-map:hover, .results .choose-map[aria-expanded="true"] { color: var(--ink); }
+.results .map-menu { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; max-height: 220px; overflow-y: auto;
+  padding: 8px; border-radius: 12px; background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.08); }
+.results .map-menu button { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(255,255,255,0.04); color: var(--ink); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; text-align: left; }
+.results .map-menu button:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.3); }
+.results .map-menu button.current { border-color: #ff8a3d; }
+.results .map-menu img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 5px; display: block; }
+.results .map-menu span { padding: 0 2px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-height: 520px) {
+  .results .card.series h1 { font-size: 22px; }
+  .results .games { margin-bottom: 8px; }
+  .results .games li .m { display: none; }
+  .results .actions button.next-map img { width: 64px; height: 36px; }
+  .results .map-menu { max-height: 150px; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+}
+/* A tall card (the map list open) scrolls instead of running off the top. */
+.results { overflow-y: auto; }
+.results .card.series { margin: auto; }
+@media (max-height: 520px) {
+  .results .card.series.final-card h1 { font-size: 24px; }
+  .results .card.final-card table tr { display: table-row; } /* the Blitz totals are the point: the card scrolls */
+  .results .card.final-card td, .results .card.final-card th { padding: 4px; }
+  .results .card.final-card tr.main td { font-size: 20px; }
+}

@@ -119,7 +119,7 @@ export class RollbackSession {
   private delayCooldown = 0;
   private lastStamped: number[]; // per owned slot: newest frame with an input
   private stampedTo: number; // newest frame stamped for our own slots
-  private latched = { fire: false, roll: false, start: false }; // presses seen on ticks that stamped nothing
+  private latched = { fire: false, roll: false, start: false, next: 0 }; // presses seen on ticks that stamped nothing
   private maxPrediction: number;
   private hashInterval: number;
   private nextHashFrame: number;
@@ -271,8 +271,8 @@ export class RollbackSession {
     const target = this.frame + this.inputDelay;
     if (target <= this.stampedTo) { this.latch(cmd); return; } // the delay just went down: this tick's frame is already taken
     const l = this.latched;
-    const human = { ...cmd, fire: cmd.fire || l.fire, roll: cmd.roll || l.roll, start: cmd.start || l.start };
-    this.latched = { fire: false, roll: false, start: false };
+    const human = { ...cmd, fire: cmd.fire || l.fire, roll: cmd.roll || l.roll, start: cmd.start || l.start, next: cmd.next || l.next };
+    this.latched = { fire: false, roll: false, start: false, next: 0 };
     for (let s = 0; s < this.n; s++) {
       if (this.ownerAt(s, target) !== this.self) continue;
       const w = encodeCommand(s === this.local ? human : botFor?.(s) ?? emptyCommand());
@@ -288,6 +288,7 @@ export class RollbackSession {
     this.latched.fire ||= cmd.fire;
     this.latched.roll ||= cmd.roll;
     this.latched.start ||= cmd.start;
+    this.latched.next ||= cmd.next;
   }
 
   /**

@@ -1,11 +1,11 @@
 import { config as defaultConfig, type Config } from '../config';
-import { defaultArena, moverAt, pickMap, rayHitWorld, updateMovers, rayToCircle, rayToWorld, resolveCircle } from './arena';
+import { defaultArena, moverAt, pickMap, seriesMaps, rayHitWorld, updateMovers, rayToCircle, rayToWorld, resolveCircle } from './arena';
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
-import { emptyStats, MAX_PLAYERS, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire } from './types';
+import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_GAMES, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire } from './types';
 
 /**
  * The game rules. step() is a pure function of (state, commands, config):
@@ -70,11 +70,15 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
 export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: number; rules?: MatchRules } = {}, cfg: Config = defaultConfig): GameState {
   const n = Math.max(2, Math.min(MAX_PLAYERS, opts.players ?? 2));
   const rules = opts.rules ? { ...opts.rules } : { mode: 'hp' as const, hp: cfg.maxHp, minutes: 1 };
+  const seed = opts.seed ?? 12345;
+  // Blitz plays a series of maps; the first is the room's pick.
+  const series = rules.mode === 'blitz' ? newSeries(n, pickMap(rules.map, seed), seed) : undefined;
   const state: GameState = {
     tick: 0, seed: opts.seed ?? 12345, phase: 'countdown', phaseTicks: secToTicks(cfg.countdownTime, cfg),
-    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : pickMap(rules.map, opts.seed ?? 12345)), events: [],
+    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : series ? series.maps[0] : pickMap(rules.map, seed)), events: [],
     rules, blitz: rules.mode === 'blitz' || rules.mode === 'pool' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
     pool: rules.mode === 'pool' ? newPool(n, cfg) : undefined,
+    series,
     pickups: [], pickupClock: 0, nextPickupId: 1, wires: [], rails: [], waiting: 0,
   };
   resetPickups(state, cfg);
@@ -83,6 +87,10 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
   state.events.push({ type: 'roundStart', round: 1 });
   return state;
 }
+
+const newSeries = (n: number, first: string, seed: number) => ({
+  maps: seriesMaps(first, seed, SERIES_GAMES), game: 0, wins: Array(n).fill(0), winners: [], scores: [], totals: emptyStats(n), done: false,
+});
 
 const newBlitz = (n: number, rules: MatchRules, cfg: Config) =>
   ({ clock: secToTicks(rules.minutes * 60, cfg), overtime: false, respawnTicks: Array(n).fill(0) });
@@ -182,8 +190,13 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
       state.players.forEach((p) => integrate(state, p, cfg, true));
       if (state.pool) tickPool(state, cfg, timeScale(state, cfg) / cfg.tickRate, false); // the balls roll to a stop
       // Either player can call the rematch. It goes through the sim so both
-      // machines restart on the same tick.
-      if (state.slowmoTicks === 0 && commands.some((c) => c?.start)) restartMatch(state, cfg);
+      // machines restart on the same tick. Between Blitz games it starts the next map instead.
+      if (state.slowmoTicks !== 0) return;
+      if (state.series && !state.series.done) {
+        // The lowest slot's press wins a tie, so every peer picks the same map.
+        const c = commands.find((k) => k && (k.next > 0 || k.start));
+        if (c) nextGame(state, c.next || 1, cfg);
+      } else if (commands.some((c) => c?.start)) restartMatch(state, cfg);
       return;
     case 'playing':
       break;
@@ -233,6 +246,18 @@ export function soleLeader(state: GameState): number | null {
 
 function endBlitz(state: GameState, winner: number, cfg: Config, timeUp: boolean) {
   state.phase = 'matchEnd';
+  const sr = state.series;
+  if (sr) {
+    sr.wins[winner]++;
+    sr.winners.push(winner);
+    sr.scores.push([...state.score]);
+    const t = sr.totals, g = state.stats;
+    for (let i = 0; i < t.kills.length; i++) {
+      t.shots[i] += g.shots[i]; t.hits[i] += g.hits[i]; t.charged[i] += g.charged[i]; t.kills[i] += g.kills[i];
+      t.deaths[i] += g.deaths[i]; t.pickups[i] += g.pickups[i]; t.longest[i] = Math.max(t.longest[i], g.longest[i]);
+    }
+    sr.done = sr.game >= sr.maps.length - 1;
+  }
   state.slowmoTicks = secToTicks(cfg.finalShotSlowmoTime / cfg.finalShotSlowmo, cfg);
   state.events.push({ type: 'matchWon', player: winner, timeUp });
 }
@@ -924,6 +949,7 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
   // Killed by the map (p is o): no kill, and in Blitz a point off (it can go negative).
   const self = p.id === o.id;
   if (!self) state.stats.kills[p.id]++;
+  state.stats.deaths[o.id]++;
   if (sb) { sb.respawnTicks[o.id] = secToTicks(SANDBOX_RESPAWN_TIME, cfg); return false; } // no rounds in the sandbox
   const standing = state.players.filter((q) => q.hp > 0);
   const bz = state.blitz;
@@ -970,8 +996,47 @@ export function respawn(state: GameState, id: number, cfg: Config = defaultConfi
   if (state.sandbox) state.sandbox.respawnTicks[id] = 0;
 }
 
+/**
+ * Blitz: on to the next game of the series. `next` is 1 for the rotation's next map, or 2 + i to
+ * play MAP_IDS[i] there instead (a map later in the rotation trades places with it).
+ */
+export function nextGame(state: GameState, next: number, cfg: Config = defaultConfig): void {
+  const sr = state.series;
+  if (!sr || sr.done) return;
+  const at = sr.game + 1;
+  const pick = next >= 2 ? MAP_IDS[next - 2] : undefined;
+  if (pick && pick !== sr.maps[at]) {
+    const later = sr.maps.indexOf(pick, at + 1);
+    if (later >= 0) sr.maps[later] = sr.maps[at];
+    sr.maps[at] = pick;
+  }
+  sr.game = at;
+  state.arena = defaultArena(state.players.length, sr.maps[at]);
+  updateMovers(state.arena, state.tick);
+  newGame(state, cfg);
+}
+
+/** Clear the scores and stats and start a game from its countdown. */
+function newGame(state: GameState, cfg: Config) {
+  state.score = state.players.map(() => 0);
+  state.stats = emptyStats(state.players.length);
+  state.round = 1;
+  state.hitstop = 0;
+  if (state.blitz) state.blitz = newBlitz(state.players.length, state.rules, cfg);
+  state.slowmoTicks = 0;
+  resetRound(state, cfg);
+}
+
 /** Start a fresh match keeping the same players (and dummy setting). */
 export function restartMatch(state: GameState, cfg: Config = defaultConfig): void {
+  if (state.series) {
+    // A new Blitz: the first map again, and four fresh ones after it.
+    const first = state.series.maps[0];
+    state.series = newSeries(state.players.length, first, (nextRandom(state) * 0x7fffffff) | 0);
+    if (state.arena.map !== first) { state.arena = defaultArena(state.players.length, first); updateMovers(state.arena, state.tick); }
+    newGame(state, cfg);
+    return;
+  }
   state.score = state.players.map(() => 0);
   state.stats = emptyStats(state.players.length);
   state.round = 1;

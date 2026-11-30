@@ -1,7 +1,7 @@
 import { config } from '../config';
 import type { LobbySlot } from '../net/lobby';
 import { MAPS } from '../sim/arena';
-import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, POWERUP_KINDS, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
+import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, POWERUP_KINDS, SERIES_GAMES, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
 import { iconUrl, POWERUP_COLORS, POWERUP_NAMES, powerupTagline, powerupUses } from './powerIcons';
 import { startHp } from '../sim/sim';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
@@ -48,7 +48,12 @@ export function stepMap(id: string | undefined, by: number): string {
 export function rulesSummary(r: MatchRules): { title: string; ffa: boolean; facts: [string, string][]; detail: string } {
   const where = mapName(r.map);
   const time = `${r.minutes} min`;
-  if (r.mode === 'blitz') return { title: 'Blitz', ffa: true, facts: [['Time limit', time], ['Map', where]], detail: 'Every shot kills. Respawn after each kill. Most kills when time runs out wins.' };
+  if (r.mode === 'blitz') {
+    return {
+      title: 'Blitz', ffa: true, facts: [['Games', `${SERIES_GAMES} maps`], ['Time limit', `${time} each`], ['First map', where]],
+      detail: `${SERIES_GAMES} games on ${SERIES_GAMES} maps: the first, then ${SERIES_GAMES - 1} at random. Every shot kills and you respawn; most kills wins each game. Most games won wins the Blitz.`,
+    };
+  }
   if (r.mode === 'pool') return { title: 'Pool Brawl', ffa: true, facts: [['Time limit', time]], detail: 'Shoot balls into pockets: a point for each of yours that drops. One shot kills (a point), and they come back where they fell. Fast balls slam players, maybe into a pocket. Clear your balls, then sink the 8 to win.' };
   if (r.mode === 'eight') return { title: '8-Ball', ffa: false, facts: [], detail: 'Take turns. Your bullet is the cue: shoot the white ball, sink your group, then the 8. Hold Aim for the power meter.' };
   return { title: 'HP', ffa: true, facts: [['Health', `${r.hp} HP`], ['Map', where]], detail: `Last one standing wins the round. First to ${config.roundsToWin} rounds wins.` };
@@ -374,7 +379,7 @@ export class Hud {
         : `<div class="field"><span>Health</span>${seg('rule-hp', HP_CHOICES.map((h) => [String(h), `${h} HP`]), String(r.hp), 'Health')}</div>`;
       // Blitz and HP pick a map; Pool Brawl and 8-Ball have their own tables.
       const mapField = r.mode === 'blitz' || r.mode === 'hp'
-        ? `<div class="field"><span>Map</span><div class="stepper map-step">
+        ? `<div class="field"><span>${r.mode === 'blitz' ? 'First map' : 'Map'}</span><div class="stepper map-step">
             <button data-id="rule-map" data-slot="-1" aria-label="Previous map">‹</button>
             <button data-id="rule-map" data-slot="1" class="value" title="Tap for the next map">${escapeHtml(mapName(r.map))}</button>
             <button data-id="rule-map" data-slot="1" aria-label="Next map">›</button></div></div>`
@@ -489,7 +494,8 @@ export class Hud {
   /** End-of-match card: winner, final score and each player's stats. */
   setResults(r: { names: string[]; photos: (string | null)[]; state: GameState; rematch: string; on: (id: string) => void } | null) {
     this.results.style.display = r ? 'flex' : 'none';
-    if (!r) { this.resultsKey = ''; return; }
+    if (!r) { this.resultsKey = ''; this.mapMenu = false; return; }
+    if (r.state.series) { this.seriesResults(r, r.state.series); return; }
     const { stats, score } = r.state;
     const n = score.length;
     const winner = score.indexOf(Math.max(...score));
@@ -540,6 +546,93 @@ export class Hud {
       ${r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : ''}</div>`;
     const on = r.on;
     this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => on(b.dataset.id!)));
+  }
+
+  private mapMenu = false; // "or choose another map" is open
+  private mapMenuGame = -1;
+
+  /**
+   * Blitz is five games (yusef, 2026-11-30). After each game: the standings, then Next map (the
+   * rotation's next) with "or choose another map" under it. After the fifth: the final results,
+   * decided by games won, with the totals over all five.
+   */
+  private seriesResults(r: { names: string[]; photos: (string | null)[]; state: GameState; rematch: string; on: (id: string) => void }, sr: SeriesState) {
+    const { stats, score } = r.state;
+    if (this.mapMenuGame !== sr.game) { this.mapMenu = false; this.mapMenuGame = sr.game; }
+    const n = score.length;
+    const done = sr.done;
+    const t = done ? sr.totals : stats;
+    const order = seriesOrder(sr, n);
+    const winner = done ? order[0] : sr.winners[sr.winners.length - 1];
+    const tied = done && order.length > 1 && sameStanding(sr, order[0], order[1]);
+    const key = JSON.stringify([r.names, score, sr, r.rematch, this.mapMenu, r.photos[winner] ?? null]);
+    if (key === this.resultsKey) return;
+    this.resultsKey = key;
+    const col = (i: number) => `style="--c:${hex(PLAYER_COLORS[i])}"`;
+    const name = (i: number) => escapeHtml(r.names[i]);
+    const upper = (i: number) => escapeHtml(r.names[i].toUpperCase());
+    const wins = (i: number) => (r.names[i].toUpperCase() === 'YOU' ? 'WIN' : 'WINS');
+    // The five maps, in order: who won each, which is next.
+    const chips = `<ol class="games">${sr.maps.map((m, k) => {
+      const w = sr.winners[k];
+      const cls = k < sr.winners.length ? 'played' : k === sr.game + 1 && !done ? 'next' : '';
+      return `<li class="${cls}" ${w !== undefined ? col(w) : ''} title="${escapeHtml(mapName(m))}${w !== undefined ? ` · ${name(w)}` : ''}"><span class="n">${k + 1}</span><span class="m">${escapeHtml(mapName(m))}</span>${w !== undefined ? `<span class="w">${name(w)}</span>` : ''}</li>`;
+    }).join('')}</ol>`;
+    const pct = (i: number) => (t.shots[i] ? `${Math.round((100 * t.hits[i]) / t.shots[i])}%` : '–');
+    type Row = [string, (i: number) => string, boolean?];
+    const rows: Row[] = done ? [
+      ['Games won', (i) => String(sr.wins[i]), true],
+      ['Kills', (i) => String(t.kills[i])],
+      ['Deaths', (i) => String(t.deaths[i])],
+      ['Accuracy', pct],
+      ['Shots landed', (i) => `${t.hits[i]} / ${t.shots[i]}`],
+      ['Power-ups collected', (i) => String(t.pickups[i])],
+      ['Rail Gun hits', (i) => String(t.charged[i])],
+      ['Longest hit', (i) => (t.hits[i] ? `${t.longest[i].toFixed(1)} m` : '–')],
+    ] : [
+      ['Games won', (i) => String(sr.wins[i]), true],
+      ['Kills this game', (i) => String(score[i])],
+      ['Accuracy this game', pct],
+      ['Power-ups', (i) => String(t.pickups[i])],
+    ];
+    let table: string;
+    if (n === 2) {
+      table = `<table>
+        <tr class="who"><td ${col(0)}>${name(0)}</td><th></th><td ${col(1)}>${name(1)}</td></tr>
+        ${rows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><td ${col(0)}>${f(0)}</td><th>${label}</th><td ${col(1)}>${f(1)}</td></tr>`).join('')}</table>`;
+    } else {
+      table = `<table class="ffa">
+        <tr class="who"><th></th>${order.map((i) => `<td ${col(i)}>${name(i)}</td>`).join('')}</tr>
+        ${rows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><th>${label}</th>${order.map((i) => `<td ${col(i)}>${f(i)}</td>`).join('')}</tr>`).join('')}</table>`;
+    }
+    const thumb = (id: string) => `<img src="${mapThumb(id)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'" />`;
+    let actions: string;
+    if (done) {
+      actions = `<div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>`;
+    } else {
+      const next = sr.maps[sr.game + 1];
+      const menu = this.mapMenu ? `<div class="map-menu" role="listbox" aria-label="Choose the next map">${MAP_IDS.map((id) =>
+        `<button data-id="map:${id}" class="${id === next ? 'current' : ''}" role="option">${thumb(id)}<span>${escapeHtml(mapName(id))}</span></button>`).join('')}</div>` : '';
+      actions = `<div class="actions"><button data-id="next" class="primary next-map">${thumb(next)}<span><small>NEXT MAP · ${sr.game + 2} OF ${sr.maps.length}</small>${escapeHtml(mapName(next))}</span></button><button data-id="leave">Leave</button></div>
+        <button class="choose-map" data-id="choose" aria-expanded="${this.mapMenu}">or choose another map</button>${menu}`;
+    }
+    const eyebrow = done ? `BLITZ OVER · ${sr.maps.length} GAMES · MOST GAMES WON` : `GAME ${sr.game + 1} OF ${sr.maps.length} · ${escapeHtml(mapName(sr.maps[sr.game]).toUpperCase())}`;
+    const head = tied ? 'IT\'S A DRAW' : `${upper(winner)} ${wins(winner)} ${done ? 'THE BLITZ' : `GAME ${sr.game + 1}`}`;
+    this.results.innerHTML = `<div class="card series${n > 2 ? ' wide' : ''}${done ? ' final-card' : ''}">
+      ${done && !tied && r.photos[winner] ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
+      <p class="eyebrow">${eyebrow}</p>
+      <h1 ${tied ? '' : col(winner)}>${head}</h1>
+      ${n === 2 ? `<div class="final"><span ${col(0)}>${sr.wins[0]}</span><i>–</i><span ${col(1)}>${sr.wins[1]}</span></div><p class="final-label">GAMES WON</p>` : ''}
+      ${chips}
+      ${table}
+      ${actions}
+      ${r.rematch ? `<p class="hint">${escapeHtml(done ? r.rematch : r.rematch.replace(/\.$/, ' for the next map.'))}</p>` : ''}</div>`;
+    const on = r.on;
+    this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.id!;
+      if (id === 'choose') { this.mapMenu = !this.mapMenu; this.resultsKey = ''; this.setResults(r); return; }
+      on(id);
+    }));
   }
 
   /** A short line in the corner when someone is knocked out of a free-for-all round. */
@@ -686,7 +779,7 @@ export class Hud {
     };
     const tally = (i: number) => (bz ? `<span class="kills">${state.score[i]}</span>${balls(i)}` : dots(state.score[i], PLAYER_COLORS[i]));
     const middle = bz
-      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : state.pool ? 'MOST POINTS' : 'MOST KILLS'}</small></div>`
+      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : state.pool ? 'MOST POINTS' : state.series ? `GAME ${state.series.game + 1} OF ${state.series.maps.length}` : 'MOST KILLS'}</small></div>`
       : '';
     let html: string;
     if (n === 2) {
@@ -800,13 +893,24 @@ export class Hud {
   }
 }
 
-/** The rules after a tap in the Customize editor. Time cycles 1..10 minutes, HP picks 1, 3 or 5. */
+/** A map's small picture for the Next map button and the map list (public/maps/, made by tools/map-thumbs.cjs). */
+export const mapThumb = (id: string) => `${import.meta.env.BASE_URL}maps/${id}.jpg`;
+
+/** Blitz standings: most games won, then most kills, then fewest deaths. */
+export function seriesOrder(sr: SeriesState, n: number): number[] {
+  const t = sr.totals;
+  return [...Array(n).keys()].sort((a, b) => sr.wins[b] - sr.wins[a] || t.kills[b] - t.kills[a] || t.deaths[a] - t.deaths[b] || a - b);
+}
+const sameStanding = (sr: SeriesState, a: number, b: number) =>
+  sr.wins[a] === sr.wins[b] && sr.totals.kills[a] === sr.totals.kills[b] && sr.totals.deaths[a] === sr.totals.deaths[b];
+
+/** The rules after a tap in the Customize editor. Time steps through 1..10 minutes by halves, HP picks 1, 3 or 5. */
 export function nextRules(r: MatchRules, id: string, v: string): MatchRules {
   if (id === 'rule-mode') return { ...r, mode: (v === 'hp' || v === 'pool' || v === 'eight') && modeAllowed(v) ? v : 'blitz' };
   if (id === 'rule-hp') return { ...r, hp: Number(v) };
   if (id === 'rule-map') return { ...r, map: stepMap(r.map, Number(v) || 1) };
   if (id === 'rule-min') {
-    const m = v === 'cycle' ? (r.minutes >= MINUTES_MAX ? MINUTES_MIN : r.minutes + 1) : r.minutes + Number(v);
+    const m = v === 'cycle' ? (r.minutes >= MINUTES_MAX ? MINUTES_MIN : r.minutes + MINUTES_STEP) : r.minutes + Number(v) * MINUTES_STEP;
     return { ...r, minutes: Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) };
   }
   return r;
