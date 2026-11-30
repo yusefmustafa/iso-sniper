@@ -1,0 +1,401 @@
+import type { MapDef } from './arena';
+import type { Box, MoverDef } from './types';
+
+/**
+ * The themed maps (yusef, 2026-11-30). Each is laid out as one half; `sym` adds the other half
+ * turned 180 degrees about the middle (or mirrored, for the plane), so no spawn, sightline or
+ * power-up spot favors a side. `kind` only tells the renderer what to draw (render/maps/).
+ *
+ * Rules of thumb for every map:
+ *  - Duel spawns face each other down a lane with cover on both sides of it, not in the open.
+ *  - Walkways are at least 1.4 m wide (a player is 0.8 m across, rolling needs room).
+ *  - Nothing tall stands right in front of a spawn (the camera looks over the +x +z side).
+ *  - Power-up spots sit where taking one means stepping into a sightline.
+ */
+
+type P = { x: number; z: number };
+const rot = (p: P): P => ({ x: -p.x || 0, z: -p.z || 0 });
+const flipZ = (p: P): P => ({ x: p.x, z: -p.z || 0 });
+
+/** Half of a map's boxes plus their partners. Boxes centered on the middle are kept once. */
+function sym(boxes: Box[], f: (p: P) => P = rot): Box[] {
+  const out: Box[] = [];
+  for (const b of boxes) {
+    out.push(b);
+    const q = f(b);
+    if (Math.abs(q.x - b.x) > 1e-6 || Math.abs(q.z - b.z) > 1e-6) out.push({ ...b, ...q });
+  }
+  return out;
+}
+function symPts(pts: P[], f: (p: P) => P = rot): P[] {
+  const out: P[] = [];
+  for (const p of pts) {
+    out.push(p);
+    const q = f(p);
+    if (Math.abs(q.x - p.x) > 1e-6 || Math.abs(q.z - p.z) > 1e-6) out.push(q);
+  }
+  return out;
+}
+
+/**
+ * Drops (open air) for a map whose floor is only some rectangles (train roofs, a plane):
+ * everything inside the arena that no walkable rectangle covers, as boxes.
+ */
+export function holesFrom(walk: { x0: number; x1: number; z0: number; z1: number }[], width: number, depth: number): Box[] {
+  const hx = width / 2, hz = depth / 2;
+  const uniq = (v: number[]) => [...new Set(v.map((n) => Math.round(n * 1000) / 1000))].sort((a, b) => a - b);
+  const xs = uniq([-hx, hx, ...walk.flatMap((r) => [r.x0, r.x1])].filter((v) => v >= -hx && v <= hx));
+  const zs = uniq([-hz, hz, ...walk.flatMap((r) => [r.z0, r.z1])].filter((v) => v >= -hz && v <= hz));
+  const covered = (x: number, z: number) => walk.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+  const out: Box[] = [];
+  for (let j = 0; j + 1 < zs.length; j++) {
+    const z0 = zs[j], z1 = zs[j + 1], zc = (z0 + z1) / 2;
+    let start: number | null = null;
+    for (let i = 0; i <= xs.length - 1; i++) {
+      const open = i + 1 < xs.length && !covered((xs[i] + xs[i + 1]) / 2, zc);
+      if (open && start === null) start = xs[i];
+      if (!open && start !== null) {
+        out.push({ x: (start + xs[i]) / 2, z: zc, w: xs[i] - start, d: z1 - z0, h: 0, kind: 'drop' });
+        start = null;
+      }
+    }
+  }
+  return out;
+}
+
+/** Duel spawns at (±x, z) facing each other, and four free-for-all corners. */
+const duelAt = (x: number, z = 0) => [{ x: -x, z: -z, aim: 0 }, { x, z, aim: Math.PI }];
+const cornersAt = (x: number, z: number) => [{ x: -x, z: -z }, { x, z }, { x, z: -z }, { x: -x, z }];
+
+// ---------------------------------------------------------------- Barn
+
+const BARN: MapDef = {
+  id: 'barn', name: 'Barn', width: 42, depth: 26,
+  boxes: sym([
+    // The barn: a walk-through hall with doors on all four sides.
+    { x: -3.375, z: -3.75, w: 3.75, d: 0.5, h: 3.2, kind: 'barnwall' },
+    { x: 3.375, z: -3.75, w: 3.75, d: 0.5, h: 3.2, kind: 'barnwall' },
+    { x: -5.5, z: -2.7, w: 0.5, d: 2.6, h: 3.2, kind: 'barnwall' },
+    { x: -5.5, z: 2.7, w: 0.5, d: 2.6, h: 3.2, kind: 'barnwall' },
+    { x: -2.3, z: 1.2, w: 1.8, d: 1.1, h: 1.1, kind: 'hay' },
+    // The yard around it.
+    { x: -11.5, z: -6.5, w: 3.4, d: 1.8, h: 2.1, kind: 'tractor' },
+    { x: -9.6, z: 6.6, w: 1.5, d: 1.5, h: 1.4, kind: 'roundbale' },
+    { x: -7.9, z: 7.2, w: 1.5, d: 1.5, h: 1.4, kind: 'roundbale' },
+    { x: -14.5, z: 5.2, w: 0.3, d: 4.4, h: 1.1, kind: 'fence' },
+    { x: -4.2, z: -9.6, w: 2.8, d: 0.9, h: 0.8, kind: 'trough' },
+    { x: -18.2, z: -6.2, w: 1.2, d: 2.4, h: 1.2, kind: 'hay' },
+    { x: 10.2, z: -9.9, w: 2.4, d: 1.8, h: 1.8, kind: 'coop' },
+    { x: -14.6, z: 11.6, w: 2.0, d: 1.0, h: 1.0, kind: 'hay' },
+  ]),
+  duel: duelAt(17.5),
+  corners: cornersAt(17.5, 9.8),
+  respawns: symPts([{ x: -17.5, z: 0 }, { x: -17.5, z: -9.8 }, { x: -17.5, z: 9.8 }, { x: -8, z: -11 }, { x: -8.5, z: 0.5 }, { x: 0, z: -6.6 }, { x: -12.5, z: 1.6 }]),
+  powerSpots: symPts([{ x: 0, z: 0 }, { x: -12.5, z: -2.2 }, { x: -5.5, z: 10.6 }]),
+  practice: { x: -13, z: 5 },
+};
+
+// ---------------------------------------------------------------- Forest
+
+const FOREST: MapDef = {
+  id: 'forest', name: 'Forest', width: 42, depth: 27,
+  boxes: sym([
+    { x: 0, z: 0, w: 2.4, d: 1.7, h: 1.5, kind: 'boulder' },
+    { x: -3.2, z: -3.4, w: 0.9, d: 0.9, h: 5, kind: 'tree' },
+    { x: -7.6, z: 3.6, w: 0.9, d: 0.9, h: 5, kind: 'tree' },
+    { x: -11.2, z: -5.6, w: 0.9, d: 0.9, h: 5, kind: 'tree' },
+    { x: -15.4, z: 6.8, w: 0.9, d: 0.9, h: 5, kind: 'tree' },
+    { x: -16.6, z: -8.8, w: 0.9, d: 0.9, h: 5, kind: 'tree' },
+    { x: -5.8, z: -10.2, w: 0.9, d: 0.9, h: 5, kind: 'tree' },
+    { x: -1.8, z: 8.8, w: 0.9, d: 0.9, h: 5, kind: 'tree' },
+    { x: -10.6, z: 10.4, w: 0.9, d: 0.9, h: 5, kind: 'tree' },
+    { x: -19.2, z: 3.4, w: 0.9, d: 0.9, h: 5, kind: 'tree' },
+    { x: -8.2, z: -1.6, w: 0.9, d: 4.4, h: 0.8, kind: 'logv' },
+    { x: -12.8, z: 2.2, w: 4.4, d: 0.9, h: 0.8, kind: 'log' },
+    { x: -3.6, z: 5.2, w: 4.2, d: 0.9, h: 0.8, kind: 'log' },
+    { x: -6.4, z: -6.8, w: 1.9, d: 1.5, h: 1.3, kind: 'rock' },
+    { x: -14.6, z: -2.6, w: 1.5, d: 1.3, h: 1.1, kind: 'rock' },
+    { x: -11, z: -10.8, w: 3.6, d: 1.0, h: 0.8, kind: 'log' },
+  ]),
+  duel: duelAt(17.6),
+  corners: cornersAt(17.4, 10.6),
+  respawns: symPts([{ x: -17.6, z: 0 }, { x: -17.4, z: -10.6 }, { x: -17.4, z: 10.6 }, { x: -9, z: 7 }, { x: -4.5, z: -7.5 }, { x: 0, z: -11 }, { x: -11.5, z: -8.4 }]),
+  powerSpots: symPts([{ x: 0, z: -3.2 }, { x: -10.4, z: -0.4 }, { x: -6.2, z: 9.8 }]),
+  practice: { x: -14, z: 0.4 },
+};
+
+// ---------------------------------------------------------------- Highway
+
+/** Traffic: three vehicles a lane, 20 m apart, 10 m/s. The two lanes run opposite ways, in step, so the map stays symmetric. */
+const LANE_Z = 9.6;
+const LANE_PERIOD = 360; // ticks for 60 m at 10 m/s
+const traffic: MoverDef[] = [0, 1, 2].flatMap((k) => {
+  const kind = k === 1 ? 'truck' : 'car';
+  const len = kind === 'truck' ? 6.4 : 4.3;
+  const base = { kind, len, wid: 2, h: kind === 'truck' ? 2.6 : 1.5, closed: false, period: LANE_PERIOD, offset: k * 120, variant: k, bump: 1 };
+  return [
+    { ...base, path: [{ x: 30, z: -LANE_Z }, { x: -30, z: -LANE_Z }] },
+    { ...base, path: [{ x: -30, z: LANE_Z }, { x: 30, z: LANE_Z }] },
+  ];
+});
+
+const HIGHWAY: MapDef = {
+  id: 'highway', name: 'Highway', width: 44, depth: 26,
+  boxes: sym([
+    { x: 0, z: 0, w: 5, d: 0.6, h: 0.95, kind: 'barrier' },
+    { x: -9.6, z: 0, w: 5, d: 0.6, h: 0.95, kind: 'barrier' },
+    { x: -5.4, z: -4.4, w: 4.3, d: 2, h: 1.5, kind: 'wreck' },
+    { x: -14.2, z: -4.8, w: 4.3, d: 2, h: 1.5, kind: 'wreck2' },
+    { x: 6, z: -4.9, w: 7, d: 2.5, h: 2.9, kind: 'boxtruck' },
+    { x: -1.2, z: 4.4, w: 1.4, d: 1.4, h: 1.0, kind: 'drum' },
+    { x: -17.2, z: 3.4, w: 1.2, d: 2.2, h: 1.0, kind: 'cratestack' },
+  ]),
+  movers: traffic,
+  duel: duelAt(18.5),
+  corners: cornersAt(18.5, 6.6),
+  respawns: symPts([{ x: -18.5, z: 0 }, { x: -18.5, z: -6.6 }, { x: -18.5, z: 6.6 }, { x: -11, z: -12 }, { x: -9.6, z: 2.4 }, { x: -1, z: -2.4 }, { x: 2, z: -11.8 }]),
+  powerSpots: symPts([{ x: 0, z: -2.2 }, { x: -14.4, z: -2.2 }, { x: -6, z: 12 }]),
+  practice: { x: -11.5, z: 2 },
+};
+
+// ---------------------------------------------------------------- Highrise (rooftop)
+
+const HIGHRISE: MapDef = {
+  id: 'highrise', name: 'Highrise', width: 40, depth: 26,
+  boxes: sym([
+    { x: -8.4, z: -6.4, w: 3.4, d: 3, h: 2.8, kind: 'stairhouse' },
+    { x: -4.2, z: 5.6, w: 2.2, d: 1.6, h: 1.3, kind: 'ac' },
+    { x: -12.6, z: 3.4, w: 1.6, d: 2.2, h: 1.3, kind: 'ac' },
+    { x: -1.6, z: -9.6, w: 6, d: 0.9, h: 1.0, kind: 'duct' },
+    { x: -15.6, z: -8.6, w: 2.6, d: 2.6, h: 2.0, kind: 'watertower' },
+    { x: -17.4, z: 9.4, w: 1.4, d: 1.4, h: 1.6, kind: 'dish' },
+    { x: -9.2, z: 0.8, w: 0.9, d: 3.2, h: 1.0, kind: 'ductv' },
+    { x: -5.8, z: 10.6, w: 2.4, d: 1.4, h: 1.2, kind: 'ac' },
+  ]),
+  duel: duelAt(16.8),
+  corners: cornersAt(16.6, 5.4),
+  respawns: symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -1, z: 8.2 }, { x: -6.4, z: -1.8 }, { x: -12.8, z: 10.6 }]),
+  powerSpots: symPts([{ x: 0, z: 0 }, { x: -12.2, z: -1.4 }, { x: -9, z: 9.8 }]),
+  practice: { x: -14, z: 0 },
+};
+
+// ---------------------------------------------------------------- Concert
+
+const CONCERT: MapDef = {
+  id: 'concert', name: 'Concert', width: 42, depth: 26,
+  boxes: sym([
+    { x: 0, z: 0, w: 3.4, d: 2.4, h: 1.4, kind: 'foh' },
+    { x: -9, z: -7.8, w: 1.8, d: 1.6, h: 2.6, kind: 'speaker' },
+    { x: -6, z: 4.6, w: 5, d: 0.5, h: 1.15, kind: 'barricade' },
+    { x: -14.2, z: -1.8, w: 0.5, d: 4.6, h: 1.15, kind: 'barricadev' },
+    { x: -16, z: 7.2, w: 0.8, d: 0.8, h: 6, kind: 'truss' },
+    { x: -11.8, z: -10.6, w: 3, d: 2, h: 2.4, kind: 'merch' },
+    { x: -4.2, z: -4.6, w: 1.6, d: 1.0, h: 1.0, kind: 'case' },
+    { x: -10.6, z: 1.8, w: 1.0, d: 1.6, h: 1.0, kind: 'case' },
+    { x: -2.6, z: 10.4, w: 2.2, d: 1.2, h: 1.0, kind: 'case' },
+  ]),
+  duel: duelAt(17.6),
+  corners: cornersAt(17.6, 10.2),
+  respawns: symPts([{ x: -17.6, z: 0 }, { x: -17.6, z: -10.2 }, { x: -17.6, z: 10.2 }, { x: -7, z: -11.2 }, { x: -8.6, z: 7.6 }, { x: -4.6, z: -1.6 }, { x: -12.6, z: 4.4 }]),
+  powerSpots: symPts([{ x: 0, z: 2.4 }, { x: -12, z: -5 }, { x: -6.6, z: 11.2 }]),
+  practice: { x: -10, z: 3.5 },
+};
+
+// ---------------------------------------------------------------- Wrestling ring
+
+const RING: MapDef = {
+  id: 'ring', name: 'Wrestling Ring', width: 36, depth: 24,
+  boxes: sym([
+    { x: 0, z: 0, w: 2.4, d: 1.2, h: 0.9, kind: 'tablepile' },
+    { x: -6, z: -3.8, w: 2.1, d: 0.8, h: 0.85, kind: 'table' },
+    { x: -10.4, z: 4.2, w: 0.8, d: 2.1, h: 0.85, kind: 'tablev' },
+    { x: -3.6, z: 5, w: 1.7, d: 1.0, h: 2.6, kind: 'ladder' },
+    { x: -13.4, z: -5.6, w: 1.6, d: 1.3, h: 1.1, kind: 'steps' },
+    { x: -9.6, z: -8.4, w: 1.0, d: 1.0, h: 1.3, kind: 'chairs' },
+    { x: -2.8, z: -8.6, w: 3, d: 0.9, h: 1.0, kind: 'announce' },
+    { x: -15.6, z: 6.8, w: 1.0, d: 1.0, h: 1.3, kind: 'chairs' },
+  ]),
+  duel: duelAt(14.8),
+  corners: cornersAt(14.6, 8.6),
+  respawns: symPts([{ x: -14.8, z: 0 }, { x: -14.6, z: -8.6 }, { x: -14.6, z: 8.6 }, { x: -6.4, z: -10 }, { x: -7.4, z: 1.6 }, { x: 0, z: -4.4 }, { x: -12.6, z: 9.8 }]),
+  powerSpots: symPts([{ x: 0, z: -2.2 }, { x: -9.2, z: 0.4 }, { x: -6.4, z: 9.6 }]),
+  practice: { x: -12, z: 2.5 },
+};
+
+// ---------------------------------------------------------------- Airport
+
+/**
+ * Two baggage trains (a tug and three carts) loop the apron's middle, half a lap apart so the
+ * map is symmetric at every tick. 3 m/s: slow enough to walk beside, fast enough to matter.
+ */
+const BAG_PATH: P[] = [
+  { x: -7.5, z: -6.6 }, { x: 7.5, z: -6.6 }, { x: 9.2, z: -4.9 }, { x: 9.2, z: 4.9 },
+  { x: 7.5, z: 6.6 }, { x: -7.5, z: 6.6 }, { x: -9.2, z: 4.9 }, { x: -9.2, z: -4.9 },
+];
+const BAG_LEN = 2 * 15 + 2 * 9.8 + 4 * Math.SQRT2 * 1.7;
+const BAG_PERIOD = Math.round((BAG_LEN / 3) * 60);
+const BAG_GAP = Math.round((2.7 / 3) * 60); // ticks between one cart and the next
+const baggage: MoverDef[] = [0, 1].flatMap((train) => [0, 1, 2, 3].map((k): MoverDef => ({
+  kind: k === 3 ? 'tug' : 'cart', len: k === 3 ? 2.3 : 2.2, wid: 1.45, h: k === 3 ? 1.5 : 1.35,
+  path: BAG_PATH, closed: true, period: BAG_PERIOD, offset: train * Math.round(BAG_PERIOD / 2) + k * BAG_GAP, variant: train * 4 + k, bump: 1,
+})));
+
+const AIRPORT: MapDef = {
+  id: 'airport', name: 'Airport', width: 46, depth: 28,
+  boxes: sym([
+    { x: 0, z: 0, w: 2.3, d: 2.3, h: 1.8, kind: 'uld' },
+    { x: -4.2, z: 2.6, w: 2.1, d: 1.6, h: 1.6, kind: 'uld' },
+    { x: -15.4, z: -8.4, w: 5.6, d: 2.3, h: 2.6, kind: 'fueltruck' },
+    { x: -14.8, z: 5.4, w: 4.2, d: 1.9, h: 2.6, kind: 'stairtruck' },
+    { x: -4.4, z: -10.8, w: 2.6, d: 1.3, h: 1.1, kind: 'luggage' },
+    { x: -20, z: -4.2, w: 1.3, d: 1.3, h: 1.2, kind: 'uldsmall' },
+    { x: -9, z: 11.4, w: 3, d: 1.4, h: 1.4, kind: 'beltloader' },
+  ]),
+  movers: baggage,
+  duel: duelAt(19.2),
+  corners: cornersAt(19.2, 11),
+  respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -12.4, z: -1.4 }, { x: 0, z: -11.6 }, { x: -3.6, z: -3.2 }, { x: -13.8, z: 12 }]),
+  powerSpots: symPts([{ x: 0, z: -3 }, { x: -13.2, z: 1.8 }, { x: -7.4, z: -12 }]),
+  practice: { x: -14, z: 0.5 },
+};
+
+// ---------------------------------------------------------------- Coffee shop
+
+const COFFEE: MapDef = {
+  id: 'coffee', name: 'Coffee Shop', width: 34, depth: 22,
+  boxes: sym([
+    { x: 0, z: 0, w: 5, d: 1.2, h: 1.1, kind: 'counter' },
+    { x: -1.6, z: -3.4, w: 2, d: 0.8, h: 1.1, kind: 'display' },
+    { x: -11, z: -9.4, w: 3, d: 2, h: 1.3, kind: 'booth' },
+    { x: -5.4, z: -9.4, w: 3, d: 2, h: 1.3, kind: 'booth' },
+    { x: -7, z: -3.6, w: 1.1, d: 1.1, h: 0.8, kind: 'cafetable' },
+    { x: -11.6, z: 2.6, w: 1.1, d: 1.1, h: 0.8, kind: 'cafetable' },
+    { x: -3.8, z: 4.6, w: 1.1, d: 1.1, h: 0.8, kind: 'cafetable' },
+    { x: -8.6, z: 6.6, w: 1.1, d: 1.1, h: 0.8, kind: 'cafetable' },
+    { x: -10.6, z: -4.4, w: 0.9, d: 2.4, h: 0.95, kind: 'sofa' },
+    { x: -15.4, z: 9.4, w: 0.9, d: 0.9, h: 1.6, kind: 'plant' },
+    { x: -14.2, z: -4.2, w: 1.0, d: 1.0, h: 1.6, kind: 'plant' },
+    { x: -5.6, z: 1.2, w: 0.6, d: 2.6, h: 2.0, kind: 'shelf' },
+  ]),
+  duel: duelAt(14.6),
+  corners: cornersAt(14.4, 7.4),
+  respawns: symPts([{ x: -14.6, z: 0 }, { x: -14.4, z: -7.4 }, { x: -14.4, z: 7.4 }, { x: -8.2, z: -7 }, { x: -1, z: 8.6 }, { x: -8.4, z: 1.6 }, { x: -4.2, z: -6 }]),
+  powerSpots: symPts([{ x: 0, z: -1.8 }, { x: -9, z: -1.4 }, { x: -12.6, z: 7 }]),
+  practice: { x: -12, z: 0.4 },
+};
+
+// ---------------------------------------------------------------- Slums
+
+const SLUMS: MapDef = {
+  id: 'slums', name: 'Slums', width: 42, depth: 27,
+  boxes: sym([
+    { x: -3.2, z: -3.8, w: 4, d: 3, h: 2.8, kind: 'shack', },
+    { x: -9.4, z: 2.4, w: 3.4, d: 4, h: 3.1, kind: 'shack2' },
+    { x: -14.6, z: -6.2, w: 4, d: 3, h: 2.6, kind: 'shack3' },
+    { x: -8, z: -9.8, w: 3.6, d: 3, h: 3.0, kind: 'shack2' },
+    { x: -15.6, z: 8.8, w: 3.2, d: 3, h: 2.7, kind: 'shack' },
+    { x: -3.4, z: 9.4, w: 3, d: 2.4, h: 2.6, kind: 'shack3' },
+    { x: -6.6, z: -1.4, w: 1.1, d: 1.1, h: 1.1, kind: 'barrel' },
+    { x: -12.8, z: -1.6, w: 1.4, d: 1.4, h: 1.2, kind: 'crates' },
+    { x: -1.4, z: 3.4, w: 1.2, d: 1.2, h: 1.2, kind: 'crates' },
+    { x: -11.6, z: 6.2, w: 3.2, d: 0.3, h: 1.6, kind: 'tinwall' },
+    { x: -19.4, z: -2.2, w: 1.0, d: 1.0, h: 1.1, kind: 'barrel' },
+  ]),
+  duel: duelAt(17.6),
+  corners: cornersAt(18.2, 11.2),
+  respawns: symPts([{ x: -17.6, z: 0 }, { x: -18.2, z: -11.2 }, { x: -18.2, z: 11.2 }, { x: -11.4, z: -11.6 }, { x: -6.4, z: 6.4 }, { x: -0.4, z: -0.2 }, { x: -12.8, z: 2.6 }]),
+  powerSpots: symPts([{ x: 0, z: 0 }, { x: -11.4, z: -3.4 }, { x: -9.6, z: 11.8 }]),
+  practice: { x: -6.5, z: 10.5 },
+};
+
+// ---------------------------------------------------------------- Train roof
+
+/**
+ * Two freight trains side by side, flat out. Each car's roof is 5.6 m wide; between the two
+ * trains is a 3.2 m drop with planks across in three places, and between cars a narrow
+ * coupling. Symmetric under a 180 degree turn (one train's car gaps are the other's mirrored).
+ */
+const TRAIN_W = 48, TRAIN_D = 14.4;
+const trainWalk = (() => {
+  const hx = TRAIN_W / 2, hz = TRAIN_D / 2;
+  const r: { x0: number; x1: number; z0: number; z1: number }[] = [];
+  const gapsA = [-15, -3, 9]; // car gaps on the train at -z; the +z train has them at -x
+  for (const [side, gaps] of [[-1, gapsA], [1, gapsA.map((g) => -g)]] as const) {
+    const z0 = side < 0 ? -hz : 1.6, z1 = side < 0 ? -1.6 : hz;
+    const cuts = [-hx, ...[...gaps].sort((a, b) => a - b), hx];
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const a = i === 0 ? cuts[i] : cuts[i] + 0.6, b = i + 1 === cuts.length - 1 ? cuts[i + 1] : cuts[i + 1] - 0.6;
+      r.push({ x0: a, x1: b, z0, z1 });
+    }
+    // The coupling across each gap, down the middle of the car.
+    const mid = (z0 + z1) / 2;
+    for (const g of gaps) r.push({ x0: g - 0.7, x1: g + 0.7, z0: mid - 0.75, z1: mid + 0.75 });
+  }
+  for (const x of [-11, 0, 11]) r.push({ x0: x - 0.85, x1: x + 0.85, z0: -1.7, z1: 1.7 }); // planks
+  return r;
+})();
+
+const TRAIN: MapDef = {
+  id: 'train', name: 'Train', width: TRAIN_W, depth: TRAIN_D,
+  boxes: sym([
+    { x: -9, z: -4.4, w: 6, d: 2.6, h: 2.6, kind: 'container' },
+    { x: -20.4, z: -3.4, w: 1.3, d: 1.3, h: 1.1, kind: 'crate' },
+    { x: 3.2, z: -5.4, w: 1.3, d: 1.3, h: 1.1, kind: 'crate' },
+    { x: 4.6, z: -2.8, w: 1.2, d: 0.9, h: 0.8, kind: 'vent' },
+    { x: -0.4, z: -4.4, w: 1.2, d: 0.9, h: 0.8, kind: 'vent' },
+    { x: 15.4, z: -4.6, w: 2.6, d: 1.6, h: 1.3, kind: 'crate2' },
+    { x: -15, z: -6.4, w: 0.6, d: 0.6, h: 1.0, kind: 'brakewheel' },
+  ]),
+  holes: holesFrom(trainWalk, TRAIN_W, TRAIN_D),
+  duel: [{ x: -20.6, z: -5.4, aim: 0 }, { x: 20.6, z: 5.4, aim: Math.PI }],
+  corners: [{ x: -20.6, z: -5.4 }, { x: 20.6, z: 5.4 }, { x: 20.6, z: -5.4 }, { x: -20.6, z: 5.4 }],
+  respawns: symPts([{ x: -20.6, z: -5.4 }, { x: 20.6, z: -5.4 }, { x: -12.8, z: -2.6 }, { x: -5.8, z: -6.2 }, { x: 1.4, z: -2.6 }, { x: 12, z: -6.2 }, { x: 6.4, z: -4.4 }]),
+  powerSpots: symPts([{ x: 0, z: 0 }, { x: -9, z: -2.4 }, { x: 18.6, z: -2.6 }]),
+  practice: { x: -12, z: 4.4 },
+};
+
+// ---------------------------------------------------------------- Top of a plane in flight
+
+/**
+ * The top of a big jet in flight: the fuselage nose to tail along x (nose at +x), swept wings,
+ * the tail's stabilizers. Mirrored left wing to right (not turned: a plane has a front), so
+ * the duel starts wingtip to wingtip, across the fuselage.
+ */
+const SKY_W = 44, SKY_D = 30;
+const skyWalk = (() => {
+  const r: { x0: number; x1: number; z0: number; z1: number }[] = [
+    { x0: -20, x1: 16.5, z0: -2.6, z1: 2.6 }, // fuselage
+    { x0: 16.5, x1: 19.4, z0: -1.8, z1: 1.8 }, // the nose narrows
+    { x0: 19.4, x1: 21, z0: -0.9, z1: 0.9 },
+  ];
+  for (const s of [-1, 1]) {
+    const band = (a: number, b: number) => ({ z0: Math.min(s * a, s * b), z1: Math.max(s * a, s * b) });
+    r.push({ x0: -2.4, x1: 6.2, ...band(2.6, 6.2) }); // wing root
+    r.push({ x0: -4.6, x1: 3, ...band(6.2, 10) });
+    r.push({ x0: -6.6, x1: -0.2, ...band(10, 13.6) }); // wingtip
+    r.push({ x0: -19.6, x1: -14.6, ...band(2.6, 7.2) }); // tail stabilizer
+  }
+  return r;
+})();
+
+const SKYJACK: MapDef = {
+  id: 'skyjack', name: 'Airplane', width: SKY_W, depth: SKY_D,
+  boxes: sym([
+    { x: -18.6, z: 0, w: 3.6, d: 0.7, h: 4.2, kind: 'tailfin' },
+    { x: -7.6, z: 0, w: 2.6, d: 1.8, h: 0.9, kind: 'dome' },
+    { x: 1.2, z: -6.2, w: 3.4, d: 1.5, h: 1.5, kind: 'engine' },
+    { x: 9.6, z: -1.2, w: 1.5, d: 1.5, h: 1.2, kind: 'crate' },
+    { x: 13.6, z: 1.3, w: 1.3, d: 1.3, h: 1.1, kind: 'crate' },
+    { x: -1.4, z: -11.2, w: 1.4, d: 1.0, h: 0.7, kind: 'fairing' },
+    { x: -16.8, z: -5, w: 1.2, d: 1.2, h: 1.0, kind: 'crate' },
+    { x: 3.8, z: 0, w: 1.0, d: 1.0, h: 1.6, kind: 'antenna' },
+  ], flipZ),
+  holes: holesFrom(skyWalk, SKY_W, SKY_D),
+  duel: [{ x: -3.4, z: -12.6, aim: Math.PI / 2 }, { x: -3.4, z: 12.6, aim: -Math.PI / 2 }],
+  corners: [{ x: -3.4, z: -12.6 }, { x: -3.4, z: 12.6 }, { x: -17.2, z: 6.4 }, { x: -17.2, z: -6.4 }],
+  respawns: symPts([{ x: -3.4, z: -12.6 }, { x: 1.4, z: -8 }, { x: -17.4, z: -3.4 }, { x: 18.6, z: 0.9 }, { x: 5, z: -3.8 }, { x: -11.6, z: -1.6 }, { x: 11.6, z: -1.8 }], flipZ),
+  powerSpots: symPts([{ x: 0, z: -1.6 }, { x: -2, z: -8.6 }, { x: 15.2, z: -1 }, { x: -12.8, z: 1.6 }], flipZ),
+  practice: { x: -12, z: 1.2 },
+};
+
+export const THEMED_MAPS: MapDef[] = [BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, COFFEE, SLUMS, TRAIN, SKYJACK];
