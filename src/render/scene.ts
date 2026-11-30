@@ -397,12 +397,12 @@ export class GameRenderer {
 
   private addTrauma(t: number) { this.trauma = Math.min(1, this.trauma + t); }
 
-  /** Super Railshot: the structures it blasted through light up, with sparks out of each burn hole. */
+  /** Rail Gun: the structures it blasted through light up, with sparks out of each burn hole. */
   private coverBurn(fx: number, fz: number, tx: number, tz: number, state: GameState) {
     for (const q of this.rail.throughCover(fx, fz, tx, tz, state.arena)) this.spawnSparks(q.x, q.z, 0xff9a3a, 10);
   }
 
-  /** Recoil, muzzle flash and shake for a rifle shot. The Super Railshot hits much harder. */
+  /** Recoil, muzzle flash and shake for a rifle shot. The Rail Gun hits much harder. */
   private shotKick(player: number, fx: number, fz: number, charged: boolean, railshot: boolean) {
     this.views[player].char.recoil = railshot ? 2.2 : charged ? 1.6 : 1;
     this.muzzleLight.position.set(fx, AIM_HEIGHT + 0.2, fz);
@@ -422,7 +422,7 @@ export class GameRenderer {
       this.tracers.push({ mesh, life, max: life, peak: opacity });
     };
     if (kind === 'railshot') {
-      // The Super Railshot is an energy blast (render/rail.ts); the trail it leaves is drawn from the sim's rails.
+      // The Rail Gun is an energy blast (render/rail.ts); the trail it leaves is drawn from the sim's rails.
       this.rail.blast(fx, fz, tx, tz, muzzle);
       for (let d = 0.5; d < len; d += 1.4) this.spawnSparks(fx + ((tx - fx) * d) / len, fz + ((tz - fz) * d) / len, POWERUP_COLORS.railshot, 2);
     } else if (charged) {
@@ -515,7 +515,7 @@ export class GameRenderer {
       // including cover right in front of you. It's drawn from the rifle's tip.
       const o0 = shotOrigin(pos.x, pos.z, p.aim);
       const charged = isCharged(p);
-      // A charged Rail Shot with Super Railshot loaded: the laser shows that beam (wide, through cover and players).
+      // A charged Rail Shot with Rail Gun loaded: the laser shows that beam (wide, through cover and players).
       const superShot = mods.railshot && charged;
       const beamR = superShot ? config.railshotBeamRadius : charged ? config.chargedBeamRadius : 0;
       const wide = charged;

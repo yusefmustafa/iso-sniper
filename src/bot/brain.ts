@@ -2,7 +2,7 @@ import { config as defaultConfig, type Config } from '../config';
 import { rayToWorld } from '../sim/arena';
 import { rayToBalls } from '../sim/pool';
 import { EightBot } from './eightball';
-import { aimThrough, chargeTicksFor, gunUp, shotOrigin } from '../sim/sim';
+import { aimThrough, gunUp, isCharged, shotOrigin } from '../sim/sim';
 import { emptyCommand, type Command, type GameState, type PlayerState } from '../sim/types';
 
 /**
@@ -22,17 +22,16 @@ interface Skill {
   aimError: number; // radians of aim error when focus starts; it settles toward 0
   settle: number; // seconds for the aim error to halve
   dodge: number; // chance per second to roll when the opponent's laser is on it
-  empower: number; // chance to go for an empowered shot when one is possible
   turnRate: number; // radians per second the aim can swing
 }
 
 const SKILLS: Record<BotLevel, Skill> = {
-  easy: { reaction: 0.45, aimTime: [0.7, 1.3], aimError: 0.12, settle: 0.45, dodge: 0.6, empower: 0.15, turnRate: 5 },
-  normal: { reaction: 0.28, aimTime: [0.45, 0.9], aimError: 0.08, settle: 0.3, dodge: 1.6, empower: 0.3, turnRate: 9 },
-  hard: { reaction: 0.16, aimTime: [0.3, 0.6], aimError: 0.05, settle: 0.18, dodge: 3, empower: 0.4, turnRate: 16 },
+  easy: { reaction: 0.45, aimTime: [0.7, 1.3], aimError: 0.12, settle: 0.45, dodge: 0.6, turnRate: 5 },
+  normal: { reaction: 0.28, aimTime: [0.45, 0.9], aimError: 0.08, settle: 0.3, dodge: 1.6, turnRate: 9 },
+  hard: { reaction: 0.16, aimTime: [0.3, 0.6], aimError: 0.05, settle: 0.18, dodge: 3, turnRate: 16 },
 };
 
-type Plan = 'reposition' | 'aim' | 'empower';
+type Plan = 'reposition' | 'aim';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -158,7 +157,7 @@ export class BotBrain {
       const err = Math.abs(wrap(q.aim - Math.atan2(p.z - q.z, p.x - q.x)));
       return err < 0.12 && (q === o ? visible : this.lineOfSight(state, q, p));
     });
-    if (this.plan !== 'empower' && threatened && p.rollCooldownTicks === 0 && p.stance !== 'roll' && this.rollTicks === 0
+    if (threatened && p.rollCooldownTicks === 0 && p.stance !== 'roll' && this.rollTicks === 0
       && Math.random() < this.skill.dodge * dt) {
       this.startRoll(-uz * this.strafe, ux * this.strafe, 2);
       this.toPlan('reposition');
@@ -166,48 +165,20 @@ export class BotBrain {
 
     switch (this.plan) {
       case 'reposition':
-        if (canShoot && p.stance !== 'roll') {
-          const empowerOk = !this.poolPick && p.rollCooldownTicks === 0 && dist > 7 && Math.random() < this.skill.empower;
-          if (empowerOk) {
-            // Roll sideways and keep holding roll + focus: land in a kneel and charge.
-            this.startRoll(-uz * this.strafe, ux * this.strafe, 999);
-            this.toPlan('empower');
-          } else {
-            this.toPlan('aim');
-          }
-        } else {
-          c.sprint = !visible && dist > 10 && p.stance !== 'roll';
-        }
+        if (canShoot && p.stance !== 'roll') this.toPlan('aim');
+        else c.sprint = !visible && dist > 10 && p.stance !== 'roll';
         break;
       case 'aim': {
         c.ads = true;
         c.moveX *= 0.6; c.moveZ *= 0.6;
         if (!visible || !loaded) { this.toPlan('reposition'); break; }
-        if (this.planT >= this.aimFor && Math.abs(wrap(want - this.aim)) < 0.02 && gunUp(p) && p.ads) {
+        // Holding a Rail Gun, Aim kneels and charges: wait for the charge before firing.
+        const railReady = p.railshotShots === 0 || isCharged(p, cfg);
+        if (railReady && this.planT >= this.aimFor && Math.abs(wrap(want - this.aim)) < 0.02 && gunUp(p) && p.ads) {
           this.fireTicks = 2;
           this.toPlan('reposition');
         }
         if (this.planT > 3) this.toPlan('reposition');
-        break;
-      }
-      case 'empower': {
-        c.ads = true;
-        c.roll = true;
-        this.rollTicks = Math.max(this.rollTicks, 1);
-        const charged = p.stance === 'kneel' && p.adsTicks >= chargeTicksFor(p, cfg);
-        if (p.stance === 'kneel') { c.moveX = 0; c.moveZ = 0; }
-        if (charged && Math.abs(wrap(want - this.aim)) < 0.02 && visible) {
-          this.fireTicks = 2;
-          this.rollTicks = 0;
-          this.toPlan('reposition');
-          c.roll = true; // keep the kneel for the shot's tick
-        } else if (this.planT > 0.4 && p.stance !== 'kneel' && p.stance !== 'roll') {
-          this.rollTicks = 0; // missed the kneel window
-          this.toPlan('reposition');
-        } else if (this.planT > 2.5 || (p.stance === 'kneel' && !visible && this.planT > 1.2)) {
-          this.rollTicks = 0;
-          this.toPlan('reposition');
-        }
         break;
       }
     }
@@ -215,13 +186,12 @@ export class BotBrain {
     if (this.rollTicks > 0) {
       this.rollTicks--;
       c.roll = true;
-      if (p.stance === 'roll' || this.plan === 'empower') { c.moveX = this.rollDir.x; c.moveZ = this.rollDir.z; }
+      if (p.stance === 'roll') { c.moveX = this.rollDir.x; c.moveZ = this.rollDir.z; }
     }
     if (this.fireTicks > 0) {
       this.fireTicks--;
       c.fire = true;
       c.ads = true;
-      if (p.stance === 'kneel') c.roll = true;
     }
     return c;
   }
@@ -257,7 +227,7 @@ export class BotBrain {
   }
 
   private toPlan(plan: Plan) {
-    if (plan === 'aim' || plan === 'empower') {
+    if (plan === 'aim') {
       this.aimFor = rand(this.skill.aimTime[0], this.skill.aimTime[1]);
       this.err = (Math.random() < 0.5 ? -1 : 1) * this.skill.aimError * rand(0.5, 1.2);
     }

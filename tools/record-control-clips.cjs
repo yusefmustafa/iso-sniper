@@ -88,18 +88,6 @@ const fs = require('fs');
     await page.keyboard.up('KeyD'); await page.keyboard.down('KeyA'); await W(200);
     await page.keyboard.press('Space'); await W(900); await page.keyboard.up('KeyA'); await W(300);
   });
-  await place([-10, 4], DUMMY); await mouse.move(900, 420); await W(2400);
-  await clip('rail', async () => {
-    let d = await body(1);
-    await mouse.move(d.x, d.y); await W(300);
-    await page.keyboard.down('KeyD'); await W(150);
-    await page.keyboard.down('Space'); await W(120); await page.keyboard.up('KeyD');
-    await mouse.down({ button: 'right' }); await W(900);
-    console.log('rail stance', await stance());
-    await aimAt(); await W(200); console.log('rail stance', await stance());
-    await mouse.down(); await W(80); await mouse.up(); await W(100); console.log('after', await stance());
-    await W(1100); await mouse.up({ button: 'right' }); await page.keyboard.up('Space'); await W(200);
-  });
   fs.writeFileSync('marks.json', JSON.stringify(marks, null, 1));
   const v = page.video(); await ctx.close(); console.log(await v.path());
   await b.close();

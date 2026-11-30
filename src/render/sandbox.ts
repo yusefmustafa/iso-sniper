@@ -86,6 +86,6 @@ export class SandboxPanel {
       <h4>World</h4>
       <button class="row" data-a="speed"><span>Game speed</span><i class="pill ${view.speed < 1 ? 'on' : ''}">${Math.round(view.speed * 100)}%</i>${k('6')}</button>
       <button class="row" data-a="reset"><span>Reset everyone + stats</span>${k('0')}</button>
-      <div class="stats"><span><b>${acc}</b>accuracy</span><span><b>${s.hits}/${s.shots}</b>hits</span><span><b>${s.charged}</b>rail shots</span><span><b>${s.hits ? `${s.longest.toFixed(1)}m` : '–'}</b>longest</span></div>`;
+      <div class="stats"><span><b>${acc}</b>accuracy</span><span><b>${s.hits}/${s.shots}</b>hits</span><span><b>${s.charged}</b>rail gun hits</span><span><b>${s.hits ? `${s.longest.toFixed(1)}m` : '–'}</b>longest</span></div>`;
   }
 }

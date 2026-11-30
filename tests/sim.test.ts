@@ -43,20 +43,25 @@ describe('shooting', () => {
     expect(g.players[1].hp).toBe(2);
   });
 
-  it('rolling into focus empowers the shot: 2 HP, and the shooter is kicked back out of the kneel', () => {
+  it('holding a Rail Gun, Aim kneels and charges; no shot until charged; then a lethal beam that kicks you back', () => {
     const g = playing();
-    run(g, 1, (g) => cmd({ moveZ: 1, roll: true, aim: aimAt(g, 0, 1) }));
-    run(g, T(config.rollTime) + 1, (g) => cmd({ ads: true, roll: true, aim: aimAt(g, 0, 1) }));
+    g.players[0].railshotShots = 1;
+    run(g, 2, (g) => cmd({ ads: true, aim: aimAt(g, 0, 1) }));
     expect(g.players[0].stance).toBe('kneel');
-    const ev = run(g, T(config.kneelChargeTime) + 1, (g) => cmd({ ads: true, roll: true, aim: aimAt(g, 0, 1) }));
+    // Too early: the press is dropped.
+    let ev = run(g, 1, (g) => cmd({ ads: true, fire: true, aim: aimAt(g, 0, 1) }));
+    expect(ev.some((e) => e.type === 'shot')).toBe(false);
+    ev = run(g, T(config.kneelChargeTime) + 1, (g) => cmd({ ads: true, aim: aimAt(g, 0, 1) }));
     expect(ev.some((e) => e.type === 'charged')).toBe(true);
     const x0 = g.players[0].x;
-    run(g, 1, (g) => cmd({ ads: true, roll: true, fire: true, aim: aimAt(g, 0, 1) }));
-    expect(g.players[1].hp).toBe(1);
+    ev = run(g, 1, (g) => cmd({ ads: true, fire: true, aim: aimAt(g, 0, 1) }));
+    expect(ev.some((e) => e.type === 'shot' && e.railshot)).toBe(true);
+    expect(g.players[1].hp).toBe(0);
     expect(g.players[0].stance).toBe('normal');
+    expect(g.players[0].railshotShots).toBe(0);
     run(g, config.chargedHitstopFrames + T(config.knockbackTime) + 2, () => cmd({ aim: 0 }));
     // P1 starts on the left aiming right (+X), so the kick pushes toward -X.
-    expect(x0 - g.players[0].x).toBeGreaterThan(config.selfKnockback * 0.7);
+    expect(x0 - g.players[0].x).toBeGreaterThan(config.selfKnockback * 0.5);
   });
 
   it('the empowered shot is a thick beam: it hits a near miss, but not through cover', () => {
@@ -74,7 +79,7 @@ describe('shooting', () => {
     expect(traceShot(g, 0, 0, z, 1, 0, config.chargedBeamRadius).hit).toBe(null);
   });
 
-  /** P0 fires a Super Railshot straight down +Z, well clear of P1. Returns the shot's x line. */
+  /** P0 fires a Rail Gun straight down +Z, well clear of P1. Returns the shot's x line. */
   function railShotPastP1(g: GameState) {
     g.players[1].x = g.players[0].x + 3; g.players[1].z = g.players[0].z + 3;
     const p = g.players[0];
@@ -87,17 +92,15 @@ describe('shooting', () => {
     return g.rails[0].ax;
   }
 
-  it('an empowered Rail Shot (no power-up) leaves no trail', () => {
+  it('without a Rail Gun, Aim never kneels, even straight out of a roll with roll held', () => {
     const g = playing();
     run(g, 1, (g) => cmd({ moveZ: 1, roll: true, aim: aimAt(g, 0, 1) }));
-    run(g, T(config.rollTime) + 1, (g) => cmd({ ads: true, roll: true, aim: aimAt(g, 0, 1) }));
-    run(g, T(config.kneelChargeTime) + 1, (g) => cmd({ ads: true, roll: true, aim: aimAt(g, 0, 1) }));
-    const ev = run(g, 1, (g) => cmd({ ads: true, roll: true, fire: true, aim: aimAt(g, 0, 1) }));
-    expect(ev.some((e) => e.type === 'shot' && e.charged)).toBe(true);
-    expect(g.rails.length).toBe(0);
+    const ev = run(g, T(config.rollTime) + T(config.kneelChargeTime) + 5, (g) => cmd({ ads: true, roll: true, aim: aimAt(g, 0, 1) }));
+    expect(g.players[0].stance).not.toBe('kneel');
+    expect(ev.some((e) => e.type === 'charged')).toBe(false);
   });
 
-  it('the Super Railshot leaves a short lethal trail: walking into it kills', () => {
+  it('the Rail Gun leaves a short lethal trail: walking into it kills', () => {
     const g = playing();
     expect(g.players[1].hp).toBeGreaterThan(1);
     const lineX = railShotPastP1(g);
@@ -108,7 +111,7 @@ describe('shooting', () => {
     expect(g.players[1].hp).toBe(0);
   });
 
-  it('the Super Railshot trail burns out after railTrailTime, and never hurts the shooter', () => {
+  it('the Rail Gun trail burns out after railTrailTime, and never hurts the shooter', () => {
     const g = playing();
     const hp = g.players[1].hp;
     const lineX = railShotPastP1(g);
@@ -119,16 +122,6 @@ describe('shooting', () => {
     g.players[1].x = lineX;
     run(g, 3, () => cmd(), () => cmd());
     expect(g.players[1].hp).toBe(hp);
-  });
-
-  it('the empowered shot reloads faster than a normal one', () => {
-    const g = playing();
-    run(g, 1, (g) => cmd({ moveZ: 1, roll: true, aim: aimAt(g, 0, 1) }));
-    run(g, T(config.rollTime) + 1, (g) => cmd({ ads: true, roll: true, aim: aimAt(g, 0, 1) }));
-    run(g, T(config.kneelChargeTime) + 1, (g) => cmd({ ads: true, roll: true, aim: aimAt(g, 0, 1) }));
-    run(g, 1, (g) => cmd({ ads: true, roll: true, fire: true, aim: aimAt(g, 0, 1) }));
-    expect(g.players[0].boltTotalTicks).toBe(T(config.chargedBoltTime));
-    expect(config.chargedBoltTime).toBeLessThan(config.boltTime);
   });
 
   it('rollTowardCursor rolls along the aim instead of the move direction', () => {
@@ -214,27 +207,15 @@ describe('movement', () => {
     expect(g.players[0].z - z0).toBeLessThan(config.rollDistance * 1.15);
   });
 
-  it('rolling into focus with roll still held kneels and charges', () => {
+  it('Rail Gun: letting go of Aim stands you up, Aim again kneels again', () => {
     const g = playing();
-    run(g, 1, () => cmd({ moveZ: 1, roll: true, aim: 0 }));
-    run(g, T(config.rollTime) + 1, () => cmd({ moveZ: 1, roll: true, ads: true, aim: 0 }));
+    g.players[0].railshotShots = 1;
+    run(g, 2, () => cmd({ ads: true, aim: 0 }));
     expect(g.players[0].stance).toBe('kneel');
-    const ev = run(g, T(config.kneelChargeTime) + 1, () => cmd({ ads: true, roll: true, aim: 0 }));
-    expect(ev.some((e) => e.type === 'charged')).toBe(true);
-  });
-
-  it('no kneel if the roll button was released, and letting go of it mid-kneel stands you up', () => {
-    const g = playing();
-    run(g, 1, () => cmd({ moveZ: 1, roll: true, aim: 0 }));
-    run(g, T(config.rollTime) + 1, () => cmd({ moveZ: 1, ads: true, aim: 0 }));
-    expect(g.players[0].stance).not.toBe('kneel');
-
-    const h = playing();
-    run(h, 1, () => cmd({ moveZ: 1, roll: true, aim: 0 }));
-    run(h, T(config.rollTime) + 1, () => cmd({ roll: true, ads: true, aim: 0 }));
-    expect(h.players[0].stance).toBe('kneel');
-    run(h, 1, () => cmd({ ads: true, aim: 0 }));
-    expect(h.players[0].stance).toBe('normal');
+    run(g, 1, () => cmd({ aim: 0 }));
+    expect(g.players[0].stance).toBe('normal');
+    run(g, 2, () => cmd({ ads: true, aim: 0 }));
+    expect(g.players[0].stance).toBe('kneel');
   });
 });
 
@@ -276,17 +257,16 @@ describe('rounds', () => {
     expect(o.hp).toBe(2);
   });
 
-  it('a hit cancels a kneeling empowered charge, blocks shooting during the stun, and focus needs a fresh press', () => {
+  it('a hit cancels a kneeling Rail Gun charge, blocks shooting during the stun, and focus needs a fresh press', () => {
     const g = playing();
-    // P2 rolls into a kneel and charges the empowered shot.
-    run(g, 1, () => cmd({ aim: 0 }), () => cmd({ moveZ: 1, roll: true, aim: Math.PI }));
-    run(g, T(config.rollTime) + 1, () => cmd({ aim: 0 }), () => cmd({ roll: true, ads: true, aim: Math.PI }));
-    run(g, T(config.kneelChargeTime) + 1, () => cmd({ aim: 0 }), () => cmd({ roll: true, ads: true, aim: Math.PI }));
+    // P2 holds a Rail Gun: Aim kneels and charges.
+    g.players[1].railshotShots = 1;
+    run(g, T(config.kneelChargeTime) + 3, () => cmd({ aim: 0 }), () => cmd({ ads: true, aim: Math.PI }));
     const o = g.players[1];
     expect(o.stance).toBe('kneel');
     expect(o.adsTicks).toBeGreaterThanOrEqual(T(config.kneelChargeTime));
     // P1 hits P2 down the laser.
-    run(g, 1, (g) => cmd({ ads: true, fire: true, aim: aimAt(g, 0, 1) }), () => cmd({ roll: true, ads: true, aim: Math.PI }));
+    run(g, 1, (g) => cmd({ ads: true, fire: true, aim: aimAt(g, 0, 1) }), () => cmd({ ads: true, aim: Math.PI }));
     expect(o.hp).toBe(2);
     expect(o.ads).toBe(false);
     expect(o.adsTicks).toBe(0);
@@ -407,14 +387,14 @@ describe('blitz', () => {
     expect(g.arena.respawns.some((r) => r.x === p.x && r.z === p.z) || p.vx !== 0).toBe(true);
   });
 
-  it('the empowered shot pierces: one shot through two players in a line kills both, a wall still stops it', () => {
+  it('the Rail Gun pierces: one shot through two players in a line kills both, through a wall too', () => {
     const setup = (wall: boolean) => {
       const g = blitz(1, 3);
       const [a, b, c] = g.players;
       a.x = -6; a.z = 0; b.x = 0; b.z = 0; c.x = 6; c.z = 0;
       if (wall) g.arena.boxes = [{ x: 3, z: 0, w: 1, d: 2, h: 1 }];
       // Already kneeling with a full charge.
-      a.stance = 'kneel'; a.prevRoll = true; a.rollCooldownTicks = 30; a.ads = true; a.adsTicks = T(config.kneelChargeTime) + 1; a.boltTicks = 0; a.aim = aimThrough(a.x, a.z, b.x, b.z);
+      a.railshotShots = 1; a.stance = 'kneel'; a.prevRoll = true; a.rollCooldownTicks = 30; a.ads = true; a.adsTicks = T(config.kneelChargeTime) + 1; a.boltTicks = 0; a.aim = aimThrough(a.x, a.z, b.x, b.z);
       const ev = [];
       step(g, [cmd({ ads: true, roll: true, fire: true, aim: a.aim }), cmd({ aim: Math.PI }), cmd({ aim: Math.PI })]);
       ev.push(...g.events);
@@ -429,7 +409,7 @@ describe('blitz', () => {
     expect(open.g.stats.hits[0]).toBe(1);
     const walled = setup(true);
     expect(walled.g.players[1].hp).toBe(0);
-    expect(walled.g.players[2].hp).toBe(1);
+    expect(walled.g.players[2].hp).toBe(0);
   });
 
   it('a normal shot still stops on the first player', () => {

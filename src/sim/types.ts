@@ -59,7 +59,7 @@ export interface PlayerState {
   // Power-ups (see sim/powerups.ts). All cleared on death.
   phaseCharges: number; // Phase: this many of your next rolls are instant blinks instead
   rollPhased: boolean; // the current 'roll' stance is a Phase blink (a short recovery), not a ground roll
-  railshotShots: number; // Super Railshot: shots left as huge lethal beams through cover
+  railshotShots: number; // Rail Gun: shots left as huge lethal beams through cover
   shotgunShots: number; // shots left as a shotgun blast
   ricochetShots: number; // rifle shots left that bounce off the first wall they hit
   tripwireShots: number; // rifle shots left that string a tripwire along their line
@@ -112,7 +112,7 @@ export interface Tripwire {
 }
 
 /**
- * What a Super Railshot leaves behind: for a moment after the blast its line stays lethal. Anyone but
+ * What a Rail Gun leaves behind: for a moment after the blast its line stays lethal. Anyone but
  * the shooter whose body touches it (within railshotBeamRadius, like the beam) dies.
  */
 export interface RailTrail {
@@ -150,12 +150,12 @@ export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
 
 export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
-      railshot?: boolean; // a Super Railshot: a huge lethal beam that went through cover
+      railshot?: boolean; // a Rail Gun: a huge lethal beam that went through cover
       pellets?: { toX: number; toZ: number }[]; // a shotgun blast: where each pellet stopped
       bounce?: { x: number; z: number }; // a ricochet: the shot went from -> bounce -> to
     }
   | { type: 'tripwire'; wire: number; player: number; ax: number; az: number; bx: number; bz: number } // a wire is strung (it then grows from a to b)
-  | { type: 'railBurn'; player: number; owner: number; x: number; z: number } // someone ran into a Super Railshot's lingering trail
+  | { type: 'railBurn'; player: number; owner: number; x: number; z: number } // someone ran into a Rail Gun's lingering trail
   | { type: 'tripped'; wire: number; player: number; owner: number; x: number; z: number } // someone walked into a wire and it snapped
   | { type: 'pickup'; player: number; kind: PowerupKind; x: number; z: number }
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
@@ -219,7 +219,7 @@ export const EIGHT_FOULS: EightFoul[] = ['scratch', 'miss', 'noHit', 'wrongFirst
 export interface MatchStats {
   shots: number[];
   hits: number[]; // shots that dealt damage
-  charged: number[]; // empowered (kneel) hits
+  charged: number[]; // Rail Gun (charged kneel) hits
   longest: number[]; // longest hit, meters
   kills: number[]; // players eliminated
 }
@@ -284,7 +284,7 @@ export interface GameState {
   pickupClock: number; // ticks until the next random power-up spawn
   nextPickupId: number;
   wires: Tripwire[]; // tripwires strung across the map
-  rails: RailTrail[]; // Rail Shot trails still burning
+  rails: RailTrail[]; // Rail Gun trails still burning
   waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;
