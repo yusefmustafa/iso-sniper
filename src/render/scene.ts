@@ -46,6 +46,9 @@ interface PlayerView {
   shellAmt: number; // 0..1, grows in when the scope goes up
 }
 
+/** Seconds the camera keeps a Rail Gun beam's far end in view after the blast. */
+const BEAM_FOCUS_TIME = 1.3;
+
 /** FPS Railgun: eye height in first person (just over the 1.4 m cover, so heads show over it). */
 const FPS_EYE = 1.62;
 /** Vertical field of view through the scope, degrees (zoomed in, like a sniper scope). */
@@ -107,6 +110,11 @@ export class GameRenderer {
   /** FPS Railgun (practice): this player sees in first person while scoped. Set by main. */
   fpsPlayer: number | null = null;
   readonly fpsCamera = new THREE.PerspectiveCamera(FPS_FOV, 1, 0.05, 140);
+  /**
+   * Rail Gun beams (both kinds) the camera keeps in the shot for a moment after the blast, so a
+   * long shot shows where it landed and whether the target went down (yusef 2026-11-30).
+   */
+  private beamFocus: { x: number; z: number; life: number }[] = [];
   /** True while the last frame was drawn in first person. */
   firstPerson = false;
   private sceneBg = new THREE.Color(0x14161c);
@@ -361,6 +369,12 @@ export class GameRenderer {
   /** React to sim events with one-off effects. */
   onEvents(events: SimEvent[], state: GameState) {
     for (const e of events) {
+      if (e.type === 'shot' && e.railshot) {
+        // Whoever it hit (to see them go down), else where it stopped (to see the miss).
+        const hit = e.hits.map((id) => state.players[id]).filter(Boolean).map((o) => ({ x: o.x, z: o.z }));
+        for (const q of hit.length ? hit : [{ x: e.toX, z: e.toZ }]) this.beamFocus.push({ ...q, life: BEAM_FOCUS_TIME });
+        if (e.bounce && !hit.length) this.beamFocus.push({ x: e.bounce.x, z: e.bounce.z, life: BEAM_FOCUS_TIME });
+      }
       if (e.type === 'shot' && e.pellets) {
         // Shotgun blast: a fan of short tracers, a big flash and kick.
         for (const q of e.pellets) {
@@ -484,7 +498,7 @@ export class GameRenderer {
     this.muzzleLight.position.set(fx, AIM_HEIGHT + 0.2, fz);
     this.muzzleLight.intensity = railshot ? 110 : charged ? 40 : 25;
     this.addTrauma(railshot ? 0.75 : charged ? 0.35 : 0.2);
-    if (railshot) this.zoomVel -= 7; // the camera flinches in with the blast
+    if (railshot) this.zoomVel -= 2; // a small flinch with the blast (the camera then pulls out to show the beam)
   }
 
   private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number, kind: 'normal' | 'railshot' | 'pellet' | 'ricochet' = 'normal', muzzle = true) {
@@ -739,6 +753,9 @@ export class GameRenderer {
         if (fitsInView([...pos, ...extra, k], aspect, maxZoom, settings.cameraView, this.yaw, this.foreshorten)) extra.push({ x: k.x, z: k.z });
       }
     }
+    // A Rail Gun beam's far end stays in the shot for a moment (as far as the max zoom allows).
+    this.beamFocus = this.beamFocus.filter((b) => (b.life -= dt) > 0);
+    for (const b of this.beamFocus) extra.push({ x: b.x, z: b.z });
     for (const q of extra) {
       minX = Math.min(minX, q.x); maxX = Math.max(maxX, q.x);
       minZ = Math.min(minZ, q.z); maxZ = Math.max(maxZ, q.z);
