@@ -888,7 +888,7 @@ function frame(now: number) {
     renderer.render(s, p, Math.min(1, acc / TICK), dt, state.hitstop > 0);
     const toScreen = (x: number, y: number, z: number) => renderer.worldToScreen(x, y, z);
     const me = mode === 'online' && session ? session.local : 0;
-    hud.update(s, toScreen, labels, slotPhotos, BOT ? null : me);
+    hud.update(s, toScreen, labels, BOT ? null : me);
     const sources = s.players.map((_, i) => (i === me ? { mouse: input.active === kbm ? kbm.cursor : null, push: input.active.aimPush } : null));
     if (renderer.firstPerson) cursor.clear(); // the scope is the crosshair
     else cursor.draw(s, renderer.positions, sources, toScreen, renderer.screenToWorld, dt);
