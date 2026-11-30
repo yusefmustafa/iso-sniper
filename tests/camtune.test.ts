@@ -11,10 +11,10 @@ function camRay(x: number, y: number, z: number, pitchDeg: number, yawDeg = 45) 
 }
 
 describe('camera test sliders', () => {
-  it('the default is the live camera: 35 degrees, body under cursor', () => {
+  it('the default is the live camera: 35 degrees, mouse by plain projection', () => {
     expect(DEFAULT_CAM.yaw).toBe(0);
     expect(pitchRad(DEFAULT_CAM)).toBeCloseTo((LIVE_PITCH * Math.PI) / 180, 12);
-    expect(DEFAULT_CAM.mouseAim).toBe('body');
+    expect(DEFAULT_CAM.mouseAim).toBe('plane');
     expect(LIVE_PITCH).toBe(35);
     expect(DEFAULT_CAM.hitboxes).toBe(false);
   });
