@@ -4,6 +4,7 @@ import { settings } from '../settings';
 import { chargeProgress, isCharged, secToTicks } from '../sim/sim';
 import type { PlayerState } from '../sim/types';
 import { buildCyber, type CyberLook } from './cyber';
+import { buildMech, type MechLook, type MechVariant } from './mech';
 
 /**
  * A procedural robot rifleman (segmented limbs and joints, in the spirit of a
@@ -34,7 +35,7 @@ const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 interface Leg { hip: THREE.Group; knee: THREE.Group; ankle: THREE.Group }
 interface ArmMeshes { upper: THREE.Object3D; fore: THREE.Object3D; elbow: THREE.Object3D; hand: THREE.Object3D }
-interface Arm extends ArmMeshes { shoulder: THREE.Vector3; grip: THREE.Vector3; pole: THREE.Vector3; tac: ArmMeshes; cyber: ArmMeshes }
+interface Arm extends ArmMeshes { shoulder: THREE.Vector3; grip: THREE.Vector3; pole: THREE.Vector3; tac: ArmMeshes; cyber: ArmMeshes; mech: ArmMeshes[] }
 
 export class Character {
   readonly root = new THREE.Group();
@@ -46,6 +47,10 @@ export class Character {
   private look: string | null = null;
   /** The cyber sniper look (F2 'Body': Cyber) and its matching rifle (F2 'Rifle model'). */
   private cyber: CyberLook;
+  /** Heavy armored looks over the Tactical body (F2 'Body': Heavy, Mech, Exo). */
+  private mechs: { variant: MechVariant; look: MechLook }[] = [];
+  /** The Tactical head, hidden under the armored looks' helmets. */
+  private tacHead: THREE.Object3D[] = [];
   private cyberRifle: boolean | null = null;
   /** Cloth tails: per tail, per segment, [swing back, its speed, swing sideways, its speed]. */
   private tailState: number[][][] = [];
@@ -130,6 +135,7 @@ export class Character {
     this.recolor = (hex: number) => {
       this.color = hex; accent.color.setHex(hex); lens.emissive.setHex(hex); tShell.color.copy(tacTint(hex)); visorMat.color.setHex(hex); visorMat.emissive.setHex(hex); visorHalo.color.setHex(hex);
       this.cyber.recolor(hex);
+      for (const mk of this.mechs) mk.look.recolor(hex);
       this.sparkMat?.color.setHex(hex); this.markMat?.color.setHex(hex);
       for (const gh of this.ghosts) gh.mat.color.setHex(hex);
     };
@@ -215,10 +221,11 @@ export class Character {
     tac(add(u, new THREE.BoxGeometry(0.05, 0.21, 0.25), tBand, 0.145, 1.3, 0)); // plate carrier, front
     tac(add(u, new THREE.BoxGeometry(0.06, 0.24, 0.27), tBand, -0.15, 1.31, 0)); // plate carrier, back
     tac(add(u, taper(0.05, 0.062, 0.09, 12), tBand, 0, 1.585, 0)); // neck
-    tac(add(this.head, facet(0.125, 0.155, 0.115, 18, 14), tShell, 0.015, 1.69 - NECK_Y, 0)); // head
-    tac(add(this.head, new THREE.BoxGeometry(0.05, 0.05, 0.19), visorMat, 0.12, 1.705 - NECK_Y, 0)); // glowing visor
+    this.tacHead.push(tac(add(this.head, facet(0.125, 0.155, 0.115, 18, 14), tShell, 0.015, 1.69 - NECK_Y, 0))); // head
+    this.tacHead.push(tac(add(this.head, new THREE.BoxGeometry(0.05, 0.05, 0.19), visorMat, 0.12, 1.705 - NECK_Y, 0))); // glowing visor
     const halo = tac(add(this.head, new THREE.BoxGeometry(0.075, 0.085, 0.24), visorHalo, 0.118, 1.705 - NECK_Y, 0)) as THREE.Mesh; // its soft glow
     halo.castShadow = false;
+    this.tacHead.push(halo);
     for (const side of [-1, 1]) {
       tac(add(u, facet(0.075, 0.075, 0.075), tBand, 0, SHOULDER_HEIGHT + 0.04, side * 0.25)); // shoulder joint
       tac(add(u, facet(0.09, 0.085, 0.08), tShell, -0.005, SHOULDER_HEIGHT + 0.08, side * 0.275)); // deltoid
@@ -305,6 +312,14 @@ export class Character {
       upperArm: UPPER_ARM, foreArm: FOREARM, hipY: HIP_Y, thigh: THIGH, shin: SHIN, shoulderY: SHOULDER_HEIGHT,
     });
     this.materials.push(...this.cyber.flash);
+    for (const variant of ['heavy', 'mech', 'exo'] as MechVariant[]) {
+      const look = buildMech(variant, color, {
+        model: m, upper: u, head: this.head, neckY: NECK_Y, legs: this.legs,
+        upperArm: UPPER_ARM, foreArm: FOREARM, hipY: HIP_Y, thigh: THIGH, shin: SHIN, shoulderY: SHOULDER_HEIGHT,
+      });
+      this.mechs.push({ variant, look });
+      this.materials.push(...look.flash);
+    }
     this.tailState = this.cyber.tails.map((chain) => chain.map(() => [0, 0, 0, 0]));
 
     // ---- arms: solved each frame from shoulder to the hand holds on the rifle (two-bone IK)
@@ -324,6 +339,7 @@ export class Character {
           hand: tac(add(u, facet(0.05, 0.045, 0.045, 12, 8), tBand)) as THREE.Mesh,
         },
         cyber: this.cyber.arms[side === 1 ? 0 : 1],
+        mech: this.mechs.map((mk) => mk.look.arms[side === 1 ? 0 : 1]),
         // Right hand on the pistol grip, left hand under the handguard.
         grip: side === 1 ? new THREE.Vector3(0.11, -0.08, 0.0) : new THREE.Vector3(0.44, -0.06, 0),
         pole: side === 1 ? new THREE.Vector3(-0.4, -1, 0.35) : new THREE.Vector3(0.1, -1, -0.5),
@@ -543,8 +559,11 @@ export class Character {
     if (look !== this.look) {
       this.look = look;
       for (const o of this.robotParts) o.visible = look === 'robot';
-      for (const o of this.tacParts) o.visible = look === 'tactical';
+      const armored = this.mechs.some((mk) => mk.variant === look);
+      for (const o of this.tacParts) o.visible = look === 'tactical' || armored;
+      for (const o of this.tacHead) o.visible = look === 'tactical';
       for (const o of this.cyber.parts) o.visible = look === 'cyber';
+      for (const mk of this.mechs) for (const o of mk.look.parts) o.visible = mk.variant === look;
     }
     const shortRifle = settings.rifleLength === 'short';
     if (shortRifle !== this.shortRifle || cyberRifle !== this.cyberRifle) {
@@ -794,7 +813,7 @@ export class Character {
       const white = this.flash > 0 || blink;
       const glow = !white && this.phaseFlash > 0;
       mat.emissive.setHex(white ? 0xffffff : this.color);
-      const rest = base + shimmer * sh + (mat === this.cyber.glow ? 1.6 * charge : 0);
+      const rest = base + shimmer * sh + (mat === this.cyber.glow || this.mechs.some((mk) => mk.look.glow === mat) ? 1.6 * charge : 0);
       mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? Math.max(rest, 0.6 + 2.4 * this.phaseFlash) : rest;
     });
     if (look === 'cyber') this.updateCloth(dt, frozen, localFwd, localSide);
@@ -813,7 +832,7 @@ export class Character {
   }
 
   /** Image-based reflections for the cyber look's metal and glass (made by the renderer that draws this character). */
-  setEnvironment(tex: THREE.Texture | null) { this.cyber.setEnvironment(tex); }
+  setEnvironment(tex: THREE.Texture | null) { this.cyber.setEnvironment(tex); for (const mk of this.mechs) mk.look.setEnvironment(tex); }
 
   /**
    * Cloth tails: each segment springs toward hanging straight down (against the body's lean and hunch),
@@ -882,7 +901,7 @@ export class Character {
     const perp = arm.pole.clone().sub(dir.clone().multiplyScalar(arm.pole.dot(dir))).normalize();
     const elbow = s.clone().addScaledVector(dir, Math.cos(a) * UPPER_ARM).addScaledVector(perp, Math.sin(a) * UPPER_ARM);
     const hand = s.clone().addScaledVector(dir, d);
-    for (const set of [arm, arm.tac, arm.cyber]) {
+    for (const set of [arm, arm.tac, arm.cyber, ...arm.mech]) {
       placeSegment(set.upper, s, elbow);
       placeSegment(set.fore, elbow, hand);
       set.elbow.position.copy(elbow);
