@@ -1,6 +1,7 @@
 import { config } from '../config';
 import type { LobbySlot } from '../net/lobby';
-import { HP_CHOICES, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, POWERUP_KINDS, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
+import { MAPS } from '../sim/arena';
+import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, POWERUP_KINDS, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
 import { iconUrl, POWERUP_COLORS, POWERUP_NAMES, powerupTagline, powerupUses } from './powerIcons';
 import { startHp } from '../sim/sim';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
@@ -26,12 +27,26 @@ export type LobbyView =
       rules: MatchRules; // the host's pick; only the host can open Customize
     };
 
+/** A map's name for the rules card ('random' reads Random). */
+export function mapName(id: string | undefined): string {
+  if (id === 'random') return 'Random map';
+  return MAPS[id ?? 'yard']?.name ?? 'Yard';
+}
+
+/** The map after a step through the list (Random comes after the last map). */
+export function stepMap(id: string | undefined, by: number): string {
+  const list = [...MAP_IDS, 'random'];
+  const i = Math.max(0, list.indexOf(id ?? 'yard'));
+  return list[(i + by + list.length * 4) % list.length];
+}
+
 /** One line naming the mode, and one saying how it plays. */
 export function rulesSummary(r: MatchRules): { title: string; detail: string } {
-  if (r.mode === 'blitz') return { title: `Blitz · ${r.minutes} min`, detail: 'Every shot kills. Respawn after each kill. Most kills when time runs out wins.' };
+  const where = mapName(r.map);
+  if (r.mode === 'blitz') return { title: `Blitz · ${r.minutes} min · ${where}`, detail: 'Every shot kills. Respawn after each kill. Most kills when time runs out wins.' };
   if (r.mode === 'pool') return { title: `Pool Brawl · ${r.minutes} min`, detail: 'Shoot balls into pockets: a point for each of yours that drops. One shot kills (a point), and they come back where they fell. Fast balls slam players, maybe into a pocket. Clear your balls, then sink the 8 to win.' };
   if (r.mode === 'eight') return { title: '8-Ball', detail: 'Take turns. Your bullet is the cue: shoot the white ball, sink your group, then the 8. Hold Aim for the power meter.' };
-  return { title: `HP · ${r.hp} HP`, detail: `Last one standing wins the round. First to ${config.roundsToWin} rounds wins.` };
+  return { title: `HP · ${r.hp} HP · ${where}`, detail: `Last one standing wins the round. First to ${config.roundsToWin} rounds wins.` };
 }
 
 /** m:ss for the Blitz clock, counting up the last partial second so 0:00 only shows when time is up. */
@@ -352,7 +367,14 @@ export class Hud {
             <button data-id="rule-min" data-slot="cycle" class="value" title="Tap to cycle">${r.minutes} min</button>
             <button data-id="rule-min" data-slot="1" aria-label="Longer" ${r.minutes >= MINUTES_MAX ? 'disabled' : ''}>+</button></div></div>`
         : `<div class="field"><span>Health</span>${seg('rule-hp', HP_CHOICES.map((h) => [String(h), `${h} HP`]), String(r.hp), 'Health')}</div>`;
-      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', ([['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl'], ['eight', '8-Ball']] as [string, string][]).filter(([m]) => modeAllowed(m)), r.mode, 'Mode')}</div>${r.mode === 'eight' ? '' : field}`;
+      // Blitz and HP pick a map; Pool Brawl and 8-Ball have their own tables.
+      const mapField = r.mode === 'blitz' || r.mode === 'hp'
+        ? `<div class="field"><span>Map</span><div class="stepper map-step">
+            <button data-id="rule-map" data-slot="-1" aria-label="Previous map">‹</button>
+            <button data-id="rule-map" data-slot="1" class="value" title="Tap for the next map">${escapeHtml(mapName(r.map))}</button>
+            <button data-id="rule-map" data-slot="1" aria-label="Next map">›</button></div></div>`
+        : '';
+      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', ([['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl'], ['eight', '8-Ball']] as [string, string][]).filter(([m]) => modeAllowed(m)), r.mode, 'Mode')}</div>${mapField}${r.mode === 'eight' ? '' : field}`;
     }
     return `<div class="rules${editing ? ' open' : ''}">
       <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}</p></div>
@@ -776,6 +798,7 @@ export class Hud {
 export function nextRules(r: MatchRules, id: string, v: string): MatchRules {
   if (id === 'rule-mode') return { ...r, mode: (v === 'hp' || v === 'pool' || v === 'eight') && modeAllowed(v) ? v : 'blitz' };
   if (id === 'rule-hp') return { ...r, hp: Number(v) };
+  if (id === 'rule-map') return { ...r, map: stepMap(r.map, Number(v) || 1) };
   if (id === 'rule-min') {
     const m = v === 'cycle' ? (r.minutes >= MINUTES_MAX ? MINUTES_MIN : r.minutes + 1) : r.minutes + Number(v);
     return { ...r, minutes: Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) };

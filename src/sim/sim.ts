@@ -1,5 +1,5 @@
 import { config as defaultConfig, type Config } from '../config';
-import { defaultArena, rayHitWorld, rayToCircle, rayToWorld, resolveCircle } from './arena';
+import { defaultArena, moverAt, pickMap, rayHitWorld, updateMovers, rayToCircle, rayToWorld, resolveCircle } from './arena';
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
@@ -72,7 +72,7 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
   const rules = opts.rules ? { ...opts.rules } : { mode: 'hp' as const, hp: cfg.maxHp, minutes: 1 };
   const state: GameState = {
     tick: 0, seed: opts.seed ?? 12345, phase: 'countdown', phaseTicks: secToTicks(cfg.countdownTime, cfg),
-    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : undefined), events: [],
+    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : pickMap(rules.map, opts.seed ?? 12345)), events: [],
     rules, blitz: rules.mode === 'blitz' || rules.mode === 'pool' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
     pool: rules.mode === 'pool' ? newPool(n, cfg) : undefined,
     pickups: [], pickupClock: 0, nextPickupId: 1, wires: [], rails: [], waiting: 0,
@@ -130,6 +130,7 @@ export const gunUp = (p: PlayerState) => p.stance !== 'roll' && p.stance !== 'sp
 export function step(state: GameState, commands: Command[], cfg: Config = defaultConfig): void {
   state.events = [];
   state.tick++;
+  updateMovers(state.arena, state.tick); // moving cover is where this tick puts it, on every peer
 
   if (state.slowmoTicks > 0) state.slowmoTicks--;
 
@@ -199,6 +200,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
     else if (state.blitz && --state.blitz.respawnTicks[p.id] <= 0) blitzRespawn(state, p.id, cfg);
   }
   separatePlayers(state, cfg);
+  if (state.arena.movers) bumpPlayers(state, cfg);
   if (state.phase === 'playing' && state.pool) tickPool(state, cfg, timeScale(state, cfg) / cfg.tickRate, true);
   if (state.eight) { if (state.phase === 'playing') tickEight(state, cfg); return; } // eight: no wires or power-ups
   if (state.phase === 'playing') tickRails(state, cfg);
@@ -483,6 +485,36 @@ function integrate(state: GameState, p: PlayerState, cfg: Config, frictionOnly: 
   p.x += (p.vx + kx) * dt;
   p.z += (p.vz + kz) * dt;
   resolveCircle(state.arena, p, hitRadius(p, cfg));
+}
+
+/**
+ * Moving vehicles (highway traffic, baggage trains) shove anyone in their way out to the side
+ * they are on, like a short knockback. Nobody is hurt; it just throws you out of the lane.
+ */
+const BUMP_DIST = 2.4; // meters a shove carries you
+function bumpPlayers(state: GameState, cfg: Config) {
+  const ms = state.arena.movers!, base = state.arena.moverBase ?? 0;
+  for (let i = 0; i < ms.length; i++) {
+    const m = ms[i];
+    if (!m.bump) continue;
+    const b = state.arena.boxes[base + i];
+    const at = moverAt(m, state.tick);
+    for (const p of state.players) {
+      if (p.hp <= 0 || p.knockTicks > 0) continue;
+      const r = hitRadius(p, cfg) + 0.12;
+      const cx = Math.max(b.x - b.w / 2, Math.min(p.x, b.x + b.w / 2));
+      const cz = Math.max(b.z - b.d / 2, Math.min(p.z, b.z + b.d / 2));
+      if ((p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz) > r * r) continue;
+      // Out to the side of the vehicle the player is on (across its heading), and a little forward.
+      const side = (p.x - b.x) * -at.hz + (p.z - b.z) * at.hx >= 0 ? 1 : -1;
+      const ox = -at.hz * side + at.hx * 0.35, oz = at.hx * side + at.hz * 0.35;
+      const ol = dhypot(ox, oz);
+      p.knockX = (ox / ol) * m.bump * BUMP_DIST / cfg.knockbackTime;
+      p.knockZ = (oz / ol) * m.bump * BUMP_DIST / cfg.knockbackTime;
+      p.knockTicks = secToTicks(cfg.knockbackTime, cfg);
+      state.events.push({ type: 'bumped', player: p.id, x: p.x, z: p.z, kind: m.kind });
+    }
+  }
 }
 
 function separatePlayers(state: GameState, cfg: Config) {

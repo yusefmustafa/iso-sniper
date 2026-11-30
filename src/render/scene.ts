@@ -19,6 +19,8 @@ import { firstBall, eightCanShoot, eightPower } from '../sim/eightball';
 import { setCameraYaw } from '../input/devices';
 import { BODY_TOP, pickBody, type AimBody } from '../input/aimPick';
 import { CAM_DIST, camTune, OLD_PITCH, pitchRad } from './camTune';
+import { DEFAULT_LOOK, ThemeInstance, type Look } from './maps/theme';
+import { THEMES } from './maps';
 
 /**
  * The renderer only reads game state and sim events. It never changes the
@@ -118,6 +120,11 @@ export class GameRenderer {
   /** True while the last frame was drawn in first person. */
   firstPerson = false;
   private sceneBg = new THREE.Color(0x14161c);
+  private hemi = new THREE.HemisphereLight(0xbcd4ff, 0x2a2420, 1.1);
+  private sun = new THREE.DirectionalLight(0xfff1dd, 2.2);
+  /** The themed map being drawn (null on the Yard, the pool tables and 8-Ball). */
+  private theme: ThemeInstance | null = null;
+
   private fpsBg = new THREE.Color(0x2b3342); // first person: a lighter sky, so the horizon reads
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -135,8 +142,8 @@ export class GameRenderer {
     this.scene.fog = new THREE.Fog(0x14161c, 40, 80);
 
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-    this.scene.add(new THREE.HemisphereLight(0xbcd4ff, 0x2a2420, 1.1));
-    const sun = new THREE.DirectionalLight(0xfff1dd, 2.2);
+    this.scene.add(this.hemi);
+    const sun = this.sun;
     sun.position.set(-12, 30, 8);
     sun.castShadow = true;
     sun.shadow.mapSize.set(this.light ? 1024 : 2048, this.light ? 1024 : 2048);
@@ -230,6 +237,20 @@ export class GameRenderer {
     return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight };
   }
 
+  /** Light the world for a map: sky, fog, the sun and the sky light. */
+  private applyLook(l: Look) {
+
+    this.sceneBg.setHex(l.bg);
+    this.fpsBg.setHex(l.fpsBg ?? (l === DEFAULT_LOOK ? 0x2b3342 : l.bg));
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.setHex(l.fog[0]); fog.near = l.fog[1]; fog.far = l.fog[2];
+    this.hemi.color.setHex(l.hemi[0]); this.hemi.groundColor.setHex(l.hemi[1]); this.hemi.intensity = l.hemi[2];
+    this.sun.color.setHex(l.sun[0]); this.sun.intensity = l.sun[1];
+    const sp = l.sunPos ?? DEFAULT_LOOK.sunPos!;
+    this.sun.position.set(sp[0], sp[1], sp[2]);
+    this.renderer.toneMappingExposure = l.exposure ?? 1;
+  }
+
   private buildArena(state: GameState) {
     const { arena } = state;
     // Clear the last map's floor, cover and walls (the pool table is a different size from the yard).
@@ -240,6 +261,16 @@ export class GameRenderer {
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
     });
     this.arenaGroup.clear();
+    this.theme?.dispose();
+    this.theme = null;
+    const themeFn = !arena.table && arena.map ? THEMES[arena.map] : undefined;
+    if (themeFn) {
+      this.theme = new ThemeInstance(themeFn, arena, this.light, () => this.yaw, () => this.pitch);
+      this.scene.add(this.theme.group);
+      this.applyLook(this.theme.look);
+      return;
+    }
+    this.applyLook(DEFAULT_LOOK);
     if (!this.arenaGroup.parent) this.scene.add(this.arenaGroup);
     // Floor with a subtle 1 m grid
     const tex = this.gridTexture();
@@ -420,6 +451,10 @@ export class GameRenderer {
         } else {
           this.spawnSparks(e.toX, e.toZ, e.blocked ? 0xffffff : e.hit !== null ? PLAYER_COLORS[e.hit] : 0xffe2b0, e.hit !== null ? 14 : 8);
         }
+      } else if (e.type === 'bumped') {
+        this.theme?.bump(e.x, e.z, e.kind);
+        this.spawnSparks(e.x, e.z, 0xffe2b0, 8);
+        this.addTrauma(0.3);
       } else if (e.type === 'hit') {
         this.views[e.player].char.flash = 0.12;
         this.views[e.player].hitDir = { x: e.dirX, z: e.dirZ };
@@ -549,7 +584,8 @@ export class GameRenderer {
   render(state: GameState, prev: { x: number; z: number }[], alpha: number, dt: number, frozen: boolean) {
     // The arena is rebuilt when the map changes (the 8-Ball table has its own room).
     const a = state.arena;
-    const arenaKey = `${a.width}x${a.depth}:${JSON.stringify(a.boxes)}:${a.table ? 'eight' : ''}`;
+    // Moving cover changes every tick, so only the fixed cover goes in the key.
+    const arenaKey = `${a.map ?? ''}:${a.width}x${a.depth}:${JSON.stringify(a.moverBase !== undefined ? a.boxes.slice(0, a.moverBase) : a.boxes)}:${a.table ? 'eight' : ''}`;
     if (arenaKey !== this.arenaKey) { this.arenaKey = arenaKey; this.buildArena(state); }
     // Eight turns the camera square to the table so the whole table fits the screen.
     // Practice can turn and tilt the camera (sandbox sliders, render/camTune.ts); 8-Ball keeps its own view.
@@ -591,6 +627,7 @@ export class GameRenderer {
       top: p.stance === 'kneel' ? BODY_TOP.kneel : p.stance === 'roll' ? BODY_TOP.roll : BODY_TOP.stand,
     }));
     this.updateHitDiscs(state, positions);
+    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })));
     state.players.forEach((p, i) => this.updatePlayerView(state, p, this.views[i], positions[i], dt, frozen));
     this.updateCamera(state, positions, dt);
     // FPS Railgun: once scoped, this player looks out from the scope (their own body hidden).

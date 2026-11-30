@@ -132,6 +132,28 @@ export interface Box {
   w: number; // size along X
   d: number; // size along Z
   h: number; // height (render only for now)
+  /** What the map draws here (render only: 'hay', 'car', ...). Missing: a plain block. */
+  kind?: string;
+}
+
+/**
+ * A piece of cover that drives around the map (highway traffic, a baggage train). Its box sits
+ * in `arena.boxes` (from `arena.moverBase` on) and is moved there at the start of every tick to
+ * where its path puts it at that tick, so it is a pure function of `state.tick`: rollback
+ * rewinds it for free, and every peer agrees. Only + - * / and %: no trig, so no engine drift.
+ */
+export interface MoverDef {
+  kind: string; // what the map draws ('car', 'truck', 'tug', 'cart', ...)
+  len: number; // size along its heading
+  wid: number; // size across it
+  h: number;
+  path: { x: number; z: number }[]; // axis-aligned legs (a diagonal leg uses a square box)
+  closed: boolean; // a loop, or one way (both ends off the map, it jumps back to the start)
+  period: number; // ticks for one run of the path
+  offset: number; // ticks it is ahead of the others on the same path
+  variant?: number; // render only: which color or model
+  /** Runs into players: shoves them out of its way, sideways, without hurting them. */
+  bump?: number;
 }
 
 export interface Arena {
@@ -145,6 +167,15 @@ export interface Arena {
   respawns: { x: number; z: number }[];
   /** Pool Brawl tables only: holes along the rails. Balls and players whose center crosses one fall in. */
   pockets?: { x: number; z: number; r: number }[];
+  /** The map id (MAPS in sim/arena.ts) this arena was built from. */
+  map?: string;
+  /** Drops: open air (off a train roof, a wing). Players can't walk into them; shots fly over. */
+  holes?: Box[];
+  /** Moving cover. Their boxes are arena.boxes[moverBase + i]. */
+  movers?: MoverDef[];
+  moverBase?: number;
+  /** Where power-ups appear on this map (random clear spots when missing). */
+  powerSpots?: { x: number; z: number }[];
 }
 
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
@@ -158,6 +189,7 @@ export type SimEvent =
   | { type: 'tripwire'; wire: number; player: number; ax: number; az: number; bx: number; bz: number } // a wire is strung (it then grows from a to b)
   | { type: 'railBurn'; player: number; owner: number; x: number; z: number } // someone ran into a Rail Gun's lingering trail
   | { type: 'tripped'; wire: number; player: number; owner: number; x: number; z: number } // someone walked into a wire and it snapped
+  | { type: 'bumped'; player: number; x: number; z: number; kind: string } // a moving vehicle shoved someone out of its way
   | { type: 'pickup'; player: number; kind: PowerupKind; x: number; z: number }
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last shotgun shell is spent (or it was swapped for another gun power-up)
@@ -241,11 +273,12 @@ export interface MatchRules {
   mode: GameMode;
   hp: number; // HP mode: health per player (1, 3 or 5)
   minutes: number; // Blitz: match length (1 to 10)
+  map?: string; // Blitz and HP: a map id from MAP_ORDER, or 'random' (picked from the match seed)
 }
 export const HP_CHOICES = [1, 3, 5];
 export const MINUTES_MIN = 1;
 export const MINUTES_MAX = 10;
-export const DEFAULT_RULES: MatchRules = { mode: 'blitz', hp: 3, minutes: 1 };
+export const DEFAULT_RULES: MatchRules = { mode: 'blitz', hp: 3, minutes: 1, map: 'yard' };
 
 /** Anything off the wire (or out of storage) made into valid rules. */
 export function cleanRules(r: unknown): MatchRules {
@@ -254,8 +287,15 @@ export function cleanRules(r: unknown): MatchRules {
   const hp = HP_CHOICES.includes(Number(o.hp)) ? Number(o.hp) : DEFAULT_RULES.hp;
   const m = Math.round(Number(o.minutes));
   const minutes = Number.isFinite(m) ? Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) : DEFAULT_RULES.minutes;
-  return { mode, hp, minutes };
+  const map = typeof o.map === 'string' && (o.map === 'random' || MAP_IDS.includes(o.map)) ? o.map : DEFAULT_RULES.map;
+  return { mode, hp, minutes, map };
 }
+
+/**
+ * The maps a room can pick, in menu order. Kept here (not in sim/arena.ts, which imports this
+ * file) so rules can be checked without the map data; tests make sure the two lists agree.
+ */
+export const MAP_IDS: readonly string[] = ['yard', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'coffee', 'slums', 'train', 'skyjack'];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {

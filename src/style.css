@@ -496,6 +496,8 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .join .rules .seg button + button, .join .rules .stepper button + button { border-left: 1px solid rgba(255,255,255,0.16); }
 .join .rules .seg button[aria-checked='true'] { background: #ff8a3d; color: #1a1209; }
 .join .rules .stepper .value { min-width: 82px; }
+.join .rules .map-step .value { min-width: 128px; white-space: nowrap; }
+.join .rules .map-step button:not(.value) { min-width: 40px; padding: 9px 10px; }
 .join .rules .stepper button:disabled { opacity: 0.35; cursor: default; }
 
 /* Blitz: kill counts beside the names and the match clock in the middle. */
@@ -698,3 +700,11 @@ body.touchscreen .scope-hint { display: none; }
 .sandbox .cam-tune .presets button { padding: 3px 0; border-radius: 6px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.05); font-size: 10px; }
 .sandbox .cam-tune .presets button.on { background: #ff8a3d; color: #1a1209; border-color: #ff8a3d; }
 .sandbox .cam-tune .seg-row { flex-wrap: wrap; }
+
+/* Practice: the map picker at the top of the sandbox panel. */
+.sandbox .map-row { cursor: default; }
+.sandbox .map-row:hover { background: none; }
+.sandbox .map-pick { display: flex; align-items: center; margin-left: auto; gap: 2px; border: 1px solid rgba(255,255,255,0.14); border-radius: 6px; overflow: hidden; }
+.sandbox .map-pick b { min-width: 92px; text-align: center; font-size: 12px; padding: 0 4px; white-space: nowrap; }
+.sandbox .map-pick button { padding: 3px 9px; border: 0; background: none; color: var(--quiet); font-size: 14px; line-height: 1; }
+.sandbox .map-pick button:hover { background: rgba(255,255,255,0.08); color: #fff; }

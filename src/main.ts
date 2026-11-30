@@ -9,7 +9,7 @@ import { touchAssist } from './input/assist';
 import { FpsAim } from './input/fpsAim';
 import { Gamepad } from './input/gamepad';
 import { FpsTouch, ScopeHud } from './render/scope';
-import { rayToWorld } from './sim/arena';
+import { MAP_ORDER, MAPS, rayToWorld } from './sim/arena';
 import { lockHook } from './input/lockOn';
 import { broadcastMesh, type Mesh } from './net/mesh';
 import { FULL_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from './net/lobby';
@@ -116,7 +116,7 @@ const RULES_KEY = 'snipefight:rules';
 // Prod never hosts a dev-only mode, even if the dev build (same storage) saved one.
 const hostRules = (r: unknown): MatchRules => { const c = cleanRules(r); return modeAllowed(c.mode) ? c : { ...c, mode: DEFAULT_RULES.mode }; };
 let myRules: MatchRules = BOT
-  ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || 1 })
+  ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || 1, map: params.get('map') ?? undefined })
   : (() => { try { return hostRules(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES); } catch { return { ...DEFAULT_RULES }; } })();
 const saveRules = (r: MatchRules) => { myRules = hostRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
 // The bot tab shares the player's storage too: it plays without a photo.
@@ -142,7 +142,7 @@ let state: GameState = createGame(); // rendered behind the lobby
 /** Dev only: scripted inputs for practice targets (by slot), for recording clips. */
 const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
 const devFireAims: number[] = [];
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer };
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, practiceMap: (id: string) => { sb.map = id; startPractice(); } };
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
 let session: RollbackSession | null = null;
@@ -503,12 +503,12 @@ function startOnline(s: MatchSetup) {
  * Practice is a sandbox: you plus up to three targets (dummies or bots) you add and remove
  * from the panel on the left, with no rounds. The panel's options are remembered in this browser.
  */
-interface SandboxOptions { youTakeDamage: boolean; targetsTakeDamage: boolean; botsFight: 'you' | 'all'; botLevel: BotLevel; speed: number; collapsed: boolean; cam: CamTune; camV?: number }
+interface SandboxOptions { map: string; youTakeDamage: boolean; targetsTakeDamage: boolean; botsFight: 'you' | 'all'; botLevel: BotLevel; speed: number; collapsed: boolean; cam: CamTune; camV?: number }
 const SANDBOX_KEY = 'snipefight:sandbox';
 /** What the production sandbox keeps from the saved options (the rest are dev tools and stay at their defaults). */
-const PROD_SANDBOX_KEYS = ['botLevel', 'collapsed'] as const;
+const PROD_SANDBOX_KEYS = ['botLevel', 'collapsed', 'map'] as const;
 const sb: SandboxOptions = (() => {
-  const d: SandboxOptions = { youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: TOUCH, cam: { ...DEFAULT_CAM } };
+  const d: SandboxOptions = { map: 'yard', youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: TOUCH, cam: { ...DEFAULT_CAM } };
   try {
     const saved = JSON.parse(localStorage.getItem(SANDBOX_KEY) ?? '{}');
     if (!DEV_TOOLS) { for (const k of PROD_SANDBOX_KEYS) if (k in saved) (d as unknown as Record<string, unknown>)[k] = saved[k]; return d; }
@@ -532,8 +532,10 @@ const sandboxPanel = new SandboxPanel(document.body, sandboxAction, (t) => { sb.
 
 function startPractice() {
   leaveOnline();
-  state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, DEV_TOOLS); // test power-ups (FPS Railgun): dev builds only
-  aimPoint = { x: -4, z: 5 }; // until the cursor moves in the game: open ground in front of you
+  if (!MAPS[sb.map] || sb.map === 'table') sb.map = 'yard';
+  state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, DEV_TOOLS, sb.map); // test power-ups (FPS Railgun): dev builds only
+  const home = state.arena.spawns[0];
+  aimPoint = { x: home.x + 10, z: home.z + 5 }; // until the cursor moves in the game: open ground in front of you
   applySandboxRules();
   sbSlots = [{ bot: false, mode: 'still', color: myColor }, { bot: false, mode: 'still', color: freeColor([myColor]) }];
   brains = new Map();
@@ -619,7 +621,7 @@ function removeTarget(slot: number) {
 }
 
 /** Sandbox actions the production build has: targets, bot skill and the panel itself. */
-const PROD_SANDBOX_ACTIONS = new Set(['dummy', 'bot', 'remove', 'removeLast', 'clear', 'mode', 'level', 'collapse']);
+const PROD_SANDBOX_ACTIONS = new Set(['dummy', 'bot', 'remove', 'removeLast', 'clear', 'mode', 'level', 'collapse', 'map']);
 
 function sandboxAction(a: string) {
   if (mode !== 'practice' || !state.sandbox) return;
@@ -630,6 +632,15 @@ function sandboxAction(a: string) {
   else if (what === 'removeLast') removeTarget(state.players.length - 1);
   else if (what === 'clear') while (state.players.length > 1) removeTarget(state.players.length - 1);
   else if (what === 'mode') { const t = sbSlots[Number(arg)]; if (t && !t.bot) t.mode = DUMMY_MODES[(DUMMY_MODES.indexOf(t.mode) + 1) % DUMMY_MODES.length]; }
+  else if (what === 'map') {
+    // Practice on another map: start over there (the targets go; it's a new field).
+    const list = MAP_ORDER.map((m) => m.id);
+    const i = Math.max(0, list.indexOf(sb.map));
+    sb.map = MAPS[arg] && arg !== 'table' ? arg : list[(i + (arg === 'prev' ? -1 : 1) + list.length) % list.length];
+    saveSandbox();
+    startPractice();
+    return;
+  }
   else if (!DEV_TOOLS && !PROD_SANDBOX_ACTIONS.has(what)) return; // the rest of the panel is a dev tool
   else if (what === 'youDmg') sb.youTakeDamage = !sb.youTakeDamage;
   else if (what === 'targetDmg') sb.targetsTakeDamage = !sb.targetsTakeDamage;
@@ -683,6 +694,7 @@ function sandboxView(): SandboxView | null {
     full: state.players.length >= MAX_PLAYERS,
     youTakeDamage: sb.youTakeDamage, targetsTakeDamage: sb.targetsTakeDamage, botsFight: sb.botsFight, botLevel: sb.botLevel, speed: sb.speed,
     stats: { shots: st.shots[0], hits: st.hits[0], charged: st.charged[0], longest: st.longest[0] },
+    map: MAPS[state.arena.map ?? 'yard']?.name ?? 'Yard',
     free: !kbm.locked, collapsed: sb.collapsed, cam: DEV_TOOLS ? sb.cam : undefined, dev: DEV_TOOLS,
   };
 }
