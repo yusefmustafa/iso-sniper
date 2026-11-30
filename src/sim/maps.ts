@@ -16,6 +16,7 @@ import type { Box, MoverDef } from './types';
 type P = { x: number; z: number };
 const rot = (p: P): P => ({ x: -p.x || 0, z: -p.z || 0 });
 const flipZ = (p: P): P => ({ x: p.x, z: -p.z || 0 });
+const flipX = (p: P): P => ({ x: -p.x || 0, z: p.z });
 
 /** Half of a map's boxes plus their partners. Boxes centered on the middle are kept once. */
 function sym(boxes: Box[], f: (p: P) => P = rot): Box[] {
@@ -69,30 +70,45 @@ const cornersAt = (x: number, z: number) => [{ x: -x, z: -z }, { x, z }, { x, z:
 
 // ---------------------------------------------------------------- Barn
 
+/**
+ * Farmyard (yusef, 2026-11-30): tractors, hay and horses out in the open. The barn is a small
+ * hideout on the far edge with one door, to slip into and camp. Mirrored left to right, so the
+ * barn sits once, in the middle of the back edge.
+ */
+const PADDOCK: P[] = [{ x: -15.2, z: 8.6 }, { x: -6.4, z: 8.6 }, { x: -6.4, z: 10.8 }, { x: -15.2, z: 10.8 }];
+const PADDOCK_LEN = 2 * 8.8 + 2 * 2.2;
+const HORSE_PERIOD = Math.round((PADDOCK_LEN / 1.3) * 60); // a slow walk, 1.3 m/s
+const horses: MoverDef[] = [0, 1].flatMap((k): MoverDef[] => {
+  const base = { kind: 'horse', len: 2.2, wid: 0.8, h: 1.7, closed: true, period: HORSE_PERIOD, offset: k * Math.round(HORSE_PERIOD / 2), variant: k, bump: 0.6 };
+  // The right-hand paddock is the left one mirrored, so the two horses are always each other's mirror image.
+  return [{ ...base, path: PADDOCK }, { ...base, variant: k + 2, path: PADDOCK.map(flipX) }];
+});
+
 const BARN: MapDef = {
-  id: 'barn', name: 'Barn', width: 42, depth: 26,
+  id: 'barn', name: 'Barn', width: 42, depth: 26, symmetry: 'mirrorX',
   boxes: sym([
-    // The barn: a walk-through hall with doors on all four sides.
-    { x: -3.375, z: -3.75, w: 3.75, d: 0.5, h: 3.2, kind: 'barnwall' },
-    { x: 3.375, z: -3.75, w: 3.75, d: 0.5, h: 3.2, kind: 'barnwall' },
-    { x: -5.5, z: -2.7, w: 0.5, d: 2.6, h: 3.2, kind: 'barnwall' },
-    { x: -5.5, z: 2.7, w: 0.5, d: 2.6, h: 3.2, kind: 'barnwall' },
-    { x: -2.3, z: 1.2, w: 1.8, d: 1.1, h: 1.1, kind: 'hay' },
-    // The yard around it.
-    { x: -11.5, z: -6.5, w: 3.4, d: 1.8, h: 2.1, kind: 'tractor' },
-    { x: -9.6, z: 6.6, w: 1.5, d: 1.5, h: 1.4, kind: 'roundbale' },
-    { x: -7.9, z: 7.2, w: 1.5, d: 1.5, h: 1.4, kind: 'roundbale' },
-    { x: -14.5, z: 5.2, w: 0.3, d: 4.4, h: 1.1, kind: 'fence' },
-    { x: -4.2, z: -9.6, w: 2.8, d: 0.9, h: 0.8, kind: 'trough' },
-    { x: -18.2, z: -6.2, w: 1.2, d: 2.4, h: 1.2, kind: 'hay' },
-    { x: 10.2, z: -9.9, w: 2.4, d: 1.8, h: 1.8, kind: 'coop' },
-    { x: -14.6, z: 11.6, w: 2.0, d: 1.0, h: 1.0, kind: 'hay' },
-  ]),
-  duel: duelAt(17.5),
-  corners: cornersAt(17.5, 9.8),
-  respawns: symPts([{ x: -17.5, z: 0 }, { x: -17.5, z: -9.8 }, { x: -17.5, z: 9.8 }, { x: -8, z: -11 }, { x: -8.5, z: 0.5 }, { x: 0, z: -6.6 }, { x: -12.5, z: 1.6 }]),
-  powerSpots: symPts([{ x: 0, z: 0 }, { x: -12.5, z: -2.2 }, { x: -5.5, z: 10.6 }]),
-  practice: { x: -13, z: 5 },
+    // The hideout: three walls against the back fence, one door facing the yard.
+    { x: -4.25, z: -10.8, w: 0.5, d: 4.4, h: 3.2, kind: 'barnwall' },
+    { x: -2.6, z: -8.35, w: 2.8, d: 0.5, h: 3.2, kind: 'barnwall' },
+    { x: -2.7, z: -12.4, w: 1.2, d: 1.2, h: 1.6, kind: 'hay' },
+    // The yard.
+    { x: 0, z: 0.6, w: 4.2, d: 1.9, h: 2.2, kind: 'haywagon' },
+    { x: -8.2, z: -4.4, w: 3.4, d: 1.8, h: 2.1, kind: 'tractor' },
+    { x: -15.6, z: -6.6, w: 3.4, d: 1.8, h: 2.1, kind: 'tractor' },
+    { x: -12.6, z: 3.4, w: 1.5, d: 1.5, h: 1.5, kind: 'roundbale' },
+    { x: -10.9, z: 4.1, w: 1.5, d: 1.5, h: 1.5, kind: 'roundbale' },
+    { x: -4.8, z: 5.4, w: 2.4, d: 1.2, h: 1.6, kind: 'hay' },
+    { x: -18.2, z: 2.6, w: 1.2, d: 2.4, h: 1.6, kind: 'hay' },
+    { x: -11.4, z: -1.2, w: 1.2, d: 1.2, h: 1.6, kind: 'hay' },
+    { x: -3.8, z: -3.6, w: 1.2, d: 1.2, h: 1.6, kind: 'hay' },
+    { x: -10.8, z: -11.2, w: 2.4, d: 1.8, h: 1.8, kind: 'coop' },
+  ], flipX),
+  movers: horses,
+  duel: [{ x: -17.6, z: -1.2, aim: 0 }, { x: 17.6, z: -1.2, aim: Math.PI }],
+  corners: [{ x: -17.6, z: -10.6 }, { x: 17.6, z: -10.6 }, { x: 17.6, z: 6.2 }, { x: -17.6, z: 6.2 }],
+  respawns: symPts([{ x: -17.6, z: -1.2 }, { x: -17.6, z: -10.6 }, { x: -17.6, z: 6.2 }, { x: -7.2, z: -8.8 }, { x: -7.6, z: 1.2 }, { x: -1.8, z: 3.4 }, { x: -12.8, z: 6.4 }, { x: 0, z: -10.6 }], flipX),
+  powerSpots: symPts([{ x: 0, z: -11.4 }, { x: 0, z: 3.2 }, { x: -13.2, z: -3.6 }, { x: -3, z: 11.4 }], flipX),
+  practice: { x: -14, z: -1.2 },
 };
 
 // ---------------------------------------------------------------- Forest
@@ -387,7 +403,7 @@ const skyWalk = (() => {
 })();
 
 const SKYJACK: MapDef = {
-  id: 'skyjack', name: 'Airplane', width: SKY_W, depth: SKY_D,
+  id: 'skyjack', name: 'Airplane', width: SKY_W, depth: SKY_D, symmetry: 'mirrorZ',
   boxes: sym([
     { x: -18.6, z: 0, w: 3.6, d: 0.7, h: 4.2, kind: 'tailfin' },
     { x: -7.6, z: 0, w: 2.6, d: 1.8, h: 1.6, kind: 'dome' },

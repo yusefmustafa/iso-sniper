@@ -85,7 +85,8 @@ describe('maps', () => {
 
       it('is fair: the second duel spawn sees the map the first one does', () => {
         // Turned (or mirrored) copies of every box exist.
-        const f = map.id === 'skyjack' ? (b: { x: number; z: number }) => ({ x: b.x, z: -b.z }) : (b: { x: number; z: number }) => ({ x: -b.x, z: -b.z });
+        type Q = { x: number; z: number };
+        const f = map.symmetry === 'mirrorZ' ? (b: Q) => ({ x: b.x, z: -b.z }) : map.symmetry === 'mirrorX' ? (b: Q) => ({ x: -b.x, z: b.z }) : (b: Q) => ({ x: -b.x, z: -b.z });
         for (const b of arena.boxes) {
           const q = f(b);
           expect(arena.boxes.some((o) => Math.abs(o.x - q.x) < 1e-6 && Math.abs(o.z - q.z) < 1e-6 && o.w === b.w && o.d === b.d), `${map.id} ${b.kind} has no partner`).toBe(true);
