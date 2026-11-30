@@ -1,0 +1,226 @@
+{
+ "name": "G",
+ "host": false,
+ "url": "http://localhost:5173/?bot=normal&name=G&watch&relay=ws%3A%2F%2Flocalhost%3A7777#turn42",
+ "videoStart": 1796065715730,
+ "matchStart": 1796065752017,
+ "names": [
+  "Claude Bot",
+  "Claude Bot 5"
+ ],
+ "samples": [
+  {
+   "t": 1,
+   "frame": 105,
+   "local": 1,
+   "owners": [
+    "1cb268a45da2",
+    "81de6e04997f"
+   ],
+   "rttMs": 586.7118234288114,
+   "rollbackFrames": 12,
+   "rollbacks": 1,
+   "rollbacksPerSec": 1,
+   "stalled": false,
+   "waitingFor": null,
+   "advantage": -24.21854111244825,
+   "desyncFrame": null,
+   "lastHeardMs": 1.7999999999883585,
+   "inputDelay": 4,
+   "stalls": 15,
+   "droppedSelf": false,
+   "drops": 0,
+   "peers": [
+    {
+     "id": "1cb268a45da2",
+     "rttMs": 646.7585657438202,
+     "lastHeardMs": 0.5999999999767169,
+     "inputDelay": 2
+    }
+   ],
+   "score": [
+    0,
+    0
+   ],
+   "round": 1
+  },
+  {
+   "t": 6,
+   "frame": 255,
+   "local": 1,
+   "owners": [
+    "1cb268a45da2",
+    "81de6e04997f"
+   ],
+   "rttMs": 527.4504837505752,
+   "rollbackFrames": 12,
+   "rollbacks": 1,
+   "rollbacksPerSec": 1,
+   "stalled": false,
+   "waitingFor": null,
+   "advantage": -24.29804505590222,
+   "desyncFrame": null,
+   "lastHeardMs": 49.59999999997672,
+   "inputDelay": 4,
+   "stalls": 15,
+   "droppedSelf": false,
+   "drops": 0,
+   "peers": [
+    {
+     "id": "1cb268a45da2",
+     "rttMs": 527.4504837505752,
+     "lastHeardMs": 525.6999999999534,
+     "inputDelay": 2
+    }
+   ],
+   "score": [
+    0,
+    0
+   ],
+   "round": 1
+  },
+  {
+   "t": 12,
+   "frame": 420,
+   "local": 1,
+   "owners": [
+    "1cb268a45da2",
+    "81de6e04997f"
+   ],
+   "rttMs": 521.7537867735498,
+   "rollbackFrames": 11,
+   "rollbacks": 3,
+   "rollbacksPerSec": 2,
+   "stalled": false,
+   "waitingFor": null,
+   "advantage": -22.187830360113008,
+   "desyncFrame": null,
+   "lastHeardMs": 6.7999999999883585,
+   "inputDelay": 4,
+   "stalls": 15,
+   "droppedSelf": false,
+   "drops": 0,
+   "peers": [
+    {
+     "id": "1cb268a45da2",
+     "rttMs": 521.7537867735498,
+     "lastHeardMs": 621.2000000000116,
+     "inputDelay": 2
+    }
+   ],
+   "score": [
+    0,
+    0
+   ],
+   "round": 1
+  },
+  {
+   "t": 18,
+   "frame": 600,
+   "local": 1,
+   "owners": [
+    "1cb268a45da2",
+    "81de6e04997f"
+   ],
+   "rttMs": 612.0150110860795,
+   "rollbackFrames": 11,
+   "rollbacks": 3,
+   "rollbacksPerSec": 2,
+   "stalled": false,
+   "waitingFor": null,
+   "advantage": -25.486959061470458,
+   "desyncFrame": null,
+   "lastHeardMs": 2.400000000023283,
+   "inputDelay": 4,
+   "stalls": 15,
+   "droppedSelf": false,
+   "drops": 0,
+   "peers": [
+    {
+     "id": "1cb268a45da2",
+     "rttMs": 612.0150110860795,
+     "lastHeardMs": 534.9000000000233,
+     "inputDelay": 2
+    }
+   ],
+   "score": [
+    0,
+    1
+   ],
+   "round": 1
+  }
+ ],
+ "hashes": [
+  [
+   60,
+   1964204209
+  ],
+  [
+   120,
+   1844119985
+  ],
+  [
+   180,
+   225276542
+  ],
+  [
+   240,
+   2697850928
+  ],
+  [
+   300,
+   886938604
+  ],
+  [
+   360,
+   3335666932
+  ],
+  [
+   420,
+   485581497
+  ],
+  [
+   480,
+   270133357
+  ],
+  [
+   540,
+   208562698
+  ],
+  [
+   600,
+   2119776118
+  ]
+ ],
+ "final": {
+  "frame": 645,
+  "local": 1,
+  "owners": [
+   "1cb268a45da2",
+   "81de6e04997f"
+  ],
+  "rttMs": 492.91599960908763,
+  "rollbackFrames": 11,
+  "rollbacks": 3,
+  "rollbacksPerSec": 2,
+  "stalled": false,
+  "waitingFor": null,
+  "advantage": -25.01269445506334,
+  "desyncFrame": null,
+  "lastHeardMs": 313.20000000001164,
+  "inputDelay": 4,
+  "stalls": 15,
+  "droppedSelf": false,
+  "drops": 0,
+  "peers": [
+   {
+    "id": "1cb268a45da2",
+    "rttMs": 492.91599960908763,
+    "lastHeardMs": 577.8999999999651,
+    "inputDelay": 2
+   }
+  ]
+ },
+ "endedEarly": false,
+ "endMessage": null
+}
