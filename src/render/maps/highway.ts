@@ -45,7 +45,7 @@ function boxTruck(k: Kit, b: Box) {
 }
 
 function car(k: Kit, len: number, wid: number, variant: number, wreck: boolean) {
-  carBody(k, len, wid, CAR_COLORS[variant % CAR_COLORS.length], { wreck });
+  carBody(k, len, wid, CAR_COLORS[variant % CAR_COLORS.length], { wreck, tall: wreck ? 1.35 : 1 });
 }
 
 /** A semi: cab at +x, a long box trailer. */

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Box } from '../../sim/types';
+import { SKY_TAIL, SKY_WING, type Swept } from '../../sim/maps';
 import { canvasTex, glowSprite, Kit, rng } from './kit';
 import type { ThemeFn } from './theme';
 
@@ -56,13 +57,9 @@ function slab(pts: [number, number][], t: number): THREE.BufferGeometry {
   return g;
 }
 
-function wingOutline(s: number): [number, number][] {
-  const p: [number, number][] = [[6.6, 2.2], [6.5, 6.3], [3.25, 10.2], [0.2, 13.75], [-0.6, 14.0], [-6.85, 13.9], [-6.85, 10], [-4.85, 6.2], [-2.8, 2.2]];
-  return p.map(([x, z]) => [x, s * z] as [number, number]);
-}
-
-function tailOutline(s: number): [number, number][] {
-  const p: [number, number][] = [[-14.35, 2.2], [-14.35, 7.45], [-15.4, 7.6], [-19.85, 7.5], [-20.4, 2.2]];
+/** The swept outline the sim walks on, with a sliver of rim so you never see your feet over air. */
+function sweptOutline(w: Swept, s: number, rootIn = 0.4): [number, number][] {
+  const p: [number, number][] = [[w.lead0 + 0.15, w.z0 - rootIn], [w.lead1 + 0.12, w.z1 + 0.12], [w.trail1 - 0.12, w.z1 + 0.12], [w.trail0 - 0.15, w.z0 - rootIn]];
   return p.map(([x, z]) => [x, s * z] as [number, number]);
 }
 
@@ -83,15 +80,15 @@ export const skyjack: ThemeFn = (ctx) => {
   // The airframe.
   kit.part(loft(fuselageSections()), HULL, 0, 0, 0, { mat: 'satin' });
   for (const s of [-1, 1]) {
-    kit.part(slab(wingOutline(s), 0.42), 0xe2e4e6, 0, 0, 0, { mat: 'satin' });
-    kit.part(slab(tailOutline(s), 0.3), 0xe2e4e6, 0, 0, 0, { mat: 'satin' });
+    kit.part(slab(sweptOutline(SKY_WING, s), 0.42), 0xe2e4e6, 0, 0, 0, { mat: 'satin' });
+    kit.part(slab(sweptOutline(SKY_TAIL, s), 0.3), 0xe2e4e6, 0, 0, 0, { mat: 'satin' });
     // Flap and aileron seams, a walkway "no step" line, the wing-to-body fairing.
-    kit.at(-4.2, 0.005, s * 8.1, 0, () => kit.box(0, 0, 0, 0.04, 0.008, 10.5, 0xa8acb0, { mat: 'satin', shadow: false, ry: s * 0.62 }));
-    kit.box(-5.2, 0.002, s * 12, 2.2, 0.008, 0.04, 0xa8acb0, { mat: 'satin', shadow: false });
+    kit.at(-4.3, 0.005, s * 8.4, 0, () => kit.box(0, 0, 0, 0.04, 0.008, 12.2, 0xa8acb0, { mat: 'satin', shadow: false, ry: -s * 0.31 }));
+    kit.box(-4.6, 0.002, s * 12.4, 2.2, 0.008, 0.04, 0xa8acb0, { mat: 'satin', shadow: false });
     kit.box(1.8, -0.4, s * 2.75, 9.4, 0.4, 0.5, 0xdcdee0, { mat: 'satin' });
-    kit.at(1, 0.006, s * 6.5, 0, () => kit.box(0, 0, 0, 0.06, 0.008, 6.5, LIVERY, { mat: 'satin', shadow: false, ry: s * 0.6 }));
+    kit.at(2.0, 0.006, s * 8.3, 0, () => kit.box(0, 0, 0, 0.08, 0.008, 13.4, LIVERY, { mat: 'satin', shadow: false, ry: -s * 0.57 }));
     // Wingtip winglets, below the walking surface so they never trip a shot (visual only).
-    kit.at(-3.7, -0.5, s * 14.1, 0, () => kit.box(0, 0, 0, 6.2, 0.35, 0.18, LIVERY2, { mat: 'satin' }));
+    kit.at(-4.4, -0.5, s * 14.4, 0, () => kit.box(0, 0, 0, 6.6, 0.35, 0.18, LIVERY2, { mat: 'satin' }));
     // Underwing engines (visual): nacelles hung below, out where the contrails start.
     kit.rod(2.4, -2.2, s * 9.0, 0.95, 4.4, 0xd8dadc, { seg: 20, mat: 'metal' });
     kit.part(new THREE.CylinderGeometry(0.85, 0.85, 0.05, 20), 0x1a1a1e, 4.62, -2.2, s * 9.0, { rz: Math.PI / 2 });
@@ -140,10 +137,6 @@ export const skyjack: ThemeFn = (ctx) => {
     kit.part(new THREE.CylinderGeometry(b.d * 0.3, b.d * 0.42, 0.7, 16), 0x6a6e74, b.x - b.w / 2 - 0.3, b.h * 0.6, b.z, { rz: Math.PI / 2, mat: 'metal' });
     kit.box(b.x, b.h * 0.6 + b.d / 2 - 0.02, b.z, b.w * 0.5, 0.04, 0.3, LIVERY, { mat: 'satin', shadow: false });
   }
-  for (const b of uniq(ctx.boxes('fairing'))) {
-    kit.sphere(b.x, 0, b.z, b.d / 2, 0xd0d2d4, { seg: 14, sy: b.h / (b.d / 2), mat: 'satin' });
-    kit.rod(b.x, b.h * 0.45, b.z, b.d * 0.42, b.w * 0.9, 0xd0d2d4, { seg: 14, mat: 'satin' });
-  }
   for (const b of uniq(ctx.boxes('antenna'))) {
     kit.box(b.x, 0, b.z, b.w, 0.12, b.d, 0xa8acb0, { mat: 'metal' });
     kit.box(b.x, 0.12, b.z, 0.5, b.h - 0.12, 0.12, 0x3a3e44, { mat: 'metal', rz: 0.18 });
@@ -153,9 +146,9 @@ export const skyjack: ThemeFn = (ctx) => {
   ctx.boxes('crate').forEach((b, i) => cargoCase(kit, b, 60 + i));
 
   // Nav lights at the wingtips (red on the left, green on the right), white strobes, a tail light.
-  const nav = [glowSprite(-0.3, -0.2, -14.1, 1.2, 0xff2a1a), glowSprite(-0.3, -0.2, 14.1, 1.2, 0x2aff6a)];
+  const nav = [glowSprite(-1.1, -0.2, -14.4, 1.2, 0xff2a1a), glowSprite(-1.1, -0.2, 14.4, 1.2, 0x2aff6a)];
   nav.forEach((n) => group.add(n));
-  const strobes = [glowSprite(-6.9, -0.2, -14.0, 1.6, 0xffffff, 0), glowSprite(-6.9, -0.2, 14.0, 1.6, 0xffffff, 0), glowSprite(-25.3, -0.4, 0, 1.2, 0xffffff, 0)];
+  const strobes = [glowSprite(-7.7, -0.2, -14.4, 1.6, 0xffffff, 0), glowSprite(-7.7, -0.2, 14.4, 1.6, 0xffffff, 0), glowSprite(-25.3, -0.4, 0, 1.2, 0xffffff, 0)];
   strobes.forEach((s) => group.add(s));
 
   // The cloud sea below, rushing by: a soft layer and puffy cloud heads standing out of it.
@@ -212,7 +205,7 @@ export const skyjack: ThemeFn = (ctx) => {
     g.putImageData(v, 0, 0);
   });
   const trails: THREE.Mesh[] = [];
-  for (const [x, y, z, wd, len] of [[0.1, -2.2, -9, 1.6, 60], [0.1, -2.2, 9, 1.6, 60], [-7, -0.25, -14.1, 0.5, 34], [-7, -0.25, 14.1, 0.5, 34]] as const) {
+  for (const [x, y, z, wd, len] of [[0.1, -2.2, -9, 1.6, 60], [0.1, -2.2, 9, 1.6, 60], [-7.8, -0.25, -14.4, 0.5, 34], [-7.8, -0.25, 14.4, 0.5, 34]] as const) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(len, wd), new THREE.MeshBasicMaterial({ map: trailTex.clone(), transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.9 }));
     (m.material as THREE.MeshBasicMaterial).map!.needsUpdate = true;
     m.rotation.x = -Math.PI / 2;

@@ -150,6 +150,7 @@ export class GameRenderer {
     const sc = sun.shadow.camera;
     sc.left = -26; sc.right = 26; sc.top = 20; sc.bottom = -20; sc.near = 1; sc.far = 80;
     sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.025; // no acne bands across big flat tops (Train's containers)
     this.scene.add(sun);
     this.scene.add(this.muzzleLight);
 

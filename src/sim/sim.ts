@@ -500,7 +500,7 @@ function bumpPlayers(state: GameState, cfg: Config) {
     const b = state.arena.boxes[base + i];
     const at = moverAt(m, state.tick);
     for (const p of state.players) {
-      if (p.hp <= 0 || p.knockTicks > 0) continue;
+      if (p.hp <= 0 || (p.knockTicks > 0 && !m.lethal)) continue;
       const r = hitRadius(p, cfg) + 0.12;
       const cx = Math.max(b.x - b.w / 2, Math.min(p.x, b.x + b.w / 2));
       const cz = Math.max(b.z - b.d / 2, Math.min(p.z, b.z + b.d / 2));
@@ -513,6 +513,9 @@ function bumpPlayers(state: GameState, cfg: Config) {
       p.knockZ = (oz / ol) * m.bump * BUMP_DIST / cfg.knockbackTime;
       p.knockTicks = secToTicks(cfg.knockbackTime, cfg);
       state.events.push({ type: 'bumped', player: p.id, x: p.x, z: p.z, kind: m.kind });
+      // A lethal vehicle (Highway traffic, yusef 2026-11-30) kills outright: the player is their own
+      // killer, so Blitz takes a point off them (applyHit). Respawn protection and a shield still save you.
+      if (m.lethal && p.invulnTicks <= 0 && applyHit(state, p, p, false, ox / ol, oz / ol, cfg, m.bump * BUMP_DIST, p.hp)) return;
     }
   }
 }
@@ -918,13 +921,15 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
   // Dying drops every power-up you held.
   clearPowerups(o);
   // Last one standing wins the round. In a duel that is the first kill.
-  state.stats.kills[p.id]++;
+  // Killed by the map (p is o): no kill, and in Blitz a point off (it can go negative).
+  const self = p.id === o.id;
+  if (!self) state.stats.kills[p.id]++;
   if (sb) { sb.respawnTicks[o.id] = secToTicks(SANDBOX_RESPAWN_TIME, cfg); return false; } // no rounds in the sandbox
   const standing = state.players.filter((q) => q.hp > 0);
   const bz = state.blitz;
   if (bz) {
     // Blitz: a kill is a point, and the player comes back after a moment. In overtime, the kill that breaks the tie wins.
-    state.score[p.id]++;
+    state.score[p.id] += self ? -1 : 1;
     bz.respawnTicks[o.id] = secToTicks(cfg.respawnTime, cfg);
     state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length });
     const w = bz.overtime ? soleLeader(state) : null;
