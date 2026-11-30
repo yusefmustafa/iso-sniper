@@ -293,7 +293,6 @@ body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-panel,
 .photo-row { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
 .join .photo-row button { width: auto; margin: 0; padding: 8px 14px; font-size: 13px; }
 .nametag .who-row { display: flex; align-items: center; gap: 5px; }
-.nametag .avatar { width: 22px; height: 22px; border-width: 2px; box-shadow: 0 1px 4px rgba(0,0,0,0.7); }
 
 /* Practice sandbox panel (left edge). Faded while you play; Tab frees the mouse to click it. */
 .sandbox { position: fixed; top: 50%; left: 14px; transform: translateY(-50%); z-index: 3; width: 248px; max-height: calc(100% - 28px); overflow-y: auto;
@@ -420,7 +419,6 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   .results h1 { font-size: 26px; }
   .settings-panel { max-height: calc(100% - 16px); }
   .nametag .who { font-size: 11px; }
-  .nametag .avatar { width: 18px; height: 18px; }
 }
 @media (max-height: 520px) {
   .results table tr:not(.who):not(.main) { display: none; } /* keep Play again on screen */
