@@ -1,4 +1,5 @@
 import { joinRoom } from 'trystero';
+import { getTurnServers } from './turn';
 import type { NetMessage } from './channel';
 import { Handlers, type Mesh } from './mesh';
 
@@ -12,6 +13,9 @@ import { Handlers, type Mesh } from './mesh';
  * stream we open a second, unordered channel per peer with no retransmits, so
  * one lost packet never holds up the ones behind it (rollback inputs are redundant).
  *
+ * Strict networks get through via a Cloudflare TURN relay (see turn.ts). We wait
+ * briefly for its credentials before joining; without them we join with STUN only.
+ *
  * Peers are addressed by an id each browser picks for itself and announces
  * first thing, so every peer names every other one the same way.
  */
@@ -24,55 +28,71 @@ export type OnlineStatus = 'searching' | 'full' | 'failed';
 
 type Wire = NetMessage | { t: 'id'; id: string };
 
-export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void, relayUrls?: string[]): Mesh {
-  const room = joinRoom({ appId: APP_ID, maxUsers: MAX_ROOM, ...(relayUrls ? { relayConfig: { urls: relayUrls } } : {}) }, roomId);
-  const action = room.makeAction<Wire>('m');
+export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void, relayUrls?: string[], forceRelay = false): Mesh {
   const selfId = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('');
   const h = new Handlers();
   const byTransport = new Map<string, string>(); // trystero peer id -> our id
   const byId = new Map<string, { tid: string; fast: RTCDataChannel | null }>();
   let closed = false;
+  let room: ReturnType<typeof joinRoom> | null = null;
+  let send: ((msg: Wire, tid: string) => Promise<unknown>) | null = null;
 
-  const sendTo = (tid: string, msg: Wire) => { void action.send(msg, { target: tid }).catch(() => {}); };
+  const sendTo = (tid: string, msg: Wire) => { void send?.(msg, tid).catch(() => {}); };
 
-  action.onMessage((data, ctx) => {
-    const m = data as Wire;
-    if (m.t === 'id') {
-      if (typeof m.id !== 'string' || byTransport.has(ctx.peerId) || byId.has(m.id)) return;
-      byTransport.set(ctx.peerId, m.id);
-      const pc = room.getPeers()[ctx.peerId]?.connection;
-      let fast: RTCDataChannel | null = null;
-      if (pc) {
-        try {
-          // Both sides create the same pre-negotiated channel; no extra signaling needed.
-          fast = pc.createDataChannel('fast', { negotiated: true, id: FAST_CHANNEL_ID, ordered: false, maxRetransmits: 0 });
-          fast.onmessage = (e) => h.deliver(m.id, JSON.parse(e.data as string) as NetMessage);
-        } catch { fast = null; } // fall back to the reliable channel
+  const start = (turnConfig: Awaited<ReturnType<typeof getTurnServers>>) => {
+    room = joinRoom({
+      appId: APP_ID,
+      maxUsers: MAX_ROOM,
+      ...(relayUrls ? { relayConfig: { urls: relayUrls } } : {}),
+      ...(turnConfig.length ? { turnConfig } : {}),
+      // `?forcerelay` tests the TURN relay: only relayed candidates are used.
+      ...(forceRelay ? { rtcConfig: { iceTransportPolicy: 'relay' as const } } : {}),
+    }, roomId);
+    const r = room;
+    const action = r.makeAction<Wire>('m');
+    send = (msg, tid) => action.send(msg, { target: tid });
+
+    action.onMessage((data, ctx) => {
+      const m = data as Wire;
+      if (m.t === 'id') {
+        if (typeof m.id !== 'string' || byTransport.has(ctx.peerId) || byId.has(m.id)) return;
+        byTransport.set(ctx.peerId, m.id);
+        const pc = r.getPeers()[ctx.peerId]?.connection;
+        let fast: RTCDataChannel | null = null;
+        if (pc) {
+          try {
+            // Both sides create the same pre-negotiated channel; no extra signaling needed.
+            fast = pc.createDataChannel('fast', { negotiated: true, id: FAST_CHANNEL_ID, ordered: false, maxRetransmits: 0 });
+            fast.onmessage = (e) => h.deliver(m.id, JSON.parse(e.data as string) as NetMessage);
+          } catch { fast = null; } // fall back to the reliable channel
+        }
+        byId.set(m.id, { tid: ctx.peerId, fast });
+        h.join.forEach((c) => c(m.id));
+        return;
       }
-      byId.set(m.id, { tid: ctx.peerId, fast });
-      h.join.forEach((c) => c(m.id));
-      return;
-    }
-    const id = byTransport.get(ctx.peerId);
-    if (id) h.deliver(id, m);
-  });
+      const id = byTransport.get(ctx.peerId);
+      if (id) h.deliver(id, m);
+    });
 
-  room.onPeerJoin(({ peerId }) => sendTo(peerId, { t: 'id', id: selfId }));
+    r.onPeerJoin(({ peerId }) => sendTo(peerId, { t: 'id', id: selfId }));
 
-  room.onPeerLeave(({ peerId }) => {
-    const id = byTransport.get(peerId);
-    byTransport.delete(peerId);
-    if (!id) return;
-    byId.delete(id);
-    if (!closed) h.leave.forEach((c) => c(id));
-  });
+    r.onPeerLeave(({ peerId }) => {
+      const id = byTransport.get(peerId);
+      byTransport.delete(peerId);
+      if (!id) return;
+      byId.delete(id);
+      if (!closed) h.leave.forEach((c) => c(id));
+    });
 
-  room.onError((e) => {
-    if (e.code === 'room-full') onStatus('full');
-    else if (e.code === 'peer-connect-failed' && byId.size === 0) onStatus('failed');
-  });
+    r.onError((e) => {
+      if (e.code === 'room-full') onStatus('full');
+      else if (e.code === 'peer-connect-failed' && byId.size === 0) onStatus('failed');
+    });
+
+  };
 
   onStatus('searching');
+  void getTurnServers().then((turn) => { if (!closed) start(turn); });
   return {
     selfId,
     peers: () => [...byId.keys()],
@@ -86,6 +106,6 @@ export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void,
     onMessage: (cb) => h.onMessage(cb),
     onPeerJoin: (cb) => { h.join.push(cb); },
     onPeerLeave: (cb) => { h.leave.push(cb); },
-    close: () => { closed = true; void room.leave(); },
+    close: () => { closed = true; void room?.leave(); },
   };
 }

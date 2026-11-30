@@ -19,6 +19,7 @@ import { newRoomId, parseCode } from './net/roomCode';
 import { decodeCommand } from './net/codec';
 import { hashState } from './net/snapshot';
 import { connectMesh } from './net/webrtc';
+import { getTurnServers } from './net/turn';
 import { PhotoShare } from './net/photos';
 import { loadPhoto, savePhoto } from './profile';
 import { Sfx } from './render/audio';
@@ -86,6 +87,8 @@ const LOCAL_NET = params.get('net') === 'local';
 // `?delay=N` pins the input delay at N frames; by default it starts at 2 and rises with the ping (up to 4).
 const FIXED_DELAY = params.has('delay') ? Number(params.get('delay')) : null;
 const RELAYS = params.get('relay')?.split(','); // override the public Nostr relays (testing)
+const FORCE_RELAY = params.has('forcerelay'); // connect only through the TURN relay (testing it)
+void getTurnServers(); // fetch relay credentials now so joining a room doesn't wait on them
 
 // `?bot` (or `?bot=easy|normal|hard`) turns this tab into a bot opponent: it joins the room in the
 // link, readies up and plays with scripted AI through the real netcode. It draws no 3D scene.
@@ -260,7 +263,7 @@ function goOnline(r: string, isCreator: boolean, message?: string) {
   const m = LOCAL_NET ? broadcastMesh(r) : connectMesh(r, (status) => {
     if (status === 'full') endOnline(FULL_MESSAGE);
     else if (status === 'failed') endOnline('Could not connect directly to the other players (a strict network or firewall can block this). Try another network.');
-  }, RELAYS);
+  }, RELAYS, FORCE_RELAY);
   mesh = m;
   photos = new PhotoShare(m, myPhoto, () => {
     if (mode === 'lobby' && room && lobby.kind === 'room') lobby = roomView(room.state);
