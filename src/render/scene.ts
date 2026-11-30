@@ -636,13 +636,10 @@ export class GameRenderer {
       (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
     }
 
-    // Ground ring: bolt progress while cycling, otherwise charge progress in ADS.
+    // Ground ring: charge progress in ADS (reload has its own wheel beside the player, render/cursor.ts).
     const ringMat = v.ring.material as THREE.MeshBasicMaterial;
     let frac = 0;
-    if (p.boltTicks > 0) {
-      frac = 1 - p.boltTicks / Math.max(1, p.boltTotalTicks);
-      ringMat.color.setHex(0x8b909b);
-    } else if (state.eight && p.ads && eightCanShoot(state, p) && !isCharged(p)) {
+    if (state.eight && p.ads && eightCanShoot(state, p) && !isCharged(p)) {
       // Eight-ball: the ring is the power meter, green to red as it fills.
       frac = Math.min(1, eightPower(p));
       ringMat.color.setHSL((1 - frac) * 0.33, 0.9, 0.55);
