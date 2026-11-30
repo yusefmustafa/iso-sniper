@@ -9,6 +9,7 @@ export const SPEEDS = [1, 0.5, 0.25];
 
 export interface SandboxView {
   targets: { label: string; color: number; bot: boolean; mode: DummyMode; down: boolean }[];
+  map: string; // the map's name
   full: boolean;
   youTakeDamage: boolean;
   targetsTakeDamage: boolean;
@@ -128,6 +129,7 @@ export class SandboxPanel {
       : '<p class="empty">Nothing to shoot. Spawn a dummy or a bot.</p>';
     this.body.innerHTML = `
       <button class="head" data-a="collapse"><b>SANDBOX</b><span class="hint">${view.free ? 'Click the game' : `${k('Tab')} to click`}</span>${k('H')}</button>
+      <div class="row map-row"><span>Map</span><div class="map-pick"><button data-a="map:prev" aria-label="Previous map">‹</button><b>${escapeHtml(view.map)}</b><button data-a="map:next" aria-label="Next map">›</button></div></div>
       <div class="grid2">
         <button class="big" data-a="dummy" ${view.full ? 'disabled' : ''}>+ Dummy ${k('1')}</button>
         <button class="big" data-a="bot" ${view.full ? 'disabled' : ''}>+ Bot ${k('2')}</button>

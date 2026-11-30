@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultArena, MAP_ORDER, MAPS, moverAt, pickMap, resolveCircle, updateMovers } from '../src/sim/arena';
+import { defaultArena, MAP_ORDER, moverAt, pickMap, resolveCircle, updateMovers } from '../src/sim/arena';
 import { createGame, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
