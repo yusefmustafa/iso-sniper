@@ -144,6 +144,12 @@ const offsets = Array.from({ length: MAX_PLAYERS }, () => ({ x: 0, z: 0 }));
 
 const roomFromHash = () => (/^#([a-z0-9]{4,32})$/.exec(location.hash)?.[1] ?? null);
 const linkFor = (room: string) => `${location.origin}${location.pathname}${location.search}#${room}`;
+/** The link to send: snipefight.com/N/#room, where N is how many are in the room now (1..3). Link previews
+ *  never see the #room part, so the path picks the card ("N/4 players joined"); public/N/ goes straight on to the game. */
+const shareLinkFor = (room: string, joined: number) => {
+  const n = Math.max(1, Math.min(MAX_PLAYERS - 1, joined));
+  return `${location.origin}${location.pathname.replace(/[^/]*$/, '')}${n}/${location.search}#${room}`;
+};
 
 const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, color: myColor, photo: myPhoto, message, on: onLobby });
 
@@ -200,8 +206,9 @@ function onLobby(id: string, value?: string) {
   } else if (id === 'removebot' && room && value !== undefined) {
     room.removeBot(Number(value));
   } else if (id === 'copy' && lobby.kind === 'room' && roomId) {
-    const url = linkFor(roomId);
-    const text = `${myName || 'Someone'} challenged you to a Snipefight. Join:`;
+    const joined = room ? room.state.slots.filter(Boolean).length : 1;
+    const url = shareLinkFor(roomId, joined);
+    const text = `${myName || 'Someone'} challenged you to a Snipefight (${Math.min(joined, MAX_PLAYERS)}/${MAX_PLAYERS} players joined). Join:`;
     // On a phone, the share sheet (Messages, WhatsApp...); otherwise the clipboard.
     if (TOUCH && navigator.share) { void navigator.share({ title: 'Snipefight', text, url }).catch(() => {}); return; }
     void navigator.clipboard?.writeText(`${text} ${url}`).catch(() => {});
