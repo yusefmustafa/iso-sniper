@@ -491,7 +491,7 @@ export class Character {
       up = (0.42 + 0.16 * G.lift) * Math.sin(Math.PI * Math.pow(t, 0.6)); // heel folds up under the hip early, then the shin opens to land
       toe = 0.4 * Math.sin(Math.PI * t);
     }
-    if (settings.sprintGait === 'stride' && u >= RUN_STANCE) return this.strideSwing((u - RUN_STANCE) / (1 - RUN_STANCE), D, hipUp, lean);
+    if ((settings.sprintGait === 'stride' || settings.sprintGait === 'sprint') && u >= RUN_STANCE) return this.strideSwing((u - RUN_STANCE) / (1 - RUN_STANCE), D, hipUp, lean);
     const r = this.legIk(fwd, hipUp - up);
     const hip = r.pitch + lean;
     return { hip, knee: r.knee, ankle: -(r.pitch - r.knee) - toe };
@@ -504,9 +504,11 @@ export class Character {
    */
   private strideSwing(t: number, D: number, hipUp: number, lean: number) {
     const off = this.legIk(-D / 2, hipUp), on = this.legIk(D / 2, hipUp);
-    const thighKeys = [off.pitch, off.pitch - 0.15, -0.05, 0.55, 0.8, on.pitch];
-    const kneeKeys = [off.knee, 0.55, 1.5, 1.3, 0.45, on.knee];
-    const times = [0, 0.2, 0.45, 0.65, 0.82, 1];
+    // Full sprint: a harder push-off, heel snapped up tight, and a high knee drive before the shin punches out to land.
+    const full = settings.sprintGait === 'sprint';
+    const thighKeys = full ? [off.pitch, off.pitch - 0.2, 0.15, 0.95, 0.95, on.pitch] : [off.pitch, off.pitch - 0.15, -0.05, 0.55, 0.8, on.pitch];
+    const kneeKeys = full ? [off.knee, 0.9, 2.0, 1.55, 0.5, on.knee] : [off.knee, 0.55, 1.5, 1.3, 0.45, on.knee];
+    const times = full ? [0, 0.16, 0.42, 0.66, 0.84, 1] : [0, 0.2, 0.45, 0.65, 0.82, 1];
     const pitch = keyed(times, thighKeys, t), knee = keyed(times, kneeKeys, t);
     const hip = pitch + lean;
     return { hip, knee, ankle: -(pitch - knee) - 0.45 * Math.sin(Math.PI * Math.min(1, t * 1.3)) }; // toe trails behind, then levels to land
@@ -791,7 +793,7 @@ export class Character {
     // Tactical: the hips shift over the planted foot.
     this.body.position.z = tactical ? Math.sin(this.bob) * 0.025 * this.walk * (1 - this.sprintAmt) : 0;
     // Long stride: lean from the hips, not the floor, so the body stays over its feet.
-    this.body.position.x = settings.sprintGait === 'stride' ? -HIP_Y * Math.sin(this.lean.x) * runW : 0;
+    this.body.position.x = settings.sprintGait === 'stride' || settings.sprintGait === 'sprint' ? -HIP_Y * Math.sin(this.lean.x) * runW : 0;
     // Hit stun: rock back from the impact, easing out as the stun ends.
     const stun = Math.min(1, p.stunTicks / Math.max(1, secToTicks(config.hitStunTime)));
     // (Skate leans away from the slide, toward the trailing right side.)
@@ -1134,11 +1136,13 @@ const SLIDE_POSE: GunPose = { pos: [0.1, SHOULDER_HEIGHT - 0.12, 0.3], rot: [0.2
 const ROLL_POSE: GunPose = { pos: [0.05, SHOULDER_HEIGHT, 0.13], rot: [0, -1.25, -0.5] };
 /** Sprint body styles (settings.sprintGait). Values are what sprinting adds on top of the tactical walk. */
 interface Gait { lean: number; crouch: number; hunch: number; bob: number; twist: number; sway: number; bounce: number; swing: number; lift: number; knee: number; cadence: number; torso: number; flex: number }
-const GAITS: Record<'current' | 'tactical' | 'charge' | 'graceful' | 'stride', Gait> = {
+const GAITS: Record<'current' | 'tactical' | 'charge' | 'graceful' | 'stride' | 'sprint', Gait> = {
   current: { lean: 0.24, crouch: 0, hunch: 0, bob: 0.05, twist: 0.1, sway: 0.06, bounce: 0.012, swing: 0.16, lift: 0.8, knee: 0, cadence: 1, torso: 0, flex: 0 },
   // Graceful: same ground speed with far fewer, longer strides; leaning into it; the shoulders turn
   // against the hips each step and the rifle at the chest rides that turn.
   // Long stride: a big forward lean, the push-off leg straight out behind, long pendulum swings and a real float between steps.
+  // Full sprint: long stride, pushed harder: deeper lean, quicker turnover, high knees, more shoulder drive.
+  sprint: { lean: 0.72, crouch: 0, hunch: 0.1, bob: 0.06, twist: 0.18, sway: 0, bounce: 0.006, swing: 0.4, lift: 1.2, knee: 0.1, cadence: 0.84, torso: 1.7, flex: 0.3 },
   stride: { lean: 0.55, crouch: 0, hunch: 0.06, bob: 0.05, twist: 0.18, sway: 0, bounce: 0.006, swing: 0.4, lift: 1.0, knee: 0.1, cadence: 0.74, torso: 1.45, flex: 0.35 },
   graceful: { lean: 0.4, crouch: 0.11, hunch: 0.1, bob: 0.07, twist: 0.12, sway: 0, bounce: 0.006, swing: 0.4, lift: 1.1, knee: 0.32, cadence: 0.66, torso: 1.25, flex: 0.45 },
   // Low and compact: sunk hips, chest over the knees, shoulders square, quick short steps, the rifle barely moves.
