@@ -75,7 +75,7 @@ describe('shooting', () => {
     expect(traceShot(g, 0, 0, z, 1, 0, config.chargedBeamRadius).hit).toBe(1);
     expect(traceShot(g, 0, 0, r + config.chargedBeamRadius + 0.05, 1, 0, config.chargedBeamRadius).hit).toBe(null);
     // Cover between the shooter and the body blocks the beam's edge even if the line itself is clear.
-    g.arena.boxes = [{ x: 5, z: -0.325, w: 2, d: 1.35, h: 1 }];
+    g.arena.boxes = [{ x: 5, z: -0.325, w: 2, d: 1.35, h: 1.6 }];
     expect(traceShot(g, 0, 0, z, 1, 0, config.chargedBeamRadius).hit).toBe(null);
   });
 
@@ -392,7 +392,7 @@ describe('blitz', () => {
       const g = blitz(1, 3);
       const [a, b, c] = g.players;
       a.x = -6; a.z = 0; b.x = 0; b.z = 0; c.x = 6; c.z = 0;
-      if (wall) g.arena.boxes = [{ x: 3, z: 0, w: 1, d: 2, h: 1 }];
+      if (wall) g.arena.boxes = [{ x: 3, z: 0, w: 1, d: 2, h: 1.6 }];
       // Already kneeling with a full charge.
       a.railshotShots = 1; a.stance = 'kneel'; a.prevRoll = true; a.rollCooldownTicks = 30; a.ads = true; a.adsTicks = T(config.kneelChargeTime) + 1; a.boltTicks = 0; a.aim = aimThrough(a.x, a.z, b.x, b.z);
       const ev = [];
