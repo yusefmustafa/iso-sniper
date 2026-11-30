@@ -59,7 +59,8 @@ export interface Settings {
   lockOn: 'on' | 'off';
   /** Touch controls only: while aiming, the laser is pulled a little toward a player it nearly covers. */
   laserAssist: 'on' | 'off';
-  touchAimStart: 'spread' | 'locked';
+  touchAimFrom: 'crosshair' | 'spread';
+  touchAimSpeed: 'slow' | 'medium' | 'fast';
   /** Unused since the default Rail Shot was removed (2026-11-30); kept so old saved settings still load. */
   empoweredStyle: 'thin' | 'thick' | 'thickFast' | 'pierce';
   /** Power-ups (game rules: practice uses them, and online the host's picks apply to everyone). */
@@ -95,7 +96,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimStart: 'spread', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'medium', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
@@ -214,9 +215,14 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {
-    key: 'touchAimStart', label: 'Touch Aim starts', dev: true,
-    hint: 'Phones and tablets: where the laser starts when you press AIM. In hip spread: a random spot where a hip shot could land, so you still line it up. Dead on: straight on your (locked) aim.',
-    options: [{ value: 'spread', label: 'In hip spread' }, { value: 'locked', label: 'Dead on' }],
+    key: 'touchAimFrom', label: 'Touch Aim starts', dev: true,
+    hint: 'Phones and tablets: where the laser starts when you press AIM. On crosshair: where a hipfire tap would go. In hip spread: a random spot where a hip shot could land.',
+    options: [{ value: 'crosshair', label: 'On crosshair' }, { value: 'spread', label: 'In hip spread' }],
+  },
+  {
+    key: 'touchAimSpeed', label: 'Touch Aim speed', dev: true,
+    hint: 'Phones and tablets: how far the laser moves as you drag AIM (free aim, like a trackpad). Also scaled by Aim sensitivity.',
+    options: [{ value: 'slow', label: 'Slow' }, { value: 'medium', label: 'Medium' }, { value: 'fast', label: 'Fast' }],
   },
   {
     key: 'laserAssist', label: 'Touch laser help',
