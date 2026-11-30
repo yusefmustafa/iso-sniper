@@ -160,7 +160,6 @@ const HIGHWAY: MapDef = {
   boxes: sym([
     { x: 0, z: 0, w: 5, d: 0.6, h: 1.6, kind: 'barrier' },
     { x: -5.4, z: -4.4, w: 4.3, d: 2, h: 1.6, kind: 'wreck' },
-    { x: -14.2, z: -4.8, w: 4.3, d: 2, h: 1.6, kind: 'wreck2' },
     { x: 6, z: -4.9, w: 7, d: 2.5, h: 2.9, kind: 'boxtruck' },
   ]),
   movers: traffic,
