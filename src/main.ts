@@ -1,7 +1,7 @@
 import './style.css';
 import { config, type Config } from './config';
 import { BotBrain, type BotLevel } from './bot/brain';
-import { DEV_TOOLS } from './devTools';
+import { DEV_TOOLS, modeAllowed } from './devTools';
 import { KeyboardMouse } from './input/keyboardMouse';
 import { InputManager } from './input/manager';
 import { isTouchDevice, TouchControls } from './input/touch';
@@ -113,10 +113,12 @@ const saveColor = (c: number) => { myColor = c; if (BOT) return; try { localStor
 const saveName = (n: string) => { myName = cleanName(n); if (BOT) return; try { localStorage.setItem(NAME_KEY, myName); } catch { /* not saved */ } };
 // The rules this browser last picked as host. A hosting bot tab can be told `&mode=hp`.
 const RULES_KEY = 'snipefight:rules';
+// Prod never hosts a dev-only mode, even if the dev build (same storage) saved one.
+const hostRules = (r: unknown): MatchRules => { const c = cleanRules(r); return modeAllowed(c.mode) ? c : { ...c, mode: DEFAULT_RULES.mode }; };
 let myRules: MatchRules = BOT
-  ? cleanRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || 1 })
-  : (() => { try { return cleanRules(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES); } catch { return { ...DEFAULT_RULES }; } })();
-const saveRules = (r: MatchRules) => { myRules = cleanRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
+  ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || 1 })
+  : (() => { try { return hostRules(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES); } catch { return { ...DEFAULT_RULES }; } })();
+const saveRules = (r: MatchRules) => { myRules = hostRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
 // The bot tab shares the player's storage too: it plays without a photo.
 let myPhoto = BOT ? null : loadPhoto();
 let photos: PhotoShare | null = null; // other players' photos while online
@@ -193,10 +195,10 @@ function onLobby(id: string, value?: string) {
   } else if (id === 'practice') {
     if (value !== undefined && !nameError(value)) saveName(value);
     startPractice();
-  } else if (id === 'eightpractice') {
+  } else if (id === 'eightpractice' && modeAllowed('eight')) {
     if (value !== undefined && !nameError(value)) saveName(value);
     startEightPractice();
-  } else if (id === 'poolpractice') {
+  } else if (id === 'poolpractice' && modeAllowed('pool')) {
     if (value !== undefined && !nameError(value)) saveName(value);
     startPoolPractice();
   } else if (id === 'color' && value !== undefined && isColor(Number(value))) {
