@@ -1,5 +1,5 @@
 // Touch aim stress test. Run `npm run dev -- --port 5179` first, then: node tools/touch-aim-stress.cjs
-// Touch stress test on a phone viewport: taps anywhere on FIRE, slow sweeps past the dummy, push in/out,
+// Touch stress test on a phone viewport: taps anywhere on HIPFIRE, slow sweeps past the dummy, push in/out,
 // quick flicks. Logs the aim and the crosshair's world point every step and flags stalls and jumps.
 const { chromium } = require('playwright');
 (async () => {
@@ -25,7 +25,7 @@ const { chromium } = require('playwright');
     await t('touchStart', btn.x + dx, btn.y + dy); await page.waitForTimeout(70); await t('touchEnd');
     await page.waitForTimeout(1400); // let the bolt cycle
     const z = await read();
-    check(Math.abs(z.aim - a.aim) < 0.01 && z.shots === a.shots + 1, `tap at (${dx},${dy}) on FIRE: aim ${a.aim.toFixed(1)} -> ${z.aim.toFixed(1)}, shot fired: ${z.shots - a.shots}`);
+    check(Math.abs(z.aim - a.aim) < 0.01 && z.shots === a.shots + 1, `tap at (${dx},${dy}) on HIPFIRE: aim ${a.aim.toFixed(1)} -> ${z.aim.toFixed(1)}, shot fired: ${z.shots - a.shots}`);
   }
 
   // 2) Slow sweeps at three pushes, held. Every thumb step must move the crosshair (no stall), and by a
