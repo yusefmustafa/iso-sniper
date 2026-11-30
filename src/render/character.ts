@@ -491,9 +491,25 @@ export class Character {
       up = (0.42 + 0.16 * G.lift) * Math.sin(Math.PI * Math.pow(t, 0.6)); // heel folds up under the hip early, then the shin opens to land
       toe = 0.4 * Math.sin(Math.PI * t);
     }
+    if (settings.sprintGait === 'stride' && u >= RUN_STANCE) return this.strideSwing((u - RUN_STANCE) / (1 - RUN_STANCE), D, hipUp, lean);
     const r = this.legIk(fwd, hipUp - up);
     const hip = r.pitch + lean;
     return { hip, knee: r.knee, ankle: -(r.pitch - r.knee) - toe };
+  }
+
+  /**
+   * Long-stride swing (sprintGait 'stride'): a pendulum, not a pedal. The leg leaves the floor straight out behind,
+   * the heel lifts behind it (thigh still back), then the thigh swings through and the shin opens out long to land.
+   * Thigh (world pitch, + = forward) and knee are keyed; the ends come from the planted poses so it meets the stance.
+   */
+  private strideSwing(t: number, D: number, hipUp: number, lean: number) {
+    const off = this.legIk(-D / 2, hipUp), on = this.legIk(D / 2, hipUp);
+    const thighKeys = [off.pitch, off.pitch - 0.15, -0.05, 0.55, 0.8, on.pitch];
+    const kneeKeys = [off.knee, 0.55, 1.5, 1.3, 0.45, on.knee];
+    const times = [0, 0.2, 0.45, 0.65, 0.82, 1];
+    const pitch = keyed(times, thighKeys, t), knee = keyed(times, kneeKeys, t);
+    const hip = pitch + lean;
+    return { hip, knee, ankle: -(pitch - knee) - 0.45 * Math.sin(Math.PI * Math.min(1, t * 1.3)) }; // toe trails behind, then levels to land
   }
 
   /** Body height for the sprint: the knee gives a little under each landing; between steps the body floats on a short arc. */
@@ -774,6 +790,8 @@ export class Character {
     this.body.position.y = (bobY - sprintLow) * (1 - runW) + runY * runW - low * THIGH - (PIVOT_Y - BALL_HEIGHT) * this.tuck - 0.36 * sl + 0.05 * rise - 0.2 * sk;
     // Tactical: the hips shift over the planted foot.
     this.body.position.z = tactical ? Math.sin(this.bob) * 0.025 * this.walk * (1 - this.sprintAmt) : 0;
+    // Long stride: lean from the hips, not the floor, so the body stays over its feet.
+    this.body.position.x = settings.sprintGait === 'stride' ? -HIP_Y * Math.sin(this.lean.x) * runW : 0;
     // Hit stun: rock back from the impact, easing out as the stun ends.
     const stun = Math.min(1, p.stunTicks / Math.max(1, secToTicks(config.hitStunTime)));
     // (Skate leans away from the slide, toward the trailing right side.)
@@ -1115,16 +1133,28 @@ const SLIDE_POSE: GunPose = { pos: [0.1, SHOULDER_HEIGHT - 0.12, 0.3], rot: [0.2
 const ROLL_POSE: GunPose = { pos: [0.05, SHOULDER_HEIGHT, 0.13], rot: [0, -1.25, -0.5] };
 /** Sprint body styles (settings.sprintGait). Values are what sprinting adds on top of the tactical walk. */
 interface Gait { lean: number; crouch: number; hunch: number; bob: number; twist: number; sway: number; bounce: number; swing: number; lift: number; knee: number; cadence: number; torso: number; flex: number }
-const GAITS: Record<'current' | 'tactical' | 'charge' | 'graceful', Gait> = {
+const GAITS: Record<'current' | 'tactical' | 'charge' | 'graceful' | 'stride', Gait> = {
   current: { lean: 0.24, crouch: 0, hunch: 0, bob: 0.05, twist: 0.1, sway: 0.06, bounce: 0.012, swing: 0.16, lift: 0.8, knee: 0, cadence: 1, torso: 0, flex: 0 },
   // Graceful: same ground speed with far fewer, longer strides; leaning into it; the shoulders turn
   // against the hips each step and the rifle at the chest rides that turn.
+  // Long stride: a big forward lean, the push-off leg straight out behind, long pendulum swings and a real float between steps.
+  stride: { lean: 0.55, crouch: 0, hunch: 0.06, bob: 0.05, twist: 0.18, sway: 0, bounce: 0.006, swing: 0.4, lift: 1.0, knee: 0.1, cadence: 0.74, torso: 1.45, flex: 0.35 },
   graceful: { lean: 0.4, crouch: 0.11, hunch: 0.1, bob: 0.07, twist: 0.12, sway: 0, bounce: 0.006, swing: 0.4, lift: 1.1, knee: 0.32, cadence: 0.66, torso: 1.25, flex: 0.45 },
   // Low and compact: sunk hips, chest over the knees, shoulders square, quick short steps, the rifle barely moves.
   tactical: { lean: 0.22, crouch: 0.09, hunch: 0.14, bob: 0.02, twist: -0.06, sway: 0.012, bounce: 0.004, swing: 0.06, lift: 0.5, knee: 0.22, cadence: 1.2, torso: 0, flex: 0 },
   // Driving forward: a deep lean, long strides, a bit more push in each step.
   charge: { lean: 0.38, crouch: 0.05, hunch: 0.08, bob: 0.04, twist: 0.14, sway: 0.04, bounce: 0.01, swing: 0.28, lift: 1.0, knee: 0.1, cadence: 0.92, torso: 0, flex: 0 },
 };
+/** Smooth (cosine-eased) interpolation through keyframes at `times` (0..1, ascending). */
+function keyed(times: number[], vals: number[], t: number) {
+  let i = 0;
+  while (i < times.length - 2 && t > times[i + 1]) i++;
+  const f = Math.max(0, Math.min(1, (t - times[i]) / (times[i + 1] - times[i])));
+  // Catmull-Rom through the keys, so the motion flows through them instead of stopping at each one.
+  const p0 = vals[Math.max(0, i - 1)], p1 = vals[i], p2 = vals[i + 1], p3 = vals[Math.min(vals.length - 1, i + 2)];
+  return 0.5 * (2 * p1 + (p2 - p0) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f * f + (-p0 + 3 * p1 - 3 * p2 + p3) * f * f * f);
+}
+
 /** Fraction of each leg's stride spent with the foot on the floor while sprinting (the rest is the swing; both feet are up in between). */
 const RUN_STANCE = 0.16;
 /** Ankle joint height above the floor when the boot is flat. */
