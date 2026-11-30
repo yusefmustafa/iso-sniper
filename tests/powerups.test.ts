@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
-import { aimThrough, createGame, secToTicks, step } from '../src/sim/sim';
+import { aimThrough, createGame, fpsScoped, secToTicks, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { grant, MATCH_SPAWN_KINDS, phaseTarget, PRACTICE_PADS } from '../src/sim/powerups';
 import { cloneState, hashState } from '../src/net/snapshot';
@@ -125,6 +125,50 @@ describe('Rail Gun', () => {
   });
 });
 
+describe('FPS Railgun (practice test)', () => {
+  it('Aim kneels and charges, then you are scoped and nothing hurts you', () => {
+    const g = duel();
+    g.players[0].fpsrailShots = 1;
+    run(g, 2, () => cmd({ aim: 0, ads: true }));
+    expect(g.players[0].stance).toBe('kneel');
+    expect(fpsScoped(g.players[0], config)).toBe(false); // still charging
+    run(g, T(config.kneelChargeTime) + 2, () => cmd({ aim: 0, ads: true }));
+    expect(fpsScoped(g.players[0], config)).toBe(true);
+    // P1 shoots P0: blocked, no damage.
+    const ev = run(g, 1, () => cmd({ aim: 0, ads: true }), () => cmd({ aim: aimThrough(5, 0, -5, 0), fire: true }));
+    expect(ev.some((e) => e.type === 'shot' && e.player === 1 && e.hit === 0)).toBe(true);
+    const shot = ev.find((e) => e.type === 'shot' && e.player === 1) as Extract<SimEvent, { type: 'shot' }>;
+    expect(shot.blocked).toBe(true);
+    expect(g.players[0].hp).toBe(3);
+  });
+
+  it('fires the Rail Gun beam (through cover, lethal) and that ends the scope', () => {
+    const g = duel();
+    g.arena = { ...g.arena, boxes: [{ x: 0, z: 0, w: 1, d: 4, h: 1.4 }] };
+    g.players[0].fpsrailShots = 1;
+    const s = railShot(g);
+    expect(s.railshot).toBe(true);
+    expect(g.players[1].hp).toBe(0);
+    expect(g.players[0].fpsrailShots).toBe(0);
+    expect(fpsScoped(g.players[0], config)).toBe(false);
+  });
+
+  it('letting go of Aim leaves the scope and keeps the shot', () => {
+    const g = duel();
+    g.players[0].fpsrailShots = 1;
+    run(g, T(config.kneelChargeTime) + 4, () => cmd({ aim: 0, ads: true }));
+    expect(fpsScoped(g.players[0], config)).toBe(true);
+    run(g, 1, () => cmd({ aim: 0 }));
+    expect(fpsScoped(g.players[0], config)).toBe(false);
+    expect(g.players[0].fpsrailShots).toBe(1);
+  });
+
+  it('never spawns in matches, only as a practice pad', () => {
+    expect(MATCH_SPAWN_KINDS).not.toContain('fpsrail');
+    expect(createSandbox(1).pickups.some((k) => k.kind === 'fpsrail')).toBe(true);
+  });
+});
+
 describe('shotgun', () => {
   it('fills a wide cone: hits off the aim line up close, misses past its range', () => {
     const g = duel();
@@ -203,7 +247,7 @@ describe('pickups', () => {
 
   it('practice has a pad for every power-up, which refills after being taken', () => {
     const g = createSandbox(1);
-    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['phase', 'railshot', 'ricochet', 'shield', 'shotgun', 'tripwire']);
+    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fpsrail', 'phase', 'railshot', 'ricochet', 'shield', 'shotgun', 'tripwire']);
     const pad = PRACTICE_PADS[2];
     g.players[0].x = pad.x; g.players[0].z = pad.z;
     step(g, [emptyCommand(), emptyCommand()]);

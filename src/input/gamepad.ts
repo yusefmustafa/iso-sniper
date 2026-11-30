@@ -83,6 +83,15 @@ export class Gamepad implements InputDevice {
     return c;
   }
 
+  /** FPS Railgun: the right stick's sideways push, -1..1 (0 inside the deadzone). */
+  rightX(): number {
+    const p = this.pad();
+    return p ? stick(p.axes[2] ?? 0, p.axes[3] ?? 0, AIM_DEADZONE).x : 0;
+  }
+
+  /** Start aiming from here (after the FPS Railgun scope turned you). */
+  setAim(a: number) { this.lastAim = a; }
+
   anyPressed() {
     this.read();
     return this.nowButtons.some((v, i) => v && !this.prevButtons[i]);

@@ -58,7 +58,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     rollTicks: 0, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
-    phaseCharges: 0, rollPhased: false, railshotShots: 0, shotgunShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0,
+    phaseCharges: 0, rollPhased: false, railshotShots: 0, shotgunShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0,
   };
 }
 
@@ -111,6 +111,17 @@ export const chargeProgress = (p: PlayerState, cfg: Config = defaultConfig) =>
 
 export const isCharged = (p: PlayerState, cfg: Config = defaultConfig) =>
   p.ads && p.stance === 'kneel' && p.shotgunShots === 0 && p.adsTicks >= chargeTicksFor(p, cfg);
+
+/** Holding a Rail Gun of either kind (the plain one or the FPS Railgun test). */
+export const holdsRailGun = (p: PlayerState) => (p.railshotShots > 0 || p.fpsrailShots > 0) && p.shotgunShots === 0;
+
+/**
+ * FPS Railgun (practice test, 2026-11-30): once its kneel has charged you are "scoped". You see
+ * the world in first person through a sniper scope and can't be hurt until you fire or let go
+ * of Aim. The sim treats it as a plain Rail Gun shot; only the view and the protection differ.
+ */
+export const fpsScoped = (p: PlayerState, cfg: Config = defaultConfig) =>
+  p.fpsrailShots > 0 && p.hp > 0 && isCharged(p, cfg);
 
 /** Can this player's gun fire or aim right now (ignoring the bolt)? */
 export const gunUp = (p: PlayerState) => p.stance !== 'roll' && p.stance !== 'sprint' && p.gunRaiseTicks === 0;
@@ -355,7 +366,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   }
   // Rail Gun: Aim drops you into the kneel (planted, charging). Letting go of Aim, or the shot
   // going out, stands you up. Move input is ignored while kneeling.
-  const railGun = p.railshotShots > 0 && p.shotgunShots === 0;
+  const railGun = holdsRailGun(p);
   if (p.stance === 'normal' && wantsAds && railGun && !p.adsLock && p.gunRaiseTicks === 0) {
     p.stance = 'kneel';
     p.ads = false; // the charge starts with the kneel
@@ -392,6 +403,8 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   } else {
     p.ads = false; p.adsTicks = 0;
   }
+  // FPS Railgun: scoped in, nothing can hurt you (drawn as a shell, not the hit blink).
+  if (fpsScoped(p, cfg)) p.invulnTicks = Math.max(p.invulnTicks, 1);
 
   // Eight-ball: only the player whose turn it is can shoot, and only once every ball has stopped.
   if (state.eight && !eightCanShoot(state, p)) p.fireBuffer = 0;
@@ -538,7 +551,7 @@ export function openArena(arena: Arena): Arena {
 export const shotMods = (p: PlayerState) => {
   const shotgun = p.shotgunShots > 0;
   // Ricochet and Tripwire are rifle rounds: they wait while the shotgun is out.
-  return { railshot: p.railshotShots > 0, shotgun, ricochet: !shotgun && p.ricochetShots > 0, tripwire: !shotgun && p.tripwireShots > 0 };
+  return { railshot: p.railshotShots > 0 || p.fpsrailShots > 0, shotgun, ricochet: !shotgun && p.ricochetShots > 0, tripwire: !shotgun && p.tripwireShots > 0 };
 };
 
 /**
@@ -564,7 +577,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   const charged = isCharged(p, cfg);
   // Rail Gun (power-up): the charged shot from its kneel. Hip fire with one held stays normal.
   const railshot = superLoaded && charged;
-  if (railshot) p.railshotShots--;
+  if (railshot) { if (p.fpsrailShots > 0) p.fpsrailShots--; else p.railshotShots--; }
   // Hip-fire lands at a random angle within the spread; an aimed shot goes exactly down the laser.
   const spread = aimed ? 0 : (nextRandom(state) - 0.5) * hipSpreadDeg(p, cfg) * DEG;
   const ang = p.aim + spread;
@@ -905,7 +918,7 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
 
 /** Take away every power-up a player holds (on death). */
 export function clearPowerups(p: PlayerState) {
-  p.phaseCharges = 0; p.rollPhased = false; p.railshotShots = 0; p.shotgunShots = 0; p.ricochetShots = 0; p.tripwireShots = 0; p.shield = 0;
+  p.phaseCharges = 0; p.rollPhased = false; p.railshotShots = 0; p.shotgunShots = 0; p.ricochetShots = 0; p.tripwireShots = 0; p.shield = 0; p.fpsrailShots = 0;
 }
 
 /** Seconds a knocked-out player stays down in the practice sandbox. */

@@ -64,10 +64,11 @@ export interface PlayerState {
   ricochetShots: number; // rifle shots left that bounce off the first wall they hit
   tripwireShots: number; // rifle shots left that string a tripwire along their line
   shield: number; // Shield: hits a bubble shield will still absorb (it breaks on the first)
+  fpsrailShots: number; // FPS Railgun (practice test): a Rail Gun whose charged shot is aimed in first person
 }
 
 /** The power-ups. Order matters: it is the index the RNG picks and the hash stores. */
-export const POWERUP_KINDS = ['phase', 'railshot', 'shotgun', 'ricochet', 'tripwire', 'shield'] as const;
+export const POWERUP_KINDS = ['phase', 'railshot', 'shotgun', 'ricochet', 'tripwire', 'shield', 'fpsrail'] as const;
 export type PowerupKind = (typeof POWERUP_KINDS)[number];
 
 /**
@@ -76,12 +77,12 @@ export type PowerupKind = (typeof POWERUP_KINDS)[number];
  */
 export type PowerupCategory = 'bullet' | 'dash' | 'shield';
 export const POWERUP_CATEGORY: Record<PowerupKind, PowerupCategory> = {
-  phase: 'dash', railshot: 'bullet', shotgun: 'bullet', ricochet: 'bullet', tripwire: 'bullet', shield: 'shield',
+  phase: 'dash', railshot: 'bullet', shotgun: 'bullet', ricochet: 'bullet', tripwire: 'bullet', shield: 'shield', fpsrail: 'bullet',
 };
 
 /** The player field that counts what is left of each power-up. */
 export const POWERUP_FIELD = {
-  phase: 'phaseCharges', railshot: 'railshotShots', shotgun: 'shotgunShots', ricochet: 'ricochetShots', tripwire: 'tripwireShots', shield: 'shield',
+  phase: 'phaseCharges', railshot: 'railshotShots', shotgun: 'shotgunShots', ricochet: 'ricochetShots', tripwire: 'tripwireShots', shield: 'shield', fpsrail: 'fpsrailShots',
 } as const satisfies Record<PowerupKind, keyof PlayerState>;
 
 /** A power-up bubble on the floor. Run into it to take it. */
