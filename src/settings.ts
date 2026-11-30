@@ -82,11 +82,12 @@ export interface Settings {
   aimSensitivity: number;
 }
 
-const KEY = 'snipefight:settings:v6'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber sniper body)
-const PREV_KEY = 'snipefight:settings:v5'; // carried over, minus the body look (so the new default shows)
+const KEY = 'snipefight:settings:v7'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical)
+const PREV_KEY = 'snipefight:settings:v6'; // carried over, minus the body look (so the default shows)
+const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'graceful', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'cyber', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'graceful', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'tactical', rifleStyle: 'classic', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.5',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
@@ -94,7 +95,7 @@ function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) return { ...defaults, ...JSON.parse(raw) };
-    const v5 = localStorage.getItem(PREV_KEY);
+    const v5 = localStorage.getItem(PREV_KEY) ?? localStorage.getItem(V5_KEY);
     const prev = v5 ?? localStorage.getItem(V4_KEY) ?? localStorage.getItem(OLD_KEY);
     if (prev) {
       const saved = JSON.parse(prev);
@@ -122,12 +123,12 @@ const choices: Choice<keyof Settings>[] = [
   {
     key: 'bodyStyle', label: 'Body', dev: true,
     hint: 'Look only. Cyber: the cyber sniper (layered armor in your color over a dark suit, hooded helmet with a glowing visor, a rangefinder that flips down when you aim, cloth tails, a glowing power cell). Tactical: the faceted mannequin with a plate carrier. Robot: the first white robot with color trim.',
-    options: [{ value: 'cyber', label: 'Cyber' }, { value: 'tactical', label: 'Tactical' }, { value: 'robot', label: 'Robot' }],
+    options: [{ value: 'tactical', label: 'Tactical' }, { value: 'cyber', label: 'Cyber (hooded)' }, { value: 'robot', label: 'Robot' }],
   },
   {
     key: 'rifleStyle', label: 'Rifle model', dev: true,
     hint: 'Look only. Cyber: the rail sniper that matches the cyber body (skeleton stock, armor panels, glowing coils and power cell). Classic: the tan bolt-action.',
-    options: [{ value: 'cyber', label: 'Cyber' }, { value: 'classic', label: 'Classic' }],
+    options: [{ value: 'classic', label: 'Classic' }, { value: 'cyber', label: 'Cyber' }],
   },
   {
     key: 'walkStyle', label: 'Walk', dev: true,
