@@ -3,7 +3,7 @@ import { aimSens } from './sensitivity';
 /**
  * FPS Railgun (practice test, 2026-11-30): turning the view while scoped in first person.
  * Shots are flat (the sim is top-down), so only the yaw matters: the mouse's sideways motion,
- * a controller's right stick, or the two look sticks on a phone. The yaw goes out as the
+ * a controller's right stick, or the look stick on a phone. The yaw goes out as the
  * command's aim, so the sim and everything else see a plain aim angle.
  */
 
@@ -11,8 +11,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export const FPS_MOUSE_RAD_PER_PX = 0.0016; // the scope is zoomed in, so slower than you'd turn unscoped
 const PAD_RATE = 1.7; // rad/s at full right stick
-const TOUCH_TURN_RATE = 2.2; // rad/s, left (turn) stick
-const TOUCH_FINE_RATE = 0.55; // rad/s, right (fine aim) stick
+const TOUCH_RATE = 1.6; // rad/s at full push of the phone's look stick (one stick, either side of the screen)
 const ASSIST_SLOW = 0.45; // stick turn speed while the crosshair is near a target
 const ASSIST_MAGNET = 5; // 1/s: how fast the crosshair is drawn onto a target while you're turning
 
@@ -40,7 +39,7 @@ export class FpsAim {
       return;
     }
     this.mouseDX = 0;
-    const rates = scheme === 'pad' ? [PAD_RATE] : [TOUCH_TURN_RATE, TOUCH_FINE_RATE];
+    const rates = [scheme === 'pad' ? PAD_RATE : TOUCH_RATE];
     let turn = 0;
     sticks.forEach((x, i) => { turn += Math.sign(x) * Math.abs(x) ** 1.6 * (rates[i] ?? 0); });
     const lean = assist ? wrap(assist(this.yaw) - this.yaw) : 0;
