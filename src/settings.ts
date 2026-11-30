@@ -82,13 +82,14 @@ export interface Settings {
   aimSensitivity: number;
 }
 
-const KEY = 'snipefight:settings:v8'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier)
-const PREV_KEY = 'snipefight:settings:v7'; // carried over, minus the body look (so the default shows)
+const KEY = 'snipefight:settings:v9'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical)
+const PREV_KEY = 'snipefight:settings:v8';
+const V7_KEY = 'snipefight:settings:v7'; // carried over, minus the body look (so the default shows)
 const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'graceful', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'vanguard', rifleStyle: 'classic', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'graceful', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'tactical', rifleStyle: 'classic', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.5',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
@@ -96,7 +97,7 @@ function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) return { ...defaults, ...JSON.parse(raw) };
-    const v5 = localStorage.getItem(PREV_KEY) ?? localStorage.getItem(V6_KEY) ?? localStorage.getItem(V5_KEY);
+    const v5 = localStorage.getItem(PREV_KEY) ?? localStorage.getItem(V7_KEY) ?? localStorage.getItem(V6_KEY) ?? localStorage.getItem(V5_KEY);
     const prev = v5 ?? localStorage.getItem(V4_KEY) ?? localStorage.getItem(OLD_KEY);
     if (prev) {
       const saved = JSON.parse(prev);
@@ -124,7 +125,7 @@ const choices: Choice<keyof Settings>[] = [
   {
     key: 'bodyStyle', label: 'Body', dev: true,
     hint: 'Look only. Vanguard, Ranger and Cyborg: a human cyber soldier (team-color field jacket, plate carrier, cargo pants, boots) with light augments. Vanguard: mask and glowing visor band, cyber forearm. Ranger: respirator and glowing goggles. Cyborg: metal jaw, one cyber eye, cyber arm. Heavy, Mech and Exo: armored sniper looks over the Tactical body (helmets, hard plates, no cloth). Heavy: thick chest and big boxy shoulders, wide visor slit. Mech: stepped shoulder blocks, pistons, one big glowing sniper lens. Exo: the plate carrier with an exoskeleton frame and a wraparound visor. Cyber: the hooded cyber sniper (layered armor in your color over a dark suit, hooded helmet with a glowing visor, a rangefinder that flips down when you aim, cloth tails, a glowing power cell). Tactical: the faceted mannequin with a plate carrier. Robot: the first white robot with color trim.',
-    options: [{ value: 'vanguard', label: 'Vanguard' }, { value: 'tactical', label: 'Tactical' }, { value: 'ranger', label: 'Ranger' }, { value: 'cyborg', label: 'Cyborg' }, { value: 'heavy', label: 'Heavy' }, { value: 'mech', label: 'Mech' }, { value: 'exo', label: 'Exo' }, { value: 'cyber', label: 'Cyber (hooded)' }, { value: 'robot', label: 'Robot' }],
+    options: [{ value: 'tactical', label: 'Tactical' }, { value: 'vanguard', label: 'Vanguard' }, { value: 'ranger', label: 'Ranger' }, { value: 'cyborg', label: 'Cyborg' }, { value: 'heavy', label: 'Heavy' }, { value: 'mech', label: 'Mech' }, { value: 'exo', label: 'Exo' }, { value: 'cyber', label: 'Cyber (hooded)' }, { value: 'robot', label: 'Robot' }],
   },
   {
     key: 'rifleStyle', label: 'Rifle model', dev: true,
