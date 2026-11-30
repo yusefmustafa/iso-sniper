@@ -29,20 +29,25 @@ export function viewHeight(sw: number, sh: number, aspect: number, maxView: numb
   return Math.max(minView * k, Math.min(maxView * k, fit));
 }
 
-/** Width and height (meters, as the screen sees them) that the points spread over. */
-export function screenSpread(pts: { x: number; z: number }[]): { sw: number; sh: number } {
+/**
+ * Width and height (meters, as the screen sees them) that the points spread over.
+ * `yaw`: the camera's turn (live 45 degrees). `foreshorten`: how much screen-up shrinks ground
+ * distance (0.78 at the live pitch; scales with sin(pitch) for the practice camera sliders).
+ */
+export function screenSpread(pts: { x: number; z: number }[], yaw = Math.PI / 4, foreshorten = 0.78): { sw: number; sh: number } {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
   let sw = 0, sh = 0;
   for (const a of pts) for (const b of pts) {
     const dx = a.x - b.x, dz = a.z - b.z;
-    sw = Math.max(sw, Math.abs((dx - dz) * Math.SQRT1_2)); // screen right on the ground is (1, -1)/sqrt2
-    sh = Math.max(sh, Math.abs((dx + dz) * Math.SQRT1_2) * 0.78); // screen up, foreshortened at this camera pitch
+    sw = Math.max(sw, Math.abs(dx * c - dz * s)); // screen right on the ground is (cos yaw, -sin yaw): (1, -1)/sqrt2 live
+    sh = Math.max(sh, Math.abs(dx * s + dz * c) * foreshorten); // screen up, foreshortened at this camera pitch
   }
   return { sw, sh };
 }
 
 /** Whether these points fit in the frame without going past the furthest zoom out. */
-export function fitsInView(pts: { x: number; z: number }[], aspect: number, maxView: number, view: CameraView = 'equal'): boolean {
-  const { sw, sh } = screenSpread(pts);
+export function fitsInView(pts: { x: number; z: number }[], aspect: number, maxView: number, view: CameraView = 'equal', yaw = Math.PI / 4, foreshorten = 0.78): boolean {
+  const { sw, sh } = screenSpread(pts, yaw, foreshorten);
   const a = Math.max(0.1, aspect);
   const k = view === 'equal' ? Math.sqrt(REF_ASPECT / a) : 1;
   return Math.max(sh + 7, (sw + 9) / a) <= maxView * k;

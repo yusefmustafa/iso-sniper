@@ -4,7 +4,7 @@ import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
 import { settings } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
-import { chargeProgress, fpsScoped, isCharged, MUZZLE_OFFSET, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
+import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
 import { rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
@@ -17,6 +17,8 @@ import { DeathFx } from './death';
 import { EightFx } from './eightball';
 import { firstBall, eightCanShoot, eightPower } from '../sim/eightball';
 import { setCameraYaw } from '../input/devices';
+import { BODY_TOP, pickBody, type AimBody } from '../input/aimPick';
+import { CAM_DIST, camTune, LIVE_PITCH, pitchRad } from './camTune';
 
 /**
  * The renderer only reads game state and sim events. It never changes the
@@ -87,6 +89,13 @@ export class GameRenderer {
   private rail = new RailFx(this.scene, typeof document !== 'undefined' ? document.body : null);
   private eight = new EightFx(this.scene);
   private yaw = Math.PI / 4;
+  private pitch = (LIVE_PITCH * Math.PI) / 180;
+  /** How much screen-up shrinks ground distance at this pitch (0.78 live), for framing. */
+  private foreshorten = 0.78;
+  /** The living players' bodies as drawn last frame, for mouse aim at the body under the cursor (practice test). */
+  private aimBodies: AimBody[] = [];
+  /** Practice: each player's real hit circle at rifle height, drawn when the sandbox asks. */
+  private hitDiscs: THREE.Group[] = [];
   /** Interpolated player positions from the last render, for overlays. */
   positions: { x: number; z: number }[] = [];
   private arenaKey = ''; // the map the floor, cover and walls were built for (rebuilt when it changes)
@@ -176,10 +185,21 @@ export class GameRenderer {
     if (this.fpsCamera.aspect !== aspect) { this.fpsCamera.aspect = aspect; this.fpsCamera.updateProjectionMatrix(); }
   }
 
-  /** Screen position to a point on the aim plane, used for mouse aiming. */
-  screenToWorld = (clientX: number, clientY: number) => {
+  /**
+   * Screen position to a point on the aim plane, used for mouse aiming. With the practice test
+   * "Mouse aims at: body under cursor", a cursor over a player's body aims inside their hit circle
+   * instead (input/aimPick.ts); `from` is the aiming player, whose own body is skipped.
+   */
+  screenToWorld = (clientX: number, clientY: number, from?: { x: number; z: number }) => {
     const ndc = new THREE.Vector2((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
+    if (camTune.mouseAim === 'body' && from && this.aimBodies.length) {
+      let bodies = this.aimBodies, self = -1, best = Infinity;
+      bodies.forEach((b, i) => { const d = (b.x - from.x) ** 2 + (b.z - from.z) ** 2; if (d < best) { best = d; self = i; } });
+      if (best < 1) bodies = bodies.filter((_, i) => i !== self);
+      const body = pickBody(this.raycaster.ray.origin, this.raycaster.ray.direction, bodies);
+      if (body) return body;
+    }
     const hit = new THREE.Vector3();
     return this.raycaster.ray.intersectPlane(this.aimPlane, hit) ? { x: hit.x, z: hit.z } : null;
   };
@@ -521,8 +541,19 @@ export class GameRenderer {
     const arenaKey = `${a.width}x${a.depth}:${JSON.stringify(a.boxes)}:${a.table ? 'eight' : ''}`;
     if (arenaKey !== this.arenaKey) { this.arenaKey = arenaKey; this.buildArena(state); }
     // Eight turns the camera square to the table so the whole table fits the screen.
-    const yaw = a.table ? 0 : Math.PI / 4;
-    if (yaw !== this.yaw) { this.yaw = yaw; setCameraYaw(yaw); CAM_OFFSET.set(Math.sin(yaw) * CAM_FLAT, 24, Math.cos(yaw) * CAM_FLAT); this.camVel.set(0, 0, 0); }
+    // Practice can turn and tilt the camera (sandbox sliders, render/camTune.ts); 8-Ball keeps its own view.
+    const yaw = a.table ? 0 : Math.PI / 4 + (camTune.yaw * Math.PI) / 180;
+    const pitch = a.table ? (LIVE_PITCH * Math.PI) / 180 : pitchRad();
+    if (yaw !== this.yaw || pitch !== this.pitch) {
+      const turned = yaw !== this.yaw;
+      this.yaw = yaw; this.pitch = pitch; setCameraYaw(yaw);
+      const live = pitch === (LIVE_PITCH * Math.PI) / 180;
+      // At the live pitch keep the exact old offset (20, 24, 20 turned).
+      const flat = live ? CAM_FLAT : Math.cos(pitch) * CAM_DIST, up = live ? 24 : Math.sin(pitch) * CAM_DIST;
+      CAM_OFFSET.set(Math.sin(yaw) * flat, up, Math.cos(yaw) * flat);
+      this.foreshorten = live ? 0.78 : (0.78 * Math.sin(pitch)) / Math.sin((LIVE_PITCH * Math.PI) / 180);
+      if (turned) this.camVel.set(0, 0, 0);
+    }
     this.updatePads(state);
     // All four players are built up front (and their shaders prewarmed); the ones not in this match are hidden.
     while (this.views.length < MAX_PLAYERS) this.views.push(this.buildPlayer(this.views.length));
@@ -544,6 +575,11 @@ export class GameRenderer {
       z: prev[i] ? prev[i].z + (p.z - prev[i].z) * alpha : p.z,
     }));
 
+    this.aimBodies = state.players.filter((p) => p.hp > 0).map((p) => ({
+      x: positions[p.id].x, z: positions[p.id].z, r: hitRadius(p),
+      top: p.stance === 'kneel' ? BODY_TOP.kneel : p.stance === 'roll' ? BODY_TOP.roll : BODY_TOP.stand,
+    }));
+    this.updateHitDiscs(state, positions);
     state.players.forEach((p, i) => this.updatePlayerView(state, p, this.views[i], positions[i], dt, frozen));
     this.updateCamera(state, positions, dt);
     // FPS Railgun: once scoped, this player looks out from the scope (their own body hidden).
@@ -651,6 +687,37 @@ export class GameRenderer {
     v.ring.visible = alive && frac > 0;
   }
 
+  /**
+   * Practice test: where a shot really has to pass. The sim is flat, so a player is hit when the
+   * shot line (at rifle height) crosses this circle; drawn at that height, with a thin post down
+   * to the floor so you can see how far in front or behind the body it sits on screen.
+   */
+  private updateHitDiscs(state: GameState, pos: { x: number; z: number }[]) {
+    while (this.hitDiscs.length < MAX_PLAYERS) {
+      const g = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.28, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+      disc.rotation.x = -Math.PI / 2;
+      const edge = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 40), new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+      edge.rotation.x = -Math.PI / 2;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, AIM_HEIGHT, 6), new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false }));
+      post.position.y = -AIM_HEIGHT / 2;
+      g.add(disc, edge, post);
+      g.renderOrder = 20; disc.renderOrder = edge.renderOrder = post.renderOrder = 20;
+      g.visible = false;
+      this.scene.add(g);
+      this.hitDiscs.push(g);
+    }
+    this.hitDiscs.forEach((g, i) => {
+      const p = state.players[i];
+      g.visible = camTune.hitboxes && !!p && p.hp > 0;
+      if (!g.visible) return;
+      const r = hitRadius(p);
+      g.position.set(pos[i].x, AIM_HEIGHT, pos[i].z);
+      (g.children[0] as THREE.Mesh).scale.set(r, r, 1);
+      (g.children[1] as THREE.Mesh).scale.set(r, r, 1);
+    });
+  }
+
   private updateCamera(state: GameState, pos: { x: number; z: number }[], dt: number) {
     // Frame both players, leaning a little toward where each one aims.
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -673,7 +740,7 @@ export class GameRenderer {
     if (settings.cameraPowerups === 'on') {
       for (const k of state.pickups) {
         if (k.pad || k.cooldown > 0) continue;
-        if (fitsInView([...pos, ...extra, k], aspect, maxZoom, settings.cameraView)) extra.push({ x: k.x, z: k.z });
+        if (fitsInView([...pos, ...extra, k], aspect, maxZoom, settings.cameraView, this.yaw, this.foreshorten)) extra.push({ x: k.x, z: k.z });
       }
     }
     for (const q of extra) {
@@ -698,7 +765,7 @@ export class GameRenderer {
 
     // Zoom: fit the players' (and power-ups') spread in screen space, within limits.
     // A free-for-all can spread across the whole arena, so it may zoom out further than a duel.
-    const { sw, sh } = screenSpread([...pos, ...extra]);
+    const { sw, sh } = screenSpread([...pos, ...extra], this.yaw, this.foreshorten);
     // Every screen shape sees the same amount of arena (render/framing.ts).
     const want = table
       ? Math.max(state.arena.depth * 0.65 + 2.5, (state.arena.width + 0.5) / aspect)
