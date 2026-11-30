@@ -362,10 +362,11 @@ if (touch) {
     const dx = p.x - pos.x, dz = p.z - pos.z;
     return dx * dx + dz * dz > 0.01 ? aimThrough(pos.x, pos.z, p.x, p.z) : null;
   };
-  // AIM starts the laser where a hip shot could land (a random spot in the hip spread), so a laser
-  // shot still has to be lined up instead of being a perfect hip shot (F2 "Touch Aim starts").
+  // AIM starts the laser on the hipfire crosshair. F2 "Touch Aim starts: In hip spread" starts it at a
+  // random spot where a hip shot could land instead.
   touch.aimStartOffset = (pos) => {
-    if (settings.touchAimStart !== 'spread' || state.eight || mode === 'lobby') return 0;
+    touch.aimGain = settings.touchAimSpeed === 'slow' ? 0.8 : settings.touchAimSpeed === 'fast' ? 1.8 : 1.3;
+    if (settings.touchAimFrom !== 'spread' || state.eight || mode === 'lobby') return 0;
     const half = (hipSpreadDeg(pos as PlayerState, config) * Math.PI) / 360;
     return (Math.random() < 0.5 ? -1 : 1) * half * (0.45 + 0.55 * Math.random());
   };
