@@ -17,14 +17,14 @@ import { MAX_PLAYERS, emptyStats, type GameState } from './types';
 const YOU = { x: -14, z: 0, aim: 0 };
 const FIRST_DUMMY = { x: -6, z: 0 };
 
-export function createSandbox(seed: number, cfg: Config = defaultConfig): GameState {
+export function createSandbox(seed: number, cfg: Config = defaultConfig, testPads = true): GameState {
   const arena = defaultArena(2);
   arena.spawns = [{ ...YOU }];
   const state: GameState = {
     tick: 0, seed, phase: 'playing', phaseTicks: 0, round: 1, score: [0], hitstop: 0, slowmoTicks: 0,
     players: [], stats: emptyStats(1), arena, events: [], rules: { mode: 'hp', hp: cfg.maxHp, minutes: 1 },
-    sandbox: { youTakeDamage: true, targetsTakeDamage: true, respawnTicks: [0] },
-    pickups: practicePickups(), pickupClock: 0, nextPickupId: 100, wires: [], rails: [], waiting: 0,
+    sandbox: { youTakeDamage: true, targetsTakeDamage: true, respawnTicks: [0], testPads },
+    pickups: practicePickups(testPads), pickupClock: 0, nextPickupId: 100, wires: [], rails: [], waiting: 0,
   };
   state.players.push(newPlayer(0, state, false, cfg));
   addPlayer(state, FIRST_DUMMY, true, cfg);
@@ -69,7 +69,7 @@ export function resetSandbox(state: GameState, cfg: Config = defaultConfig) {
   state.players = state.players.map((p) => newPlayer(p.id, state, p.dummy, cfg));
   state.stats = emptyStats(state.players.length);
   state.hitstop = 0;
-  state.pickups = practicePickups();
+  state.pickups = practicePickups(state.sandbox?.testPads ?? true);
   state.wires = [];
   state.rails = [];
   if (state.sandbox) state.sandbox.respawnTicks = state.players.map(() => 0);
