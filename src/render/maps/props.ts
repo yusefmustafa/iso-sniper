@@ -15,7 +15,7 @@ export function crate(k: Kit, x: number, z: number, w: number, d: number, h: num
   k.box(x, 0, z, w, h, d, color, { mat: 'rough' });
   const f = shade(color, 0.7), t = 0.07;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(x + sx * (w / 2 - t / 2), 0, z + sz * (d / 2 - t / 2), t + 0.02, h + 0.01, t + 0.02, f, { mat: 'rough' });
-  for (const yy of [0, h - t]) {
+  for (const yy of [0, h - t + 0.012]) {
     k.box(x, yy, z - d / 2, w + 0.02, t, 0.04, f, { mat: 'rough' });
     k.box(x, yy, z + d / 2, w + 0.02, t, 0.04, f, { mat: 'rough' });
     k.box(x - w / 2, yy, z, 0.04, t, d + 0.02, f, { mat: 'rough' });

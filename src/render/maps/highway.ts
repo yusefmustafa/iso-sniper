@@ -45,7 +45,7 @@ function boxTruck(k: Kit, b: Box) {
 }
 
 function car(k: Kit, len: number, wid: number, variant: number, wreck: boolean) {
-  carBody(k, len, wid, CAR_COLORS[variant % CAR_COLORS.length], { wreck });
+  carBody(k, len, wid, CAR_COLORS[variant % CAR_COLORS.length], { wreck, tall: wreck ? 1.35 : 1 });
 }
 
 /** A semi: cab at +x, a long box trailer. */
@@ -139,15 +139,14 @@ export const highway: ThemeFn = (ctx) => {
     crate(kit, b.x, b.z + b.d * 0.24, b.w, b.d * 0.48, 0.75, 0x9a6a3a);
     crate(kit, b.x + (i ? 0.7 : -0.7), b.z, 0.7, 0.7, 0.55, 0xb08050);
   });
-  // Cones closing the stopped lanes at both ends of the scene, and a few loose ones.
+  // Cones closing the stopped lanes at both ends of the scene.
   for (const s of [-1, 1]) {
     for (let z = -7; z <= 7; z += 1.4) if (Math.abs(z) > 0.9) cone(kit, s * (hx + 0.4), z);
-    for (let i = 0; i < 4; i++) cone(kit, s * (4 + r() * 12), s * (r() < 0.5 ? 6.6 : 2.2) + (r() - 0.5));
   }
 
-  // Police cars past both ends, lights flashing.
+  // A police car past each end, lights flashing (one each: the yard is kept open).
   const flashers: { red: THREE.Sprite; blue: THREE.Sprite; ph: number }[] = [];
-  for (const s of [-1, 1]) for (const [dx, z] of [[3.2, -4.4], [5, 3.6]] as const) {
+  for (const s of [-1, 1]) for (const [dx, z] of [[4.2, -4.4]] as const) {
     const x = s * (hx + dx), zz = s * z;
     kit.at(x, 0, zz, s > 0 ? Math.PI * 0.85 : -Math.PI * 0.15, () => {
       carBody(kit, 4.6, 1.95, 0xf4f4f4);

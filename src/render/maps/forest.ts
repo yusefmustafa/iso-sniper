@@ -15,7 +15,7 @@ const BARK = 0x5b4332, MOSS = 0x5f7a34;
 function bigTree(k: Kit, b: Box, seed: number, leafMat: THREE.Material) {
   const r = rng(seed);
   const pine = r() < 0.4;
-  const h = 6.5 + r() * 2.5;
+  const h = 9.5 + r() * 3;
   // Trunk fills the cover box, flaring at the roots.
   k.cyl(b.x, 0, b.z, b.w * 0.55, 0.5, shade(BARK, 0.9), { seg: 9, r2: b.w * 0.45, mat: 'rough' });
   k.cyl(b.x, 0, b.z, b.w * 0.45, h * 0.6, BARK, { seg: 9, r2: b.w * 0.32, mat: 'rough' });
@@ -27,13 +27,13 @@ function bigTree(k: Kit, b: Box, seed: number, leafMat: THREE.Material) {
   const leaf = pine ? 0x2f5a34 : [0x4a7a30, 0x5a8a34, 0xc88a2a, 0x4a7a30, 0xb8562a][Math.floor(r() * 5)];
   if (pine) {
     for (let i = 0; i < 5; i++) {
-      const yy = h * (0.42 + i * 0.1), rr = h * (0.2 - i * 0.032);
+      const yy = h * (0.42 + i * 0.1), rr = h * (0.24 - i * 0.036);
       k.cone(b.x, yy, b.z, rr, h * 0.22, shade(leaf, 0.82 + i * 0.07 + r() * 0.05), { seg: 10, mat: leafMat, ry: r() * 3 });
     }
   } else {
-    for (let i = 0; i < 7; i++) {
-      const a = r() * Math.PI * 2, d = i === 0 ? 0 : 0.7 + r() * 0.8;
-      const rr = i === 0 ? 1.6 : 0.9 + r() * 0.5;
+    for (let i = 0; i < 9; i++) {
+      const a = r() * Math.PI * 2, d = i === 0 ? 0 : 1.1 + r() * 1.2;
+      const rr = i === 0 ? 2.5 : 1.4 + r() * 0.7;
       k.sphere(b.x + Math.cos(a) * d, h * 0.72 + (i === 0 ? 0.3 : r() * 1.2), b.z + Math.sin(a) * d, rr, shade(leaf, 0.75 + r() * 0.4), { seg: 9, sy: 0.75, mat: leafMat });
     }
   }
@@ -156,7 +156,7 @@ export const forest: ThemeFn = (ctx) => {
     const s = ctx.sub();
     const h = bigTree(s.kit, b, 300 + i, leafMat);
     s.kit.flush();
-    ctx.occluder(s.obj, { x: b.x, z: b.z, w: 4, d: 4 }, h);
+    ctx.occluder(s.obj, { x: b.x, z: b.z, w: 6, d: 6 }, h);
   });
   ctx.boxes('log', 'logv').forEach((b, i) => log(kit, b, 500 + i));
   ctx.boxes('rock', 'boulder').forEach((b, i) => mossRock(kit, b, 600 + i));

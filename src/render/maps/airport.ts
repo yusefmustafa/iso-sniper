@@ -1,216 +1,268 @@
 import * as THREE from 'three';
 import type { Box, MoverDef } from '../../sim/types';
-import { canvasTex, css, floorMesh, glowSprite, Kit, rng, speckle, tickWind, windMat } from './kit';
-import { jet, wheelZ } from './props';
+import { canvasTex, css, floorMesh, glowSprite, Kit, lightPool, rng, speckle, tickWind, windMat } from './kit';
+import { jet, shade } from './props';
 import type { ThemeFn } from './theme';
 
 /**
- * Airport: the apron at a busy gate. Two baggage trains loop the middle (they shove you aside
- * if you stand in their way); containers, a fuel truck and a stairs truck give cover. A jet
- * waits at the gate up the back, the terminal glints, and planes take off from the runway.
+ * Airport: inside the terminal on a bright morning. A security checkpoint across the middle
+ * (x-ray belts with bags riding through), rows of gate seating, check-in desks, a duty free
+ * shop, big columns. A wall of glass on the far side looks out on jets at their gates; the
+ * departures board flips; electric carts beep their way round the concourse.
  */
 
-const SUITCASES = [0x2a4a8a, 0xc83a30, 0x2a2a2e, 0xd8a030, 0x4a8a5a, 0x8a5a9a, 0x9aa0a8];
+const STEEL = 0xb8c0c8, DARKSTEEL = 0x4a5058, BLUE = 0x2a6ab8, SEAT = 0x2a3a5a;
+const SUITCASES = [0x2a2a30, 0x8a2a2a, 0x2a4a8a, 0x3a6a4a, 0xd8a030, 0x6a6e74, 0xc85a8a];
 
-function uld(k: Kit, b: Box) {
-  // An aluminium cargo container: one side slopes in (the hull contour), a fabric door.
-  const sx = b.x < 0 ? 1 : -1;
-  k.box(b.x, 0, b.z, b.w, 0.12, b.d, 0x5a5e64, { mat: 'metal' });
-  k.box(b.x - sx * b.w * 0.1, 0.12, b.z, b.w * 0.8, b.h - 0.12, b.d, 0xc4c8cc, { mat: 'metal' });
-  k.box(b.x + sx * b.w * 0.36, 0.12, b.z, b.w * 0.24, (b.h - 0.12) * 0.55, b.d, 0xc4c8cc, { mat: 'metal' });
-  k.box(b.x + sx * b.w * 0.27, b.h * 0.48, b.z, 0.04, b.h * 0.6, b.d - 0.02, 0xb4b8bc, { mat: 'metal', rz: sx * -0.55 });
-  for (const s of [-1, 1]) k.box(b.x - sx * b.w * 0.1, 0.3, b.z + s * (b.d / 2 + 0.01), b.w * 0.62, b.h * 0.6, 0.02, 0x2f5fb8, { mat: 'satin' });
-  for (let i = 0; i < 4; i++) k.box(b.x - sx * b.w * 0.1, 0.12 + (b.h - 0.12) * (i + 1) / 5, b.z, b.w * 0.8 + 0.02, 0.03, b.d + 0.02, 0x9a9ea4, { mat: 'metal' });
+function xray(k: Kit, b: Box) {
+  // The scanner tunnel in the middle of a belt: rollers in, rollers out, a screen for the agent.
+  const tunnel = b.w * 0.42;
+  k.box(b.x, 0, b.z, b.w, 0.7, b.d, DARKSTEEL, { mat: 'satin' });
+  k.box(b.x, 0.7, b.z, b.w, 0.03, b.d * 0.8, 0x2a2a2e, { mat: 'rough' }); // belt
+  k.box(b.x, 0.7, b.z, tunnel, b.h - 0.7, b.d + 0.06, 0xe4e6e8, { mat: 'satin' });
+  k.box(b.x, b.h - 0.05, b.z, tunnel + 0.06, 0.06, b.d + 0.1, BLUE, { mat: 'satin' });
+  for (const s of [-1, 1]) {
+    k.box(b.x + s * tunnel / 2, 0.73, b.z, 0.02, 0.5, b.d * 0.8, 0x1a1a1e); // lead curtain
+    // The agent's monitor on a stalk, and a stack of grey trays.
+    k.box(b.x + s * (b.w / 2 - 0.3), 0.73, b.z + s * (b.d / 2 - 0.12), 0.05, 0.5, 0.05, DARKSTEEL, { mat: 'metal' });
+    k.box(b.x + s * (b.w / 2 - 0.3), 1.2, b.z + s * (b.d / 2 - 0.12), 0.45, 0.3, 0.04, 0x1a1a1e, { mat: 'satin' });
+    k.box(b.x + s * (b.w / 2 - 0.3), 1.22, b.z + s * (b.d / 2 - 0.1), 0.4, 0.25, 0.01, 0x5ac8ff, { mat: 'glow' });
+  }
+  for (let i = 0; i < 4; i++) k.box(b.x - b.w / 2 + 0.35, 0.73 + i * 0.06, b.z - 0.1, 0.5, 0.05, 0.4, 0x8a8e94, { mat: 'satin' });
 }
 
-function fuelTruck(k: Kit, b: Box) {
-  const L = b.w, Wd = b.d;
-  k.at(b.x, 0, b.z, b.x < 0 ? 0 : Math.PI, () => {
-    k.box(L * 0.36, 0.5, 0, L * 0.26, 1.6, Wd * 0.94, 0xe8e4dc, { mat: 'glossy' });
-    k.box(L * 0.49, 1.2, 0, 0.05, 0.6, Wd * 0.8, 0x1c2633, { mat: 'glossy' });
-    k.box(-L * 0.1, 0.45, 0, L * 0.76, 0.2, Wd * 0.8, 0x3a3e44, { mat: 'metal' });
-    k.at(-L * 0.12, 1.45, 0, 0, () => k.rod(0, 0, 0, Wd * 0.46, L * 0.66, 0xe8e8e4, { seg: 18, mat: 'metal' }));
-    k.box(-L * 0.12, 1.4, -Wd * 0.47, L * 0.6, 0.3, 0.02, 0xd02a2a);
-    k.box(-L * 0.12, 1.4, Wd * 0.47, L * 0.6, 0.3, 0.02, 0xd02a2a);
-    k.box(-L * 0.12, 2.42, 0, L * 0.5, 0.06, 0.4, 0xb8bcc4, { mat: 'metal' }); // walkway on top
-    k.box(L * 0.36, 2.1, 0, 0.3, 0.12, 0.4, 0xffa020, { mat: 'glow' }); // beacon
-    for (const sz of [-1, 1]) for (const x of [L * 0.36, -L * 0.25, -L * 0.38]) wheelZ(k, x, 0.45, sz * (Wd / 2 - 0.15), 0.45, 0.3);
-  });
-}
-
-function stairTruck(k: Kit, b: Box) {
-  const L = b.w, Wd = b.d;
-  k.at(b.x, 0, b.z, b.x < 0 ? Math.PI : 0, () => {
-    k.box(0, 0.3, 0, L, 0.4, Wd, 0xe8b830, { mat: 'satin' });
-    k.box(L * 0.38, 0.7, 0, L * 0.22, 1.0, Wd * 0.9, 0xe8e4dc, { mat: 'glossy' });
-    k.box(L * 0.47, 1.1, 0, 0.04, 0.5, Wd * 0.75, 0x1c2633, { mat: 'glossy' });
-    // The stairs climbing back over the bed to a platform.
-    const n = 10;
-    for (let i = 0; i < n; i++) k.box(L * 0.22 - i * (L * 0.62 / n), 0.7 + i * 0.19, 0, L * 0.62 / n + 0.02, 0.06, Wd * 0.72, 0xa8acb4, { mat: 'metal' });
-    for (const s of [-1, 1]) k.at(-L * 0.08, 1.6, s * Wd * 0.38, 0, () => k.box(0, 0, 0, L * 0.72, 0.06, 0.06, 0xd8dce4, { mat: 'metal', rz: -0.42 }));
-    k.box(-L * 0.42, 2.55, 0, L * 0.18, 0.08, Wd * 0.78, 0xa8acb4, { mat: 'metal' });
-    for (const sz of [-1, 1]) for (const x of [L * 0.34, -L * 0.3]) wheelZ(k, x, 0.32, sz * (Wd / 2 - 0.1), 0.32, 0.22);
-  });
-}
-
-function luggage(k: Kit, b: Box, seed: number) {
-  const r = rng(seed);
-  let x = b.x - b.w / 2;
-  while (x < b.x + b.w / 2 - 0.3) {
-    const w = 0.32 + r() * 0.25, h = 0.5 + r() * 0.3, d = 0.25 + r() * 0.15;
-    const c = SUITCASES[Math.floor(r() * SUITCASES.length)];
-    for (const zz of [-1, 1]) {
-      const z = b.z + zz * b.d * 0.24 + (r() - 0.5) * 0.08;
-      k.box(x + w / 2, 0, z, w, h, d, c, { mat: 'satin', ry: (r() - 0.5) * 0.3 });
-      if (r() < 0.6) k.box(x + w / 2, h, z, w * 0.9, 0.35, d * 1.3, SUITCASES[Math.floor(r() * SUITCASES.length)], { mat: 'satin', ry: (r() - 0.5) * 0.6, rz: Math.PI / 2 * 0.98 });
+function seats(k: Kit, b: Box) {
+  // Two rows of linked gate seats back to back, an ad panel standing between them.
+  const n = Math.round(b.w / 0.62);
+  k.box(b.x, 0, b.z, b.w * 0.92, 0.08, 0.3, DARKSTEEL, { mat: 'metal' });
+  k.box(b.x, 0.08, b.z, 0.12, b.h - 0.08, 0.12, DARKSTEEL, { mat: 'metal' });
+  k.box(b.x, 0.5, b.z, b.w, b.h - 0.5, 0.14, 0xe8eaec, { mat: 'satin' }); // panel
+  for (const s of [-1, 1]) {
+    k.box(b.x, 0.62, b.z + s * 0.08, b.w * 0.86, b.h - 0.85, 0.01, [0x2a8ad8, 0xe86a2a][s < 0 ? 0 : 1], { mat: 'glow' }); // backlit ad
+    for (let i = 0; i < n; i++) {
+      const x = b.x - b.w / 2 + (i + 0.5) * (b.w / n);
+      k.box(x, 0.42, b.z + s * (b.d / 2 - 0.3), b.w / n - 0.06, 0.08, 0.48, SEAT, { mat: 'satin' });
+      k.box(x, 0.48, b.z + s * 0.16, b.w / n - 0.06, 0.5, 0.06, SEAT, { mat: 'satin', rx: s * 0.12 });
+      k.box(x + b.w / n / 2, 0.42, b.z + s * (b.d / 2 - 0.3), 0.04, 0.22, 0.44, STEEL, { mat: 'metal' }); // armrest
     }
-    x += w + 0.04;
+    for (const x of [-b.w / 2 + 0.3, b.w / 2 - 0.3]) k.box(b.x + x, 0, b.z + s * (b.d / 2 - 0.3), 0.06, 0.42, 0.06, STEEL, { mat: 'metal' });
   }
 }
 
-function beltLoader(k: Kit, b: Box) {
-  k.box(b.x, 0.25, b.z, b.w, 0.45, b.d, 0xe8e4dc, { mat: 'satin' });
-  k.at(b.x, 0.7, b.z, 0, () => k.box(0, 0.2, 0, b.w * 1.1, 0.12, b.d * 0.6, 0x2a2a2e, { mat: 'rough', rz: 0.25 }));
-  k.box(b.x - b.w * 0.3, 0.7, b.z, 0.6, 0.6, b.d * 0.8, 0xe8b830, { mat: 'satin' });
-  for (const sz of [-1, 1]) for (const x of [-0.4, 0.4]) wheelZ(k, b.x + x * b.w, 0.25, b.z + sz * (b.d / 2 - 0.1), 0.25, 0.2);
+function checkin(k: Kit, b: Box) {
+  // A desk with screens and a bag scale, a backlit airline wall behind it.
+  const front = b.z < 0 ? 1 : -1;
+  k.box(b.x, 0, b.z + front * 0.2, b.w, 1.1, b.d - 0.4, 0xe8eaec, { mat: 'satin' });
+  k.box(b.x, 1.1, b.z + front * 0.2, b.w + 0.06, 0.05, b.d - 0.34, DARKSTEEL, { mat: 'metal' });
+  k.box(b.x, 0, b.z - front * (b.d / 2 - 0.1), b.w, b.h, 0.2, BLUE, { mat: 'satin' });
+  k.box(b.x, b.h - 0.4, b.z - front * (b.d / 2 - 0.21), b.w * 0.7, 0.28, 0.01, 0xffffff, { mat: 'glow' });
+  for (let i = 0; i < 3; i++) {
+    const x = b.x - b.w / 2 + 0.8 + i * (b.w - 1.6) / 2;
+    k.box(x, 1.15, b.z + front * 0.1, 0.4, 0.28, 0.03, 0x1a1a1e, { mat: 'satin' });
+    k.box(x, 1.17, b.z + front * 0.12, 0.36, 0.24, 0.01, 0x5ac8ff, { mat: 'glow' });
+    k.box(x + 0.55, 0, b.z + front * (b.d / 2 + 0.25), 0.6, 0.2, 0.6, DARKSTEEL, { mat: 'metal' }); // bag scale
+  }
 }
 
-/** The baggage tug and its carts. */
-function tug(k: Kit, m: MoverDef) {
-  const L = m.len, Wd = m.wid;
-  k.box(0, 0.3, 0, L, 0.6, Wd, 0xe8b830, { mat: 'satin' });
-  k.box(-L * 0.1, 0.9, 0, L * 0.45, 0.06, Wd * 0.9, 0x2a2a2e, { mat: 'satin' });
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(-L * 0.1 + sx * L * 0.2, 0.9, sz * Wd * 0.4, 0.05, 0.6, 0.05, 0x2a2a2e, { mat: 'metal' });
-  k.box(-L * 0.1, 1.5, 0, L * 0.5, 0.06, Wd * 0.95, 0x2a2a2e, { mat: 'satin' });
-  k.box(-L * 0.1, 0.9, 0, 0.4, 0.4, 0.5, 0x3a3a40);
-  k.box(L / 2 - 0.02, 0.6, 0, 0.04, 0.12, Wd * 0.7, 0xfff4d8, { mat: 'glow' });
-  k.box(-L * 0.1, 1.56, 0, 0.2, 0.1, 0.2, 0xffa020, { mat: 'glow' });
-  for (const sz of [-1, 1]) for (const x of [L * 0.32, -L * 0.32]) wheelZ(k, x, 0.28, sz * (Wd / 2 - 0.08), 0.28, 0.18);
+function pillar(k: Kit, b: Box) {
+  k.box(b.x, 0, b.z, b.w, 6, b.d, 0xd8dade, { mat: 'satin' });
+  k.box(b.x, 0, b.z, b.w + 0.06, 0.2, b.d + 0.06, DARKSTEEL, { mat: 'metal' });
+  // A wayfinding band round it: dark with a yellow stripe.
+  k.box(b.x, 2.4, b.z, b.w + 0.04, 0.5, b.d + 0.04, 0x2a2e36, { mat: 'satin' });
+  k.box(b.x, 2.52, b.z, b.w + 0.06, 0.1, b.d + 0.06, 0xf2c230, { mat: 'glow' });
 }
-function cart(k: Kit, m: MoverDef, seed: number) {
+
+function shelves(k: Kit, b: Box, seed: number) {
+  // Duty free: perfume and bottles on glass shelves, lit.
   const r = rng(seed);
+  k.box(b.x, 0, b.z, b.w, b.h, b.d, 0x2a2a30, { mat: 'glossy' });
+  for (const f of [-1, 1]) for (let s = 0; s < 4; s++) {
+    const y = 0.25 + s * 0.4;
+    k.box(b.x + f * (b.w / 2 + 0.01), y - 0.02, b.z, 0.02, 0.02, b.d - 0.1, 0xffe8c0, { mat: 'glow' });
+    for (let z = -b.d / 2 + 0.15; z < b.d / 2 - 0.1; z += 0.18 + r() * 0.08) {
+      const c = [0xd8a030, 0xc83a5a, 0x5ac8e8, 0xe8e8f0, 0x6a3aa8, 0x2a2a30][Math.floor(r() * 6)];
+      k.box(b.x + f * (b.w / 2 - 0.1), y, b.z + z, 0.1, 0.16 + r() * 0.1, 0.08, c, { mat: 'glossy' });
+    }
+  }
+}
+
+function bags(k: Kit, b: Box, seed: number) {
+  // A luggage trolley piled with suitcases.
+  const r = rng(seed);
+  k.box(b.x, 0.12, b.z, b.w, 0.06, b.d, DARKSTEEL, { mat: 'metal' });
+  k.box(b.x - b.w / 2 + 0.04, 0.12, b.z, 0.06, 1.0, b.d, STEEL, { mat: 'metal' });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.cyl(b.x + sx * (b.w / 2 - 0.15), 0, b.z + sz * (b.d / 2 - 0.1), 0.08, 0.12, 0x1a1a1e, { seg: 8 });
+  let y = 0.18;
+  while (y < b.h - 0.2) {
+    const h = 0.28 + r() * 0.18;
+    k.box(b.x + (r() - 0.5) * 0.1, y, b.z + (r() - 0.5) * 0.06, b.w * (0.8 + r() * 0.15), h, b.d * (0.8 + r() * 0.15), SUITCASES[Math.floor(r() * SUITCASES.length)], { mat: 'satin', ry: (r() - 0.5) * 0.15 });
+    y += h + 0.01;
+  }
+}
+
+function planter(k: Kit, b: Box, mat: THREE.Material, seed: number) {
+  const r = rng(seed);
+  k.box(b.x, 0, b.z, b.w, 0.8, b.d, 0xe8eaec, { mat: 'satin' });
+  k.box(b.x, 0.8, b.z, b.w + 0.04, 0.04, b.d + 0.04, DARKSTEEL, { mat: 'metal' });
+  for (let i = 0; i < 14; i++) {
+    const x = b.x + (r() - 0.5) * (b.w - 0.3), z = b.z + (r() - 0.5) * (b.d - 0.2);
+    k.box(x, 0.8, z, 0.1, 0.75 + r() * 0.2, 0.32, shade(0x3a8a4a, 0.8 + r() * 0.4), { mat, ry: r() * 3, rz: (r() - 0.5) * 0.6 });
+  }
+}
+
+/** The electric passenger cart: a driver's seat, two benches, an orange beacon on a pole. */
+function buggy(k: Kit, m: MoverDef) {
   const L = m.len, Wd = m.wid;
-  k.box(0, 0.32, 0, L, 0.08, Wd, 0x3a3e44, { mat: 'metal' });
-  for (const s of [-1, 1]) k.box(s * (L / 2 - 0.03), 0.4, 0, 0.05, 0.95, Wd, 0x9aa0a8, { mat: 'metal' });
-  k.box(0, 1.33, 0, L, 0.05, Wd, 0x2f5fb8, { mat: 'satin' }); // canopy
-  k.box(L / 2 + 0.25, 0.3, 0, 0.5, 0.04, 0.06, 0x2a2a2e); // tow bar
-  // Bags piled in it.
-  for (let i = 0; i < 6; i++) k.box((i % 3 - 1) * L * 0.3, 0.4 + Math.floor(i / 3) * 0.3, (r() - 0.5) * Wd * 0.4, 0.45, 0.3, 0.6, SUITCASES[Math.floor(r() * SUITCASES.length)], { mat: 'satin', ry: (r() - 0.5) * 0.5 });
-  for (const sz of [-1, 1]) for (const x of [L * 0.34, -L * 0.34]) wheelZ(k, x, 0.18, sz * (Wd / 2 - 0.06), 0.18, 0.12);
+  k.box(0, 0.25, 0, L, 0.35, Wd, 0xe8eaec, { mat: 'glossy' });
+  k.box(L * 0.42, 0.25, 0, L * 0.16, 0.65, Wd * 0.95, 0xe8eaec, { mat: 'glossy' }); // nose
+  k.box(L * 0.42, 0.55, 0, 0.04, 0.12, Wd * 0.6, 0xfff4d8, { mat: 'glow' });
+  for (let i = 0; i < 3; i++) {
+    const x = L * 0.22 - i * L * 0.3;
+    k.box(x, 0.6, 0, 0.5, 0.12, Wd * 0.9, BLUE, { mat: 'satin' });
+    k.box(x - 0.24, 0.6, 0, 0.08, 0.5, Wd * 0.9, BLUE, { mat: 'satin' });
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.part(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 12), 0x1a1a1e, sx * L * 0.33, 0.2, sz * (Wd / 2 - 0.06), { rx: Math.PI / 2 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (L / 2 - 0.1), 0.6, sz * (Wd / 2 - 0.06), 0.05, m.h - 0.7, 0.05, STEEL, { mat: 'metal' });
+  k.box(0, m.h - 0.1, 0, L, 0.08, Wd, 0xe8eaec, { mat: 'satin' }); // canopy
+  k.cyl(-L / 2 + 0.2, m.h - 0.02, 0, 0.1, 0.16, 0xff8a1a, { mat: 'glow', seg: 10 });
 }
 
 export const airport: ThemeFn = (ctx) => {
-  const { arena, kit, group } = ctx;
+  const { arena, kit, group, low } = ctx;
   const W = arena.width, D = arena.depth, hx = W / 2, hz = D / 2;
 
-  // Apron concrete: big slabs, the yellow guide lines, the gate's stand markings, a hatched zone.
+  // Floor: polished terrazzo with a blue wayfinding stripe and a moving walkway path marked out.
   const tex = canvasTex(1024, Math.round(1024 * (D / W)), (g, w, h) => {
-    speckle(g, w, h, 0xa8aaa6, [{ color: 0x989a96, n: 3000, size: [0.6, 2], alpha: 0.5 }, { color: 0xb8bab6, n: 2000, size: [0.6, 1.6], alpha: 0.5 }], 51);
+    speckle(g, w, h, 0xd6d8dc, [{ color: 0xc4c6ca, n: 4000, size: [1, 2], alpha: 0.6 }, { color: 0xe8eaee, n: 2400, size: [1, 2], alpha: 0.6 }, { color: 0x9aa0a8, n: 600, size: [1, 2], alpha: 0.4 }], 3);
     const px = (x: number) => ((x + hx) / W) * w, pz = (z: number) => ((z + hz) / D) * h;
-    g.strokeStyle = css(0x8a8c88, 0.8); g.lineWidth = 1.5;
-    for (let x = -hx; x <= hx; x += 5) { g.beginPath(); g.moveTo(px(x), 0); g.lineTo(px(x), h); g.stroke(); }
-    for (let z = -hz; z <= hz; z += 5) { g.beginPath(); g.moveTo(0, pz(z)); g.lineTo(w, pz(z)); g.stroke(); }
-    // The baggage loop's lane, painted.
-    g.strokeStyle = css(0xf0f0ec, 0.85); g.lineWidth = (0.12 / W) * w; g.setLineDash([(1 / W) * w, (0.8 / W) * w]);
-    for (const o of [-1, 1]) {
-      const a = 9.2 + o * 1.05, c = 6.6 + o * 1.05;
-      g.beginPath(); g.moveTo(px(-a + 1.7), pz(-c)); g.lineTo(px(a - 1.7), pz(-c)); g.lineTo(px(a), pz(-c + 1.7)); g.lineTo(px(a), pz(c - 1.7)); g.lineTo(px(a - 1.7), pz(c)); g.lineTo(px(-a + 1.7), pz(c)); g.lineTo(px(-a), pz(c - 1.7)); g.lineTo(px(-a), pz(-c + 1.7)); g.closePath(); g.stroke();
-    }
-    g.setLineDash([]);
-    // Taxi guide lines in yellow, sweeping in from the far edge.
-    g.strokeStyle = css(0xf2c030, 0.95); g.lineWidth = (0.22 / W) * w;
-    g.beginPath(); g.moveTo(px(-hx), pz(-11)); g.lineTo(px(hx), pz(-11)); g.stroke();
-    g.beginPath(); g.moveTo(px(-hx), pz(11)); g.lineTo(px(hx), pz(11)); g.stroke();
-    g.beginPath(); g.moveTo(px(0), pz(-hz)); g.lineTo(px(0), pz(-8.6)); g.stroke();
-    g.beginPath(); g.moveTo(px(0), pz(hz)); g.lineTo(px(0), pz(8.6)); g.stroke();
-    // Red hatched no-parking boxes by the trucks.
-    g.strokeStyle = css(0xd02a2a, 0.7); g.lineWidth = 2;
-    for (const s of [-1, 1]) {
-      const x0 = px(s * 15.4 - 3.4), x1 = px(s * 15.4 + 3.4), z0 = pz(s * 8.4 - 1.8), z1 = pz(s * 8.4 + 1.8);
-      g.strokeRect(Math.min(x0, x1), Math.min(z0, z1), Math.abs(x1 - x0), Math.abs(z1 - z0));
-      for (let t = 0; t < Math.abs(x1 - x0) + Math.abs(z1 - z0); t += 12) { g.beginPath(); g.moveTo(Math.min(x0, x1) + t, Math.min(z0, z1)); g.lineTo(Math.min(x0, x1) + t - Math.abs(z1 - z0), Math.max(z0, z1)); g.stroke(); }
-    }
-    // Oil stains.
-    const rr = rng(2);
-    for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(40,40,40,${0.06 + rr() * 0.1})`; g.beginPath(); g.ellipse(rr() * w, rr() * h, 6 + rr() * 22, 4 + rr() * 12, rr() * 3, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = css(0xb8bcc2, 0.8); g.lineWidth = 1.5;
+    for (let x = -hx; x <= hx; x += 3) { g.beginPath(); g.moveTo(px(x), 0); g.lineTo(px(x), h); g.stroke(); }
+    for (let z = -hz; z <= hz; z += 3) { g.beginPath(); g.moveTo(0, pz(z)); g.lineTo(w, pz(z)); g.stroke(); }
+    // The carts' lane: a blue line round the concourse.
+    g.strokeStyle = css(BLUE, 0.55); g.lineWidth = (0.25 / W) * w;
+    g.beginPath();
+    for (const [i, p] of [[-7.5, -6.6], [7.5, -6.6], [9.2, -4.9], [9.2, 4.9], [7.5, 6.6], [-7.5, 6.6], [-9.2, 4.9], [-9.2, -4.9], [-7.5, -6.6]].entries()) (i ? g.lineTo : g.moveTo).call(g, px(p[0]), pz(p[1]));
+    g.stroke();
+    // Checkpoint queue: a darker carpet band across the middle.
+    g.fillStyle = css(0x3a4a6a, 0.85); g.fillRect(px(-6), pz(-1.6), px(6) - px(-6), pz(1.6) - pz(-1.6));
   });
-  group.add(floorMesh(W, D, tex, 0xffffff, 0.9));
-  group.add(floorMesh(300, 300, canvasTex(128, 128, (g, w, h) => speckle(g, w, h, 0x9a9c98, [{ color: 0x8a8c88, n: 400, size: [1, 3], alpha: 0.5 }], 4), [60, 60]), 0xffffff, 0.95, -0.03));
-  // A painted red border round the play area, and cones at the corners.
-  for (const [x, z, w, d] of [[0, -hz, W, 0.25], [0, hz, W, 0.25], [-hx, 0, 0.25, D], [hx, 0, 0.25, D]] as const) kit.flat(x, 0.012, z, w, d, 0xd02a2a);
-  for (const [x, z] of [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]] as const) { kit.cone(x, 0, z, 0.16, 0.6, 0xf06a1a, { seg: 10, mat: 'satin' }); kit.cyl(x, 0.28, z, 0.09, 0.08, 0xf4f4f4, { seg: 10 }); }
+  group.add(floorMesh(W, D, tex, 0xffffff, 0.25));
+  // The concourse carries on past the near rails.
+  const hall = floorMesh(240, 120, canvasTex(64, 64, (g, w, h) => speckle(g, w, h, 0xb8bcc2, [{ color: 0xa8acb2, n: 300, size: [1, 2], alpha: 0.6 }], 8), [60, 30]), 0xffffff, 0.4, -0.03);
+  hall.position.z = -hz + 60; // inside only: the apron shows past the glass
+  group.add(hall);
+
+  // The far wall: floor-to-ceiling glass in steel mullions, looking out at the gates.
+  const H = 6;
+  for (let x = -hx; x <= hx + 0.01; x += 3) kit.box(x, 0, -hz - 0.15, 0.16, H, 0.2, DARKSTEEL, { mat: 'metal' });
+  kit.box(0, 0, -hz - 0.15, W + 0.4, 0.3, 0.3, DARKSTEEL, { mat: 'metal' });
+  kit.box(0, H, -hz - 0.15, W + 0.4, 0.3, 0.3, DARKSTEEL, { mat: 'metal' });
+  kit.box(0, 2.6, -hz - 0.15, W + 0.4, 0.08, 0.16, DARKSTEEL, { mat: 'metal' });
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ color: 0xbfe0f8, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.18, depthWrite: false }));
+  glass.position.set(0, H / 2, -hz - 0.16);
+  group.add(glass);
+  // Outside: the apron, jets nosed in at their gates, jet bridges, a tug.
+  kit.flat(0, -0.06, -hz - 30, 200, 60, 0x8a8e92, { mat: 'rough' });
+  for (let x = -60; x < 60; x += 4) kit.flat(x, -0.05, -hz - 9, 2.4, 0.2, 0xf2c230);
+  for (const [x, liv] of [[-16, 0x2a5ab8], [6, 0xc8302a], [28, 0x2a8a6a]] as const) {
+    kit.at(x, 0, -hz - 22, -Math.PI / 2, () => jet(kit, 26, liv), 1);
+    kit.box(x + 2.6, 3.6, -hz - 4.5, 2.6, 2.6, 8, 0xc8ccd2, { mat: 'satin' }); // jet bridge
+    kit.box(x + 2.6, 0, -hz - 6, 0.5, 3.6, 0.5, DARKSTEEL, { mat: 'metal' });
+  }
+  // The left wall: departures board and the duty free front.
+  kit.box(-hx - 0.25, 0, 0, 0.5, H, D + 1, 0xe8eaec, { mat: 'satin' });
+  const boardTex = canvasTex(512, 256, () => undefined);
+  const boardCtx = (boardTex.image as HTMLCanvasElement).getContext('2d')!;
+  const flights = ['LISBON', 'OSAKA', 'NAIROBI', 'REYKJAVIK', 'LIMA', 'OSLO', 'CAIRO', 'DENVER', 'SEOUL', 'PERTH'];
+  const status = ['ON TIME', 'BOARDING', 'DELAYED', 'GATE OPEN', 'FINAL CALL'];
+  const drawBoard = (t: number) => {
+    const g = boardCtx;
+    g.fillStyle = '#0e1218'; g.fillRect(0, 0, 512, 256);
+    g.fillStyle = '#f2c230'; g.font = '700 22px monospace'; g.fillText('DEPARTURES', 16, 28);
+    g.font = '18px monospace';
+    for (let i = 0; i < 8; i++) {
+      const f = flights[(i + Math.floor(t / 6)) % flights.length], st = status[(i * 3 + Math.floor(t / 4)) % status.length];
+      g.fillStyle = '#e8eef4'; g.fillText(`${String(9 + i).padStart(2, '0')}:${(i * 7) % 6}0  ${f.padEnd(10)}`, 16, 58 + i * 24);
+      g.fillStyle = st === 'DELAYED' || st === 'FINAL CALL' ? '#ff5a4a' : '#5ae88a'; g.fillText(st, 360, 58 + i * 24);
+    }
+    boardTex.needsUpdate = true;
+  };
+  drawBoard(0);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ map: boardTex, toneMapped: false }));
+  board.position.set(-hx + 0.03, 3.2, -4); board.rotation.y = Math.PI / 2;
+  group.add(board);
+  kit.box(-hx + 0.05, 1.6, -4, 0.1, 0.12, 6.3, DARKSTEEL, { mat: 'metal' });
+  const dfTex = canvasTex(512, 96, (g, w, h) => { g.fillStyle = '#1a1a22'; g.fillRect(0, 0, w, h); g.fillStyle = '#f2e8d0'; g.font = '700 54px Georgia, serif'; g.textAlign = 'center'; g.fillText('DUTY FREE', w / 2, 68); });
+  const df = new THREE.Mesh(new THREE.PlaneGeometry(5, 0.95), new THREE.MeshBasicMaterial({ map: dfTex, toneMapped: false }));
+  df.position.set(-hx + 0.03, 3.6, 6.5); df.rotation.y = Math.PI / 2;
+  group.add(df);
+  // Near sides: a knee-high glass balustrade so you can see in.
+  for (const [x, z, w, d] of [[0, hz + 0.15, W + 0.4, 0.1], [hx + 0.15, 0, 0.1, D + 0.4]] as const) {
+    kit.box(x, 0, z, w, 0.12, d, DARKSTEEL, { mat: 'metal' });
+    kit.box(x, 0.65, z, w + 0.04, 0.06, d + 0.06, STEEL, { mat: 'metal' });
+  }
+  // The roof structure overhead: big white trusses along the far wall only (they'd hide the floor elsewhere).
+  for (let x = -hx; x <= hx; x += 6) kit.box(x, H, -hz + 1.5, 0.4, 0.5, 3, 0xf2f2f4, { mat: 'satin' });
 
   // Cover.
-  ctx.boxes('uld', 'uldsmall').forEach((b) => uld(kit, b));
-  for (const b of ctx.boxes('fueltruck')) { const s = ctx.sub(); fuelTruck(s.kit, b); s.kit.flush(); ctx.occluder(s.obj, b, b.h); }
-  for (const b of ctx.boxes('stairtruck')) { const s = ctx.sub(); stairTruck(s.kit, b); s.kit.flush(); ctx.occluder(s.obj, b, b.h); }
-  ctx.boxes('luggage').forEach((b, i) => luggage(kit, b, 200 + i));
-  ctx.boxes('beltloader').forEach((b) => beltLoader(kit, b));
+  ctx.boxes('xray').forEach((b) => xray(kit, b));
+  ctx.boxes('seats').forEach((b) => seats(kit, b));
+  ctx.boxes('checkin').forEach((b) => checkin(kit, b));
+  for (const b of ctx.boxes('pillar')) { const s = ctx.sub(); pillar(s.kit, b); s.kit.flush(); ctx.occluder(s.obj, b, 6); }
+  ctx.boxes('shelves').forEach((b, i) => shelves(kit, b, 50 + i));
+  ctx.boxes('bags').forEach((b, i) => bags(kit, b, 70 + i));
+  const leaf = windMat('satin', 0.015, 0.7);
+  ctx.boxes('planter').forEach((b, i) => planter(kit, b, leaf, 90 + i));
+  // Walk-through metal detectors between the x-ray belts (open frames: you walk through them).
+  kit.box(-0.55, 0, 0, 0.12, 2.2, 0.5, 0xd8dade, { mat: 'satin' });
+  kit.box(0.55, 0, 0, 0.12, 2.2, 0.5, 0xd8dade, { mat: 'satin' });
+  kit.box(0, 2.2, 0, 1.22, 0.16, 0.5, 0xd8dade, { mat: 'satin' });
+  const detLight = glowSprite(0, 2.45, 0, 0.5, 0x5aff8a, 0.9);
+  group.add(detLight);
 
-  // The jet at the gate, nose in toward the play area, up the back.
-  kit.at(-6, 0, -hz - 13, Math.PI / 2, () => jet(kit, 34, 0x2f5fb8));
-  // The jet bridge reaching out to its door, and the terminal behind.
-  kit.box(-12.5, 3.3, -hz - 10.5, 9, 2.6, 2.4, 0xb8bcc4, { mat: 'metal' });
-  kit.box(-8.2, 0, -hz - 10.5, 0.5, 3.3, 0.5, 0x6a6e74, { mat: 'metal' });
-  const glassTex = canvasTex(128, 64, (g, w, h) => {
-    g.fillStyle = '#5a7a9a'; g.fillRect(0, 0, w, h);
-    const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, 'rgba(255,255,255,0.35)'); gr.addColorStop(0.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,0.2)');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#3a4a5a'; for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 2, h); g.fillRect(0, h / 2, w, 2);
-  }, [14, 2]);
-  const terminal = new THREE.Mesh(new THREE.BoxGeometry(120, 9, 12), [
-    new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.6 }), new THREE.MeshStandardMaterial({ color: 0xc8ccd0, roughness: 0.6 }),
-    new THREE.MeshStandardMaterial({ color: 0xd8dce0, roughness: 0.5 }), new THREE.MeshStandardMaterial({ color: 0xc8ccd0 }),
-    new THREE.MeshStandardMaterial({ map: glassTex, roughness: 0.15, metalness: 0.4 }), new THREE.MeshStandardMaterial({ color: 0xc8ccd0 }),
-  ]);
-  terminal.position.set(-10, 4.5, -hz - 23);
-  group.add(terminal);
-  kit.box(-10, 9, -hz - 23, 121, 0.6, 13, 0xe8eaec, { mat: 'satin', shadow: false });
-  // The control tower.
-  kit.cyl(-hx - 18, 0, -hz - 18, 1.6, 26, 0xd8dce0, { seg: 16, mat: 'satin' });
-  kit.cyl(-hx - 18, 26, -hz - 18, 3.4, 2.4, 0x2a4a6a, { seg: 16, mat: 'glossy', r2: 3.8 });
-  kit.cyl(-hx - 18, 28.4, -hz - 18, 3.9, 0.4, 0xc8ccd0, { seg: 16, mat: 'satin' });
-  const towerLight = glowSprite(-hx - 18, 30.5, -hz - 18, 2, 0xff3030, 1);
-  group.add(towerLight);
-  kit.box(-hx - 18, 28.8, -hz - 18, 0.1, 1.8, 0.1, 0x4a4e54);
-  // Wind sock on a pole.
-  kit.box(-hx - 3, 0, hz - 3, 0.1, 5, 0.1, 0xd8d8d8, { mat: 'metal' });
-  const sockMat = windMat('satin', 0.1, 3.4);
-  const sock = ctx.sub();
-  for (let i = 0; i < 5; i++) sock.kit.part(new THREE.CylinderGeometry(0.26 - i * 0.03, 0.29 - i * 0.03, 0.4, 10, 1, true), i % 2 ? 0xf4f4f4 : 0xf06a1a, -hx - 3 + 0.25 + i * 0.4, 4.8 - i * 0.05, hz - 3, { rz: Math.PI / 2 + 0.08, mat: sockMat, shadow: false });
-  sock.kit.flush();
-
-  // The runway past the far side, and a plane that takes off down it every so often.
-  const RZ = -hz - 42;
-  kit.flat(0, -0.02, RZ, 400, 14, 0x3a3c40);
-  for (let x = -190; x < 190; x += 12) kit.flat(x, -0.01, RZ, 6, 0.4, 0xf0f0ec);
-  for (const s of [-1, 1]) for (let x = -190; x < 190; x += 6) group.add(glowSprite(x, 0.2, RZ + s * 7.2, 0.6, 0xfff0c0, 0.7));
-  const plane = new THREE.Group();
-  { const k = new Kit(plane); jet(k, 30, 0xd02a2a); k.flush(); }
-  group.add(plane);
-
-  // Baggage trains.
-  const mover = (m: MoverDef, i: number) => {
+  // Bags riding through the x-ray tunnels.
+  const belts = ctx.boxes('xray');
+  const riders: { m: THREE.Group; b: Box; t: number }[] = [];
+  const rr = rng(33);
+  for (const b of belts) for (let i = 0; i < 3; i++) {
     const g = new THREE.Group();
     const k = new Kit(g);
-    if (m.kind === 'tug') tug(k, m); else cart(k, m, 300 + i);
+    k.box(0, 0, 0, 0.4 + rr() * 0.2, 0.25 + rr() * 0.15, 0.3, SUITCASES[Math.floor(rr() * SUITCASES.length)], { mat: 'satin' });
     k.flush();
+    group.add(g);
+    riders.push({ m: g, b, t: i / 3 });
+  }
+  // Sunlight through the glass: long bright patches on the floor.
+  for (let x = -hx + 1.5; x < hx; x += 6) group.add(lightPool(x + 2, -hz + 3.5, 3.2, 0xfff4e0, 0.12));
+  void low;
+
+  const mover = (m: MoverDef) => {
+    const g = new THREE.Group();
+    const k = new Kit(g);
+    buggy(k, m);
+    k.flush();
+    const beacon = glowSprite(-m.len / 2 + 0.2, m.h + 0.15, 0, 0.7, 0xff8a1a, 0.9);
+    g.add(beacon);
+    g.userData.beacon = beacon;
+    beacons.push(beacon);
     return g;
   };
+  const beacons: THREE.Sprite[] = [];
 
+  let boardT = 0;
   return {
-    look: { bg: 0xb8d0e4, fog: [0xc0d2e2, 60, 160], hemi: [0xf0f6ff, 0x6a6a64, 1.25], sun: [0xfff2e0, 2.7], sunPos: [-14, 28, 10], exposure: 1.0 },
+    look: { bg: 0xb8bcc2, fog: [0xc8ccd2, 70, 170], hemi: [0xffffff, 0x8a8e94, 1.35], sun: [0xfff4e4, 2.5], sunPos: [-10, 26, -14], exposure: 1.0 },
     mover,
     update: (f) => {
       tickWind(f.time);
-      (towerLight.material as THREE.SpriteMaterial).opacity = Math.sin(f.time * 2.5) > 0.3 ? 1 : 0.15;
-      // Takeoff roll: 26 s cycle. Accelerates down the runway, rotates and climbs away.
-      const T = 26, t = f.time % T;
-      const x = -160 + 2.2 * t * t; // a steady push
-      const lift = Math.max(0, x + 10);
-      plane.position.set(x, Math.min(60, lift * 0.12 + lift * lift * 0.0009), RZ);
-      plane.rotation.z = lift > 0 ? Math.min(0.2, lift * 0.004) : 0;
-      plane.visible = x < 200;
+      for (const r of riders) {
+        r.t = (r.t + f.dt * 0.12) % 1;
+        r.m.position.set(r.b.x - r.b.w / 2 + 0.25 + r.t * (r.b.w - 0.5), 0.73, r.b.z);
+      }
+      for (const b of beacons) (b.material as THREE.SpriteMaterial).opacity = Math.sin(f.time * 8) > 0 ? 0.95 : 0.15;
+      (detLight.material as THREE.SpriteMaterial).color.set(Math.sin(f.time * 0.7) > 0.95 ? 0xff4a4a : 0x5aff8a);
+      boardT += f.dt;
+      if (Math.floor(boardT) !== Math.floor(boardT - f.dt) && Math.floor(boardT) % 2 === 0) drawBoard(boardT);
     },
   };
 };

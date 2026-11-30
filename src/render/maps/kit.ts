@@ -251,6 +251,7 @@ export function windMat(kind: MatKind = 'matte', strength = 0.05, speed = 1.6): 
   m = new THREE.MeshStandardMaterial({ ...MAT_PARAMS[kind], vertexColors: true });
   m.side = THREE.DoubleSide;
   m.userData.shared = true;
+  m.userData.wind = true;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uWind = windUniform;
     sh.vertexShader = sh.vertexShader
