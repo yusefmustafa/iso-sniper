@@ -184,7 +184,7 @@ export class AimCursor {
     state.players.forEach((p, i) => {
       const src = sources[i];
       if (!src || p.dummy || p.hp <= 0) return;
-      // Shotgun: the cone is the blast (wide, short, and open even while aiming). A charged Super Railshot: cover doesn't cut it.
+      // Shotgun: the cone is the blast (wide, short, and open even while aiming). A charged Rail Gun: cover doesn't cut it.
       const sg = p.shotgunShots > 0, railshot = p.railshotShots > 0 && isCharged(p, config); // only the charged Rail Shot is super
       this.open[i] += ((p.ads && !sg ? 0 : 1) - this.open[i]) * k;
       const open = this.open[i];
@@ -195,7 +195,7 @@ export class AimCursor {
       this.spreadS[i] += (hipDeg - this.spreadS[i]) * (this.spreadS[i] === 0 ? 1 : 1 - Math.exp(-12 * dt));
       const spreadDeg = this.spreadS[i];
       const aimDx = Math.cos(p.aim), aimDz = Math.sin(p.aim);
-      // Where a shot straight down the aim line stops (cover, or only the outer walls with a Super Railshot).
+      // Where a shot straight down the aim line stops (cover, or only the outer walls with a Rail Gun).
       const stopAt = rayToWorld(railshot ? this.openArena(state.arena) : state.arena, pos.x, pos.z, aimDx, aimDz, config.shotRange);
 
       let reach = PAD_REACH;

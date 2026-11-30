@@ -68,7 +68,7 @@ export class Sfx {
             break;
           }
           if (e.railshot) {
-            // Super Railshot: a charged whoosh up into a deep blast with a long roar.
+            // Rail Gun: a charged whoosh up into a deep blast with a long roar.
             this.tone({ freq: 220, to: 1400, dur: 0.12, gain: 0.25, type: 'sawtooth' });
             this.tone({ freq: 70, to: 25, dur: 0.7, gain: 0.9, type: 'sine', delay: 0.02 });
             this.burst({ dur: 0.9, gain: 0.45, freq: 500, q: 0.4, type: 'lowpass', delay: 0.02 });

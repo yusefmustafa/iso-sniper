@@ -75,7 +75,7 @@ function railShot(g: GameState, aim = 0) {
   return ev.find((e) => e.type === 'shot') as Extract<SimEvent, { type: 'shot' }>;
 }
 
-describe('Super Railshot', () => {
+describe('Rail Gun', () => {
   it('a charged Rail Shot becomes a huge lethal beam through cover', () => {
     const g = duel();
     g.arena = { ...g.arena, boxes: [{ x: 0, z: 0, w: 1, d: 4, h: 1.4 }] };
@@ -88,24 +88,24 @@ describe('Super Railshot', () => {
     expect(g.players[0].railshotShots).toBe(0);
   });
 
-  it('plain Aim and hip fire stay normal and keep the charges', () => {
+  it('hip fire stays normal and keeps the charge; Aim kneels and holds fire until charged', () => {
     const g = duel();
     g.arena = { ...g.arena, boxes: [{ x: 0, z: 0, w: 1, d: 4, h: 1.4 }] };
     g.players[0].railshotShots = config.railshotShots;
-    run(g, 10, () => cmd({ aim: 0, ads: true }));
-    let ev = run(g, 1, () => cmd({ aim: 0, ads: true, fire: true }));
-    let s = ev.find((e) => e.type === 'shot') as Extract<SimEvent, { type: 'shot' }>;
+    let ev = run(g, 1, () => cmd({ aim: 0, fire: true }));
+    const s = ev.find((e) => e.type === 'shot') as Extract<SimEvent, { type: 'shot' }>;
     expect(s.railshot).toBeFalsy();
     expect(s.hit).toBe(null); // cover stops it
-    run(g, T(config.boltTime) + 30, () => cmd({ aim: 0 }));
-    ev = run(g, 1, () => cmd({ aim: 0, fire: true }));
-    s = ev.find((e) => e.type === 'shot') as Extract<SimEvent, { type: 'shot' }>;
-    expect(s.railshot).toBeFalsy();
     expect(g.players[0].railshotShots).toBe(config.railshotShots);
+    run(g, T(config.boltTime) + 30, () => cmd({ aim: 0 }));
+    run(g, 2, () => cmd({ aim: 0, ads: true }));
+    expect(g.players[0].stance).toBe('kneel');
+    ev = run(g, 1, () => cmd({ aim: 0, ads: true, fire: true }));
+    expect(ev.some((e) => e.type === 'shot')).toBe(false); // not charged yet
     expect(g.rails.length).toBe(0);
   });
 
-  it('lasts railshotShots Rail Shots', () => {
+  it('lasts railshotShots charged shots', () => {
     const g = duel();
     g.players[1].z = 9; // out of the line
     g.players[0].railshotShots = config.railshotShots;
@@ -438,7 +438,7 @@ describe('shield', () => {
 });
 
 describe('match spawns', () => {
-  it('every kind spawns online (the Super Railshot too), and practice has its pad', () => {
+  it('every kind spawns online (the Rail Gun too), and practice has its pad', () => {
     expect(MATCH_SPAWN_KINDS).toContain('railshot');
     const seen = new Set<string>();
     for (let seed = 1; seed <= 40; seed++) {

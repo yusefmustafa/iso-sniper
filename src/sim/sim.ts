@@ -99,8 +99,8 @@ export const hitRadius = (p: PlayerState, cfg: Config = defaultConfig) =>
   p.stance === 'kneel' ? cfg.kneelRadius : cfg.playerRadius;
 
 /**
- * The empowered (2 HP) shot only charges in a kneel, i.e. after rolling
- * straight into focus. Standing focus is accurate but never empowered.
+ * The Rail Gun (power-up) shot only charges in its kneel: holding a Rail Gun, Aim drops you into a
+ * kneel and you can't fire until it has charged (kneelChargeTime). Without one, Aim never kneels.
  */
 export const chargeTicksFor = (_p: PlayerState, cfg: Config = defaultConfig) =>
   secToTicks(cfg.kneelChargeTime, cfg);
@@ -353,16 +353,15 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     p.rollCooldownTicks = secToTicks(p.rollPhased ? cfg.phaseCooldown : cfg.rollCooldown, cfg);
     p.rollPhased = false;
   }
-  // The kneel (and with it the empowered shot) needs the roll button still held.
-  const holdingRoll = !!c?.roll;
-  if (p.stance === 'normal' && wantsAds && holdingRoll && !p.ads && p.sinceRollTicks <= secToTicks(cfg.kneelWindow, cfg)) {
+  // Rail Gun: Aim drops you into the kneel (planted, charging). Letting go of Aim, or the shot
+  // going out, stands you up. Move input is ignored while kneeling.
+  const railGun = p.railshotShots > 0 && p.shotgunShots === 0;
+  if (p.stance === 'normal' && wantsAds && railGun && !p.adsLock && p.gunRaiseTicks === 0) {
     p.stance = 'kneel';
+    p.ads = false; // the charge starts with the kneel
     state.events.push({ type: 'kneel', player: p.id });
   }
-
-  // Kneel exit: letting go of focus or of the roll button stands you up. Move
-  // input is ignored while kneeling, so a player still holding the stick stays planted.
-  if (p.stance === 'kneel' && (!wantsAds || !holdingRoll)) p.stance = 'normal';
+  if (p.stance === 'kneel' && (!wantsAds || !railGun)) p.stance = 'normal';
 
   // A hipfire press interrupts a sprint: the gun snaps up and the shot goes out this tick.
   // Sprint resumes on its own after a short pause if the button is still held.
@@ -396,6 +395,8 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
 
   // Eight-ball: only the player whose turn it is can shoot, and only once every ball has stopped.
   if (state.eight && !eightCanShoot(state, p)) p.fireBuffer = 0;
+  // Rail Gun: no shot until the kneel has charged (a press before that is dropped).
+  if (p.stance === 'kneel' && !isCharged(p, cfg)) p.fireBuffer = 0;
   // Fire (buffered press). The gun-raise delay after a sprint only holds back ADS, not hipfire.
   if (p.fireBuffer > 0 && p.boltTicks === 0 && p.stance !== 'roll' && p.stance !== 'sprint') {
     p.fireBuffer = 0;
@@ -498,7 +499,7 @@ function separatePlayers(state: GameState, cfg: Config) {
  */
 export function traceShot(state: GameState, shooter: number, ox: number, oz: number, dx: number, dz: number, beam: number, cfg: Config = defaultConfig, pierce = false,
   opts: { throughCover?: boolean; range?: number } = {}) {
-  // Super Railshot: cover doesn't stop the shot (the arena's outer walls still do).
+  // Rail Gun: cover doesn't stop the shot (the arena's outer walls still do).
   const arena = opts.throughCover ? openArena(state.arena) : state.arena;
   let wallDist = rayToWorld(arena, ox, oz, dx, dz, opts.range ?? cfg.shotRange);
   // Pool Brawl: the balls are the cover.
@@ -526,7 +527,7 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
 }
 
 const openArenas = new WeakMap<Arena, Arena>();
-/** The arena without its cover (for Super Railshot beams). Cached per arena. */
+/** The arena without its cover (for Rail Gun beams). Cached per arena. */
 export function openArena(arena: Arena): Arena {
   let o = openArenas.get(arena);
   if (!o) { o = { ...arena, boxes: [] }; openArenas.set(arena, o); }
@@ -561,8 +562,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   if (tripwire) p.tripwireShots--;
   const aimed = p.ads;
   const charged = isCharged(p, cfg);
-  // Super Railshot (power-up): it only changes the Rail Shot (roll into the kneel). Hip fire and plain
-  // Aim stay normal and don't use it up.
+  // Rail Gun (power-up): the charged shot from its kneel. Hip fire with one held stays normal.
   const railshot = superLoaded && charged;
   if (railshot) p.railshotShots--;
   // Hip-fire lands at a random angle within the spread; an aimed shot goes exactly down the laser.
@@ -572,7 +572,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);
 
   // The empowered shot is a thick beam, and (with chargedPierce) it runs through everyone on its line.
-  // Super Railshot: a huge beam through every player and all cover, lethal, that leaves a burning trail.
+  // Rail Gun: a huge beam through every player and all cover, lethal, that leaves a burning trail.
   const pierce = railshot || (charged && cfg.chargedPierce >= 0.5);
   const beam = railshot ? cfg.railshotBeamRadius : charged ? cfg.chargedBeamRadius : 0;
   const path = shotPath(state, p.id, ox, oz, dx, dz, beam, cfg, pierce, railshot, ricochet);
@@ -591,8 +591,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(charged ? cfg.chargedBoltTime : cfg.boltTime, cfg));
   p.adsTicks = 0; // the next charge starts over
 
-  // The empowered shot kicks the shooter back out of the kneel (Graves-style, short).
-  // To empower again you roll into focus again. 
+  // The Rail Gun shot kicks the shooter back out of the kneel (Graves-style, short).
   if (charged) {
     p.stance = 'normal';
     p.knockX = -dx * cfg.selfKnockback / cfg.knockbackTime;
@@ -708,7 +707,7 @@ export function shotPath(state: GameState, shooter: number, ox: number, oz: numb
 
 // ---------------------------------------------------------------- Rail Shot trail
 
-/** An Super Railshot's line stays lethal for railTrailTime seconds (one trail per leg of a ricochet). */
+/** A Rail Gun's line stays lethal for railTrailTime seconds (one trail per leg of a ricochet). */
 function leaveRailTrail(state: GameState, p: PlayerState, ox: number, oz: number, bounce: { x: number; z: number } | undefined,
   end: { x: number; z: number }, cfg: Config) {
   if (!(cfg.railTrailTime > 0)) return;

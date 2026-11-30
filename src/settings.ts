@@ -57,7 +57,7 @@ export interface Settings {
   lockOn: 'on' | 'off';
   /** Touch controls only: while aiming, the laser is pulled a little toward a player it nearly covers. */
   laserAssist: 'on' | 'off';
-  /** Dev: the empowered shot's style (renamed from empoweredShot so old saved picks don't hide Pierce). Practice only; online matches always use the default (thick + fast + pierce). */
+  /** Unused since the default Rail Shot was removed (2026-11-30); kept so old saved settings still load. */
   empoweredStyle: 'thin' | 'thick' | 'thickFast' | 'pierce';
   /** Power-ups (game rules: practice uses them, and online the host's picks apply to everyone). */
   powerups: 'on' | 'off';
@@ -67,7 +67,7 @@ export interface Settings {
   phaseSlideLen: 'slight' | 'short' | 'medium' | 'long';
   shotgunSpread: 'tight' | 'wide' | 'huge';
   tripwireLife: '6' | '12' | 'round';
-  /** Game rule: how long a Super Railshot's line stays lethal after the blast. */
+  /** Game rule: how long a Rail Gun's line stays lethal after the blast. */
   railTrail: 'off' | '0.3' | '0.5' | '0.8' | '1.2';
   tripwireSnap: 'snap' | 'stay';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
@@ -193,13 +193,8 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'move', label: 'Where I move' }, { value: 'cursor', label: 'Toward cursor' }],
   },
   {
-    key: 'empoweredStyle', label: 'Rail Shot', dev: true,
-    hint: 'Practice and sandbox only (online uses + Pierce). Thick: a wide beam that hits within 0.25 m of the line. Fast: reloads in 0.6 s instead of 1.2 s. Pierce: goes through every player on its line (walls still stop it). Exact numbers are in the ` panel.',
-    options: [{ value: 'thin', label: 'Old (thin)' }, { value: 'thick', label: 'Thick' }, { value: 'thickFast', label: 'Thick + fast' }, { value: 'pierce', label: '+ Pierce' }],
-  },
-  {
-    key: 'railTrail', label: 'Super Railshot trail', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). After a Super Railshot the beam\'s line stays lethal this long: anyone but the shooter who runs into it dies. Off: no trail.',
+    key: 'railTrail', label: 'Rail Gun trail', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). After a Rail Gun the beam\'s line stays lethal this long: anyone but the shooter who runs into it dies. Off: no trail.',
     options: [{ value: 'off', label: 'Off' }, { value: '0.3', label: '0.3 s' }, { value: '0.5', label: '0.5 s' }, { value: '0.8', label: '0.8 s' }, { value: '1.2', label: '1.2 s' }],
   },
   {

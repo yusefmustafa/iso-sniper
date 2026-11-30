@@ -7,7 +7,8 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type GameSt
  *
  *   Phase    your next phaseCharges (3) rolls are blinks: most of phaseDistance instantly, then a
  *            short skid. It can cross cover when there is room on the far side.
- *   Super Railshot  the next railshotShots Rail Shots (roll into the kneel) are huge beams: through every player and all cover
+ *   Rail Gun  Aim kneels and charges (kneelChargeTime, no shot until then); the next railshotShots
+ *            charged shots are huge beams: through every player and all cover
  *            (not the arena's outer walls), lethal, and the line burns for railTrailTime after.
  *   Shotgun  the next shotgunShots shots are short range blasts that fill a wide cone.
  *   Ricochet the next ricochetShots rifle shots bounce once off the first wall they hit, like a
@@ -16,7 +17,7 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type GameSt
  *            grows back along the shot's line, past the shooter, to the wall behind them.
  *   Shield   a bubble around you that takes the next hit for you, then breaks.
  *
- * Each kind has a category (bullet: Super Railshot, Shotgun, Ricochet, Tripwire; dash: Phase; shield:
+ * Each kind has a category (bullet: Rail Gun, Shotgun, Ricochet, Tripwire; dash: Phase; shield:
  * Shield). You hold one per category: a new pickup replaces the old one in its category, and
  * power-ups from different categories work together.
  *
@@ -136,7 +137,7 @@ export function tickPickups(state: GameState, cfg: Config) {
   if (!state.sandbox) state.pickups = state.pickups.filter((k) => k.life >= 0);
 }
 
-/** The kinds that spawn in online matches. (FMJ was left out; the Super Railshot that replaced it spawns, 2026-11-29.) */
+/** The kinds that spawn in online matches. (FMJ was left out; the Rail Gun that replaced it spawns, 2026-11-29.) */
 export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS;
 
 /**
