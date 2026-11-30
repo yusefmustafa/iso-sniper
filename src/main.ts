@@ -35,7 +35,7 @@ import { aimThrough, createGame, fpsScoped, hipSpreadDeg, secToTicks, shotOrigin
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
-import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
+import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 // Before the renderer, so the note still shows if WebGL can't start at all.
@@ -112,7 +112,7 @@ let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ??
 const saveColor = (c: number) => { myColor = c; if (BOT) return; try { localStorage.setItem(COLOR_KEY, String(c)); } catch { /* not saved */ } };
 const saveName = (n: string) => { myName = cleanName(n); if (BOT) return; try { localStorage.setItem(NAME_KEY, myName); } catch { /* not saved */ } };
 // The rules this browser last picked as host. A hosting bot tab can be told `&mode=hp`.
-const RULES_KEY = 'snipefight:rules2'; // 2: Blitz became five 1.5 minute games on the Firing Range first (2026-11-30): old saved picks start over
+const RULES_KEY = 'snipefight:rules3'; // 3: Blitz games 1:15 (2: five games on the Firing Range first (2026-11-30): old saved picks start over
 // Prod never hosts a dev-only mode, even if the dev build (same storage) saved one.
 const hostRules = (r: unknown): MatchRules => { const c = cleanRules(r); return modeAllowed(c.mode) ? c : { ...c, mode: DEFAULT_RULES.mode }; };
 let myRules: MatchRules = BOT
@@ -737,8 +737,8 @@ function handleEvents(events: SimEvent[]) {
   for (const e of events) {
     if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', `${names[state.eight.turn]?.toUpperCase()} BREAKS · YOUR BULLET IS THE CUE`, 2.2);
     else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', 'SINK YOUR BALLS · ONE SHOT KILLS', 2);
-    else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1} OF ${state.series.maps.length}`, `${(MAPS[state.arena.map ?? '']?.name ?? '').toUpperCase()} · ${state.rules.minutes} MIN · MOST KILLS WINS`, 1.8);
-    else if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, blitz ? `${state.rules.minutes} MIN · MOST KILLS WINS` : '', blitz ? 1.6 : 0.9);
+    else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1} OF ${state.series.maps.length}`, `${(MAPS[state.arena.map ?? '']?.name ?? '').toUpperCase()} · ${minutesText(state.rules.minutes)} · MOST KILLS WINS`, 1.8);
+    else if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, blitz ? `${minutesText(state.rules.minutes)} · MOST KILLS WINS` : '', blitz ? 1.6 : 0.9);
     if (e.type === 'potted' && e.owner >= 0) hud.feed(`${tag(e.owner)} +1 · ball ${e.ball} sunk${e.by >= 0 && e.by !== e.owner ? ` by ${tag(e.by)}` : ''}`);
     if (e.type === 'potted' && e.owner < 0) hud.feed(e.foul ? `${e.by >= 0 ? tag(e.by) : 'Someone'} sank the 8 too early · −1, it comes back` : `${tag(e.by)} sank the 8!`, 4);
     if (e.type === 'pocketed') hud.feed(e.by !== e.player ? `${tag(e.by)} +1 · knocked ${tag(e.player)} into a pocket` : `${tag(e.player)} fell into a pocket`);
@@ -838,8 +838,8 @@ function tick() {
     if (!BOT) cmd.wait = holdForTurn(session.state);
     if (playAgain) { cmd.start = true; playAgain = false; }
     if (nextPick) { cmd.next = nextPick; nextPick = 0; }
-    // A hosting bot calls the rematch a few seconds after the results, so a stress test keeps going.
-    if (BOT_HOST && session.state.phase === 'matchEnd' && session.state.slowmoTicks === 0) cmd.start = ++botResultsTicks > 5 * config.tickRate;
+    // A hosting bot calls the rematch a few seconds after the results, so a stress test keeps going (between Blitz games the next map starts by itself).
+    if (BOT_HOST && session.state.phase === 'matchEnd' && session.state.slowmoTicks === 0 && !(session.state.series && !session.state.series.done)) cmd.start = ++botResultsTicks > 5 * config.tickRate;
     else botResultsTicks = 0;
     input.endTick();
     const before = session.state.players.map((p) => ({ x: p.x, z: p.z }));
