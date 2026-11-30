@@ -156,7 +156,8 @@ export class ThemeInstance {
       o.fade += (want - o.fade) * Math.min(1, dt * 10);
       const faded = o.fade < 0.99;
       for (const m of o.mats) {
-        m.transparent = faded;
+        // The shader bakes in whether it's opaque, so flipping this needs a recompile (a cached one).
+        if (m.transparent !== faded) { m.transparent = faded; m.needsUpdate = true; }
         m.opacity = o.fade;
         m.depthWrite = true;
       }
