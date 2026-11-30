@@ -1,5 +1,5 @@
 // Aim sensitivity on touch. Run `npm run dev -- --port 5179` first, then: node tools/touch-sens-stress.cjs
-// Turns the AIM (laser) and FIRE (hip) sticks through the same thumb arc at 100% and at the phone
+// Turns the AIM (laser) and HIPFIRE (hip) sticks through the same thumb arc at 100% and at the phone
 // default, and checks the aim turned 85% as far. Also checks the Settings slider.
 const { chromium } = require('playwright');
 const deg = (r) => r * 180 / Math.PI;

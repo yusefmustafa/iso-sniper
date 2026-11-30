@@ -9,13 +9,14 @@ import { screenToWorldDir, type InputDevice } from './devices';
  * and controller. Twin sticks:
  *
  * - Left half: a move stick that appears where your thumb lands. Pushed to the edge, you sprint.
- * - FIRE: a stick. Drag it to point the hip-fire cone, lift to shoot. A plain tap shoots where
+ * - HIPFIRE: a stick. Drag it to point the hip-fire cone, lift to shoot. A plain tap shoots where
  *   you already face. Drag out and back to the middle before lifting to cancel. Shooting
  *   interrupts a sprint.
  * - ADS: a stick too. Holding it raises the laser (slow walk, exact shot); drag to aim it, lift
- *   to shoot. Same tap and cancel rules as FIRE.
- * - ROLL: roll. (Holding a Rail Gun, ADS kneels and charges it; lift ADS once charged to fire.)
- * - Anywhere else on the right half: turn without shooting.
+ *   to shoot. Same tap and cancel rules as HIPFIRE.
+ * - ROLL: roll, in the middle of the cluster (the corner) since it's used most. (Holding a Rail Gun,
+ *   ADS kneels and charges it; lift ADS once charged to fire.)
+ * The rest of the right half does nothing: HIPFIRE and AIM are the aim sticks.
  */
 
 const STICK_R = 64; // px from the stick's center to its edge
@@ -46,11 +47,9 @@ export class TouchControls implements InputDevice {
   onMenu: () => void = () => {};
 
   private move = stick();
-  private look = stick(); // the free right side: turn without shooting
-  private fire = stick(); // the FIRE button, as a stick
+  private fire = stick(); // the HIPFIRE button, as a stick
   private ads = stick(); // the ADS button, as a stick
   private moveEl: HTMLElement;
-  private lookEl: HTMLElement;
   private fireEl: HTMLElement;
   private adsEl: HTMLElement;
   private rollHeld = false;
@@ -74,19 +73,17 @@ export class TouchControls implements InputDevice {
     this.el = document.createElement('div');
     this.el.className = 'touch';
     this.el.innerHTML = `
-      <div class="tzone left"></div><div class="tzone right"></div>
-      <div class="tstick move"><i></i></div><div class="tstick look"><i></i></div>
+      <div class="tzone left"></div><div class="tzone right"></div><!-- right: swallows stray touches, no stick -->
+      <div class="tstick move"><i></i></div>
       <button class="tbtn tjoy ads" aria-label="Aim: hold, drag to aim, lift to shoot"><b>AIM</b><i></i></button>
       <button class="tbtn roll" aria-label="Roll">ROLL</button>
-      <button class="tbtn tjoy fire" aria-label="Fire: drag to aim, lift to shoot"><b>FIRE</b><i></i></button>
+      <button class="tbtn tjoy fire" aria-label="Hipfire: drag to aim, lift to shoot"><b>HIPFIRE</b><i></i></button>
       <button class="tbtn menu" aria-label="Menu"><span></span><span></span></button>`;
     parent.appendChild(this.el);
     this.moveEl = this.el.querySelector('.tstick.move')!;
-    this.lookEl = this.el.querySelector('.tstick.look')!;
     this.fireEl = this.el.querySelector('.tbtn.fire')!;
     this.adsEl = this.el.querySelector('.tbtn.ads')!;
     this.bindFloating(this.el.querySelector('.tzone.left')!, this.move, this.moveEl);
-    this.bindFloating(this.el.querySelector('.tzone.right')!, this.look, this.lookEl);
     this.bindShooter(this.fireEl, this.fire, false);
     this.bindShooter(this.adsEl, this.ads, true);
     this.bindButton(this.el.querySelector('.tbtn.roll')!, (down) => {
@@ -119,15 +116,15 @@ export class TouchControls implements InputDevice {
   tapStart() { this.startTap = true; this.pressed = true; }
 
   private releaseAll() {
-    for (const s of [this.move, this.look, this.fire, this.ads]) s.id = null;
+    for (const s of [this.move, this.fire, this.ads]) s.id = null;
     this.rollHeld = this.rollLatched = this.shotQueued = false;
     this.rollAt = -1e9;
-    for (const v of [this.moveEl, this.lookEl]) v.classList.remove('on');
+    this.moveEl.classList.remove('on');
     for (const b of [this.fireEl, this.adsEl]) { b.classList.remove('down', 'hot'); this.knob(b, 0, 0); }
     this.el.classList.remove('ads-on');
   }
 
-  /** A stick that appears where the thumb lands (move, and turning on the free right side). */
+  /** A stick that appears where the thumb lands (move, on the left half). */
   private bindFloating(zone: HTMLElement, s: Stick, v: HTMLElement) {
     zone.addEventListener('pointerdown', (e) => {
       if (s.id !== null) return;
@@ -157,7 +154,7 @@ export class TouchControls implements InputDevice {
   }
 
   /**
-   * A button that turns into a stick under the thumb (FIRE and ADS): the stick is centered where
+   * A button that turns into a stick under the thumb (HIPFIRE and ADS): the stick is centered where
    * the thumb lands. Lifting shoots: along the drag, or straight ahead for a plain tap. Dragging out and
    * back to the middle before lifting cancels.
    */
@@ -269,11 +266,11 @@ export class TouchControls implements InputDevice {
     const adsDown = this.ads.id !== null;
     if (inWindow && adsDown) this.rollLatched = true;
 
-    // Aim: whichever stick is pushed past its deadzone, the shooting sticks first.
+    // Aim: whichever stick is pushed past its deadzone, AIM first.
     let push: number | null = null;
     let raw: number | null = null;
     let active: Stick | null = null;
-    for (const s of [this.ads, this.fire, this.look]) {
+    for (const s of [this.ads, this.fire]) {
       const a = this.read(s);
       if (a.mag > AIM_DEAD) {
         raw = this.toAim(playerPos, a);
@@ -284,7 +281,7 @@ export class TouchControls implements InputDevice {
     }
     // Sensitivity (Settings): turning the thumb turns the aim by that much times the sensitivity.
     // The stick's id is part of the key, so each new press starts from where the thumb points.
-    const stickAim = this.scaled.update(raw, undefined, active ? `${active === this.ads ? 'a' : active === this.fire ? 'f' : 'l'}${active.id}` : null);
+    const stickAim = this.scaled.update(raw, undefined, active ? `${active === this.ads ? 'a' : 'f'}${active.id}` : null);
     if (stickAim !== null) { this.lastAim = stickAim; this.hasAimed = true; }
     this.push.update(push, performance.now());
     // Lock-on: pointing roughly at a player keeps the aim on them as you both move (lockOn.ts).

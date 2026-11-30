@@ -41,9 +41,9 @@ export const clockText = (ticks: number) => {
 
 const CONTROLS: [string, string, string, string][] = [
   ['Move', 'WASD', 'Left stick', 'Left thumb'],
-  ['Look', 'Mouse', 'Right stick', 'Drag FIRE or AIM'],
+  ['Look', 'Mouse', 'Right stick', 'Drag HIPFIRE or AIM'],
   ['Aim', 'Hold right click', 'Hold LT', 'Hold AIM'],
-  ['Shoot', 'Left click', 'RT', 'Lift FIRE or AIM (tap: straight ahead)'],
+  ['Shoot', 'Left click', 'RT', 'Lift HIPFIRE or AIM (tap: straight ahead)'],
   ['Cancel shot', '', '', 'Drag back to center, then lift'],
   ['Sprint', 'Hold Shift', 'Hold LB', 'Left thumb to the edge'],
   ['Roll', 'Space', 'A', 'ROLL'],
