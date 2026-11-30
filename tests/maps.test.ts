@@ -95,6 +95,13 @@ describe('maps', () => {
         expect(f(d0).x).toBeCloseTo(d1.x); expect(f(d0).z).toBeCloseTo(d1.z);
       });
 
+      // yusef, 2026-11-30: cover lower than the rifle looks like you could shoot over it. Everything
+      // that stops a shot stands at least chest high (the original Yard and the Ring keep theirs).
+      if (!['yard', 'ring', 'table'].includes(map.id)) it('every piece of cover stands chest high, so it reads as a wall', () => {
+        for (const b of map.boxes) expect(b.h, `${map.id} ${b.kind} at ${b.x},${b.z}`).toBeGreaterThanOrEqual(1.5);
+        for (const m of map.movers ?? []) expect(m.h, `${map.id} ${m.kind}`).toBeGreaterThanOrEqual(1.5);
+      });
+
       it('practice sets up there with every pad in the clear', () => {
         const s = createSandbox(1, undefined, true, map.id);
         expect(s.arena.map).toBe(map.id);
