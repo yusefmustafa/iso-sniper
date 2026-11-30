@@ -407,7 +407,7 @@ function fpsCommand(cmd: Command, me: PlayerState) {
   if (!fpsAim.active) { fpsAim.begin(me.aim); fpsTouch?.reset(); }
   const sc = scheme();
   const pad = input.active instanceof Gamepad ? input.active : null;
-  const sticks = sc === 'pad' && pad ? [pad.rightX()] : sc === 'touch' && fpsTouch ? [fpsTouch.stick(0), fpsTouch.stick(1)] : [];
+  const sticks = sc === 'pad' && pad ? [pad.rightX()] : sc === 'touch' && fpsTouch ? [fpsTouch.stick()] : [];
   // Sticks get the same aim help as the touch laser (it leans toward a target you nearly cover).
   const assist = sc === 'kbm' || state.eight ? null : (yaw: number) => touchAssist(state, me.id, me, yaw, config);
   fpsAim.update(1 / config.tickRate, sc, sticks, assist);

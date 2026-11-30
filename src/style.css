@@ -674,9 +674,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 
 .fps-touch { position: fixed; inset: 0; z-index: 3; display: none; pointer-events: none; touch-action: none; }
 .fps-touch.on { display: block; }
-.fps-touch .fzone { position: absolute; top: 25%; bottom: 0; pointer-events: auto; touch-action: none; }
-.fps-touch .fzone.l { left: 0; width: 42%; }
-.fps-touch .fzone.r { right: 0; width: 34%; top: 25%; bottom: 0; right: calc(130px + env(safe-area-inset-right)); width: 26%; }
+.fps-touch .fzone { position: absolute; inset: 0; pointer-events: auto; touch-action: none; } /* the whole screen; SHOOT and X sit on top */
 .fps-touch .fzone > span { position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
   font: 800 11px/1 inherit; letter-spacing: 0.12em; color: rgba(255,255,255,0.45); }
 .fps-touch .fstick { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; display: none;
