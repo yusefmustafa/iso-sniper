@@ -100,8 +100,6 @@ export class GameRenderer {
   readonly fpsCamera = new THREE.PerspectiveCamera(FPS_FOV, 1, 0.05, 140);
   /** True while the last frame was drawn in first person. */
   firstPerson = false;
-  /** Seconds the first person view stays up after the FPS Railgun shot, so you see the beam land. */
-  fpsLinger = 0;
   private sceneBg = new THREE.Color(0x14161c);
   private fpsBg = new THREE.Color(0x2b3342); // first person: a lighter sky, so the horizon reads
 
@@ -343,7 +341,6 @@ export class GameRenderer {
   /** React to sim events with one-off effects. */
   onEvents(events: SimEvent[], state: GameState) {
     for (const e of events) {
-      if (e.type === 'shot' && e.player === this.fpsPlayer && this.firstPerson && e.railshot) this.fpsLinger = 0.45;
       if (e.type === 'shot' && e.pellets) {
         // Shotgun blast: a fan of short tracers, a big flash and kick.
         for (const q of e.pellets) {
@@ -549,9 +546,8 @@ export class GameRenderer {
     // FPS Railgun: once scoped, this player looks out from the scope (their own body hidden).
     const me = this.fpsPlayer !== null ? state.players[this.fpsPlayer] : undefined;
     const scoped = !!me && fpsScoped(me, config);
-    if (scoped || !me) this.fpsLinger = 0;
-    else if (this.fpsLinger > 0) this.fpsLinger = Math.max(0, this.fpsLinger - dt);
-    this.firstPerson = scoped || this.fpsLinger > 0;
+    // The moment the shot goes out you're back in the isometric view, to watch the beam.
+    this.firstPerson = scoped;
     (this.scene.background as THREE.Color).copy(this.firstPerson ? this.fpsBg : this.sceneBg);
     (this.scene.fog as THREE.Fog).color.copy(this.firstPerson ? this.fpsBg : this.sceneBg);
     if (me && this.firstPerson) {

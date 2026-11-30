@@ -68,12 +68,13 @@ const STICK_R = 60;
 interface Pad { id: number | null; ox: number; oy: number; x: number }
 
 /**
- * Phone controls while scoped: two look sticks (left turns fast, right fine-tunes), SHOOT, and
- * an X that backs out of the scope. Only the horizontal push matters: shots are flat.
+ * Phone controls while scoped: one look stick that appears wherever your thumb lands (either side
+ * of the screen), SHOOT, and an X that backs out of the scope. Only the horizontal push matters:
+ * shots are flat.
  */
 export class FpsTouch {
   readonly el: HTMLElement;
-  private sticks: Pad[] = [{ id: null, ox: 0, oy: 0, x: 0 }, { id: null, ox: 0, oy: 0, x: 0 }];
+  private sticks: Pad[] = [{ id: null, ox: 0, oy: 0, x: 0 }];
   private knobs: HTMLElement[] = [];
   private shootQueued = false;
   /** X was tapped: leave the scope (stays set until reset). */
@@ -83,8 +84,7 @@ export class FpsTouch {
     this.el = document.createElement('div');
     this.el.className = 'fps-touch';
     this.el.innerHTML = `
-      <div class="fzone l"><div class="fstick"><i></i></div><span>TURN</span></div>
-      <div class="fzone r"><div class="fstick"><i></i></div><span>FINE AIM</span></div>
+      <div class="fzone"><div class="fstick"><i></i></div><span>DRAG ANYWHERE TO AIM</span></div>
       <button class="fbtn shoot" aria-label="Shoot">SHOOT</button>
       <button class="fbtn cancel" aria-label="Leave the scope">✕</button>`;
     parent.appendChild(this.el);
@@ -129,8 +129,8 @@ export class FpsTouch {
     zone.addEventListener('pointercancel', up);
   }
 
-  /** -1..1 horizontal push of the turn stick (0) and the fine stick (1). */
-  stick(i: 0 | 1) { return this.sticks[i].id === null ? 0 : this.sticks[i].x; }
+  /** -1..1 horizontal push of the look stick. */
+  stick() { return this.sticks[0].id === null ? 0 : this.sticks[0].x; }
 
   /** A SHOOT tap since the last call. */
   takeShot() { const s = this.shootQueued; this.shootQueued = false; return s; }
