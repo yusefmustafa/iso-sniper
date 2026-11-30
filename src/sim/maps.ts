@@ -272,28 +272,30 @@ const AIRPORT: MapDef = {
   practice: { x: -14, z: 0.5 },
 };
 
-// ---------------------------------------------------------------- Coffee shop
+// ---------------------------------------------------------------- Diner
 
-const COFFEE: MapDef = {
-  id: 'coffee', name: 'Coffee Shop', width: 34, depth: 22,
+/**
+ * A spaced-out 90s diner (yusef, 2026-11-30; it was a coffee shop): a chrome counter in the
+ * middle, high-backed vinyl booths along the windows, a jukebox, arcade cabinets, a pie case.
+ * Every piece of cover stands at least chest high, so what stops a bullet looks like it would.
+ */
+const DINER: MapDef = {
+  id: 'diner', name: 'Diner', width: 34, depth: 22,
   boxes: sym([
-    { x: 0, z: 0, w: 5, d: 1.2, h: 1.1, kind: 'counter' },
-    { x: -1.6, z: -3.4, w: 2, d: 0.8, h: 1.1, kind: 'display' },
-    { x: -11, z: -9.4, w: 3, d: 2, h: 1.3, kind: 'booth' },
-    { x: -5.4, z: -9.4, w: 3, d: 2, h: 1.3, kind: 'booth' },
-    { x: -7, z: -3.6, w: 1.1, d: 1.1, h: 0.8, kind: 'cafetable' },
-    { x: -11.6, z: 2.6, w: 1.1, d: 1.1, h: 0.8, kind: 'cafetable' },
-    { x: -3.8, z: 4.6, w: 1.1, d: 1.1, h: 0.8, kind: 'cafetable' },
-    { x: -8.6, z: 6.6, w: 1.1, d: 1.1, h: 0.8, kind: 'cafetable' },
-    { x: -10.6, z: -4.4, w: 0.9, d: 2.4, h: 0.95, kind: 'sofa' },
+    { x: 0, z: 0, w: 6, d: 1.2, h: 1.5, kind: 'counter' },
+    { x: -1.6, z: -3.6, w: 2, d: 0.8, h: 1.5, kind: 'piecase' },
+    { x: -11, z: -9.4, w: 3, d: 2, h: 1.5, kind: 'booth' },
+    { x: -5.4, z: -9.4, w: 3, d: 2, h: 1.5, kind: 'booth' },
+    { x: -9.6, z: 5.6, w: 3, d: 2, h: 1.5, kind: 'booth' },
+    { x: -10.6, z: -4.4, w: 0.9, d: 2.4, h: 1.5, kind: 'planter' },
+    { x: -14.8, z: -4.2, w: 1.1, d: 0.8, h: 1.7, kind: 'jukebox' },
+    { x: -5.6, z: 1.2, w: 0.9, d: 2.0, h: 1.9, kind: 'arcade' },
     { x: -15.4, z: 9.4, w: 0.9, d: 0.9, h: 1.6, kind: 'plant' },
-    { x: -14.2, z: -4.2, w: 1.0, d: 1.0, h: 1.6, kind: 'plant' },
-    { x: -5.6, z: 1.2, w: 0.6, d: 2.6, h: 2.0, kind: 'shelf' },
   ]),
   duel: duelAt(14.6),
   corners: cornersAt(14.4, 7.4),
   respawns: symPts([{ x: -14.6, z: 0 }, { x: -14.4, z: -7.4 }, { x: -14.4, z: 7.4 }, { x: -8.2, z: -7 }, { x: -1, z: 8.6 }, { x: -8.4, z: 1.6 }, { x: -4.2, z: -6 }]),
-  powerSpots: symPts([{ x: 0, z: -1.8 }, { x: -9, z: -1.4 }, { x: -12.6, z: 7 }]),
+  powerSpots: symPts([{ x: 0, z: -1.8 }, { x: -8.2, z: -1.4 }, { x: -13.2, z: 7.4 }]),
   practice: { x: -12, z: 0.4 },
 };
 
@@ -421,4 +423,4 @@ const SKYJACK: MapDef = {
   practice: { x: -12, z: 1.2 },
 };
 
-export const THEMED_MAPS: MapDef[] = [BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, COFFEE, SLUMS, TRAIN, SKYJACK];
+export const THEMED_MAPS: MapDef[] = [BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, SKYJACK];
