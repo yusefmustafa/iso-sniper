@@ -78,11 +78,10 @@ const cornersAt = (x: number, z: number) => [{ x: -x, z: -z }, { x, z }, { x, z:
 const PADDOCK: P[] = [{ x: -15.2, z: 8.6 }, { x: -6.4, z: 8.6 }, { x: -6.4, z: 10.8 }, { x: -15.2, z: 10.8 }];
 const PADDOCK_LEN = 2 * 8.8 + 2 * 2.2;
 const HORSE_PERIOD = Math.round((PADDOCK_LEN / 1.3) * 60); // a slow walk, 1.3 m/s
-const horses: MoverDef[] = [0, 1].flatMap((k): MoverDef[] => {
-  const base = { kind: 'horse', len: 2.2, wid: 0.8, h: 1.7, closed: true, period: HORSE_PERIOD, offset: k * Math.round(HORSE_PERIOD / 2), variant: k, bump: 0.6 };
-  // The right-hand paddock is the left one mirrored, so the two horses are always each other's mirror image.
-  return [{ ...base, path: PADDOCK }, { ...base, variant: k + 2, path: PADDOCK.map(flipX) }];
-});
+// One horse a paddock (was two; yusef 2026-11-30: fewer, now that they kill). The right-hand paddock
+// is the left one mirrored, so the two horses are always each other's mirror image.
+const HORSE = { kind: 'horse', len: 2.2, wid: 0.8, h: 1.7, closed: true, period: HORSE_PERIOD, offset: 0, variant: 0, bump: 0.6 };
+const horses: MoverDef[] = [{ ...HORSE, path: PADDOCK }, { ...HORSE, variant: 2, path: PADDOCK.map(flipX) }];
 
 const BARN: MapDef = {
   id: 'barn', name: 'Barn', width: 42, depth: 26, symmetry: 'mirrorX',
@@ -140,18 +139,22 @@ const FOREST: MapDef = {
 // ---------------------------------------------------------------- Highway
 
 /**
- * Traffic: two vehicles a lane, 30 m apart, 10 m/s. The two lanes run opposite ways, in step, so the
- * map stays symmetric. Getting hit kills you, and in Blitz costs you a point (yusef, 2026-11-30).
+ * Traffic (yusef 2026-11-30: faster, less often): 20 m/s, one vehicle through each lane every 7 s,
+ * a car and then a truck. The road runs 140 m off each end, so most of the time the lanes are clear
+ * and you can cross, if you time it. The two lanes run opposite ways, in step, so the map stays
+ * symmetric. Getting hit kills you, and in Blitz costs you a point.
  */
 const LANE_Z = 9.6;
-const LANE_PERIOD = 360; // ticks for 60 m at 10 m/s
+const ROAD_END = 140; // the path runs from -140 to 140: 280 m
+const LANE_SPEED = 20;
+const LANE_PERIOD = Math.round(((2 * ROAD_END) / LANE_SPEED) * 60); // 840 ticks: 14 s, two vehicles a lap
 const traffic: MoverDef[] = [0, 1].flatMap((k) => {
   const kind = k === 1 ? 'truck' : 'car';
   const len = kind === 'truck' ? 6.4 : 4.3;
-  const base = { kind, len, wid: 2, h: kind === 'truck' ? 2.6 : 1.5, closed: false, period: LANE_PERIOD, offset: k * 180, variant: k, bump: 1, lethal: true };
+  const base = { kind, len, wid: 2, h: kind === 'truck' ? 2.6 : 1.5, closed: false, period: LANE_PERIOD, offset: k * (LANE_PERIOD / 2), variant: k, bump: 1 };
   return [
-    { ...base, path: [{ x: 30, z: -LANE_Z }, { x: -30, z: -LANE_Z }] },
-    { ...base, path: [{ x: -30, z: LANE_Z }, { x: 30, z: LANE_Z }] },
+    { ...base, path: [{ x: ROAD_END, z: -LANE_Z }, { x: -ROAD_END, z: -LANE_Z }] },
+    { ...base, path: [{ x: -ROAD_END, z: LANE_Z }, { x: ROAD_END, z: LANE_Z }] },
   ];
 });
 
@@ -215,23 +218,48 @@ const CONCERT: MapDef = {
 
 // ---------------------------------------------------------------- Wrestling ring
 
+/**
+ * The Bull (yusef 2026-11-30: a stage hazard every 30 s, a big wrestler charging across at full
+ * speed, flattening anyone in his path). He storms down one lane, then 30 s later back along the
+ * other: the second run is the first one turned 180 degrees, so over a match both sides face the
+ * same. Off the mat he loops far out of sight, which is what spaces the runs 30 s apart.
+ */
+export const BULL_Z = 2.18; // his two lanes, z = +BULL_Z (running +x) and -BULL_Z (running -x)
+export const BULL_SPEED = 11; // m/s
+export const BULL_EVERY = 30 * 60; // ticks between charges
+const BULL_IN = 22; // the lane runs from x = -22 to 22, past the ropes at 18
+const BULL_OUT = 22 + ((2 * BULL_EVERY / 60) * BULL_SPEED - 4 * BULL_IN - 4 * BULL_Z) / 4; // the loop out of sight
+export const BULL: MoverDef = {
+  kind: 'bull', len: 1.5, wid: 1.3, h: 2.3, closed: true, bump: 1.3, variant: 0,
+  path: [
+    { x: -BULL_IN, z: BULL_Z }, { x: BULL_IN, z: BULL_Z }, { x: BULL_OUT, z: BULL_Z }, { x: BULL_OUT, z: -BULL_Z },
+    { x: BULL_IN, z: -BULL_Z }, { x: -BULL_IN, z: -BULL_Z }, { x: -BULL_OUT, z: -BULL_Z }, { x: -BULL_OUT, z: BULL_Z },
+  ],
+  period: 2 * BULL_EVERY,
+  // First charge at tick 1980 (30 s after the 3 s countdown), then every 30 s. Until tick 1800
+  // he waits out of sight (otherwise the run on the same beat would come right at the start).
+  offset: 2 * BULL_EVERY - 1980,
+  from: BULL_EVERY,
+};
+
 const RING: MapDef = {
   id: 'ring', name: 'Wrestling Ring', width: 36, depth: 24,
   boxes: sym([
     { x: 0, z: 0, w: 2.4, d: 1.2, h: 0.9, kind: 'tablepile' },
-    { x: -6, z: -3.8, w: 2.1, d: 0.8, h: 0.85, kind: 'table' },
-    { x: -10.4, z: 4.2, w: 0.8, d: 2.1, h: 0.85, kind: 'tablev' },
+    { x: -6, z: -4.4, w: 2.1, d: 0.8, h: 0.85, kind: 'table' },
+    { x: -10.4, z: 4.8, w: 0.8, d: 2.1, h: 0.85, kind: 'tablev' },
     { x: -3.6, z: 5, w: 1.7, d: 1.0, h: 2.6, kind: 'ladder' },
     { x: -13.4, z: -5.6, w: 1.6, d: 1.3, h: 1.1, kind: 'steps' },
     { x: -9.6, z: -8.4, w: 1.0, d: 1.0, h: 1.6, kind: 'chairs' },
     { x: -2.8, z: -8.6, w: 3, d: 0.9, h: 1.0, kind: 'announce' },
     { x: -15.6, z: 6.8, w: 1.0, d: 1.0, h: 1.6, kind: 'chairs' },
   ]),
+  movers: [BULL],
   duel: duelAt(14.8),
   corners: cornersAt(14.6, 8.6),
-  respawns: symPts([{ x: -14.8, z: 0 }, { x: -14.6, z: -8.6 }, { x: -14.6, z: 8.6 }, { x: -6.4, z: -10 }, { x: -7.4, z: 1.6 }, { x: 0, z: -4.4 }, { x: -12.6, z: 9.8 }]),
-  powerSpots: symPts([{ x: 0, z: -2.2 }, { x: -9.2, z: 0.4 }, { x: -6.4, z: 9.6 }]),
-  practice: { x: -12, z: 2.5 },
+  respawns: symPts([{ x: -14.8, z: 0 }, { x: -14.6, z: -8.6 }, { x: -14.6, z: 8.6 }, { x: -6.4, z: -10 }, { x: -7.4, z: 0 }, { x: 0, z: -4.4 }, { x: -12.6, z: 9.8 }]),
+  powerSpots: symPts([{ x: 0, z: -4.2 }, { x: -9.2, z: 0 }, { x: -6.4, z: 9.6 }]),
+  practice: { x: -12, z: 0 },
 };
 
 // ---------------------------------------------------------------- Airport (inside the terminal)
@@ -312,8 +340,6 @@ const SLUMS: MapDef = {
     { x: -15.6, z: 8.8, w: 3.2, d: 3, h: 2.7, kind: 'shack' },
     { x: -3.4, z: 9.4, w: 3, d: 2.4, h: 2.6, kind: 'shack3' },
     { x: -6.6, z: -1.4, w: 1.1, d: 1.1, h: 1.5, kind: 'barrel' },
-    { x: -12.8, z: -1.6, w: 1.4, d: 1.4, h: 1.6, kind: 'crates' },
-    { x: -1.4, z: 3.4, w: 1.2, d: 1.2, h: 1.6, kind: 'crates' },
     { x: -11.6, z: 6.2, w: 3.2, d: 0.3, h: 1.6, kind: 'tinwall' },
     { x: -19.4, z: -2.2, w: 1.0, d: 1.0, h: 1.5, kind: 'barrel' },
   ]),

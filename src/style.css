@@ -487,6 +487,12 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .join .rules .eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--quiet); }
 .join .rules-title { margin: 2px 0 0; font-size: 18px; font-weight: 800; letter-spacing: 0.02em; }
 .join .rules-head button { width: auto; margin: 0; flex: none; padding: 8px 14px; font-size: 13px; }
+.join .rules-title .ffa { display: inline-block; vertical-align: 3px; margin-left: 10px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800;
+  letter-spacing: 0.1em; text-transform: uppercase; background: #ff8a3d; color: #1a1209; }
+.join .rules-facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
+.join .rules-facts > div { flex: 1 1 0; min-width: 110px; padding: 7px 10px; border-radius: 9px; background: rgba(255,255,255,0.06); }
+.join .rules-facts dt { margin: 0; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--quiet); }
+.join .rules-facts dd { margin: 2px 0 0; font-size: 15px; font-weight: 800; }
 .join .rules-detail { margin: 8px 0 0; font-size: 13px; color: var(--quiet); line-height: 1.4; }
 .join .rules .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
 .join .rules .field > span { font-size: 13px; font-weight: 700; color: var(--quiet); letter-spacing: 0.04em; }

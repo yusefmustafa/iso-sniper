@@ -30,23 +30,28 @@ export type LobbyView =
 /** A map's name for the rules card ('random' reads Random). */
 export function mapName(id: string | undefined): string {
   if (id === 'random') return 'Random map';
-  return MAPS[id ?? 'yard']?.name ?? 'Yard';
+  return MAPS[id ?? 'yard']?.name ?? 'Arena';
 }
 
 /** The map after a step through the list (Random comes after the last map). */
 export function stepMap(id: string | undefined, by: number): string {
   const list = [...MAP_IDS, 'random'];
-  const i = Math.max(0, list.indexOf(id ?? 'yard'));
+  const i = Math.max(0, list.indexOf(id ?? 'random'));
   return list[(i + by + list.length * 4) % list.length];
 }
 
-/** One line naming the mode, and one saying how it plays. */
-export function rulesSummary(r: MatchRules): { title: string; detail: string } {
+/**
+ * The rules at a glance: the mode, whether it's every player for themselves, the settings as
+ * labeled facts (Time limit, Map...), and a line on how it plays. yusef 2026-11-30: one run-on
+ * line ("Blitz · 1 min · Yard") hid what the numbers meant and that it's a free-for-all.
+ */
+export function rulesSummary(r: MatchRules): { title: string; ffa: boolean; facts: [string, string][]; detail: string } {
   const where = mapName(r.map);
-  if (r.mode === 'blitz') return { title: `Blitz · ${r.minutes} min · ${where}`, detail: 'Every shot kills. Respawn after each kill. Most kills when time runs out wins.' };
-  if (r.mode === 'pool') return { title: `Pool Brawl · ${r.minutes} min`, detail: 'Shoot balls into pockets: a point for each of yours that drops. One shot kills (a point), and they come back where they fell. Fast balls slam players, maybe into a pocket. Clear your balls, then sink the 8 to win.' };
-  if (r.mode === 'eight') return { title: '8-Ball', detail: 'Take turns. Your bullet is the cue: shoot the white ball, sink your group, then the 8. Hold Aim for the power meter.' };
-  return { title: `HP · ${r.hp} HP · ${where}`, detail: `Last one standing wins the round. First to ${config.roundsToWin} rounds wins.` };
+  const time = `${r.minutes} min`;
+  if (r.mode === 'blitz') return { title: 'Blitz', ffa: true, facts: [['Time limit', time], ['Map', where]], detail: 'Every shot kills. Respawn after each kill. Most kills when time runs out wins.' };
+  if (r.mode === 'pool') return { title: 'Pool Brawl', ffa: true, facts: [['Time limit', time]], detail: 'Shoot balls into pockets: a point for each of yours that drops. One shot kills (a point), and they come back where they fell. Fast balls slam players, maybe into a pocket. Clear your balls, then sink the 8 to win.' };
+  if (r.mode === 'eight') return { title: '8-Ball', ffa: false, facts: [], detail: 'Take turns. Your bullet is the cue: shoot the white ball, sink your group, then the 8. Hold Aim for the power meter.' };
+  return { title: 'HP', ffa: true, facts: [['Health', `${r.hp} HP`], ['Map', where]], detail: `Last one standing wins the round. First to ${config.roundsToWin} rounds wins.` };
 }
 
 /** m:ss for the Blitz clock, counting up the last partial second so 0:00 only shows when time is up. */
@@ -354,7 +359,7 @@ export class Hud {
   private rulesCard(view: Extract<LobbyView, { kind: 'room' }>) {
     if (!view.hostFound) return '';
     const r = view.rules;
-    const { title, detail } = rulesSummary(r);
+    const { title, ffa, facts, detail } = rulesSummary(r);
     const editing = view.isHost && this.rulesOpen;
     const seg = (id: string, options: [string, string][], current: string, label: string) =>
       `<div class="seg" role="radiogroup" aria-label="${label}">${options.map(([v, text]) =>
@@ -362,7 +367,7 @@ export class Hud {
     let editor = '';
     if (editing) {
       const field = r.mode !== 'hp'
-        ? `<div class="field"><span>Time</span><div class="stepper">
+        ? `<div class="field"><span>Time limit</span><div class="stepper">
             <button data-id="rule-min" data-slot="-1" aria-label="Shorter" ${r.minutes <= MINUTES_MIN ? 'disabled' : ''}>−</button>
             <button data-id="rule-min" data-slot="cycle" class="value" title="Tap to cycle">${r.minutes} min</button>
             <button data-id="rule-min" data-slot="1" aria-label="Longer" ${r.minutes >= MINUTES_MAX ? 'disabled' : ''}>+</button></div></div>`
@@ -377,8 +382,9 @@ export class Hud {
       editor = `<div class="field"><span>Mode</span>${seg('rule-mode', ([['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl'], ['eight', '8-Ball']] as [string, string][]).filter(([m]) => modeAllowed(m)), r.mode, 'Mode')}</div>${mapField}${r.mode === 'eight' ? '' : field}`;
     }
     return `<div class="rules${editing ? ' open' : ''}">
-      <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}</p></div>
+      <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}${ffa ? '<span class="ffa">Free-for-all</span>' : ''}</p></div>
         ${view.isHost ? `<button data-id="customize" class="${editing ? 'primary' : ''}">${editing ? 'Done' : 'Customize'}</button>` : ''}</div>
+      ${editing || !facts.length ? '' : `<dl class="rules-facts">${facts.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl>`}
       ${editor}<p class="rules-detail">${escapeHtml(detail)}</p></div>`;
   }
 

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import type { Box } from '../../sim/types';
+import type { Box, MoverDef } from '../../sim/types';
+import { moverAt } from '../../sim/arena';
+import { BULL_Z } from '../../sim/maps';
 import { canvasTex, css, floorMesh, glowSprite, Kit, lightPool, rng, speckle } from './kit';
 
 import type { ThemeFn } from './theme';
@@ -12,6 +14,66 @@ import type { ThemeFn } from './theme';
  */
 
 const ROPES = [0xd02a2a, 0xf2f2f2, 0x2a52c8];
+const WARN = 2.2; // seconds of warning (the lane lights up) before The Bull hits the ropes
+
+/**
+ * The Bull: the ring's hazard (yusef 2026-11-30), a huge wrestler who charges a lane every 30 s.
+ * An original heavyweight: a horned bull mask, a black-and-crimson singlet with a gold belt, taped
+ * fists, a running charge with the head down and the horns out front. Faces +x.
+ */
+function bull(): { obj: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; body: THREE.Object3D } {
+  const SKIN = 0xb07850, SUIT = 0x1a1418, RED = 0xb8202a, GOLD = 0xe0b030, HORN = 0xeee4cc, BOOT = 0x141416;
+  const obj = new THREE.Group();
+  // The upper body leans into the charge; it pivots at the hips.
+  const body = new THREE.Group();
+  body.position.set(0, 1.05, 0);
+  body.rotation.z = -0.38;
+  const bk = new Kit(body);
+  bk.box(0, 0, 0, 0.6, 0.45, 0.76, SUIT, { mat: 'satin' }); // hips, the singlet
+  bk.box(-0.01, 0.3, 0, 0.66, 0.16, 0.82, GOLD, { mat: 'metal' }); // championship belt
+  bk.box(0.33, 0.27, 0, 0.05, 0.24, 0.34, 0xf4d860, { mat: 'metal' }); // its plate
+  bk.sphere(0, 0.82, 0, 0.56, SKIN, { seg: 14, sy: 0.82, mat: 'satin' }); // a barrel chest
+  bk.box(0.02, 0.42, 0, 0.74, 0.42, 0.86, RED, { mat: 'satin' }); // the singlet's top
+  for (const sz of [-1, 1]) bk.box(0.02, 0.8, sz * 0.24, 0.72, 0.5, 0.1, RED, { mat: 'satin' }); // straps
+  for (const sz of [-1, 1]) bk.sphere(0, 1.0, sz * 0.56, 0.26, SKIN, { seg: 12, mat: 'satin' }); // delts
+  // The mask: a bull's head, low and forward, horns sweeping out and ahead.
+  bk.sphere(0.34, 1.12, 0, 0.27, RED, { seg: 12, sy: 0.95, mat: 'satin' });
+  bk.box(0.5, 0.96, 0, 0.2, 0.2, 0.3, 0x3a1a1e, { mat: 'satin' }); // snout
+  bk.part(new THREE.TorusGeometry(0.07, 0.018, 6, 12), GOLD, 0.62, 0.98, 0, { ry: Math.PI / 2, mat: 'metal' }); // nose ring
+  for (const sz of [-1, 1]) {
+    bk.box(0.58, 1.16, sz * 0.1, 0.02, 0.06, 0.08, 0xfff2c0, { mat: 'glow' }); // eyes
+    bk.atR(0.36, 1.3, sz * 0.22, sz * -1.2, 0, -0.55, () => bk.cone(0, 0, 0, 0.1, 0.62, HORN, { seg: 10, mat: 'satin' }));
+  }
+  bk.flush();
+  obj.add(body);
+  // Arms pump; each swings from the shoulder (they lean with the body).
+  const arms: THREE.Object3D[] = [];
+  for (const sz of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(0, 1.0, sz * 0.66);
+    const ak = new Kit(arm);
+    ak.sphere(0, -0.3, 0, 0.17, SKIN, { seg: 10, sy: 1.9, mat: 'satin' }); // a huge upper arm
+    ak.sphere(0.1, -0.72, 0, 0.14, SKIN, { seg: 10, sy: 1.7, mat: 'satin' });
+    ak.box(0.12, -1.0, 0, 0.26, 0.22, 0.26, 0xf0ece0, { mat: 'rough' }); // taped fist
+    ak.flush();
+    body.add(arm); arms.push(arm);
+  }
+  // Legs: black tights, big boots, red knee pads.
+  const legs: THREE.Object3D[] = [];
+  for (const sz of [-1, 1]) {
+    const leg = new THREE.Group();
+    leg.position.set(0, 1.0, sz * 0.22);
+    const lk = new Kit(leg);
+    lk.box(0, -0.55, 0, 0.3, 0.55, 0.3, SUIT, { mat: 'satin' });
+    lk.box(0.02, -0.66, 0, 0.32, 0.18, 0.32, RED, { mat: 'satin' }); // knee pad
+    lk.box(0, -1.0, 0, 0.26, 0.45, 0.26, SUIT, { mat: 'satin' });
+    lk.box(0.05, -1.0, 0, 0.42, 0.22, 0.3, BOOT, { mat: 'glossy' }); // boot
+    lk.flush();
+    obj.add(leg); legs.push(leg);
+  }
+  return { obj, legs, arms, body };
+}
+
 const DROP = 1.4; // the ring is this far above the arena floor
 
 function table(k: Kit, b: Box, broken = false) {
@@ -217,12 +279,50 @@ export const ring: ThemeFn = (ctx) => {
   const pyro = Array.from({ length: low ? 20 : 40 }, (_, i) => {
     const s = glowSprite(0, 0, 0, 0.35, i % 2 ? 0xffc040 : 0xff6a20, 0);
     group.add(s);
-    return { s, x: -hx - 5.5, z: (i % 2 ? 1 : -1) * 2.6, vx: (r() - 0.5) * 1.5, vy: 6 + r() * 5, vz: (r() - 0.5) * 1.5, t: -1 };
+    return { s, x: -hx - 5.5, z: (i % 2 ? 1 : -1) * 2.6, y0: -DROP + 0.6, vx: (r() - 0.5) * 1.5, vy: 6 + r() * 5, vz: (r() - 0.5) * 1.5, t: -1 };
   });
 
+  // The Bull's two lanes. Before each charge his lane lights up, red chevrons running the way he
+  // will, and the pyro at his end goes off: you have about two seconds to get clear.
+  const lanes = [1, -1].map((side) => {
+    const tex = canvasTex(256, 64, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      g.fillStyle = 'rgba(255,40,40,0.35)'; g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(255,90,60,0.95)';
+      for (let i = 0; i < 4; i++) { const x = i * 64; g.beginPath(); g.moveTo(x + 8, 6); g.lineTo(x + 34, h / 2); g.lineTo(x + 8, h - 6); g.lineTo(x + 22, h - 6); g.lineTo(x + 48, h / 2); g.lineTo(x + 22, 6); g.closePath(); g.fill(); }
+      g.fillStyle = 'rgba(255,220,200,0.9)'; g.fillRect(0, 0, w, 3); g.fillRect(0, h - 3, w, 3);
+    }, [W / 4, 1]);
+    tex.wrapS = THREE.RepeatWrapping;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, 1.9), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    if (side < 0) mesh.rotation.z = Math.PI; // its chevrons point the way he runs on that lane
+    mesh.position.set(0, 0.025, side * BULL_Z);
+    mesh.renderOrder = 3;
+    group.add(mesh);
+    const flare = glowSprite(-side * (hx + 0.4), 1.2, side * BULL_Z, 4, 0xff3020, 0);
+    group.add(flare);
+    return { side, tex, mat, flare };
+  });
+  let bullView: (ReturnType<typeof bull> & { m: MoverDef }) | null = null;
+  const mover = (m: MoverDef) => {
+    if (m.kind !== 'bull') return new THREE.Group();
+    bullView = { ...bull(), m };
+    return bullView.obj;
+  };
+  /** Seconds until The Bull next comes through the ropes (0 while he's on the mat), and which lane. */
+  const nextCharge = (m: MoverDef, tick: number) => {
+    for (let k = 0; k <= WARN * 60; k += 3) {
+      const at = moverAt(m, tick + k);
+      if (Math.abs(at.x) < hx + 0.5) return { secs: k / 60, side: at.z > 0 ? 1 : -1 };
+    }
+    return null;
+  };
+
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
-  let nextPyro = 2;
+  let nextPyro = 2, lastWarn = 0;
   return {
+    mover,
     look: { bg: 0x08080c, fog: [0x0c0c14, 50, 120], hemi: [0xd8d8ff, 0x2a2a34, 1.1], sun: [0xfff6ea, 2.8], sunPos: [-4, 34, 6], exposure: 1.0, fpsBg: 0x10101a },
     update: (f) => {
       const t = f.time;
@@ -239,13 +339,36 @@ export const ring: ThemeFn = (ctx) => {
         if (fl.t <= 0) { fl.t = 0.5 + r() * 5; const p = spots[Math.floor(r() * spots.length)]; fl.s.position.set(p.x, p.y + 1.15, p.z); }
         (fl.s.material as THREE.SpriteMaterial).opacity = fl.t > 0.45 ? 0 : fl.t > 0.38 ? 1 : 0;
       }
+      // The Bull: hidden off the mat, a pumping sprint on it; his lane flashes before he comes.
+      if (bullView) {
+        const b = bullView, at = moverAt(b.m, f.tick);
+        b.obj.visible = Math.abs(at.x) < hx + 1.2;
+        const run = f.time * 13;
+        b.legs.forEach((l, j) => { l.rotation.z = Math.sin(run + j * Math.PI) * 0.9; });
+        b.arms.forEach((a, j) => { a.rotation.z = Math.sin(run + j * Math.PI + Math.PI) * 0.8; });
+        b.body.position.y = 1.05 + Math.abs(Math.sin(run)) * 0.08;
+        const next = nextCharge(b.m, f.tick);
+        for (const l of lanes) {
+          const on = next && next.side === l.side ? next : null;
+          // Warning: a pulse that quickens as he gets close; while he runs, a steady glow.
+          const pulse = on ? (on.secs > 0 ? 0.45 + 0.45 * Math.sin(f.time * (10 + (WARN - on.secs) * 8)) : 0.55) : 0;
+          l.mat.opacity += (pulse - l.mat.opacity) * Math.min(1, f.dt * 14);
+          l.tex.offset.x = -f.time * 1.5;
+          (l.flare.material as THREE.SpriteMaterial).opacity = on && on.secs > 0 ? 0.6 + 0.4 * Math.sin(f.time * 20) : 0;
+        }
+        // Pyro at his end of the ring as the warning starts.
+        if (next && next.secs > 0 && t - lastWarn > 3) {
+          lastWarn = t;
+          for (const p of pyro) { p.t = r() * 0.3; p.vy = 6 + r() * 5; p.vx = (r() - 0.5) * 1.5; p.vz = (r() - 0.5) * 1.5; p.x = -next.side * (hx + 0.6); p.z = next.side * BULL_Z + (r() - 0.5) * 2; p.y0 = 0; p.s.position.set(p.x, 0, p.z); }
+        }
+      }
       nextPyro -= f.dt;
-      if (nextPyro <= 0) { nextPyro = 7 + r() * 6; for (const p of pyro) { p.t = r() * 0.4; p.vy = 6 + r() * 5; p.vx = (r() - 0.5) * 1.5; p.vz = (r() - 0.5) * 1.5; p.s.position.set(p.x, -DROP + 0.6, p.z); } }
+      if (nextPyro <= 0) { nextPyro = 7 + r() * 6; for (const p of pyro) { p.t = r() * 0.4; p.vy = 6 + r() * 5; p.vx = (r() - 0.5) * 1.5; p.vz = (r() - 0.5) * 1.5; p.x = -hx - 5.5; p.z = (pyro.indexOf(p) % 2 ? 1 : -1) * 2.6; p.y0 = -DROP + 0.6; p.s.position.set(p.x, p.y0, p.z); } }
       for (const p of pyro) {
         if (p.t < 0) continue;
         p.t += f.dt;
         const tt = p.t;
-        p.s.position.set(p.x + p.vx * tt, -DROP + 0.6 + p.vy * tt - 4.9 * tt * tt, p.z + p.vz * tt);
+        p.s.position.set(p.x + p.vx * tt, p.y0 + p.vy * tt - 4.9 * tt * tt, p.z + p.vz * tt);
         (p.s.material as THREE.SpriteMaterial).opacity = tt < 1.6 ? 1 - tt / 1.6 : 0;
         if (tt > 1.6) p.t = -1;
       }

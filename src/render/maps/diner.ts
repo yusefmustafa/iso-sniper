@@ -152,7 +152,7 @@ export const diner: ThemeFn = (ctx) => {
 
   // Floor: big black and white checks with a red border, polished.
   const tex = canvasTex(1024, Math.round(1024 * (D / W)), (g, w, h) => {
-    const ppm = w / W, t = 0.8 * ppm;
+    const ppm = w / W, t = 2 * ppm; // big tiles (were 0.8 m; yusef: too many, disorienting)
     for (let x = 0, i = 0; x < w; x += t, i++) for (let y = 0, j = 0; y < h; y += t, j++) {
       g.fillStyle = (i + j) % 2 ? '#e8e2d6' : '#3a3a44'; g.fillRect(x, y, t + 0.5, t + 0.5);
     }
