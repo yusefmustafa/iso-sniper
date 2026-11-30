@@ -6,6 +6,7 @@ import type { PlayerState } from '../sim/types';
 import { buildCyber, type CyberLook } from './cyber';
 import { buildMech, type MechLook, type MechVariant } from './mech';
 import { buildSoldier, type SoldierVariant } from './soldier';
+import { buildSuit, buildHeavyRifle, type SuitVariant } from './suit';
 
 /**
  * A procedural robot rifleman (segmented limbs and joints, in the spirit of a
@@ -53,7 +54,8 @@ export class Character {
   private mechs: { variant: string; look: MechLook; overTac: boolean }[] = [];
   /** The Tactical head, hidden under the armored looks' helmets. */
   private tacHead: THREE.Object3D[] = [];
-  private cyberRifle: boolean | null = null;
+  private cyberRifle: string | null = null;
+  private heavyRifle!: ReturnType<typeof buildHeavyRifle>;
   /** Cloth tails: per tail, per segment, [swing back, its speed, swing sideways, its speed]. */
   private tailState: number[][][] = [];
   private rangeAmt = 0;
@@ -138,6 +140,7 @@ export class Character {
       this.color = hex; accent.color.setHex(hex); lens.emissive.setHex(hex); tShell.color.copy(tacTint(hex)); visorMat.color.setHex(hex); visorMat.emissive.setHex(hex); visorHalo.color.setHex(hex);
       this.cyber.recolor(hex);
       for (const mk of this.mechs) mk.look.recolor(hex);
+      this.heavyRifle.recolor(hex);
       this.sparkMat?.color.setHex(hex); this.markMat?.color.setHex(hex);
       for (const gh of this.ghosts) gh.mat.color.setHex(hex);
     };
@@ -320,6 +323,9 @@ export class Character {
     };
     for (const variant of ['heavy', 'mech', 'exo'] as MechVariant[]) this.mechs.push({ variant, look: buildMech(variant, color, lookBones), overTac: true });
     for (const variant of ['vanguard', 'ranger', 'cyborg'] as SoldierVariant[]) this.mechs.push({ variant, look: buildSoldier(variant, color, lookBones), overTac: false });
+    for (const variant of ['specter', 'warden', 'titan'] as SuitVariant[]) this.mechs.push({ variant, look: buildSuit(variant, color, lookBones), overTac: false });
+    this.heavyRifle = buildHeavyRifle(color, g);
+    this.materials.push(...this.heavyRifle.flash);
     for (const mk of this.mechs) this.materials.push(...mk.look.flash);
     this.tailState = this.cyber.tails.map((chain) => chain.map(() => [0, 0, 0, 0]));
 
@@ -551,9 +557,10 @@ export class Character {
     const k = (rate: number) => 1 - Math.exp(-rate * dt); // framerate-independent smoothing
     // A Phase blink uses the roll stance for its short recovery, but the body doesn't tumble.
     const rolling = p.stance === 'roll' && !p.rollPhased;
-    const cyberRifle = settings.rifleStyle !== 'classic';
-    this.rifle.visible = p.shotgunShots === 0 && !cyberRifle;
-    this.cyber.rifle.group.visible = p.shotgunShots === 0 && cyberRifle;
+    const rifleStyle = settings.rifleStyle;
+    this.rifle.visible = p.shotgunShots === 0 && rifleStyle === 'classic';
+    this.cyber.rifle.group.visible = p.shotgunShots === 0 && rifleStyle === 'cyber';
+    this.heavyRifle.group.visible = p.shotgunShots === 0 && rifleStyle === 'heavy';
     this.shotgun.visible = p.shotgunShots > 0;
     if (!frozen) this.updateGhosts(dt);
     const look = settings.bodyStyle;
@@ -567,11 +574,11 @@ export class Character {
       for (const mk of this.mechs) for (const o of mk.look.parts) o.visible = mk.variant === look;
     }
     const shortRifle = settings.rifleLength === 'short';
-    if (shortRifle !== this.shortRifle || cyberRifle !== this.cyberRifle) {
+    if (shortRifle !== this.shortRifle || rifleStyle !== this.cyberRifle) {
       // Short: half the barrel (the brake moves in with it); the chassis and scope stay.
       this.shortRifle = shortRifle;
-      this.cyberRifle = cyberRifle;
-      for (const [barrel, brake] of [[this.barrel, this.brake], [this.cyber.rifle.barrel, this.cyber.rifle.brake]]) {
+      this.cyberRifle = rifleStyle;
+      for (const [barrel, brake] of [[this.barrel, this.brake], [this.cyber.rifle.barrel, this.cyber.rifle.brake], [this.heavyRifle.barrel, this.heavyRifle.brake]]) {
         barrel.scale.x = shortRifle ? 0.5 : 1;
         barrel.position.x = shortRifle ? 0.98 : 1.12;
         brake.position.x = shortRifle ? 1.17 : 1.45;
@@ -833,7 +840,7 @@ export class Character {
   }
 
   /** Image-based reflections for the cyber look's metal and glass (made by the renderer that draws this character). */
-  setEnvironment(tex: THREE.Texture | null) { this.cyber.setEnvironment(tex); for (const mk of this.mechs) mk.look.setEnvironment(tex); }
+  setEnvironment(tex: THREE.Texture | null) { this.cyber.setEnvironment(tex); for (const mk of this.mechs) mk.look.setEnvironment(tex); this.heavyRifle.setEnvironment(tex); }
 
   /**
    * Cloth tails: each segment springs toward hanging straight down (against the body's lean and hunch),
