@@ -325,9 +325,8 @@ export class AimCursor {
       if (src.mouse || useCone) this.aimS[i] = p.aim;
       else this.aimS[i] += Math.atan2(Math.sin(p.aim - this.aimS[i]), Math.cos(p.aim - this.aimS[i])) * (1 - Math.exp(-28 * dt));
       const shownAim = this.aimS[i];
-      // Mouse: the crosshair sits exactly where the shot line passes the aim point, at rifle height, so it
-      // is always on the laser. Over a player that is on their body at shoulder height (it hops up from
-      // their legs or head): what's under the crosshair is what you hit.
+      // Mouse: the crosshair sits exactly on the aim point at rifle height, which is the cursor itself
+      // (pure projection, no assist), so the crosshair is always on the laser and the shot line.
       const c = mouseAt && reach > MIN_REACH ? toScreen(mouseAt.x, AIM_HEIGHT, mouseAt.z) : at(shownAim, reach);
       const closed = 1 - open;
       if (useCone) {

@@ -62,7 +62,7 @@ export class SandboxPanel {
       <div class="presets">${[35, 45, 55, 65].map((d) => `<button data-p="${d}">${d}°${d === DEFAULT_CAM.pitch ? ' live' : ''}</button>`).join('')}</div>
       <label class="slider"><span>Turn</span><input type="range" data-c="yaw" min="-180" max="180" step="5"><output data-o="yaw"></output></label>
       <button class="row" data-c="hitboxes"><span>Show real hitboxes</span><i class="pill"></i></button>
-      <div class="row seg-row"><span>Mouse aims at</span><div class="seg"><button data-m="plane">Rifle height</button><button data-m="body">Body under cursor</button></div></div>
+      <div class="row seg-row"><span>Mouse aims at</span><div class="seg"><button data-m="plane">Rifle height</button><button data-m="body">Snap to body (test)</button></div></div>
       <button class="row" data-c="reset"><span>Back to the live camera</span></button>`;
     el.addEventListener('input', (e) => {
       const t = e.target as HTMLInputElement;
