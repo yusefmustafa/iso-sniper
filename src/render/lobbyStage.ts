@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Character, makeGlintTexture } from './character';
+import { characterEnv } from './cyber';
 import { createGame } from '../sim/sim';
 import { MAX_PLAYERS, type PlayerState } from '../sim/types';
 
@@ -100,6 +101,7 @@ export class LobbyStage {
     while (this.chars.length < this.colors.length) {
       const c = new Character(this.colors[this.chars.length], glint);
       c.glint.visible = false;
+      c.setEnvironment(characterEnv(this.renderer!));
       this.scene.add(c.root);
       this.chars.push(c);
       // A soft dark disc to stand on.
