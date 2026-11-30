@@ -92,6 +92,7 @@ export class Character {
   private yaw = 0; // where the body faces (the aim, unless rolling or sprinting)
   private recovering = false; // turning back to the aim after a roll or sprint
   private sprintAmt = 0; // 0..1 smoothed sprint
+  private cadence = 1; // stride phase rate, rad/s
   private barrel!: THREE.Mesh;
   private brake!: THREE.Mesh;
   private shortRifle = false;
@@ -453,6 +454,63 @@ export class Character {
     }
   }
 
+  /** A leg's place in its stride, 0..1: 0 = foot lands (in front), RUN_STANCE = toe-off (behind), then the swing forward. */
+  private legPhase(i: number) {
+    const u = (this.bob - Math.PI / 2 + (i === 0 ? 0 : Math.PI)) / TAU;
+    return u - Math.floor(u);
+  }
+
+  /** How far the planted foot travels under the hip during one stance (it stays put on the floor, the body moves over it). */
+  private stanceReach(speed: number) {
+    return Math.min(1.25, (speed * RUN_STANCE * TAU) / Math.max(1, this.cadence));
+  }
+
+  /** Two-bone leg IK in the leg's plane: thigh pitch from straight down (+ = forward) and knee bend that put the ankle at (fwd, down) from the hip. */
+  private legIk(fwd: number, down: number) {
+    const L = Math.min(Math.hypot(fwd, down), (THIGH + SHIN) * 0.999);
+    const cosK = (L * L - THIGH * THIGH - SHIN * SHIN) / (2 * THIGH * SHIN);
+    const knee = Math.acos(Math.max(-1, Math.min(1, cosK)));
+    const beta = Math.atan2(SHIN * Math.sin(knee), THIGH + SHIN * Math.cos(knee)); // the shin trails the thigh line
+    return { pitch: Math.atan2(fwd, down) + beta, knee };
+  }
+
+  /** Sprint leg pose. Stance: the foot is locked to the floor while the body passes over it. Swing: heel kicks up, the foot comes through and reaches out to land. */
+  private runLeg(u: number, speed: number) {
+    const G = GAITS[settings.sprintGait] ?? GAITS.current;
+    const D = this.stanceReach(speed);
+    const lean = this.lean.x; // the body pitches forward by this, so the thigh angle in the body frame is larger
+    const hipUp = this.runHeight(speed) + HIP_Y * Math.cos(lean) - ANKLE_UP; // hip height above a planted ankle
+    let fwd: number, up: number, toe = 0;
+    if (u < RUN_STANCE) {
+      fwd = D * (0.5 - u / RUN_STANCE);
+      up = 0;
+    } else {
+      const t = (u - RUN_STANCE) / (1 - RUN_STANCE);
+      const ease = 1 - Math.pow(1 - t, 2.2); // the foot comes through under the hip right away (heel to the seat), then reaches out
+      fwd = -D / 2 + D * ease;
+      up = (0.42 + 0.16 * G.lift) * Math.sin(Math.PI * Math.pow(t, 0.6)); // heel folds up under the hip early, then the shin opens to land
+      toe = 0.4 * Math.sin(Math.PI * t);
+    }
+    const r = this.legIk(fwd, hipUp - up);
+    const hip = r.pitch + lean;
+    return { hip, knee: r.knee, ankle: -(r.pitch - r.knee) - toe };
+  }
+
+  /** Body height for the sprint: the knee gives a little under each landing; between steps the body floats on a short arc. */
+  private runHeight(speed: number) {
+    const G = GAITS[settings.sprintGait] ?? GAITS.current;
+    const D = this.stanceReach(speed);
+    const kBase = 0.08 + G.knee * 0.2; // knee bend at touchdown and toe-off
+    const R = Math.hypot(THIGH + SHIN * Math.cos(kBase), SHIN * Math.sin(kBase));
+    const edge = Math.sqrt(Math.max(0.01, R * R - (D / 2) ** 2)); // hip height above the ankle at touchdown
+    const base = edge + ANKLE_UP - HIP_Y * Math.cos(this.lean.x);
+    const u0 = this.legPhase(0) % 0.5; // both legs share the same rhythm, half a stride apart
+    if (u0 < RUN_STANCE) return base - (0.02 + 0.05 * G.flex) * Math.sin(Math.PI * u0 / RUN_STANCE);
+    const t = (u0 - RUN_STANCE) / (0.5 - RUN_STANCE);
+    const flight = ((0.5 - RUN_STANCE) * TAU) / Math.max(1, this.cadence);
+    return base + (9.8 * flight * flight / 8) * Math.sin(Math.PI * t);
+  }
+
   /** Sprint wind: streaks spawn just ahead of and around the body and rush back past it, fading in and out. */
   private updateWind(p: PlayerState, dt: number, speed: number, sprinting: boolean) {
     const level = WIND_LEVEL[settings.sprintWind] ?? 0;
@@ -682,6 +740,7 @@ export class Character {
       // Tactical: longer, calmer steps (a slow creep while aiming), so the legs stop windmilling.
       const cadence = (tactical ? 3.6 + Math.min(speed, config.sprintSpeed) * 1.5 : 6 + Math.min(speed, config.sprintSpeed) * 1.6) * (1 + (G.cadence - 1) * this.sprintAmt);
       this.bob += dt * cadence * (speed > 0.3 ? 1 : 0);
+      this.cadence = cadence;
       this.aimAmt += ((eyeAim && p.ads && !sprinting && !rolling ? 1 : 0) - this.aimAmt) * k(16);
       this.kneel += ((p.stance === 'kneel' ? 1 : 0) - this.kneel) * k(16);
       // Blink skid: snaps low (one knee nearly down, leaning back against the slide), then rises out of it.
@@ -709,7 +768,10 @@ export class Character {
       : Math.abs(Math.sin(this.bob)) * (0.05 + 0.04 * this.sprintAmt) * this.walk * (1 - this.tuck);
     const low = Math.max(this.kneel, 0.6 * this.skid);
     const sprintLow = G.crouch * this.sprintAmt * this.walk * (1 - this.tuck);
-    this.body.position.y = bobY - sprintLow - low * THIGH - (PIVOT_Y - BALL_HEIGHT) * this.tuck - 0.36 * sl + 0.05 * rise - 0.2 * sk;
+    // Sprint: feet locked to the floor while planted, so the body rides the legs (and floats a little between steps).
+    const runW = tactical ? this.sprintAmt * this.walk * (1 - low) * (1 - this.tuck) * (1 - sl) * (1 - sk) : 0;
+    const runY = runW > 0 ? this.runHeight(speed) : 0;
+    this.body.position.y = (bobY - sprintLow) * (1 - runW) + runY * runW - low * THIGH - (PIVOT_Y - BALL_HEIGHT) * this.tuck - 0.36 * sl + 0.05 * rise - 0.2 * sk;
     // Tactical: the hips shift over the planted foot.
     this.body.position.z = tactical ? Math.sin(this.bob) * 0.025 * this.walk * (1 - this.sprintAmt) : 0;
     // Hit stun: rock back from the impact, easing out as the stun ends.
@@ -761,10 +823,18 @@ export class Character {
       else { hipPitch += -0.55 * sl; kneeBend += -1.75 * sl; }
       // Skate: feet planted wide along the slide, knees bent in a low athletic stance.
       hipPitch += 0.55 * sk; kneeBend += -1.0 * sk;
-      leg.hip.rotation.set(-swing * dir.y + (i === 0 ? -0.12 : 0.18) * sl + (i === 0 ? 0.42 : -0.42) * sk, 0, swing * dir.x + hipPitch);
+      let hipZ = swing * dir.x + hipPitch;
+      let ankleZ = -(hipPitch + kneeBend + swing * dir.x) * 0.85 + (i === 0 ? 0.55 : -0.4) * sl;
+      if (runW > 0) {
+        const r = this.runLeg(this.legPhase(i), speed);
+        hipZ += (r.hip - hipZ) * runW;
+        kneeBend += (-r.knee - kneeBend) * runW;
+        ankleZ += (r.ankle - ankleZ) * runW;
+      }
+      leg.hip.rotation.set(-swing * dir.y * (1 - runW) + (i === 0 ? -0.12 : 0.18) * sl + (i === 0 ? 0.42 : -0.42) * sk, 0, hipZ);
       leg.knee.rotation.z = kneeBend;
       // Keep the boot roughly flat (in a slide the front toe points up, the back one trails).
-      leg.ankle.rotation.z = -(hipPitch + kneeBend + swing * dir.x) * 0.85 + (i === 0 ? 0.55 : -0.4) * sl;
+      leg.ankle.rotation.z = ankleZ;
       leg.ankle.rotation.x = -(i === 0 ? 0.42 : -0.42) * sk; // boots flat on the floor
     });
 
@@ -1055,6 +1125,10 @@ const GAITS: Record<'current' | 'tactical' | 'charge' | 'graceful', Gait> = {
   // Driving forward: a deep lean, long strides, a bit more push in each step.
   charge: { lean: 0.38, crouch: 0.05, hunch: 0.08, bob: 0.04, twist: 0.14, sway: 0.04, bounce: 0.01, swing: 0.28, lift: 1.0, knee: 0.1, cadence: 0.92, torso: 0, flex: 0 },
 };
+/** Fraction of each leg's stride spent with the foot on the floor while sprinting (the rest is the swing; both feet are up in between). */
+const RUN_STANCE = 0.16;
+/** Ankle joint height above the floor when the boot is flat. */
+const ANKLE_UP = HIP_Y - THIGH - SHIN;
 /** Sprint wind strength (settings.sprintWind). */
 const WIND_LEVEL: Record<'off' | 'subtle' | 'strong', number> = { off: 0, subtle: 0.55, strong: 1 };
 /** Sprint rifle sway strength (settings.sprintSway), radians of chest swing before the per-part multipliers. */
