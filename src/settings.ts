@@ -23,7 +23,7 @@ export interface Settings {
   /** How the rifle is carried while sprinting. */
   sprintCarry: 'port' | 'portBack' | 'portTight' | 'high' | 'sling' | 'compact' | 'low' | 'onehand';
   /** Look only. How the body runs while sprinting. Current: the first sprint. Tactical: low and compact, shoulders square, quick short steps. Charge: a deep forward lean and long, driving strides. */
-  sprintGait: 'current' | 'tactical' | 'charge' | 'graceful' | 'stride';
+  sprintGait: 'current' | 'tactical' | 'charge' | 'graceful' | 'stride' | 'sprint';
   /** Look only. The rifle sways side to side with each stride while sprinting (the arms and chest swing with it). */
   sprintSway: 'off' | 'light' | 'medium' | 'heavy';
   /** Look only. Long: the full sniper barrel. Short: half the barrel, so the rifle doesn't stick out as far. */
@@ -83,7 +83,8 @@ export interface Settings {
   aimSensitivity: number;
 }
 
-const KEY = 'snipefight:settings:v12'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail, v12 long-stride sprint)
+const KEY = 'snipefight:settings:v13'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail, v12 long-stride sprint, v13 full sprint)
+const V12_KEY = 'snipefight:settings:v12'; // carried over, minus the sprint body
 const V11_KEY = 'snipefight:settings:v11'; // carried over, minus the sprint body (every older key drops it too)
 const V10_KEY = 'snipefight:settings:v10'; // carried over, minus the Rail Gun trail
 const PREV_KEY = 'snipefight:settings:v9';
@@ -93,7 +94,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'stride', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimStart: 'spread', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimStart: 'spread', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
@@ -101,6 +102,8 @@ function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) return { ...defaults, ...JSON.parse(raw) };
+    const v12 = localStorage.getItem(V12_KEY);
+    if (v12) { const saved = JSON.parse(v12); delete saved.sprintGait; return { ...defaults, ...saved }; }
     const v11 = localStorage.getItem(V11_KEY);
     if (v11) { const saved = JSON.parse(v11); delete saved.sprintGait; return { ...defaults, ...saved }; }
     const v10 = localStorage.getItem(V10_KEY);
@@ -290,7 +293,7 @@ const choices: Choice<keyof Settings>[] = [
   {
     key: 'sprintGait', label: 'Sprint body', dev: true,
     hint: 'How the body runs while sprinting (look only).',
-    options: [{ value: 'current', label: 'Current' }, { value: 'tactical', label: 'Tactical' }, { value: 'charge', label: 'Charge' }, { value: 'graceful', label: 'Graceful' }, { value: 'stride', label: 'Long stride' }],
+    options: [{ value: 'current', label: 'Current' }, { value: 'tactical', label: 'Tactical' }, { value: 'charge', label: 'Charge' }, { value: 'graceful', label: 'Graceful' }, { value: 'stride', label: 'Long stride' }, { value: 'sprint', label: 'Full sprint' }],
   },
   {
     key: 'sprintSway', label: 'Sprint rifle sway', dev: true,
