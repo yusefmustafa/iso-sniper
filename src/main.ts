@@ -35,7 +35,7 @@ import { aimThrough, createGame, fpsScoped, hipSpreadDeg, secToTicks, shotOrigin
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
-import { cleanRules, DEFAULT_RULES, emptyCommand, MAX_PLAYERS, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
+import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 // Before the renderer, so the note still shows if WebGL can't start at all.
@@ -112,11 +112,11 @@ let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ??
 const saveColor = (c: number) => { myColor = c; if (BOT) return; try { localStorage.setItem(COLOR_KEY, String(c)); } catch { /* not saved */ } };
 const saveName = (n: string) => { myName = cleanName(n); if (BOT) return; try { localStorage.setItem(NAME_KEY, myName); } catch { /* not saved */ } };
 // The rules this browser last picked as host. A hosting bot tab can be told `&mode=hp`.
-const RULES_KEY = 'snipefight:rules';
+const RULES_KEY = 'snipefight:rules2'; // 2: Blitz became five 1.5 minute games on the Firing Range first (2026-11-30): old saved picks start over
 // Prod never hosts a dev-only mode, even if the dev build (same storage) saved one.
 const hostRules = (r: unknown): MatchRules => { const c = cleanRules(r); return modeAllowed(c.mode) ? c : { ...c, mode: DEFAULT_RULES.mode }; };
 let myRules: MatchRules = BOT
-  ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || 1, map: params.get('map') ?? undefined })
+  ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || DEFAULT_RULES.minutes, map: params.get('map') ?? undefined })
   : (() => { try { return hostRules(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES); } catch { return { ...DEFAULT_RULES }; } })();
 const saveRules = (r: MatchRules) => { myRules = hostRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
 // The bot tab shares the player's storage too: it plays without a photo.
@@ -136,13 +136,24 @@ const gone = new Set<string>(); // peers that left the current match
 let dropsSeen = 0;
 let menuOpen = false; // the Esc menu during a match
 let playAgain = false; // the results card's Play again button: sent as Start on the next tick
+let nextPick = 0; // Blitz, between games: the Next map button (1) or a map picked from the list (2 + its MAP_IDS index)
 let resultsShown = false; // the results card frees the mouse so its buttons can be clicked
 let state: GameState = createGame(); // rendered behind the lobby
 // Dev builds only: lets browser tests read the live game (aim, positions) instead of guessing from pixels.
 /** Dev only: scripted inputs for practice targets (by slot), for recording clips. */
 const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
 const devFireAims: number[] = [];
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); } };
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); },
+  /** tools/map-thumbs.cjs: the map with nobody on it, the camera on its middle. */
+  mapIds: () => [...MAP_IDS],
+  mapThumbSetup: (id: string) => {
+    sb.map = id; startPractice();
+    while (state.players.length > 1) removeTarget(state.players.length - 1);
+    state.pickups = [];
+    const me = state.players[0];
+    me.x = 0; me.z = 0; me.hp = 0;
+    if (state.sandbox) state.sandbox.respawnTicks[0] = 1e9;
+  } };
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
 let session: RollbackSession | null = null;
@@ -726,6 +737,7 @@ function handleEvents(events: SimEvent[]) {
   for (const e of events) {
     if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', `${names[state.eight.turn]?.toUpperCase()} BREAKS · YOUR BULLET IS THE CUE`, 2.2);
     else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', 'SINK YOUR BALLS · ONE SHOT KILLS', 2);
+    else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1} OF ${state.series.maps.length}`, `${(MAPS[state.arena.map ?? '']?.name ?? '').toUpperCase()} · ${state.rules.minutes} MIN · MOST KILLS WINS`, 1.8);
     else if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, blitz ? `${state.rules.minutes} MIN · MOST KILLS WINS` : '', blitz ? 1.6 : 0.9);
     if (e.type === 'potted' && e.owner >= 0) hud.feed(`${tag(e.owner)} +1 · ball ${e.ball} sunk${e.by >= 0 && e.by !== e.owner ? ` by ${tag(e.by)}` : ''}`);
     if (e.type === 'potted' && e.owner < 0) hud.feed(e.foul ? `${e.by >= 0 ? tag(e.by) : 'Someone'} sank the 8 too early · −1, it comes back` : `${tag(e.by)} sank the 8!`, 4);
@@ -751,6 +763,7 @@ function handleEvents(events: SimEvent[]) {
     if (e.type === 'overtime') hud.flash('OVERTIME', pool ? 'TIED ON POINTS · NEXT POINT WINS' : 'TIED ON KILLS · NEXT KILL THAT BREAKS THE TIE WINS', 2.2);
     if (e.type === 'roundWon') hud.flash(`${winner} WINS`, ffa ? 'LAST ONE STANDING' : `${e.score[0]} - ${e.score[1]}`, 2);
     if (e.type === 'matchWon' && state.eight) hud.flash(`${winner} WINS THE RACK`, '', 2.8);
+    else if (e.type === 'matchWon' && state.series) hud.flash(`${winner} WINS GAME ${state.series.game + 1}`, e.timeUp ? 'TIME\'S UP' : 'OVERTIME KILL', 2.4); // the standings follow
     else if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, e.timeUp ? 'TIME\'S UP' : pool && !state.blitz?.overtime ? 'SANK THE 8' : '', 2.8); // the results card follows
   }
 }
@@ -804,7 +817,9 @@ window.addEventListener('keydown', (e) => {
 });
 function onResults(id: string) {
   if (id === 'leave') { leaveMatch(); return; }
-  playAgain = true;
+  if (id === 'next') nextPick = 1;
+  else if (id.startsWith('map:')) { const i = MAP_IDS.indexOf(id.slice(4)); nextPick = i >= 0 ? 2 + i : 1; }
+  else playAgain = true;
   // This click is a user gesture, so the mouse can be captured again for the next match.
   kbm.lockEnabled = true;
   if (input.active === kbm) kbm.capture();
@@ -822,6 +837,7 @@ function tick() {
     const cmd = BOT ? botCommand(session.local, session.state) : input.command(me);
     if (!BOT) cmd.wait = holdForTurn(session.state);
     if (playAgain) { cmd.start = true; playAgain = false; }
+    if (nextPick) { cmd.next = nextPick; nextPick = 0; }
     // A hosting bot calls the rematch a few seconds after the results, so a stress test keeps going.
     if (BOT_HOST && session.state.phase === 'matchEnd' && session.state.slowmoTicks === 0) cmd.start = ++botResultsTicks > 5 * config.tickRate;
     else botResultsTicks = 0;
@@ -850,6 +866,7 @@ function tick() {
     fpsCommand(cmd, me);
     cmd.wait = holdForTurn(state);
     if (playAgain) { cmd.start = true; playAgain = false; }
+    if (nextPick) { cmd.next = nextPick; nextPick = 0; }
     input.endTick();
     // New targets spawn at the cursor (while the game has the mouse), or 8 m ahead on a controller.
     const cur = input.active === kbm && kbm.locked && kbm.cursor ? renderer.screenToWorld(kbm.cursor.x, kbm.cursor.y) : null;

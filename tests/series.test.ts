@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { config } from '../src/config';
+import { createGame, secToTicks, step } from '../src/sim/sim';
+import { ROTATION_MAPS, seriesMaps } from '../src/sim/arena';
+import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, SERIES_GAMES, type Command, type GameState } from '../src/sim/types';
+import { cloneState, hashState } from '../src/net/snapshot';
+import { decodeCommand, encodeCommand } from '../src/net/codec';
+
+const idle = (g: GameState) => g.players.map(() => emptyCommand());
+const press = (g: GameState, over: Partial<Command>, who = 0) => g.players.map((_, i) => (i === who ? { ...emptyCommand(), ...over } : emptyCommand()));
+
+/** Play the current game out: player `winner` leads when the clock runs out. */
+function finishGame(g: GameState, winner: number, kills = 3) {
+  while (g.phase === 'countdown') step(g, idle(g));
+  g.score = g.players.map((_, i) => (i === winner ? kills : 0));
+  g.stats.kills[winner] = kills;
+  g.stats.shots[winner] = kills + 1; g.stats.hits[winner] = kills;
+  g.blitz!.clock = 1;
+  step(g, idle(g));
+  expect(g.phase).toBe('matchEnd');
+  while (g.slowmoTicks > 0) step(g, idle(g));
+}
+
+describe('Blitz series', () => {
+  it('defaults: 1.5 minute games, starting on the Firing Range', () => {
+    expect(DEFAULT_RULES).toMatchObject({ mode: 'blitz', minutes: 1.5, map: 'range' });
+    expect(cleanRules({ minutes: 2.5 }).minutes).toBe(2.5);
+    expect(cleanRules({ minutes: 2.3 }).minutes).toBe(2.5);
+    const g = createGame({ seed: 7, rules: DEFAULT_RULES });
+    expect(g.blitz!.clock).toBe(secToTicks(90));
+    expect(g.arena.map).toBe('range');
+  });
+
+  it('five maps: the Firing Range, then four different online maps from the seed', () => {
+    for (const seed of [1, 2, 3, 99, 12345]) {
+      const maps = seriesMaps('range', seed, SERIES_GAMES);
+      expect(maps).toHaveLength(5);
+      expect(maps[0]).toBe('range');
+      expect(new Set(maps).size).toBe(5);
+      for (const m of maps.slice(1)) expect(ROTATION_MAPS).toContain(m);
+      expect(seriesMaps('range', seed, SERIES_GAMES)).toEqual(maps); // every peer draws the same
+    }
+    expect(ROTATION_MAPS).not.toContain('yard');
+    expect(ROTATION_MAPS).not.toContain('range');
+    expect(seriesMaps('range', 1, 5)).not.toEqual(seriesMaps('range', 2, 5));
+  });
+
+  it('a game win counts; Next map starts the next game there; no rematch until the end', () => {
+    const g = createGame({ seed: 5, rules: DEFAULT_RULES });
+    const maps = [...g.series!.maps];
+    finishGame(g, 1);
+    expect(g.series!.wins).toEqual([0, 1]);
+    expect(g.series!.done).toBe(false);
+    expect(g.series!.totals.kills).toEqual([0, 3]);
+    // Waiting does nothing; Next (or Enter's start) moves on.
+    for (let i = 0; i < 60; i++) step(g, idle(g));
+    expect(g.phase).toBe('matchEnd');
+    step(g, press(g, { start: true }, 1));
+    expect(g.series!.game).toBe(1);
+    expect(g.arena.map).toBe(maps[1]);
+    expect(g.phase).toBe('countdown');
+    expect(g.score).toEqual([0, 0]);
+    expect(g.stats.kills).toEqual([0, 0]);
+    expect(g.series!.wins).toEqual([0, 1]);
+  });
+
+  it('choosing another map plays it next; a later copy of it trades places', () => {
+    const g = createGame({ seed: 5, rules: DEFAULT_RULES });
+    const maps = [...g.series!.maps];
+    finishGame(g, 0);
+    const later = maps[3];
+    step(g, press(g, { next: 2 + MAP_IDS.indexOf(later) }));
+    expect(g.arena.map).toBe(later);
+    expect(g.series!.maps).toEqual([maps[0], later, maps[2], maps[1], maps[4]]);
+    // The Arena (practice) can be picked too, it just isn't drawn at random.
+    finishGame(g, 0);
+    step(g, press(g, { next: 2 + MAP_IDS.indexOf('range') }));
+    expect(g.arena.map).toBe('range');
+  });
+
+  it('after five games: most games won wins, totals add up, and Play again starts a new series', () => {
+    const g = createGame({ seed: 11, players: 3, rules: DEFAULT_RULES });
+    const winners = [0, 2, 2, 1, 2];
+    winners.forEach((w, k) => {
+      finishGame(g, w, k + 1);
+      if (k < 4) { expect(g.series!.done).toBe(false); step(g, press(g, { next: 1 })); }
+    });
+    const sr = g.series!;
+    expect(sr.done).toBe(true);
+    expect(sr.wins).toEqual([1, 1, 3]);
+    expect(sr.winners).toEqual(winners);
+    expect(sr.totals.kills).toEqual([1, 4, 2 + 3 + 5]);
+    expect(sr.scores).toHaveLength(5);
+    // Next does nothing now; Play again does.
+    step(g, press(g, { next: 1 }));
+    expect(g.phase).toBe('matchEnd');
+    step(g, press(g, { start: true }));
+    expect(g.phase).toBe('countdown');
+    expect(g.series!.game).toBe(0);
+    expect(g.series!.wins).toEqual([0, 0, 0]);
+    expect(g.arena.map).toBe('range');
+  });
+
+  it('rolls back cleanly: clones and hashes carry the series', () => {
+    const g = createGame({ seed: 5, rules: DEFAULT_RULES });
+    finishGame(g, 0);
+    const snap = cloneState(g);
+    const h = hashState(g);
+    step(g, press(g, { next: 1 }));
+    expect(hashState(g)).not.toBe(h);
+    expect(snap.series!.game).toBe(0);
+    expect(snap.arena.map).toBe('range');
+    expect(hashState(snap)).toBe(h);
+  });
+
+  it('the Next map pick survives the wire', () => {
+    for (const next of [0, 1, 2, 2 + MAP_IDS.length - 1]) {
+      const c = decodeCommand(encodeCommand({ ...emptyCommand(), start: true, wait: true, next }));
+      expect(c.next).toBe(next);
+      expect(c.start && c.wait).toBe(true);
+    }
+  });
+
+  it('HP mode and Pool Brawl have no series', () => {
+    expect(createGame({ rules: { mode: 'hp', hp: 3, minutes: 1 } }).series).toBeUndefined();
+    expect(createGame({ rules: { mode: 'pool', hp: 3, minutes: 1 } }).series).toBeUndefined();
+    void config;
+  });
+});

@@ -159,6 +159,7 @@ export function tickPickups(state: GameState, cfg: Config) {
       if (dx * dx + dz * dz > r * r) continue;
       const dropped = grant(p, k.kind, cfg);
       state.events.push({ type: 'pickup', player: p.id, kind: k.kind, x: k.x, z: k.z });
+      state.stats.pickups[p.id]++;
       // Swapping the shotgun for another gun power-up drops the shotgun on the floor.
       if (dropped.includes('shotgun')) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim });
       if (k.pad) k.cooldown = Math.max(1, secToTicks(cfg.pickupPadRespawn, cfg));

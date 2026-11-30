@@ -450,4 +450,30 @@ const SKYJACK: MapDef = {
   practice: { x: -12, z: 1.2 },
 };
 
-export const THEMED_MAPS: MapDef[] = [BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, SKYJACK];
+// ---------------------------------------------------------------- Firing Range
+
+/**
+ * Military firing range (yusef, 2026-11-30): the Arena's layout dressed as an army range. Every
+ * Blitz starts here. Sandbags, Hesco walls, ammo crates and fuel drums stand where the Arena's
+ * blocks do; two low sandbag rows (shot over) add a little cover. Targets, the berm and the
+ * range tower are outside the playing field.
+ */
+const RANGE: MapDef = {
+  id: 'range', name: 'Firing Range', width: 40, depth: 25,
+  boxes: sym([
+    { x: 0, z: 0, w: 2.5, d: 2.5, h: 1.6, kind: 'bunker' },
+    { x: -9, z: -5, w: 2, d: 4, h: 1.6, kind: 'ammo' },
+    { x: -9, z: 6, w: 4, d: 1.5, h: 1.6, kind: 'hesco' },
+    { x: 0, z: -9, w: 6, d: 1.2, h: 1.6, kind: 'sandbags' },
+    { x: -14, z: -9, w: 2, d: 2, h: 1.6, kind: 'drums' },
+    { x: -4.6, z: -3.6, w: 2.4, d: 0.7, h: 0.9, kind: 'lowbags' },
+    { x: -13.8, z: 4.4, w: 0.7, d: 2.4, h: 0.9, kind: 'lowbags' },
+  ]),
+  duel: duelAt(16),
+  corners: cornersAt(16, 9),
+  respawns: symPts([{ x: -16, z: 0 }, { x: -16, z: -9 }, { x: -16, z: 9 }, { x: -6, z: -10 }, { x: -6, z: 10 }, { x: -4, z: 4 }, { x: -12, z: 1 }]),
+  powerSpots: symPts([{ x: 0, z: 4.6 }, { x: -12.5, z: -3 }]),
+  practice: { x: -11.5, z: 2 },
+};
+
+export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, SKYJACK];

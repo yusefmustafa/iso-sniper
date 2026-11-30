@@ -5,6 +5,7 @@ import { diner } from './diner';
 import { forest } from './forest';
 import { highrise } from './highrise';
 import { highway } from './highway';
+import { range } from './range';
 import { ring } from './ring';
 import { skyjack } from './skyjack';
 import { slums } from './slums';
@@ -12,4 +13,4 @@ import { train } from './train';
 import type { ThemeFn } from './theme';
 
 /** Each themed map's look, by map id (sim/maps.ts). The Yard and the pool tables keep the plain look. */
-export const THEMES: Record<string, ThemeFn> = { barn, forest, highway, highrise, concert, ring, airport, diner, slums, train, skyjack };
+export const THEMES: Record<string, ThemeFn> = { range, barn, forest, highway, highrise, concert, ring, airport, diner, slums, train, skyjack };

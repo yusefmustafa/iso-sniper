@@ -15,11 +15,13 @@ export interface Command {
   roll: boolean; // held state; the sim detects presses
   start: boolean; // rematch request at the end of a match
   wait: boolean; // a phone still in portrait: hold the match's first countdown until it turns
+  /** Blitz, between games: 0 nothing, 1 play the rotation's next map, 2 + i play MAP_IDS[i] instead. */
+  next: number;
 }
 
 export const emptyCommand = (): Command => ({
   moveX: 0, moveZ: 0, aim: 0, aimActive: false,
-  sprint: false, ads: false, fire: false, roll: false, start: false, wait: false,
+  sprint: false, ads: false, fire: false, roll: false, start: false, wait: false, next: 0,
 });
 
 export type Stance = 'normal' | 'sprint' | 'roll' | 'kneel';
@@ -262,12 +264,17 @@ export interface MatchStats {
   charged: number[]; // Rail Gun (charged kneel) hits
   longest: number[]; // longest hit, meters
   kills: number[]; // players eliminated
+  deaths: number[]; // times killed (by anyone, or the map)
+  pickups: number[]; // power-ups collected
 }
 
 export const MAX_PLAYERS = 4;
 
 const zeros = (n: number) => Array.from({ length: n }, () => 0);
-export const emptyStats = (n = 2): MatchStats => ({ shots: zeros(n), hits: zeros(n), charged: zeros(n), longest: zeros(n), kills: zeros(n) });
+export const emptyStats = (n = 2): MatchStats => ({ shots: zeros(n), hits: zeros(n), charged: zeros(n), longest: zeros(n), kills: zeros(n), deaths: zeros(n), pickups: zeros(n) });
+export const cloneStats = (s: MatchStats): MatchStats => ({
+  shots: [...s.shots], hits: [...s.hits], charged: [...s.charged], longest: [...s.longest], kills: [...s.kills], deaths: [...s.deaths], pickups: [...s.pickups],
+});
 
 /**
  * The match rules the host picks in the room. Blitz (the default): a timed match,
@@ -279,20 +286,22 @@ export type GameMode = 'blitz' | 'hp' | 'pool' | 'eight';
 export interface MatchRules {
   mode: GameMode;
   hp: number; // HP mode: health per player (1, 3 or 5)
-  minutes: number; // Blitz: match length (1 to 10)
+  minutes: number; // Blitz: length of each game, in half-minute steps (1 to 10)
   map?: string; // Blitz and HP: a map id from MAP_ORDER, or 'random' (picked from the match seed)
 }
 export const HP_CHOICES = [1, 3, 5];
 export const MINUTES_MIN = 1;
 export const MINUTES_MAX = 10;
-export const DEFAULT_RULES: MatchRules = { mode: 'blitz', hp: 3, minutes: 1, map: 'random' };
+export const MINUTES_STEP = 0.5;
+/** Blitz (yusef, 2026-11-30): 1.5 minute games, five maps, starting on the Firing Range. */
+export const DEFAULT_RULES: MatchRules = { mode: 'blitz', hp: 3, minutes: 1.5, map: 'range' };
 
 /** Anything off the wire (or out of storage) made into valid rules. */
 export function cleanRules(r: unknown): MatchRules {
   const o = (r && typeof r === 'object' ? r : {}) as Partial<MatchRules>;
   const mode: GameMode = o.mode === 'hp' || o.mode === 'pool' || o.mode === 'eight' ? o.mode : 'blitz';
   const hp = HP_CHOICES.includes(Number(o.hp)) ? Number(o.hp) : DEFAULT_RULES.hp;
-  const m = Math.round(Number(o.minutes));
+  const m = Math.round(Number(o.minutes) / MINUTES_STEP) * MINUTES_STEP;
   const minutes = Number.isFinite(m) ? Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) : DEFAULT_RULES.minutes;
   const map = typeof o.map === 'string' && (o.map === 'random' || MAP_IDS.includes(o.map)) ? o.map : DEFAULT_RULES.map;
   return { mode, hp, minutes, map };
@@ -304,13 +313,30 @@ export function cleanRules(r: unknown): MatchRules {
  * The plain Arena ('yard') isn't one: it's the Practice map only (yusef 2026-11-30).
  */
 export const PRACTICE_MAP = 'yard';
-export const MAP_IDS: readonly string[] = ['barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'skyjack'];
+export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'skyjack'];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {
   clock: number; // ticks left in the match
   overtime: boolean; // time ran out on a tie: the next kill that breaks it ends the match
   respawnTicks: number[]; // by player slot: ticks until a killed player comes back
+}
+
+/**
+ * A Blitz match is a series of games, one per map (yusef, 2026-11-30): five maps, the first the
+ * room's pick (the Firing Range by default), the next four drawn at random from the online maps.
+ * Between games anyone can start the next map, or pick another one in its place. Whoever wins
+ * the most games wins the Blitz. Part of the simulated state (rolled back with it).
+ */
+export const SERIES_GAMES = 5;
+export interface SeriesState {
+  maps: string[]; // the maps in play order (the next one can be swapped before it starts)
+  game: number; // the game being played (0-based)
+  wins: number[]; // games won, by player slot
+  winners: number[]; // each finished game's winner
+  scores: number[][]; // each finished game's kills, by player slot
+  totals: MatchStats; // every finished game's stats added up
+  done: boolean; // the last game is over: the final results
 }
 
 export interface GameState {
@@ -328,6 +354,7 @@ export interface GameState {
   events: SimEvent[]; // cleared at the start of every step
   rules: MatchRules; // fixed for the match; every peer gets the host's copy
   blitz?: BlitzState; // Blitz and Pool Brawl matches (the clock and respawns)
+  series?: SeriesState; // Blitz matches only: the five-map rotation
   pool?: PoolState; // Pool Brawl matches only
   eight?: EightState; // 8-Ball matches only
   pickups: Pickup[]; // power-ups on the floor

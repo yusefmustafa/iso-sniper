@@ -113,6 +113,24 @@ export function pickMap(map: string | undefined, seed: number): string {
   return map && MAPS[map] && map !== 'table' ? map : DEFAULT_MAP;
 }
 
+/** The map every Blitz starts on (yusef, 2026-11-30). */
+export const FIRST_MAP = 'range';
+
+/** Maps the Blitz rotation draws from: the online maps, less the Firing Range (always first). */
+export const ROTATION_MAPS: readonly string[] = MAP_IDS.filter((id) => id !== FIRST_MAP);
+
+/**
+ * A Blitz's five maps: `first`, then four different maps drawn from ROTATION_MAPS with the
+ * match seed (so every peer draws the same ones).
+ */
+export function seriesMaps(first: string, seed: number, games: number): string[] {
+  const pool = ROTATION_MAPS.filter((id) => id !== first);
+  let h = Math.imul((seed >>> 0) ^ 0x2545f491, 0x9e3779b1) >>> 0;
+  const next = () => { h = (Math.imul(h ^ (h >>> 15), 0x85ebca6b) + 0x6d2b79f5) >>> 0; return h; };
+  for (let i = pool.length - 1; i > 0; i--) { const j = next() % (i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return [first, ...pool.slice(0, games - 1)];
+}
+
 /** Start points for a match of `players`, every one facing the middle. */
 export function spawnsFor(players: number, map: MapDef = YARD): Arena['spawns'] {
   if (players <= 2) return map.duel.map((s) => ({ ...s }));

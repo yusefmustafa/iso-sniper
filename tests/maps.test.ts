@@ -33,7 +33,7 @@ describe('maps', () => {
   it('every pickable map exists, in the rules list', () => {
     expect(MAP_ORDER.map((m) => m.id)).toEqual([...MAP_IDS]);
     expect(cleanRules({ map: 'barn' }).map).toBe('barn');
-    expect(cleanRules({ map: 'nope' }).map).toBe('random');
+    expect(cleanRules({ map: 'nope' }).map).toBe('range');
     expect(cleanRules({ map: 'random' }).map).toBe('random');
     expect(MAP_IDS).toContain(pickMap('random', 123));
     expect(pickMap('table', 1)).toBe('yard');
@@ -43,7 +43,7 @@ describe('maps', () => {
   it('the Arena is Practice only: a room can\'t pick it, and Random never lands on it', () => {
     expect(MAPS.yard.name).toBe('Arena');
     expect(MAP_IDS).not.toContain('yard');
-    expect(cleanRules({ map: 'yard' }).map).toBe('random');
+    expect(cleanRules({ map: 'yard' }).map).toBe('range');
     for (let seed = 0; seed < 500; seed++) expect(pickMap('random', seed)).not.toBe('yard');
     expect(PRACTICE_MAPS[0].id).toBe('yard');
     expect(createSandbox(1, undefined, true).arena.map).toBe('yard');
