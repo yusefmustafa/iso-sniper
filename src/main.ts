@@ -357,6 +357,27 @@ if (touch) {
     const half = (hipSpreadDeg(pos as PlayerState, config) * Math.PI) / 360;
     return (Math.random() < 0.5 ? -1 : 1) * half * (0.45 + 0.55 * Math.random());
   };
+  // AIM moves the laser's aim point like a cursor: the point sits at the range of the player the aim
+  // points at (else 7 m out) and moves on screen with the thumb.
+  touch.nudgeAim = (pos, aim, dx, dy) => {
+    if (dx === 0 && dy === 0) return aim;
+    const me = mode === 'online' && session ? session.local : 0;
+    let dist = 7, best = (35 * Math.PI) / 180;
+    for (const o of state.players) {
+      if (o.id === me || o.hp <= 0) continue;
+      const d = Math.hypot(o.x - pos.x, o.z - pos.z);
+      const off = Math.abs(Math.atan2(Math.sin(Math.atan2(o.z - pos.z, o.x - pos.x) - aim), Math.cos(Math.atan2(o.z - pos.z, o.x - pos.x) - aim)));
+      if (d > 1 && off < best) { best = off; dist = d; }
+    }
+    // Project the aim point to the screen and back, and turn the aim by how far the moved point turns.
+    const c = renderer.worldToScreen(pos.x + Math.cos(aim) * dist, 0, pos.z + Math.sin(aim) * dist);
+    const p0 = renderer.screenToWorld(c.x, c.y), p1 = renderer.screenToWorld(c.x + dx, c.y + dy);
+    if (!p0 || !p1) return null;
+    const me0 = renderer.worldToScreen(pos.x, 0, pos.z), o = renderer.screenToWorld(me0.x, me0.y);
+    if (!o) return null;
+    const a0 = Math.atan2(p0.z - o.z, p0.x - o.x), a1 = Math.atan2(p1.z - o.z, p1.x - o.x);
+    return aim + Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
+  };
   touch.assist = (pos, aim) => {
     if (settings.laserAssist !== 'on' || state.eight) return aim;
     const me = mode === 'online' && session ? session.local : 0;
