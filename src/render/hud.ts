@@ -179,8 +179,6 @@ export class Hud {
     for (let i = 0; i < MAX_PLAYERS; i++) {
       const t = el('div', 'nametag', this.root);
       const row = el('div', 'who-row', t);
-      const av = el('span', 'avatar', row);
-      av.append(document.createElement('img'));
       el('div', 'who', row);
       el('div', 'pips', t);
       el('div', 'buffs', t);
@@ -634,7 +632,7 @@ export class Hud {
     this.bannerUntil = now + seconds * 1000;
   }
 
-  update(state: GameState, toScreen: (x: number, y: number, z: number) => { x: number; y: number }, labels: string[], photos: (string | null)[] = [], me: number | null = 0) {
+  update(state: GameState, toScreen: (x: number, y: number, z: number) => { x: number; y: number }, labels: string[], me: number | null = 0) {
     const now = performance.now();
     const visible = now < this.bannerUntil;
     this.banner.style.opacity = this.sub.style.opacity = visible ? '1' : '0';
@@ -689,13 +687,9 @@ export class Hud {
       el.style.setProperty('--c', hex(PLAYER_COLORS[i]));
       el.classList.toggle('eight-turn', !!state.eight && state.eight.turn === i && state.phase === 'playing');
       const [row, pips, buffs] = el.children as unknown as HTMLElement[];
-      const [av, who] = row.children as unknown as HTMLElement[];
+      const who = row.firstElementChild as HTMLElement; // just the name: photos stay in the lobby and results
       const label = labels[i] ?? '';
       if (who.textContent !== label) who.textContent = label;
-      const photo = photos[i] ?? null;
-      av.style.display = photo ? '' : 'none';
-      const img = av.firstElementChild as HTMLImageElement;
-      if (photo && img.getAttribute('src') !== photo) img.src = photo;
       // One-hit Blitz has nothing to count, so no pips.
       const max = startHp(state);
       const html = max > 1 ? Array.from({ length: max }, (_, h) => `<span data-on="${h < p.hp}"></span>`).join('') : '';
