@@ -9,7 +9,7 @@ import { touchAssist } from './input/assist';
 import { FpsAim } from './input/fpsAim';
 import { Gamepad } from './input/gamepad';
 import { FpsTouch, ScopeHud } from './render/scope';
-import { MAP_ORDER, MAPS, rayToWorld } from './sim/arena';
+import { PRACTICE_MAPS, MAPS, rayToWorld } from './sim/arena';
 import { lockHook } from './input/lockOn';
 import { broadcastMesh, type Mesh } from './net/mesh';
 import { FULL_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from './net/lobby';
@@ -142,7 +142,7 @@ let state: GameState = createGame(); // rendered behind the lobby
 /** Dev only: scripted inputs for practice targets (by slot), for recording clips. */
 const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
 const devFireAims: number[] = [];
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, practiceMap: (id: string) => { sb.map = id; startPractice(); } };
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); } };
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
 let session: RollbackSession | null = null;
@@ -634,7 +634,7 @@ function sandboxAction(a: string) {
   else if (what === 'mode') { const t = sbSlots[Number(arg)]; if (t && !t.bot) t.mode = DUMMY_MODES[(DUMMY_MODES.indexOf(t.mode) + 1) % DUMMY_MODES.length]; }
   else if (what === 'map') {
     // Practice on another map: start over there (the targets go; it's a new field).
-    const list = MAP_ORDER.map((m) => m.id);
+    const list = PRACTICE_MAPS.map((m) => m.id);
     const i = Math.max(0, list.indexOf(sb.map));
     sb.map = MAPS[arg] && arg !== 'table' ? arg : list[(i + (arg === 'prev' ? -1 : 1) + list.length) % list.length];
     saveSandbox();
@@ -694,7 +694,7 @@ function sandboxView(): SandboxView | null {
     full: state.players.length >= MAX_PLAYERS,
     youTakeDamage: sb.youTakeDamage, targetsTakeDamage: sb.targetsTakeDamage, botsFight: sb.botsFight, botLevel: sb.botLevel, speed: sb.speed,
     stats: { shots: st.shots[0], hits: st.hits[0], charged: st.charged[0], longest: st.longest[0] },
-    map: MAPS[state.arena.map ?? 'yard']?.name ?? 'Yard',
+    map: MAPS[state.arena.map ?? 'yard']?.name ?? 'Arena',
     free: !kbm.locked, collapsed: sb.collapsed, cam: DEV_TOOLS ? sb.cam : undefined, dev: DEV_TOOLS,
   };
 }
@@ -746,7 +746,8 @@ function handleEvents(events: SimEvent[]) {
     if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? (state.eight ? 'BREAK' : 'FIGHT') : String(e.secondsLeft), '', e.secondsLeft === 0 ? 0.6 : 0.9);
     // Practice names the colors ("ORANGE WINS"); online uses the players' names.
     const winner = names[('player' in e ? e.player : 0) as number]?.toUpperCase();
-    if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(e.by === e.player ? `${tag(e.player)} got run over${blitz ? ' (−1)' : ''}` : `${tag(e.by)} eliminated ${tag(e.player)}`);
+    if (e.type === 'bumped') lastBumpedBy[e.player] = e.kind;
+    if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(e.by === e.player ? `${tag(e.player)} ${ENV_DEATH[lastBumpedBy[e.player] ?? ''] ?? 'got run over'}${blitz ? ' (−1)' : ''}` : `${tag(e.by)} eliminated ${tag(e.player)}`);
     if (e.type === 'overtime') hud.flash('OVERTIME', pool ? 'TIED ON POINTS · NEXT POINT WINS' : 'TIED ON KILLS · NEXT KILL THAT BREAKS THE TIE WINS', 2.2);
     if (e.type === 'roundWon') hud.flash(`${winner} WINS`, ffa ? 'LAST ONE STANDING' : `${e.score[0]} - ${e.score[1]}`, 2);
     if (e.type === 'matchWon' && state.eight) hud.flash(`${winner} WINS THE RACK`, '', 2.8);
@@ -754,6 +755,9 @@ function handleEvents(events: SimEvent[]) {
   }
 }
 
+/** How the kill feed puts it when something on the map kills you (the sim's bumped kind). */
+const ENV_DEATH: Record<string, string> = { horse: 'got trampled', bull: 'got flattened by The Bull', buggy: 'got run over by a cart' };
+const lastBumpedBy: Record<number, string> = {};
 const FOUL_TEXT: Record<EightFoul, string> = {
   scratch: 'SCRATCH', miss: 'MISSED EVERY BALL', noHit: 'HIT NOTHING', wrongFirst: 'WRONG BALL FIRST', objectFirst: 'SHOT THE WRONG BALL', time: 'OUT OF TIME',
 };

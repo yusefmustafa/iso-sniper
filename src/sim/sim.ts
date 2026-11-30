@@ -500,7 +500,7 @@ function bumpPlayers(state: GameState, cfg: Config) {
     const b = state.arena.boxes[base + i];
     const at = moverAt(m, state.tick);
     for (const p of state.players) {
-      if (p.hp <= 0 || (p.knockTicks > 0 && !m.lethal)) continue;
+      if (p.hp <= 0 || (p.knockTicks > 0 && m.harmless)) continue;
       const r = hitRadius(p, cfg) + 0.12;
       const cx = Math.max(b.x - b.w / 2, Math.min(p.x, b.x + b.w / 2));
       const cz = Math.max(b.z - b.d / 2, Math.min(p.z, b.z + b.d / 2));
@@ -513,9 +513,9 @@ function bumpPlayers(state: GameState, cfg: Config) {
       p.knockZ = (oz / ol) * m.bump * BUMP_DIST / cfg.knockbackTime;
       p.knockTicks = secToTicks(cfg.knockbackTime, cfg);
       state.events.push({ type: 'bumped', player: p.id, x: p.x, z: p.z, kind: m.kind });
-      // A lethal vehicle (Highway traffic, yusef 2026-11-30) kills outright: the player is their own
-      // killer, so Blitz takes a point off them (applyHit). Respawn protection and a shield still save you.
-      if (m.lethal && p.invulnTicks <= 0 && applyHit(state, p, p, false, ox / ol, oz / ol, cfg, m.bump * BUMP_DIST, p.hp)) return;
+      // Moving things kill outright (yusef 2026-11-30): the player is their own killer, so Blitz
+      // takes a point off them (applyHit). Respawn protection and a shield still save you.
+      if (!m.harmless && p.invulnTicks <= 0 && applyHit(state, p, p, false, ox / ol, oz / ol, cfg, m.bump * BUMP_DIST, p.hp)) return;
     }
   }
 }
