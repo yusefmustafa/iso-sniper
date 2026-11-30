@@ -31,7 +31,7 @@ export interface Settings {
   /** Look only. Streaks of wind rushing past while sprinting. */
   sprintWind: 'off' | 'subtle' | 'strong';
   /** Look only. Tactical: a faceted mannequin with a plate carrier in a muted take on your color. Robot: the first white robot. */
-  bodyStyle: 'cyber' | 'tactical' | 'robot';
+  bodyStyle: 'tactical' | 'heavy' | 'mech' | 'exo' | 'cyber' | 'robot';
   rifleStyle: 'cyber' | 'classic';
   /** Look only. Tactical: a low, bent-knee walk with a steady rifle and the hips doing the work. Old: the first, bouncier walk. */
   walkStyle: 'tactical' | 'old';
@@ -122,8 +122,8 @@ interface Choice<K extends keyof Settings> { key: K; label: string; hint: string
 const choices: Choice<keyof Settings>[] = [
   {
     key: 'bodyStyle', label: 'Body', dev: true,
-    hint: 'Look only. Cyber: the cyber sniper (layered armor in your color over a dark suit, hooded helmet with a glowing visor, a rangefinder that flips down when you aim, cloth tails, a glowing power cell). Tactical: the faceted mannequin with a plate carrier. Robot: the first white robot with color trim.',
-    options: [{ value: 'tactical', label: 'Tactical' }, { value: 'cyber', label: 'Cyber (hooded)' }, { value: 'robot', label: 'Robot' }],
+    hint: 'Look only. Heavy, Mech and Exo: armored sniper looks over the Tactical body (helmets, hard plates, no cloth). Heavy: thick chest and big boxy shoulders, wide visor slit. Mech: stepped shoulder blocks, pistons, one big glowing sniper lens. Exo: the plate carrier with an exoskeleton frame and a wraparound visor. Cyber: the hooded cyber sniper (layered armor in your color over a dark suit, hooded helmet with a glowing visor, a rangefinder that flips down when you aim, cloth tails, a glowing power cell). Tactical: the faceted mannequin with a plate carrier. Robot: the first white robot with color trim.',
+    options: [{ value: 'tactical', label: 'Tactical' }, { value: 'heavy', label: 'Heavy' }, { value: 'mech', label: 'Mech' }, { value: 'exo', label: 'Exo' }, { value: 'cyber', label: 'Cyber (hooded)' }, { value: 'robot', label: 'Robot' }],
   },
   {
     key: 'rifleStyle', label: 'Rifle model', dev: true,
