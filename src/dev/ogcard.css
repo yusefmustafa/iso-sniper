@@ -1,0 +1,37 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@600;800;900&display=swap');
+html, body { margin: 0; background: #0c0d11; }
+#card { position: relative; width: 1200px; height: 630px; overflow: hidden; font-family: Inter, system-ui, sans-serif; color: #f3f4f7; }
+.bg { position: absolute; inset: 0;
+  background:
+    radial-gradient(520px 420px at 78% 52%, rgba(255, 122, 42, 0.34), transparent 70%),
+    radial-gradient(900px 500px at 90% 110%, rgba(90, 168, 255, 0.16), transparent 70%),
+    linear-gradient(160deg, #1a1d26 0%, #0f1117 55%, #0a0b0f 100%); }
+/* A perspective arena grid on the floor. */
+.bg::after { content: ''; position: absolute; left: -40%; right: -40%; top: 52%; height: 120%;
+  background-image: linear-gradient(rgba(255,255,255,0.07) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(255,255,255,0.07) 1.5px, transparent 1.5px);
+  background-size: 70px 70px; transform: perspective(500px) rotateX(62deg); transform-origin: top;
+  mask-image: linear-gradient(to bottom, transparent, #000 25%, #000 60%, transparent); }
+/* The enemy's laser cutting across behind the runner. */
+.bg::before { content: ''; position: absolute; left: -10%; width: 130%; top: 63%; height: 3px; transform: rotate(-7deg);
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 56, 56, 0.15) 20%, #ff3b3b 70%, #ffd0d0 100%);
+  box-shadow: 0 0 14px 3px rgba(255, 50, 50, 0.55); z-index: 1; }
+#gl { position: absolute; inset: 0; width: 1200px; height: 630px; z-index: 2; }
+.vignette { position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: linear-gradient(90deg, rgba(10, 11, 15, 0.92) 0%, rgba(10, 11, 15, 0.55) 38%, transparent 58%),
+              radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.5) 100%); }
+.copy { position: absolute; z-index: 4; left: 72px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+.kicker { font-weight: 800; font-size: 24px; letter-spacing: 0.32em; text-transform: uppercase; color: #ff8a3d; margin-bottom: 6px; }
+.logo { font-weight: 900; font-size: 112px; line-height: 0.95; letter-spacing: -0.02em; font-style: italic;
+  background: linear-gradient(180deg, #ffffff 0%, #d8dbe4 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 6px 0 rgba(0,0,0,0.35)); }
+.tag { margin-top: 16px; font-weight: 600; font-size: 28px; color: #c9ccd6; }
+.lobby { margin-top: 40px; display: inline-flex; align-items: center; gap: 18px; align-self: flex-start;
+  padding: 16px 26px 16px 22px; border-radius: 999px; background: rgba(20, 22, 30, 0.85); border: 2px solid rgba(255, 138, 61, 0.55);
+  box-shadow: 0 0 30px rgba(255, 138, 61, 0.25); }
+.lobby.plain { padding-left: 26px; }
+.pips { display: inline-flex; gap: 8px; }
+.pips i { width: 22px; height: 22px; border-radius: 50%; border: 3px solid #5a5f6e; box-sizing: border-box; }
+.pips i.on { border-color: #ff8a3d; background: #ff8a3d; box-shadow: 0 0 12px rgba(255, 138, 61, 0.9); }
+.count { font-weight: 600; font-size: 30px; color: #e7e9ef; }
+.count b { font-weight: 900; color: #fff; }
+.live { width: 12px; height: 12px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 10px #3ddc84; margin-left: 2px; }
