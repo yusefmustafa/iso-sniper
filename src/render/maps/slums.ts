@@ -45,18 +45,6 @@ function shack(k: Kit, b: Box, seed: number) {
   }
 }
 
-function crates(k: Kit, b: Box, seed: number) {
-  const r = rng(seed);
-  const cs = [0x2a6ab8, 0xd8402a, 0xe8b030, 0x3a8a4a];
-  const n = Math.round(b.h / 0.3);
-  for (let i = 0; i < n; i++) for (const [ox, oz] of [[-0.25, -0.25], [0.25, 0.25], [0.25, -0.25], [-0.25, 0.25]]) {
-    if (i === n - 1 && r() < 0.4) continue;
-    const c = cs[Math.floor(r() * cs.length)];
-    k.box(b.x + ox * b.w, i * 0.3, b.z + oz * b.d, b.w * 0.48, 0.28, b.d * 0.48, c, { mat: 'satin', ry: (r() - 0.5) * 0.2 });
-    k.box(b.x + ox * b.w, i * 0.3 + 0.1, b.z + oz * b.d, b.w * 0.49, 0.08, b.d * 0.49, shade(c, 0.6), { mat: 'satin' });
-  }
-}
-
 function tinWall(k: Kit, b: Box, seed: number) {
   const r = rng(seed);
   const alongX = b.w >= b.d, len = Math.max(b.w, b.d);
@@ -98,7 +86,7 @@ export const slums: ThemeFn = (ctx) => {
     // Puddles' damp halos.
     for (const p of puddles) { g.fillStyle = 'rgba(60,45,30,0.45)'; g.beginPath(); g.ellipse(px(p.x), pz(p.z), (p.rx * 1.3 / W) * w, (p.rz * 1.3 / D) * h, 0, 0, Math.PI * 2); g.fill(); }
     // Litter.
-    for (let i = 0; i < 260; i++) { g.fillStyle = css(PAINT[i % PAINT.length], 0.8); g.fillRect(rr() * w, rr() * h, 2 + rr() * 4, 2 + rr() * 3); }
+    for (let i = 0; i < 260; i++) { g.fillStyle = css(shade(0x8a7a64, 0.7 + rr() * 0.5), 0.6); g.fillRect(rr() * w, rr() * h, 2 + rr() * 4, 2 + rr() * 3); }
   });
   group.add(floorMesh(W, D, tex));
   group.add(floorMesh(240, 240, canvasTex(128, 128, (g, w, h) => speckle(g, w, h, 0x8a6a4c, [{ color: 0x7a5a3e, n: 500, size: [1, 4], alpha: 0.6 }], 3), [40, 40]), 0xffffff, 1, -0.03));
@@ -112,7 +100,6 @@ export const slums: ThemeFn = (ctx) => {
   // Cover.
   for (const [i, b] of ctx.boxes('shack', 'shack2', 'shack3').entries()) { const s = ctx.sub(); shack(s.kit, b, 700 + i); s.kit.flush(); ctx.occluder(s.obj, b, b.h + 0.6); }
   ctx.boxes('barrel').forEach((b, i) => drum(kit, b.x, b.z, b.w / 2, b.h, [0x2f6fa8, 0x8a3a2a, 0x3a7a4a][i % 3], true));
-  ctx.boxes('crates').forEach((b, i) => crates(kit, b, 800 + i));
   ctx.boxes('tinwall').forEach((b, i) => tinWall(kit, b, 820 + i));
 
   // The edge of the play area: a low cinder-block wall on the far sides, rubble on the near.

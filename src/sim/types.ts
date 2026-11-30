@@ -151,11 +151,16 @@ export interface MoverDef {
   closed: boolean; // a loop, or one way (both ends off the map, it jumps back to the start)
   period: number; // ticks for one run of the path
   offset: number; // ticks it is ahead of the others on the same path
+  /** Holds still (where it is at this tick) until this tick. */
+  from?: number;
   variant?: number; // render only: which color or model
-  /** Runs into players: shoves them out of its way, sideways, without hurting them. */
+  /** Runs into players: shoves them out of its way, sideways. */
   bump?: number;
-  /** Kills a player it hits (they lose a point in Blitz). */
-  lethal?: boolean;
+  /**
+   * Every moving object kills a player it runs into (they lose a point in Blitz; yusef, 2026-11-30:
+   * "they should all kill you"). Only small, clearly harmless things are spared: set this for those.
+   */
+  harmless?: boolean;
 }
 
 export interface Arena {
@@ -280,7 +285,7 @@ export interface MatchRules {
 export const HP_CHOICES = [1, 3, 5];
 export const MINUTES_MIN = 1;
 export const MINUTES_MAX = 10;
-export const DEFAULT_RULES: MatchRules = { mode: 'blitz', hp: 3, minutes: 1, map: 'yard' };
+export const DEFAULT_RULES: MatchRules = { mode: 'blitz', hp: 3, minutes: 1, map: 'random' };
 
 /** Anything off the wire (or out of storage) made into valid rules. */
 export function cleanRules(r: unknown): MatchRules {
@@ -296,8 +301,10 @@ export function cleanRules(r: unknown): MatchRules {
 /**
  * The maps a room can pick, in menu order. Kept here (not in sim/arena.ts, which imports this
  * file) so rules can be checked without the map data; tests make sure the two lists agree.
+ * The plain Arena ('yard') isn't one: it's the Practice map only (yusef 2026-11-30).
  */
-export const MAP_IDS: readonly string[] = ['yard', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'skyjack'];
+export const PRACTICE_MAP = 'yard';
+export const MAP_IDS: readonly string[] = ['barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'skyjack'];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {
