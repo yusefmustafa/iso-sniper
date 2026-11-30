@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
-import { createGame, secToTicks, step } from '../src/sim/sim';
+import { createGame, secToTicks, SERIES_NEXT_TIME, step } from '../src/sim/sim';
 import { ROTATION_MAPS, seriesMaps } from '../src/sim/arena';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, SERIES_GAMES, type Command, type GameState } from '../src/sim/types';
 import { cloneState, hashState } from '../src/net/snapshot';
@@ -22,12 +22,13 @@ function finishGame(g: GameState, winner: number, kills = 3) {
 }
 
 describe('Blitz series', () => {
-  it('defaults: 1.5 minute games, starting on the Firing Range', () => {
-    expect(DEFAULT_RULES).toMatchObject({ mode: 'blitz', minutes: 1.5, map: 'range' });
+  it('defaults: 1:15 games, starting on the Firing Range', () => {
+    expect(DEFAULT_RULES).toMatchObject({ mode: 'blitz', minutes: 1.25, map: 'range' });
     expect(cleanRules({ minutes: 2.5 }).minutes).toBe(2.5);
-    expect(cleanRules({ minutes: 2.3 }).minutes).toBe(2.5);
+    expect(cleanRules({ minutes: 2.3 }).minutes).toBe(2.25);
+    expect(cleanRules({ minutes: 1.25 }).minutes).toBe(1.25);
     const g = createGame({ seed: 7, rules: DEFAULT_RULES });
-    expect(g.blitz!.clock).toBe(secToTicks(90));
+    expect(g.blitz!.clock).toBe(secToTicks(75));
     expect(g.arena.map).toBe('range');
   });
 
@@ -62,6 +63,21 @@ describe('Blitz series', () => {
     expect(g.score).toEqual([0, 0]);
     expect(g.stats.kills).toEqual([0, 0]);
     expect(g.series!.wins).toEqual([0, 1]);
+  });
+
+  it('nobody presses anything: the next map starts by itself after the countdown', () => {
+    const g = createGame({ seed: 5, rules: DEFAULT_RULES });
+    const maps = [...g.series!.maps];
+    finishGame(g, 0);
+    for (let i = 0; i < secToTicks(SERIES_NEXT_TIME) - 2; i++) step(g, idle(g)); // finishGame already ran its first tick
+    expect(g.phase).toBe('matchEnd');
+    step(g, idle(g));
+    expect(g.phase).toBe('countdown');
+    expect(g.arena.map).toBe(maps[1]);
+    // After the last game it waits for Play again.
+    for (let k = 1; k < 5; k++) { finishGame(g, 0); if (k < 4) step(g, press(g, { next: 1 })); }
+    for (let i = 0; i < secToTicks(SERIES_NEXT_TIME) * 2; i++) step(g, idle(g));
+    expect(g.phase).toBe('matchEnd');
   });
 
   it('choosing another map plays it next; a later copy of it trades places', () => {

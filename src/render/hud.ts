@@ -1,7 +1,7 @@
 import { config } from '../config';
 import type { LobbySlot } from '../net/lobby';
 import { MAPS } from '../sim/arena';
-import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, POWERUP_KINDS, SERIES_GAMES, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
+import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, SERIES_GAMES, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
 import { iconUrl, POWERUP_COLORS, POWERUP_NAMES, powerupTagline, powerupUses } from './powerIcons';
 import { startHp } from '../sim/sim';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
@@ -47,7 +47,7 @@ export function stepMap(id: string | undefined, by: number): string {
  */
 export function rulesSummary(r: MatchRules): { title: string; ffa: boolean; facts: [string, string][]; detail: string } {
   const where = mapName(r.map);
-  const time = `${r.minutes} min`;
+  const time = minutesText(r.minutes);
   if (r.mode === 'blitz') {
     return {
       title: 'Blitz', ffa: true, facts: [['Games', `${SERIES_GAMES} maps`], ['Time limit', `${time} each`], ['First map', where]],
@@ -374,7 +374,7 @@ export class Hud {
       const field = r.mode !== 'hp'
         ? `<div class="field"><span>Time limit</span><div class="stepper">
             <button data-id="rule-min" data-slot="-1" aria-label="Shorter" ${r.minutes <= MINUTES_MIN ? 'disabled' : ''}>−</button>
-            <button data-id="rule-min" data-slot="cycle" class="value" title="Tap to cycle">${r.minutes} min</button>
+            <button data-id="rule-min" data-slot="cycle" class="value" title="Tap to cycle">${minutesText(r.minutes)}</button>
             <button data-id="rule-min" data-slot="1" aria-label="Longer" ${r.minutes >= MINUTES_MAX ? 'disabled' : ''}>+</button></div></div>`
         : `<div class="field"><span>Health</span>${seg('rule-hp', HP_CHOICES.map((h) => [String(h), `${h} HP`]), String(r.hp), 'Health')}</div>`;
       // Blitz and HP pick a map; Pool Brawl and 8-Ball have their own tables.
@@ -565,7 +565,10 @@ export class Hud {
     const order = seriesOrder(sr, n);
     const winner = done ? order[0] : sr.winners[sr.winners.length - 1];
     const tied = done && order.length > 1 && sameStanding(sr, order[0], order[1]);
-    const key = JSON.stringify([r.names, score, sr, r.rematch, this.mapMenu, r.photos[winner] ?? null]);
+    // Between games the next map starts by itself: "Next map starting in 3, 2, 1" over the last 3 s.
+    const left = done || r.state.slowmoTicks > 0 ? 99 : Math.max(1, Math.ceil(r.state.phaseTicks / config.tickRate));
+    const count = left <= 3 ? left : 0;
+    const key = JSON.stringify([r.names, score, sr, r.rematch, this.mapMenu, r.photos[winner] ?? null, count]);
     if (key === this.resultsKey) return;
     this.resultsKey = key;
     const col = (i: number) => `style="--c:${hex(PLAYER_COLORS[i])}"`;
@@ -590,13 +593,12 @@ export class Hud {
       ['Rail Gun hits', (i) => String(t.charged[i])],
       ['Longest hit', (i) => (t.hits[i] ? `${t.longest[i].toFixed(1)} m` : '–')],
     ] : [
+      // Between games only the standings (yusef: stats are for the end of the Blitz).
       ['Games won', (i) => String(sr.wins[i]), true],
-      ['Kills this game', (i) => String(score[i])],
-      ['Accuracy this game', pct],
-      ['Power-ups', (i) => String(t.pickups[i])],
     ];
     let table: string;
-    if (n === 2) {
+    if (n === 2 && !done) table = ''; // the big games-won score above is the standings
+    else if (n === 2) {
       table = `<table>
         <tr class="who"><td ${col(0)}>${name(0)}</td><th></th><td ${col(1)}>${name(1)}</td></tr>
         ${rows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><td ${col(0)}>${f(0)}</td><th>${label}</th><td ${col(1)}>${f(1)}</td></tr>`).join('')}</table>`;
@@ -613,7 +615,7 @@ export class Hud {
       const next = sr.maps[sr.game + 1];
       const menu = this.mapMenu ? `<div class="map-menu" role="listbox" aria-label="Choose the next map">${MAP_IDS.map((id) =>
         `<button data-id="map:${id}" class="${id === next ? 'current' : ''}" role="option">${thumb(id)}<span>${escapeHtml(mapName(id))}</span></button>`).join('')}</div>` : '';
-      actions = `<div class="actions"><button data-id="next" class="primary next-map">${thumb(next)}<span><small>NEXT MAP · ${sr.game + 2} OF ${sr.maps.length}</small>${escapeHtml(mapName(next))}</span></button><button data-id="leave">Leave</button></div>
+      actions = `<div class="actions"><button data-id="next" class="primary next-map">${thumb(next)}<span><small>NEXT MAP · ${sr.game + 2} OF ${sr.maps.length}</small>${escapeHtml(mapName(next))}</span></button></div>
         <button class="choose-map" data-id="choose" aria-expanded="${this.mapMenu}">or choose another map</button>${menu}`;
     }
     const eyebrow = done ? `BLITZ OVER · ${sr.maps.length} GAMES · MOST GAMES WON` : `GAME ${sr.game + 1} OF ${sr.maps.length} · ${escapeHtml(mapName(sr.maps[sr.game]).toUpperCase())}`;
@@ -626,7 +628,7 @@ export class Hud {
       ${chips}
       ${table}
       ${actions}
-      ${r.rematch ? `<p class="hint">${escapeHtml(done ? r.rematch : r.rematch.replace(/\.$/, ' for the next map.'))}</p>` : ''}</div>`;
+      ${done ? (r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : '') : count ? `<p class="next-count">Next map starting in <b>${count}</b></p>` : ''}</div>`;
     const on = r.on;
     this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.id!;
@@ -904,7 +906,7 @@ export function seriesOrder(sr: SeriesState, n: number): number[] {
 const sameStanding = (sr: SeriesState, a: number, b: number) =>
   sr.wins[a] === sr.wins[b] && sr.totals.kills[a] === sr.totals.kills[b] && sr.totals.deaths[a] === sr.totals.deaths[b];
 
-/** The rules after a tap in the Customize editor. Time steps through 1..10 minutes by halves, HP picks 1, 3 or 5. */
+/** The rules after a tap in the Customize editor. Time steps through 1..10 minutes by 15 seconds, HP picks 1, 3 or 5. */
 export function nextRules(r: MatchRules, id: string, v: string): MatchRules {
   if (id === 'rule-mode') return { ...r, mode: (v === 'hp' || v === 'pool' || v === 'eight') && modeAllowed(v) ? v : 'blitz' };
   if (id === 'rule-hp') return { ...r, hp: Number(v) };
