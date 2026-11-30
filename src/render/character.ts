@@ -93,6 +93,9 @@ export class Character {
   /** World-space effects (slide sparks and skid marks). The scene adds them to the world. */
   readonly fx = new THREE.Group();
   private sparks: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number; size: number }[] = [];
+  /** Sprint wind: thin streaks of air rushing past the body. */
+  private winds: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; vel: THREE.Vector3; age: number; life: number; len: number }[] = [];
+  private windDebt = 0;
   private marks: { mesh: THREE.Mesh; from: THREE.Vector3; life: number }[] = [];
   private sparkMat: THREE.MeshBasicMaterial;
   private markMat: THREE.MeshBasicMaterial;
@@ -336,6 +339,16 @@ export class Character {
       this.fx.add(mesh);
       this.sparks.push({ mesh, vel: new THREE.Vector3(), life: 0, size: 1 });
     }
+    // Sprint wind: tapered spindles (a stretched low-poly sphere), additive so they read as air, not objects.
+    const windGeo = new THREE.SphereGeometry(0.5, 6, 3);
+    for (let i = 0; i < 40; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xeaf4ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+      const mesh = new THREE.Mesh(windGeo, mat);
+      mesh.visible = false;
+      mesh.renderOrder = 2;
+      this.fx.add(mesh);
+      this.winds.push({ mesh, mat, vel: new THREE.Vector3(), age: 0, life: 0, len: 1 });
+    }
     const markGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0); // along +X from its start
     for (let i = 0; i < 2; i++) {
       const mesh = new THREE.Mesh(markGeo, this.markMat);
@@ -395,6 +408,43 @@ export class Character {
       const f = Math.max(0, gh.life / gh.max);
       gh.mat.opacity = gh.peak * f * f;
       if (gh.life <= 0) gh.root.visible = false;
+    }
+  }
+
+  /** Sprint wind: streaks spawn just ahead of and around the body and rush back past it, fading in and out. */
+  private updateWind(p: PlayerState, dt: number, speed: number, sprinting: boolean) {
+    const level = WIND_LEVEL[settings.sprintWind] ?? 0;
+    const fast = Math.min(1, speed / config.sprintSpeed);
+    const amt = sprinting && p.hp > 0 ? level * fast * fast : 0;
+    if (amt > 0.05 && speed > 0.5) {
+      this.windDebt += dt * (10 + 26 * amt);
+      const dx = p.vx / speed, dz = p.vz / speed;
+      while (this.windDebt >= 1) {
+        this.windDebt -= 1;
+        const w = this.winds.find((q) => q.age >= q.life);
+        if (!w) break;
+        const side = (Math.random() < 0.5 ? -1 : 1) * (0.32 + Math.random() * 0.4);
+        const ahead = 0.2 + Math.random() * 0.8;
+        const y = 0.3 + Math.random() * 1.6;
+        w.mesh.position.set(p.x + dx * ahead - dz * side, y, p.z + dz * ahead + dx * side);
+        w.vel.set(-p.vx * 0.6, 0, -p.vz * 0.6); // drifts back, so it streams past at well over your speed
+        w.mesh.rotation.set(0, -Math.atan2(dz, dx), 0);
+        w.age = 0;
+        w.life = 0.22 + Math.random() * 0.12;
+        w.len = (0.5 + Math.random() * 0.7) * (0.6 + 0.4 * fast);
+        w.mat.userData.peak = (0.25 + Math.random() * 0.25) * Math.min(1, amt * 1.4);
+        w.mesh.visible = true;
+      }
+    } else this.windDebt = 0;
+    for (const w of this.winds) {
+      if (w.age >= w.life) continue;
+      w.age += dt;
+      if (w.age >= w.life) { w.mesh.visible = false; continue; }
+      const t = w.age / w.life;
+      w.mesh.position.addScaledVector(w.vel, dt);
+      // Grows out to full length, then thins away.
+      w.mesh.scale.set(w.len * (0.4 + 0.6 * Math.min(1, t * 3)), 0.026 * (1 - 0.5 * t), 0.026 * (1 - 0.5 * t));
+      w.mat.opacity = (w.mat.userData.peak as number) * Math.sin(Math.PI * t);
     }
   }
 
@@ -722,6 +772,7 @@ export class Character {
       mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? 0.6 + 2.4 * this.phaseFlash : i === 0 ? 0.12 : i === 2 ? 0.04 + shimmer * 0.25 : 0.6 + shimmer;
     });
     if (!frozen) this.updateFx(dt);
+    if (!frozen) this.updateWind(p, dt, speed, sprinting);
     this.updateShield(p, frozen ? 0 : dt, time);
     // Afterimages take the pose just computed (the skid), so they read as the body mid-blink.
     if (this.pendingTrail) {
@@ -912,6 +963,8 @@ const GAITS: Record<'current' | 'tactical' | 'charge' | 'graceful', Gait> = {
   // Driving forward: a deep lean, long strides, a bit more push in each step.
   charge: { lean: 0.38, crouch: 0.05, hunch: 0.08, bob: 0.04, twist: 0.14, sway: 0.04, bounce: 0.01, swing: 0.28, lift: 1.0, knee: 0.1, cadence: 0.92, torso: 0, flex: 0 },
 };
+/** Sprint wind strength (settings.sprintWind). */
+const WIND_LEVEL: Record<'off' | 'subtle' | 'strong', number> = { off: 0, subtle: 0.55, strong: 1 };
 /** Sprint rifle sway strength (settings.sprintSway), radians of chest swing before the per-part multipliers. */
 const SWAY: Record<'off' | 'light' | 'medium' | 'heavy', number> = { off: 0, light: 0.16, medium: 0.28, heavy: 0.42 };
 /** Sprint carries. Euler order XYZ: rot[2] pitches the barrel, then rot[1] swings it (positive = toward the left side). */

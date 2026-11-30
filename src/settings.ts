@@ -28,6 +28,8 @@ export interface Settings {
   sprintSway: 'off' | 'light' | 'medium' | 'heavy';
   /** Look only. Long: the full sniper barrel. Short: half the barrel, so the rifle doesn't stick out as far. */
   rifleLength: 'long' | 'short';
+  /** Look only. Streaks of wind rushing past while sprinting. */
+  sprintWind: 'off' | 'subtle' | 'strong';
   /** Look only. Tactical: a faceted mannequin with a plate carrier in a muted take on your color. Robot: the first white robot. */
   bodyStyle: 'tactical' | 'robot';
   /** Look only. Tactical: a low, bent-knee walk with a steady rifle and the hips doing the work. Old: the first, bouncier walk. */
@@ -82,7 +84,7 @@ export interface Settings {
 const KEY = 'snipefight:settings:v5'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint)
 const PREV_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry (so the new default shows)
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'graceful', sprintSway: 'light', rifleLength: 'short', bodyStyle: 'tactical', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'graceful', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'tactical', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.5',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
@@ -277,6 +279,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'rifleLength', label: 'Rifle length', dev: true,
     hint: 'Look only. Short halves the barrel so the rifle sticks out less.',
     options: [{ value: 'long', label: 'Long' }, { value: 'short', label: 'Short' }],
+  },
+  {
+    key: 'sprintWind', label: 'Sprint wind', dev: true,
+    hint: 'Look only. Streaks of air rushing past you while you sprint.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'subtle', label: 'Subtle' }, { value: 'strong', label: 'Strong' }],
   },
 ];
 
