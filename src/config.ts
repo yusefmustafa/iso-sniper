@@ -71,8 +71,8 @@ export const config = {
   phaseTime: 0.21, // the slide's length in time (Slight 0.12, Short 0.16, Long 0.34; it still counts as a roll for the kneel)
   phaseCooldown: 0.35, // between blinks (a roll's cooldown is rollCooldown)
   railshotShots: 1, // Rail Gun: this many charged shots (Aim kneels and charges) as huge lethal beams through cover
-  railshotBeamRadius: 0.4, // Rail Gun: hits (and its trail burns) anyone within this many meters of the line
-  railTrailTime: 0.5, // Rail Gun: seconds its line stays lethal after the blast (0 = no trail)
+  railshotBeamRadius: 0.25, // (was 0.4; cut to the old Rail Shot's width 2026-11-30) Rail Gun: hits (and its trail burns) anyone within this many meters of the line
+  railTrailTime: 0.25, // (was 0.5, cut 2026-11-30) Rail Gun: seconds its line stays lethal after the blast (0 = no trail)
   shotgunShots: 3, // Shotgun: this many blasts, then you drop it
   shotgunSpreadDeg: 28, // cone the pellets fill
   shotgunPellets: 9,

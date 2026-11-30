@@ -130,11 +130,12 @@ export class RailFx {
 
   /** The blast itself, for one straight leg of the beam (a ricochet calls this per leg). */
   blast(ax: number, az: number, bx: number, bz: number, muzzle: boolean) {
-    // The column: swells out fat, then collapses into the trail.
+    // The column: swells out fat, then collapses into the trail. Sized for a 0.4 m beam, scaled to the real one.
+    const k = Math.max(0.3, config.railshotBeamRadius / 0.4);
     for (const [color, r0, r1, life, peak] of [[GLOW, 0.95, 0.25, 0.38, 0.6], [HOT, 0.42, 0.08, 0.3, 1], [0xffffff, 0.2, 0.04, 0.22, 1]] as const) {
       const m = new THREE.Mesh(this.rod, this.mat(color, peak));
-      this.place(m, ax, az, bx, bz, Y, r0);
-      this.fade(m, life, peak, r0, r1, 'r');
+      this.place(m, ax, az, bx, bz, Y, r0 * k);
+      this.fade(m, life, peak, r0 * k, r1 * k, 'r');
     }
     // A flash and a shockwave on the floor at both ends.
     const ends = muzzle ? [[ax, az, 1.3], [bx, bz, 1]] : [[bx, bz, 1]];
