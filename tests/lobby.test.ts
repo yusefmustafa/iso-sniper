@@ -153,7 +153,7 @@ describe('match rules', () => {
   it('guests see the host\'s rules, only the host can change them, and the start carries them', () => {
     const { host, guest, st, started, run } = pair('Yusef', 'Rival');
     run();
-    expect(st[1]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 1.5, map: 'range' }); // Blitz by default
+    expect(st[1]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 1.25, map: 'range' }); // Blitz by default
     host.setRules({ mode: 'hp', hp: 5, minutes: 4, map: 'forest' });
     run();
     expect(st[1]!.rules).toEqual({ mode: 'hp', hp: 5, minutes: 4, map: 'forest' });

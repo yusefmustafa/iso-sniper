@@ -286,15 +286,18 @@ export type GameMode = 'blitz' | 'hp' | 'pool' | 'eight';
 export interface MatchRules {
   mode: GameMode;
   hp: number; // HP mode: health per player (1, 3 or 5)
-  minutes: number; // Blitz: length of each game, in half-minute steps (1 to 10)
+  minutes: number; // Blitz: length of each game, in 15 second steps (1 to 10 minutes)
   map?: string; // Blitz and HP: a map id from MAP_ORDER, or 'random' (picked from the match seed)
 }
 export const HP_CHOICES = [1, 3, 5];
 export const MINUTES_MIN = 1;
 export const MINUTES_MAX = 10;
-export const MINUTES_STEP = 0.5;
-/** Blitz (yusef, 2026-11-30): 1.5 minute games, five maps, starting on the Firing Range. */
-export const DEFAULT_RULES: MatchRules = { mode: 'blitz', hp: 3, minutes: 1.5, map: 'range' };
+export const MINUTES_STEP = 0.25; // 15 seconds
+/** Blitz (yusef, 2026-11-30): 1:15 games, five maps, starting on the Firing Range. */
+export const DEFAULT_RULES: MatchRules = { mode: 'blitz', hp: 3, minutes: 1.25, map: 'range' };
+
+/** A game length as the clock shows it: 1.25 -> "1:15". */
+export const minutesText = (m: number) => { const s = Math.round(m * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 /** Anything off the wire (or out of storage) made into valid rules. */
 export function cleanRules(r: unknown): MatchRules {

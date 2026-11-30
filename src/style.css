@@ -761,3 +761,7 @@ body.touchscreen .scope-hint { display: none; }
   .results .card.final-card td, .results .card.final-card th { padding: 4px; }
   .results .card.final-card tr.main td { font-size: 20px; }
 }
+/* Between Blitz games the next map starts by itself: the last 3 seconds count down. */
+.results .next-count { margin: 12px 0 0; font-size: 18px; font-weight: 800; letter-spacing: 0.04em; color: var(--ink); }
+.results .next-count b { color: #ff8a3d; font-size: 26px; margin-left: 4px; display: inline-block; animation: next-pop 1s ease-out infinite; }
+@keyframes next-pop { 0% { transform: scale(1.5); opacity: 0.4; } 25% { transform: scale(1); opacity: 1; } }

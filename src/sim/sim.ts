@@ -194,8 +194,10 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
       if (state.slowmoTicks !== 0) return;
       if (state.series && !state.series.done) {
         // The lowest slot's press wins a tie, so every peer picks the same map.
+        // Nobody pressed anything: the next map starts by itself (yusef: keep the momentum).
         const c = commands.find((k) => k && (k.next > 0 || k.start));
         if (c) nextGame(state, c.next || 1, cfg);
+        else if (--state.phaseTicks <= 0) nextGame(state, 1, cfg);
       } else if (commands.some((c) => c?.start)) restartMatch(state, cfg);
       return;
     case 'playing':
@@ -257,6 +259,7 @@ function endBlitz(state: GameState, winner: number, cfg: Config, timeUp: boolean
       t.deaths[i] += g.deaths[i]; t.pickups[i] += g.pickups[i]; t.longest[i] = Math.max(t.longest[i], g.longest[i]);
     }
     sr.done = sr.game >= sr.maps.length - 1;
+    state.phaseTicks = secToTicks(SERIES_NEXT_TIME, cfg); // counts down once the slow motion is over
   }
   state.slowmoTicks = secToTicks(cfg.finalShotSlowmoTime / cfg.finalShotSlowmo, cfg);
   state.events.push({ type: 'matchWon', player: winner, timeUp });
@@ -995,6 +998,9 @@ export function respawn(state: GameState, id: number, cfg: Config = defaultConfi
   state.players[id] = p;
   if (state.sandbox) state.sandbox.respawnTicks[id] = 0;
 }
+
+/** Seconds the standings stay up between Blitz games before the next map starts by itself (5 s, then 3, 2, 1). */
+export const SERIES_NEXT_TIME = 8;
 
 /**
  * Blitz: on to the next game of the series. `next` is 1 for the rotation's next map, or 2 + i to
