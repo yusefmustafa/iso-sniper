@@ -797,7 +797,8 @@ export class Character {
     // (Skate leans away from the slide, toward the trailing right side.)
     this.body.rotation.set(this.lean.y + 0.2 * sk, 0, -this.lean.x + 0.35 * stun * stun + 0.32 * this.skid + 0.42 * sl - 0.12 * rise);
     // Tactical: the pelvis turns with the stride and the chest turns back against it, so the rifle stays on the aim.
-    const twist = tactical ? Math.sin(this.bob) * (0.2 + G.twist * this.sprintAmt) * this.walk * (1 - this.tuck) * (1 - low) : 0;
+    // (Sprinting with planted feet, the pelvis stays square (the shoulders still turn): a hip turn swings the locked feet out sideways, like skating.)
+    const twist = tactical ? Math.sin(this.bob) * (0.2 + G.twist * this.sprintAmt) * this.walk * (1 - this.tuck) * (1 - low) * (1 - runW) : 0;
     this.model.rotation.y = twist;
     const hunch = (tactical ? 0.1 * this.walk * (1 - this.sprintAmt) : 0) + G.hunch * this.sprintAmt * (1 - this.tuck) + 0.08 * this.aimAmt + 0.5 * sl + 0.1 * sk;
     // Sprint sway: the chest and arms swing the rifle across the body with each stride
