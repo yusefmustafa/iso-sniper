@@ -23,7 +23,7 @@ export interface Settings {
   /** How the rifle is carried while sprinting. */
   sprintCarry: 'port' | 'portBack' | 'portTight' | 'high' | 'sling' | 'compact' | 'low' | 'onehand';
   /** Look only. How the body runs while sprinting. Current: the first sprint. Tactical: low and compact, shoulders square, quick short steps. Charge: a deep forward lean and long, driving strides. */
-  sprintGait: 'current' | 'tactical' | 'charge' | 'graceful';
+  sprintGait: 'current' | 'tactical' | 'charge' | 'graceful' | 'stride';
   /** Look only. The rifle sways side to side with each stride while sprinting (the arms and chest swing with it). */
   sprintSway: 'off' | 'light' | 'medium' | 'heavy';
   /** Look only. Long: the full sniper barrel. Short: half the barrel, so the rifle doesn't stick out as far. */
@@ -286,7 +286,7 @@ const choices: Choice<keyof Settings>[] = [
   {
     key: 'sprintGait', label: 'Sprint body', dev: true,
     hint: 'How the body runs while sprinting (look only).',
-    options: [{ value: 'current', label: 'Current' }, { value: 'tactical', label: 'Tactical' }, { value: 'charge', label: 'Charge' }, { value: 'graceful', label: 'Graceful' }],
+    options: [{ value: 'current', label: 'Current' }, { value: 'tactical', label: 'Tactical' }, { value: 'charge', label: 'Charge' }, { value: 'graceful', label: 'Graceful' }, { value: 'stride', label: 'Long stride' }],
   },
   {
     key: 'sprintSway', label: 'Sprint rifle sway', dev: true,
