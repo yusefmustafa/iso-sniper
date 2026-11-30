@@ -29,13 +29,13 @@ export function characterEnv(renderer: THREE.WebGLRenderer) {
  * Model space as in character.ts: +X forward (the aim), +Y up, +Z the character's right.
  */
 
-type V3 = [number, number, number];
-type P2 = [number, number];
+export type V3 = [number, number, number];
+export type P2 = [number, number];
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 
 /** Collects transformed geometry per (parent, material) and merges each bucket into one mesh. */
-class Kit {
+export class Kit {
   private buckets = new Map<THREE.Object3D, Map<THREE.Material, THREE.BufferGeometry[]>>();
   add(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, p: V3 = [0, 0, 0], r: V3 = [0, 0, 0], s: V3 = [1, 1, 1]) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -67,7 +67,7 @@ class Kit {
 
 // ---- shape helpers
 /** A flat profile (x, y) extruded along Z, centered on z = 0, with beveled edges. */
-function plate(pts: P2[], depth: number, bevel = 0.006, holes: P2[][] = []) {
+export function plate(pts: P2[], depth: number, bevel = 0.006, holes: P2[][] = []) {
   const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
   for (const h of holes) shape.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
   const d = Math.max(0.001, depth - bevel * 2);
@@ -76,19 +76,19 @@ function plate(pts: P2[], depth: number, bevel = 0.006, holes: P2[][] = []) {
   return g;
 }
 /** The same, turned so the profile is seen from the front: profile x -> model Z, thickness along X. */
-const frontPlate = (pts: P2[], depth: number, bevel = 0.006) => plate(pts, depth, bevel).rotateY(-Math.PI / 2);
+export const frontPlate = (pts: P2[], depth: number, bevel = 0.006) => plate(pts, depth, bevel).rotateY(-Math.PI / 2);
 /** Mirror a profile left-right (x -> -x). */
-const mirror = (pts: P2[]): P2[] => pts.map(([x, y]) => [-x, y]);
-const lathe = (pts: P2[], seg = 16) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
-const taper = (top: number, bottom: number, h: number, sides = 14) => new THREE.CylinderGeometry(top, bottom, h, sides);
-const alongX = (g: THREE.BufferGeometry) => g.rotateZ(-Math.PI / 2);
-const alongZ = (g: THREE.BufferGeometry) => g.rotateX(Math.PI / 2);
-const box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
-const ball = (rx: number, ry: number, rz: number, w = 12, h = 9) => new THREE.SphereGeometry(1, w, h).scale(rx, ry, rz);
+export const mirror = (pts: P2[]): P2[] => pts.map(([x, y]) => [-x, y]);
+export const lathe = (pts: P2[], seg = 16) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+export const taper = (top: number, bottom: number, h: number, sides = 14) => new THREE.CylinderGeometry(top, bottom, h, sides);
+export const alongX = (g: THREE.BufferGeometry) => g.rotateZ(-Math.PI / 2);
+export const alongZ = (g: THREE.BufferGeometry) => g.rotateX(Math.PI / 2);
+export const box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
+export const ball = (rx: number, ry: number, rz: number, w = 12, h = 9) => new THREE.SphereGeometry(1, w, h).scale(rx, ry, rz);
 /** A ring lying flat (in the XZ plane), radius r, tube t. */
-const ring = (r: number, t: number, sides = 20, arc = Math.PI * 2) => new THREE.TorusGeometry(r, t, 5, sides, arc).rotateX(Math.PI / 2);
+export const ring = (r: number, t: number, sides = 20, arc = Math.PI * 2) => new THREE.TorusGeometry(r, t, 5, sides, arc).rotateX(Math.PI / 2);
 /** A thick shell cap: a dome of radius r and thickness th from the pole down to angle a1 (from a0). Axis +Y. */
-function shell(r: number, th: number, a0: number, a1: number, seg = 18, steps = 6) {
+export function shell(r: number, th: number, a0: number, a1: number, seg = 18, steps = 6) {
   const pts: P2[] = [];
   for (let i = 0; i <= steps; i++) { const a = a0 + (a1 - a0) * (i / steps); pts.push([Math.max(1e-4, r * Math.sin(a)), r * Math.cos(a)]); }
   for (let i = steps; i >= 0; i--) { const a = a0 + (a1 - a0) * (i / steps); pts.push([Math.max(1e-4, (r - th) * Math.sin(a)), (r - th) * Math.cos(a)]); }
@@ -130,7 +130,7 @@ function chin(g: THREE.BufferGeometry, r: number) {
   return g;
 }
 /** A tube along a smooth curve through the points. */
-const cable = (pts: V3[], r: number, seg = 14) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), seg, r, 6, false);
+export const cable = (pts: V3[], r: number, seg = 14) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), seg, r, 6, false);
 
 export interface CyberArm { upper: THREE.Object3D; fore: THREE.Object3D; elbow: THREE.Object3D; hand: THREE.Object3D }
 export interface CyberLook {
