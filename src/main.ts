@@ -499,8 +499,8 @@ interface SandboxOptions { youTakeDamage: boolean; targetsTakeDamage: boolean; b
 const SANDBOX_KEY = 'snipefight:sandbox';
 const sb: SandboxOptions = (() => {
   const d: SandboxOptions = { youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: TOUCH, cam: { ...DEFAULT_CAM } };
-  try { const o = { ...d, ...JSON.parse(localStorage.getItem(SANDBOX_KEY) ?? '{}') }; // Camera test values saved before the 35 degree / body-aim switch (no camV) start over at the live camera.
-    o.cam = o.camV === 2 ? { ...DEFAULT_CAM, ...o.cam } : { ...DEFAULT_CAM }; o.camV = 2; return o; } catch { return d; }
+  try { const o = { ...d, ...JSON.parse(localStorage.getItem(SANDBOX_KEY) ?? '{}') }; // Camera test values saved before the current live camera (camV 3: 35 degrees, plain mouse aim) start over.
+    o.cam = o.camV === 3 ? { ...DEFAULT_CAM, ...o.cam } : { ...DEFAULT_CAM }; o.camV = 3; return o; } catch { return d; }
 })();
 const saveSandbox = () => { try { localStorage.setItem(SANDBOX_KEY, JSON.stringify(sb)); } catch { /* not saved */ } };
 /** Per slot: what each player in the sandbox is. Slot 0 is you. */
