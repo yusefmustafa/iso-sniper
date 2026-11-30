@@ -33,7 +33,7 @@ export const config = {
   rollEarlyBuffer: 0.3, // a roll pressed up to this long before the cooldown ends goes off the moment it does
   rollEndSpeedFactor: 0.4, // speed at the very end of the roll, relative to peak (about walking speed)
   rollTowardCursor: 0, // 0 = roll where you move, 1 = always roll toward the aim/cursor
-  kneelWindow: 0.25, // focus within this long after a roll ends, roll still held = kneel
+  kneelWindow: 0.25, // unused since the default Rail Shot was removed (2026-11-30)
 
   // Shooting
   hipSpreadDeg: 12, // (was 8 until 2026-11-29) full spread width of a hip shot (the cone or crosshair shows it). With hipBloom, the width while walking
@@ -41,7 +41,7 @@ export const config = {
   hipSpreadStillDeg: 5, // hipBloom: spread when standing still
   hipSpreadSprintDeg: 16, // hipBloom: spread at full sprint speed
   boltTime: 1.2,
-  kneelChargeTime: 0.5, // empowered shot charge; only charges while kneeling (roll into focus)
+  kneelChargeTime: 0.75, // Rail Gun: Aim kneels and charges this long before it can fire
   chargedBeamRadius: 0.25, // the empowered shot is a thick beam: it hits anyone within this many meters of its line
   chargedPierce: 1, // 1 = the empowered shot goes through every player on its line (walls still stop it)
   chargedBoltTime: 0.6, // reload after an empowered shot (a normal shot reloads in boltTime)
@@ -70,9 +70,9 @@ export const config = {
   phaseSlide: 1.2, // the last part of the blink is a slide to a stop over this many meters (F2 'Phase slide length': Slight 0.5, Short 1.1, Medium 1.2, Long 2.2)
   phaseTime: 0.21, // the slide's length in time (Slight 0.12, Short 0.16, Long 0.34; it still counts as a roll for the kneel)
   phaseCooldown: 0.35, // between blinks (a roll's cooldown is rollCooldown)
-  railshotShots: 3, // Super Railshot: this many Rail Shots (roll into the kneel) are huge lethal beams through cover
-  railshotBeamRadius: 0.4, // Super Railshot: hits (and its trail burns) anyone within this many meters of the line
-  railTrailTime: 0.5, // Super Railshot: seconds its line stays lethal after the blast (0 = no trail)
+  railshotShots: 1, // Rail Gun: this many charged shots (Aim kneels and charges) as huge lethal beams through cover
+  railshotBeamRadius: 0.4, // Rail Gun: hits (and its trail burns) anyone within this many meters of the line
+  railTrailTime: 0.5, // Rail Gun: seconds its line stays lethal after the blast (0 = no trail)
   shotgunShots: 3, // Shotgun: this many blasts, then you drop it
   shotgunSpreadDeg: 28, // cone the pellets fill
   shotgunPellets: 9,

@@ -159,8 +159,8 @@ describe('input delay and presses', () => {
     expect(sent.some((w) => (w[3] & 8) !== 0)).toBe(true);
   });
 
-  it('an empowered shot over a laggy link hits on both machines with no long wait', () => {
-    const { net: link, sessions: [a, b] } = mesh(2, { latencyMs: 90, jitterMs: 25, loss: 0.05, random: lcg(3) }, {}, () => { const g = createGame({ seed: 3 }); g.players[0].x = 6; g.players[0].z = 0; return g; });
+  it('a Rail Gun shot over a laggy link hits on both machines with no long wait', () => {
+    const { net: link, sessions: [a, b] } = mesh(2, { latencyMs: 90, jitterMs: 25, loss: 0.05, random: lcg(3) }, {}, () => { const g = createGame({ seed: 3 }); g.players[0].x = 6; g.players[0].z = 0; g.players[1].railshotShots = 1; return g; });
     let start = -1, longestWait = 0, wait = 0, hits = 0;
     for (let i = 0; i < 900; i++) {
       const s = b.state, me = s.players[1], o = s.players[0];
@@ -168,12 +168,11 @@ describe('input delay and presses', () => {
       if (s.phase === 'playing') {
         if (start < 0) start = b.frame;
         const t = b.frame - start;
-        c.roll = t >= 20 && t < 110; // roll and keep holding it,
-        c.ads = t >= 40 && t < 110; // focus to kneel and charge,
-        c.fire = t >= 100 && t < 103; // then fire the empowered shot
+        c.ads = t >= 40 && t < 110; // Aim to kneel and charge the Rail Gun,
+        c.fire = t >= 100 && t < 103; // then fire it
       }
       const before = a.frame;
-      for (const e of a.tick(emptyCommand())) if (e.type === 'hit' && e.damage === 2) hits++;
+      for (const e of a.tick(emptyCommand())) if (e.type === 'hit' && e.by === 1) hits++;
       wait = a.frame === before ? wait + 1 : 0;
       longestWait = Math.max(longestWait, wait);
       b.tick(c);
@@ -181,7 +180,6 @@ describe('input delay and presses', () => {
     }
     expect(hits).toBe(1);
     expect(a.state.players[0].hp).toBe(b.state.players[0].hp);
-    expect(a.state.players[0].hp).toBe(1);
     expect(longestWait).toBeLessThan(4);
   });
 });
