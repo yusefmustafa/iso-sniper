@@ -1,5 +1,6 @@
 import { escapeHtml } from '../net/names';
 import { DEFAULT_CAM, type CamTune } from './camTune';
+import { DEV_TOOLS } from '../devTools';
 
 export type DummyMode = 'still' | 'strafe' | 'shoot' | 'both';
 export const DUMMY_MODES: DummyMode[] = ['still', 'strafe', 'shoot', 'both'];
@@ -17,7 +18,9 @@ export interface SandboxView {
   stats: { shots: number; hits: number; charged: number; longest: number };
   free: boolean; // the mouse is free, so the panel can be clicked
   collapsed: boolean;
-  cam?: CamTune; // the camera test sliders
+  cam?: CamTune; // the camera test sliders (dev builds only)
+  /** Dev build: the full panel (damage, bot targets, speed, reset, stats). Production shows targets and bot skill only. */
+  dev: boolean;
 }
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
@@ -37,7 +40,8 @@ export class SandboxPanel {
     this.el.className = 'sandbox';
     this.el.hidden = true;
     this.body = document.createElement('div');
-    this.camEl = this.buildCamera();
+    this.camEl = DEV_TOOLS ? this.buildCamera() : document.createElement('div'); // the camera test is a dev tool
+    this.camEl.hidden = true;
     this.el.append(this.body, this.camEl);
     parent.append(this.el);
     // One listener for every button, so re-rendering never loses a click.
@@ -97,7 +101,7 @@ export class SandboxPanel {
   set(view: SandboxView | null) {
     this.el.hidden = !view;
     if (!view) { this.key = ''; return; }
-    this.camEl.hidden = view.collapsed;
+    this.camEl.hidden = view.collapsed || !view.cam;
     if (view.cam) this.showCamera(view.cam);
     const key = JSON.stringify({ ...view, cam: undefined });
     if (key === this.key) return;
@@ -131,7 +135,8 @@ export class SandboxPanel {
       <p class="sub">${view.full ? 'Full: 3 targets at most.' : 'Spawns where you aim.'}</p>
       <div class="targets">${targets}</div>
       ${view.targets.length ? `<div class="grid2"><button data-a="removeLast">Remove last ${k('3')}</button><button data-a="clear">Clear all</button></div>` : ''}
-      <h4>Damage</h4>
+      ${view.dev ? '' : `<h4>Bots</h4>${seg('level', 'Skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], view.botLevel)}`}
+      ${view.dev ? `<h4>Damage</h4>
       ${toggle('youDmg', 'You take damage', view.youTakeDamage, '4')}
       ${toggle('targetDmg', 'Targets take damage', view.targetsTakeDamage, '5')}
       <h4>Bots</h4>
@@ -140,6 +145,6 @@ export class SandboxPanel {
       <h4>World</h4>
       <button class="row" data-a="speed"><span>Game speed</span><i class="pill ${view.speed < 1 ? 'on' : ''}">${Math.round(view.speed * 100)}%</i>${k('6')}</button>
       <button class="row" data-a="reset"><span>Reset everyone + stats</span>${k('0')}</button>
-      <div class="stats"><span><b>${acc}</b>accuracy</span><span><b>${s.hits}/${s.shots}</b>hits</span><span><b>${s.charged}</b>rail gun hits</span><span><b>${s.hits ? `${s.longest.toFixed(1)}m` : '–'}</b>longest</span></div>`;
+      <div class="stats"><span><b>${acc}</b>accuracy</span><span><b>${s.hits}/${s.shots}</b>hits</span><span><b>${s.charged}</b>rail gun hits</span><span><b>${s.hits ? `${s.longest.toFixed(1)}m` : '–'}</b>longest</span></div>` : ''}`;
   }
 }

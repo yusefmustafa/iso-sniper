@@ -11,7 +11,8 @@
     "test": "vitest run",
     "relay": "node tools/nostr-relay.cjs",
     "smoke:online": "node tools/online-smoke.cjs",
-    "bot": "node tools/bot.cjs"
+    "bot": "node tools/bot.cjs",
+    "build:dev": "tsc --noEmit && VITE_DEV_TOOLS=1 vite build --outDir dist/dev --emptyOutDir"
   },
   "dependencies": {
     "lil-gui": "^0.20.0",

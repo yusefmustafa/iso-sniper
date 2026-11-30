@@ -1,6 +1,25 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 
-export default defineConfig({
-  base: './', // relative paths, so the build works on any static host or subfolder
-  build: { target: 'es2022' },
+/**
+ * The dev build (VITE_DEV_TOOLS=1, published at snipefight.com/dev/) keeps the internal tools
+ * (see src/devTools.ts). Its page is marked so search engines skip it and you can tell it apart.
+ */
+function devBuildPage(): Plugin {
+  return {
+    name: 'dev-build-page',
+    transformIndexHtml(html) {
+      return html
+        .replace('<title>Snipefight</title>', '<title>Snipefight (dev)</title>\n    <meta name="robots" content="noindex, nofollow" />')
+        .replace('<body>', '<body>\n    <div style="position:fixed;top:6px;right:50%;transform:translateX(50%);z-index:9999;pointer-events:none;font:700 11px/1 system-ui,sans-serif;letter-spacing:.12em;color:#14161c;background:#ffd23f;padding:4px 8px;border-radius:4px;opacity:.85">DEV BUILD</div>');
+    },
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const devTools = loadEnv(mode, process.cwd(), 'VITE_').VITE_DEV_TOOLS === '1' || process.env.VITE_DEV_TOOLS === '1';
+  return {
+    base: './', // relative paths, so the build works on any static host or subfolder (the dev build lives in /dev/)
+    build: { target: 'es2022' },
+    plugins: devTools ? [devBuildPage()] : [],
+  };
 });
