@@ -68,8 +68,11 @@ export const PRACTICE_PADS: { kind: PowerupKind; x: number; z: number }[] = [
   { kind: 'fpsrail', x: -7.8, z: -11.8 }, // a practice-only test: never spawns in matches
 ];
 
-export function practicePickups(): Pickup[] {
-  return PRACTICE_PADS.map((p, i) => ({ id: i + 1, kind: p.kind, x: p.x, z: p.z, life: 0, pad: true, cooldown: 0 }));
+/** Kinds that are internal tests: only dev builds give them a practice pad. */
+export const TEST_KINDS: readonly PowerupKind[] = ['fpsrail'];
+
+export function practicePickups(testPads = true): Pickup[] {
+  return PRACTICE_PADS.filter((p) => testPads || !TEST_KINDS.includes(p.kind)).map((p, i) => ({ id: i + 1, kind: p.kind, x: p.x, z: p.z, life: 0, pad: true, cooldown: 0 }));
 }
 
 /** Pickup state for the start of a match or HP round. */

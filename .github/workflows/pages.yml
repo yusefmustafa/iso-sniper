@@ -26,6 +26,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # The internal dev build (sandbox options, camera test, F2 toggles, test power-ups) at snipefight.com/dev/
+      - run: npm run build:dev
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

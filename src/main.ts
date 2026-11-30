@@ -1,7 +1,7 @@
 import './style.css';
 import { config, type Config } from './config';
 import { BotBrain, type BotLevel } from './bot/brain';
-import { createTuningPanel } from './dev/tuning';
+import { DEV_TOOLS } from './devTools';
 import { KeyboardMouse } from './input/keyboardMouse';
 import { InputManager } from './input/manager';
 import { isTouchDevice, TouchControls } from './input/touch';
@@ -72,8 +72,10 @@ const hud = new Hud(document.querySelector<HTMLElement>('#hud')!);
 const sfx = new Sfx();
 const cursor = new AimCursor(document.querySelector('#hud')!);
 const settingsUi = new SettingsUi(document.body);
-// Live tuning is for practice only: online, both sims must run on identical numbers.
-const tuning = createTuningPanel(() => mode === 'online');
+// Live tuning (the ` panel) is a dev tool, for practice only: online, both sims must run on identical numbers.
+// The production build never loads it.
+let tuning: { hide(): void } | null = null;
+if (DEV_TOOLS) void import('./dev/tuning').then((t) => { tuning = t.createTuningPanel(() => mode === 'online'); });
 let savedConfig: Config | null = null; // our own values, restored after an online match imports the host's
 
 for (const ev of ['keydown', 'mousedown', 'touchstart', 'pointerdown'] as const) window.addEventListener(ev, () => sfx.unlock());
@@ -484,7 +486,7 @@ function startOnline(s: MatchSetup) {
   offsets.forEach((o) => { o.x = 0; o.z = 0; });
   mode = 'online';
   setPlaying(true);
-  tuning.hide();
+  tuning?.hide();
   hud.hideJoin();
   handleEvents(state.events);
 }
@@ -497,12 +499,25 @@ function startOnline(s: MatchSetup) {
  */
 interface SandboxOptions { youTakeDamage: boolean; targetsTakeDamage: boolean; botsFight: 'you' | 'all'; botLevel: BotLevel; speed: number; collapsed: boolean; cam: CamTune; camV?: number }
 const SANDBOX_KEY = 'snipefight:sandbox';
+/** What the production sandbox keeps from the saved options (the rest are dev tools and stay at their defaults). */
+const PROD_SANDBOX_KEYS = ['botLevel', 'collapsed'] as const;
 const sb: SandboxOptions = (() => {
   const d: SandboxOptions = { youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: TOUCH, cam: { ...DEFAULT_CAM } };
-  try { const o = { ...d, ...JSON.parse(localStorage.getItem(SANDBOX_KEY) ?? '{}') }; // Camera test values saved before the current live camera (camV 3: 35 degrees, plain mouse aim) start over.
-    o.cam = o.camV === 3 ? { ...DEFAULT_CAM, ...o.cam } : { ...DEFAULT_CAM }; o.camV = 3; return o; } catch { return d; }
+  try {
+    const saved = JSON.parse(localStorage.getItem(SANDBOX_KEY) ?? '{}');
+    if (!DEV_TOOLS) { for (const k of PROD_SANDBOX_KEYS) if (k in saved) (d as unknown as Record<string, unknown>)[k] = saved[k]; return d; }
+    const o = { ...d, ...saved }; // Camera test values saved before the current live camera (camV 3: 35 degrees, plain mouse aim) start over.
+    o.cam = o.camV === 3 ? { ...DEFAULT_CAM, ...o.cam } : { ...DEFAULT_CAM }; o.camV = 3; return o;
+  } catch { return d; }
 })();
-const saveSandbox = () => { try { localStorage.setItem(SANDBOX_KEY, JSON.stringify(sb)); } catch { /* not saved */ } };
+const saveSandbox = () => {
+  try {
+    // Production writes only its own options, so a visit to it never resets the dev build's sandbox
+    // (both builds share this browser storage on snipefight.com).
+    const out = DEV_TOOLS ? sb : { ...JSON.parse(localStorage.getItem(SANDBOX_KEY) ?? '{}'), ...Object.fromEntries(PROD_SANDBOX_KEYS.map((k) => [k, sb[k]])) };
+    localStorage.setItem(SANDBOX_KEY, JSON.stringify(out));
+  } catch { /* not saved */ }
+};
 /** Per slot: what each player in the sandbox is. Slot 0 is you. */
 let sbSlots: { bot: boolean; mode: DummyMode; color: number }[] = [];
 let aimPoint = { x: 0, z: 0 }; // where a new target spawns: the cursor, or ahead of you on a controller
@@ -511,7 +526,7 @@ const sandboxPanel = new SandboxPanel(document.body, sandboxAction, (t) => { sb.
 
 function startPractice() {
   leaveOnline();
-  state = createSandbox((Math.random() * 2 ** 31) | 0);
+  state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, DEV_TOOLS); // test power-ups (FPS Railgun): dev builds only
   aimPoint = { x: -4, z: 5 }; // until the cursor moves in the game: open ground in front of you
   applySandboxRules();
   sbSlots = [{ bot: false, mode: 'still', color: myColor }, { bot: false, mode: 'still', color: freeColor([myColor]) }];
@@ -597,6 +612,9 @@ function removeTarget(slot: number) {
   sandboxChanged();
 }
 
+/** Sandbox actions the production build has: targets, bot skill and the panel itself. */
+const PROD_SANDBOX_ACTIONS = new Set(['dummy', 'bot', 'remove', 'removeLast', 'clear', 'mode', 'level', 'collapse']);
+
 function sandboxAction(a: string) {
   if (mode !== 'practice' || !state.sandbox) return;
   const [what, arg] = a.split(':');
@@ -606,6 +624,7 @@ function sandboxAction(a: string) {
   else if (what === 'removeLast') removeTarget(state.players.length - 1);
   else if (what === 'clear') while (state.players.length > 1) removeTarget(state.players.length - 1);
   else if (what === 'mode') { const t = sbSlots[Number(arg)]; if (t && !t.bot) t.mode = DUMMY_MODES[(DUMMY_MODES.indexOf(t.mode) + 1) % DUMMY_MODES.length]; }
+  else if (!DEV_TOOLS && !PROD_SANDBOX_ACTIONS.has(what)) return; // the rest of the panel is a dev tool
   else if (what === 'youDmg') sb.youTakeDamage = !sb.youTakeDamage;
   else if (what === 'targetDmg') sb.targetsTakeDamage = !sb.targetsTakeDamage;
   else if (what === 'fight' && (arg === 'you' || arg === 'all')) sb.botsFight = arg;
@@ -658,11 +677,11 @@ function sandboxView(): SandboxView | null {
     full: state.players.length >= MAX_PLAYERS,
     youTakeDamage: sb.youTakeDamage, targetsTakeDamage: sb.targetsTakeDamage, botsFight: sb.botsFight, botLevel: sb.botLevel, speed: sb.speed,
     stats: { shots: st.shots[0], hits: st.hits[0], charged: st.charged[0], longest: st.longest[0] },
-    free: !kbm.locked, collapsed: sb.collapsed, cam: sb.cam,
+    free: !kbm.locked, collapsed: sb.collapsed, cam: DEV_TOOLS ? sb.cam : undefined, dev: DEV_TOOLS,
   };
 }
 
-const SANDBOX_KEYS: Record<string, string> = { Digit1: 'dummy', Digit2: 'bot', Digit3: 'removeLast', Digit4: 'youDmg', Digit5: 'targetDmg', Digit6: 'speed', Digit0: 'reset', KeyH: 'collapse' };
+const SANDBOX_KEYS: Record<string, string> = { Digit1: 'dummy', Digit2: 'bot', Digit3: 'removeLast', KeyH: 'collapse', ...(DEV_TOOLS ? { Digit4: 'youDmg', Digit5: 'targetDmg', Digit6: 'speed', Digit0: 'reset' } : {}) };
 window.addEventListener('keydown', (e) => {
   if (mode !== 'practice' || !state.sandbox || menuOpen || settingsUi.open || e.repeat) return;
   const t = e.target as HTMLElement | null;
@@ -881,7 +900,7 @@ function frame(now: number) {
   const TICK = 1 / config.tickRate;
 
   // Camera test sliders: the sandbox only. Online and everywhere else use the live camera.
-  setCamTune(mode === 'practice' && state.sandbox ? sb.cam : DEFAULT_CAM);
+  setCamTune(DEV_TOOLS && mode === 'practice' && state.sandbox ? sb.cam : DEFAULT_CAM);
   if (mode === 'lobby') {
     hud.showLobby(lobby);
     cursor.clear();

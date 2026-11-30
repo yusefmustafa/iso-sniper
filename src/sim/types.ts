@@ -321,4 +321,6 @@ export interface SandboxRules {
   youTakeDamage: boolean; // player 0
   targetsTakeDamage: boolean; // everyone else
   respawnTicks: number[]; // by player slot: ticks until a knocked-out player returns
+  /** Test power-ups (FPS Railgun) get a pad. Dev builds only; missing means yes. */
+  testPads?: boolean;
 }

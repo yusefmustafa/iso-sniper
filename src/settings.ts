@@ -1,5 +1,6 @@
 import { isTouchDevice } from './input/touch';
 import { aimSens, SENS_MAX, SENS_MIN } from './input/sensitivity';
+import { DEV_TOOLS } from './devTools';
 
 /**
  * Player preferences (display only, never sent to the sim or the other player).
@@ -128,8 +129,21 @@ settings.aimSensitivity = clampSens(settings.aimSensitivity);
 aimSens.value = settings.aimSensitivity;
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* not saved, still applies this session */ }
+  try {
+    // Production saves only the player settings, so it never overwrites the dev build's picks
+    // (both builds share this browser storage on snipefight.com).
+    let out: Record<string, unknown> = { ...settings };
+    if (!DEV_TOOLS) {
+      out = { ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+      const dev = new Set<string>(devKeys());
+      for (const [k, v] of Object.entries(settings)) if (!dev.has(k)) out[k] = v;
+    }
+    localStorage.setItem(KEY, JSON.stringify(out));
+  } catch { /* not saved, still applies this session */ }
 }
+
+/** Settings that are dev tools (the F2 feel-testing rows). */
+function devKeys(): (keyof Settings)[] { return choices.filter((c) => c.dev).map((c) => c.key); }
 
 interface Choice<K extends keyof Settings> { key: K; label: string; hint: string; dev?: boolean; options: { value: Settings[K]; label: string }[] }
 
@@ -170,7 +184,7 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
   },
   {
-    key: 'coneLength', label: 'Hip-fire cone',
+    key: 'coneLength', label: 'Hip-fire cone', dev: true,
     hint: 'Cone style only. Full range runs the cone on to the wall, as the bullet does.',
     options: [{ value: 'full', label: 'Full range' }, { value: 'cursor', label: 'Stop at cursor' }],
   },
@@ -312,6 +326,9 @@ const choices: Choice<keyof Settings>[] = [
   },
 ];
 
+// Production: the dev (F2 feel testing) picks always use the shipped defaults, whatever the dev build saved.
+if (!DEV_TOOLS) for (const k of devKeys()) (settings as unknown as Record<string, unknown>)[k] = defaults[k];
+
 /** A Settings button (shown while the mouse is free) and its panel. */
 export class SettingsUi {
   private button: HTMLButtonElement;
@@ -329,7 +346,7 @@ export class SettingsUi {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') this.toggle(false);
       // F2 opens the panel any time, even mid-match (it frees the mouse).
-      if (e.code === 'F2') {
+      if (e.code === 'F2' && DEV_TOOLS) {
         e.preventDefault();
         if (this.panel.hidden) document.exitPointerLock?.();
         this.toggle(this.panel.hidden);
@@ -365,7 +382,7 @@ export class SettingsUi {
           <button data-sens-reset${settings.aimSensitivity === defaults.aimSensitivity ? ' hidden' : ''}>Reset</button></div>
       </div>`;
     this.panel.innerHTML = `<h2>Settings</h2>${sens}${rows(false)}
-      <h3>Dev: feel testing<small>Changes apply instantly. F2 opens this mid-match. For the numbers, press \` for the tuning panel.</small></h3>${rows(true)}
+      ${DEV_TOOLS ? `<h3>Dev: feel testing<small>Changes apply instantly. F2 opens this mid-match. For the numbers, press \` for the tuning panel.</small></h3>${rows(true)}` : ''}
       <button class="done">Done</button>`;
     this.panel.querySelectorAll<HTMLButtonElement>('button[data-key]').forEach((b) => b.addEventListener('click', () => {
       (settings as unknown as Record<string, string>)[b.dataset.key!] = b.dataset.value!;
