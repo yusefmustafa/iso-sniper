@@ -47,27 +47,31 @@ const deg = (r) => r * 180 / Math.PI;
   await down(3, aimb.x, aimb.y); await page.waitForTimeout(200);
   const held = await read();
   check(held.ads && Math.abs(deg(held.err)) >= 2.5, `holding AIM: laser starts ${deg(held.err).toFixed(1)}° off the dummy`);
-  // Drag toward where the lock was (the thumb direction we found), then sweep a few degrees to line up.
-  const base = thumb;
-  await move(3, aimb.x + Math.cos(base * Math.PI / 180) * 40, aimb.y + Math.sin(base * Math.PI / 180) * 40); await page.waitForTimeout(80);
-  const start = await read();
-  check(Math.abs(deg(start.err) - deg(held.err)) < 1.5, `dragging AIM toward the dummy nudges from where the laser was (${deg(held.err).toFixed(1)}° -> ${deg(start.err).toFixed(1)}°), no snap onto it`);
-  let best = 99;
-  for (let d = -9; d <= 9; d += 1) {
-    const r = (base + d) * Math.PI / 180;
-    await move(3, aimb.x + Math.cos(r) * 40, aimb.y + Math.sin(r) * 40); await page.waitForTimeout(25);
-    best = Math.min(best, Math.abs(deg((await read()).err)));
+  // AIM moves the laser like a cursor: small drags in ANY direction make small, smooth changes
+  // (yusef's recording: a small nudge snapped the laser far away).
+  let worst = 0, prev = held.err;
+  for (let i = 1; i <= 48; i++) { const t = i / 48 * Math.PI * 2, rr = 16 * Math.sin(t / 2); const dx = Math.round(Math.cos(t * 1.5) * rr), dy = Math.round(Math.sin(t * 1.5) * rr); // a wandering thumb, back to the middle
+    await move(3, aimb.x + dx, aimb.y + dy); await page.waitForTimeout(60);
+    const q = await read();
+    worst = Math.max(worst, Math.abs(deg(q.err - prev)));
+    if (process.env.VERBOSE) console.log(`  drag ${dx},${dy}: ${deg(q.err).toFixed(2)}°`);
+    prev = q.err;
   }
-  check(best < 1, `a small sweep lines the laser up on the dummy (best ${best.toFixed(2)}°)`);
-  await up(3);
-  // Dragging AIM far from the laser (a different direction) swings it to the thumb.
-  await page.waitForTimeout(1500);
-  await down(3, aimb.x, aimb.y); await page.waitForTimeout(60);
-  const far = (base + 120) * Math.PI / 180;
-  await move(3, aimb.x + Math.cos(far) * 40, aimb.y + Math.sin(far) * 40); await page.waitForTimeout(150);
-  const fq = await read();
-  check(Math.abs(deg(fq.err)) > 60, `AIM dragged 120° away follows the thumb (${deg(fq.err).toFixed(0)}° off the dummy)`);
-  await move(3, aimb.x, aimb.y); await page.waitForTimeout(30); await up(3);
+  check(worst < 1.5, `small AIM drags (<=16 px, every direction, 1-3 px steps) move the laser smoothly (biggest step ${worst.toFixed(2)}°)`);
+  check(Math.abs(deg(prev - held.err)) < 0.5, `thumb back where it landed: laser back where it started (${deg(prev).toFixed(1)}° vs ${deg(held.err).toFixed(1)}°)`);
+  // Line it up: sweep the thumb a few px across, the laser passes over the dummy.
+  let best = 99;
+  for (let px = -28; px <= 28; px += 2) {
+    for (const py of [0]) { await move(3, aimb.x + px, aimb.y + py); await page.waitForTimeout(25); const e = deg((await read()).err); if (process.env.VERBOSE) console.log(`  sweep ${px},${py}: ${e.toFixed(2)}`); best = Math.min(best, Math.abs(e)); }
+    for (const py of [-px]) { await move(3, aimb.x + px, aimb.y + py); await page.waitForTimeout(25); const e = deg((await read()).err); if (process.env.VERBOSE) console.log(`  sweep ${px},${py}: ${e.toFixed(2)}`); best = Math.min(best, Math.abs(e)); }
+  }
+  check(best < 0.8, `a small sweep lines the laser up on the dummy (best ${best.toFixed(2)}°)`);
+  // Held at the edge the aim point keeps sliding, so you can still swing far.
+  await move(3, aimb.x, aimb.y + 64); await page.waitForTimeout(1500);
+  const far = await read();
+  check(Math.abs(deg(far.err)) > 20, `AIM held at the edge keeps turning (${deg(far.err).toFixed(0)}° off after 1.5 s)`);
+  const s0 = far.shots; await up(3); await page.waitForTimeout(100);
+  check((await read()).shots === s0 + 1, 'lifting AIM fires (even near the middle, no cancel)');
   console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
   await b.close();
 })();
