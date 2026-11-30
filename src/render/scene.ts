@@ -636,7 +636,7 @@ export class GameRenderer {
       (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
     }
 
-    // Ground ring: charge progress in ADS (reload has its own wheel beside the player, render/cursor.ts).
+    // Ground ring: charge progress in ADS (reload shows only on your own crosshair, render/cursor.ts).
     const ringMat = v.ring.material as THREE.MeshBasicMaterial;
     let frac = 0;
     if (state.eight && p.ads && eightCanShoot(state, p) && !isCharged(p)) {
