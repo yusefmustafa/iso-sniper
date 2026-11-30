@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Kit, plate, frontPlate, lathe, taper, alongX, box, ball, type P2, type CyberArm } from './cyber';
+import { Kit, plate, frontPlate, lathe, taper, alongX, box, ball, cable, type P2, type CyberArm } from './cyber';
 
 /**
  * Human cyber soldier looks (F2 'Body'): a broad, grizzled soldier in a team-color field jacket,
@@ -30,6 +30,9 @@ export function buildSoldier(variant: SoldierVariant, color: number, bones: {
   // Jacket: the team color, a little dusty so it reads as worn fabric.
   const jacketTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0x45423d), 0.5);
   const jacket = new THREE.MeshStandardMaterial({ color: jacketTint(color), roughness: 0.88, metalness: 0.02, emissive: c, emissiveIntensity: 0.03, side: THREE.DoubleSide, envMapIntensity: 0.25 });
+  // Trim (collar, cuffs, hem band, shoulder yokes): a deeper shade of the jacket.
+  const trimTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0x1e1d1b), 0.82);
+  const trim = new THREE.MeshStandardMaterial({ color: trimTint(color), roughness: 0.85, metalness: 0.04, side: THREE.DoubleSide, envMapIntensity: 0.25 });
   const pants = new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.9, metalness: 0.02, envMapIntensity: 0.2 });
   const vest = new THREE.MeshStandardMaterial({ color: 0x2a2d31, roughness: 0.75, metalness: 0.1, envMapIntensity: 0.3 });
   const leather = new THREE.MeshStandardMaterial({ color: 0x1d1c1b, roughness: 0.6, metalness: 0.05, envMapIntensity: 0.4 });
@@ -40,7 +43,7 @@ export function buildSoldier(variant: SoldierVariant, color: number, bones: {
   const hotTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0xffffff), 0.55);
   const hot = new THREE.MeshStandardMaterial({ color: hotTint(color), roughness: 0.3, metalness: 0, emissive: c, emissiveIntensity: 2.6 });
   glow.userData.noShadow = hot.userData.noShadow = true;
-  const envMats = [jacket, pants, vest, leather, metal, skin, hair];
+  const envMats = [jacket, trim, pants, vest, leather, metal, skin, hair];
 
   const kit = new Kit();
   const { model: m, upper: u, head: h, neckY: NY } = bones;
@@ -50,25 +53,31 @@ export function buildSoldier(variant: SoldierVariant, color: number, bones: {
   const sph = (rx: number, ry: number, rz: number) => ball(rx, ry, rz, 16, 12);
 
   // ================= torso: jacket, plate carrier, belt =================
-  kit.add(u, taper(0.15, 0.14, 0.17, 16), jacket, [0, 1.09, 0]); // abdomen
+  kit.add(u, taper(0.142, 0.13, 0.17, 16), jacket, [0, 1.09, 0]); // abdomen (narrow waist under a broad chest)
   kit.add(u, taper(0.27, 0.165, 0.33, 18).scale(0.7, 1, 1), jacket, [0, 1.33, 0]); // chest, broad at the shoulders
   kit.add(u, taper(0.11, 0.26, 0.09, 18).scale(0.72, 1, 1), jacket, [0, 1.535, 0]); // shoulder slope
-  for (const side of [-1, 1]) kit.add(u, sph(0.1, 0.095, 0.1), jacket, [-0.005, S + 0.04, side * 0.255]); // deltoids
+  for (const side of [-1, 1]) {
+    kit.add(u, sph(0.1, 0.095, 0.1), jacket, [-0.005, S + 0.04, side * 0.255]); // deltoids
+    // shoulder yoke: a darker panel over the top of each shoulder, with a team glow chevron on the left one
+    kit.add(u, new THREE.SphereGeometry(0.104, 14, 6, 0, Math.PI * 2, 0, 0.9), trim, [-0.005, S + 0.042, side * 0.255], [side * 0.5, 0, 0]);
+  }
+  for (const dz of [0, 0.022]) kit.add(u, box(0.05, 0.006, 0.012), glow, [0.0, S + 0.125, -0.31 + dz], [-0.5, 0, 0]); // chevron
   // Stand collar, open at the front.
-  kit.add(u, new THREE.CylinderGeometry(0.09, 0.078, 0.085, 18, 1, true, Math.PI / 2 + 0.55, Math.PI * 2 - 1.1), jacket, [-0.012, 1.6, 0]);
+  kit.add(u, new THREE.CylinderGeometry(0.095, 0.08, 0.095, 18, 1, true, Math.PI / 2 + 0.55, Math.PI * 2 - 1.1), trim, [-0.012, 1.6, 0]);
   kit.add(u, box(0.006, 0.3, 0.012), leather, [0.17, 1.22, 0.02], [0, 0, -0.17]); // zipper (shows under the carrier)
   // Jacket hem over the hips (rides the pelvis).
   kit.add(m, new THREE.CylinderGeometry(0.152, 0.178, 0.16, 18, 1, true), jacket, [0, bones.hipY + 0.05, 0]);
+  kit.add(m, new THREE.CylinderGeometry(0.179, 0.182, 0.025, 18, 1, true), trim, [0, bones.hipY - 0.025, 0]); // hem band
   kit.add(m, taper(0.158, 0.162, 0.035, 18), leather, [0, bones.hipY + 0.1, 0]); // belt
   kit.add(m, box(0.012, 0.03, 0.04), metal, [0.16, bones.hipY + 0.1, 0]); // buckle
   for (const side of [-1, 1]) kit.add(m, box(0.06, 0.07, 0.05), vest, [-0.1, bones.hipY + 0.08, side * 0.12], [0, side * 0.6, 0]); // belt pouches
   // Plate carrier: front and back plates, shoulder straps, magazine pouches, a team glow tag.
-  const carrier: P2[] = [[-0.15, 0.17], [-0.07, 0.17], [-0.035, 0.135], [0.035, 0.135], [0.07, 0.17], [0.15, 0.17], [0.175, -0.19], [-0.175, -0.19]];
-  kit.add(u, frontPlate(carrier, 0.06, 0.012), vest, [0.175, 1.27, 0], [0, 0, -0.13]);
+  const carrier: P2[] = [[-0.15, 0.2], [-0.075, 0.2], [-0.04, 0.165], [0.04, 0.165], [0.075, 0.2], [0.15, 0.2], [0.175, -0.19], [-0.175, -0.19]];
+  kit.add(u, frontPlate(carrier, 0.06, 0.012), vest, [0.17, 1.27, 0], [0, 0, -0.16]);
   // Side panels of the carrier wrapping under the arms.
   for (const side of [-1, 1]) kit.add(u, box(0.3, 0.22, 0.03), vest, [0.0, 1.2, side * 0.175], [side * 0.06, 0, 0]);
   kit.add(u, plate([[-0.03, 0.17], [0.03, 0.17], [0.035, -0.18], [-0.035, -0.18]], 0.34, 0.01), vest, [-0.185, 1.28, 0]);
-  for (const side of [-1, 1]) kit.add(u, box(0.4, 0.025, 0.06), vest, [0, 1.515, side * 0.13], [0, 0, -0.02]); // straps over the shoulders
+  for (const side of [-1, 1]) kit.add(u, cable([[0.17, 1.44, 0], [0.1, 1.53, 0], [0, 1.565, 0], [-0.11, 1.53, 0], [-0.18, 1.44, 0]], 0.016, 12), vest, [0, 0, side * 0.135], [0, 0, 0], [1, 1, 2.4]); // padded straps over the shoulders
   for (const z of [-0.085, 0, 0.085]) kit.add(u, box(0.055, 0.1, 0.072), vest, [0.215, 1.15, z], [0, 0, -0.13]); // mag pouches
   for (const z of [-0.085, 0, 0.085]) kit.add(u, box(0.06, 0.024, 0.076), leather, [0.222, 1.205, z], [0, 0, -0.13]); // pouch flaps
   kit.add(u, box(0.035, 0.06, 0.05), leather, [0.225, 1.38, 0.09], [0, 0, -0.13]); // radio pouch
@@ -100,7 +109,7 @@ export function buildSoldier(variant: SoldierVariant, color: number, bones: {
     kit.add(h, new THREE.SphereGeometry(0.11, 16, 8, Math.PI - 1.35, 2.7, 1.5, 0.95), leather, [0.016, hy - 0.004, 0], [0, 0, 0], [1.04, 1, 0.98]);
     for (const side of [-1, 1]) kit.add(h, alongX(new THREE.CylinderGeometry(0.018, 0.02, 0.025, 10)), metal, [0.1, hy - 0.055, side * 0.04], [0, side * -0.5, 0]);
     kit.add(h, new THREE.TorusGeometry(0.108, 0.016, 5, 20, 2.2).rotateX(Math.PI / 2).rotateY(1.1), leather, [0.012, hy + 0.03, 0], [0, 0, -0.05], [1.03, 1.3, 1.0]);
-    kit.add(h, new THREE.TorusGeometry(0.121, 0.008, 5, 20, 1.8).rotateX(Math.PI / 2).rotateY(0.9), hot, [0.012, hy + 0.03, 0], [0, 0, -0.05], [1.03, 1.2, 1.0]);
+    kit.add(h, new THREE.TorusGeometry(0.122, 0.009, 5, 20, 2.0).rotateX(Math.PI / 2).rotateY(1.0), hot, [0.012, hy + 0.03, 0], [0, 0, -0.05], [1.03, 1.35, 1.0]);
   } else if (V === 'ranger') {
     // Respirator: a snout with two filter canisters, and round glowing goggles on a strap.
     kit.add(h, new THREE.SphereGeometry(0.108, 16, 8, Math.PI - 1.25, 2.5, 1.55, 0.9), leather, [0.018, hy - 0.006, 0]);
@@ -165,13 +174,13 @@ export function buildSoldier(variant: SoldierVariant, color: number, bones: {
     }
     if (cyberFore) {
       // Cyber forearm: sleeve pushed up to the elbow, metal underneath with glowing seams.
-      armKit.add(fore, lathe([[0.001, -0.18], [0.066, -0.18], [0.07, -0.12], [0.062, -0.1], [0.001, -0.1]], 16), jacket); // rolled sleeve
+      armKit.add(fore, lathe([[0.001, -0.18], [0.066, -0.18], [0.07, -0.12], [0.062, -0.1], [0.001, -0.1]], 16), trim); // rolled sleeve
       armKit.add(fore, taper(0.044, 0.055, FA - 0.1, 10), metal, [0, 0.02, 0]);
       for (const y of [-0.04, 0.06]) armKit.add(fore, new THREE.TorusGeometry(0.054, 0.005, 4, 14).rotateX(Math.PI / 2), glow, [0, y, 0]);
       armKit.add(fore, box(0.012, 0.18, 0.024), leather, [0.045, 0.0, 0]);
     } else {
       armKit.add(fore, taper(0.054, 0.064, FA - 0.06, 16), jacket, [0, -0.03, 0]); // sleeve
-      armKit.add(fore, lathe([[0.001, 0.1], [0.06, 0.1], [0.062, 0.13], [0.001, 0.13]], 14), leather); // cuff
+      armKit.add(fore, lathe([[0.001, 0.09], [0.064, 0.09], [0.066, 0.13], [0.001, 0.13]], 14), trim); // cuff
     }
     armKit.add(fore, taper(0.044, 0.05, 0.06, 12), leather, [0, 0.15, 0]); // glove wrist
     armKit.add(elbow, sph(0.062, 0.062, 0.062), cyberUpper ? metal : vest); // elbow pad
@@ -190,6 +199,7 @@ export function buildSoldier(variant: SoldierVariant, color: number, bones: {
     recolor(hex: number) {
       const cc = new THREE.Color(hex);
       jacket.color.copy(jacketTint(hex)); jacket.emissive.copy(cc);
+      trim.color.copy(trimTint(hex));
       glow.color.copy(cc); glow.emissive.copy(cc);
       hot.color.copy(hotTint(hex)); hot.emissive.copy(cc);
     },
