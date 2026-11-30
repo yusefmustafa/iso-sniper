@@ -21,11 +21,11 @@ type Bones = {
   upperArm: number; foreArm: number; hipY: number; thigh: number; shin: number; shoulderY: number;
 };
 
-// ---- a slimmer torso than the suits: a V from the shoulders to a narrow waist.
+// ---- a slimmer torso than the suits: a smooth V from rounded shoulders to a narrow waist.
 const NY = [0.96, 1.04, 1.12, 1.2, 1.28, 1.36, 1.44, 1.5, 1.55, 1.59, 1.625];
-const NR = [0.138, 0.118, 0.12, 0.138, 0.172, 0.208, 0.232, 0.236, 0.21, 0.14, 0.064]; // half width
-const NF = [0.105, 0.098, 0.1, 0.115, 0.142, 0.162, 0.165, 0.152, 0.122, 0.088, 0.06]; // front depth
-const NB = [0.1, 0.09, 0.094, 0.11, 0.13, 0.142, 0.145, 0.138, 0.115, 0.084, 0.058]; // back depth
+const NR = [0.132, 0.1, 0.102, 0.122, 0.16, 0.196, 0.218, 0.222, 0.2, 0.138, 0.062]; // half width
+const NF = [0.1, 0.082, 0.085, 0.104, 0.134, 0.158, 0.162, 0.15, 0.12, 0.086, 0.058]; // front depth
+const NB = [0.098, 0.078, 0.082, 0.1, 0.124, 0.138, 0.142, 0.135, 0.112, 0.082, 0.056]; // back depth
 function curve(ys: number[], vs: number[], y: number) {
   if (y <= ys[0]) return vs[0];
   const n = ys.length - 1;
@@ -45,6 +45,12 @@ function body(a: number, y: number, off: number): V3 {
 const tp = (a0: number, a1: number, y0: number, y1: number, off: number, th: number) =>
   patch((u, v, o) => body(lerp(a0, a1, u), lerp(y0, y1, v), o), Math.max(4, Math.ceil(Math.abs(a1 - a0) * 10)), Math.max(3, Math.ceil((y1 - y0) * 70)), off, th, Math.abs(a1 - a0) >= Math.PI * 2 - 1e-6);
 /** The same plate on both sides: a0..a1 on the right (+Z), mirrored on the left. */
+/** A limb piece along +Y with a curved profile (radius rs at heights ys), so it reads muscled, not tubular. */
+const shaped = (ys: number[], rs: number[], y0: number, y1: number, off: number, th: number, a0 = 0, a1 = Math.PI * 2) =>
+  patch((u, v, o) => {
+    const a = lerp(a0, a1, u), y = lerp(y0, y1, v), r = curve(ys, rs, y) + o;
+    return [r * Math.cos(a), y, r * Math.sin(a)];
+  }, Math.max(4, Math.ceil(Math.abs(a1 - a0) * 4)), Math.max(4, Math.ceil(Math.abs(y1 - y0) * 30)), off, th, Math.abs(a1 - a0) >= Math.PI * 2 - 1e-6);
 const both = (a0: number, a1: number, y0: number, y1: number, off: number, th: number) => [tp(a0, a1, y0, y1, off, th), tp(-a1, -a0, y0, y1, off, th)];
 
 export function buildNinja(variant: NinjaVariant, color: number, bones: Bones): SuitLook {
@@ -83,13 +89,13 @@ export function buildNinja(variant: NinjaVariant, color: number, bones: Bones): 
   add(u, taper(0.056, 0.066, 0.11, 18), suit, [0.004, 1.6, 0]);
   add(u, tp(-PI, PI, 1.585, 1.64, 0.018, 0.014), joint);
   add(u, tp(PI * 0.55, PI * 1.45, 1.6, 1.69, 0.012, 0.012), steel); // collar back
-  // Chest: two sleek pec plates meeting at a glowing center seam, with glow under their lower edge.
-  add(u, both(0.05, 1.1, 1.32, 1.57, 0.012, 0.016), steel);
-  add(u, tp(-0.035, 0.035, 1.3, 1.56, 0.004, 0.008), glow);
-  add(u, both(0.1, 0.95, 1.305, 1.315, 0.01, 0.006), glow);
-  // Abs: three narrow segments per side down a black waist, and slim oblique plates.
-  for (let r = 0; r < 3; r++) add(u, both(0.06, 0.5, 1.07 + r * 0.07, 1.125 + r * 0.07, 0.008, 0.012), steel);
-  add(u, both(0.75, 1.25, 1.06, 1.26, 0.006, 0.012), joint);
+  // Chest: one smooth rounded plate with a thin glowing center seam and a glow line under it.
+  add(u, tp(-1.15, 1.15, 1.31, 1.585, 0.012, 0.016), steel);
+  add(u, tp(-0.02, 0.02, 1.33, 1.58, 0.017, 0.004), joint);
+  add(u, tp(-0.9, 0.9, 1.298, 1.306, 0.012, 0.005), glow);
+  // Abs: four slim lames wrapping the narrow waist, each a little narrower than the one above.
+  for (let r = 0; r < 4; r++) { const w = 0.95 - r * 0.07, y1 = 1.285 - r * 0.058; add(u, tp(-w, w, y1 - 0.05, y1, 0.012 - r * 0.001, 0.012), steel); }
+  add(u, both(1.05, 1.5, 1.07, 1.25, 0.004, 0.01), joint);
   // Back: shoulder blade plates and a segmented spine with a glow line.
   add(u, both(PI - 1.25, PI - 0.1, 1.36, 1.56, 0.012, 0.016), steel);
   for (let k = 0; k < 6; k++) add(u, tp(PI - 0.16, PI + 0.16, 1.04 + k * 0.05, 1.08 + k * 0.05, 0.012, 0.014), joint);
@@ -101,23 +107,23 @@ export function buildNinja(variant: NinjaVariant, color: number, bones: Bones): 
   for (const side of [-1, 1]) {
     const sc: V3 = [-0.005, S + 0.035, side * 0.24];
     const rot: V3 = [side * 0.55, 0, 0];
-    kit.add(u, ball(0.085, 0.082, 0.085, 16, 12), suit, sc); // deltoid
+    kit.add(u, ball(0.08, 0.08, 0.08, 16, 12), suit, sc); // deltoid
     const cap = (r: number, a0: number, a1: number, t0: number, t1: number, off: number, th: number) =>
       patch((uu, vv, o) => {
         const a = lerp(a0, a1, uu), t = lerp(t0, t1, vv), st = Math.sin(t);
         return [(r + o) * st * Math.cos(a), (r * 0.9 + o) * Math.cos(t), (r + o) * st * Math.sin(a)];
       }, 14, 8, off, th, Math.abs(a1 - a0) >= PI * 2 - 1e-6, t0 === 0);
-    // The cap sweeps back to a point over the shoulder blade (sleek, not round).
-    kit.add(u, cap(0.085, -PI, PI, 0, 0.95, 0.01, 0.014), accent, sc, rot, [1.15, 1, 1]);
-    kit.add(u, cap(0.085, -PI * 0.95, PI * 0.35, 0.85, 1.25, 0.018, 0.012), steel, sc, rot, [1.2, 1, 1]);
-    kit.add(u, cap(0.085, -PI * 0.9, PI * 0.3, 0.93, 0.96, 0.022, 0.004), glow, sc, rot, [1.2, 1, 1]);
+    // A smooth rounded pauldron and one lame under it.
+    kit.add(u, cap(0.095, -PI, PI, 0, 1.1, 0.012, 0.016), accent, sc, rot);
+    kit.add(u, cap(0.095, -PI, PI, 1.0, 1.45, 0.022, 0.012), steel, sc, rot);
+    kit.add(u, cap(0.095, -PI, PI, 1.05, 1.08, 0.026, 0.004), glow, sc, rot);
   }
 
   // ================= waist =================
-  add(m, taper(0.13, 0.15, 0.15, 20), suit, [0, HY + 0.05, 0]);
-  add(m, limb(0.138, 0.132, HY + 0.08, HY + 0.11, 0.006, 0.01), joint); // slim belt
-  add(m, limb(0.138, 0.132, HY + 0.088, HY + 0.1, 0.014, 0.004, -0.25, 0.25), glow);
-  for (const side of [-1, 1]) add(m, limb(0.17, 0.142, HY - 0.06, HY + 0.075, 0.006, 0.012, side > 0 ? 1.05 : -1.95, side > 0 ? 1.95 : -1.05), steel); // hip plates
+  add(m, taper(0.112, 0.15, 0.16, 20), suit, [0, HY + 0.045, 0]);
+  add(m, limb(0.128, 0.118, HY + 0.08, HY + 0.11, 0.006, 0.01), joint); // slim belt
+  add(m, limb(0.128, 0.118, HY + 0.088, HY + 0.1, 0.014, 0.004, -0.25, 0.25), glow);
+  for (const side of [-1, 1]) add(m, limb(0.158, 0.13, HY - 0.05, HY + 0.075, 0.006, 0.012, side > 0 ? 1.0 : -2.0, side > 0 ? 2.0 : -1.0), steel); // hip plates
   add(m, limb(0.14, 0.142, HY - 0.03, HY + 0.07, 0.01, 0.012, -0.4, 0.4), steel); // front plate
 
   // ================= head: full-face helmet =================
@@ -127,7 +133,7 @@ export function buildNinja(variant: NinjaVariant, color: number, bones: Bones): 
     const st = Math.sin(t), ca = Math.cos(a), sa = Math.sin(a);
     const front = Math.max(0, ca);
     const low = Math.min(1, Math.max(0, (t - 1.55) / 0.95)); // 0 above the cheekbones, 1 at the chin
-    const rx = 0.122 + off, ry = 0.142 + off, rz = 0.114 + off;
+    const rx = 0.122 + off, ry = 0.146 + off, rz = 0.107 + off;
     let x = rx * st * ca, y = ry * Math.cos(t), z = rz * st * sa;
     z *= 1 - 0.42 * low * (0.4 + 0.6 * front); // narrow toward the chin
     x += 0.035 * low * front * front; // the jaw comes forward
@@ -175,25 +181,30 @@ export function buildNinja(variant: NinjaVariant, color: number, bones: Bones): 
     const side = i === 0 ? -1 : 1;
     const T = bones.thigh, SH = bones.shin;
     kit.add(leg.hip, ball(0.082, 0.07, 0.082, 16, 12), suit);
-    kit.add(leg.hip, limb(0.064, 0.086, -T, 0, 0, 0), suit);
+    const TY = [0, -0.1, -0.22, -0.34, -T], TRr = [0.086, 0.092, 0.078, 0.06, 0.052];
+    const CY = [0, -0.08, -0.16, -0.28, -0.38, -SH], CR = [0.056, 0.066, 0.063, 0.047, 0.039, 0.041];
+    kit.add(leg.hip, shaped(TY, TRr, -T, 0, 0, 0), suit);
     kit.add(leg.knee, ball(0.062, 0.062, 0.062, 14, 10), joint);
-    kit.add(leg.knee, limb(0.048, 0.068, -SH + 0.04, -0.02, 0, 0), suit);
-    kit.add(leg.hip, limb(0.064, 0.086, -T + 0.07, -0.06, 0.008, 0.012, -0.85, 0.85), steel); // thigh plate
-    kit.add(leg.hip, limb(0.064, 0.086, -T + 0.1, -0.1, 0.014, 0.004, side * 0.9, side * 0.95), glow); // outer seam
-    kit.add(leg.hip, limb(0.064, 0.086, -T + 0.12, -0.08, 0.006, 0.01, PI - 0.7, PI + 0.7), joint); // hamstring plate
+    kit.add(leg.knee, shaped(CY, CR, -SH + 0.02, -0.01, 0, 0), suit);
+    kit.add(leg.hip, shaped(TY, TRr, -T + 0.07, -0.05, 0.008, 0.012, -0.9, 0.9), steel); // thigh plate
+    kit.add(leg.hip, shaped(TY, TRr, -T + 0.1, -0.1, 0.014, 0.004, side * 0.92, side * 0.97), glow); // outer seam
+    kit.add(leg.hip, shaped(TY, TRr, -T + 0.12, -0.08, 0.006, 0.01, PI - 0.7, PI + 0.7), joint); // hamstring plate
     // Pointed knee cap and a long shin guard running down to the instep.
     kit.add(leg.knee, patch((uu, vv, o) => {
       const a = lerp(-1.0, 1.0, uu), t = lerp(0.35, 2.4, vv), st = Math.sin(t);
       const r = 0.064 + o;
       return [0.012 + r * st * Math.cos(a) + 0.02 * Math.max(0, Math.cos(a)) * Math.sin(t) ** 4, 0.01 + r * 1.05 * Math.cos(t), r * st * Math.sin(a)];
     }, 10, 8, 0.008, 0.014), accent);
-    kit.add(leg.knee, limb(0.048, 0.068, -SH + 0.04, -0.07, 0.008, 0.014, -1.05, 1.05), steel);
-    kit.add(leg.knee, limb(0.048, 0.068, -SH + 0.08, -0.1, 0.022, 0.004, -0.03, 0.03), glow);
+    kit.add(leg.knee, shaped(CY, CR, -SH + 0.04, -0.07, 0.008, 0.014, -1.1, 1.1), steel);
+    kit.add(leg.knee, shaped(CY, CR, -0.3, -0.08, 0.006, 0.012, PI - 0.9, PI + 0.9), steel); // calf plate
+    kit.add(leg.knee, shaped(CY, CR, -SH + 0.08, -0.1, 0.022, 0.004, -0.03, 0.03), glow);
     // Slim boot with a pointed toe.
-    kit.add(leg.ankle, taper(0.054, 0.06, 0.12, 16), joint, [-0.005, 0.02, 0]);
-    kit.add(leg.ankle, plate([[-0.065, -0.055], [0.08, -0.055], [0.19, -0.06], [0.18, -0.035], [0.09, 0.02], [0.03, 0.05], [-0.06, 0.05]], 0.1, 0.014), suit);
-    kit.add(leg.ankle, plate([[0.04, -0.02], [0.12, -0.04], [0.188, -0.055], [0.17, -0.03], [0.08, 0.025], [0.035, 0.04]], 0.106, 0.01), steel); // instep plate
-    kit.add(leg.ankle, plate([[-0.075, -0.082], [0.2, -0.082], [0.205, -0.058], [-0.07, -0.058]], 0.104, 0.006), joint); // sole
+    // Smooth boot: a tapered foot shell with a pointed toe, a player-color instep and a thin sole.
+    kit.add(leg.ankle, taper(0.046, 0.054, 0.12, 16), joint, [-0.005, 0.02, 0]);
+    kit.add(leg.ankle, ball(0.135, 0.048, 0.052, 18, 10), suit, [0.055, -0.035, 0]);
+    kit.add(leg.ankle, ball(0.1, 0.034, 0.048, 16, 8), steel, [0.09, -0.022, 0], [0, 0, -0.18]);
+    kit.add(leg.ankle, ball(0.06, 0.03, 0.052, 14, 8), accent, [-0.035, -0.02, 0]); // heel cap
+    kit.add(leg.ankle, plate([[-0.08, -0.084], [0.17, -0.084], [0.19, -0.07], [0.17, -0.062], [-0.075, -0.062]], 0.096, 0.006), joint); // sole
   }
 
   // ================= arms =================
@@ -204,8 +215,10 @@ export function buildNinja(variant: NinjaVariant, color: number, bones: Bones): 
     const upper = new THREE.Group(); upper.userData.len = UA;
     const fore = new THREE.Group(); fore.userData.len = FA;
     const elbow = new THREE.Group(), hand = new THREE.Group();
-    const ua = (y0: number, y1: number, off: number, th: number, mat: THREE.Material) => armKit.add(upper, limb(0.062, 0.052, y0, y1, off, th), mat);
-    const fa = (y0: number, y1: number, off: number, th: number, mat: THREE.Material) => armKit.add(fore, limb(0.052, 0.04, y0, y1, off, th), mat);
+    const UY = [-UA / 2, -0.06, 0.08, UA / 2], UR = [0.058, 0.066, 0.054, 0.045];
+    const FY = [-FA / 2, -0.1, 0.06, FA / 2], FR = [0.046, 0.054, 0.044, 0.038];
+    const ua = (y0: number, y1: number, off: number, th: number, mat: THREE.Material) => armKit.add(upper, shaped(UY, UR, y0, y1, off, th), mat);
+    const fa = (y0: number, y1: number, off: number, th: number, mat: THREE.Material) => armKit.add(fore, shaped(FY, FR, y0, y1, off, th), mat);
     ua(-UA / 2, UA / 2, 0, 0, suit);
     fa(-FA / 2, FA / 2, 0, 0, suit);
     ua(-0.1, 0.06, 0.008, 0.012, steel); // upper arm sleeve plate
