@@ -9,6 +9,7 @@ import { PLAYER_COLORS } from './scene';
 import { PALETTE } from '../colors';
 import { photoFromFile } from '../profile';
 import { formatCode } from '../net/roomCode';
+import { modeAllowed } from '../devTools';
 import { isTouchDevice } from '../input/touch';
 import { LobbyStage } from './lobbyStage';
 import { ballCss } from './eightball';
@@ -243,8 +244,8 @@ export class Hud {
       body = `<p class="tag">Fast online sniper duels, 1v1 up to 4 players</p>
         ${profileBox(view.name, 'create', 'Create online match', view.color, view.photo)}
         <div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Practice')}</div>
-        <button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>
-        <button data-id="eightpractice" class="linkish pool-practice">New: practice 8-Ball vs a bot</button>
+        ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
+        ${modeAllowed('eight') ? `<button data-id="eightpractice" class="linkish pool-practice">New: practice 8-Ball vs a bot</button>` : ''}
         <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
     } else if (view.kind === 'invite') {
@@ -373,7 +374,7 @@ export class Hud {
             <button data-id="rule-map" data-slot="1" class="value" title="Tap for the next map">${escapeHtml(mapName(r.map))}</button>
             <button data-id="rule-map" data-slot="1" aria-label="Next map">›</button></div></div>`
         : '';
-      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', [['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl'], ['eight', '8-Ball']], r.mode, 'Mode')}</div>${mapField}${r.mode === 'eight' ? '' : field}`;
+      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', ([['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl'], ['eight', '8-Ball']] as [string, string][]).filter(([m]) => modeAllowed(m)), r.mode, 'Mode')}</div>${mapField}${r.mode === 'eight' ? '' : field}`;
     }
     return `<div class="rules${editing ? ' open' : ''}">
       <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}</p></div>
@@ -795,7 +796,7 @@ export class Hud {
 
 /** The rules after a tap in the Customize editor. Time cycles 1..10 minutes, HP picks 1, 3 or 5. */
 export function nextRules(r: MatchRules, id: string, v: string): MatchRules {
-  if (id === 'rule-mode') return { ...r, mode: v === 'hp' || v === 'pool' || v === 'eight' ? v : 'blitz' };
+  if (id === 'rule-mode') return { ...r, mode: (v === 'hp' || v === 'pool' || v === 'eight') && modeAllowed(v) ? v : 'blitz' };
   if (id === 'rule-hp') return { ...r, hp: Number(v) };
   if (id === 'rule-map') return { ...r, map: stepMap(r.map, Number(v) || 1) };
   if (id === 'rule-min') {
