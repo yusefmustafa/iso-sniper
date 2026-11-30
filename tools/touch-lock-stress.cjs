@@ -1,6 +1,6 @@
 // Lock-on stress test (real multi-touch). Run `npm run dev -- --port 5179` first, then: node tools/touch-lock-stress.cjs
 // Lock-on stress test, phone viewport, real multi-touch: walk with the left thumb while the right
-// thumb holds the FIRE stick, against a still and a strafing dummy. Checks the aim against the
+// thumb holds the HIPFIRE stick, against a still and a strafing dummy. Checks the aim against the
 // live game every step.
 const { chromium } = require('playwright');
 const deg = (r) => r * 180 / Math.PI;
@@ -14,7 +14,7 @@ const deg = (r) => r * 180 / Math.PI;
   const cdp = await ctx.newCDPSession(page);
   const btn = await page.evaluate(() => { const r = document.querySelector('.tbtn.fire').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   const MOVE = { x: 150, y: 260 };
-  // Fingers: 1 = left (move), 2 = right (FIRE). Every event lists all fingers that are down.
+  // Fingers: 1 = left (move), 2 = right (HIPFIRE). Every event lists all fingers that are down.
   const fingers = {};
   const send = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: Object.entries(fingers).map(([id, p]) => ({ x: p.x, y: p.y, id: +id })) });
   const down = async (id, x, y) => { fingers[id] = { x, y }; await send('touchStart'); };
@@ -30,7 +30,7 @@ const deg = (r) => r * 180 / Math.PI;
   let fails = 0;
   const check = (ok, msg) => { if (!ok) fails++; console.log((ok ? 'ok   ' : 'FAIL ') + msg); };
 
-  // Point the FIRE stick roughly (20° off) toward the dummy: it should lock.
+  // Point the HIPFIRE stick roughly (20° off) toward the dummy: it should lock.
   const r0 = await read();
   // Screen direction toward the dummy: use the game's own projection.
   const dir = await page.evaluate(() => {
@@ -48,7 +48,7 @@ const deg = (r) => r * 180 / Math.PI;
     const q = await read();
     if (Math.abs(q.err) < 2 * Math.PI / 180) { lockedAt = a; break; }
   }
-  check(lockedAt !== null, `sweeping the FIRE stick locks onto the dummy (thumb at ${lockedAt}°)`);
+  check(lockedAt !== null, `sweeping the HIPFIRE stick locks onto the dummy (thumb at ${lockedAt}°)`);
   // Hold the right thumb still. Walk with the left thumb in 8 directions, 0.6 s each.
   await down(1, MOVE.x, MOVE.y);
   let worst = 0, worstReach = 0, n = 0;
@@ -73,7 +73,7 @@ const deg = (r) => r * 180 / Math.PI;
   for (let k = 0; k < 8; k++) { await move(1, MOVE.x + Math.cos(k) * 55, MOVE.y + Math.sin(k) * 55); await page.waitForTimeout(250); worst = Math.max(worst, Math.abs((await read()).err)); }
   await up(1);
   check(deg(worst) < 4, `after letting go of the aim stick, walking around: still on the dummy (worst ${deg(worst).toFixed(1)}°)`);
-  // Taps anywhere on FIRE shoot at the dummy.
+  // Taps anywhere on HIPFIRE shoot at the dummy.
   for (const [dx, dy] of [[0, 0], [25, 10], [-20, 25]]) {
     const a = await read();
     await down(2, btn.x + dx, btn.y + dy); await page.waitForTimeout(60); await up(2);
