@@ -25,13 +25,13 @@ const deg = (r) => r * 180 / Math.PI;
   for (let a = 0; a < 360; a += 5) { const r = a * Math.PI / 180; await move(2, fire.x + Math.cos(r) * 40, fire.y + Math.sin(r) * 40); await page.waitForTimeout(40); if (Math.abs((await read()).err) < 0.03) { thumb = a; break; } }
   await move(2, fire.x, fire.y); await page.waitForTimeout(30); await up(2);
   check(thumb !== null, `hip lock grabbed the dummy at thumb ${thumb}°`);
-  // hold AIM, drag 35° past where the lock was grabbed
+  // hold AIM, drag 120° past where the lock was grabbed (well past the nudge zone, see touch-aim-start-stress)
   await down(3, aimb.x, aimb.y);
-  const r = (thumb + 35) * Math.PI / 180;
+  const r = (thumb + 120) * Math.PI / 180;
   await move(3, aimb.x + Math.cos(r) * 40, aimb.y + Math.sin(r) * 40);
   await page.waitForTimeout(400);
   const q = await read();
-  check(q.ads && Math.abs(deg(q.err)) > 10, `laser up, thumb 35° off: the laser follows the thumb (${deg(q.err).toFixed(1)}° off the dummy), lock waiting on ${q.lock}`);
+  check(q.ads && Math.abs(deg(q.err)) > 10, `laser up, thumb 120° off: the laser follows the thumb (${deg(q.err).toFixed(1)}° off the dummy), lock waiting on ${q.lock}`);
   const s0 = q.shots;
   await up(3); await page.waitForTimeout(150);
   const z = await read();
