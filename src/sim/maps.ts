@@ -235,41 +235,43 @@ const RING: MapDef = {
   practice: { x: -12, z: 2.5 },
 };
 
-// ---------------------------------------------------------------- Airport
+// ---------------------------------------------------------------- Airport (inside the terminal)
 
 /**
- * Two baggage trains (a tug and three carts) loop the apron's middle, half a lap apart so the
- * map is symmetric at every tick. 3 m/s: slow enough to walk beside, fast enough to matter.
+ * Inside the terminal (yusef, 2026-11-30: indoors, not the apron). A security checkpoint in the
+ * middle, gate seating, check-in desks, duty free, big columns. Two electric passenger carts
+ * loop the concourse, half a lap apart so the map is symmetric at every tick.
  */
-const BAG_PATH: P[] = [
+const CART_PATH: P[] = [
   { x: -7.5, z: -6.6 }, { x: 7.5, z: -6.6 }, { x: 9.2, z: -4.9 }, { x: 9.2, z: 4.9 },
   { x: 7.5, z: 6.6 }, { x: -7.5, z: 6.6 }, { x: -9.2, z: 4.9 }, { x: -9.2, z: -4.9 },
 ];
-const BAG_LEN = 2 * 15 + 2 * 9.8 + 4 * Math.SQRT2 * 1.7;
-const BAG_PERIOD = Math.round((BAG_LEN / 3) * 60);
-const BAG_GAP = Math.round((2.7 / 3) * 60); // ticks between one cart and the next
-const baggage: MoverDef[] = [0, 1].flatMap((train) => [0, 1, 2, 3].map((k): MoverDef => ({
-  kind: k === 3 ? 'tug' : 'cart', len: k === 3 ? 2.3 : 2.2, wid: 1.45, h: k === 3 ? 1.5 : 1.35,
-  path: BAG_PATH, closed: true, period: BAG_PERIOD, offset: train * Math.round(BAG_PERIOD / 2) + k * BAG_GAP, variant: train * 4 + k, bump: 1,
-})));
+const CART_LEN = 2 * 15 + 2 * 9.8 + 4 * Math.SQRT2 * 1.7;
+const CART_PERIOD = Math.round((CART_LEN / 2.6) * 60); // 2.6 m/s, beeping
+const carts: MoverDef[] = [0, 1].map((k): MoverDef => ({
+  kind: 'buggy', len: 2.8, wid: 1.4, h: 1.6, path: CART_PATH, closed: true, period: CART_PERIOD,
+  offset: k * Math.round(CART_PERIOD / 2), variant: k, bump: 1,
+}));
 
 const AIRPORT: MapDef = {
   id: 'airport', name: 'Airport', width: 46, depth: 28,
   boxes: sym([
-    { x: 0, z: 0, w: 2.3, d: 2.3, h: 1.8, kind: 'uld' },
-    { x: -4.2, z: 2.6, w: 2.1, d: 1.6, h: 1.6, kind: 'uld' },
-    { x: -15.4, z: -8.4, w: 5.6, d: 2.3, h: 2.6, kind: 'fueltruck' },
-    { x: -14.8, z: 5.4, w: 4.2, d: 1.9, h: 2.6, kind: 'stairtruck' },
-    { x: -4.4, z: -10.8, w: 2.6, d: 1.3, h: 1.1, kind: 'luggage' },
-    { x: -20, z: -4.2, w: 1.3, d: 1.3, h: 1.2, kind: 'uldsmall' },
-    { x: -9, z: 11.4, w: 3, d: 1.4, h: 1.4, kind: 'beltloader' },
+    { x: -2.6, z: 0, w: 3.2, d: 0.9, h: 1.5, kind: 'xray' },
+    { x: -5.2, z: -3.4, w: 1.2, d: 1.2, h: 5, kind: 'pillar' },
+    { x: -3.8, z: 3.2, w: 4.0, d: 1.4, h: 1.5, kind: 'seats' },
+    { x: -14.8, z: -9.6, w: 4.4, d: 1.2, h: 1.5, kind: 'checkin' },
+    { x: -14.2, z: 0.2, w: 1.2, d: 1.2, h: 5, kind: 'pillar' },
+    { x: -19.6, z: -6.4, w: 0.8, d: 3, h: 1.9, kind: 'shelves' },
+    { x: -4.4, z: -10.6, w: 1.6, d: 0.9, h: 1.5, kind: 'bags' },
+    { x: -15.2, z: 7.6, w: 4.4, d: 1.4, h: 1.5, kind: 'seats' },
+    { x: -8.6, z: 11.2, w: 2.4, d: 0.9, h: 1.5, kind: 'planter' },
   ]),
-  movers: baggage,
+  movers: carts,
   duel: duelAt(19.2),
   corners: cornersAt(19.2, 11),
-  respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -12.4, z: -1.4 }, { x: 0, z: -11.6 }, { x: -3.6, z: -3.2 }, { x: -13.8, z: 12 }]),
-  powerSpots: symPts([{ x: 0, z: -3 }, { x: -13.2, z: 1.8 }, { x: -7.4, z: -12 }]),
-  practice: { x: -14, z: 0.5 },
+  respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -12.2, z: -1.6 }, { x: 0, z: -11.6 }, { x: -3.6, z: -2.6 }, { x: -13.8, z: 12 }]),
+  powerSpots: symPts([{ x: 0, z: -3 }, { x: -13.2, z: 3.6 }, { x: -7.4, z: -12 }]),
+  practice: { x: -16.5, z: 3 },
 };
 
 // ---------------------------------------------------------------- Diner
@@ -310,11 +312,11 @@ const SLUMS: MapDef = {
     { x: -8, z: -9.8, w: 3.6, d: 3, h: 3.0, kind: 'shack2' },
     { x: -15.6, z: 8.8, w: 3.2, d: 3, h: 2.7, kind: 'shack' },
     { x: -3.4, z: 9.4, w: 3, d: 2.4, h: 2.6, kind: 'shack3' },
-    { x: -6.6, z: -1.4, w: 1.1, d: 1.1, h: 1.1, kind: 'barrel' },
-    { x: -12.8, z: -1.6, w: 1.4, d: 1.4, h: 1.2, kind: 'crates' },
-    { x: -1.4, z: 3.4, w: 1.2, d: 1.2, h: 1.2, kind: 'crates' },
+    { x: -6.6, z: -1.4, w: 1.1, d: 1.1, h: 1.5, kind: 'barrel' },
+    { x: -12.8, z: -1.6, w: 1.4, d: 1.4, h: 1.6, kind: 'crates' },
+    { x: -1.4, z: 3.4, w: 1.2, d: 1.2, h: 1.6, kind: 'crates' },
     { x: -11.6, z: 6.2, w: 3.2, d: 0.3, h: 1.6, kind: 'tinwall' },
-    { x: -19.4, z: -2.2, w: 1.0, d: 1.0, h: 1.1, kind: 'barrel' },
+    { x: -19.4, z: -2.2, w: 1.0, d: 1.0, h: 1.5, kind: 'barrel' },
   ]),
   duel: duelAt(17.6),
   corners: cornersAt(18.2, 11.2),
