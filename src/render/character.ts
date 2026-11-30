@@ -5,6 +5,7 @@ import { chargeProgress, isCharged, secToTicks } from '../sim/sim';
 import type { PlayerState } from '../sim/types';
 import { buildCyber, type CyberLook } from './cyber';
 import { buildMech, type MechLook, type MechVariant } from './mech';
+import { buildSoldier, type SoldierVariant } from './soldier';
 
 /**
  * A procedural robot rifleman (segmented limbs and joints, in the spirit of a
@@ -48,7 +49,8 @@ export class Character {
   /** The cyber sniper look (F2 'Body': Cyber) and its matching rifle (F2 'Rifle model'). */
   private cyber: CyberLook;
   /** Heavy armored looks over the Tactical body (F2 'Body': Heavy, Mech, Exo). */
-  private mechs: { variant: MechVariant; look: MechLook }[] = [];
+  /** Armored looks (over the Tactical body) and human soldier looks (on their own). */
+  private mechs: { variant: string; look: MechLook; overTac: boolean }[] = [];
   /** The Tactical head, hidden under the armored looks' helmets. */
   private tacHead: THREE.Object3D[] = [];
   private cyberRifle: boolean | null = null;
@@ -312,14 +314,13 @@ export class Character {
       upperArm: UPPER_ARM, foreArm: FOREARM, hipY: HIP_Y, thigh: THIGH, shin: SHIN, shoulderY: SHOULDER_HEIGHT,
     });
     this.materials.push(...this.cyber.flash);
-    for (const variant of ['heavy', 'mech', 'exo'] as MechVariant[]) {
-      const look = buildMech(variant, color, {
-        model: m, upper: u, head: this.head, neckY: NECK_Y, legs: this.legs,
-        upperArm: UPPER_ARM, foreArm: FOREARM, hipY: HIP_Y, thigh: THIGH, shin: SHIN, shoulderY: SHOULDER_HEIGHT,
-      });
-      this.mechs.push({ variant, look });
-      this.materials.push(...look.flash);
-    }
+    const lookBones = {
+      model: m, upper: u, head: this.head, neckY: NECK_Y, legs: this.legs,
+      upperArm: UPPER_ARM, foreArm: FOREARM, hipY: HIP_Y, thigh: THIGH, shin: SHIN, shoulderY: SHOULDER_HEIGHT,
+    };
+    for (const variant of ['heavy', 'mech', 'exo'] as MechVariant[]) this.mechs.push({ variant, look: buildMech(variant, color, lookBones), overTac: true });
+    for (const variant of ['vanguard', 'ranger', 'cyborg'] as SoldierVariant[]) this.mechs.push({ variant, look: buildSoldier(variant, color, lookBones), overTac: false });
+    for (const mk of this.mechs) this.materials.push(...mk.look.flash);
     this.tailState = this.cyber.tails.map((chain) => chain.map(() => [0, 0, 0, 0]));
 
     // ---- arms: solved each frame from shoulder to the hand holds on the rifle (two-bone IK)
@@ -559,7 +560,7 @@ export class Character {
     if (look !== this.look) {
       this.look = look;
       for (const o of this.robotParts) o.visible = look === 'robot';
-      const armored = this.mechs.some((mk) => mk.variant === look);
+      const armored = this.mechs.some((mk) => mk.variant === look && mk.overTac);
       for (const o of this.tacParts) o.visible = look === 'tactical' || armored;
       for (const o of this.tacHead) o.visible = look === 'tactical';
       for (const o of this.cyber.parts) o.visible = look === 'cyber';
