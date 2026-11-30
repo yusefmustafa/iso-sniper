@@ -1,5 +1,5 @@
 // Laser never locks (touch). Run `npm run dev -- --port 5179` first, then: node tools/touch-laser-stress.cjs
-// The laser never locks: lock with FIRE, then hold AIM pointed off the dummy; the laser must follow the thumb.
+// The laser never locks: lock with HIPFIRE, then hold AIM pointed off the dummy; the laser must follow the thumb.
 const { chromium } = require('playwright');
 const deg = (r) => r * 180 / Math.PI;
 (async () => {
@@ -19,7 +19,7 @@ const deg = (r) => r * 180 / Math.PI;
   const fire = await c('.tbtn.fire'), aimb = await c('.tbtn.ads');
   const read = () => page.evaluate(() => { const s = window.__snipe.state, me = s.players[0], d = s.players[1]; const t = window.__snipe.aimThrough(me.x, me.z, d.x, d.z); return { err: Math.atan2(Math.sin(me.aim - t), Math.cos(me.aim - t)), ads: me.ads, lock: window.__snipe.lock.target, shots: s.stats.shots[0] }; });
   let fails = 0; const check = (ok, m) => { if (!ok) fails++; console.log((ok ? 'ok   ' : 'FAIL ') + m); };
-  // lock with FIRE
+  // lock with HIPFIRE
   await down(2, fire.x, fire.y);
   let thumb = null;
   for (let a = 0; a < 360; a += 5) { const r = a * Math.PI / 180; await move(2, fire.x + Math.cos(r) * 40, fire.y + Math.sin(r) * 40); await page.waitForTimeout(40); if (Math.abs((await read()).err) < 0.03) { thumb = a; break; } }
