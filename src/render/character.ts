@@ -3,6 +3,7 @@ import { config } from '../config';
 import { settings } from '../settings';
 import { chargeProgress, isCharged, secToTicks } from '../sim/sim';
 import type { PlayerState } from '../sim/types';
+import { buildCyber, type CyberLook } from './cyber';
 
 /**
  * A procedural robot rifleman (segmented limbs and joints, in the spirit of a
@@ -32,17 +33,23 @@ const TAU = Math.PI * 2;
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 interface Leg { hip: THREE.Group; knee: THREE.Group; ankle: THREE.Group }
-interface ArmMeshes { upper: THREE.Mesh; fore: THREE.Mesh; elbow: THREE.Mesh; hand: THREE.Mesh }
-interface Arm extends ArmMeshes { shoulder: THREE.Vector3; grip: THREE.Vector3; pole: THREE.Vector3; tac: ArmMeshes }
+interface ArmMeshes { upper: THREE.Object3D; fore: THREE.Object3D; elbow: THREE.Object3D; hand: THREE.Object3D }
+interface Arm extends ArmMeshes { shoulder: THREE.Vector3; grip: THREE.Vector3; pole: THREE.Vector3; tac: ArmMeshes; cyber: ArmMeshes }
 
 export class Character {
   readonly root = new THREE.Group();
-  /** Hit flash: [shell, accent] materials. */
-  private materials: THREE.MeshStandardMaterial[];
+  /** Hit flash and Phase shimmer: every team-color glowing material, with its resting glow. */
+  private materials: { mat: THREE.MeshStandardMaterial; base: number; shimmer: number }[];
   /** Body parts per look (F2 'Body'), toggled by visibility; the rifle and the pivots are shared. */
   private robotParts: THREE.Object3D[] = [];
   private tacParts: THREE.Object3D[] = [];
-  private bodyTac: boolean | null = null;
+  private look: string | null = null;
+  /** The cyber sniper look (F2 'Body': Cyber) and its matching rifle (F2 'Rifle model'). */
+  private cyber: CyberLook;
+  private cyberRifle: boolean | null = null;
+  /** Cloth tails: per tail, per segment, [swing back, its speed, swing sideways, its speed]. */
+  private tailState: number[][][] = [];
+  private rangeAmt = 0;
   private body = new THREE.Group();
   private pivot = new THREE.Group();
   private model = new THREE.Group();
@@ -119,9 +126,10 @@ export class Character {
     // Visor: brighter than the other color trim, with an additive halo around it.
     const visorMat = new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, metalness: 0.1, emissive: c, emissiveIntensity: 2.2 });
     const visorHalo = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.materials = [shell, accent, tShell];
+    this.materials = [{ mat: shell, base: 0.12, shimmer: 0 }, { mat: accent, base: 0.6, shimmer: 1 }, { mat: tShell, base: 0.04, shimmer: 0.25 }];
     this.recolor = (hex: number) => {
       this.color = hex; accent.color.setHex(hex); lens.emissive.setHex(hex); tShell.color.copy(tacTint(hex)); visorMat.color.setHex(hex); visorMat.emissive.setHex(hex); visorHalo.color.setHex(hex);
+      this.cyber.recolor(hex);
       this.sparkMat?.color.setHex(hex); this.markMat?.color.setHex(hex);
       for (const gh of this.ghosts) gh.mat.color.setHex(hex);
     };
@@ -291,6 +299,14 @@ export class Character {
     this.glint.visible = false;
     g.add(this.glint);
 
+    // ---- cyber sniper look: its own body parts on the same bones, and its own rifle on the same pivot.
+    this.cyber = buildCyber(color, {
+      model: m, upper: u, head: this.head, neckY: NECK_Y, legs: this.legs, rifleParent: g,
+      upperArm: UPPER_ARM, foreArm: FOREARM, hipY: HIP_Y, thigh: THIGH, shin: SHIN, shoulderY: SHOULDER_HEIGHT,
+    });
+    this.materials.push(...this.cyber.flash);
+    this.tailState = this.cyber.tails.map((chain) => chain.map(() => [0, 0, 0, 0]));
+
     // ---- arms: solved each frame from shoulder to the hand holds on the rifle (two-bone IK)
     const armSeg = (r: number) => robot(add(u, new THREE.CylinderGeometry(r, r * 0.9, 1, 10), shell)) as THREE.Mesh;
     // Tactical arms taper from shoulder to wrist (the cylinder's +Y end points down the arm).
@@ -307,6 +323,7 @@ export class Character {
           elbow: tac(add(u, facet(0.05, 0.05, 0.05), tBand)) as THREE.Mesh,
           hand: tac(add(u, facet(0.05, 0.045, 0.045, 12, 8), tBand)) as THREE.Mesh,
         },
+        cyber: this.cyber.arms[side === 1 ? 0 : 1],
         // Right hand on the pistol grip, left hand under the handguard.
         grip: side === 1 ? new THREE.Vector3(0.11, -0.08, 0.0) : new THREE.Vector3(0.44, -0.06, 0),
         pole: side === 1 ? new THREE.Vector3(-0.4, -1, 0.35) : new THREE.Vector3(0.1, -1, -0.5),
@@ -517,22 +534,28 @@ export class Character {
     const k = (rate: number) => 1 - Math.exp(-rate * dt); // framerate-independent smoothing
     // A Phase blink uses the roll stance for its short recovery, but the body doesn't tumble.
     const rolling = p.stance === 'roll' && !p.rollPhased;
-    this.rifle.visible = p.shotgunShots === 0;
+    const cyberRifle = settings.rifleStyle !== 'classic';
+    this.rifle.visible = p.shotgunShots === 0 && !cyberRifle;
+    this.cyber.rifle.group.visible = p.shotgunShots === 0 && cyberRifle;
     this.shotgun.visible = p.shotgunShots > 0;
     if (!frozen) this.updateGhosts(dt);
-    const bodyTac = settings.bodyStyle === 'tactical';
-    if (bodyTac !== this.bodyTac) {
-      this.bodyTac = bodyTac;
-      for (const o of this.robotParts) o.visible = !bodyTac;
-      for (const o of this.tacParts) o.visible = bodyTac;
+    const look = settings.bodyStyle;
+    if (look !== this.look) {
+      this.look = look;
+      for (const o of this.robotParts) o.visible = look === 'robot';
+      for (const o of this.tacParts) o.visible = look === 'tactical';
+      for (const o of this.cyber.parts) o.visible = look === 'cyber';
     }
     const shortRifle = settings.rifleLength === 'short';
-    if (shortRifle !== this.shortRifle) {
+    if (shortRifle !== this.shortRifle || cyberRifle !== this.cyberRifle) {
       // Short: half the barrel (the brake moves in with it); the chassis and scope stay.
       this.shortRifle = shortRifle;
-      this.barrel.scale.x = shortRifle ? 0.5 : 1;
-      this.barrel.position.x = shortRifle ? 0.98 : 1.12;
-      this.brake.position.x = shortRifle ? 1.17 : 1.45;
+      this.cyberRifle = cyberRifle;
+      for (const [barrel, brake] of [[this.barrel, this.brake], [this.cyber.rifle.barrel, this.cyber.rifle.brake]]) {
+        barrel.scale.x = shortRifle ? 0.5 : 1;
+        barrel.position.x = shortRifle ? 0.98 : 1.12;
+        brake.position.x = shortRifle ? 1.17 : 1.45;
+      }
     }
     const tactical = settings.walkStyle === 'tactical';
     const G = GAITS[settings.sprintGait] ?? GAITS.current;
@@ -765,12 +788,19 @@ export class Character {
     if (!frozen) this.phaseFlash = Math.max(0, this.phaseFlash - dt / 0.25);
     // Phase active: the color parts shimmer, and the body glows in your color right after a blink.
     const shimmer = p.phaseCharges > 0 ? 0.6 + 0.6 * (0.5 + 0.5 * Math.sin(time * 14)) : 0;
-    this.materials.forEach((mat, i) => {
+    // Cyber trim brightens as the Rail Gun charges.
+    const charge = Math.max(building, ready ? 1 : 0);
+    this.materials.forEach(({ mat, base, shimmer: sh }) => {
       const white = this.flash > 0 || blink;
       const glow = !white && this.phaseFlash > 0;
       mat.emissive.setHex(white ? 0xffffff : this.color);
-      mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? 0.6 + 2.4 * this.phaseFlash : i === 0 ? 0.12 : i === 2 ? 0.04 + shimmer * 0.25 : 0.6 + shimmer;
+      const rest = base + shimmer * sh + (mat === this.cyber.glow ? 1.6 * charge : 0);
+      mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? Math.max(rest, 0.6 + 2.4 * this.phaseFlash) : rest;
     });
+    if (look === 'cyber') this.updateCloth(dt, frozen, localFwd, localSide);
+    // Rangefinder flips down over the right eye while aiming.
+    if (!frozen) this.rangeAmt += ((p.ads && !sprinting && !rolling ? 1 : 0) - this.rangeAmt) * k(14);
+    this.cyber.rangefinder.rotation.z = 0.35 - 0.77 * this.rangeAmt; // up on the brow at rest
     if (!frozen) this.updateFx(dt);
     if (!frozen) this.updateWind(p, dt, speed, sprinting);
     this.updateShield(p, frozen ? 0 : dt, time);
@@ -780,6 +810,38 @@ export class Character {
       this.placeTrail(this.pendingTrail);
       this.pendingTrail = null;
     }
+  }
+
+  /** Image-based reflections for the cyber look's metal and glass (made by the renderer that draws this character). */
+  setEnvironment(tex: THREE.Texture | null) { this.cyber.setEnvironment(tex); }
+
+  /**
+   * Cloth tails: each segment springs toward hanging straight down (against the body's lean and hunch),
+   * blown back by the body's speed, flapping with the stride; lower segments lag and swing further.
+   */
+  private updateCloth(dt: number, frozen: boolean, localFwd: number, localSide: number) {
+    if (frozen) return;
+    const h = Math.min(dt, 1 / 30);
+    // How far the upper body is pitched forward (so the cloth can keep hanging toward the floor).
+    const pitch = -this.body.rotation.z - this.spine.rotation.z * 0.9;
+    const run = Math.max(0, localFwd);
+    const flutter = Math.sin(this.bob * 2) * (0.06 + 0.12 * this.sprintAmt) * this.walk;
+    this.cyber.tails.forEach((chain, ti) => {
+      chain.forEach((seg, i) => {
+        const st = this.tailState[ti][i];
+        const lag = 1 + i * 0.6;
+        // back swing (radians, +: tip away behind the body)
+        const want = (i === 0 ? 0.3 - pitch * 0.85 + run * 0.5 : 0.05 + run * 0.12) + this.tuck * 0.4 * (i === 0 ? 1 : 0) + flutter * lag * (ti ? 1 : -0.8);
+        const wantSide = -localSide * (0.35 + 0.25 * i) + (ti ? 1 : -1) * 0.04 * (1 + run);
+        const kk = 140 / lag, damp = 2 * Math.sqrt(kk) * 0.55;
+        st[1] += ((want - st[0]) * kk - st[1] * damp) * h;
+        st[0] += st[1] * h;
+        st[3] += ((wantSide - st[2]) * kk - st[3] * damp) * h;
+        st[2] += st[3] * h;
+        st[0] = Math.max(i === 0 ? -0.7 : -0.35, Math.min(i === 0 ? 0.85 : 0.35, st[0]));
+        seg.rotation.set(st[2], 0, -st[0]);
+      });
+    });
   }
 
   /** The shield just broke: the bubble swells and fades out. */
@@ -820,7 +882,7 @@ export class Character {
     const perp = arm.pole.clone().sub(dir.clone().multiplyScalar(arm.pole.dot(dir))).normalize();
     const elbow = s.clone().addScaledVector(dir, Math.cos(a) * UPPER_ARM).addScaledVector(perp, Math.sin(a) * UPPER_ARM);
     const hand = s.clone().addScaledVector(dir, d);
-    for (const set of [arm, arm.tac]) {
+    for (const set of [arm, arm.tac, arm.cyber]) {
       placeSegment(set.upper, s, elbow);
       placeSegment(set.fore, elbow, hand);
       set.elbow.position.copy(elbow);
@@ -829,12 +891,13 @@ export class Character {
   }
 }
 
-function placeSegment(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {
+/** Stretch a limb piece from a to b. Its geometry runs along +Y, `userData.len` long (1 if unset). */
+function placeSegment(mesh: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3) {
   const v = b.clone().sub(a);
   const len = v.length();
   mesh.position.copy(a).addScaledVector(v, 0.5);
   mesh.quaternion.setFromUnitVectors(Y_AXIS, v.divideScalar(len || 1));
-  mesh.scale.set(1, len, 1);
+  mesh.scale.set(1, len / ((mesh.userData.len as number | undefined) ?? 1), 1);
 }
 
 /** A four-point star with a soft core, drawn once and shared by every scope glint. */
