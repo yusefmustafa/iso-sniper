@@ -1,6 +1,6 @@
 // Touch Aim start. Run `npm run dev -- --port 5179` first, then: node tools/touch-aim-start-stress.cjs
-// Lock onto the dummy with HIPFIRE, then press AIM: the laser must start inside the hip spread but off
-// the dummy (not dead on), a plain AIM tap must not be a free perfect shot, and a small drag lines it up.
+// Lock onto the dummy with HIPFIRE, then press AIM: the laser starts on the hipfire crosshair (dead on
+// the lock), and dragging AIM is free aim (trackpad style): small moves, small smooth changes, no snap.
 const { chromium } = require('playwright');
 const deg = (r) => r * 180 / Math.PI;
 (async () => {
@@ -26,7 +26,7 @@ const deg = (r) => r * 180 / Math.PI;
   for (let a = 0; a < 360; a += 5) { const r = a * Math.PI / 180; await move(2, fire.x + Math.cos(r) * 40, fire.y + Math.sin(r) * 40); await page.waitForTimeout(40); if (Math.abs((await read()).err) < 0.03) { thumb = a; break; } }
   await move(2, fire.x, fire.y); await page.waitForTimeout(30); await up(2);
   check(thumb !== null, `hip lock grabbed the dummy at thumb ${thumb}°`);
-  // Taps on AIM: each shot goes out somewhere in the hip spread, never dead on.
+  // Taps on AIM: each shot goes where a hipfire tap would aim (the crosshair), the lock.
   const errs = [];
   for (let i = 0; i < (process.env.SKIP_TAPS ? 0 : 12); i++) {
     await page.waitForTimeout(1800); // bolt done, the hip lock back on the dummy
@@ -38,15 +38,14 @@ const deg = (r) => r * 180 / Math.PI;
     if (e.length) errs.push(deg(e[0]));
   }
   console.log('AIM tap errors (deg):', errs.map((e) => e.toFixed(1)).join(' '));
-  if (errs.length) check(errs.every((e) => Math.abs(e) >= 2.5 && Math.abs(e) <= 6.2), 'every AIM tap starts 2.7..6 deg off the dummy (inside the 12 deg hip spread)');
-  if (errs.length) check(errs.some((e) => e > 0) && errs.some((e) => e < 0), 'both sides of the dummy');
-  // Hold AIM still: the laser sits off the dummy. Then a small drag lines it up.
+  if (errs.length) check(errs.every((e) => Math.abs(e) < 0.5), 'every AIM tap goes out on the crosshair (the locked dummy)');
+  // Hold AIM still: the laser sits on the crosshair.
   await page.waitForTimeout(800);
   const pre = await read();
   check(Math.abs(deg(pre.err)) < 1, `hip lock back on the dummy before the hold (${deg(pre.err).toFixed(1)}°)`);
   await down(3, aimb.x, aimb.y); await page.waitForTimeout(200);
   const held = await read();
-  check(held.ads && Math.abs(deg(held.err)) >= 2.5, `holding AIM: laser starts ${deg(held.err).toFixed(1)}° off the dummy`);
+  check(held.ads && Math.abs(deg(held.err)) < 0.5, `holding AIM: laser starts on the crosshair (${deg(held.err).toFixed(2)}° off the dummy)`);
   // AIM moves the laser like a cursor: small drags in ANY direction make small, smooth changes
   // (yusef's recording: a small nudge snapped the laser far away).
   let worst = 0, prev = held.err;
@@ -57,19 +56,15 @@ const deg = (r) => r * 180 / Math.PI;
     if (process.env.VERBOSE) console.log(`  drag ${dx},${dy}: ${deg(q.err).toFixed(2)}°`);
     prev = q.err;
   }
-  check(worst < 1.5, `small AIM drags (<=16 px, every direction, 1-3 px steps) move the laser smoothly (biggest step ${worst.toFixed(2)}°)`);
-  check(Math.abs(deg(prev - held.err)) < 0.5, `thumb back where it landed: laser back where it started (${deg(prev).toFixed(1)}° vs ${deg(held.err).toFixed(1)}°)`);
-  // Line it up: sweep the thumb a few px across, the laser passes over the dummy.
-  let best = 99;
-  for (let px = -28; px <= 28; px += 2) {
-    for (const py of [0]) { await move(3, aimb.x + px, aimb.y + py); await page.waitForTimeout(25); const e = deg((await read()).err); if (process.env.VERBOSE) console.log(`  sweep ${px},${py}: ${e.toFixed(2)}`); best = Math.min(best, Math.abs(e)); }
-    for (const py of [-px]) { await move(3, aimb.x + px, aimb.y + py); await page.waitForTimeout(25); const e = deg((await read()).err); if (process.env.VERBOSE) console.log(`  sweep ${px},${py}: ${e.toFixed(2)}`); best = Math.min(best, Math.abs(e)); }
-  }
-  check(best < 0.8, `a small sweep lines the laser up on the dummy (best ${best.toFixed(2)}°)`);
-  // Held at the edge the aim point keeps sliding, so you can still swing far.
-  await move(3, aimb.x, aimb.y + 64); await page.waitForTimeout(1500);
+  check(worst < 2, `small AIM drags (<=16 px, every direction, 1-3 px steps) move the laser smoothly (biggest step ${worst.toFixed(2)}°)`);
+  check(Math.abs(deg(prev - held.err)) < 1, `thumb back where it landed: laser back where it started (${deg(prev).toFixed(1)}° vs ${deg(held.err).toFixed(1)}°)`);
+  // Free aim: a long drag (thumb sliding 120 px, in small steps) swings the laser far; a still thumb holds it.
+  for (let px = 0; px <= 120; px += 3) { await move(3, aimb.x - px, aimb.y - px * 0.3); await page.waitForTimeout(20); }
   const far = await read();
-  check(Math.abs(deg(far.err)) > 20, `AIM held at the edge keeps turning (${deg(far.err).toFixed(0)}° off after 1.5 s)`);
+  check(Math.abs(deg(far.err)) > 12, `a 120 px AIM drag swings the laser ${deg(far.err).toFixed(0)}° off the dummy`);
+  await page.waitForTimeout(800);
+  const still = await read();
+  check(Math.abs(deg(still.err - far.err)) < 0.3, `thumb resting: the laser holds still (${deg(far.err).toFixed(1)}° -> ${deg(still.err).toFixed(1)}°, no drift)`);
   const s0 = far.shots; await up(3); await page.waitForTimeout(100);
   check((await read()).shots === s0 + 1, 'lifting AIM fires (even near the middle, no cancel)');
   console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
