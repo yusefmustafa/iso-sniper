@@ -1,4 +1,5 @@
 import { escapeHtml } from '../net/names';
+import { DEFAULT_CAM, type CamTune } from './camTune';
 
 export type DummyMode = 'still' | 'strafe' | 'shoot' | 'both';
 export const DUMMY_MODES: DummyMode[] = ['still', 'strafe', 'shoot', 'both'];
@@ -16,6 +17,7 @@ export interface SandboxView {
   stats: { shots: number; hits: number; charged: number; longest: number };
   free: boolean; // the mouse is free, so the panel can be clicked
   collapsed: boolean;
+  cam?: CamTune; // the camera test sliders
 }
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
@@ -26,12 +28,17 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
  */
 export class SandboxPanel {
   private el: HTMLElement;
+  private body: HTMLElement;
+  private camEl: HTMLElement;
   private key = '';
 
-  constructor(parent: HTMLElement, private on: (action: string) => void) {
+  constructor(parent: HTMLElement, private on: (action: string) => void, private onCam?: (t: Partial<CamTune>) => void) {
     this.el = document.createElement('div');
     this.el.className = 'sandbox';
     this.el.hidden = true;
+    this.body = document.createElement('div');
+    this.camEl = this.buildCamera();
+    this.el.append(this.body, this.camEl);
     parent.append(this.el);
     // One listener for every button, so re-rendering never loses a click.
     this.el.addEventListener('click', (e) => {
@@ -42,16 +49,63 @@ export class SandboxPanel {
     this.el.addEventListener('mousedown', (e) => e.stopPropagation());
   }
 
+  /**
+   * Camera test (practice only): built once and never re-rendered, so a slider keeps working
+   * while you drag it. See render/camTune.ts.
+   */
+  private buildCamera(): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'cam-tune';
+    el.innerHTML = `
+      <h4>Camera test <span class="hint">practice only</span></h4>
+      <label class="slider"><span>Tilt</span><input type="range" data-c="pitch" min="30" max="85" step="1"><output data-o="pitch"></output></label>
+      <div class="presets">${[40, 55, 65, 75].map((d) => `<button data-p="${d}">${d}°${d === DEFAULT_CAM.pitch ? ' live' : ''}</button>`).join('')}</div>
+      <label class="slider"><span>Turn</span><input type="range" data-c="yaw" min="-180" max="180" step="5"><output data-o="yaw"></output></label>
+      <button class="row" data-c="hitboxes"><span>Show real hitboxes</span><i class="pill"></i></button>
+      <div class="row seg-row"><span>Mouse aims at</span><div class="seg"><button data-m="plane">Rifle height</button><button data-m="body">Body under cursor</button></div></div>
+      <button class="row" data-c="reset"><span>Back to the live camera</span></button>`;
+    el.addEventListener('input', (e) => {
+      const t = e.target as HTMLInputElement;
+      if (t.dataset.c === 'pitch' || t.dataset.c === 'yaw') this.onCam?.({ [t.dataset.c]: Number(t.value) });
+    });
+    el.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button');
+      if (!b) return;
+      if (b.dataset.p) this.onCam?.({ pitch: Number(b.dataset.p) });
+      else if (b.dataset.m) this.onCam?.({ mouseAim: b.dataset.m as CamTune['mouseAim'] });
+      else if (b.dataset.c === 'hitboxes') this.onCam?.({ hitboxes: !this.cam.hitboxes });
+      else if (b.dataset.c === 'reset') this.onCam?.({ ...DEFAULT_CAM });
+    });
+    return el;
+  }
+
+  private cam: CamTune = { ...DEFAULT_CAM };
+  /** Show the camera test's current values (sliders being dragged are left alone). */
+  private showCamera(t: CamTune) {
+    this.cam = { ...t };
+    for (const k of ['pitch', 'yaw'] as const) {
+      const input = this.camEl.querySelector<HTMLInputElement>(`input[data-c="${k}"]`)!;
+      if (document.activeElement !== input || input.value !== String(t[k])) input.value = String(t[k]);
+      this.camEl.querySelector(`output[data-o="${k}"]`)!.textContent = k === 'pitch' ? `${t.pitch}°${t.pitch === DEFAULT_CAM.pitch ? ' (live)' : ''}` : `${t.yaw > 0 ? '+' : ''}${t.yaw}°`;
+    }
+    this.camEl.querySelectorAll<HTMLButtonElement>('button[data-p]').forEach((b) => b.classList.toggle('on', Number(b.dataset.p) === t.pitch));
+    this.camEl.querySelectorAll<HTMLButtonElement>('button[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === t.mouseAim));
+    const pill = this.camEl.querySelector('button[data-c="hitboxes"] .pill')!;
+    pill.classList.toggle('on', t.hitboxes); pill.textContent = t.hitboxes ? 'ON' : 'OFF';
+  }
+
   set(view: SandboxView | null) {
     this.el.hidden = !view;
     if (!view) { this.key = ''; return; }
-    const key = JSON.stringify(view);
+    this.camEl.hidden = view.collapsed;
+    if (view.cam) this.showCamera(view.cam);
+    const key = JSON.stringify({ ...view, cam: undefined });
     if (key === this.key) return;
     this.key = key;
     this.el.classList.toggle('free', view.free);
     this.el.classList.toggle('collapsed', view.collapsed);
     if (view.collapsed) {
-      this.el.innerHTML = `<button class="head" data-a="collapse"><b>SANDBOX</b><kbd>H</kbd></button>`;
+      this.body.innerHTML = `<button class="head" data-a="collapse"><b>SANDBOX</b><kbd>H</kbd></button>`;
       return;
     }
     const k = (key: string) => `<kbd>${key}</kbd>`;
@@ -68,7 +122,7 @@ export class SandboxPanel {
           ${t.bot ? `<em>${view.botLevel}</em>` : `<button class="mode" data-a="mode:${i + 1}" title="Change what this dummy does">${MODE_LABEL[t.mode]}</button>`}
           <button class="x" data-a="remove:${i + 1}" title="Remove" aria-label="Remove ${escapeHtml(t.label)}">✕</button></div>`).join('')
       : '<p class="empty">Nothing to shoot. Spawn a dummy or a bot.</p>';
-    this.el.innerHTML = `
+    this.body.innerHTML = `
       <button class="head" data-a="collapse"><b>SANDBOX</b><span class="hint">${view.free ? 'Click the game' : `${k('Tab')} to click`}</span>${k('H')}</button>
       <div class="grid2">
         <button class="big" data-a="dummy" ${view.full ? 'disabled' : ''}>+ Dummy ${k('1')}</button>

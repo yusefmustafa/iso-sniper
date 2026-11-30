@@ -21,7 +21,7 @@ export interface InputDevice {
 }
 
 /** Maps a screen position to the point on the aim plane, provided by the renderer. */
-export type ScreenToWorld = (clientX: number, clientY: number) => { x: number; z: number } | null;
+export type ScreenToWorld = (clientX: number, clientY: number, from?: { x: number; z: number }) => { x: number; z: number } | null;
 
 /**
  * The camera is isometric: screen "up" points along world (-X, -Z) at 45 degrees.
