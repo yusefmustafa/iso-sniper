@@ -173,7 +173,7 @@ export class BotBrain {
         c.moveX *= 0.6; c.moveZ *= 0.6;
         if (!visible || !loaded) { this.toPlan('reposition'); break; }
         // Holding a Rail Gun, Aim kneels and charges: wait for the charge before firing.
-        const railReady = p.railshotShots === 0 || isCharged(p, cfg);
+        const railReady = (p.railshotShots === 0 && p.fpsrailShots === 0) || isCharged(p, cfg);
         if (railReady && this.planT >= this.aimFor && Math.abs(wrap(want - this.aim)) < 0.02 && gunUp(p) && p.ads) {
           this.fireTicks = 2;
           this.toPlan('reposition');

@@ -133,6 +133,9 @@ export class TouchControls implements InputDevice {
     if (!on) this.releaseAll();
   }
 
+  /** Face this way (after the FPS Railgun scope turned you), and drop any shot still queued. */
+  setAim(a: number) { this.lastAim = a; this.hasAimed = true; this.releaseAll(); }
+
   /** The results card was tapped: the touch version of pressing Start. */
   tapStart() { this.startTap = true; this.pressed = true; }
 
