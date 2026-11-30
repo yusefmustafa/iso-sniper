@@ -1,8 +1,18 @@
 name: Deploy to GitHub Pages
 
+# One Pages site, two builds (see docs/release-flow.md):
+#   snipefight.com/      <- main  (production)
+#   snipefight.com/dev/  <- dev   (staging, with dev tools, behind Cloudflare Access)
+# Every run rebuilds both from the latest main and dev, so a deploy of one never rolls back the other.
+# Dev pushes arrive through the "Checks" workflow (workflow_run), so the deploy always runs from main's context.
+
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: [Checks]
+    branches: [dev]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -16,21 +26,60 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: prod
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-      # The internal dev build (sandbox options, camera test, F2 toggles, test power-ups) at snipefight.com/dev/
-      - run: npm run build:dev
+          cache-dependency-path: prod/package-lock.json
+      - name: Build production (main)
+        working-directory: prod
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Check out dev
+        id: devsrc
+        run: |
+          if git ls-remote --exit-code --heads "https://github.com/${GITHUB_REPOSITORY}.git" dev > /dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No dev branch yet; /dev/ will be built from main."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.devsrc.outputs.exists == 'true'
+        with:
+          ref: dev
+          path: staging
+      - name: Build staging (dev) into /dev/
+        run: |
+          set -e
+          src=prod
+          if [ -d staging ]; then src=staging; fi
+          cd "$src"
+          [ "$src" = staging ] && npm ci
+          export VITE_BUILD_LABEL="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo dev) $(git rev-parse --short HEAD) · $(git log -1 --format=%cd --date=format:'%b %d %H:%M') UTC"
+          if ! npm run build:dev; then
+            if [ "$src" = staging ]; then
+              echo "::warning::dev branch failed to build; /dev/ falls back to main's dev build"
+              cd ../prod
+              export VITE_BUILD_LABEL="main $(git rev-parse --short HEAD) (dev build failed)"
+              npm run build:dev
+              exit 0
+            fi
+            exit 1
+          fi
+          [ "$src" = staging ] && rm -rf ../prod/dist/dev && cp -r dist/dev ../prod/dist/dev
+          true
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: prod/dist
   deploy:
     needs: build
     runs-on: ubuntu-latest

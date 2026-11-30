@@ -1,0 +1,27 @@
+name: Checks
+
+# Tests + both builds for every PR, and for every push to the dev branch.
+# A green run on a dev push triggers "Deploy to GitHub Pages", which publishes dev at snipefight.com/dev/.
+
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run build:dev
