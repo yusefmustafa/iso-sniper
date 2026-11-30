@@ -185,7 +185,7 @@ export class AimCursor {
       const src = sources[i];
       if (!src || p.dummy || p.hp <= 0) return;
       // Shotgun: the cone is the blast (wide, short, and open even while aiming). A charged Rail Gun: cover doesn't cut it.
-      const sg = p.shotgunShots > 0, railshot = p.railshotShots > 0 && isCharged(p, config); // only the charged Rail Shot is super
+      const sg = p.shotgunShots > 0, railshot = (p.railshotShots > 0 || p.fpsrailShots > 0) && isCharged(p, config); // only the charged Rail Shot is super
       this.open[i] += ((p.ads && !sg ? 0 : 1) - this.open[i]) * k;
       const open = this.open[i];
       const pos = positions[i];

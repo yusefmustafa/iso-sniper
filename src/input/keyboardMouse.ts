@@ -84,6 +84,9 @@ export class KeyboardMouse implements InputDevice {
   /** Where the mouse is on screen (virtual while pointer-locked), or null before it has moved. */
   get cursor() { return this.hasMouse ? { x: this.mouseX, y: this.mouseY } : null; }
 
+  /** Move the (virtual) cursor, e.g. to where the FPS Railgun scope left you aiming. */
+  setCursor(x: number, y: number) { this.mouseX = x; this.mouseY = y; this.hasMouse = true; }
+
   /** Capture the mouse again (the Esc menu's Resume button). */
   capture() { if (this.lockEnabled && !this.locked) this.requestLock(); }
 
