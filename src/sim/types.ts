@@ -154,6 +154,8 @@ export interface MoverDef {
   variant?: number; // render only: which color or model
   /** Runs into players: shoves them out of its way, sideways, without hurting them. */
   bump?: number;
+  /** Kills a player it hits (they lose a point in Blitz). */
+  lethal?: boolean;
 }
 
 export interface Arena {
@@ -295,7 +297,7 @@ export function cleanRules(r: unknown): MatchRules {
  * The maps a room can pick, in menu order. Kept here (not in sim/arena.ts, which imports this
  * file) so rules can be checked without the map data; tests make sure the two lists agree.
  */
-export const MAP_IDS: readonly string[] = ['yard', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'coffee', 'slums', 'train', 'skyjack'];
+export const MAP_IDS: readonly string[] = ['yard', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'skyjack'];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {

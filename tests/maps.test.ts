@@ -85,13 +85,21 @@ describe('maps', () => {
 
       it('is fair: the second duel spawn sees the map the first one does', () => {
         // Turned (or mirrored) copies of every box exist.
-        const f = map.id === 'skyjack' ? (b: { x: number; z: number }) => ({ x: b.x, z: -b.z }) : (b: { x: number; z: number }) => ({ x: -b.x, z: -b.z });
+        type Q = { x: number; z: number };
+        const f = map.symmetry === 'mirrorZ' ? (b: Q) => ({ x: b.x, z: -b.z }) : map.symmetry === 'mirrorX' ? (b: Q) => ({ x: -b.x, z: b.z }) : (b: Q) => ({ x: -b.x, z: -b.z });
         for (const b of arena.boxes) {
           const q = f(b);
           expect(arena.boxes.some((o) => Math.abs(o.x - q.x) < 1e-6 && Math.abs(o.z - q.z) < 1e-6 && o.w === b.w && o.d === b.d), `${map.id} ${b.kind} has no partner`).toBe(true);
         }
         const d0 = map.duel[0], d1 = map.duel[1];
         expect(f(d0).x).toBeCloseTo(d1.x); expect(f(d0).z).toBeCloseTo(d1.z);
+      });
+
+      // yusef, 2026-11-30: cover lower than the rifle looks like you could shoot over it. Everything
+      // that stops a shot stands at least chest high (the original Yard and the Ring keep theirs).
+      if (!['yard', 'ring', 'table'].includes(map.id)) it('every piece of cover stands chest high, so it reads as a wall', () => {
+        for (const b of map.boxes) expect(b.h, `${map.id} ${b.kind} at ${b.x},${b.z}`).toBeGreaterThanOrEqual(1.5);
+        for (const m of map.movers ?? []) expect(m.h, `${map.id} ${m.kind}`).toBeGreaterThanOrEqual(1.5);
       });
 
       it('practice sets up there with every pad in the clear', () => {
@@ -122,18 +130,39 @@ describe('maps', () => {
     }
   });
 
-  it('a car shoves a player out of its lane without hurting them', () => {
+  it('a car kills a player it hits, and in Blitz that costs them a point', () => {
     const g = createGame({ seed: 7, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'highway' } });
     g.phase = 'playing';
     const m = g.arena.movers![0];
     const p = g.players[0];
     const at = moverAt(m, 100);
     p.x = at.x - 3; p.z = at.z; // in the lane, just ahead of a car driving toward -x
+    p.invulnTicks = 0;
+    let died = false;
+    for (let t = 0; t < 40 && !died; t++) {
+      if (g.tick < 100) t--;
+      p.invulnTicks = 0;
+      step(g, [emptyCommand(), emptyCommand()]);
+      if (g.events.some((e) => e.type === 'eliminated' && e.player === 0 && e.by === 0)) died = true;
+    }
+    expect(died).toBe(true);
+    expect(p.hp).toBe(0);
+    expect(g.score[0]).toBe(-1);
+    expect(g.stats.kills[0]).toBe(0);
+  });
+
+  it('respawn protection saves you from a car (it only shoves)', () => {
+    const g = createGame({ seed: 7, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'highway' } });
+    g.phase = 'playing';
+    const m = g.arena.movers![0];
+    const p = g.players[0];
+    const at = moverAt(m, 100);
+    p.x = at.x - 3; p.z = at.z;
     let bumped = false;
-    for (let t = 0; t < 40; t++) { step(g, [emptyCommand(), emptyCommand()]); if (g.events.some((e) => e.type === 'bumped')) bumped = true; if (g.tick < 100) t--; }
+    for (let t = 0; t < 40; t++) { if (g.tick < 100) t--; p.invulnTicks = 99; step(g, [emptyCommand(), emptyCommand()]); if (g.events.some((e) => e.type === 'bumped')) bumped = true; }
     expect(bumped).toBe(true);
-    expect(p.hp).toBe(1);
-    expect(Math.abs(p.z - at.z)).toBeGreaterThan(1.2);
+    expect(p.hp).toBeGreaterThan(0);
+    expect(g.score[0]).toBe(0);
   });
 
   it('players never end up inside a drop', () => {

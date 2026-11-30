@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import type { Box } from '../../sim/types';
+import type { Box, MoverDef } from '../../sim/types';
 import { clearSpot } from '../../sim/powerups';
 import { canvasTex, css, floorMesh, Kit, rng, speckle, tickWind, windMat } from './kit';
-import { crate, fence, shade, tree } from './props';
+import { fence, shade, tree } from './props';
 import type { ThemeFn } from './theme';
 
 /**
@@ -93,6 +93,41 @@ function trough(k: Kit, b: Box) {
   for (const s of [-1, 1]) k.box(b.x + s * (b.w / 2 - 0.2), 0, b.z, 0.12, 0.12, b.d + 0.1, 0x5a5f64, { mat: 'metal' });
 }
 
+const HORSE_COATS = [0x7a4a2a, 0x3a2a22, 0xc8b8a0, 0x9a6a3a];
+
+/** A horse facing +x, legs as separate pivots so it can walk. */
+function horse(m: MoverDef): { obj: THREE.Group; legs: THREE.Object3D[]; head: THREE.Object3D } {
+  const obj = new THREE.Group();
+  const coat = HORSE_COATS[(m.variant ?? 0) % HORSE_COATS.length], dark = shade(coat, 0.55);
+  const k = new Kit(obj);
+  k.sphere(0, 1.2, 0, 0.5, coat, { seg: 12, sy: 0.75 });
+  k.part(new THREE.CylinderGeometry(0.42, 0.42, 1.1, 12), coat, 0, 1.2, 0, { rz: Math.PI / 2, mat: 'satin' });
+  k.sphere(-0.55, 1.22, 0, 0.44, coat, { seg: 12, sy: 0.85, mat: 'satin' });
+  k.sphere(0.55, 1.2, 0, 0.42, coat, { seg: 12, sy: 0.85, mat: 'satin' });
+  k.box(-0.95, 0.75, 0, 0.12, 0.6, 0.14, dark, { rz: -0.35, mat: 'rough' }); // tail
+  k.flush();
+  const head = new THREE.Group();
+  head.position.set(0.8, 1.45, 0);
+  const hk = new Kit(head);
+  hk.box(0.15, 0, 0, 0.3, 0.75, 0.28, coat, { rz: -0.55, mat: 'satin' }); // neck
+  hk.box(0.12, 0.05, 0, 0.12, 0.7, 0.06, dark, { rz: -0.55, mat: 'rough' }); // mane
+  hk.box(0.55, 0.42, 0, 0.55, 0.24, 0.22, coat, { rz: 0.5, mat: 'satin' }); // head
+  hk.box(0.3, 0.68, 0.06, 0.05, 0.14, 0.04, dark); hk.box(0.3, 0.68, -0.06, 0.05, 0.14, 0.04, dark); // ears
+  hk.flush();
+  obj.add(head);
+  const legs: THREE.Object3D[] = [];
+  for (const [x, z] of [[0.55, 0.18], [0.55, -0.18], [-0.55, 0.18], [-0.55, -0.18]] as const) {
+    const leg = new THREE.Group();
+    leg.position.set(x, 0.95, z);
+    const lk = new Kit(leg);
+    lk.box(0, -0.95, 0, 0.13, 0.95, 0.13, coat, { mat: 'satin' });
+    lk.box(0, -0.95, 0, 0.15, 0.12, 0.15, 0x2a2420, { mat: 'rough' }); // hoof
+    lk.flush();
+    obj.add(leg); legs.push(leg);
+  }
+  return { obj, legs, head };
+}
+
 /** A chicken (a few ellipsoids), facing +x. Its own little kit so it can walk. */
 function chicken(k: Kit, white: boolean) {
   const body = white ? 0xf2ede2 : 0xa8653a;
@@ -108,7 +143,7 @@ export const barn: ThemeFn = (ctx) => {
   const { arena, kit, group } = ctx;
   const W = arena.width, D = arena.depth, hx = W / 2, hz = D / 2;
 
-  // Ground: grass worn to dirt along the paths between the barn doors and around the yard.
+  // Ground: grass worn to dirt along the tracks between the barn door, the wagon and the paddocks.
   const tex = canvasTex(1024, Math.round(1024 * (D / W)), (g, w, h) => {
     speckle(g, w, h, 0x6f8d40, [
       { color: 0x5a7a30, n: 2600, size: [1, 3], alpha: 0.6 },
@@ -116,67 +151,68 @@ export const barn: ThemeFn = (ctx) => {
     ], 3);
     const px = (x: number) => ((x + hx) / W) * w, pz = (z: number) => ((z + hz) / D) * h;
     g.lineCap = 'round';
-    // Dirt paths: through the barn along x, and along z.
-    for (const [a, b, c, d, wd] of [[-hx, 0, hx, 0, 3.6], [0, -hz, 0, hz, 2.8], [-15, -11, -6, 6, 2], [15, 11, 6, -6, 2]] as const) {
-      g.strokeStyle = css(0x8a7048, 0.9); g.lineWidth = (wd / W) * w;
+    for (const [a, b, c, d, wd] of [[0, -8, 0, 2, 2.6], [-hx, -1.2, hx, -1.2, 2.2], [-12, -1.2, -11, 9.6, 1.6], [12, -1.2, 11, 9.6, 1.6]] as const) {
+      g.strokeStyle = css(0x8a7048, 0.85); g.lineWidth = (wd / W) * w;
       g.beginPath(); g.moveTo(px(a), pz(b)); g.lineTo(px(c), pz(d)); g.stroke();
     }
+    // The paddocks: trampled dirt where the horses walk their rounds.
+    g.fillStyle = css(0x8a7048, 0.6);
+    for (const sx of [-1, 1]) { const x0 = px(sx < 0 ? -16.2 : 5.4), x1 = px(sx < 0 ? -5.4 : 16.2); g.fillRect(x0, pz(7.8), x1 - x0, pz(11.6) - pz(7.8)); }
     const r = rng(9);
     for (let i = 0; i < 900; i++) { g.fillStyle = css(r() < 0.5 ? 0x6a5434 : 0xa08860, 0.5); g.fillRect(r() * w, r() * h, 2 + r() * 3, 2 + r() * 2); }
-    // The barn floor: straw-strewn boards.
-    g.fillStyle = css(0x9a7a4a); g.fillRect(px(-5.4), pz(-3.6), px(5.4) - px(-5.4), pz(3.6) - pz(-3.6));
+    // The hideout's floor: straw-strewn boards.
+    g.fillStyle = css(0x9a7a4a); g.fillRect(px(-4.5), pz(-hz), px(4.5) - px(-4.5), pz(-8.1) - pz(-hz));
     g.strokeStyle = css(0x7a5a34, 0.8); g.lineWidth = 1.5;
-    for (let x = -5.4; x < 5.4; x += 0.35) { g.beginPath(); g.moveTo(px(x), pz(-3.6)); g.lineTo(px(x), pz(3.6)); g.stroke(); }
-    for (let i = 0; i < 260; i++) { g.strokeStyle = css(0xe0c070, 0.7); g.beginPath(); const x = px(-5 + r() * 10), z = pz(-3.3 + r() * 6.6); g.moveTo(x, z); g.lineTo(x + (r() - 0.5) * 14, z + (r() - 0.5) * 6); g.stroke(); }
+    for (let x = -4.5; x < 4.5; x += 0.35) { g.beginPath(); g.moveTo(px(x), pz(-hz)); g.lineTo(px(x), pz(-8.1)); g.stroke(); }
+    for (let i = 0; i < 160; i++) { g.strokeStyle = css(0xe0c070, 0.7); g.beginPath(); const x = px(-4 + r() * 8), z = pz(-12.6 + r() * 4.2); g.moveTo(x, z); g.lineTo(x + (r() - 0.5) * 14, z + (r() - 0.5) * 6); g.stroke(); }
   });
   group.add(floorMesh(W, D, tex));
-  // Fields around the yard.
-  // Mown pasture: wide light and dark stripes.
+  // Mown pasture all around: wide light and dark stripes.
   const field = floorMesh(240, 240, canvasTex(256, 256, (g, w, h) => {
     speckle(g, w, h, 0x6f9040, [{ color: 0x5f7e36, n: 900, size: [2, 5], alpha: 0.5 }, { color: 0x8aa452, n: 500, size: [1, 3], alpha: 0.5 }], 5);
     g.fillStyle = 'rgba(255,255,230,0.07)'; g.fillRect(0, 0, w / 2, h);
   }, [24, 24]), 0xffffff, 1, -0.03);
   group.add(field);
 
-  // The barn's walls (see-through when you're behind them) and its roof.
-  for (const b of ctx.boxes('barnwall')) {
-    const s = ctx.sub();
-    planks(s.kit, b, RED);
-    s.kit.flush();
-    ctx.occluder(s.obj, b, b.h + 0.4);
-  }
+  // The hideout: its walls and roof go see-through together when you're inside or behind it.
   {
     const s = ctx.sub();
     const k = s.kit;
-    const x0 = -5.75, x1 = 5.75, half = 4.1, ridge = 2.3;
-    const slope = Math.atan2(ridge, half);
-    const run = Math.hypot(half, ridge) + 0.3;
-    for (const side of [-1, 1]) {
-      k.box(0, 3.2 + ridge / 2 - 0.12, side * half / 2, x1 - x0 + 0.6, 0.14, run, 0x5d2a22, { mat: 'rough', rx: side * slope });
-    }
-    // Gable ends: a red triangle under the ridge at each end, with a white X loft door.
+    for (const b of ctx.boxes('barnwall')) planks(k, b, RED);
+    // The back wall is the barn's long side: it rises above the fence line.
+    planks(k, { x: 0, z: -hz - 0.25, w: 9, d: 0.5, h: 3.2 }, RED);
+    const x0 = -4.5, x1 = 4.5, zf = -8.1, zb = -hz - 0.5, ridge = 2.0;
+    const half = (zf - zb) / 2, zc = (zf + zb) / 2;
+    const slope = Math.atan2(ridge, half), run = Math.hypot(half, ridge) + 0.35;
+    for (const side of [-1, 1]) k.box(0, 3.2 + ridge / 2 - 0.12, zc + side * half / 2, x1 - x0 + 0.6, 0.14, run, 0x5d2a22, { mat: 'rough', rx: side * slope });
     for (const ex of [x0, x1]) {
       const shape = new THREE.Shape([new THREE.Vector2(-half, 0), new THREE.Vector2(half, 0), new THREE.Vector2(0, ridge)]);
-      k.part(new THREE.ShapeGeometry(shape), RED, ex, 3.2, 0, { ry: ex < 0 ? -Math.PI / 2 : Math.PI / 2, mat: 'rough' });
-      k.box(ex + (ex < 0 ? -0.02 : 0.02), 3.45, 0, 0.04, 0.9, 1.1, TRIM);
-      k.box(ex + (ex < 0 ? -0.03 : 0.03), 3.5, 0, 0.04, 0.8, 1.0, 0x3a1a14);
+      k.part(new THREE.ShapeGeometry(shape), RED, ex, 3.2, zc, { ry: ex < 0 ? -Math.PI / 2 : Math.PI / 2, mat: 'rough' });
     }
-    k.box(0, 3.2 + ridge - 0.02, 0, x1 - x0 + 0.6, 0.16, 0.3, 0x4a2018, { mat: 'rough' });
-    // Weathervane.
-    k.box(0, 3.2 + ridge, 0, 0.05, 0.8, 0.05, 0x333333, { mat: 'metal' });
-    k.box(0, 3.2 + ridge + 0.65, 0, 0.6, 0.03, 0.03, 0x333333, { mat: 'metal' });
+    k.box(0, 3.2 + ridge - 0.02, zc, x1 - x0 + 0.6, 0.16, 0.3, 0x4a2018, { mat: 'rough' });
+    // A white X over the door, a lamp, the loft hatch in the gable.
+    k.box(0, 2.75, zf - 0.02, 2.4, 0.14, 0.06, TRIM, { mat: 'rough' });
+    k.box(0, 3.0, zf - 0.05, 0.3, 0.2, 0.2, 0xffe8a0, { mat: 'glow' });
+    k.box(0, 3.2 + ridge, zc, 0.05, 0.8, 0.05, 0x333333, { mat: 'metal' });
+    k.box(0, 3.2 + ridge + 0.65, zc, 0.6, 0.03, 0.03, 0x333333, { mat: 'metal' });
     k.flush();
-    ctx.occluder(s.obj, { x: 0, z: 0, w: 11.5, d: 8.2 }, 5.5);
+    ctx.occluder(s.obj, { x: 0, z: zc, w: 9.4, d: zf - zb + 0.4 }, 5.4);
   }
-  // Barn doors swung open against the walls.
-  for (const [x, z, ry] of [[-6.2, -2.4, 0.4], [-6.2, 2.4, -0.4], [6.2, 2.4, 0.4], [6.2, -2.4, -0.4]] as const) {
-    kit.at(x, 0, z, ry, () => {
-      kit.box(0, 0, 0, 0.12, 2.8, 1.5, RED, { mat: 'rough' });
-      kit.box(x < 0 ? -0.07 : 0.07, 0.2, 0, 0.02, 2.4, 1.3, TRIM);
-      kit.box(x < 0 ? -0.08 : 0.08, 0.3, 0, 0.02, 2.2, 1.15, RED);
-      kit.box(x < 0 ? -0.09 : 0.09, 1.3, 0, 0.02, 0.12, 1.6, TRIM, { rx: 1.0 });
-      kit.box(x < 0 ? -0.09 : 0.09, 1.3, 0, 0.02, 0.12, 1.6, TRIM, { rx: -1.0 });
-    });
+  // Its big doors swung open against the front wall.
+  for (const sx of [-1, 1]) kit.at(sx * 1.6, 0, -7.9, 0, () => {
+    kit.box(sx * 0.55, 0, 0, 1.1, 2.8, 0.1, RED, { mat: 'rough', ry: sx * 0.25 });
+    kit.box(sx * 0.55, 0.2, 0.06, 0.95, 2.4, 0.02, TRIM, { ry: sx * 0.25 });
+  });
+
+  // The hay wagon in the middle of the yard: a flatbed piled with bales.
+  for (const b of ctx.boxes('haywagon')) {
+    kit.box(b.x, 0.62, b.z, b.w, 0.14, b.d, 0x8a6440, { mat: 'rough' });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      kit.part(new THREE.CylinderGeometry(0.4, 0.4, 0.16, 16), 0x2a2a2a, b.x + sx * b.w * 0.32, 0.4, b.z + sz * (b.d / 2 - 0.05), { rx: Math.PI / 2, mat: 'rough' });
+      kit.part(new THREE.CylinderGeometry(0.16, 0.16, 0.18, 10), 0xc8302a, b.x + sx * b.w * 0.32, 0.4, b.z + sz * (b.d / 2 - 0.05), { rx: Math.PI / 2, mat: 'satin' });
+    }
+    kit.box(b.x + b.w / 2 + 0.6, 0.5, b.z, 1.2, 0.08, 0.08, 0x5a4030, { mat: 'rough' }); // tongue
+    kit.at(0, 0.76, 0, 0, () => hayBales(kit, { x: b.x, z: b.z, w: b.w - 0.2, d: b.d - 0.1, h: b.h - 0.76 }, 78));
   }
 
   ctx.boxes('hay').forEach((b, i) => hayBales(kit, b, 20 + i));
@@ -231,8 +267,6 @@ export const barn: ThemeFn = (ctx) => {
     kit.cone(0, 2.55, 0, 0.36, 0.3, 0x8a6a30, { seg: 10 });
   });
   // Crates and a wheelbarrow near the barn.
-  crate(kit, 6.2, 5.2, 0.9, 0.9, 0.8);
-  crate(kit, -6.6, -5.4, 0.9, 0.9, 0.8, 0x8a6440);
   for (const [x, z] of [[-17.6, 11.8], [11, -12], [2, 12.2]] as const) {
     for (let i = 0; i < 3; i++) kit.sphere(x + i * 0.35, 0.16, z + (i % 2) * 0.3, 0.2, 0xd86a1a, { seg: 10, sy: 0.75, mat: 'satin' }); // pumpkins
   }
@@ -274,11 +308,25 @@ export const barn: ThemeFn = (ctx) => {
     return { g, home, x: home.x, z: home.z, tx: home.x, tz: home.z, wait: i * 0.7, seed: rng(100 + ci * 3 + i) };
   }));
 
+  const herd: { legs: THREE.Object3D[]; head: THREE.Object3D; ph: number }[] = [];
+  const mover = (m: MoverDef, i: number) => {
+    const h = horse(m);
+    herd.push({ legs: h.legs, head: h.head, ph: i * 1.7 });
+    return h.obj;
+  };
+
   return {
+    mover,
     look: { bg: 0xc8d4c0, fog: [0xc4cfb8, 55, 130], hemi: [0xfff0d8, 0x5a6a34, 1.25], sun: [0xffdcae, 2.7], sunPos: [-16, 26, 6], exposure: 1.02 },
     update: (f) => {
       tickWind(f.time);
       wheel.rotation.x = f.time * 1.3;
+      // The horses' walk: legs swing in diagonal pairs, the head nods with each step.
+      for (const h of herd) {
+        const t = f.time * 5.2 + h.ph;
+        h.legs.forEach((l, j) => { l.rotation.z = Math.sin(t + (j === 0 || j === 3 ? 0 : Math.PI)) * 0.35; });
+        h.head.rotation.z = Math.sin(t * 2) * 0.05;
+      }
       for (const h of hens) {
         const dx = h.tx - h.x, dz = h.tz - h.z, d = Math.hypot(dx, dz);
         if (d > 0.05) {

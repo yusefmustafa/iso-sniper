@@ -100,7 +100,7 @@ function plank(k: Kit, x: number, seed: number) {
 function container(k: Kit, b: Box, color: number) {
   k.box(b.x, 0, b.z, b.w, b.h, b.d, color, { mat: 'satin' });
   for (let x = b.x - b.w / 2 + 0.15; x < b.x + b.w / 2; x += 0.3) for (const sz of [-1, 1]) k.box(x, 0.08, b.z + sz * (b.d / 2 + 0.02), 0.13, b.h - 0.16, 0.04, shade(color, 0.82), { mat: 'satin' });
-  for (const yy of [0, b.h - 0.1]) k.box(b.x, yy, b.z, b.w + 0.04, 0.1, b.d + 0.04, shade(color, 0.6), { mat: 'metal' });
+  for (const yy of [0, b.h - 0.08]) k.box(b.x, yy, b.z, b.w + 0.04, 0.1, b.d + 0.04, shade(color, 0.6), { mat: 'metal' });
   for (const sx of [-1, 1]) {
     k.box(b.x + sx * (b.w / 2 + 0.01), 0.1, b.z, 0.04, b.h - 0.2, b.d - 0.1, shade(color, 0.9), { mat: 'satin' });
     for (const zz of [-0.35, 0.35]) k.box(b.x + sx * (b.w / 2 + 0.04), 0.1, b.z + zz, 0.05, b.h - 0.2, 0.05, 0x8a8c90, { mat: 'metal' });
@@ -186,10 +186,8 @@ export const train: ThemeFn = (ctx) => {
     if (ctx.boxes('container').some((b) => b.x > x0 && b.x < x1 && Math.sign(b.z) === Math.sign(zc))) return 2;
     return (ci.n++ % 3 === 1) ? 1 : 0;
   };
-  const trains: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const s = ctx.sub();
-    trains.push(s.obj);
     const z0 = side < 0 ? -hz : 1.6, z1 = side < 0 ? -1.6 : hz, zc = (z0 + z1) / 2;
     const spans = walk.filter((w) => Math.sign(w.z0 + w.z1) === side).sort((a, b) => a.x0 - b.x0);
     spans.forEach((sp, i) => car(s.kit, { x0: sp.x0, x1: sp.x1, z0, z1 }, carType(sp.x0, sp.x1, zc), CAR_COLORS[(i + (side > 0 ? 3 : 0)) % CAR_COLORS.length], 40 + i + side * 10));
@@ -214,17 +212,6 @@ export const train: ThemeFn = (ctx) => {
     crate(kit, b.x, b.z, b.w, b.d, b.h, 0x7a8a54);
     kit.box(b.x, b.h, b.z, b.w + 0.1, 0.04, b.d + 0.1, 0x4a5a6a, { mat: 'satin' }); // tarp edge
   }
-  for (const b of ctx.boxes('vent')) {
-    kit.box(b.x, 0, b.z, b.w, b.h * 0.6, b.d, 0x8a8e94, { mat: 'metal' });
-    kit.box(b.x, b.h * 0.6, b.z, b.w + 0.2, b.h * 0.12, b.d + 0.2, 0x6a6e74, { mat: 'metal' });
-    for (let i = 0; i < 4; i++) kit.box(b.x - b.w / 2 + 0.15 + i * (b.w - 0.3) / 3, b.h * 0.15, b.z + b.d / 2 + 0.01, 0.06, b.h * 0.35, 0.02, 0x3a3e44, { mat: 'metal' });
-    kit.box(b.x, b.h * 0.72, b.z, b.w * 0.5, b.h * 0.28, b.d * 0.5, 0x8a8e94, { mat: 'metal' });
-  }
-  for (const b of ctx.boxes('brakewheel')) {
-    kit.cyl(b.x, 0, b.z, 0.05, b.h * 0.8, 0x2a2a2c, { mat: 'metal' });
-    kit.part(new THREE.TorusGeometry(0.32, 0.035, 6, 18), 0x3a3a3c, b.x, b.h * 0.82, b.z, { rx: Math.PI / 2, mat: 'metal' });
-    for (let i = 0; i < 3; i++) kit.box(b.x, b.h * 0.82 - 0.015, b.z, 0.62, 0.03, 0.03, 0x3a3a3c, { mat: 'metal', ry: (i / 3) * Math.PI });
-  }
 
   // Passing country, in tiles that wrap round.
   const leafMat = windMat('matte', 0.06, 2.6);
@@ -233,7 +220,8 @@ export const train: ThemeFn = (ctx) => {
   for (let i = 0; i < NT; i++) {
     const s = ctx.sub();
     countryTile(s.kit, TILE, 11 + i, leafMat);
-    s.kit.flush();
+    // The scenery scrolls fast: its shadows would sweep and flicker across the roofs.
+    for (const m of s.kit.flush()) m.castShadow = false;
     tiles.push(s.obj);
   }
   // Wires sagging between the poles: a long fixed curve repeating every pole gap (it scrolls too).
@@ -287,8 +275,6 @@ export const train: ThemeFn = (ctx) => {
       const span = TILE * NT;
       tiles.forEach((t, i) => { t.position.x = ((((i * TILE - scroll) % span) + span) % span) - span / 2 + TILE / 2; });
       hills.obj.position.x = -((scroll * 0.04) % 18);
-      // The cars rock a hair on their springs, out of step with each other.
-      trains.forEach((t, i) => { t.position.y = Math.sin(f.time * 7.3 + i * 2) * 0.012 + Math.sin(f.time * 2.1 + i) * 0.008; });
       for (const s of streaks) {
         s.x -= s.v * f.dt;
         if (s.x < -hx - 12) s.x = hx + 10 + Math.random() * 10;

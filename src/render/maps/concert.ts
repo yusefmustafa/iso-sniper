@@ -46,7 +46,11 @@ function barricade(k: Kit, b: Box) {
       k.box(cx, 0.15, 0, w, 0.06, 0.06, 0xb8bcc4, { mat: 'metal' });
       for (let x = -w / 2 + 0.12; x < w / 2; x += 0.13) k.box(cx + x, 0.15, 0, 0.025, b.h - 0.2, 0.025, 0x9a9ea6, { mat: 'metal' });
       for (const s of [-1, 1]) k.box(cx + s * (w / 2 - 0.1), 0, 0, 0.1, 0.05, 0.9, 0x6a6e76, { mat: 'metal' }); // feet
-      k.box(cx, b.h * 0.45, 0.035, w * 0.6, 0.35, 0.01, NEON[i % NEON.length], { mat: 'satin' }); // a sponsor banner
+      // A solid sponsor scrim on both faces: it stops bullets, so it should look like a wall, not a rail.
+      for (const s of [-1, 1]) {
+        k.box(cx, 0.2, s * 0.05, w - 0.06, b.h - 0.3, 0.015, 0x1c1c22, { mat: 'satin' });
+        k.box(cx, b.h * 0.42, s * 0.06, w * 0.7, 0.32, 0.01, NEON[i % NEON.length], { mat: 'satin' });
+      }
     }
   });
 }
@@ -65,12 +69,13 @@ function truss(k: Kit, b: Box, h: number) {
 
 function foh(k: Kit, b: Box) {
   // The sound desk riser: a black-skirted platform, consoles with glowing screens.
-  k.box(b.x, 0, b.z, b.w, 0.9, b.d, 0x18181c, { mat: 'rough' });
-  k.box(b.x, 0.9, b.z, b.w - 0.2, 0.08, b.d - 0.2, 0x2a2a30, { mat: 'satin' });
+  const y0 = b.h - 0.5;
+  k.box(b.x, 0, b.z, b.w, y0, b.d, 0x18181c, { mat: 'rough' });
+  k.box(b.x, y0, b.z, b.w - 0.2, 0.08, b.d - 0.2, 0x2a2a30, { mat: 'satin' });
   for (const s of [-1, 1]) {
-    k.box(b.x + s * 0.8, 0.98, b.z, 1.2, 0.3, 0.8, 0x2a2a30, { mat: 'satin', rz: s * 0.0 });
-    k.box(b.x + s * 0.8, 1.25, b.z + 0.1, 1.0, 0.02, 0.5, 0x3ac8ff, { mat: 'glow' });
-    k.box(b.x + s * 0.8, 1.28, b.z - 0.25, 0.5, 0.35, 0.03, 0xa86aff, { mat: 'glow' });
+    k.box(b.x + s * 0.8, y0 + 0.08, b.z, 1.2, 0.3, 0.8, 0x2a2a30, { mat: 'satin' });
+    k.box(b.x + s * 0.8, y0 + 0.35, b.z + 0.1, 1.0, 0.02, 0.5, 0x3ac8ff, { mat: 'glow' });
+    k.box(b.x + s * 0.8, y0 + 0.38, b.z - 0.25, 0.5, 0.35, 0.03, 0xa86aff, { mat: 'glow' });
   }
 }
 
@@ -86,7 +91,14 @@ function tent(k: Kit, b: Box, h: number, color: number) {
   }
 }
 
-function roadCase(k: Kit, b: Box, seed: number) {
+function roadCase(k: Kit, b0: Box, seed: number) {
+  // Two cases stacked: the lower one full size, a smaller one on top.
+  const lo = b0.h * 0.56;
+  roadCase1(k, { ...b0, h: lo }, seed);
+  k.at(0, lo, 0, 0, () => roadCase1(k, { ...b0, w: b0.w * 0.8, d: b0.d * 0.85, h: b0.h - lo, x: b0.x + b0.w * 0.06 }, seed + 1));
+}
+
+function roadCase1(k: Kit, b: Box, seed: number) {
   const r = rng(seed);
   k.box(b.x, 0, b.z, b.w, b.h, b.d, 0x1c1c20, { mat: 'satin' });
   for (const yy of [0, b.h - 0.05]) k.box(b.x, yy, b.z, b.w + 0.02, 0.05, b.d + 0.02, 0xa8acb4, { mat: 'metal' });
@@ -113,16 +125,12 @@ export const concert: ThemeFn = (ctx) => {
   const W = arena.width, D = arena.depth, hx = W / 2, hz = D / 2;
   const r = rng(61);
 
-  // The field: trampled grass and mud, cups and confetti.
+  // The field: clean, mown grass in broad stripes (yusef: the floor was too messy), a light sprinkle of confetti.
   const tex = canvasTex(1024, Math.round(1024 * (D / W)), (g, w, h) => {
-    speckle(g, w, h, 0x46523a, [
-      { color: 0x38442e, n: 2600, size: [1, 4], alpha: 0.6 },
-      { color: 0x4a3e2c, n: 1400, size: [2, 6], alpha: 0.5 },
-      { color: 0x3a4a2e, n: 1200, size: [1, 3], alpha: 0.5 },
-    ], 31);
+    speckle(g, w, h, 0x46523a, [{ color: 0x404c36, n: 1400, size: [1, 3], alpha: 0.35 }], 31);
+    for (let i = 0; i < 12; i++) { g.fillStyle = css(i % 2 ? 0x4c5a40 : 0x42503a, 0.55); g.fillRect((i / 12) * w, 0, w / 12, h); }
     const rr = rng(7);
-    for (let i = 0; i < 1600; i++) { g.fillStyle = css(NEON[i % NEON.length], 0.85); g.fillRect(rr() * w, rr() * h, 2, 3); }
-    for (let i = 0; i < 70; i++) { g.fillStyle = css(rr() < 0.7 ? 0xd02a2a : 0xe8e8e8); g.beginPath(); g.ellipse(rr() * w, rr() * h, 4, 2.5, rr() * 3, 0, Math.PI * 2); g.fill(); }
+    for (let i = 0; i < 140; i++) { g.fillStyle = css(NEON[i % NEON.length], 0.6); g.fillRect(rr() * w, rr() * h, 2, 2); }
     // Rubber mats along the walkways.
     const px = (x: number) => ((x + hx) / W) * w, pz = (z: number) => ((z + hz) / D) * h;
     g.fillStyle = css(0x1a1a1c, 0.85);

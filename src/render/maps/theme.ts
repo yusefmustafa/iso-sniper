@@ -54,7 +54,15 @@ export interface ThemeBuild {
 
 export type ThemeFn = (ctx: BuildCtx) => ThemeBuild;
 
-interface Occluder { obj: THREE.Object3D; mats: THREE.Material[]; x: number; z: number; hw: number; hd: number; h: number; fade: number }
+interface Occluder { obj: THREE.Object3D; mats: THREE.Material[]; depth: THREE.Mesh[]; x: number; z: number; hw: number; hd: number; h: number; fade: number }
+
+/**
+ * Faded cover draws only its nearest surface: a depth-only copy goes first, so the walls behind,
+ * the inside and the roof's underside never show through (yusef: "the inside of the homes are
+ * shown"). It's one shared material; the copies share their mesh's geometry.
+ */
+const DEPTH_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true });
+DEPTH_ONLY.userData.shared = true;
 interface MoverView { m: MoverDef; obj: THREE.Object3D; heading: number }
 
 /**
@@ -75,9 +83,18 @@ export class ThemeInstance {
       arena, group: this.group, kit, low,
       occluder: (obj, b, h) => {
         const mats: THREE.Material[] = [];
-        obj.traverse((o) => {
-          const mesh = o as THREE.Mesh;
-          if (!mesh.isMesh) return;
+        const depth: THREE.Mesh[] = [];
+        const meshes: THREE.Mesh[] = [];
+        obj.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+        for (const mesh of meshes) {
+          // Swaying parts (leaves, cloth) move in their shader, so a still depth copy would not match them.
+          const sways = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).some((m) => m.userData?.wind);
+          const pre = new THREE.Mesh(mesh.geometry, DEPTH_ONLY);
+          pre.userData.sharedGeometry = true;
+          pre.renderOrder = 20; pre.visible = false;
+          pre.position.copy(mesh.position); pre.quaternion.copy(mesh.quaternion); pre.scale.copy(mesh.scale);
+          if (!sways) { mesh.parent!.add(pre); depth.push(pre); }
+          mesh.renderOrder = 21;
           const list = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => {
             const c = m.clone();
             c.userData = { ...c.userData, shared: false };
@@ -85,8 +102,8 @@ export class ThemeInstance {
             return c;
           });
           mesh.material = Array.isArray(mesh.material) ? list : list[0];
-        });
-        this.occluders.push({ obj, mats, x: b.x, z: b.z, hw: b.w / 2, hd: b.d / 2, h, fade: 1 });
+        }
+        this.occluders.push({ obj, mats, depth, x: b.x, z: b.z, hw: b.w / 2, hd: b.d / 2, h, fade: 1 });
       },
       sub: () => {
         const obj = new THREE.Group();
@@ -137,11 +154,14 @@ export class ThemeInstance {
       }
       const want = hide ? 0.28 : 1;
       o.fade += (want - o.fade) * Math.min(1, dt * 10);
+      const faded = o.fade < 0.99;
       for (const m of o.mats) {
-        m.transparent = o.fade < 0.99;
+        // The shader bakes in whether it's opaque, so flipping this needs a recompile (a cached one).
+        if (m.transparent !== faded) { m.transparent = faded; m.needsUpdate = true; }
         m.opacity = o.fade;
-        m.depthWrite = o.fade > 0.6;
+        m.depthWrite = true;
       }
+      for (const d of o.depth) d.visible = faded;
     }
     this.build.update?.({ time: this.time, dt, tick, players });
   }
@@ -151,7 +171,7 @@ export class ThemeInstance {
   dispose() {
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
-      m.geometry?.dispose();
+      if (!m.userData?.sharedGeometry) m.geometry?.dispose();
       const mat = m.material as THREE.Material | THREE.Material[] | undefined;
       for (const x of Array.isArray(mat) ? mat : mat ? [mat] : []) {
         if (x.userData?.shared) continue;
