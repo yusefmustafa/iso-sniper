@@ -27,6 +27,8 @@ export interface MapDef {
   powerSpots?: { x: number; z: number }[];
   /** Practice: where you stand. The power-up pads run in a row from here (see practicePads). */
   practice?: { x: number; z: number };
+  /** How the two halves match up: turned 180 degrees (default), or mirrored across x = 0 or z = 0. */
+  symmetry?: 'rot' | 'mirrorX' | 'mirrorZ';
 }
 
 const H = 1.4;
