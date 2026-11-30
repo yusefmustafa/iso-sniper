@@ -40,6 +40,8 @@ export class AimCursor {
   private dpr = 1;
   private reachS: number[] = [PAD_REACH, PAD_REACH, PAD_REACH, PAD_REACH]; // stick crosshair distance (smoothed)
   private spreadS: number[] = [0, 0, 0, 0];
+  private wheelA: number[] = [0, 0, 0, 0]; // reload wheel opacity (fades out after the round is chambered)
+  private wheelDone: number[] = [0, 0, 0, 0]; // seconds since the wheel filled (for the full-wheel pop)
   private aimS: number[] = [0, 0, 0, 0]; // crosshair angle shown (stick aim eases over a few frames) // spread in degrees (smoothed, for bloom)
 
   constructor(before: Element) {
@@ -175,11 +177,54 @@ export class AimCursor {
     this.g.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
+  /**
+   * Reload (bolt cycle): a small wheel floating beside each player, like a stamina wheel. It fills
+   * clockwise while the next round is chambered, pops full for a beat, then fades out. Sized from
+   * how tall the player stands on screen, so it reads the same zoomed in or out and on phones.
+   */
+  private drawReloadWheels(state: GameState, positions: { x: number; z: number }[], toScreen: ToScreen, dt: number) {
+    const g = this.g;
+    state.players.forEach((p, i) => {
+      const pos = positions[i];
+      const alive = p.hp > 0 && !!pos && !p.dummy;
+      let frac = 1;
+      if (alive && p.boltTicks > 0) {
+        frac = 1 - p.boltTicks / Math.max(1, p.boltTotalTicks);
+        this.wheelDone[i] = 0;
+        this.wheelA[i] = Math.min(1, this.wheelA[i] + dt * 12);
+      } else {
+        this.wheelDone[i] += dt;
+        if (!alive) this.wheelA[i] = 0;
+        else if (this.wheelDone[i] > 0.22) this.wheelA[i] = Math.max(0, this.wheelA[i] - dt * 5);
+      }
+      const a = this.wheelA[i];
+      if (a <= 0.01 || !alive) return;
+      const foot = toScreen(pos.x, 0, pos.z), head = toScreen(pos.x, 1.8, pos.z);
+      const h = Math.max(20, Math.abs(foot.y - head.y));
+      const r = Math.min(20, Math.max(14, h * 0.2));
+      const done = p.boltTicks === 0;
+      const pop = done ? 1 + 0.25 * Math.max(0, 1 - this.wheelDone[i] / 0.22) : 1;
+      const cx = head.x + h * 0.38 + r, cy = head.y + h * 0.32;
+      const rr = r * pop;
+      g.globalAlpha = a;
+      // Dark backing disc, then the empty track, then the fill.
+      g.fillStyle = 'rgba(8,10,14,0.55)';
+      g.beginPath(); g.arc(cx, cy, rr + 2.5, 0, Math.PI * 2); g.fill();
+      g.lineWidth = Math.max(3, rr * 0.42);
+      g.strokeStyle = 'rgba(255,255,255,0.18)';
+      g.beginPath(); g.arc(cx, cy, rr * 0.72, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = done ? '#ffffff' : '#f2d65c';
+      g.beginPath(); g.arc(cx, cy, rr * 0.72, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); g.stroke();
+    });
+    g.globalAlpha = 1;
+  }
+
   draw(state: GameState, positions: { x: number; z: number }[], sources: (AimSource | null)[], toScreen: ToScreen, toWorld: ToWorld, dt: number) {
     this.clear();
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const k = 1 - Math.exp(-18 * dt);
+    this.drawReloadWheels(state, positions, toScreen, dt);
 
     state.players.forEach((p, i) => {
       const src = sources[i];
