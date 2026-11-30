@@ -126,13 +126,16 @@ const FOREST: MapDef = {
 
 // ---------------------------------------------------------------- Highway
 
-/** Traffic: three vehicles a lane, 20 m apart, 10 m/s. The two lanes run opposite ways, in step, so the map stays symmetric. */
+/**
+ * Traffic: two vehicles a lane, 30 m apart, 10 m/s. The two lanes run opposite ways, in step, so the
+ * map stays symmetric. Getting hit kills you, and in Blitz costs you a point (yusef, 2026-11-30).
+ */
 const LANE_Z = 9.6;
 const LANE_PERIOD = 360; // ticks for 60 m at 10 m/s
-const traffic: MoverDef[] = [0, 1, 2].flatMap((k) => {
+const traffic: MoverDef[] = [0, 1].flatMap((k) => {
   const kind = k === 1 ? 'truck' : 'car';
   const len = kind === 'truck' ? 6.4 : 4.3;
-  const base = { kind, len, wid: 2, h: kind === 'truck' ? 2.6 : 1.5, closed: false, period: LANE_PERIOD, offset: k * 120, variant: k, bump: 1 };
+  const base = { kind, len, wid: 2, h: kind === 'truck' ? 2.6 : 1.5, closed: false, period: LANE_PERIOD, offset: k * 180, variant: k, bump: 1, lethal: true };
   return [
     { ...base, path: [{ x: 30, z: -LANE_Z }, { x: -30, z: -LANE_Z }] },
     { ...base, path: [{ x: -30, z: LANE_Z }, { x: 30, z: LANE_Z }] },
@@ -142,13 +145,10 @@ const traffic: MoverDef[] = [0, 1, 2].flatMap((k) => {
 const HIGHWAY: MapDef = {
   id: 'highway', name: 'Highway', width: 44, depth: 26,
   boxes: sym([
-    { x: 0, z: 0, w: 5, d: 0.6, h: 0.95, kind: 'barrier' },
-    { x: -9.6, z: 0, w: 5, d: 0.6, h: 0.95, kind: 'barrier' },
-    { x: -5.4, z: -4.4, w: 4.3, d: 2, h: 1.5, kind: 'wreck' },
-    { x: -14.2, z: -4.8, w: 4.3, d: 2, h: 1.5, kind: 'wreck2' },
+    { x: 0, z: 0, w: 5, d: 0.6, h: 1.6, kind: 'barrier' },
+    { x: -5.4, z: -4.4, w: 4.3, d: 2, h: 1.6, kind: 'wreck' },
+    { x: -14.2, z: -4.8, w: 4.3, d: 2, h: 1.6, kind: 'wreck2' },
     { x: 6, z: -4.9, w: 7, d: 2.5, h: 2.9, kind: 'boxtruck' },
-    { x: -1.2, z: 4.4, w: 1.4, d: 1.4, h: 1.0, kind: 'drum' },
-    { x: -17.2, z: 3.4, w: 1.2, d: 2.2, h: 1.0, kind: 'cratestack' },
   ]),
   movers: traffic,
   duel: duelAt(18.5),
@@ -164,13 +164,13 @@ const HIGHRISE: MapDef = {
   id: 'highrise', name: 'Highrise', width: 40, depth: 26,
   boxes: sym([
     { x: -8.4, z: -6.4, w: 3.4, d: 3, h: 2.8, kind: 'stairhouse' },
-    { x: -4.2, z: 5.6, w: 2.2, d: 1.6, h: 1.3, kind: 'ac' },
-    { x: -12.6, z: 3.4, w: 1.6, d: 2.2, h: 1.3, kind: 'ac' },
-    { x: -1.6, z: -9.6, w: 6, d: 0.9, h: 1.0, kind: 'duct' },
+    { x: -4.2, z: 5.6, w: 2.2, d: 1.6, h: 1.8, kind: 'ac' },
+    { x: -12.6, z: 3.4, w: 1.6, d: 2.2, h: 1.8, kind: 'ac' },
+    { x: -1.6, z: -9.6, w: 6, d: 0.9, h: 1.7, kind: 'duct' },
     { x: -15.6, z: -8.6, w: 2.6, d: 2.6, h: 2.0, kind: 'watertower' },
     { x: -17.4, z: 9.4, w: 1.4, d: 1.4, h: 1.6, kind: 'dish' },
-    { x: -9.2, z: 0.8, w: 0.9, d: 3.2, h: 1.0, kind: 'ductv' },
-    { x: -5.8, z: 10.6, w: 2.4, d: 1.4, h: 1.2, kind: 'ac' },
+    { x: -9.2, z: 0.8, w: 0.9, d: 3.2, h: 1.7, kind: 'ductv' },
+    { x: -5.8, z: 10.6, w: 2.4, d: 1.4, h: 1.8, kind: 'ac' },
   ]),
   duel: duelAt(16.8),
   corners: cornersAt(16.6, 5.4),
@@ -339,12 +339,9 @@ const TRAIN: MapDef = {
   id: 'train', name: 'Train', width: TRAIN_W, depth: TRAIN_D,
   boxes: sym([
     { x: -9, z: -4.4, w: 6, d: 2.6, h: 2.6, kind: 'container' },
-    { x: -20.4, z: -3.4, w: 1.3, d: 1.3, h: 1.1, kind: 'crate' },
-    { x: 3.2, z: -5.4, w: 1.3, d: 1.3, h: 1.1, kind: 'crate' },
-    { x: 4.6, z: -2.8, w: 1.2, d: 0.9, h: 0.8, kind: 'vent' },
-    { x: -0.4, z: -4.4, w: 1.2, d: 0.9, h: 0.8, kind: 'vent' },
-    { x: 15.4, z: -4.6, w: 2.6, d: 1.6, h: 1.3, kind: 'crate2' },
-    { x: -15, z: -6.4, w: 0.6, d: 0.6, h: 1.0, kind: 'brakewheel' },
+    { x: -20.4, z: -3.4, w: 1.3, d: 1.3, h: 1.7, kind: 'crate' },
+    { x: 3.2, z: -5.4, w: 1.3, d: 1.3, h: 1.7, kind: 'crate' },
+    { x: 15.4, z: -4.6, w: 2.6, d: 1.6, h: 1.7, kind: 'crate2' },
   ]),
   holes: holesFrom(trainWalk, TRAIN_W, TRAIN_D),
   duel: [{ x: -20.6, z: -5.4, aim: 0 }, { x: 20.6, z: 5.4, aim: Math.PI }],
@@ -362,19 +359,33 @@ const TRAIN: MapDef = {
  * the duel starts wingtip to wingtip, across the fuselage.
  */
 const SKY_W = 44, SKY_D = 30;
+/**
+ * A swept surface between root (z0) and tip (z1): its leading and trailing edges at the root and
+ * the tip. The renderer draws exactly this outline, and the walkable part is the same outline cut
+ * into thin strips, so the edge you see is the edge you stop at (no stair-step walls on the wings).
+ */
+export interface Swept { z0: number; z1: number; lead0: number; lead1: number; trail0: number; trail1: number }
+export const SKY_WING: Swept = { z0: 2.4, z1: 14.2, lead0: 6.4, lead1: -1.2, trail0: -3.8, trail1: -7.6 };
+export const SKY_TAIL: Swept = { z0: 2.4, z1: 7.6, lead0: -14.4, lead1: -17.6, trail0: -19.8, trail1: -20.6 };
+function sweptStrips(w: Swept, side: number, step = 0.3) {
+  const r: { x0: number; x1: number; z0: number; z1: number }[] = [];
+  const at = (a: number, b: number, z: number) => a + (b - a) * ((z - w.z0) / (w.z1 - w.z0));
+  for (let z = w.z0; z < w.z1 - 1e-6; z += step) {
+    const za = z, zb = Math.min(w.z1, z + step);
+    const x0 = Math.max(at(w.trail0, w.trail1, za), at(w.trail0, w.trail1, zb));
+    const x1 = Math.min(at(w.lead0, w.lead1, za), at(w.lead0, w.lead1, zb));
+    const q = (v: number) => Math.round(v * 1000) / 1000;
+    r.push({ x0: q(x0), x1: q(x1), z0: q(Math.min(side * za, side * zb)), z1: q(Math.max(side * za, side * zb)) });
+  }
+  return r;
+}
 const skyWalk = (() => {
   const r: { x0: number; x1: number; z0: number; z1: number }[] = [
     { x0: -20, x1: 16.5, z0: -2.6, z1: 2.6 }, // fuselage
     { x0: 16.5, x1: 19.4, z0: -1.8, z1: 1.8 }, // the nose narrows
     { x0: 19.4, x1: 21, z0: -0.9, z1: 0.9 },
   ];
-  for (const s of [-1, 1]) {
-    const band = (a: number, b: number) => ({ z0: Math.min(s * a, s * b), z1: Math.max(s * a, s * b) });
-    r.push({ x0: -2.4, x1: 6.2, ...band(2.6, 6.2) }); // wing root
-    r.push({ x0: -4.6, x1: 3, ...band(6.2, 10) });
-    r.push({ x0: -6.6, x1: -0.2, ...band(10, 13.6) }); // wingtip
-    r.push({ x0: -19.6, x1: -14.6, ...band(2.6, 7.2) }); // tail stabilizer
-  }
+  for (const s of [-1, 1]) r.push(...sweptStrips(SKY_WING, s), ...sweptStrips(SKY_TAIL, s));
   return r;
 })();
 
@@ -382,18 +393,17 @@ const SKYJACK: MapDef = {
   id: 'skyjack', name: 'Airplane', width: SKY_W, depth: SKY_D,
   boxes: sym([
     { x: -18.6, z: 0, w: 3.6, d: 0.7, h: 4.2, kind: 'tailfin' },
-    { x: -7.6, z: 0, w: 2.6, d: 1.8, h: 0.9, kind: 'dome' },
+    { x: -7.6, z: 0, w: 2.6, d: 1.8, h: 1.6, kind: 'dome' },
     { x: 1.2, z: -6.2, w: 3.4, d: 1.5, h: 1.5, kind: 'engine' },
-    { x: 9.6, z: -1.2, w: 1.5, d: 1.5, h: 1.2, kind: 'crate' },
-    { x: 13.6, z: 1.3, w: 1.3, d: 1.3, h: 1.1, kind: 'crate' },
-    { x: -1.4, z: -11.2, w: 1.4, d: 1.0, h: 0.7, kind: 'fairing' },
-    { x: -16.8, z: -5, w: 1.2, d: 1.2, h: 1.0, kind: 'crate' },
+    { x: 9.6, z: -1.2, w: 1.5, d: 1.5, h: 1.7, kind: 'crate' },
+    { x: 13.6, z: 1.3, w: 1.3, d: 1.3, h: 1.6, kind: 'crate' },
+    { x: -16.8, z: -5, w: 1.2, d: 1.2, h: 1.6, kind: 'crate' },
     { x: 3.8, z: 0, w: 1.0, d: 1.0, h: 1.6, kind: 'antenna' },
   ], flipZ),
   holes: holesFrom(skyWalk, SKY_W, SKY_D),
   duel: [{ x: -3.4, z: -12.6, aim: Math.PI / 2 }, { x: -3.4, z: 12.6, aim: -Math.PI / 2 }],
-  corners: [{ x: -3.4, z: -12.6 }, { x: -3.4, z: 12.6 }, { x: -17.2, z: 6.4 }, { x: -17.2, z: -6.4 }],
-  respawns: symPts([{ x: -3.4, z: -12.6 }, { x: 1.4, z: -8 }, { x: -17.4, z: -3.4 }, { x: 18.6, z: 0.9 }, { x: 5, z: -3.8 }, { x: -11.6, z: -1.6 }, { x: 11.6, z: -1.8 }], flipZ),
+  corners: [{ x: -3.4, z: -12.6 }, { x: -3.4, z: 12.6 }, { x: -18.4, z: 5.8 }, { x: -18.4, z: -5.8 }],
+  respawns: symPts([{ x: -3.4, z: -12.6 }, { x: 1.4, z: -8 }, { x: -17.4, z: -3.4 }, { x: 18.6, z: 0.9 }, { x: 4, z: -3.8 }, { x: -11.6, z: -1.6 }, { x: 11.6, z: -1.8 }], flipZ),
   powerSpots: symPts([{ x: 0, z: -1.6 }, { x: -2, z: -8.6 }, { x: 15.2, z: -1 }, { x: -12.8, z: 1.6 }], flipZ),
   practice: { x: -12, z: 1.2 },
 };

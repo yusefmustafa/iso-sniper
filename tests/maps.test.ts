@@ -122,18 +122,39 @@ describe('maps', () => {
     }
   });
 
-  it('a car shoves a player out of its lane without hurting them', () => {
+  it('a car kills a player it hits, and in Blitz that costs them a point', () => {
     const g = createGame({ seed: 7, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'highway' } });
     g.phase = 'playing';
     const m = g.arena.movers![0];
     const p = g.players[0];
     const at = moverAt(m, 100);
     p.x = at.x - 3; p.z = at.z; // in the lane, just ahead of a car driving toward -x
+    p.invulnTicks = 0;
+    let died = false;
+    for (let t = 0; t < 40 && !died; t++) {
+      if (g.tick < 100) t--;
+      p.invulnTicks = 0;
+      step(g, [emptyCommand(), emptyCommand()]);
+      if (g.events.some((e) => e.type === 'eliminated' && e.player === 0 && e.by === 0)) died = true;
+    }
+    expect(died).toBe(true);
+    expect(p.hp).toBe(0);
+    expect(g.score[0]).toBe(-1);
+    expect(g.stats.kills[0]).toBe(0);
+  });
+
+  it('respawn protection saves you from a car (it only shoves)', () => {
+    const g = createGame({ seed: 7, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'highway' } });
+    g.phase = 'playing';
+    const m = g.arena.movers![0];
+    const p = g.players[0];
+    const at = moverAt(m, 100);
+    p.x = at.x - 3; p.z = at.z;
     let bumped = false;
-    for (let t = 0; t < 40; t++) { step(g, [emptyCommand(), emptyCommand()]); if (g.events.some((e) => e.type === 'bumped')) bumped = true; if (g.tick < 100) t--; }
+    for (let t = 0; t < 40; t++) { if (g.tick < 100) t--; p.invulnTicks = 99; step(g, [emptyCommand(), emptyCommand()]); if (g.events.some((e) => e.type === 'bumped')) bumped = true; }
     expect(bumped).toBe(true);
-    expect(p.hp).toBe(1);
-    expect(Math.abs(p.z - at.z)).toBeGreaterThan(1.2);
+    expect(p.hp).toBeGreaterThan(0);
+    expect(g.score[0]).toBe(0);
   });
 
   it('players never end up inside a drop', () => {

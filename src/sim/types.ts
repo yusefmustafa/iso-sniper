@@ -154,6 +154,8 @@ export interface MoverDef {
   variant?: number; // render only: which color or model
   /** Runs into players: shoves them out of its way, sideways, without hurting them. */
   bump?: number;
+  /** Kills a player it hits (they lose a point in Blitz). */
+  lethal?: boolean;
 }
 
 export interface Arena {
