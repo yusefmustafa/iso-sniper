@@ -1,6 +1,7 @@
 // Dev only (not shipped): a close-up stage for one character driven by the real sim, for pose screenshots.
 import * as THREE from 'three';
 import { Character, makeGlintTexture, CARRY_POSES } from '../render/character';
+import { characterEnv } from '../render/cyber';
 import { createGame, openArena, step } from '../sim/sim';
 import { config } from '../config';
 import { emptyCommand, type Command } from '../sim/types';
@@ -9,6 +10,8 @@ import { settings } from '../settings';
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; // as in the game
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.append(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x2a2e38);
@@ -22,6 +25,7 @@ floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const grid = new THREE.GridHelper(80, 80, 0x555b6a, 0x4a4f5c); (grid.position.y = 0.002); scene.add(grid);
 
 const char = new Character(0xff8a3d, makeGlintTexture());
+char.setEnvironment(characterEnv(renderer));
 scene.add(char.root, char.fx);
 for (const gh of char.ghosts) scene.add(gh.root);
 
@@ -36,6 +40,8 @@ const cams = {
   iso: new THREE.OrthographicCamera(-3 * aspect, 3 * aspect, 3, -3, 0.1, 200),
   side: new THREE.PerspectiveCamera(30, aspect, 0.1, 100),
   front: new THREE.PerspectiveCamera(30, aspect, 0.1, 100),
+  hero: new THREE.PerspectiveCamera(28, aspect, 0.1, 100),
+  back: new THREE.PerspectiveCamera(28, aspect, 0.1, 100),
 };
 let cam: keyof typeof cams = 'iso';
 let zoom = 3;
@@ -46,6 +52,8 @@ function placeCam() {
     const o = cams.iso; o.left = -zoom * aspect; o.right = zoom * aspect; o.top = zoom; o.bottom = -zoom; o.updateProjectionMatrix();
     c.position.copy(t).add(new THREE.Vector3(20, 24, 20)); c.lookAt(t);
   } else if (cam === 'side') { const d = zoom / 1.6; c.position.set(t.x + 0.6, 1.3 + (1 - d) * 0.3, t.z + 6.5 * d); c.lookAt(t.x + 0.3, 0.9 + (1 - d) * 0.6, t.z); }
+  else if (cam === 'hero') { const d = zoom; c.position.set(t.x + 3.2 * d, 1.9 + 0.4 * d, t.z + 2.2 * d); c.lookAt(t.x, 1.0 + (1.3 - d) * 0.5, t.z); }
+  else if (cam === 'back') { const d = zoom; c.position.set(t.x - 3.0 * d, 2.4 + 0.5 * d, t.z - 2.0 * d); c.lookAt(t.x, 1.0 + (1.3 - d) * 0.5, t.z); }
   else { c.position.set(t.x + 5.5, 1.6, t.z + 2.5); c.lookAt(t.x, 1.1, t.z); }
 }
 
@@ -71,4 +79,5 @@ w.lab = {
   },
   phase(charges = 1) { p.phaseCharges = charges; },
 };
+w.labInfo = () => renderer.info.render;
 w.labReady = true;

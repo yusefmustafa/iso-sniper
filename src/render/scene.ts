@@ -12,6 +12,7 @@ import { PoolFx } from './pool';
 import { POWERUP_COLORS } from './powerIcons';
 import { MAX_PLAYERS, type GameState, type PlayerState, type SimEvent } from '../sim/types';
 import { Character, makeGlintTexture, SHOULDER_HEIGHT } from './character';
+import { characterEnv } from './cyber';
 import { DeathFx } from './death';
 import { EightFx } from './eightball';
 import { firstBall, eightCanShoot, eightPower } from '../sim/eightball';
@@ -256,6 +257,7 @@ export class GameRenderer {
     const color = new THREE.Color(PLAYER_COLORS[i]);
     this.glintTexture ??= makeGlintTexture();
     const char = new Character(PLAYER_COLORS[i], this.glintTexture);
+    char.setEnvironment(characterEnv(this.renderer));
     const root = char.root;
 
     // Lasers live in world space (not under root) so they can be any length.
