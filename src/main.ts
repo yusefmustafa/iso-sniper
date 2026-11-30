@@ -26,10 +26,10 @@ import { PLAYER_COLORS, setPlayerColors } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
 import { GameRenderer } from './render/scene';
 import { warnIfSoftwareRendering } from './render/hwaccel';
-import { aimThrough, createGame, secToTicks, step } from './sim/sim';
+import { aimThrough, createGame, hipSpreadDeg, secToTicks, step } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
-import { cleanRules, DEFAULT_RULES, emptyCommand, MAX_PLAYERS, type Command, type GameState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
+import { cleanRules, DEFAULT_RULES, emptyCommand, MAX_PLAYERS, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 // Before the renderer, so the note still shows if WebGL can't start at all.
@@ -129,7 +129,8 @@ let state: GameState = createGame(); // rendered behind the lobby
 // Dev builds only: lets browser tests read the live game (aim, positions) instead of guessing from pixels.
 /** Dev only: scripted inputs for practice targets (by slot), for recording clips. */
 const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds };
+const devFireAims: number[] = [];
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims };
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
 let session: RollbackSession | null = null;
@@ -348,6 +349,13 @@ if (touch) {
     if (!p) return null;
     const dx = p.x - pos.x, dz = p.z - pos.z;
     return dx * dx + dz * dz > 0.01 ? aimThrough(pos.x, pos.z, p.x, p.z) : null;
+  };
+  // AIM starts the laser where a hip shot could land (a random spot in the hip spread), so a laser
+  // shot still has to be lined up instead of being a perfect hip shot (F2 "Touch Aim starts").
+  touch.aimStartOffset = (pos) => {
+    if (settings.touchAimStart !== 'spread' || state.eight || mode === 'lobby') return 0;
+    const half = (hipSpreadDeg(pos as PlayerState, config) * Math.PI) / 360;
+    return (Math.random() < 0.5 ? -1 : 1) * half * (0.45 + 0.55 * Math.random());
   };
   touch.assist = (pos, aim) => {
     if (settings.laserAssist !== 'on' || state.eight) return aim;
@@ -729,6 +737,7 @@ function tick() {
     else if (input.active !== kbm) aimPoint = { x: me.x + Math.cos(me.aim) * 8, z: me.z + Math.sin(me.aim) * 8 };
     const ax = aimPoint.x - me.x, az = aimPoint.z - me.z, ad = Math.hypot(ax, az);
     if (ad < 2.5) aimPoint = ad > 0.01 ? { x: me.x + (ax / ad) * 2.5, z: me.z + (az / ad) * 2.5 } : { x: me.x + Math.cos(me.aim) * 2.5, z: me.z + Math.sin(me.aim) * 2.5 };
+    if (import.meta.env.DEV && cmd.fire) devFireAims.push(cmd.aim); // stress tools read the aim each press went out with
     step(state, state.players.map((_, i) => (i === 0 ? cmd : sandboxCommand(i))));
     handleEvents(state.events);
     return;
