@@ -33,15 +33,15 @@ type Bones = {
   upperArm: number; foreArm: number; hipY: number; thigh: number; shin: number; shoulderY: number;
 };
 
-const rbox = (x: number, y: number, z: number, r = 0.012) => new RoundedBoxGeometry(x, y, z, 2, Math.min(r, x / 2.2, y / 2.2, z / 2.2));
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const rbox = (x: number, y: number, z: number, r = 0.012) => new RoundedBoxGeometry(x, y, z, 2, Math.min(r, x / 2.2, y / 2.2, z / 2.2));
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /**
  * A plate on a surface: fn(u, v, off) gives the point at (u, v) in [0, 1]^2, pushed `off` out along
  * the surface's normal. Builds the outer face at `off`, the inner face at `off - th`, and the walls;
  * the outer rim is pulled in by half the thickness so the edges read rounded. closedU wraps u.
  */
-function patch(fn: (u: number, v: number, off: number) => V3, nu: number, nv: number, off: number, th: number, closedU = false, pole = false) {
+export function patch(fn: (u: number, v: number, off: number) => V3, nu: number, nv: number, off: number, th: number, closedU = false, pole = false) {
   const pos: number[] = [], idx: number[] = [];
   const grid = (o: number, rim: number) => {
     const base = pos.length / 3;
@@ -99,22 +99,22 @@ function curve(ys: number[], vs: number[], y: number) {
   const t2 = t * t, t3 = t2 * t; // Catmull-Rom
   return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
 }
-function torso(a: number, y: number, off: number, bulk = 1): V3 {
+export function torso(a: number, y: number, off: number, bulk = 1): V3 {
   const ca = Math.cos(a), sa = Math.sin(a);
   const d = (ca >= 0 ? curve(TY, TF, y) : curve(TY, TB, y)) * bulk;
   return [(d + off) * ca, y, (curve(TY, TR, y) * bulk + off) * sa];
 }
 /** A plate on the torso: angles a0..a1, heights y0..y1. */
-const torsoPlate = (a0: number, a1: number, y0: number, y1: number, off: number, th: number, bulk = 1) =>
+export const torsoPlate = (a0: number, a1: number, y0: number, y1: number, off: number, th: number, bulk = 1) =>
   patch((u, v, o) => torso(lerp(a0, a1, u), lerp(y0, y1, v), o, bulk), Math.max(4, Math.ceil(Math.abs(a1 - a0) * 9)), Math.max(3, Math.ceil((y1 - y0) * 60)), off, th, Math.abs(a1 - a0) >= Math.PI * 2 - 1e-6);
 /** A limb segment along +Y, radius rBot at y0 to rTop at y1 (a band when a0..a1 is a full turn). */
-const limb = (rBot: number, rTop: number, y0: number, y1: number, off: number, th: number, a0 = 0, a1 = Math.PI * 2, sx = 1) =>
+export const limb = (rBot: number, rTop: number, y0: number, y1: number, off: number, th: number, a0 = 0, a1 = Math.PI * 2, sx = 1) =>
   patch((u, v, o) => {
     const a = lerp(a0, a1, u), r = lerp(rBot, rTop, v) + o;
     return [r * Math.cos(a) * sx, lerp(y0, y1, v), r * Math.sin(a)];
   }, Math.max(4, Math.ceil(Math.abs(a1 - a0) * 4)), 4, off, th, Math.abs(a1 - a0) >= Math.PI * 2 - 1e-6);
 /** A plate on an ellipsoid (center c, radii r): a around +Y from the front, t the polar angle from the top. */
-const dome = (c: V3, r: V3, a0: number, a1: number, t0: number, t1: number, off: number, th: number, push?: (a: number, t: number) => V3) =>
+export const dome = (c: V3, r: V3, a0: number, a1: number, t0: number, t1: number, off: number, th: number, push?: (a: number, t: number) => V3) =>
   patch((u, v, o) => {
     const a = lerp(a0, a1, u), t = lerp(t0, t1, v);
     const st = Math.sin(t);
