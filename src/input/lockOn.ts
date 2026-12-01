@@ -35,6 +35,9 @@ export class LockOn {
   private anchor = 0; // where the stick last pointed while within RELEASE of the target
   /** Where the locked target was on the last update (for targets that aren't players). */
   pos: { x: number; z: number } | null = null;
+  /** Where the lock last was while its target was up: after a kill the always-on lock moves to
+   * whoever is nearest this spot (where your crosshair was), not nearest you. */
+  private last: { x: number; z: number } | null = null;
 
   /**
    * Call once per tick. `stickAim` is where the stick points (world angle), or null while it is
@@ -43,6 +46,7 @@ export class LockOn {
   update(me: number, pos: { x: number; z: number }, stickAim: number | null, players: LockTarget[], always = false): number | null {
     const aim = always ? this.always(me, pos, stickAim, players) : this.pointed(me, pos, stickAim, players);
     this.pos = this.target !== null && players[this.target]?.alive ? { x: players[this.target].x, z: players[this.target].z } : null;
+    if (this.pos) this.last = this.pos;
     return aim;
   }
 
@@ -71,12 +75,14 @@ export class LockOn {
         if (bestOff < cur - SWITCH) this.target = best;
       }
     } else if (!up) {
-      // Nobody locked, or they went down or into the brush: lock the nearest player (a Practice
-      // target only if there's no one else). With nobody at all, keep waiting on the old target.
+      // They went down or into the brush: move to whoever is nearest where the crosshair was (a
+      // Practice target counts the same as a player). With no lock yet, lock the nearest player to
+      // you (a Practice target only if there's no one else). With nobody at all, keep waiting.
+      const from = this.last;
       let best: number | null = null, bestKey = Infinity;
       players.forEach((p, j) => {
         if (!valid(j)) return;
-        const key = dist(j) + (p.minor ? 1e6 : 0);
+        const key = from ? Math.hypot(p.x - from.x, p.z - from.z) : dist(j) + (p.minor ? 1e6 : 0);
         if (key < bestKey) { bestKey = key; best = j; }
       });
       if (best !== null) this.target = best;
@@ -126,7 +132,7 @@ export class LockOn {
     return aimThrough(pos.x, pos.z, t.x, t.z);
   }
 
-  clear() { this.target = null; this.pos = null; }
+  clear() { this.target = null; this.pos = null; this.last = null; }
 }
 
 /** The game sets this: it knows where everyone is. Touch and controllers call it each tick. */
