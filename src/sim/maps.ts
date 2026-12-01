@@ -520,7 +520,7 @@ const RANGE: MapDef = {
 };
 
 
-// ---------------------------------------------------------------- Pool Hall (on the table)
+// ---------------------------------------------------------------- 8 Ball map, was Pool Hall (on the table)
 
 /**
  * The top of a pool table (yusef 2026-12-01: "an 8-ball map"), the 8-Ball and Pool Brawl felt
@@ -637,7 +637,7 @@ const poolMovers: MoverDef[] = POOL_BALLS.map((b) => {
 /** Pockets: you can't step in (they're drops); the four corners and the middle of each long rail. */
 const POCKET_C = 1.7, POCKET_S = { w: 2.6, d: 1.1 };
 const POOL: MapDef = {
-  id: 'pool', name: 'Pool Hall', width: POOL_HALL.width, depth: POOL_HALL.depth,
+  id: 'pool', name: '8 Ball', width: POOL_HALL.width, depth: POOL_HALL.depth,
   // Giant bar clutter left on the felt: a chalk cube and a whisky tumbler on each side.
   boxes: sym([
     { x: -11, z: -1.5, w: 1.6, d: 1.6, h: 1.6, kind: 'chalk' },
