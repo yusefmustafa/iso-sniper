@@ -115,8 +115,8 @@ const BARN: MapDef = {
 const FOREST: MapDef = {
   id: 'forest', name: 'Forest', width: 42, depth: 27,
   // One giant tree in the middle and fallen logs for cover (yusef, 2026-11-30: the many trees,
-  // fading in and out, made it hard to tell when you were covered). Logs, rocks and the trunk are
-  // chest high and block; stumps are low, you shoot over them.
+  // fading in and out, made it hard to tell when you were covered). Logs, rocks, snags (broken
+  // trunks) and the giant's base are all chest high or more, and all block (no shoot-over cover).
   boxes: sym([
     { x: 0, z: 0, w: 3.4, d: 3.4, h: 14, kind: 'giant' },
     { x: -6.6, z: -3.4, w: 4.2, d: 1.5, h: 1.5, kind: 'log' },
@@ -126,8 +126,16 @@ const FOREST: MapDef = {
     { x: -9.8, z: -9.6, w: 1.5, d: 3.6, h: 1.5, kind: 'logv' },
     { x: -14, z: 0.8, w: 1.8, d: 1.5, h: 1.6, kind: 'rock' },
     { x: -3.4, z: -9.4, w: 1.7, d: 1.4, h: 1.6, kind: 'rock' },
-    { x: -8.4, z: 1.6, w: 1.0, d: 1.0, h: 0.8, kind: 'stump' },
-    { x: -17.6, z: 6.2, w: 0.9, d: 0.9, h: 0.7, kind: 'stump' },
+    { x: -8.4, z: 1.6, w: 1.0, d: 1.0, h: 1.7, kind: 'snag' },
+    { x: -17.6, z: 6.2, w: 0.9, d: 0.9, h: 1.6, kind: 'snag' },
+  ]),
+  // Brush (yusef 2026-12-01): tall grass and ferns that hide you (and your laser) from anyone
+  // further than BRUSH_SEE. Blocks nothing.
+  brush: sym([
+    { x: -12.6, z: -2.4, w: 3.2, d: 2.6, h: 1.4, kind: 'brush' },
+    { x: -4.4, z: 4.6, w: 3.4, d: 2.4, h: 1.4, kind: 'brush' },
+    { x: -16.4, z: 9.4, w: 3.2, d: 2.6, h: 1.4, kind: 'brush' },
+    { x: -6.6, z: -11.2, w: 3, d: 2, h: 1.4, kind: 'brush' },
   ]),
   duel: duelAt(17.6),
   corners: cornersAt(17.4, 10.6),
@@ -245,13 +253,13 @@ export const BULL: MoverDef = {
 const RING: MapDef = {
   id: 'ring', name: 'Wrestling Ring', width: 36, depth: 24,
   boxes: sym([
-    { x: 0, z: 0, w: 2.4, d: 1.2, h: 0.9, kind: 'tablepile' },
-    { x: -6, z: -4.4, w: 2.1, d: 0.8, h: 0.85, kind: 'table' },
-    { x: -10.4, z: 4.8, w: 0.8, d: 2.1, h: 0.85, kind: 'tablev' },
+    { x: 0, z: 0, w: 2.4, d: 1.2, h: 1.6, kind: 'tablepile' },
+    { x: -6, z: -4.4, w: 2.1, d: 0.8, h: 1.6, kind: 'table' },
+    { x: -10.4, z: 4.8, w: 0.8, d: 2.1, h: 1.6, kind: 'tablev' },
     { x: -3.6, z: 5, w: 1.7, d: 1.0, h: 2.6, kind: 'ladder' },
-    { x: -13.4, z: -5.6, w: 1.6, d: 1.3, h: 1.1, kind: 'steps' },
+    { x: -13.4, z: -5.6, w: 1.6, d: 1.3, h: 1.5, kind: 'steps' },
     { x: -9.6, z: -8.4, w: 1.0, d: 1.0, h: 1.6, kind: 'chairs' },
-    { x: -2.8, z: -8.6, w: 3, d: 0.9, h: 1.0, kind: 'announce' },
+    { x: -2.8, z: -8.6, w: 3, d: 0.9, h: 1.6, kind: 'announce' },
     { x: -15.6, z: 6.8, w: 1.0, d: 1.0, h: 1.6, kind: 'chairs' },
   ]),
   movers: [BULL],
