@@ -75,8 +75,11 @@ export const PRACTICE_PADS: { kind: PowerupKind; x: number; z: number }[] = [
   { kind: 'fpsrail', x: -7.8, z: -11.8 }, // a practice-only test: never spawns in matches
 ];
 
-/** Kinds that are internal tests: only dev builds give them a practice pad. */
-export const TEST_KINDS: readonly PowerupKind[] = ['fpsrail'];
+/**
+ * Kinds that are internal tests: only dev builds give them a practice pad. The Shield is dev only
+ * too (yusef, 2026-12-01): off prod, still on snipefight.com/dev/ (see Config.shieldSpawns for matches).
+ */
+export const TEST_KINDS: readonly PowerupKind[] = ['shield', 'fpsrail'];
 
 /** Where practice starts you on the Arena; PRACTICE_PADS are laid out from here on themed maps. */
 export const PRACTICE_HOME = { x: -14, z: 0 };
@@ -93,13 +96,14 @@ const ARENA_PAD_STEP = 1.5;
  * themed map, the row moved along with you. On a
  * themed map, a pad that would land in cover slides to the nearest clear spot.
  */
-export function practicePads(arena: Arena | undefined, you = PRACTICE_HOME) {
+export function practicePads(arena: Arena | undefined, you = PRACTICE_HOME, testPads = true) {
+  const pads = testPads ? PRACTICE_PADS : PRACTICE_PADS.filter((p) => !TEST_KINDS.includes(p.kind));
   if (!arena || arena.map === 'yard') {
-    const mid = (PRACTICE_PADS.length - 1) / 2;
-    return PRACTICE_PADS.map((p, i) => ({ kind: p.kind, x: ARENA_PADS_AT.x + (i - mid) * ARENA_PAD_STEP, z: ARENA_PADS_AT.z - (i - mid) * ARENA_PAD_STEP }));
+    const mid = (pads.length - 1) / 2;
+    return pads.map((p, i) => ({ kind: p.kind, x: ARENA_PADS_AT.x + (i - mid) * ARENA_PAD_STEP, z: ARENA_PADS_AT.z - (i - mid) * ARENA_PAD_STEP }));
   }
   const ox = you.x - PRACTICE_HOME.x, oz = you.z - PRACTICE_HOME.z;
-  return PRACTICE_PADS.map((p) => {
+  return pads.map((p) => {
     let x = p.x + ox, z = p.z + oz;
     if (arena && !clearSpot(arena, x, z, 0.8)) {
       search: for (let ring = 1; ring <= 24; ring++) {
@@ -115,7 +119,7 @@ export function practicePads(arena: Arena | undefined, you = PRACTICE_HOME) {
 }
 
 export function practicePickups(testPads = true, arena?: Arena, you?: { x: number; z: number }): Pickup[] {
-  return practicePads(arena, you).filter((p) => testPads || !TEST_KINDS.includes(p.kind)).map((p, i) => ({ id: i + 1, kind: p.kind, x: p.x, z: p.z, life: 0, pad: true, cooldown: 0 }));
+  return practicePads(arena, you, testPads).map((p, i) => ({ id: i + 1, kind: p.kind, x: p.x, z: p.z, life: 0, pad: true, cooldown: 0 }));
 }
 
 /** Pickup state for the start of a match or HP round. */
@@ -197,7 +201,8 @@ export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS.filter((k
  * and from the other bubbles. Uses the match RNG, so every peer picks the same spot.
  */
 function spawnRandom(state: GameState, cfg: Config) {
-  const kind = MATCH_SPAWN_KINDS[Math.min(MATCH_SPAWN_KINDS.length - 1, Math.floor(nextRandom(state) * MATCH_SPAWN_KINDS.length))];
+  const kinds = cfg.shieldSpawns ? MATCH_SPAWN_KINDS : MATCH_SPAWN_KINDS.filter((k) => k !== 'shield');
+  const kind = kinds[Math.min(kinds.length - 1, Math.floor(nextRandom(state) * kinds.length))];
   const a = state.arena;
   const spots = a.powerSpots;
   for (let tries = 0; tries < 16; tries++) {
