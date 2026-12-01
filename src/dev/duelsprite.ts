@@ -26,14 +26,17 @@ const p = state.players[0];
 
 const w = window as unknown as Record<string, unknown>;
 /** Kneel-aim pose for a character of `color`, camera at `camPos` (relative to the character) looking at the chest. */
-w.shoot = (color: number, aim: number, camPos: [number, number, number], fov = 24, look: [number, number, number] = [0, 0.75, 0]) => {
+w.shoot = (color: number, aim: number, camPos: [number, number, number], fov = 24, look: [number, number, number] = [0, 0.75, 0], pose: 'kneel' | 'sprint' | 'aim' = 'kneel', frames = 90) => {
   const char = new Character(color, makeGlintTexture());
   char.setEnvironment(characterEnv(renderer));
   scene.add(char.root);
-  p.x = 0; p.z = 0; p.vx = p.vz = 0; p.aim = aim; p.stance = 'normal'; p.ads = false; p.railshotShots = 1;
+  p.x = 0; p.z = 0; p.vx = p.vz = 0; p.aim = aim; p.stance = 'normal'; p.ads = false; p.railshotShots = pose === 'kneel' ? 1 : 0;
   let time = 0;
-  for (let i = 0; i < 90; i++) {
-    step(state, [{ ...emptyCommand(), aim, aimActive: true, ads: true }, emptyCommand()], config);
+  const cmd = pose === 'sprint'
+    ? { ...emptyCommand(), aim, aimActive: true, moveX: Math.cos(aim), moveZ: Math.sin(aim), sprint: true }
+    : { ...emptyCommand(), aim, aimActive: true, ads: true };
+  for (let i = 0; i < frames; i++) {
+    step(state, [cmd, emptyCommand()], config);
     state.events.length = 0;
     time += 1 / 60;
     char.root.position.set(p.x, 0, p.z);
