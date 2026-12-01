@@ -16,7 +16,7 @@ export const config = {
 
   // Movement
   walkSpeed: 4.725, // movement speeds were +5% on 2026-11-28 (from 4.5 / 7.5 / 1.5, roll 5 m)
-  sprintSpeed: 8.465, // +7.5% on 2026-11-30 (from 7.875)
+  sprintSpeed: 9.5, // +12% on 2026-12-01 (from 8.465; +7.5% on 2026-11-30 from 7.875)
   adsSpeed: 1.575,
   accelTime: 0.08, // time to reach full speed from rest
   stopTime: 0.06, // time to stop from full speed
@@ -28,8 +28,8 @@ export const config = {
 
   // Roll
   rollDistance: 5.25, // same roll time, so the roll is 5% faster
-  rollTime: 0.45,
-  rollCooldown: 1.0,
+  rollTime: 0.38, // 2026-12-01: was 0.45, same distance so the roll is ~18% faster
+  rollCooldown: 0.7, // 2026-12-01: was 1.0
   rollEarlyBuffer: 0.3, // a roll pressed up to this long before the cooldown ends goes off the moment it does
   rollEndSpeedFactor: 0.4, // speed at the very end of the roll, relative to peak (about walking speed)
   rollTowardCursor: 0, // 0 = roll where you move, 1 = always roll toward the aim/cursor
@@ -40,7 +40,7 @@ export const config = {
   hipBloom: 0, // 1 = hip spread depends on speed: hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting
   hipSpreadStillDeg: 5, // hipBloom: spread when standing still
   hipSpreadSprintDeg: 16, // hipBloom: spread at full sprint speed
-  boltTime: 1.2,
+  boltTime: 0.9, // reload between shots (2026-12-01: was 1.2)
   kneelChargeTime: 0.75, // Rail Gun: Aim kneels and charges this long before it can fire
   railWindupTime: 0.25, // Rail Gun: the shot goes off this long after the press (a wind-up; 0 = instant). Added 2026-12-01
   railWindupLockAim: 1, // 1 = the aim freezes during the Rail Gun wind-up (the beam goes where the laser froze)
