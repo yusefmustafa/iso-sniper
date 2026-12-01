@@ -10,7 +10,8 @@ import { FpsAim } from './input/fpsAim';
 import { Gamepad } from './input/gamepad';
 import { FpsTouch, ScopeHud } from './render/scope';
 import { BRUSH_SEE, concealed, PRACTICE_MAPS, MAPS, rayToWorld } from './sim/arena';
-import { lockHook } from './input/lockOn';
+import { lockHook, type LockTarget } from './input/lockOn';
+import { targetX } from './sim/rangeTargets';
 import { broadcastMesh, type Mesh } from './net/mesh';
 import { FULL_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from './net/lobby';
 import { cleanName, nameError } from './net/names';
@@ -352,7 +353,7 @@ window.addEventListener('pointerup', (e) => {
 });
 
 // Sticks and touch lock onto the player you point at (input/lockOn.ts). Mouse aim never does.
-lockHook.fn = (pos, stickAim, laser) => {
+lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   if (settings.lockOn !== 'on' || mode === 'lobby') { lockHook.lock.clear(); return null; }
   if (laser) return null; // the laser is aimed by hand; the lock waits
   const me = mode === 'online' && session ? session.local : 0;
@@ -363,7 +364,12 @@ lockHook.fn = (pos, stickAim, laser) => {
   }
   // No lock-on onto someone hidden in the brush (unless they're close).
   const hidden = (o: PlayerState) => Math.hypot(o.x - pos.x, o.z - pos.z) > BRUSH_SEE && concealed(state.arena, o);
-  return lockHook.lock.update(me, pos, stickAim, state.players.map((o) => ({ x: o.x, z: o.z, alive: o.hp > 0 && !hidden(o) })));
+  const players: LockTarget[] = state.players.map((o) => ({ x: o.x, z: o.z, alive: o.hp > 0 && !hidden(o) }));
+  // Touch hip fire is always locked onto someone (F2 "Touch hip lock"); in the Practice Range the
+  // pop-up targets count too, so you can nudge onto them.
+  const always = touchHip && settings.touchLock === 'always';
+  if (always) for (const t of state.sandbox?.targets ?? []) players.push({ x: targetX(t, state.tick), z: t.z, alive: t.down === 0, minor: true });
+  return lockHook.lock.update(me, pos, stickAim, players, always);
 };
 
 if (touch) {
@@ -850,8 +856,8 @@ function aimDistance(me: PlayerState, cmd: Command, s: GameState): number {
     return w ? Math.hypot(w.x - o.x, w.z - o.z) : config.grenadeRange * 0.6;
   }
   const t = lockHook.lock.target;
-  const locked = t !== null && t !== me.id && !cmd.ads ? s.players[t] : null;
-  if (locked && locked.hp > 0) return Math.hypot(locked.x - o.x, locked.z - o.z);
+  const locked = t !== null && t !== me.id && !cmd.ads ? s.players[t] ?? lockHook.lock.pos : null; // (past the players: a Practice target)
+  if (locked && (!('hp' in locked) || locked.hp > 0)) return Math.hypot(locked.x - o.x, locked.z - o.z);
   return stickDistance(input.active.aimPush ?? 0.55);
 }
 
