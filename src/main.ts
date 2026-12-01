@@ -366,10 +366,10 @@ lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   // No lock-on onto someone hidden in the brush (unless they're close).
   const hidden = (o: PlayerState) => Math.hypot(o.x - pos.x, o.z - pos.z) > BRUSH_SEE && concealed(state.arena, o);
   const players: LockTarget[] = state.players.map((o) => ({ x: o.x, z: o.z, alive: o.hp > 0 && !hidden(o) }));
-  // Touch hip fire is always locked onto someone (F2 "Touch hip lock"); in the Practice Range the
-  // pop-up targets count too, so you can nudge onto them.
+  // Touch hip fire is always locked onto someone (F2 "Touch hip lock"). In the Practice Range the
+  // pop-up targets are lockable too, for touch and controllers alike.
   const always = touchHip && settings.touchLock === 'always';
-  if (always) for (const t of state.sandbox?.targets ?? []) players.push({ x: targetX(t, state.tick), z: t.z, alive: t.down === 0, minor: true });
+  for (const t of state.sandbox?.targets ?? []) players.push({ x: targetX(t, state.tick), z: t.z, alive: t.down === 0, minor: true });
   return lockHook.lock.update(me, pos, stickAim, players, always);
 };
 
