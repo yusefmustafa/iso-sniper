@@ -592,7 +592,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .color-panel[hidden] { display: none; }
 @keyframes panel-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 .color-panel .eyebrow { margin: 0 2px 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--quiet); }
-.color-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.color-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .color-grid button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 2px; margin: 0; border-radius: 10px;
   font: inherit; font-size: 11px; font-weight: 700; color: var(--quiet); background: transparent; border: 1px solid transparent; cursor: pointer; }
 .color-grid button:hover:not(:disabled) { background: rgba(255,255,255,0.06); color: var(--ink); }

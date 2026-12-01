@@ -132,7 +132,7 @@ let room: MatchLobby | null = null;
 let roomId: string | null = null;
 let roomMessage: string | undefined; // shown in the room, e.g. "Ann left"
 let creator = false;
-let names: string[] = ['Orange', 'Blue'];
+let names: string[] = ['Red', 'Blue'];
 /** Bots this browser plays: practice opponents, bots the host added online, and players the host replaced. */
 let brains = new Map<number, BotBrain>();
 let setup: MatchSetup | null = null;
