@@ -8,20 +8,25 @@ import type { GameState, RangeTarget } from './types';
  * Practice only (state.sandbox), so they never touch online play.
  */
 
-/** How wide a target is to a bullet (half its board). */
-export const TARGET_RADIUS = 0.45;
+/**
+ * How wide a target is to a bullet: half its board (render/rangeTargets.ts). The board stands with
+ * its bullseye at rifle height, where the crosshair and the shot line are (yusef 2026-12-01: they
+ * were near impossible to hit when the bullseye sat at knee height below the shot line).
+ */
+export const TARGET_RADIUS = 0.55;
 /** Seconds a knocked-down target stays down. */
 export const TARGET_DOWN_TIME = 1.6;
 
 /** The Practice Range's targets: one per lane (5 m lanes from x = -20), staggered in depth, each at its own speed. */
 export function rangeTargets(tickRate: number): RangeTarget[] {
   const lanes = [
-    { lane: 0, z: -10.6, swing: 1.6, secs: 3.2 },
-    { lane: 1, z: -11.4, swing: 1.9, secs: 2.4 },
-    { lane: 2, z: -10.6, swing: 1.5, secs: 4.0 },
-    { lane: 3, z: -11.4, swing: 1.9, secs: 1.9 },
-    { lane: 4, z: -10.6, swing: 1.8, secs: 2.8 },
-    { lane: 5, z: -11.4, swing: 1.4, secs: 1.6 },
+    // From an easy slow one to a quick one (peak speed = pi * swing / secs: 0.8 to 2.5 m/s).
+    { lane: 0, z: -10.6, swing: 1.4, secs: 5.5 },
+    { lane: 1, z: -11.4, swing: 1.6, secs: 4.5 },
+    { lane: 2, z: -10.6, swing: 1.2, secs: 4.8 },
+    { lane: 3, z: -11.4, swing: 1.6, secs: 3.6 },
+    { lane: 4, z: -10.6, swing: 1.4, secs: 3.0 },
+    { lane: 5, z: -11.4, swing: 1.6, secs: 2.4 },
   ];
   return lanes.map((l, i) => {
     const cx = -17.5 + l.lane * 5;
