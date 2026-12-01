@@ -352,10 +352,10 @@ describe('aim line', () => {
     step(g, [{ ...cmd, fire: true }, emptyCommand()]);
     const shot = g.events.find((e) => e.type === 'shot');
     expect(shot && shot.type === 'shot' && shot.hit).toBe(1);
-    // Pressed against the middle box, aiming past it at them: the box is in the way, as the laser shows.
+    // Pressed against the long box at (0, 9), aiming past it at them: the box is in the way, as the laser shows.
     const h = createGame({ seed: 1, dummyP2: true });
     h.phase = 'playing';
-    h.players[0].x = -1.7; h.players[0].z = 0; h.players[1].x = 6; h.players[1].z = 0;
+    h.players[0].x = -3.7; h.players[0].z = 9; h.players[1].x = 6; h.players[1].z = 9;
     const at = { ...emptyCommand(), aimActive: true, aim: 0, ads: true };
     for (let t = 0; t < 120; t++) step(h, [at, emptyCommand()]);
     step(h, [{ ...at, fire: true }, emptyCommand()]);

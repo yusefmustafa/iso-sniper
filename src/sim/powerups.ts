@@ -75,14 +75,26 @@ export const PRACTICE_PADS: { kind: PowerupKind; x: number; z: number }[] = [
 /** Kinds that are internal tests: only dev builds give them a practice pad. */
 export const TEST_KINDS: readonly PowerupKind[] = ['fpsrail'];
 
-/** Where practice starts you on the Yard; PRACTICE_PADS are laid out from here. */
+/** Where practice starts you on the Arena; PRACTICE_PADS are laid out from here on themed maps. */
 export const PRACTICE_HOME = { x: -14, z: 0 };
 
 /**
- * The practice pads for a player starting at `you`: the Yard's row moved along with you. On a
+ * On the Arena the pads sit on the far side, past the dummy in the middle (yusef, 2026-12-01):
+ * the same row, left to right on screen, centered on (13, 0).
+ */
+const ARENA_PADS_AT = { x: 13, z: 0 };
+const ARENA_PAD_STEP = 1.5;
+
+/**
+ * The practice pads for a player starting at `you`: on the Arena, a row on the far side; on a
+ * themed map, the row moved along with you. On a
  * themed map, a pad that would land in cover slides to the nearest clear spot.
  */
 export function practicePads(arena: Arena | undefined, you = PRACTICE_HOME) {
+  if (!arena || arena.map === 'yard') {
+    const mid = (PRACTICE_PADS.length - 1) / 2;
+    return PRACTICE_PADS.map((p, i) => ({ kind: p.kind, x: ARENA_PADS_AT.x + (i - mid) * ARENA_PAD_STEP, z: ARENA_PADS_AT.z - (i - mid) * ARENA_PAD_STEP }));
+  }
   const ox = you.x - PRACTICE_HOME.x, oz = you.z - PRACTICE_HOME.z;
   return PRACTICE_PADS.map((p) => {
     let x = p.x + ox, z = p.z + oz;
