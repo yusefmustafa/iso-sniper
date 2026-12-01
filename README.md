@@ -126,9 +126,10 @@ It plays through the normal input path, so online it goes through the real netco
 Difficulty (Easy / Normal / Hard) is in Settings.
 
 The bot finds its way around cover on a half-meter walking grid (`src/bot/nav.ts`), goes for power-ups it
-can reach first and uses each one its own way (Shotgun rush, Rail Gun through cover, Ricochet bank shots,
+can reach first and uses each one its own way (Grenade Launcher lobs over cover, Rail Gun through cover, Ricochet bank shots,
 Tripwire fences, bolder with a Shield, Phase blinks), stays off enemy tripwires and Rail Gun trails, keeps
-out of the way of anything that moves on the map, and rolls out of a Rail Gun lined up on it. It leaves
+out of the way of anything that moves on the map, rolls out of a Rail Gun lined up on it, and gets out from
+under grenade markers coming down on it. It leaves
 the Practice pads alone (those are yours).
 
 - **Practice:** offline, on the front screen. Press 2 (or + Bot) in the sandbox panel; skill is set there too.

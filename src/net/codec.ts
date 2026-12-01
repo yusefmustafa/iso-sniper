@@ -1,7 +1,7 @@
 import { emptyCommand, type Command } from '../sim/types';
 
 /**
- * Commands on the wire: [moveX, moveZ, aim, flags] as small integers.
+ * Commands on the wire: [moveX, moveZ, aim, flags] as small integers (flags also carry `next` and `aimDist`).
  * Both peers simulate with the *decoded* command (including the local player's
  * own input), so a value never differs between machines by a rounding error.
  */
@@ -16,7 +16,9 @@ export function encodeCommand(c: Command): WireCmd {
   let a = c.aim % TAU;
   if (a < 0) a += TAU;
   const aim = Math.round((a / TAU) * AIM_STEPS) % AIM_STEPS;
-  const flags = (c.aimActive ? 1 : 0) | (c.sprint ? 2 : 0) | (c.ads ? 4 : 0) | (c.fire ? 8 : 0) | (c.roll ? 16 : 0) | (c.start ? 32 : 0) | (c.wait ? 64 : 0) | ((c.next & 31) << 7);
+  // Bits 12-19: how far out the player points (grenade range), in 0.1 m steps up to 25.5 m.
+  const dist = Math.max(0, Math.min(255, Math.round((Number.isFinite(c.aimDist) ? c.aimDist : 0) * 10)));
+  const flags = (c.aimActive ? 1 : 0) | (c.sprint ? 2 : 0) | (c.ads ? 4 : 0) | (c.fire ? 8 : 0) | (c.roll ? 16 : 0) | (c.start ? 32 : 0) | (c.wait ? 64 : 0) | ((c.next & 31) << 7) | (dist << 12);
   // `| 0` also turns -0 into 0. JSON sends -0 as 0, so without it the local
   // peer would simulate with -0 and the remote with 0, and they drift apart.
   return [mx | 0, mz | 0, aim | 0, flags];
@@ -35,6 +37,7 @@ export function decodeCommand(w: WireCmd): Command {
   c.start = (w[3] & 32) !== 0;
   c.wait = (w[3] & 64) !== 0;
   c.next = (w[3] >> 7) & 31;
+  c.aimDist = ((w[3] >> 12) & 255) / 10;
   return c;
 }
 

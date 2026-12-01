@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { config } from '../config';
 import { POWERUP_KINDS, type GameState, type PowerupKind } from '../sim/types';
-import { buildShotgun } from './character';
+import { buildLauncher } from './character';
 import { settings } from '../settings';
 import { badgeCanvas, bubbleIconCanvas, nameCanvas, POWERUP_COLORS, sparkleCanvas } from './powerIcons';
 import { uiFontReady } from './uiFont';
 
 /**
  * Power-ups in the world: the bubbles on the floor, the practice section's floor marking,
- * the Phase streak, pickup bursts and the shotgun dropped after its last shell.
+ * the Phase streak, pickup bursts and the launcher dropped after its last grenade.
  * Render only, like the rest of render/: it reads state and events and never changes the sim.
  * Everything is built up front so no shader compiles mid-match.
  */
@@ -94,13 +94,13 @@ export class PowerupFx {
       scene.add(group, ring, glow, label);
       this.bubbles.push({ group, shell, rim, icon, ring, glow, label, sparkles, kind: null, look: '', id: -1, spawnedAt: 0 });
     }
-    // One dropped shotgun per player, reused.
+    // One dropped launcher per player, reused.
     for (let i = 0; i < 4; i++) {
       const accent = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.3, emissive: 0xffffff, emissiveIntensity: 0.4 });
-      const group = buildShotgun({
+      const group = buildLauncher({
         joint: new THREE.MeshStandardMaterial({ color: 0x2b2f38, roughness: 0.6, metalness: 0.4 }),
         metal: new THREE.MeshStandardMaterial({ color: 0x1d2026, roughness: 0.45, metalness: 0.7 }),
-        wood: new THREE.MeshStandardMaterial({ color: 0x5a3a24, roughness: 0.7, metalness: 0.05 }),
+        body: new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.7, metalness: 0.15 }),
         accent,
       });
       group.scale.set(1.15, 1.5, 1.5); // the held one is scaled like the rifle
@@ -202,7 +202,7 @@ export class PowerupFx {
     }
   }
 
-  /** The shotgun leaves the player's hands after its last shell: it flips away and lands on the floor. */
+  /** The launcher leaves the player's hands after its last grenade: it flips away and lands on the floor. */
   dropGun(player: number, x: number, z: number, aim: number, color: number) {
     const d = this.drops[player];
     if (!d) return;
@@ -472,7 +472,7 @@ export class PowerupFx {
       return false;
     });
 
-    // Dropped shotguns: fall, bounce once, lie on the floor, then sink away.
+    // Dropped launchers: fall, bounce once, lie on the floor, then sink away.
     for (const d of this.drops) {
       if (!d.group.visible || d.life <= 0) { if (d.life <= 0) d.group.visible = false; continue; }
       d.life -= dt;

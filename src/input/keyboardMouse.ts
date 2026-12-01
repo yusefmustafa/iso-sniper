@@ -20,6 +20,13 @@ export class KeyboardMouse implements InputDevice {
   private hasMouse = false;
   private lastAim = 0;
   private refocused = false; // the window lost focus since the last click
+  /**
+   * Holding the Grenade Launcher (set by main each tick): aim through the spot on the floor under
+   * the cursor instead of the spot at rifle height, so the landing marker sits right under it.
+   */
+  aimAtFloor = false;
+  /** Maps a screen position to the floor (y = 0), provided by the renderer. */
+  screenToFloor: ((x: number, y: number) => { x: number; z: number } | null) | null = null;
 
   constructor(private target: HTMLElement, private screenToWorld: ScreenToWorld) {
     window.addEventListener('keydown', (e) => {
@@ -111,7 +118,7 @@ export class KeyboardMouse implements InputDevice {
     c.fire = this.buttons.has(0) || this.tappedButtons.has(0);
     c.ads = this.buttons.has(2) || this.tappedButtons.has(2);
     if (this.hasMouse) {
-      const p = this.screenToWorld(this.mouseX, this.mouseY, playerPos);
+      const p = (this.aimAtFloor && this.screenToFloor?.(this.mouseX, this.mouseY)) || this.screenToWorld(this.mouseX, this.mouseY, playerPos);
       if (p) {
         const dx = p.x - playerPos.x, dz = p.z - playerPos.z;
         // Aim so the shot line (which runs along the rifle, right of center) goes through the cursor.

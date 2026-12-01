@@ -180,39 +180,97 @@ describe('FPS Railgun (practice test)', () => {
   });
 });
 
-describe('shotgun', () => {
-  it('fills a wide cone: hits off the aim line up close, misses past its range', () => {
-    const g = duel();
-    g.players[0].shotgunShots = 3;
-    g.players[1].x = -1; g.players[1].z = 1.2; // 4 m away, about 17 degrees off the aim line
-    let ev = run(g, 1, () => cmd({ aim: 0, fire: true }));
-    let shot = ev.find((e) => e.type === 'shot') as Extract<SimEvent, { type: 'shot' }>;
-    expect(shot.pellets?.length).toBe(config.shotgunPellets);
-    expect(shot.hits).toEqual([1]);
-    expect(g.players[1].hp).toBe(2);
+describe('grenade launcher', () => {
+  const blastIn = (ev: SimEvent[]) => ev.find((e) => e.type === 'blast') as Extract<SimEvent, { type: 'blast' }> | undefined;
+  const flight = (d: number) => T(config.grenadeFlightTime + config.grenadeFlightPerMeter * d);
 
-    run(g, T(config.shotgunBoltTime) + 12, () => cmd({ aim: 0 }));
-    g.players[1].invulnTicks = 0;
-    g.players[1].x = -5 + config.shotgunRange + 2; g.players[1].z = 0; // straight ahead but out of range
-    ev = run(g, 1, () => cmd({ aim: 0, fire: true }));
-    shot = ev.find((e) => e.type === 'shot') as Extract<SimEvent, { type: 'shot' }>;
-    expect(shot.hit).toBe(null);
+  it('lobs to where you point, over cover, and the blast hits anyone inside its radius', () => {
+    const g = duel();
+    g.arena = { ...g.arena, boxes: [{ x: 0, z: 0, w: 1, d: 8, h: 2.5 }] }; // a tall wall between them
+    g.players[0].grenadeShots = 3;
+    const ev = run(g, 1, () => cmd({ aim: 0, fire: true, aimDist: 9.7 }));
+    const lob = ev.find((e) => e.type === 'grenade') as Extract<SimEvent, { type: 'grenade' }>;
+    expect(lob).toBeDefined();
+    expect(lob.toX).toBeGreaterThan(4); // past the wall
+    expect(g.grenades.length).toBe(1);
+    expect(g.players[1].hp).toBe(3); // nothing yet: it's in the air
+    const later = run(g, lob.ticks + 1, () => cmd({ aim: 0, aimDist: 9.7 }));
+    const blast = blastIn(later)!;
+    expect(blast.hits).toEqual([1]);
+    expect(g.players[1].hp).toBe(2);
+    expect(g.grenades.length).toBe(0);
   });
 
-  it('is dropped after its last shell, and the sniper is back', () => {
+  it('misses someone who walks out of the marker in time, and never hurts its owner', () => {
     const g = duel();
-    g.players[0].shotgunShots = 3;
-    g.players[0].aim = Math.PI / 2;
+    g.players[0].grenadeShots = 3;
+    run(g, 1, () => cmd({ aim: 0, fire: true, aimDist: 9.7 }));
+    // Player 1 walks straight out sideways; player 0 stands right next to... nothing (owner is immune anyway).
+    const ev = run(g, flight(10) + 2, () => cmd({ aim: 0 }), () => cmd({ aim: Math.PI, moveZ: 1 }));
+    expect(blastIn(ev)!.hits).toEqual([]);
+    expect(g.players[1].hp).toBe(3);
+
+    // Point blank on yourself: the owner is never hit.
+    const h = duel();
+    h.players[0].grenadeShots = 1;
+    h.players[1].z = 8;
+    const ev2 = run(h, flight(3) + 2, () => cmd({ aim: 0, fire: true, aimDist: 0 }));
+    expect(blastIn(ev2)!.hits).toEqual([]);
+    expect(h.players[0].hp).toBe(3);
+  });
+
+  it('keeps the landing spot between its closest and farthest range', () => {
+    const g = duel();
+    g.players[1].z = 8;
+    g.players[0].grenadeShots = 3;
+    let lob = run(g, 1, () => cmd({ aim: 0, fire: true, aimDist: 25 })).find((e) => e.type === 'grenade') as Extract<SimEvent, { type: 'grenade' }>;
+    expect(Math.hypot(lob.toX - lob.fromX, lob.toZ - lob.fromZ)).toBeCloseTo(config.grenadeRange, 5);
+    run(g, T(config.grenadeBoltTime) + 2, () => cmd({ aim: 0 }));
+    lob = run(g, 1, () => cmd({ aim: 0, fire: true, aimDist: 0.3 })).find((e) => e.type === 'grenade') as Extract<SimEvent, { type: 'grenade' }>;
+    expect(Math.hypot(lob.toX - lob.fromX, lob.toZ - lob.fromZ)).toBeCloseTo(config.grenadeMinRange, 5);
+  });
+
+  it('is dropped after its last grenade, and the sniper is back', () => {
+    const g = duel();
+    g.players[0].grenadeShots = 3;
+    g.players[1].z = 8;
     const all: SimEvent[] = [];
     for (let i = 0; i < 3; i++) {
-      all.push(...run(g, 1, () => cmd({ aim: Math.PI / 2, fire: true })));
-      all.push(...run(g, T(config.shotgunBoltTime) + 12, () => cmd({ aim: Math.PI / 2 })));
+      all.push(...run(g, 1, () => cmd({ aim: -Math.PI / 2, fire: true })));
+      all.push(...run(g, T(config.grenadeBoltTime) + 2, () => cmd({ aim: -Math.PI / 2 })));
     }
-    expect(all.filter((e) => e.type === 'shot' && e.pellets).length).toBe(3);
+    expect(all.filter((e) => e.type === 'grenade').length).toBe(3);
     expect(all.filter((e) => e.type === 'gunDrop').length).toBe(1);
-    expect(g.players[0].shotgunShots).toBe(0);
-    const next = run(g, 1, () => cmd({ aim: Math.PI / 2, fire: true })).find((e) => e.type === 'shot') as Extract<SimEvent, { type: 'shot' }>;
-    expect(next.pellets).toBeUndefined();
+    expect(g.players[0].grenadeShots).toBe(0);
+    const next = run(g, 1, () => cmd({ aim: -Math.PI / 2, fire: true }));
+    expect(next.some((e) => e.type === 'shot')).toBe(true);
+    expect(next.some((e) => e.type === 'grenade')).toBe(false);
+  });
+
+  it('a Shield takes the blast, and a grenade in the air rolls back exactly', () => {
+    const g = duel();
+    g.players[0].grenadeShots = 3;
+    g.players[1].shield = 1;
+    run(g, 1, () => cmd({ aim: 0, fire: true, aimDist: 9.7 }));
+    const copy = cloneState(g);
+    const ev = run(g, flight(10) + 2, () => cmd({ aim: 0 }));
+    run(copy, flight(10) + 2, () => cmd({ aim: 0 }));
+    expect(ev.some((e) => e.type === 'shieldBreak' && e.player === 1)).toBe(true);
+    expect(g.players[1].hp).toBe(3);
+    expect(hashState(copy)).toBe(hashState(g));
+  });
+
+  it('kills in Blitz, and the kill is the thrower\'s', () => {
+    const g = createGame({ seed: 5, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'range' } });
+    g.arena = { ...g.arena, boxes: [] };
+    for (let i = 0; i < T(config.countdownTime) + 1; i++) step(g, [emptyCommand(), emptyCommand()]);
+    g.players[0].x = -5; g.players[0].z = 0; g.players[1].x = 5; g.players[1].z = 0;
+    g.players.forEach((p) => { p.invulnTicks = 0; });
+    g.pickups = []; g.pickupClock = 1e9;
+    g.players[0].grenadeShots = 1;
+    const ev = run(g, flight(10) + 2, () => cmd({ aim: 0, fire: true, aimDist: 9.7 }));
+    expect(ev.some((e) => e.type === 'eliminated' && e.player === 1 && e.by === 0)).toBe(true);
+    expect(g.score[0]).toBe(1);
   });
 });
 
@@ -231,7 +289,7 @@ describe('pickups', () => {
     expect(a.pickups.length).toBe(0);
     expect(a.events.some((e) => e.type === 'pickup' && e.player === 0)).toBe(true);
     const p = a.players[0];
-    expect(p.phaseCharges > 0 || p.railshotShots > 0 || p.shotgunShots > 0 || p.ricochetShots > 0 || p.tripwireShots > 0 || p.shield > 0).toBe(true);
+    expect(p.phaseCharges > 0 || p.railshotShots > 0 || p.grenadeShots > 0 || p.ricochetShots > 0 || p.tripwireShots > 0 || p.shield > 0).toBe(true);
   });
 
   it('never exceed pickupMax and pop after their lifetime', () => {
@@ -258,12 +316,12 @@ describe('pickups', () => {
 
   it('practice has a pad for every power-up, which refills after being taken', () => {
     const g = createSandbox(1);
-    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fpsrail', 'phase', 'railshot', 'ricochet', 'shield', 'shotgun', 'tripwire']);
+    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fpsrail', 'grenade', 'phase', 'railshot', 'ricochet', 'shield', 'tripwire']);
     const pad = g.pickups.find((q) => q.kind === PRACTICE_PADS[2].kind)!;
     g.players[0].x = pad.x; g.players[0].z = pad.z;
     step(g, [emptyCommand(), emptyCommand()]);
-    expect(g.players[0].shotgunShots).toBe(config.shotgunShots);
-    const k = g.pickups.find((q) => q.kind === 'shotgun')!;
+    expect(g.players[0].grenadeShots).toBe(config.grenadeShots);
+    const k = g.pickups.find((q) => q.kind === 'grenade')!;
     expect(k.cooldown).toBeGreaterThan(0);
     g.players[0].x = -14; g.players[0].z = 0;
     for (let i = 0; i < T(config.pickupPadRespawn) + 1; i++) step(g, [emptyCommand(), emptyCommand()]);
@@ -328,12 +386,12 @@ describe('ricochet', () => {
     expect(straight.bounce).toBeUndefined();
   });
 
-  it('waits while the shotgun is out', () => {
+  it('waits while the launcher is out', () => {
     const g = duel();
     g.players[0].ricochetShots = 3;
-    g.players[0].shotgunShots = 1;
-    const shot = shotIn(run(g, 1, () => cmd({ aim: Math.PI / 2, fire: true })))!;
-    expect(shot.pellets).toBeDefined();
+    g.players[0].grenadeShots = 1;
+    const ev = run(g, 1, () => cmd({ aim: Math.PI / 2, fire: true }));
+    expect(ev.some((e) => e.type === 'grenade')).toBe(true);
     expect(g.players[0].ricochetShots).toBe(3);
   });
 });
@@ -425,23 +483,23 @@ describe('categories', () => {
     grant(p, 'phase', config);
     grant(p, 'shield', config);
     grant(p, 'ricochet', config);
-    expect(grant(p, 'shotgun', config)).toEqual(['ricochet']);
+    expect(grant(p, 'grenade', config)).toEqual(['ricochet']);
     expect(p.ricochetShots).toBe(0);
-    expect(p.shotgunShots).toBe(config.shotgunShots);
-    expect(grant(p, 'railshot', config)).toEqual(['shotgun']);
-    expect(p.shotgunShots).toBe(0);
+    expect(p.grenadeShots).toBe(config.grenadeShots);
+    expect(grant(p, 'railshot', config)).toEqual(['grenade']);
+    expect(p.grenadeShots).toBe(0);
     expect(p.railshotShots).toBe(config.railshotShots);
     // Dash and shield untouched.
     expect(p.phaseCharges).toBe(config.phaseCharges);
     expect(p.shield).toBe(config.shieldHits);
   });
 
-  it('running into a gun power-up while holding the shotgun drops the shotgun', () => {
+  it('running into a gun power-up while holding the launcher drops the launcher', () => {
     const g = duel();
-    g.players[0].shotgunShots = 2;
+    g.players[0].grenadeShots = 2;
     g.pickups = [{ id: 1, kind: 'ricochet', x: -5, z: 0, life: 100, pad: false, cooldown: 0 }];
     const ev = run(g, 1, () => cmd({ aim: 0 }));
-    expect(g.players[0].shotgunShots).toBe(0);
+    expect(g.players[0].grenadeShots).toBe(0);
     expect(g.players[0].ricochetShots).toBe(config.ricochetShots);
     expect(ev.some((e) => e.type === 'gunDrop' && e.player === 0)).toBe(true);
   });
@@ -513,12 +571,12 @@ describe('death', () => {
     const g = duel();
     const o = g.players[1];
     for (const k of ['phase', 'railshot', 'ricochet', 'tripwire'] as const) grant(o, k, config);
-    o.shotgunShots = 2; // the shotgun takes a gun slot of its own in some rules: set it directly
+    o.grenadeShots = 2; // set directly on top of the others (a pickup would swap one out)
     o.hp = 1; o.invulnTicks = 0;
     const ev = run(g, 1, () => cmd({ aim: 0, ads: true, fire: true }), () => cmd({ aim: Math.PI }));
     expect(ev.some((e) => e.type === 'eliminated' && e.player === 1)).toBe(true);
     expect(o.hp).toBe(0);
-    expect([o.phaseCharges, o.railshotShots, o.shotgunShots, o.ricochetShots, o.tripwireShots, o.shield]).toEqual([0, 0, 0, 0, 0, 0]);
+    expect([o.phaseCharges, o.railshotShots, o.grenadeShots, o.ricochetShots, o.tripwireShots, o.shield]).toEqual([0, 0, 0, 0, 0, 0]);
     expect(o.rollPhased).toBe(false);
   });
 });

@@ -59,14 +59,6 @@ export class Sfx {
     for (const e of events) {
       switch (e.type) {
         case 'shot':
-          if (e.pellets) {
-            // Shotgun: a fat low boom and a pump rack after it.
-            this.burst({ dur: 0.18, gain: 1, freq: 900, q: 0.5, type: 'lowpass' });
-            this.tone({ freq: 95, to: 35, dur: 0.3, gain: 0.8, type: 'triangle' });
-            this.burst({ dur: 0.05, gain: 0.35, freq: 1800, q: 5, delay: 0.32 });
-            this.burst({ dur: 0.05, gain: 0.35, freq: 1400, q: 5, delay: 0.42 });
-            break;
-          }
           if (e.railshot) {
             // Rail Gun: a charged whoosh up into a deep blast with a long roar.
             this.tone({ freq: 220, to: 1400, dur: 0.12, gain: 0.25, type: 'sawtooth' });
@@ -166,6 +158,19 @@ export class Sfx {
           // The wire snaps: a twang dropping in pitch.
           this.tone({ freq: 1400, to: 180, dur: 0.3, gain: 0.18, type: 'triangle' });
           this.burst({ dur: 0.08, gain: 0.3, freq: 3500, q: 3 });
+          break;
+        case 'grenade':
+          // Launch: a hollow "thoonk" out of the tube, then a faint whistle as it climbs.
+          this.tone({ freq: 140, to: 60, dur: 0.16, gain: 0.75, type: 'sine' });
+          this.burst({ dur: 0.07, gain: 0.45, freq: 700, q: 1.2, type: 'lowpass' });
+          this.tone({ freq: 900, to: 1500, dur: Math.min(0.5, e.ticks / 120), gain: 0.05, type: 'sine', delay: 0.08 });
+          this.burst({ dur: 0.05, gain: 0.3, freq: 2000, q: 6, delay: 0.38 }); // the drum turns
+          break;
+        case 'blast':
+          // It lands: a sharp crack into a deep boom with a rumbling tail.
+          this.burst({ dur: 0.06, gain: 0.9, freq: 2600, q: 0.6, type: 'highpass' });
+          this.tone({ freq: 85, to: 28, dur: 0.55, gain: 1, type: 'sine' });
+          this.burst({ dur: 0.7, gain: 0.55, freq: 420, q: 0.4, type: 'lowpass', delay: 0.01 });
           break;
         case 'gunDrop':
           this.burst({ dur: 0.06, gain: 0.3, freq: 2200, q: 6, delay: 0.35 });

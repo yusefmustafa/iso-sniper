@@ -24,6 +24,7 @@ import { PhotoShare } from './net/photos';
 import { loadPhoto, savePhoto } from './profile';
 import { Sfx } from './render/audio';
 import { AimCursor } from './render/cursor';
+import { stickDistance } from './render/stickAim';
 import { settings, SettingsUi } from './settings';
 import { escapeHtml } from './net/names';
 import { Hud, rulesSummary, type LobbyView } from './render/hud';
@@ -42,6 +43,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 warnIfSoftwareRendering({ skip: isTouchDevice() || new URLSearchParams(location.search).has('bot') });
 const renderer = new GameRenderer(canvas);
 const kbm = new KeyboardMouse(canvas, renderer.screenToWorld);
+kbm.screenToFloor = renderer.screenToFloor;
 // Phones and tablets get on-screen sticks and buttons (landscape). `?touch` shows them anywhere.
 const TOUCH = isTouchDevice();
 const touch = TOUCH ? new TouchControls(document.body) : null;
@@ -835,10 +837,30 @@ function onPause(id: string) {
   else if (id === 'leave') leaveMatch();
 }
 
+/**
+ * How far out this player is pointing, for the Grenade Launcher (Command.aimDist): the mouse's
+ * spot on the floor; on a stick or touch, the player the aim is locked onto, or as far as the
+ * stick is pushed (the same distance the crosshair shows).
+ */
+function aimDistance(me: PlayerState, cmd: Command, s: GameState): number {
+  const o = shotOrigin(me.x, me.z, cmd.aim);
+  if (input.active === kbm) {
+    const c = kbm.cursor;
+    const w = c ? renderer.screenToFloor(c.x, c.y) : null;
+    return w ? Math.hypot(w.x - o.x, w.z - o.z) : config.grenadeRange * 0.6;
+  }
+  const t = lockHook.lock.target;
+  const locked = t !== null && t !== me.id && !cmd.ads ? s.players[t] : null;
+  if (locked && locked.hp > 0) return Math.hypot(locked.x - o.x, locked.z - o.z);
+  return stickDistance(input.active.aimPush ?? 0.55);
+}
+
 function tick() {
   if (mode === 'online' && session) {
     const me = session.state.players[session.local];
+    kbm.aimAtFloor = me.grenadeShots > 0;
     const cmd = BOT ? botCommand(session.local, session.state) : input.command(me);
+    if (!BOT) cmd.aimDist = aimDistance(me, cmd, session.state);
     if (!BOT) cmd.wait = holdForTurn(session.state);
     if (playAgain) { cmd.start = true; playAgain = false; }
     if (nextPick) { cmd.next = nextPick; nextPick = 0; }
@@ -866,7 +888,9 @@ function tick() {
   if (mode === 'practice') {
     prev = state.players.map((p) => ({ x: p.x, z: p.z }));
     const me = state.players[0];
+    kbm.aimAtFloor = me.grenadeShots > 0;
     const cmd = input.command(me);
+    cmd.aimDist = aimDistance(me, cmd, state);
     fpsCommand(cmd, me);
     cmd.wait = holdForTurn(state);
     if (playAgain) { cmd.start = true; playAgain = false; }
@@ -1007,7 +1031,7 @@ function applyEmpoweredShot() {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.shotgunSpread}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}`;
+  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 1;
@@ -1018,7 +1042,6 @@ function applyPowerupSettings() {
   config.phaseDistance = { short: 6, normal: 7, long: 8.5 }[settings.phaseDistance];
   config.phaseSlide = { slight: 0.5, short: 1.1, medium: 1.2, long: 2.2 }[settings.phaseSlideLen];
   config.phaseTime = { slight: 0.12, short: 0.16, medium: 0.21, long: 0.34 }[settings.phaseSlideLen];
-  config.shotgunSpreadDeg = { tight: 18, wide: 28, huge: 40 }[settings.shotgunSpread];
   config.tripwireLifetime = { '6': 6, '12': 12, round: 0 }[settings.tripwireLife];
   config.railTrailTime = settings.railTrail === 'off' ? 0 : Number(settings.railTrail);
   config.tripwireSnap = settings.tripwireSnap === 'snap' ? 1 : 0;
