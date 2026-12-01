@@ -12,6 +12,28 @@ import { logoSvg } from './logo';
 
 /** The logo intro plays once per page load; later screens get the logo with just its idle loop. */
 let logoIntroPlayed = false;
+// The intro's Ronin flipbook is a big image: start loading it now, and hold the intro (paused on its empty first
+// frame) until it has decoded. If it isn't ready in LOGO_WAIT_MS, show the plain logo instead.
+const LOGO_WAIT_MS = 3000;
+let logoSheet: 'loading' | 'ready' | 'failed' = 'loading';
+const logoSheetWaiters: (() => void)[] = [];
+if (typeof Image !== 'undefined') {
+  const img = new Image();
+  img.src = 'logo/ronin-sheet.webp';
+  const done = (ok: boolean) => { if (logoSheet !== 'loading') return; logoSheet = ok ? 'ready' : 'failed'; logoSheetWaiters.splice(0).forEach((f) => f()); };
+  img.decode().then(() => done(true), () => done(false));
+  setTimeout(() => done(false), LOGO_WAIT_MS);
+}
+function holdLogoIntro(svg: SVGSVGElement | null) {
+  if (!svg || logoSheet === 'ready') return;
+  const settle = () => {
+    if (logoSheet === 'ready') svg.classList.remove('wait');
+    else svg.outerHTML = logoSvg(false);
+  };
+  if (logoSheet === 'failed') { settle(); return; }
+  svg.classList.add('wait');
+  logoSheetWaiters.push(settle);
+}
 import { formatCode } from '../net/roomCode';
 import { modeAllowed } from '../devTools';
 import { isTouchDevice } from '../input/touch';
@@ -324,7 +346,9 @@ export class Hud {
     const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
     // Keep the logo node across re-renders, so its one-time lock-on intro isn't restarted or cut off.
     const logo = this.join.querySelector('h1');
-    this.join.innerHTML = `<h1>${logo ? '' : logoSvg(!logoIntroPlayed)}</h1>${body}`;
+    const intro = !logo && !logoIntroPlayed;
+    this.join.innerHTML = `<h1>${logo ? '' : logoSvg(intro)}</h1>${body}`;
+    if (intro) holdLogoIntro(this.join.querySelector<SVGSVGElement>('h1 svg.sf-logo'));
     logoIntroPlayed = true;
     if (logo) this.join.querySelector('h1')!.replaceWith(logo);
     this.setupStage(view);

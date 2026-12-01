@@ -56,7 +56,7 @@ type Seg = { ticks: number; aim?: number; moveX?: number; ads?: boolean; fire?: 
  * following the player at `camPos`, so every frame lines up (the movement comes back as `x`, in metres).
  * Used for the logo intro's flipbook (public/logo/ronin-*.webp, tools/logo-frames.py).
  */
-w.film = (color: number, camPos: [number, number, number], fov: number, look: [number, number, number], segs: Seg[], setup: Record<string, number> = {}) => {
+w.film = (color: number, camPos: [number, number, number], fov: number, look: [number, number, number], segs: Seg[], setup: Record<string, number> = {}, sub = 1) => {
   const char = new Character(color, makeGlintTexture());
   char.setEnvironment(characterEnv(renderer));
   scene.add(char.root);
@@ -69,15 +69,23 @@ w.film = (color: number, camPos: [number, number, number], fov: number, look: [n
     for (let i = 0; i < g.ticks; i++) {
       const aim = g.aim ?? p.aim;
       const cmd = { ...emptyCommand(), aim, aimActive: true, moveX: g.moveX ?? 0, moveZ: 0, ads: !!g.ads, fire: !!g.fire && i < 2, roll: !!g.roll && i < 2, sprint: !!g.sprint };
+      const x0 = p.x, z0 = p.z;
       step(state, [cmd, emptyCommand()], config);
       state.events.length = 0;
-      time += 1 / 60; tick++;
-      char.root.position.set(p.x, 0, p.z);
-      char.update(p, 1 / 60, false, time);
-      cam.position.set(p.x + camPos[0], camPos[1], p.z + camPos[2]);
-      cam.lookAt(p.x + look[0], look[1], p.z + look[2]);
-      renderer.render(scene, cam);
-      out.push({ url: renderer.domElement.toDataURL('image/png'), x: p.x, stance: p.stance, tick });
+      tick++;
+      // `sub` renders per tick: the body moves between ticks and the pose eases with the smaller dt, for smooth slow motion.
+      const blink = Math.hypot(p.x - x0, p.z - z0) > 1; // a Phase blink is instant: don't smear it
+      for (let k = 1; k <= sub; k++) {
+        const f = blink ? 1 : k / sub;
+        const x = x0 + (p.x - x0) * f, z = z0 + (p.z - z0) * f;
+        time += 1 / 60 / sub;
+        char.root.position.set(x, 0, z);
+        char.update(p, 1 / 60 / sub, false, time);
+        cam.position.set(x + camPos[0], camPos[1], z + camPos[2]);
+        cam.lookAt(x + look[0], look[1], z + look[2]);
+        renderer.render(scene, cam);
+        out.push({ url: renderer.domElement.toDataURL('image/png'), x, stance: p.stance, tick: tick - 1 + k / sub });
+      }
     }
   }
   scene.remove(char.root);
