@@ -4,8 +4,7 @@ import { targetX, TARGET_DOWN_TIME } from '../src/sim/rangeTargets';
 import { createSandbox } from '../src/sim/sandbox';
 import { secToTicks, shotOrigin, step } from '../src/sim/sim';
 import { emptyCommand, type GameState } from '../src/sim/types';
-import { MAPS } from '../src/sim/arena';
-import { blocksShots } from '../src/sim/arena';
+import { blocksShots, MAPS } from '../src/sim/arena';
 
 /** Stand player 0 right in front of target `i` and fire an aimed shot straight at where it will be. */
 function shootTarget(g: GameState, i: number) {
@@ -43,9 +42,8 @@ describe('practice range targets', () => {
         for (const b of map.boxes) expect(Math.abs(x - b.x) < b.w / 2 + 0.5 && Math.abs(t.z - b.z) < b.d / 2 + 0.5).toBe(false);
       }
     }
-    // Every box is plainly low or plainly tall.
-    for (const b of map.boxes) expect(b.h <= 1.2 || b.h >= 1.5).toBe(true);
-    expect(map.boxes.some((b) => !blocksShots(b))).toBe(true);
+    // Whatever stops your feet stops bullets: no low cover here.
+    for (const b of map.boxes) expect(blocksShots(b) && b.h >= 1.5).toBe(true);
   });
 
   it('a shot knocks a target down, counts as a hit, and it springs back up', () => {

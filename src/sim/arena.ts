@@ -45,26 +45,17 @@ export const blocksShots = (b: Box) => b.h > LOW_COVER;
 /**
  * The Practice Range (was the Arena, before that the Yard): Practice only, 40 x 25 m, dressed like
  * the Firing Range (yusef, 2026-12-01). You start on the left; the dummy stands in the open in the
- * middle between two low sandbag walls (shots fly over them); the power-up pads run along the far
- * right side (see ARENA_PADS_AT); pop-up targets you can shoot slide along the far edge
- * (sim/rangeTargets.ts) behind a low firing line with a gap to walk through.
+ * middle; the power-up pads run along the far right side (see ARENA_PADS_AT); pop-up targets you
+ * can shoot slide along the far edge (sim/rangeTargets.ts), clear of all cover.
  */
-const LOW = 1;
 const YARD: MapDef = {
   id: 'yard', // still 'yard' inside, so saved Practice settings keep working
   name: 'Practice Range',
   width: 40,
   depth: 25,
   boxes: [
-    // The middle is open for the dummy, with a low sandbag wall either side.
-    { x: 0, z: -4, w: 1.5, d: 2.5, h: LOW, kind: 'sandbags' },
-    { x: 0, z: 4, w: 1.5, d: 2.5, h: LOW, kind: 'sandbags' },
-    // The firing line in front of the targets: low, so you shoot over it.
-    { x: -15, z: -7, w: 6, d: 0.8, h: LOW, kind: 'sandbags' },
-    { x: -5, z: -7, w: 6, d: 0.8, h: LOW, kind: 'sandbags' },
-    // Tall cover to duel a bot around.
+    // Tall cover to duel a bot around. Nothing low: whatever stops your feet stops bullets (yusef, 2026-12-01).
     { x: -9, z: 6, w: 4, d: 1.5, h: H, kind: 'hesco' },
-    { x: 9, z: -6, w: 4, d: 1.5, h: H, kind: 'hesco' },
     { x: 0, z: 9, w: 6, d: 1.2, h: H, kind: 'sandbags' },
     { x: 8, z: 8, w: 2, d: 4, h: H, kind: 'ammo' },
     { x: 14, z: 9, w: 2, d: 2, h: H, kind: 'drums' },
