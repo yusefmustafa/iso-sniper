@@ -548,6 +548,20 @@ export class Hud {
     this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => on(b.dataset.id!)));
   }
 
+  private shownCount = -1;
+  /** "Next map starting in 3, 2, 1": the line keeps its space so nothing moves; only the number pops. */
+  private setNextCount(count: number) {
+    if (count === this.shownCount) return;
+    this.shownCount = count;
+    const line = this.results.querySelector<HTMLElement>('.next-count');
+    if (!line) return;
+    line.style.visibility = count ? 'visible' : 'hidden';
+    const b = line.querySelector('b')!;
+    const fresh = b.cloneNode() as HTMLElement; // a new element restarts the pop
+    fresh.textContent = count ? String(count) : '';
+    b.replaceWith(fresh);
+  }
+
   private mapMenu = false; // "or choose another map" is open
   private mapMenuGame = -1;
 
@@ -568,8 +582,9 @@ export class Hud {
     // Between games the next map starts by itself: "Next map starting in 3, 2, 1" over the last 3 s.
     const left = done || r.state.slowmoTicks > 0 ? 99 : Math.max(1, Math.ceil(r.state.phaseTicks / config.tickRate));
     const count = left <= 3 ? left : 0;
-    const key = JSON.stringify([r.names, score, sr, r.rematch, this.mapMenu, r.photos[winner] ?? null, count]);
-    if (key === this.resultsKey) return;
+    // The count changes in place: re-rendering the card every second made it jump (yusef: don't shake it).
+    const key = JSON.stringify([r.names, score, sr, r.rematch, this.mapMenu, r.photos[winner] ?? null]);
+    if (key === this.resultsKey) { this.setNextCount(count); return; }
     this.resultsKey = key;
     const col = (i: number) => `style="--c:${hex(PLAYER_COLORS[i])}"`;
     const name = (i: number) => escapeHtml(r.names[i]);
@@ -628,7 +643,9 @@ export class Hud {
       ${chips}
       ${table}
       ${actions}
-      ${done ? (r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : '') : count ? `<p class="next-count">Next map starting in <b>${count}</b></p>` : ''}</div>`;
+      ${done ? (r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : '') : '<p class="next-count">Next map starting in <b></b></p>'}</div>`;
+    this.shownCount = -1;
+    this.setNextCount(count);
     const on = r.on;
     this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.id!;
