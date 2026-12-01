@@ -21,6 +21,7 @@ import { BODY_TOP, pickBody, type AimBody } from '../input/aimPick';
 import { CAM_DIST, camTune, OLD_PITCH, pitchRad } from './camTune';
 import { DEFAULT_LOOK, ThemeInstance, type Look } from './maps/theme';
 import { THEMES } from './maps';
+import { RangeTargetsFx } from './rangeTargets';
 
 /**
  * The renderer only reads game state and sim events. It never changes the
@@ -91,6 +92,7 @@ export class GameRenderer {
   private glintTexture: THREE.Texture | null = null;
   private deaths = new DeathFx(this.scene);
   private powerups = new PowerupFx(this.scene);
+  private rangeTargets = new RangeTargetsFx(this.scene);
   private rail = new RailFx(this.scene, typeof document !== 'undefined' ? document.body : null);
   private eight = new EightFx(this.scene);
   private yaw = Math.PI / 4;
@@ -456,6 +458,9 @@ export class GameRenderer {
         this.theme?.bump(e.x, e.z, e.kind);
         this.spawnSparks(e.x, e.z, 0xffe2b0, 8);
         this.addTrauma(0.3);
+      } else if (e.type === 'targetHit') {
+        this.rangeTargets.hit(e.target);
+        this.spawnSparks(e.x, e.z, 0x7ff0ff, 12);
       } else if (e.type === 'hit') {
         this.views[e.player].char.flash = 0.12;
         this.views[e.player].hitDir = { x: e.dirX, z: e.dirZ };
@@ -660,6 +665,7 @@ export class GameRenderer {
     }
     this.updateEffects(dt);
     this.powerups.update(state, dt);
+    this.rangeTargets.update(state, state.tick - 1 + alpha, dt);
     this.rail.update(state, dt);
     this.pool.update(state, alpha, dt);
     this.eight.update(state, alpha, dt);
