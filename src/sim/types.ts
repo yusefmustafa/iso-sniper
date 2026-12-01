@@ -184,6 +184,8 @@ export interface Arena {
   /** Moving cover. Their boxes are arena.boxes[moverBase + i]. */
   movers?: MoverDef[];
   moverBase?: number;
+  /** Brush: tall grass and ferns that hide whoever stands in it. Blocks nothing (see concealed). */
+  brush?: Box[];
   /** Where power-ups appear on this map (random clear spots when missing). */
   powerSpots?: { x: number; z: number }[];
 }

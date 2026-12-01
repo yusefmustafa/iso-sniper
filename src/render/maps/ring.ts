@@ -4,6 +4,7 @@ import { moverAt } from '../../sim/arena';
 import { BULL_Z } from '../../sim/maps';
 import { canvasTex, css, floorMesh, glowSprite, Kit, lightPool, rng, softGlow, speckle } from './kit';
 
+import { shade } from './props';
 import type { ThemeFn } from './theme';
 
 /**
@@ -98,24 +99,44 @@ function bull(): { obj: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3
 
 const DROP = 1.4; // the ring is this far above the arena floor
 
-function table(k: Kit, b: Box, broken = false) {
-  const top = 0.78;
+const WOOD = 0x8a6440, WOOD_EDGE = 0x5a3e24, LEG = 0x5a5e64;
+
+/**
+ * A barricade of folding tables: stacked two high on their long edges, a row each side, tops
+ * facing out, legs folded flat. As tall as the box (no shoot-over cover, yusef
+ * 2026-12-01), so it reads as a wall.
+ */
+function tableWall(k: Kit, b: Box) {
   const alongX = b.w >= b.d, len = Math.max(b.w, b.d), wid = Math.min(b.w, b.d);
+  const each = b.h / 2;
   k.at(b.x, 0, b.z, alongX ? 0 : Math.PI / 2, () => {
-    if (broken) {
-      // Snapped in half: two halves folded into a V.
-      k.box(-len * 0.24, 0.2, 0, len * 0.5, 0.05, wid, 0x8a6440, { rz: 0.5, mat: 'rough' });
-      k.box(len * 0.24, 0.2, 0, len * 0.5, 0.05, wid, 0x8a6440, { rz: -0.5, mat: 'rough' });
-      k.box(0, 0, 0, len * 0.9, 0.08, wid * 0.9, 0x3a3a40, { mat: 'metal' });
-      for (let i = 0; i < 6; i++) k.box((i - 2.5) * 0.18, 0.1, (i % 2 - 0.5) * 0.4, 0.12, 0.03, 0.05, 0xb8955e, { ry: i, mat: 'rough' });
-      return;
+    // Tables on both faces of the box (a front and a back row), so the wall is as thick as it blocks.
+    for (const side of [-1, 1]) for (let i = 0; i < 2; i++) {
+      const y = i * each, zz = side * (wid / 2 - 0.04);
+      k.box(0, y, zz, len - i * 0.08, each - 0.02, 0.06, i ? shade(WOOD, 1.08) : WOOD, { mat: 'rough' });
+      k.box(0, y + each - 0.04, zz, len - i * 0.08 + 0.02, 0.03, 0.08, WOOD_EDGE, { mat: 'rough' });
+      for (const sx of [-1, 1]) k.box(sx * (len / 2 - 0.2), y + 0.06, zz - side * 0.07, 0.04, each - 0.14, 0.05, LEG, { mat: 'metal' }); // folded legs
     }
-    k.box(0, top - 0.05, 0, len, 0.05, wid, 0x8a6440, { mat: 'rough' });
-    k.box(0, top - 0.06, 0, len + 0.02, 0.02, wid + 0.02, 0x5a3e24, { mat: 'rough' });
-    for (const sx of [-1, 1]) {
-      k.box(sx * (len / 2 - 0.15), 0, 0, 0.04, top - 0.05, wid * 0.85, 0x5a5e64, { mat: 'metal', rx: 0 });
-      for (const sz of [-1, 1]) k.box(sx * (len / 2 - 0.15), 0, sz * (wid / 2 - 0.08), 0.04, top - 0.05, 0.04, 0x5a5e64, { mat: 'metal' });
+    k.box(0, b.h - 0.02, 0, len - 0.1, 0.04, wid - 0.1, 0x3a3a40, { mat: 'metal' }); // a lid of folded chairs between them
+  });
+}
+
+/** Two tables leant together into a tent in the middle of the ring, a third snapped across the top. */
+function tableTent(k: Kit, b: Box) {
+  const alongX = b.w >= b.d, len = Math.max(b.w, b.d), wid = Math.min(b.w, b.d);
+  const half = wid / 2, slope = Math.hypot(half, b.h), ang = Math.atan2(half, b.h);
+  k.at(b.x, 0, b.z, alongX ? 0 : Math.PI / 2, () => {
+    for (const s of [-1, 1]) {
+      k.atR(0, 0, s * half, s * -ang, 0, 0, () => {
+        k.box(0, 0, 0, len, slope, 0.06, s > 0 ? WOOD : shade(WOOD, 0.9), { mat: 'rough' });
+        k.box(0, slope - 0.03, 0, len + 0.02, 0.03, 0.08, WOOD_EDGE, { mat: 'rough' });
+        for (const sx of [-1, 1]) k.box(sx * (len / 2 - 0.2), 0.1, -s * 0.06, 0.04, slope - 0.3, 0.05, LEG, { mat: 'metal' });
+      });
     }
+    // The snapped table on top, its halves hanging off the ridge.
+    k.box(-len * 0.2, b.h - 0.04, 0, len * 0.45, 0.05, wid * 0.7, shade(WOOD, 1.1), { mat: 'rough', rz: 0.25 });
+    k.box(len * 0.22, b.h - 0.04, 0, len * 0.4, 0.05, wid * 0.7, shade(WOOD, 1.05), { mat: 'rough', rz: -0.3 });
+    for (let i = 0; i < 6; i++) k.box((i - 2.5) * 0.14, b.h - 0.02, (i % 2 - 0.5) * 0.3, 0.1, 0.03, 0.05, 0xb8955e, { ry: i, mat: 'rough' });
   });
 }
 
@@ -131,13 +152,19 @@ function ladder(k: Kit, b: Box) {
   k.box(b.x, h - 0.1, b.z, w + 0.1, 0.1, 0.25, 0x8a8e96, { mat: 'metal' });
 }
 
+/** Steel ring steps stood on end: a solid block as tall as the box, the stair profile on its sides. */
 function steps(k: Kit, b: Box) {
-  const n = 3;
-  for (let i = 0; i < n; i++) {
-    const t = (i + 1) / n;
-    k.box(b.x - b.w / 2 + (b.w * (i + 0.5)) / n, 0, b.z, b.w / n + 0.01, b.h * t, b.d, i % 2 ? 0x2a2a2e : 0x34343a, { mat: 'satin' });
-    k.box(b.x - b.w / 2 + (b.w * (i + 0.5)) / n, b.h * t - 0.04, b.z, b.w / n, 0.05, b.d + 0.02, 0xa8acb4, { mat: 'metal' });
-  }
+  const alongX = b.w >= b.d, len = Math.max(b.w, b.d), wid = Math.min(b.w, b.d);
+  k.at(b.x, 0, b.z, alongX ? 0 : Math.PI / 2, () => {
+    k.box(0, 0, 0, len, b.h, wid, 0x2e2e34, { mat: 'satin' });
+    // Treads, now vertical ribs up the front and back, and the padding on top.
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) k.box((i - 1) * len * 0.32, 0.08, s * (wid / 2 + 0.01), 0.06, b.h - 0.16, 0.02, 0xa8acb4, { mat: 'metal' });
+    for (const s of [-1, 1]) {
+      // The stair profile on each end.
+      for (let i = 0; i < 3; i++) k.box(s * (len / 2 + 0.01), (b.h * (i + 1)) / 3 - 0.05, -wid / 2 + (wid * (i + 0.5)) / 3, 0.02, 0.05, wid / 3, 0xa8acb4, { mat: 'metal' });
+    }
+    k.box(0, b.h, 0, len + 0.04, 0.06, wid + 0.04, 0x1a1a1e, { mat: 'satin' });
+  });
 }
 
 function chairs(k: Kit, b: Box, seed: number) {
@@ -227,8 +254,8 @@ export const ring: ThemeFn = (ctx) => {
   }
 
   // Cover.
-  ctx.boxes('table', 'tablev').forEach((b) => table(kit, b));
-  ctx.boxes('tablepile').forEach((b, i) => { table(kit, { ...b, w: b.w * 0.55, x: b.x - b.w * 0.24 }, true); table(kit, { ...b, w: b.w * 0.45, x: b.x + b.w * 0.27 }); chairs(kit, { x: b.x + 0.5, z: b.z, w: 0.5, d: 0.5, h: 0.2 }, 80 + i); });
+  ctx.boxes('table', 'tablev').forEach((b) => tableWall(kit, b));
+  ctx.boxes('tablepile').forEach((b) => tableTent(kit, b));
   for (const b of ctx.boxes('ladder')) { const s = ctx.sub(); ladder(s.kit, b); s.kit.flush(); ctx.occluder(s.obj, b, b.h); }
   ctx.boxes('steps').forEach((b) => steps(kit, b));
   ctx.boxes('chairs').forEach((b, i) => chairs(kit, b, 90 + i));

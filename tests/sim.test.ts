@@ -346,7 +346,7 @@ describe('aim line', () => {
     const g = createGame({ seed: 1, dummyP2: true });
     g.phase = 'playing';
     const [me, them] = g.players;
-    me.x = -6; me.z = 3; them.x = 6; them.z = 3.35; // cursor near the edge of their body
+    me.x = -6; me.z = 0; them.x = 6; them.z = 0.35; // cursor near the edge of their body
     const cmd = { ...emptyCommand(), aimActive: true, aim: aimThrough(me.x, me.z, them.x, them.z), ads: true };
     for (let t = 0; t < 120; t++) step(g, [cmd, emptyCommand()]);
     step(g, [{ ...cmd, fire: true }, emptyCommand()]);

@@ -1,5 +1,5 @@
 import { config as defaultConfig, type Config } from '../config';
-import { moverAt, rayToWorld } from '../sim/arena';
+import { BRUSH_SEE, concealed, moverAt, rayToWorld } from '../sim/arena';
 import { rayToBalls } from '../sim/pool';
 import { EightBot } from './eightball';
 import { emptyMask, flowTo, markBox, markSegment, navGrid, steerAlong, walkable, type NavGrid } from './nav';
@@ -691,6 +691,7 @@ export class BotBrain {
     const dx = o.x - p.x, dz = o.z - p.z;
     const d = Math.hypot(dx, dz);
     if (d < 1e-6) return true;
+    if (d > BRUSH_SEE && concealed(state.arena, o)) return false; // hidden in the brush
     const ux = dx / d, uz = dz / d;
     const { x: ox, z: oz } = shotOrigin(p.x, p.z, aimThrough(p.x, p.z, o.x, o.z));
     // Check the center and both edges of the body so a half-covered target still counts.
