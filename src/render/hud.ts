@@ -12,17 +12,15 @@ import { logoSvg } from './logo';
 import { playLogoIntro } from './logoIntro';
 
 /**
- * The logo intro (render/logoIntro.ts) plays once per visit: per tab session, since creating a match loads a new URL
- * and that must not replay it. Then the live SVG logo and its idle loop take over.
+ * The logo intro (render/logoIntro.ts) plays once per page load (a refresh plays it again), never when coming back to
+ * the menu from other screens. Then the live SVG logo and its idle loop take over.
  */
-const INTRO_KEY = 'sf-logo-intro-seen';
 let logoIntroPlayed = (() => {
-  try { return sessionStorage.getItem(INTRO_KEY) === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+  try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 })();
 const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${logoSvg(false)}</span>`;
 function startLogoIntro(wrap: HTMLElement | null) {
   if (!wrap) return;
-  try { sessionStorage.setItem(INTRO_KEY, '1'); } catch { /* private mode: it just plays again next load */ }
   playLogoIntro(wrap, () => {
     // A fresh SVG, so its idle loop starts now rather than part-way through.
     wrap.querySelector('svg.sf-logo')!.outerHTML = logoSvg(false);

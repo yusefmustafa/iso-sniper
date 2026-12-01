@@ -70,6 +70,8 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   };
   video.addEventListener('ended', () => { draw(); finish(); }, { once: true });
   video.addEventListener('error', finish, { once: true });
+  // The menu re-renders around the logo by moving its node, and taking a video out of the page pauses it: carry on.
+  video.addEventListener('pause', () => { if (!finished && !video.ended && video.currentTime > 0) setTimeout(() => { if (!finished) video.play().catch(finish); }, 0); });
   wrap.prepend(canvas);
   wrap.append(video);
   // Start a beat after the menu shows (play() waits for enough data; iOS only loads once play() is called). The
