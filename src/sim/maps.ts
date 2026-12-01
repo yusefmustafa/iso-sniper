@@ -519,4 +519,141 @@ const RANGE: MapDef = {
   practice: { x: -11.5, z: 2 },
 };
 
-export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, SKYJACK];
+
+// ---------------------------------------------------------------- Pool Hall (on the table)
+
+/**
+ * The top of a pool table (yusef 2026-12-01: "an 8-ball map"), the 8-Ball and Pool Brawl felt
+ * as a regular map. You're tiny; the balls are 1.6 m boulders and the cover. Every few seconds
+ * an unseen cue strikes one (or a mirrored pair): its whole route lights up on the felt and the
+ * cue lines up behind it for two seconds, then it's sent rolling, banks off the cushions and
+ * slows to a stop. A rolling ball kills (every mover kills; -1 in Blitz), a resting one is cover.
+ *
+ * Every roll is worked out here, once, as keys (MoverDef.keys), so the balls are a pure function
+ * of the tick like every other mover. Most strikes hit a pair of balls, each the other's turn by
+ * 180 degrees, at the same moment; the 8 rolls alone, out one way and back, then out the other
+ * way and back, so over a cycle both halves of the table face the same.
+ */
+export const POOL_HALL = {
+  width: 40, depth: 22,
+  ball: 0.8, // radius
+  speed: 15, // m/s off the cue; it slows evenly to a stop where the roll ends
+  every: 7 * 60, // ticks between strikes
+  warn: 2 * 60, // the route lights up and the cue lines up this long before the strike
+  first: 7 * 60, // the first strike: 4 s after the countdown
+  strikes: 8, // the cycle: 8 strikes, then it all starts over (every ball back where it began)
+};
+
+/** A roll from `from` along `dir` for `dist` meters, off the cushions: the corners of its route. */
+export function poolRoll(from: P, dir: P, dist: number, width = POOL_HALL.width, depth = POOL_HALL.depth, r = POOL_HALL.ball): { pts: P[]; at: number[] } {
+  const ax = width / 2 - r, az = depth / 2 - r;
+  const l = Math.sqrt(dir.x * dir.x + dir.z * dir.z);
+  let x = from.x, z = from.z, dx = dir.x / l, dz = dir.z / l, left = dist, done = 0;
+  const pts: P[] = [{ x, z }], at: number[] = [0];
+  while (left > 1e-9) {
+    const tx = dx > 0 ? (ax - x) / dx : dx < 0 ? (-ax - x) / dx : Infinity;
+    const tz = dz > 0 ? (az - z) / dz : dz < 0 ? (-az - z) / dz : Infinity;
+    const t = Math.min(tx, tz, left);
+    x += dx * t; z += dz * t; left -= t; done += t;
+    pts.push({ x, z }); at.push(done);
+    if (left > 1e-9) { if (tx <= tz) dx = -dx; if (tz <= tx) dz = -dz; }
+  }
+  return { pts, at };
+}
+
+interface PoolBallDef { n: number; start: P; rolls: { strike: number; pts: P[]; at: number[] }[] }
+
+/** One strike out, and later the same route back (so the ball ends up where it started). */
+function outAndBack(start: P, dir: P, dist: number, out: number, back: number) {
+  const o = poolRoll(start, dir, dist);
+  const total = o.at[o.at.length - 1];
+  return [{ strike: out, ...o }, { strike: back, pts: [...o.pts].reverse(), at: [...o.at].reverse().map((a) => total - a) }];
+}
+const rotRolls = (rs: PoolBallDef['rolls']) => rs.map((r) => ({ ...r, pts: r.pts.map(rot) }));
+
+/** Keys for a ball: still until each strike, then rolling, slowing evenly to rest. */
+function poolKeys(b: PoolBallDef): { keys: NonNullable<MoverDef['keys']>; hits: NonNullable<MoverDef['hits']> } {
+  const { every, speed } = POOL_HALL;
+  const q = (v: number) => Math.round(v * 1000) / 1000 || 0;
+  const keys: NonNullable<MoverDef['keys']> = [{ t: 0, x: b.start.x, z: b.start.z }];
+  const hits: NonNullable<MoverDef['hits']> = [];
+  for (const r of [...b.rolls].sort((u, v) => u.strike - v.strike)) {
+    const t0 = r.strike * every;
+    const dist = r.at[r.at.length - 1];
+    const T = (2 * dist / speed) * 60; // ticks: it covers dist slowing evenly from `speed` to 0
+    const along = (tau: number) => dist * (1 - (1 - tau / T) * (1 - tau / T));
+    const point = (s: number): P => {
+      for (let i = 1; i < r.pts.length; i++) {
+        if (s <= r.at[i] || i === r.pts.length - 1) {
+          const a = r.pts[i - 1], c = r.pts[i], k = r.at[i] > r.at[i - 1] ? Math.min(1, (s - r.at[i - 1]) / (r.at[i] - r.at[i - 1])) : 1;
+          return { x: a.x + (c.x - a.x) * k, z: a.z + (c.z - a.z) * k };
+        }
+      }
+      return r.pts[r.pts.length - 1];
+    };
+    if (keys[keys.length - 1].t < t0) keys.push({ t: t0, x: q(r.pts[0].x), z: q(r.pts[0].z) });
+    hits.push({ t: t0, speed, cue: true });
+    const taus: number[] = [];
+    for (let tau = 3; tau < T; tau += 3) taus.push(tau);
+    for (let i = 1; i < r.pts.length - 1; i++) {
+      const tau = T * (1 - Math.sqrt(1 - r.at[i] / dist)); // when it reaches the cushion
+      taus.push(tau);
+      hits.push({ t: Math.round(t0 + tau), speed: speed * (1 - tau / T), cue: false });
+    }
+    taus.sort((u, v) => u - v);
+    for (const tau of taus) { const p = point(along(tau)); keys.push({ t: t0 + tau, x: q(p.x), z: q(p.z) }); }
+    const end = r.pts[r.pts.length - 1];
+    keys.push({ t: t0 + Math.ceil(T), x: q(end.x), z: q(end.z) });
+  }
+  return { keys, hits };
+}
+
+const half = { x: 0, z: 0 };
+void half;
+// The 8: out one way and back, then out the other way and back.
+const EIGHT_DIR = { x: 0.8, z: -0.6 }, EIGHT_DIST = 26;
+const eightOut = poolRoll({ x: 0, z: 0 }, EIGHT_DIR, EIGHT_DIST);
+const eightRolls = [...outAndBack({ x: 0, z: 0 }, EIGHT_DIR, EIGHT_DIST, 1, 3), ...rotRolls(outAndBack({ x: 0, z: 0 }, EIGHT_DIR, EIGHT_DIST, 5, 7))];
+void eightOut;
+const pairA = outAndBack({ x: -16, z: -8.8 }, { x: 1, z: 0 }, 24, 0, 4);
+const pairB = outAndBack({ x: -4, z: -4.5 }, { x: -0.5, z: 0.866 }, 22, 2, 6);
+export const POOL_BALLS: PoolBallDef[] = [
+  { n: 8, start: { x: 0, z: 0 }, rolls: eightRolls },
+  { n: 3, start: pairA[0].pts[0], rolls: pairA }, { n: 11, start: rot(pairA[0].pts[0]), rolls: rotRolls(pairA) },
+  { n: 2, start: pairB[0].pts[0], rolls: pairB }, { n: 10, start: rot(pairB[0].pts[0]), rolls: rotRolls(pairB) },
+];
+
+const poolMovers: MoverDef[] = POOL_BALLS.map((b) => {
+  const r = POOL_HALL.ball;
+  return {
+    kind: b.n === 8 ? 'eightball' : 'ball', variant: b.n, len: 2 * r, wid: 2 * r, h: 2 * r,
+    path: [b.start], closed: true, period: POOL_HALL.strikes * POOL_HALL.every,
+    // Strike 0 lands at tick `first`; until the warning before it everything sits still.
+    offset: -POOL_HALL.first, from: POOL_HALL.first - POOL_HALL.warn - 60, bump: 1.1,
+    ...poolKeys(b),
+  };
+});
+
+/** Pockets: you can't step in (they're drops); the four corners and the middle of each long rail. */
+const POCKET_C = 1.7, POCKET_S = { w: 2.6, d: 1.1 };
+const POOL: MapDef = {
+  id: 'pool', name: 'Pool Hall', width: POOL_HALL.width, depth: POOL_HALL.depth,
+  // Giant bar clutter left on the felt: a chalk cube and a whisky tumbler on each side.
+  boxes: sym([
+    { x: -11, z: -1.5, w: 1.6, d: 1.6, h: 1.6, kind: 'chalk' },
+    { x: -15.5, z: -4.5, w: 1.8, d: 1.8, h: 2.4, kind: 'tumbler' },
+  ]),
+  holes: sym([
+    { x: -20 + POCKET_C / 2, z: -11 + POCKET_C / 2, w: POCKET_C, d: POCKET_C, h: 0, kind: 'pocket' },
+    { x: 20 - POCKET_C / 2, z: -11 + POCKET_C / 2, w: POCKET_C, d: POCKET_C, h: 0, kind: 'pocket' },
+    { x: 0, z: -11 + POCKET_S.d / 2, w: POCKET_S.w, d: POCKET_S.d, h: 0, kind: 'pocket' },
+  ]),
+  movers: poolMovers,
+  duel: duelAt(16),
+  corners: [{ x: -18, z: -5 }, { x: 18, z: 5 }, { x: 2.5, z: -5.2 }, { x: -2.5, z: 5.2 }], // an open table: one pair can see each other (the resting balls hide more)
+  respawns: symPts([{ x: -16, z: 0 }, { x: -18, z: -5 }, { x: -13, z: 2.5 }, { x: -9, z: -5 }, { x: -0.5, z: -4.5 }, { x: 2.5, z: -5.2 }]),
+  powerSpots: symPts([{ x: 1.5, z: -3.5 }, { x: -12, z: -6 }]),
+  practice: { x: -14, z: 3 },
+};
+
+export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, SKYJACK, POOL];
