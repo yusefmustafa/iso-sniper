@@ -455,8 +455,8 @@ const SKYJACK: MapDef = {
 /**
  * Military firing range (yusef, 2026-11-30): the Arena's layout dressed as an army range. Every
  * Blitz starts here. Sandbags, Hesco walls, ammo crates and fuel drums stand where the Arena's
- * blocks do; two low sandbag rows (shot over) add a little cover. Targets, the berm and the
- * range tower are outside the playing field.
+ * blocks do. Nothing low: everything that stands on the field blocks shots and looks it (yusef,
+ * 2026-12-01). Night, floodlights and holo targets: a dark, advanced-warfare look.
  */
 const RANGE: MapDef = {
   id: 'range', name: 'Firing Range', width: 40, depth: 25,
@@ -466,8 +466,6 @@ const RANGE: MapDef = {
     { x: -9, z: 6, w: 4, d: 1.5, h: 1.6, kind: 'hesco' },
     { x: 0, z: -9, w: 6, d: 1.2, h: 1.6, kind: 'sandbags' },
     { x: -14, z: -9, w: 2, d: 2, h: 1.6, kind: 'drums' },
-    { x: -4.6, z: -3.6, w: 2.4, d: 0.7, h: 0.9, kind: 'lowbags' },
-    { x: -13.8, z: 4.4, w: 0.7, d: 2.4, h: 0.9, kind: 'lowbags' },
   ]),
   duel: duelAt(16),
   corners: cornersAt(16, 9),
