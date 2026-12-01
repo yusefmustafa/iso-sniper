@@ -114,26 +114,26 @@ const BARN: MapDef = {
 
 const FOREST: MapDef = {
   id: 'forest', name: 'Forest', width: 42, depth: 27,
-  // Fewer, bigger trees (yusef, 2026-11-30): old giants with fat trunks, and fallen ones to hide behind.
+  // One giant tree in the middle and fallen logs for cover (yusef, 2026-11-30: the many trees,
+  // fading in and out, made it hard to tell when you were covered). Logs, rocks and the trunk are
+  // chest high and block; stumps are low, you shoot over them.
   boxes: sym([
-    { x: 0, z: 0, w: 2.4, d: 1.7, h: 1.6, kind: 'boulder' },
-    { x: -3.6, z: -3.6, w: 1.5, d: 1.5, h: 9, kind: 'tree' },
-    { x: -8.4, z: 4.2, w: 1.5, d: 1.5, h: 9, kind: 'tree' },
-    { x: -12.4, z: -6.2, w: 1.5, d: 1.5, h: 9, kind: 'tree' },
-    { x: -16.4, z: 7.4, w: 1.5, d: 1.5, h: 9, kind: 'tree' },
-    { x: -6.6, z: -10.4, w: 1.5, d: 1.5, h: 9, kind: 'tree' },
-    { x: -8.2, z: -1.6, w: 1.5, d: 4.4, h: 1.5, kind: 'logv' },
-    { x: -12.8, z: 2.2, w: 4.4, d: 1.5, h: 1.5, kind: 'log' },
-    { x: -3.6, z: 5.4, w: 4.2, d: 1.5, h: 1.5, kind: 'log' },
-    { x: -6.4, z: -6.8, w: 1.9, d: 1.5, h: 1.6, kind: 'rock' },
-    { x: -14.6, z: -2.6, w: 1.5, d: 1.3, h: 1.6, kind: 'rock' },
-    { x: -11, z: -10.9, w: 3.6, d: 1.5, h: 1.5, kind: 'log' },
+    { x: 0, z: 0, w: 3.4, d: 3.4, h: 14, kind: 'giant' },
+    { x: -6.6, z: -3.4, w: 4.2, d: 1.5, h: 1.5, kind: 'log' },
+    { x: -11.6, z: 4.4, w: 1.5, d: 4.2, h: 1.5, kind: 'logv' },
+    { x: -15, z: -6.6, w: 4, d: 1.5, h: 1.5, kind: 'log' },
+    { x: -5.2, z: 8.2, w: 4.4, d: 1.5, h: 1.5, kind: 'log' },
+    { x: -9.8, z: -9.6, w: 1.5, d: 3.6, h: 1.5, kind: 'logv' },
+    { x: -14, z: 0.8, w: 1.8, d: 1.5, h: 1.6, kind: 'rock' },
+    { x: -3.4, z: -9.4, w: 1.7, d: 1.4, h: 1.6, kind: 'rock' },
+    { x: -8.4, z: 1.6, w: 1.0, d: 1.0, h: 0.8, kind: 'stump' },
+    { x: -17.6, z: 6.2, w: 0.9, d: 0.9, h: 0.7, kind: 'stump' },
   ]),
   duel: duelAt(17.6),
   corners: cornersAt(17.4, 10.6),
-  respawns: symPts([{ x: -17.6, z: 0 }, { x: -17.4, z: -10.6 }, { x: -17.4, z: 10.6 }, { x: -9, z: 7 }, { x: -4.5, z: -7.5 }, { x: 0, z: -11 }, { x: -11.5, z: -8.4 }]),
-  powerSpots: symPts([{ x: 0, z: -3.2 }, { x: -10.4, z: -0.4 }, { x: -6.2, z: 9.8 }]),
-  practice: { x: -14, z: 0.4 },
+  respawns: symPts([{ x: -17.6, z: 0 }, { x: -17.4, z: -10.6 }, { x: -17.4, z: 10.6 }, { x: -9, z: 7.4 }, { x: -6.4, z: -6.6 }, { x: 0, z: -11 }, { x: -12.8, z: -3.2 }]),
+  powerSpots: symPts([{ x: 0, z: -4.6 }, { x: -10.6, z: -0.8 }, { x: -9.4, z: 10.6 }]),
+  practice: { x: -14.5, z: 3.4 },
 };
 
 // ---------------------------------------------------------------- Highway
