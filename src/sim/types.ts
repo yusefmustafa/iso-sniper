@@ -15,7 +15,7 @@ export interface Command {
   roll: boolean; // held state; the sim detects presses
   start: boolean; // rematch request at the end of a match
   wait: boolean; // a phone still in portrait: hold the match's first countdown until it turns
-  /** Blitz, between games: 0 nothing, 1 play the rotation's next map, 2 + i play MAP_IDS[i] instead. */
+  /** Blitz, between games: 0 nothing, 1 play the rotation's next map, 2 + i play MAP_IDS[i] instead. During a game, SKIP_GAME (dev builds) ends it. */
   next: number;
 }
 
@@ -326,20 +326,25 @@ export interface BlitzState {
 }
 
 /**
- * A Blitz match is a series of games, one per map (yusef, 2026-11-30): five maps, the first the
- * room's pick (the Firing Range by default), the next four drawn at random from the online maps.
+ * A Blitz match is a series of games, one per map (yusef, 2026-11-30): the first on the room's
+ * pick (the Firing Range by default), the rest on online maps drawn at random. First to
+ * SERIES_WINS game wins takes the Blitz. Every game has a winner (a tie goes to overtime).
  * Between games anyone can start the next map, or pick another one in its place. Whoever wins
- * the most games wins the Blitz. Part of the simulated state (rolled back with it).
+ * SERIES_WINS games first wins the Blitz. Part of the simulated state (rolled back with it).
  */
-export const SERIES_GAMES = 5;
+export const SERIES_WINS = 3; // first to 3 game wins (yusef, 2026-12-01; was a fixed 5 games)
+/** The most games a Blitz can take: every player one win short, then one more (9 with four players). */
+export const SERIES_MAX_GAMES = (SERIES_WINS - 1) * MAX_PLAYERS + 1;
+/** Command.next during a Blitz game in a dev build: end the game now (yusef: step through the series fast). */
+export const SKIP_GAME = 31;
 export interface SeriesState {
-  maps: string[]; // the maps in play order (the next one can be swapped before it starts)
+  maps: string[]; // the maps in play order, enough for the longest Blitz (the next one can be swapped before it starts)
   game: number; // the game being played (0-based)
   wins: number[]; // games won, by player slot
   winners: number[]; // each finished game's winner
   scores: number[][]; // each finished game's kills, by player slot
   totals: MatchStats; // every finished game's stats added up
-  done: boolean; // the last game is over: the final results
+  done: boolean; // someone has SERIES_WINS games: the final results
 }
 
 export interface GameState {
