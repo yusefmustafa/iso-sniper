@@ -1,0 +1,447 @@
+import * as THREE from 'three';
+import type { Box, MoverDef } from '../../sim/types';
+import { moverAt } from '../../sim/arena';
+import { BULL_Z } from '../../sim/maps';
+import { canvasTex, css, floorMesh, glowSprite, Kit, lightPool, rng, softGlow, speckle } from './kit';
+
+import type { ThemeFn } from './theme';
+
+/**
+ * Wrestling Ring: a giant ring in a packed arena. The whole map is the mat, the ropes are the
+ * edge, and the cover is what gets thrown in during a no-rules match: folding tables, a ladder,
+ * steel steps, stacked chairs, the announce desk. Camera flashes pop in the stands, the big
+ * screen over the entrance ramp plays, the ring lights blaze.
+ */
+
+const ROPES = [0xd02a2a, 0xf2f2f2, 0x2a52c8];
+const WARN = 2.2; // seconds of warning (the lane lights up) before The Bull hits the ropes
+
+/**
+ * The Bull: the ring's hazard (yusef 2026-11-30), a huge wrestler who charges a lane every 30 s.
+ * An original heavyweight: a horned bull mask, a black-and-crimson singlet with a gold belt, taped
+ * fists, a running charge with the head down and the horns out front. Faces +x.
+ */
+function bull(): { obj: THREE.Group; legs: THREE.Object3D[]; arms: THREE.Object3D[]; body: THREE.Object3D; aura: THREE.Sprite; ram: THREE.Mesh; streaks: THREE.Mesh[] } {
+  const SKIN = 0xb07850, SUIT = 0x1a1418, RED = 0xb8202a, GOLD = 0xe0b030, HORN = 0xeee4cc, BOOT = 0x141416;
+  const obj = new THREE.Group();
+  // The upper body leans into the charge; it pivots at the hips.
+  const body = new THREE.Group();
+  body.position.set(0, 1.05, 0);
+  body.rotation.z = -1.0; // bent double, head down, horns out front: a battering ram
+  const bk = new Kit(body);
+  bk.box(0, 0, 0, 0.6, 0.45, 0.76, SUIT, { mat: 'satin' }); // hips, the singlet
+  bk.box(-0.01, 0.3, 0, 0.66, 0.16, 0.82, GOLD, { mat: 'metal' }); // championship belt
+  bk.box(0.33, 0.27, 0, 0.05, 0.24, 0.34, 0xf4d860, { mat: 'metal' }); // its plate
+  bk.sphere(0, 0.82, 0, 0.56, SKIN, { seg: 14, sy: 0.82, mat: 'satin' }); // a barrel chest
+  bk.box(0.02, 0.42, 0, 0.74, 0.42, 0.86, RED, { mat: 'satin' }); // the singlet's top
+  for (const sz of [-1, 1]) bk.box(0.02, 0.8, sz * 0.24, 0.72, 0.5, 0.1, RED, { mat: 'satin' }); // straps
+  for (const sz of [-1, 1]) bk.sphere(0, 1.0, sz * 0.56, 0.26, SKIN, { seg: 12, mat: 'satin' }); // delts
+  // The mask: a bull's head, low and forward, horns sweeping out and ahead.
+  bk.sphere(0.34, 1.12, 0, 0.27, RED, { seg: 12, sy: 0.95, mat: 'satin' });
+  bk.box(0.5, 0.96, 0, 0.2, 0.2, 0.3, 0x3a1a1e, { mat: 'satin' }); // snout
+  bk.part(new THREE.TorusGeometry(0.07, 0.018, 6, 12), GOLD, 0.62, 0.98, 0, { ry: Math.PI / 2, mat: 'metal' }); // nose ring
+  for (const sz of [-1, 1]) {
+    bk.box(0.58, 1.16, sz * 0.1, 0.02, 0.06, 0.08, 0xfff2c0, { mat: 'glow' }); // eyes
+    bk.atR(0.36, 1.3, sz * 0.22, sz * -1.2, 0, -0.55, () => bk.cone(0, 0, 0, 0.1, 0.62, HORN, { seg: 10, mat: 'satin' }));
+  }
+  bk.flush();
+  obj.add(body);
+  // Arms pump; each swings from the shoulder (they lean with the body).
+  const arms: THREE.Object3D[] = [];
+  for (const sz of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(0, 1.0, sz * 0.66);
+    const ak = new Kit(arm);
+    ak.sphere(0, -0.3, 0, 0.17, SKIN, { seg: 10, sy: 1.9, mat: 'satin' }); // a huge upper arm
+    ak.sphere(0.1, -0.72, 0, 0.14, SKIN, { seg: 10, sy: 1.7, mat: 'satin' });
+    ak.box(0.12, -1.0, 0, 0.26, 0.22, 0.26, 0xf0ece0, { mat: 'rough' }); // taped fist
+    ak.flush();
+    body.add(arm); arms.push(arm);
+  }
+  // Legs: black tights, big boots, red knee pads.
+  const legs: THREE.Object3D[] = [];
+  for (const sz of [-1, 1]) {
+    const leg = new THREE.Group();
+    leg.position.set(0, 1.0, sz * 0.22);
+    const lk = new Kit(leg);
+    lk.box(0, -0.55, 0, 0.3, 0.55, 0.3, SUIT, { mat: 'satin' });
+    lk.box(0.02, -0.66, 0, 0.32, 0.18, 0.32, RED, { mat: 'satin' }); // knee pad
+    lk.box(0, -1.0, 0, 0.26, 0.45, 0.26, SUIT, { mat: 'satin' });
+    lk.box(0.05, -1.0, 0, 0.42, 0.22, 0.3, BOOT, { mat: 'glossy' }); // boot
+    lk.flush();
+    obj.add(leg); legs.push(leg);
+  }
+  // The charge itself: a hot glow round the horns, a shell of energy out front like a ram's
+  // prow, and speed streaks trailing behind. All drawn additively, so they read on any floor.
+  const aura = glowSprite(1.15, 1.25, 0, 3.2, 0xff4a18, 0.9);
+  obj.add(aura);
+  const ram = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 20, 12, -Math.PI / 2, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0xff6a2a, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+  );
+  ram.scale.set(0.75, 1.05, 1.15);
+  ram.rotation.y = Math.PI / 2; // the open side faces back
+  ram.position.set(0.55, 1.15, 0);
+  obj.add(ram);
+  const streakMat = new THREE.MeshBasicMaterial({ color: 0xffd0a0, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const streaks = Array.from({ length: 9 }, (_, i) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.035, 0.035), streakMat);
+    m.userData.y = 0.35 + ((i * 0.37) % 1) * 1.7;
+    m.userData.z = (((i * 0.61) % 1) - 0.5) * 1.6;
+    m.userData.len = 1.4 + ((i * 0.29) % 1) * 2.2;
+    m.userData.ph = (i * 0.43) % 1;
+    obj.add(m);
+    return m;
+  });
+  return { obj, legs, arms, body, aura, ram, streaks };
+}
+
+const DROP = 1.4; // the ring is this far above the arena floor
+
+function table(k: Kit, b: Box, broken = false) {
+  const top = 0.78;
+  const alongX = b.w >= b.d, len = Math.max(b.w, b.d), wid = Math.min(b.w, b.d);
+  k.at(b.x, 0, b.z, alongX ? 0 : Math.PI / 2, () => {
+    if (broken) {
+      // Snapped in half: two halves folded into a V.
+      k.box(-len * 0.24, 0.2, 0, len * 0.5, 0.05, wid, 0x8a6440, { rz: 0.5, mat: 'rough' });
+      k.box(len * 0.24, 0.2, 0, len * 0.5, 0.05, wid, 0x8a6440, { rz: -0.5, mat: 'rough' });
+      k.box(0, 0, 0, len * 0.9, 0.08, wid * 0.9, 0x3a3a40, { mat: 'metal' });
+      for (let i = 0; i < 6; i++) k.box((i - 2.5) * 0.18, 0.1, (i % 2 - 0.5) * 0.4, 0.12, 0.03, 0.05, 0xb8955e, { ry: i, mat: 'rough' });
+      return;
+    }
+    k.box(0, top - 0.05, 0, len, 0.05, wid, 0x8a6440, { mat: 'rough' });
+    k.box(0, top - 0.06, 0, len + 0.02, 0.02, wid + 0.02, 0x5a3e24, { mat: 'rough' });
+    for (const sx of [-1, 1]) {
+      k.box(sx * (len / 2 - 0.15), 0, 0, 0.04, top - 0.05, wid * 0.85, 0x5a5e64, { mat: 'metal', rx: 0 });
+      for (const sz of [-1, 1]) k.box(sx * (len / 2 - 0.15), 0, sz * (wid / 2 - 0.08), 0.04, top - 0.05, 0.04, 0x5a5e64, { mat: 'metal' });
+    }
+  });
+}
+
+function ladder(k: Kit, b: Box) {
+  // A steel A-frame, standing in the middle of the ring.
+  const h = b.h, spread = b.d / 2 - 0.05, w = b.w - 0.1;
+  for (const s of [-1, 1]) {
+    k.atR(b.x, 0, b.z + s * spread * 0.5, s * 0.17, 0, 0, () => {
+      for (const sx of [-1, 1]) k.box(sx * w / 2, 0, 0, 0.07, h, 0.07, 0xb8bcc4, { mat: 'metal' });
+      for (let y = 0.35; y < h - 0.1; y += 0.34) k.box(0, y, 0, w, 0.05, 0.08, 0xd8dce4, { mat: 'metal' });
+    });
+  }
+  k.box(b.x, h - 0.1, b.z, w + 0.1, 0.1, 0.25, 0x8a8e96, { mat: 'metal' });
+}
+
+function steps(k: Kit, b: Box) {
+  const n = 3;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 1) / n;
+    k.box(b.x - b.w / 2 + (b.w * (i + 0.5)) / n, 0, b.z, b.w / n + 0.01, b.h * t, b.d, i % 2 ? 0x2a2a2e : 0x34343a, { mat: 'satin' });
+    k.box(b.x - b.w / 2 + (b.w * (i + 0.5)) / n, b.h * t - 0.04, b.z, b.w / n, 0.05, b.d + 0.02, 0xa8acb4, { mat: 'metal' });
+  }
+}
+
+function chairs(k: Kit, b: Box, seed: number) {
+  const r = rng(seed);
+  const n = Math.round(b.h / 0.11);
+  for (let i = 0; i < n; i++) {
+    const y = i * 0.11;
+    k.at(b.x + (r() - 0.5) * 0.08, y, b.z + (r() - 0.5) * 0.08, (r() - 0.5) * 0.5, () => {
+      k.box(0, 0, 0, b.w * 0.86, 0.05, b.d * 0.8, 0x7a7e86, { mat: 'metal' });
+      k.box(0, 0.03, -b.d * 0.38, b.w * 0.86, 0.08, 0.04, 0x9a9ea6, { mat: 'metal' });
+    });
+  }
+  // One chair thrown on top, upright.
+  k.at(b.x, b.h, b.z, r() * 3, () => {
+    k.box(0, 0.42, 0, 0.44, 0.04, 0.42, 0x8a8e96, { mat: 'metal' });
+    k.box(0, 0.44, -0.2, 0.44, 0.42, 0.03, 0x8a8e96, { mat: 'metal' });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * 0.2, 0, sz * 0.18, 0.03, 0.44, 0.03, 0x5a5e64, { mat: 'metal' });
+  });
+}
+
+function announce(k: Kit, b: Box) {
+  k.box(b.x, 0, b.z, b.w, b.h - 0.02, b.d, 0x111114, { mat: 'satin' });
+  k.box(b.x, b.h - 0.04, b.z, b.w + 0.04, 0.04, b.d + 0.04, 0x2a2a30, { mat: 'satin' });
+  k.box(b.x, b.h * 0.45, b.z + b.d / 2 + 0.01, b.w * 0.8, 0.3, 0.01, 0xd8b030, { mat: 'satin' }); // gold banner
+  for (const s of [-0.9, 0, 0.9]) {
+    k.box(b.x + s, b.h, b.z - 0.15, 0.5, 0.32, 0.05, 0x1a1a1e, { mat: 'satin', rx: -0.15 });
+    k.box(b.x + s, b.h + 0.02, b.z - 0.13, 0.42, 0.25, 0.01, 0x6ab8ff, { mat: 'glow', rx: -0.15 });
+    k.box(b.x + s, b.h, b.z + 0.15, 0.22, 0.04, 0.16, 0x2a2a30); // headset
+  }
+}
+
+export const ring: ThemeFn = (ctx) => {
+  const { arena, kit, group, low } = ctx;
+  const W = arena.width, D = arena.depth, hx = W / 2, hz = D / 2;
+  const r = rng(71);
+
+  // The mat: white canvas, the logo in the middle, scuffs, a blue border band.
+  const tex = canvasTex(1024, Math.round(1024 * (D / W)), (g, w, h) => {
+    speckle(g, w, h, 0xbdbcb8, [{ color: 0xaeada8, n: 2600, size: [1, 4], alpha: 0.35 }, { color: 0xcac9c4, n: 1600, size: [1, 3], alpha: 0.5 }], 41);
+    const px = (x: number) => ((x + hx) / W) * w, pz = (z: number) => ((z + hz) / D) * h;
+    g.strokeStyle = css(0x2a52c8, 0.9); g.lineWidth = (0.5 / W) * w;
+    g.strokeRect(px(-hx + 0.6), pz(-hz + 0.6), px(hx - 0.6) - px(-hx + 0.6), pz(hz - 0.6) - pz(-hz + 0.6));
+    // Logo: a big red star in a ring with the name.
+    const cx = w / 2, cy = h / 2, R = (5 / W) * w;
+    g.fillStyle = css(0x1a1a1e, 0.92); g.beginPath(); g.ellipse(cx, cy, R, R, 0, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = css(0xd8b030); g.lineWidth = (0.3 / W) * w; g.beginPath(); g.ellipse(cx, cy, R * 0.92, R * 0.92, 0, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = css(0xd02a2a);
+    g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i / 10) * Math.PI * 2, rr = i % 2 ? R * 0.28 : R * 0.68; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+    g.fill();
+    g.fillStyle = css(0xf4f2ee); g.font = `900 ${Math.round(R * 0.28)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('SNIPEFIGHT', cx, cy + R * 0.78);
+    // Scuffs and a few stains.
+    const rr = rng(3);
+    for (let i = 0; i < 50; i++) { g.fillStyle = `rgba(90,80,70,${0.05 + rr() * 0.1})`; g.beginPath(); g.ellipse(rr() * w, rr() * h, 8 + rr() * 30, 3 + rr() * 10, rr() * 3, 0, Math.PI * 2); g.fill(); }
+  });
+  group.add(floorMesh(W, D, tex, 0xffffff, 0.8));
+  // The apron skirt down to the arena floor, the floor itself, the ringside barrier.
+  const skirt = canvasTex(512, 64, (g, w, h) => {
+    g.fillStyle = '#111116'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#d8b030'; g.font = '900 34px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('★ SNIPEFIGHT ★', w / 2, h / 2 + 2);
+  }, [4, 1]);
+  for (const [x, z, len, ry] of [[0, hz, W, 0], [0, -hz, W, Math.PI], [hx, 0, D, Math.PI / 2], [-hx, 0, D, -Math.PI / 2]] as const) {
+    const t = skirt.clone(); t.needsUpdate = true; t.repeat.set(len / 9, 1);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, DROP), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }));
+    m.position.set(x, -DROP / 2, z); m.rotation.y = ry;
+    group.add(m);
+  }
+  group.add(floorMesh(260, 260, canvasTex(64, 64, (g, w, h) => speckle(g, w, h, 0x1a1a20, [{ color: 0x24242c, n: 200, size: [1, 3], alpha: 0.6 }], 2), [50, 50]), 0xffffff, 0.9, -DROP));
+  for (const [x, z, w, d] of [[0, hz + 3.2, W + 6.8, 0.4], [0, -hz - 3.2, W + 6.8, 0.4], [hx + 3.2, 0, 0.4, D + 6.8], [-hx - 3.2, 0, 0.4, D + 6.8]] as const) {
+    kit.box(x, -DROP, z, w, 1.1, d, 0x1a3a8a, { mat: 'satin' });
+    kit.box(x, -DROP + 1.1, z, w + 0.05, 0.12, d + 0.12, 0x2a52c8, { mat: 'satin' });
+  }
+
+  // Corner posts and turnbuckles, and three ropes all round.
+  const corners = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]] as const;
+  for (const [x, z] of corners) {
+    kit.cyl(x, -DROP, z, 0.14, DROP + 1.55, 0xc8ccd4, { seg: 12, mat: 'metal' });
+    for (let i = 0; i < 3; i++) kit.box(x, 0.32 + i * 0.4, z, 0.36, 0.28, 0.36, ROPES[i], { mat: 'satin', ry: Math.PI / 4 });
+    kit.sphere(x, 1.58, z, 0.16, 0xc8ccd4, { seg: 10, mat: 'metal' });
+  }
+  for (let i = 0; i < 4; i++) {
+    const [x0, z0] = corners[i], [x1, z1] = corners[(i + 1) % 4];
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    for (let j = 0; j < 3; j++) kit.at((x0 + x1) / 2, 0.45 + j * 0.4, (z0 + z1) / 2, Math.atan2(-(z1 - z0), x1 - x0), () => kit.rod(0, 0, 0, 0.045, len, ROPES[j], { seg: 8, mat: 'satin' }));
+  }
+
+  // Cover.
+  ctx.boxes('table', 'tablev').forEach((b) => table(kit, b));
+  ctx.boxes('tablepile').forEach((b, i) => { table(kit, { ...b, w: b.w * 0.55, x: b.x - b.w * 0.24 }, true); table(kit, { ...b, w: b.w * 0.45, x: b.x + b.w * 0.27 }); chairs(kit, { x: b.x + 0.5, z: b.z, w: 0.5, d: 0.5, h: 0.2 }, 80 + i); });
+  for (const b of ctx.boxes('ladder')) { const s = ctx.sub(); ladder(s.kit, b); s.kit.flush(); ctx.occluder(s.obj, b, b.h); }
+  ctx.boxes('steps').forEach((b) => steps(kit, b));
+  ctx.boxes('chairs').forEach((b, i) => chairs(kit, b, 90 + i));
+  ctx.boxes('announce').forEach((b) => announce(kit, b));
+
+  // The stands: tiers of seats rising away from the ring on every side.
+  const spots: { x: number; y: number; z: number; ph: number; face: number }[] = [];
+  const tiers = low ? 6 : 9;
+  for (let t = 0; t < tiers; t++) {
+    const off = 6 + t * 1.25, y = -DROP + t * 0.65;
+    for (const s of [-1, 1]) {
+      for (let x = -hx - off + 1; x < hx + off - 1; x += low ? 1.1 : 0.85) if (s < 0 || t > 1) spots.push({ x: x + (r() - 0.5) * 0.3, y, z: s * (hz + off), ph: r() * 6, face: s < 0 ? 0 : Math.PI });
+      for (let z = -hz - off + 1; z < hz + off - 1; z += low ? 1.1 : 0.85) {
+        if (s < 0 && z > -6 && z < 6) continue; // the entrance ramp
+        if (s > 0 && t <= 1) continue;
+        spots.push({ x: s * (hx + off), y, z: z + (r() - 0.5) * 0.3, ph: r() * 6, face: s < 0 ? -Math.PI / 2 : Math.PI / 2 });
+      }
+    }
+    kit.box(0, y - 0.65, -hz - off, W + off * 2, 0.65, 1.25, 0x22222a, { mat: 'satin', shadow: false });
+    kit.box(0, y - 0.65, hz + off, W + off * 2, 0.65, 1.25, 0x22222a, { mat: 'satin', shadow: false });
+    kit.box(hx + off, y - 0.65, 0, 1.25, 0.65, D + off * 2, 0x22222a, { mat: 'satin', shadow: false });
+    for (const z of [-hz - off * 0.5 - 3, hz + off * 0.5 + 3]) kit.box(-hx - off, y - 0.65, z, 1.25, 0.65, D / 2 + off - 6, 0x22222a, { mat: 'satin', shadow: false });
+  }
+  const pg = (() => {
+    const g = new THREE.Group(); const k = new Kit(g);
+    k.box(0, 0, 0, 0.42, 0.85, 0.3, 0xffffff); k.sphere(0, 1.0, 0, 0.14, 0xffffff, { seg: 6 });
+    const [m] = k.flush(); return m.geometry;
+  })();
+  const crowd = new THREE.InstancedMesh(pg, new THREE.MeshLambertMaterial({ color: 0xffffff }), spots.length);
+  const shirts = [0x2a2a34, 0x8a2a2a, 0x9a9a9a, 0x2a4a8a, 0x5a5a5a, 0x8a7a4a, 0x1a1a22, 0xb85a2a];
+  spots.forEach((_, i) => crowd.setColorAt(i, new THREE.Color(shirts[i % shirts.length]).multiplyScalar(0.5 + r() * 0.35)));
+  group.add(crowd);
+
+  // Entrance ramp and the big screen up the left.
+  kit.box(-hx - 14, -DROP, 0, 20, 0.6, 5, 0x1a1a22, { mat: 'satin' });
+  kit.box(-hx - 14, -DROP + 0.6, 0, 20, 0.02, 4.4, 0x2a2a6a, { mat: 'glossy' });
+  for (const s of [-1, 1]) for (let x = -hx - 22; x < -hx - 5; x += 3) kit.box(x, -DROP + 0.6, s * 2.4, 0.25, 0.12, 0.25, 0xd8b030, { mat: 'glow' });
+  const screenMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uTime; varying vec2 vUv;
+      void main(){
+        vec2 p = vUv - 0.5; p.x *= 2.2;
+        float a = atan(p.y, p.x), d = length(p);
+        float star = step(d, 0.18 + 0.08 * cos(a * 5.0 + uTime));
+        float rays = 0.5 + 0.5 * sin(a * 12.0 - uTime * 4.0);
+        vec3 col = mix(vec3(0.05, 0.08, 0.25), vec3(0.85, 0.12, 0.12), rays * smoothstep(0.7, 0.1, d));
+        col = mix(col, vec3(1.0, 0.82, 0.25), star);
+        vec2 px = fract(vUv * vec2(160.0, 70.0));
+        col *= 0.7 + 0.3 * step(0.2, px.x) * step(0.2, px.y);
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+    toneMapped: false,
+  });
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(16, 7), screenMat);
+  screen.position.set(-hx - 24, 4.6, 0);
+  screen.rotation.y = Math.PI / 2;
+  group.add(screen);
+  kit.box(-hx - 24.3, -DROP, 0, 0.5, 9.8, 17, 0x111116, { mat: 'satin', shadow: false });
+
+  // Ring lights: a bright pool on the mat, beams from the rig high above the stands.
+  group.add(lightPool(0, 0, 16, 0xfff4e4, 0.12, 0.02));
+  const flashes = Array.from({ length: low ? 14 : 28 }, () => {
+    const p = spots[Math.floor(r() * spots.length)];
+    const s = glowSprite(p.x, p.y + 1.1, p.z, 1.4, 0xffffff, 0);
+    group.add(s);
+    return { s, t: r() * 4, p };
+  });
+  // Pyro: sparks shoot up either side of the ramp now and then.
+  const pyro = Array.from({ length: low ? 20 : 40 }, (_, i) => {
+    const s = glowSprite(0, 0, 0, 0.35, i % 2 ? 0xffc040 : 0xff6a20, 0);
+    group.add(s);
+    return { s, x: -hx - 5.5, z: (i % 2 ? 1 : -1) * 2.6, y0: -DROP + 0.6, vx: (r() - 0.5) * 1.5, vy: 6 + r() * 5, vz: (r() - 0.5) * 1.5, t: -1 };
+  });
+
+  // The Bull's two lanes. Before each charge his lane lights up, red chevrons running the way he
+  // will, and the pyro at his end goes off: you have about two seconds to get clear.
+  const lanes = [1, -1].map((side) => {
+    const tex = canvasTex(256, 64, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      g.fillStyle = 'rgba(255,40,40,0.35)'; g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(255,90,60,0.95)';
+      for (let i = 0; i < 4; i++) { const x = i * 64; g.beginPath(); g.moveTo(x + 8, 6); g.lineTo(x + 34, h / 2); g.lineTo(x + 8, h - 6); g.lineTo(x + 22, h - 6); g.lineTo(x + 48, h / 2); g.lineTo(x + 22, 6); g.closePath(); g.fill(); }
+      g.fillStyle = 'rgba(255,220,200,0.9)'; g.fillRect(0, 0, w, 3); g.fillRect(0, h - 3, w, 3);
+    }, [W / 4, 1]);
+    tex.wrapS = THREE.RepeatWrapping;
+    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, 1.9), mat);
+    mesh.rotation.x = -Math.PI / 2;
+    if (side < 0) mesh.rotation.z = Math.PI; // its chevrons point the way he runs on that lane
+    mesh.position.set(0, 0.025, side * BULL_Z);
+    mesh.renderOrder = 3;
+    group.add(mesh);
+    const flare = glowSprite(-side * (hx + 0.4), 1.2, side * BULL_Z, 4, 0xff3020, 0);
+    group.add(flare);
+    return { side, tex, mat, flare };
+  });
+  let bullView: (ReturnType<typeof bull> & { m: MoverDef }) | null = null;
+  const mover = (m: MoverDef) => {
+    if (m.kind !== 'bull') return new THREE.Group();
+    bullView = { ...bull(), m };
+    return bullView.obj;
+  };
+  /** Seconds until The Bull next comes through the ropes (0 while he's on the mat), and which lane. */
+  const nextCharge = (m: MoverDef, tick: number) => {
+    for (let k = 0; k <= WARN * 60; k += 3) {
+      const at = moverAt(m, tick + k);
+      if (Math.abs(at.x) < hx + 0.5) return { secs: k / 60, side: at.z > 0 ? 1 : -1 };
+    }
+    return null;
+  };
+
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+  let nextPyro = 2, lastWarn = 0, wasOnMat = false, slam = 0, rumbleNow = 0, dustT = 0, dustI = 0;
+  const dustMat = () => new THREE.SpriteMaterial({ map: softGlow(), color: 0x6a5e52, transparent: true, opacity: 0, depthWrite: false });
+  const dust = Array.from({ length: low ? 40 : 80 }, () => {
+    const sp = new THREE.Sprite(dustMat());
+    sp.visible = false;
+    group.add(sp);
+    return { s: sp, life: -1, x: 0, z: 0, vx: 0, vy: 0, vz: 0 };
+  });
+  return {
+    mover,
+    rumble: () => rumbleNow,
+    look: { bg: 0x08080c, fog: [0x0c0c14, 50, 120], hemi: [0xd8d8ff, 0x2a2a34, 1.1], sun: [0xfff6ea, 2.8], sunPos: [-4, 34, 6], exposure: 1.0, fpsBg: 0x10101a },
+    update: (f) => {
+      const t = f.time;
+      screenMat.uniforms.uTime.value = t;
+      spots.forEach((p, i) => {
+        const hop = Math.max(0, Math.sin(t * 5 + p.ph)) * (Math.sin(t * 0.3 + p.ph) > 0.4 ? 0.22 : 0.03);
+        v.set(p.x, p.y + hop, p.z);
+        q.setFromAxisAngle(up, p.face);
+        crowd.setMatrixAt(i, m4.compose(v, q, sc));
+      });
+      crowd.instanceMatrix.needsUpdate = true;
+      for (const fl of flashes) {
+        fl.t -= f.dt;
+        if (fl.t <= 0) { fl.t = 0.5 + r() * 5; const p = spots[Math.floor(r() * spots.length)]; fl.s.position.set(p.x, p.y + 1.15, p.z); }
+        (fl.s.material as THREE.SpriteMaterial).opacity = fl.t > 0.45 ? 0 : fl.t > 0.38 ? 1 : 0;
+      }
+      // The Bull: hidden off the mat, a pumping sprint on it; his lane flashes before he comes.
+      if (bullView) {
+        const b = bullView, at = moverAt(b.m, f.tick);
+        const onMat = Math.abs(at.x) < hx + 1.2;
+        b.obj.visible = onMat;
+        if (onMat && !wasOnMat) slam = 0.85; // he bursts through the ropes
+        wasOnMat = onMat;
+        // A flat-out charge: legs a blur, arms swept back, the whole body driving forward.
+        const run = f.time * 24;
+        b.legs.forEach((l, j) => { l.rotation.z = Math.sin(run + j * Math.PI) * 1.15; });
+        b.arms.forEach((a, j) => { a.rotation.z = 1.05 + Math.sin(run + j * Math.PI) * 0.35; });
+        b.body.position.y = 1.0 + Math.abs(Math.sin(run)) * 0.1;
+        b.body.rotation.x = Math.sin(run) * 0.08; // shoulders roll with each stride
+        (b.aura.material as THREE.SpriteMaterial).opacity = 0.75 + 0.25 * Math.sin(f.time * 40);
+        b.aura.scale.setScalar(3 + 0.4 * Math.sin(f.time * 31));
+        (b.ram.material as THREE.MeshBasicMaterial).opacity = 0.24 + 0.12 * Math.sin(f.time * 47);
+        for (const st of b.streaks) {
+          const u = (f.time * 3.2 + st.userData.ph) % 1; // each streak slides back and fades out
+          st.scale.x = st.userData.len;
+          st.position.set(-0.2 - u * 3 - st.userData.len / 2, st.userData.y, st.userData.z);
+          st.visible = u < 0.85;
+        }
+        // Dust kicked up behind him, a puff every couple of frames.
+        if (onMat) {
+          dustT -= f.dt;
+          while (dustT <= 0) {
+            dustT += 0.025;
+            const d = dust[dustI++ % dust.length];
+            d.life = 0;
+            d.x = at.x - at.hx * 0.5 + (r() - 0.5) * 0.4; d.z = at.z + (r() - 0.5) * 1.2;
+            d.vx = -at.hx * (1 + r() * 2) + (r() - 0.5); d.vz = (r() - 0.5) * 2.4; d.vy = 0.6 + r() * 1.2;
+          }
+        }
+        for (const d of dust) {
+          if (d.life < 0) continue;
+          d.life += f.dt;
+          const k = d.life / 0.8;
+          if (k >= 1) { d.life = -1; d.s.visible = false; continue; }
+          d.s.visible = true;
+          d.s.position.set(d.x + d.vx * d.life, 0.15 + d.vy * d.life, d.z + d.vz * d.life);
+          d.s.scale.setScalar(0.5 + k * 1.6);
+          (d.s.material as THREE.SpriteMaterial).opacity = 0.7 * (1 - k);
+        }
+        // The ground shakes while he's on the mat, and hard as he comes through the ropes.
+        slam = Math.max(0, slam - f.dt * 2.5);
+        rumbleNow = onMat ? Math.max(0.5, slam) : 0;
+        const next = nextCharge(b.m, f.tick);
+        for (const l of lanes) {
+          const on = next && next.side === l.side ? next : null;
+          // Warning: a pulse that quickens as he gets close; while he runs, a steady glow.
+          const pulse = on ? (on.secs > 0 ? 0.45 + 0.45 * Math.sin(f.time * (10 + (WARN - on.secs) * 8)) : 0.55) : 0;
+          l.mat.opacity += (pulse - l.mat.opacity) * Math.min(1, f.dt * 14);
+          l.tex.offset.x = -f.time * 1.5;
+          (l.flare.material as THREE.SpriteMaterial).opacity = on && on.secs > 0 ? 0.6 + 0.4 * Math.sin(f.time * 20) : 0;
+        }
+        // Pyro at his end of the ring as the warning starts.
+        if (next && next.secs > 0 && t - lastWarn > 3) {
+          lastWarn = t;
+          for (const p of pyro) { p.t = r() * 0.3; p.vy = 6 + r() * 5; p.vx = (r() - 0.5) * 1.5; p.vz = (r() - 0.5) * 1.5; p.x = -next.side * (hx + 0.6); p.z = next.side * BULL_Z + (r() - 0.5) * 2; p.y0 = 0; p.s.position.set(p.x, 0, p.z); }
+        }
+      }
+      nextPyro -= f.dt;
+      if (nextPyro <= 0) { nextPyro = 7 + r() * 6; for (const p of pyro) { p.t = r() * 0.4; p.vy = 6 + r() * 5; p.vx = (r() - 0.5) * 1.5; p.vz = (r() - 0.5) * 1.5; p.x = -hx - 5.5; p.z = (pyro.indexOf(p) % 2 ? 1 : -1) * 2.6; p.y0 = -DROP + 0.6; p.s.position.set(p.x, p.y0, p.z); } }
+      for (const p of pyro) {
+        if (p.t < 0) continue;
+        p.t += f.dt;
+        const tt = p.t;
+        p.s.position.set(p.x + p.vx * tt, p.y0 + p.vy * tt - 4.9 * tt * tt, p.z + p.vz * tt);
+        (p.s.material as THREE.SpriteMaterial).opacity = tt < 1.6 ? 1 - tt / 1.6 : 0;
+        if (tt > 1.6) p.t = -1;
+      }
+    },
+  };
+};
+
+

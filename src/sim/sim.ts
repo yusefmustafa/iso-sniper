@@ -1,11 +1,11 @@
 import { config as defaultConfig, type Config } from '../config';
-import { defaultArena, rayHitWorld, rayToCircle, rayToWorld, resolveCircle } from './arena';
+import { defaultArena, moverAt, pickMap, seriesMaps, rayHitWorld, updateMovers, rayToCircle, rayToWorld, resolveCircle } from './arena';
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
-import { emptyStats, MAX_PLAYERS, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire } from './types';
+import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire } from './types';
 
 /**
  * The game rules. step() is a pure function of (state, commands, config):
@@ -59,6 +59,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
     phaseCharges: 0, rollPhased: false, railshotShots: 0, shotgunShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0,
+    railWindTicks: 0,
   };
 }
 
@@ -70,11 +71,15 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
 export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: number; rules?: MatchRules } = {}, cfg: Config = defaultConfig): GameState {
   const n = Math.max(2, Math.min(MAX_PLAYERS, opts.players ?? 2));
   const rules = opts.rules ? { ...opts.rules } : { mode: 'hp' as const, hp: cfg.maxHp, minutes: 1 };
+  const seed = opts.seed ?? 12345;
+  // Blitz plays a series of maps; the first is the room's pick.
+  const series = rules.mode === 'blitz' ? newSeries(n, pickMap(rules.map, seed), seed) : undefined;
   const state: GameState = {
     tick: 0, seed: opts.seed ?? 12345, phase: 'countdown', phaseTicks: secToTicks(cfg.countdownTime, cfg),
-    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : undefined), events: [],
+    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : series ? series.maps[0] : pickMap(rules.map, seed)), events: [],
     rules, blitz: rules.mode === 'blitz' || rules.mode === 'pool' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
     pool: rules.mode === 'pool' ? newPool(n, cfg) : undefined,
+    series,
     pickups: [], pickupClock: 0, nextPickupId: 1, wires: [], rails: [], waiting: 0,
   };
   resetPickups(state, cfg);
@@ -83,6 +88,10 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
   state.events.push({ type: 'roundStart', round: 1 });
   return state;
 }
+
+const newSeries = (n: number, first: string, seed: number) => ({
+  maps: seriesMaps(first, seed, SERIES_MAX_GAMES), game: 0, wins: Array(n).fill(0), winners: [], scores: [], totals: emptyStats(n), done: false,
+});
 
 const newBlitz = (n: number, rules: MatchRules, cfg: Config) =>
   ({ clock: secToTicks(rules.minutes * 60, cfg), overtime: false, respawnTicks: Array(n).fill(0) });
@@ -130,6 +139,7 @@ export const gunUp = (p: PlayerState) => p.stance !== 'roll' && p.stance !== 'sp
 export function step(state: GameState, commands: Command[], cfg: Config = defaultConfig): void {
   state.events = [];
   state.tick++;
+  updateMovers(state.arena, state.tick); // moving cover is where this tick puts it, on every peer
 
   if (state.slowmoTicks > 0) state.slowmoTicks--;
 
@@ -181,14 +191,24 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
       state.players.forEach((p) => integrate(state, p, cfg, true));
       if (state.pool) tickPool(state, cfg, timeScale(state, cfg) / cfg.tickRate, false); // the balls roll to a stop
       // Either player can call the rematch. It goes through the sim so both
-      // machines restart on the same tick.
-      if (state.slowmoTicks === 0 && commands.some((c) => c?.start)) restartMatch(state, cfg);
+      // machines restart on the same tick. Between Blitz games it starts the next map instead.
+      if (state.slowmoTicks !== 0) return;
+      if (state.series && !state.series.done) {
+        // The lowest slot's press wins a tie, so every peer picks the same map.
+        // Nobody pressed anything: the next map starts by itself (yusef: keep the momentum).
+        const c = commands.find((k) => k && (k.next > 0 || k.start));
+        if (c) nextGame(state, c.next || 1, cfg);
+        else if (--state.phaseTicks <= 0) nextGame(state, 1, cfg);
+      } else if (commands.some((c) => c?.start)) restartMatch(state, cfg);
       return;
     case 'playing':
       break;
   }
 
   if (state.blitz) tickClock(state, cfg);
+  // Dev builds: Auto-win game ends a Blitz game now with whoever pressed it as the winner (the lowest slot if two did).
+  const auto = cfg.devSkip && state.series && state.phase === 'playing' ? commands.findIndex((c) => c?.next === SKIP_GAME) : -1;
+  if (auto >= 0) { endBlitz(state, auto, cfg, true); return; }
 
   // The practice dummy normally gets empty commands; the dev toggle can make it shoot.
   // Players who are out this round (free-for-all) do nothing until the next one.
@@ -199,6 +219,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
     else if (state.blitz && --state.blitz.respawnTicks[p.id] <= 0) blitzRespawn(state, p.id, cfg);
   }
   separatePlayers(state, cfg);
+  if (state.arena.movers) bumpPlayers(state, cfg);
   if (state.phase === 'playing' && state.pool) tickPool(state, cfg, timeScale(state, cfg) / cfg.tickRate, true);
   if (state.eight) { if (state.phase === 'playing') tickEight(state, cfg); return; } // eight: no wires or power-ups
   if (state.phase === 'playing') tickRails(state, cfg);
@@ -231,6 +252,19 @@ export function soleLeader(state: GameState): number | null {
 
 function endBlitz(state: GameState, winner: number, cfg: Config, timeUp: boolean) {
   state.phase = 'matchEnd';
+  const sr = state.series;
+  if (sr) {
+    sr.wins[winner]++;
+    sr.winners.push(winner);
+    sr.scores.push([...state.score]);
+    const t = sr.totals, g = state.stats;
+    for (let i = 0; i < t.kills.length; i++) {
+      t.shots[i] += g.shots[i]; t.hits[i] += g.hits[i]; t.charged[i] += g.charged[i]; t.kills[i] += g.kills[i];
+      t.deaths[i] += g.deaths[i]; t.pickups[i] += g.pickups[i]; t.longest[i] = Math.max(t.longest[i], g.longest[i]);
+    }
+    sr.done = sr.wins[winner] >= SERIES_WINS || sr.game >= sr.maps.length - 1;
+    state.phaseTicks = secToTicks(SERIES_NEXT_TIME, cfg); // counts down once the slow motion is over
+  }
   state.slowmoTicks = secToTicks(cfg.finalShotSlowmoTime / cfg.finalShotSlowmo, cfg);
   state.events.push({ type: 'matchWon', player: winner, timeUp });
 }
@@ -318,17 +352,20 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   const mlen = dhypot(mx, mz);
   if (mlen > 1) { mx /= mlen; mz /= mlen; }
   const moving = mlen > 0.15;
-  const wantsAds = !!c?.ads;
+  // Rail Gun wind-up: you stay in the kneel until the shot goes off.
+  const winding = p.railWindTicks > 0;
+  const wantsAds = !!c?.ads || winding;
 
   // Aim: explicit aim input wins. A gamepad with an idle right stick faces the move direction.
   // Aim keeps tracking during a roll (the flip is drawn along the roll direction).
-  if (c) {
+  // A Rail Gun wind-up can lock the aim, so the beam goes where the laser froze (a window to dodge).
+  if (c && !(winding && cfg.railWindupLockAim >= 0.5)) {
     if (c.aimActive) p.aim = c.aim;
     else if (moving && !wantsAds && p.stance !== 'kneel' && p.stance !== 'roll') p.aim = datan2(mz, mx);
   }
 
   // Roll start (buffered press)
-  if (p.rollBuffer > 0 && p.rollCooldownTicks === 0 && p.stance !== 'roll') {
+  if (p.rollBuffer > 0 && p.rollCooldownTicks === 0 && p.stance !== 'roll' && !winding) {
     p.rollBuffer = 0;
     // Roll toward the move direction (falls back to the aim when standing still), or always toward the aim.
     const towardAim = cfg.rollTowardCursor >= 0.5 || !moving;
@@ -411,9 +448,19 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   // Rail Gun: no shot until the kneel has charged (a press before that is dropped).
   if (p.stance === 'kneel' && !isCharged(p, cfg)) p.fireBuffer = 0;
   // Fire (buffered press). The gun-raise delay after a sprint only holds back ADS, not hipfire.
-  if (p.fireBuffer > 0 && p.boltTicks === 0 && p.stance !== 'roll' && p.stance !== 'sprint') {
+  if (p.railWindTicks > 0) {
+    // Rail Gun wind-up: the shot goes off railWindupTime after the press. A hit (which knocks you
+    // out of the kneel) cancels it and you keep the shot.
     p.fireBuffer = 0;
-    fire(state, p, cfg);
+    if (!isCharged(p, cfg) || !holdsRailGun(p)) p.railWindTicks = 0;
+    else if (--p.railWindTicks === 0) fire(state, p, cfg);
+  } else if (p.fireBuffer > 0 && p.boltTicks === 0 && p.stance !== 'roll' && p.stance !== 'sprint') {
+    p.fireBuffer = 0;
+    const windup = secToTicks(cfg.railWindupTime, cfg);
+    if (windup > 0 && p.railshotShots > 0 && p.fpsrailShots === 0 && isCharged(p, cfg)) {
+      p.railWindTicks = windup;
+      state.events.push({ type: 'railWindup', player: p.id });
+    } else fire(state, p, cfg);
   }
 
   // Movement velocity
@@ -483,6 +530,39 @@ function integrate(state: GameState, p: PlayerState, cfg: Config, frictionOnly: 
   p.x += (p.vx + kx) * dt;
   p.z += (p.vz + kz) * dt;
   resolveCircle(state.arena, p, hitRadius(p, cfg));
+}
+
+/**
+ * Moving vehicles (highway traffic, baggage trains) shove anyone in their way out to the side
+ * they are on, like a short knockback. Nobody is hurt; it just throws you out of the lane.
+ */
+const BUMP_DIST = 2.4; // meters a shove carries you
+function bumpPlayers(state: GameState, cfg: Config) {
+  const ms = state.arena.movers!, base = state.arena.moverBase ?? 0;
+  for (let i = 0; i < ms.length; i++) {
+    const m = ms[i];
+    if (!m.bump) continue;
+    const b = state.arena.boxes[base + i];
+    const at = moverAt(m, state.tick);
+    for (const p of state.players) {
+      if (p.hp <= 0 || (p.knockTicks > 0 && m.harmless)) continue;
+      const r = hitRadius(p, cfg) + 0.12;
+      const cx = Math.max(b.x - b.w / 2, Math.min(p.x, b.x + b.w / 2));
+      const cz = Math.max(b.z - b.d / 2, Math.min(p.z, b.z + b.d / 2));
+      if ((p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz) > r * r) continue;
+      // Out to the side of the vehicle the player is on (across its heading), and a little forward.
+      const side = (p.x - b.x) * -at.hz + (p.z - b.z) * at.hx >= 0 ? 1 : -1;
+      const ox = -at.hz * side + at.hx * 0.35, oz = at.hx * side + at.hz * 0.35;
+      const ol = dhypot(ox, oz);
+      p.knockX = (ox / ol) * m.bump * BUMP_DIST / cfg.knockbackTime;
+      p.knockZ = (oz / ol) * m.bump * BUMP_DIST / cfg.knockbackTime;
+      p.knockTicks = secToTicks(cfg.knockbackTime, cfg);
+      state.events.push({ type: 'bumped', player: p.id, x: p.x, z: p.z, kind: m.kind });
+      // Moving things kill outright (yusef 2026-11-30): the player is their own killer, so Blitz
+      // takes a point off them (applyHit). Respawn protection and a shield still save you.
+      if (!m.harmless && p.invulnTicks <= 0 && applyHit(state, p, p, false, ox / ol, oz / ol, cfg, m.bump * BUMP_DIST, p.hp)) return;
+    }
+  }
 }
 
 function separatePlayers(state: GameState, cfg: Config) {
@@ -877,7 +957,7 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
   o.invulnTicks = harmless ? 0 : secToTicks(cfg.invulnTime, cfg);
   // Getting shot breaks your aim.
   // Getting hit cancels focus and any charge (empowered shot included); focus needs a fresh press.
-  o.ads = false; o.adsTicks = 0; o.adsLock = true;
+  o.ads = false; o.adsTicks = 0; o.adsLock = true; o.railWindTicks = 0;
   if (o.stance === 'kneel') o.stance = 'normal';
   state.hitstop = charged ? cfg.chargedHitstopFrames : cfg.hitstopFrames;
   state.events.push({ type: 'hit', player: o.id, by: p.id, damage, dirX: dx, dirZ: dz });
@@ -886,13 +966,16 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
   // Dying drops every power-up you held.
   clearPowerups(o);
   // Last one standing wins the round. In a duel that is the first kill.
-  state.stats.kills[p.id]++;
+  // Killed by the map (p is o): no kill, and in Blitz a point off (it can go negative).
+  const self = p.id === o.id;
+  if (!self) state.stats.kills[p.id]++;
+  state.stats.deaths[o.id]++;
   if (sb) { sb.respawnTicks[o.id] = secToTicks(SANDBOX_RESPAWN_TIME, cfg); return false; } // no rounds in the sandbox
   const standing = state.players.filter((q) => q.hp > 0);
   const bz = state.blitz;
   if (bz) {
     // Blitz: a kill is a point, and the player comes back after a moment. In overtime, the kill that breaks the tie wins.
-    state.score[p.id]++;
+    state.score[p.id] += self ? -1 : 1;
     bz.respawnTicks[o.id] = secToTicks(cfg.respawnTime, cfg);
     state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length });
     const w = bz.overtime ? soleLeader(state) : null;
@@ -933,8 +1016,50 @@ export function respawn(state: GameState, id: number, cfg: Config = defaultConfi
   if (state.sandbox) state.sandbox.respawnTicks[id] = 0;
 }
 
+/** Seconds the standings stay up between Blitz games before the next map starts by itself (5 s, then 3, 2, 1). */
+export const SERIES_NEXT_TIME = 8;
+
+/**
+ * Blitz: on to the next game of the series. `next` is 1 for the rotation's next map, or 2 + i to
+ * play MAP_IDS[i] there instead (a map later in the rotation trades places with it).
+ */
+export function nextGame(state: GameState, next: number, cfg: Config = defaultConfig): void {
+  const sr = state.series;
+  if (!sr || sr.done) return;
+  const at = sr.game + 1;
+  const pick = next >= 2 ? MAP_IDS[next - 2] : undefined;
+  if (pick && pick !== sr.maps[at]) {
+    const later = sr.maps.indexOf(pick, at + 1);
+    if (later >= 0) sr.maps[later] = sr.maps[at];
+    sr.maps[at] = pick;
+  }
+  sr.game = at;
+  state.arena = defaultArena(state.players.length, sr.maps[at]);
+  updateMovers(state.arena, state.tick);
+  newGame(state, cfg);
+}
+
+/** Clear the scores and stats and start a game from its countdown. */
+function newGame(state: GameState, cfg: Config) {
+  state.score = state.players.map(() => 0);
+  state.stats = emptyStats(state.players.length);
+  state.round = 1;
+  state.hitstop = 0;
+  if (state.blitz) state.blitz = newBlitz(state.players.length, state.rules, cfg);
+  state.slowmoTicks = 0;
+  resetRound(state, cfg);
+}
+
 /** Start a fresh match keeping the same players (and dummy setting). */
 export function restartMatch(state: GameState, cfg: Config = defaultConfig): void {
+  if (state.series) {
+    // A new Blitz: the first map again, and four fresh ones after it.
+    const first = state.series.maps[0];
+    state.series = newSeries(state.players.length, first, (nextRandom(state) * 0x7fffffff) | 0);
+    if (state.arena.map !== first) { state.arena = defaultArena(state.players.length, first); updateMovers(state.arena, state.tick); }
+    newGame(state, cfg);
+    return;
+  }
   state.score = state.players.map(() => 0);
   state.stats = emptyStats(state.players.length);
   state.round = 1;

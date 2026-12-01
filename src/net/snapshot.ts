@@ -1,5 +1,5 @@
 import { clonePool, hashPool } from '../sim/pool';
-import { POWERUP_KINDS, type GameState, type Phase, type Stance } from '../sim/types';
+import { cloneStats, MAP_IDS, POWERUP_KINDS, type GameState, type Phase, type Stance } from '../sim/types';
 
 /** Copy everything the sim mutates. The arena is static during a match, so it is shared. */
 export function cloneState(s: GameState): GameState {
@@ -11,7 +11,10 @@ export function cloneState(s: GameState): GameState {
       ...s.eight, balls: s.eight.balls.map((b) => ({ ...b })), groups: [...s.eight.groups], rot: [...s.eight.rot], sunk: [...s.eight.sunk],
       potted: [...s.eight.potted], fouls: [...s.eight.fouls],
     } : undefined,
-    stats: { shots: [...s.stats.shots], hits: [...s.stats.hits], charged: [...s.stats.charged], longest: [...s.stats.longest], kills: [...s.stats.kills] },
+    stats: cloneStats(s.stats),
+    series: s.series ? {
+      ...s.series, maps: [...s.series.maps], wins: [...s.series.wins], winners: [...s.series.winners], scores: s.series.scores.map((x) => [...x]), totals: cloneStats(s.series.totals),
+    } : undefined,
   };
 }
 
@@ -21,8 +24,13 @@ const STANCES: Stance[] = ['normal', 'sprint', 'roll', 'kneel'];
 /** 32-bit FNV-1a over every simulated number, used to detect desyncs between peers. */
 export function hashState(s: GameState): number {
   const nums: number[] = [s.tick, s.seed, PHASES.indexOf(s.phase), s.phaseTicks, s.round, ...s.score, s.hitstop, s.slowmoTicks,
-    ...s.stats.shots, ...s.stats.hits, ...s.stats.charged, ...s.stats.longest, ...s.stats.kills, s.players.length, s.waiting];
+    ...s.stats.shots, ...s.stats.hits, ...s.stats.charged, ...s.stats.longest, ...s.stats.kills, ...s.stats.deaths, ...s.stats.pickups, s.players.length, s.waiting];
   if (s.blitz) nums.push(s.blitz.clock, +s.blitz.overtime, ...s.blitz.respawnTicks);
+  const sr = s.series;
+  if (sr) {
+    nums.push(sr.game, +sr.done, ...sr.wins, ...sr.winners, ...sr.maps.map((m) => MAP_IDS.indexOf(m)), ...sr.totals.kills, ...sr.totals.shots, ...sr.totals.pickups);
+    for (const g of sr.scores) nums.push(...g);
+  }
   if (s.pool) hashPool(s.pool, nums);
   const pl = s.eight;
   if (pl) {
@@ -39,7 +47,7 @@ export function hashState(s: GameState): number {
     nums.push(p.x, p.z, p.vx, p.vz, p.aim, p.hp, STANCES.indexOf(p.stance), +p.ads, p.adsTicks, p.boltTicks, p.boltTotalTicks, p.gunRaiseTicks,
       p.rollTicks, p.rollDirX, p.rollDirZ, p.rollCooldownTicks, p.sinceRollTicks, p.fireBuffer, p.rollBuffer,
       p.knockX, p.knockZ, p.knockTicks, p.stunTicks, p.invulnTicks, +p.adsLock, p.sprintRamp, p.sprintBlockTicks, +p.prevFire, +p.prevRoll,
-      p.phaseCharges, +p.rollPhased, p.railshotShots, p.shotgunShots, p.ricochetShots, p.tripwireShots, p.shield, p.fpsrailShots);
+      p.phaseCharges, +p.rollPhased, p.railshotShots, p.shotgunShots, p.ricochetShots, p.tripwireShots, p.shield, p.fpsrailShots, p.railWindTicks);
   }
   const bytes = new Uint8Array(new Float64Array(nums).buffer);
   let h = 0x811c9dc5;

@@ -1,6 +1,6 @@
 import type { Config } from '../config';
 import { nextRandom } from './rng';
-import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type GameState, type Pickup, type PlayerState, type PowerupKind } from './types';
+import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type Box, type GameState, type Pickup, type PlayerState, type PowerupKind } from './types';
 
 /**
  * Power-ups: bubbles on the floor that you run into to take.
@@ -30,7 +30,11 @@ const secToTicks = (s: number, cfg: Config) => Math.round(s * cfg.tickRate);
 /** True when a circle of radius r at (x, z) is inside the arena and touches no cover. */
 export function clearSpot(arena: Arena, x: number, z: number, r: number): boolean {
   if (Math.abs(x) > arena.width / 2 - r || Math.abs(z) > arena.depth / 2 - r) return false;
-  for (const b of arena.boxes) {
+  return clearOf(arena.boxes, x, z, r) && (!arena.holes || clearOf(arena.holes, x, z, r));
+}
+
+function clearOf(boxes: Box[], x: number, z: number, r: number): boolean {
+  for (const b of boxes) {
     const cx = Math.max(b.x - b.w / 2, Math.min(x, b.x + b.w / 2));
     const cz = Math.max(b.z - b.d / 2, Math.min(z, b.z + b.d / 2));
     const dx = x - cx, dz = z - cz;
@@ -71,8 +75,32 @@ export const PRACTICE_PADS: { kind: PowerupKind; x: number; z: number }[] = [
 /** Kinds that are internal tests: only dev builds give them a practice pad. */
 export const TEST_KINDS: readonly PowerupKind[] = ['fpsrail'];
 
-export function practicePickups(testPads = true): Pickup[] {
-  return PRACTICE_PADS.filter((p) => testPads || !TEST_KINDS.includes(p.kind)).map((p, i) => ({ id: i + 1, kind: p.kind, x: p.x, z: p.z, life: 0, pad: true, cooldown: 0 }));
+/** Where practice starts you on the Yard; PRACTICE_PADS are laid out from here. */
+export const PRACTICE_HOME = { x: -14, z: 0 };
+
+/**
+ * The practice pads for a player starting at `you`: the Yard's row moved along with you. On a
+ * themed map, a pad that would land in cover slides to the nearest clear spot.
+ */
+export function practicePads(arena: Arena | undefined, you = PRACTICE_HOME) {
+  const ox = you.x - PRACTICE_HOME.x, oz = you.z - PRACTICE_HOME.z;
+  return PRACTICE_PADS.map((p) => {
+    let x = p.x + ox, z = p.z + oz;
+    if (arena && !clearSpot(arena, x, z, 0.8)) {
+      search: for (let ring = 1; ring <= 24; ring++) {
+        for (let k = 0; k < 8 * ring; k++) {
+          const a = (k / (8 * ring)) * Math.PI * 2;
+          const tx = Math.round((x + Math.cos(a) * ring * 0.4) * 20) / 20, tz = Math.round((z + Math.sin(a) * ring * 0.4) * 20) / 20;
+          if (clearSpot(arena, tx, tz, 0.8)) { x = tx; z = tz; break search; }
+        }
+      }
+    }
+    return { kind: p.kind, x, z };
+  });
+}
+
+export function practicePickups(testPads = true, arena?: Arena, you?: { x: number; z: number }): Pickup[] {
+  return practicePads(arena, you).filter((p) => testPads || !TEST_KINDS.includes(p.kind)).map((p, i) => ({ id: i + 1, kind: p.kind, x: p.x, z: p.z, life: 0, pad: true, cooldown: 0 }));
 }
 
 /** Pickup state for the start of a match or HP round. */
@@ -131,6 +159,7 @@ export function tickPickups(state: GameState, cfg: Config) {
       if (dx * dx + dz * dz > r * r) continue;
       const dropped = grant(p, k.kind, cfg);
       state.events.push({ type: 'pickup', player: p.id, kind: k.kind, x: k.x, z: k.z });
+      state.stats.pickups[p.id]++;
       // Swapping the shotgun for another gun power-up drops the shotgun on the floor.
       if (dropped.includes('shotgun')) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim });
       if (k.pad) k.cooldown = Math.max(1, secToTicks(cfg.pickupPadRespawn, cfg));
@@ -154,9 +183,12 @@ export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS.filter((k
 function spawnRandom(state: GameState, cfg: Config) {
   const kind = MATCH_SPAWN_KINDS[Math.min(MATCH_SPAWN_KINDS.length - 1, Math.floor(nextRandom(state) * MATCH_SPAWN_KINDS.length))];
   const a = state.arena;
+  const spots = a.powerSpots;
   for (let tries = 0; tries < 16; tries++) {
-    const x = (nextRandom(state) * 2 - 1) * (a.width / 2 - 2);
-    const z = (nextRandom(state) * 2 - 1) * (a.depth / 2 - 2);
+    // A map with power-up spots uses those; otherwise anywhere open.
+    const spot = spots?.length ? spots[Math.min(spots.length - 1, Math.floor(nextRandom(state) * spots.length))] : null;
+    const x = spot ? spot.x : (nextRandom(state) * 2 - 1) * (a.width / 2 - 2);
+    const z = spot ? spot.z : (nextRandom(state) * 2 - 1) * (a.depth / 2 - 2);
     if (!clearSpot(a, x, z, 1)) continue;
     if (state.players.some((p) => p.hp > 0 && (p.x - x) ** 2 + (p.z - z) ** 2 < 25)) continue;
     if (state.pickups.some((k) => (k.x - x) ** 2 + (k.z - z) ** 2 < 16)) continue;

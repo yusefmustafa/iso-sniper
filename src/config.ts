@@ -16,7 +16,7 @@ export const config = {
 
   // Movement
   walkSpeed: 4.725, // movement speeds were +5% on 2026-11-28 (from 4.5 / 7.5 / 1.5, roll 5 m)
-  sprintSpeed: 7.875,
+  sprintSpeed: 8.465, // +7.5% on 2026-11-30 (from 7.875)
   adsSpeed: 1.575,
   accelTime: 0.08, // time to reach full speed from rest
   stopTime: 0.06, // time to stop from full speed
@@ -42,6 +42,8 @@ export const config = {
   hipSpreadSprintDeg: 16, // hipBloom: spread at full sprint speed
   boltTime: 1.2,
   kneelChargeTime: 0.75, // Rail Gun: Aim kneels and charges this long before it can fire
+  railWindupTime: 0.25, // Rail Gun: the shot goes off this long after the press (a wind-up; 0 = instant). Added 2026-12-01
+  railWindupLockAim: 1, // 1 = the aim freezes during the Rail Gun wind-up (the beam goes where the laser froze)
   chargedBeamRadius: 0.25, // the empowered shot is a thick beam: it hits anyone within this many meters of its line
   chargedPierce: 1, // 1 = the empowered shot goes through every player on its line (walls still stop it)
   chargedBoltTime: 0.6, // reload after an empowered shot (a normal shot reloads in boltTime)
@@ -87,6 +89,7 @@ export const config = {
   tripwireLifetime: 12, // seconds a wire stays up (0 = until someone trips it or the round ends)
   tripwireSnap: 1, // 1 = a wire snaps after it catches someone, 0 = it stays up
   tripwireMax: 4, // at most this many wires on the map; a new one takes down the oldest
+  devSkip: 0, // 1 (dev builds, set by main.ts) = the menu's Skip game ends a Blitz game now; the host's value counts online
 
   // Pool Brawl (sim/pool.ts). Online, the host's numbers are used.
   poolBallRadius: 0.45,

@@ -15,11 +15,13 @@ export interface Command {
   roll: boolean; // held state; the sim detects presses
   start: boolean; // rematch request at the end of a match
   wait: boolean; // a phone still in portrait: hold the match's first countdown until it turns
+  /** Blitz, between games: 0 nothing, 1 play the rotation's next map, 2 + i play MAP_IDS[i] instead. During a game, SKIP_GAME (dev builds) ends it. */
+  next: number;
 }
 
 export const emptyCommand = (): Command => ({
   moveX: 0, moveZ: 0, aim: 0, aimActive: false,
-  sprint: false, ads: false, fire: false, roll: false, start: false, wait: false,
+  sprint: false, ads: false, fire: false, roll: false, start: false, wait: false, next: 0,
 });
 
 export type Stance = 'normal' | 'sprint' | 'roll' | 'kneel';
@@ -65,6 +67,7 @@ export interface PlayerState {
   tripwireShots: number; // rifle shots left that string a tripwire along their line
   shield: number; // Shield: hits a bubble shield will still absorb (it breaks on the first)
   fpsrailShots: number; // FPS Railgun (practice test): a Rail Gun whose charged shot is aimed in first person
+  railWindTicks: number; // Rail Gun: >0 while the shot winds up after the press (it goes off when this reaches 0)
 }
 
 /** The power-ups. Order matters: it is the index the RNG picks and the hash stores. */
@@ -132,6 +135,35 @@ export interface Box {
   w: number; // size along X
   d: number; // size along Z
   h: number; // height (render only for now)
+  /** What the map draws here (render only: 'hay', 'car', ...). Missing: a plain block. */
+  kind?: string;
+}
+
+/**
+ * A piece of cover that drives around the map (highway traffic, a baggage train). Its box sits
+ * in `arena.boxes` (from `arena.moverBase` on) and is moved there at the start of every tick to
+ * where its path puts it at that tick, so it is a pure function of `state.tick`: rollback
+ * rewinds it for free, and every peer agrees. Only + - * / and %: no trig, so no engine drift.
+ */
+export interface MoverDef {
+  kind: string; // what the map draws ('car', 'truck', 'tug', 'cart', ...)
+  len: number; // size along its heading
+  wid: number; // size across it
+  h: number;
+  path: { x: number; z: number }[]; // axis-aligned legs (a diagonal leg uses a square box)
+  closed: boolean; // a loop, or one way (both ends off the map, it jumps back to the start)
+  period: number; // ticks for one run of the path
+  offset: number; // ticks it is ahead of the others on the same path
+  /** Holds still (where it is at this tick) until this tick. */
+  from?: number;
+  variant?: number; // render only: which color or model
+  /** Runs into players: shoves them out of its way, sideways. */
+  bump?: number;
+  /**
+   * Every moving object kills a player it runs into (they lose a point in Blitz; yusef, 2026-11-30:
+   * "they should all kill you"). Only small, clearly harmless things are spared: set this for those.
+   */
+  harmless?: boolean;
 }
 
 export interface Arena {
@@ -145,6 +177,15 @@ export interface Arena {
   respawns: { x: number; z: number }[];
   /** Pool Brawl tables only: holes along the rails. Balls and players whose center crosses one fall in. */
   pockets?: { x: number; z: number; r: number }[];
+  /** The map id (MAPS in sim/arena.ts) this arena was built from. */
+  map?: string;
+  /** Drops: open air (off a train roof, a wing). Players can't walk into them; shots fly over. */
+  holes?: Box[];
+  /** Moving cover. Their boxes are arena.boxes[moverBase + i]. */
+  movers?: MoverDef[];
+  moverBase?: number;
+  /** Where power-ups appear on this map (random clear spots when missing). */
+  powerSpots?: { x: number; z: number }[];
 }
 
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
@@ -158,12 +199,14 @@ export type SimEvent =
   | { type: 'tripwire'; wire: number; player: number; ax: number; az: number; bx: number; bz: number } // a wire is strung (it then grows from a to b)
   | { type: 'railBurn'; player: number; owner: number; x: number; z: number } // someone ran into a Rail Gun's lingering trail
   | { type: 'tripped'; wire: number; player: number; owner: number; x: number; z: number } // someone walked into a wire and it snapped
+  | { type: 'bumped'; player: number; x: number; z: number; kind: string } // a moving vehicle shoved someone out of its way
   | { type: 'pickup'; player: number; kind: PowerupKind; x: number; z: number }
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last shotgun shell is spent (or it was swapped for another gun power-up)
   | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
   | { type: 'hit'; player: number; by: number; damage: number; dirX: number; dirZ: number }
   | { type: 'charged'; player: number }
+  | { type: 'railWindup'; player: number } // a Rail Gun press: the shot goes off railWindupTime later
   | { type: 'boltReady'; player: number }
   | { type: 'roll'; player: number }
   | { type: 'kneel'; player: number }
@@ -223,12 +266,17 @@ export interface MatchStats {
   charged: number[]; // Rail Gun (charged kneel) hits
   longest: number[]; // longest hit, meters
   kills: number[]; // players eliminated
+  deaths: number[]; // times killed (by anyone, or the map)
+  pickups: number[]; // power-ups collected
 }
 
 export const MAX_PLAYERS = 4;
 
 const zeros = (n: number) => Array.from({ length: n }, () => 0);
-export const emptyStats = (n = 2): MatchStats => ({ shots: zeros(n), hits: zeros(n), charged: zeros(n), longest: zeros(n), kills: zeros(n) });
+export const emptyStats = (n = 2): MatchStats => ({ shots: zeros(n), hits: zeros(n), charged: zeros(n), longest: zeros(n), kills: zeros(n), deaths: zeros(n), pickups: zeros(n) });
+export const cloneStats = (s: MatchStats): MatchStats => ({
+  shots: [...s.shots], hits: [...s.hits], charged: [...s.charged], longest: [...s.longest], kills: [...s.kills], deaths: [...s.deaths], pickups: [...s.pickups],
+});
 
 /**
  * The match rules the host picks in the room. Blitz (the default): a timed match,
@@ -240,28 +288,65 @@ export type GameMode = 'blitz' | 'hp' | 'pool' | 'eight';
 export interface MatchRules {
   mode: GameMode;
   hp: number; // HP mode: health per player (1, 3 or 5)
-  minutes: number; // Blitz: match length (1 to 10)
+  minutes: number; // Blitz: length of each game, in 15 second steps (1 to 10 minutes)
+  map?: string; // Blitz and HP: a map id from MAP_ORDER, or 'random' (picked from the match seed)
 }
 export const HP_CHOICES = [1, 3, 5];
 export const MINUTES_MIN = 1;
 export const MINUTES_MAX = 10;
-export const DEFAULT_RULES: MatchRules = { mode: 'blitz', hp: 3, minutes: 1 };
+export const MINUTES_STEP = 0.25; // 15 seconds
+/** Blitz (yusef, 2026-11-30): 1:15 games, five maps, starting on the Firing Range. */
+export const DEFAULT_RULES: MatchRules = { mode: 'blitz', hp: 3, minutes: 1.25, map: 'range' };
+
+/** A game length as the clock shows it: 1.25 -> "1:15". */
+export const minutesText = (m: number) => { const s = Math.round(m * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 /** Anything off the wire (or out of storage) made into valid rules. */
 export function cleanRules(r: unknown): MatchRules {
   const o = (r && typeof r === 'object' ? r : {}) as Partial<MatchRules>;
   const mode: GameMode = o.mode === 'hp' || o.mode === 'pool' || o.mode === 'eight' ? o.mode : 'blitz';
   const hp = HP_CHOICES.includes(Number(o.hp)) ? Number(o.hp) : DEFAULT_RULES.hp;
-  const m = Math.round(Number(o.minutes));
+  const m = Math.round(Number(o.minutes) / MINUTES_STEP) * MINUTES_STEP;
   const minutes = Number.isFinite(m) ? Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) : DEFAULT_RULES.minutes;
-  return { mode, hp, minutes };
+  const map = typeof o.map === 'string' && (o.map === 'random' || MAP_IDS.includes(o.map)) ? o.map : DEFAULT_RULES.map;
+  return { mode, hp, minutes, map };
 }
+
+/**
+ * The maps a room can pick, in menu order. Kept here (not in sim/arena.ts, which imports this
+ * file) so rules can be checked without the map data; tests make sure the two lists agree.
+ * The plain Arena ('yard') isn't one: it's the Practice map only (yusef 2026-11-30).
+ */
+export const PRACTICE_MAP = 'yard';
+export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'skyjack'];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {
   clock: number; // ticks left in the match
   overtime: boolean; // time ran out on a tie: the next kill that breaks it ends the match
   respawnTicks: number[]; // by player slot: ticks until a killed player comes back
+}
+
+/**
+ * A Blitz match is a series of games, one per map (yusef, 2026-11-30): the first on the room's
+ * pick (the Firing Range by default), the rest on online maps drawn at random. First to
+ * SERIES_WINS game wins takes the Blitz. Every game has a winner (a tie goes to overtime).
+ * Between games anyone can start the next map, or pick another one in its place. Whoever wins
+ * SERIES_WINS games first wins the Blitz. Part of the simulated state (rolled back with it).
+ */
+export const SERIES_WINS = 3; // first to 3 game wins (yusef, 2026-12-01; was a fixed 5 games)
+/** The most games a Blitz can take: every player one win short, then one more (9 with four players). */
+export const SERIES_MAX_GAMES = (SERIES_WINS - 1) * MAX_PLAYERS + 1;
+/** Command.next during a Blitz game in a dev build: end the game now (yusef: step through the series fast). */
+export const SKIP_GAME = 31;
+export interface SeriesState {
+  maps: string[]; // the maps in play order, enough for the longest Blitz (the next one can be swapped before it starts)
+  game: number; // the game being played (0-based)
+  wins: number[]; // games won, by player slot
+  winners: number[]; // each finished game's winner
+  scores: number[][]; // each finished game's kills, by player slot
+  totals: MatchStats; // every finished game's stats added up
+  done: boolean; // someone has SERIES_WINS games: the final results
 }
 
 export interface GameState {
@@ -279,6 +364,7 @@ export interface GameState {
   events: SimEvent[]; // cleared at the start of every step
   rules: MatchRules; // fixed for the match; every peer gets the host's copy
   blitz?: BlitzState; // Blitz and Pool Brawl matches (the clock and respawns)
+  series?: SeriesState; // Blitz matches only: the five-map rotation
   pool?: PoolState; // Pool Brawl matches only
   eight?: EightState; // 8-Ball matches only
   pickups: Pickup[]; // power-ups on the floor
