@@ -9,24 +9,6 @@ import { PLAYER_COLORS } from './scene';
 import { PALETTE } from '../colors';
 import { photoFromFile } from '../profile';
 import { logoSvg } from './logo';
-import { playLogoIntro } from './logoIntro';
-
-/**
- * The logo intro (render/logoIntro.ts) plays once per page load (a refresh plays it again), never when coming back to
- * the menu from other screens. Then the live SVG logo and its idle loop take over.
- */
-let logoIntroPlayed = (() => {
-  try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
-})();
-const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${logoSvg(false)}</span>`;
-function startLogoIntro(wrap: HTMLElement | null) {
-  if (!wrap) return;
-  playLogoIntro(wrap, () => {
-    // A fresh SVG, so its idle loop starts now rather than part-way through.
-    wrap.querySelector('svg.sf-logo')!.outerHTML = logoSvg(false);
-    wrap.classList.remove('playing');
-  });
-}
 import { formatCode } from '../net/roomCode';
 import { modeAllowed } from '../devTools';
 import { isTouchDevice } from '../input/touch';
@@ -337,13 +319,7 @@ export class Hud {
         <div class="foot"><button data-id="cancel" class="linkish">Leave</button></div>`;
     }
     const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
-    // Keep the logo node across re-renders, so its one-time lock-on intro isn't restarted or cut off.
-    const logo = this.join.querySelector('h1');
-    const intro = !logo && !logoIntroPlayed;
-    this.join.innerHTML = `<h1>${logo ? '' : logoHtml(intro)}</h1>${body}`;
-    if (intro) startLogoIntro(this.join.querySelector<HTMLElement>('h1 .sf-logo-wrap'));
-    logoIntroPlayed = true;
-    if (logo) this.join.querySelector('h1')!.replaceWith(logo);
+    this.join.innerHTML = `<h1>${logoSvg()}</h1>${body}`;
     this.setupStage(view);
     const codeInput = this.join.querySelector<HTMLInputElement>('input.code');
     if (codeInput && typedCode) codeInput.value = typedCode;
