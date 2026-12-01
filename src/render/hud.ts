@@ -8,6 +8,7 @@ import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE } from '../colors';
 import { photoFromFile } from '../profile';
+import { logoSvg } from './logo';
 import { formatCode } from '../net/roomCode';
 import { modeAllowed } from '../devTools';
 import { isTouchDevice } from '../input/touch';
@@ -318,7 +319,10 @@ export class Hud {
         <div class="foot"><button data-id="cancel" class="linkish">Leave</button></div>`;
     }
     const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
-    this.join.innerHTML = `<h1>SNIPEFIGHT</h1>${body}`;
+    // Keep the logo node across re-renders, so its one-time lock-on intro isn't restarted or cut off.
+    const logo = this.join.querySelector('h1');
+    this.join.innerHTML = `<h1>${logo ? '' : logoSvg(true)}</h1>${body}`;
+    if (logo) this.join.querySelector('h1')!.replaceWith(logo);
     this.setupStage(view);
     const codeInput = this.join.querySelector<HTMLInputElement>('input.code');
     if (codeInput && typedCode) codeInput.value = typedCode;
