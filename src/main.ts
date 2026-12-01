@@ -79,7 +79,6 @@ const settingsUi = new SettingsUi(document.body);
 // Live tuning (the ` panel) is a dev tool, for practice only: online, both sims must run on identical numbers.
 // The production build never loads it.
 let tuning: { hide(): void } | null = null;
-config.shieldSpawns = DEV_TOOLS ? 1 : 0; // the Shield is dev only (yusef, 2026-12-01)
 config.devSkip = DEV_TOOLS ? 1 : 0; // the menu's Skip game (dev builds only; online the host's copy decides)
 if (DEV_TOOLS) void import('./dev/tuning').then((t) => { tuning = t.createTuningPanel(() => mode === 'online'); });
 let savedConfig: Config | null = null; // our own values, restored after an online match imports the host's
