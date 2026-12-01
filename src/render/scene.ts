@@ -22,6 +22,7 @@ import { CAM_DIST, camTune, OLD_PITCH, pitchRad } from './camTune';
 import { DEFAULT_LOOK, ThemeInstance, type Look } from './maps/theme';
 import { THEMES } from './maps';
 import { RangeTargetsFx } from './rangeTargets';
+import { shotHitsTarget } from '../sim/rangeTargets';
 
 /**
  * The renderer only reads game state and sim events. It never changes the
@@ -750,9 +751,12 @@ export class GameRenderer {
       // Once the empowered shot is ready the laser stops where the thick beam would (at the wall when it
       // pierces), and shows its width.
       // In eight the shot ignores players and stops on the first ball.
-      const end = state.eight
+      const pierces = superShot || (charged && config.chargedPierce >= 0.5);
+      let end = state.eight
         ? Math.min(rayToWorld(state.arena, o0.x, o0.z, fwdX, fwdZ, config.shotRange), firstBall(state.eight, o0.x, o0.z, fwdX, fwdZ).dist)
-        : traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, beamR, config, superShot || (charged && config.chargedPierce >= 0.5), { throughCover: superShot }).dist;
+        : traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, beamR, config, pierces, { throughCover: superShot }).dist;
+      // Practice Range: the laser stops on a standing target the way the shot will.
+      if (state.sandbox?.targets && !pierces) end = shotHitsTarget(state, o0.x, o0.z, fwdX, fwdZ, end, beamR)?.t ?? end;
       const tip = Math.min(end, MUZZLE_REACH - (settings.rifleLength === 'short' ? 0.28 : 0) - MUZZLE_OFFSET * 0.5);
       const ox = o0.x + fwdX * tip, oz = o0.z + fwdZ * tip;
       const dist = Math.max(0.001, end - tip);
