@@ -856,6 +856,8 @@ body.touchscreen .scope-hint { display: none; }
 .sf-logo.intro .r { animation: sf-range calc(0.3s * var(--s)) ease-out backwards var(--d); }
 .sf-logo.intro .r:nth-of-type(1) { animation-delay: calc(var(--d) + 1.4s * var(--s)); }
 .sf-logo.intro .r:nth-of-type(2) { animation-delay: calc(var(--d) + 1.48s * var(--s)); }
+/* Held on its empty first frame while the Ronin flipbook loads (render/hud.ts). */
+.sf-logo.intro.wait, .sf-logo.intro.wait * { animation-play-state: paused !important; }
 /* The idle loop's other parts start after the slowed intro too. */
 .sf-logo.intro .brk, .sf-logo.intro .dot, .sf-logo.intro .laser, .sf-logo.intro .ring { animation-delay: calc(var(--d) + 2.4s * var(--s)); }
 
