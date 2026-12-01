@@ -64,9 +64,8 @@ export function holesFrom(walk: { x0: number; x1: number; z0: number; z1: number
   return out;
 }
 
-/** Duel spawns at (±x, z) facing each other, and four free-for-all corners. */
+/** Duel spawns at (±x, z) facing each other. */
 const duelAt = (x: number, z = 0) => [{ x: -x, z: -z, aim: 0 }, { x, z, aim: Math.PI }];
-const cornersAt = (x: number, z: number) => [{ x: -x, z: -z }, { x, z }, { x, z: -z }, { x: -x, z }];
 
 // ---------------------------------------------------------------- Barn
 
@@ -84,7 +83,7 @@ const HORSE = { kind: 'horse', len: 2.2, wid: 0.8, h: 1.7, closed: true, period:
 const horses: MoverDef[] = [{ ...HORSE, path: PADDOCK }, { ...HORSE, variant: 2, path: PADDOCK.map(flipX) }];
 
 const BARN: MapDef = {
-  id: 'barn', name: 'Barn', width: 42, depth: 26, symmetry: 'mirrorX',
+  id: 'barn', name: 'Barn', big: 1.2, width: 42, depth: 26, symmetry: 'mirrorX',
   boxes: sym([
     // The hideout: three walls against the back fence, one door facing the yard.
     { x: -4.25, z: -10.8, w: 0.5, d: 4.4, h: 3.2, kind: 'barnwall' },
@@ -104,7 +103,7 @@ const BARN: MapDef = {
   ], flipX),
   movers: horses,
   duel: [{ x: -17.6, z: -1.2, aim: 0 }, { x: 17.6, z: -1.2, aim: Math.PI }],
-  corners: [{ x: -17.6, z: -10.6 }, { x: 17.6, z: -10.6 }, { x: 17.6, z: 6.2 }, { x: -17.6, z: 6.2 }],
+  corners: [{ x: -17.5, z: 5.5 }, { x: 17.5, z: 5.5 }, { x: -13.5, z: -11.5 }, { x: 13.5, z: -11.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -17.6, z: -1.2 }, { x: -17.6, z: -10.6 }, { x: -17.6, z: 6.2 }, { x: -7.2, z: -8.8 }, { x: -7.6, z: 1.2 }, { x: -1.8, z: 3.4 }, { x: -12.8, z: 6.4 }, { x: 0, z: -10.6 }], flipX),
   powerSpots: symPts([{ x: 0, z: -11.4 }, { x: 0, z: 3.2 }, { x: -13.2, z: -3.6 }, { x: -3, z: 11.4 }], flipX),
   practice: { x: -14, z: -1.2 },
@@ -113,7 +112,7 @@ const BARN: MapDef = {
 // ---------------------------------------------------------------- Forest
 
 const FOREST: MapDef = {
-  id: 'forest', name: 'Forest', width: 42, depth: 27,
+  id: 'forest', name: 'Forest', big: 1.2, width: 42, depth: 27,
   // One giant tree in the middle and fallen logs for cover (yusef, 2026-11-30: the many trees,
   // fading in and out, made it hard to tell when you were covered). Logs, rocks and the trunk are
   // chest high and block; stumps are low, you shoot over them.
@@ -130,7 +129,7 @@ const FOREST: MapDef = {
     { x: -17.6, z: 6.2, w: 0.9, d: 0.9, h: 0.7, kind: 'stump' },
   ]),
   duel: duelAt(17.6),
-  corners: cornersAt(17.4, 10.6),
+  corners: [{ x: -19.5, z: -10 }, { x: 19.5, z: 10 }, { x: -6.5, z: 12 }, { x: 6.5, z: -12 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -17.6, z: 0 }, { x: -17.4, z: -10.6 }, { x: -17.4, z: 10.6 }, { x: -9, z: 7.4 }, { x: -6.4, z: -6.6 }, { x: 0, z: -11 }, { x: -12.8, z: -3.2 }]),
   powerSpots: symPts([{ x: 0, z: -4.6 }, { x: -10.6, z: -0.8 }, { x: -9.4, z: 10.6 }]),
   practice: { x: -14.5, z: 3.4 },
@@ -159,7 +158,7 @@ const traffic: MoverDef[] = [0, 1].flatMap((k) => {
 });
 
 const HIGHWAY: MapDef = {
-  id: 'highway', name: 'Highway', width: 44, depth: 26,
+  id: 'highway', name: 'Highway', big: 1.3, width: 44, depth: 26,
   boxes: sym([
     { x: 0, z: 0, w: 5, d: 0.6, h: 1.6, kind: 'barrier' },
     { x: -5.4, z: -4.4, w: 4.3, d: 2, h: 1.6, kind: 'wreck' },
@@ -167,7 +166,7 @@ const HIGHWAY: MapDef = {
   ]),
   movers: traffic,
   duel: duelAt(18.5),
-  corners: cornersAt(18.5, 6.6),
+  corners: [{ x: -20.5, z: -3.5 }, { x: 20.5, z: 3.5 }, { x: -1.5, z: 5.5 }, { x: 1.5, z: -5.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -18.5, z: 0 }, { x: -18.5, z: -6.6 }, { x: -18.5, z: 6.6 }, { x: -11, z: -12 }, { x: -9.6, z: 2.4 }, { x: -1, z: -2.4 }, { x: 2, z: -11.8 }]),
   powerSpots: symPts([{ x: 0, z: -2.2 }, { x: -14.4, z: -2.2 }, { x: -6, z: 12 }]),
   practice: { x: -11.5, z: 2 },
@@ -188,7 +187,7 @@ const HIGHRISE: MapDef = {
     { x: -5.8, z: 10.6, w: 2.4, d: 1.4, h: 1.8, kind: 'ac' },
   ]),
   duel: duelAt(16.8),
-  corners: cornersAt(16.6, 5.4),
+  corners: [{ x: -18.5, z: -11.5 }, { x: 18.5, z: 11.5 }, { x: -8.5, z: 10.5 }, { x: 8.5, z: -10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -1, z: 8.2 }, { x: -6.4, z: -1.8 }, { x: -12.8, z: 10.6 }]),
   powerSpots: symPts([{ x: 0, z: 0 }, { x: -12.2, z: -1.4 }, { x: -9, z: 9.8 }]),
   practice: { x: -14, z: 0 },
@@ -210,7 +209,7 @@ const CONCERT: MapDef = {
     { x: -2.6, z: 10.4, w: 2.2, d: 1.2, h: 1.5, kind: 'case' },
   ]),
   duel: duelAt(17.6),
-  corners: cornersAt(17.6, 10.2),
+  corners: [{ x: -19.5, z: -10.5 }, { x: 19.5, z: 10.5 }, { x: -6.5, z: 11.5 }, { x: 6.5, z: -11.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -17.6, z: 0 }, { x: -17.6, z: -10.2 }, { x: -17.6, z: 10.2 }, { x: -7, z: -11.2 }, { x: -8.6, z: 7.6 }, { x: -4.6, z: -1.6 }, { x: -12.6, z: 4.4 }]),
   powerSpots: symPts([{ x: 0, z: 2.4 }, { x: -12, z: -5 }, { x: -6.6, z: 11.2 }]),
   practice: { x: -10, z: 3.5 },
@@ -243,7 +242,7 @@ export const BULL: MoverDef = {
 };
 
 const RING: MapDef = {
-  id: 'ring', name: 'Wrestling Ring', width: 36, depth: 24,
+  id: 'ring', name: 'Wrestling Ring', big: 1.35, width: 36, depth: 24,
   boxes: sym([
     { x: 0, z: 0, w: 2.4, d: 1.2, h: 0.9, kind: 'tablepile' },
     { x: -6, z: -4.4, w: 2.1, d: 0.8, h: 0.85, kind: 'table' },
@@ -256,7 +255,7 @@ const RING: MapDef = {
   ]),
   movers: [BULL],
   duel: duelAt(14.8),
-  corners: cornersAt(14.6, 8.6),
+  corners: [{ x: -16.5, z: -6.5 }, { x: 16.5, z: 6.5 }, { x: -1.5, z: -10.5 }, { x: 1.5, z: 10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -14.8, z: 0 }, { x: -14.6, z: -8.6 }, { x: -14.6, z: 8.6 }, { x: -6.4, z: -10 }, { x: -7.4, z: 0 }, { x: 0, z: -4.4 }, { x: -12.6, z: 9.8 }]),
   powerSpots: symPts([{ x: 0, z: -4.2 }, { x: -9.2, z: 0 }, { x: -6.4, z: 9.6 }]),
   practice: { x: -12, z: 0 },
@@ -281,7 +280,7 @@ const carts: MoverDef[] = [0, 1].map((k): MoverDef => ({
 }));
 
 const AIRPORT: MapDef = {
-  id: 'airport', name: 'Airport', width: 46, depth: 28,
+  id: 'airport', name: 'Airport', big: 1.15, width: 46, depth: 28,
   boxes: sym([
     { x: -2.6, z: 0, w: 3.2, d: 0.9, h: 1.5, kind: 'xray' },
     { x: -5.2, z: -3.4, w: 1.2, d: 1.2, h: 5, kind: 'pillar' },
@@ -295,7 +294,7 @@ const AIRPORT: MapDef = {
   ]),
   movers: carts,
   duel: duelAt(19.2),
-  corners: cornersAt(19.2, 11),
+  corners: [{ x: -21.5, z: -8.5 }, { x: 21.5, z: 8.5 }, { x: -6.5, z: 12.5 }, { x: 6.5, z: -12.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -12.2, z: -1.6 }, { x: 0, z: -11.6 }, { x: -3.6, z: -2.6 }, { x: -13.8, z: 12 }]),
   powerSpots: symPts([{ x: 0, z: -3 }, { x: -13.2, z: 3.6 }, { x: -7.4, z: -12 }]),
   practice: { x: -16.5, z: 3 },
@@ -309,7 +308,7 @@ const AIRPORT: MapDef = {
  * Every piece of cover stands at least chest high, so what stops a bullet looks like it would.
  */
 const DINER: MapDef = {
-  id: 'diner', name: 'Diner', width: 34, depth: 22,
+  id: 'diner', name: 'Diner', big: 1.3, width: 34, depth: 22,
   boxes: sym([
     { x: 0, z: 0, w: 6, d: 1.2, h: 1.5, kind: 'counter' },
     { x: -1.6, z: -3.6, w: 2, d: 0.8, h: 1.5, kind: 'piecase' },
@@ -322,7 +321,7 @@ const DINER: MapDef = {
     { x: -15.4, z: 9.4, w: 0.9, d: 0.9, h: 1.6, kind: 'plant' },
   ]),
   duel: duelAt(14.6),
-  corners: cornersAt(14.4, 7.4),
+  corners: [{ x: -15.5, z: -9.5 }, { x: 15.5, z: 9.5 }, { x: -6.5, z: 9.5 }, { x: 6.5, z: -9.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -14.6, z: 0 }, { x: -14.4, z: -7.4 }, { x: -14.4, z: 7.4 }, { x: -8.2, z: -7 }, { x: -1, z: 8.6 }, { x: -8.4, z: 1.6 }, { x: -4.2, z: -6 }]),
   powerSpots: symPts([{ x: 0, z: -1.8 }, { x: -8.2, z: -1.4 }, { x: -13.2, z: 7.4 }]),
   practice: { x: -12, z: 0.4 },
@@ -331,7 +330,7 @@ const DINER: MapDef = {
 // ---------------------------------------------------------------- Slums
 
 const SLUMS: MapDef = {
-  id: 'slums', name: 'Slums', width: 42, depth: 27,
+  id: 'slums', name: 'Slums', big: 1.15, width: 42, depth: 27,
   boxes: sym([
     { x: -3.2, z: -3.8, w: 4, d: 3, h: 2.8, kind: 'shack', },
     { x: -9.4, z: 2.4, w: 3.4, d: 4, h: 3.1, kind: 'shack2' },
@@ -344,7 +343,7 @@ const SLUMS: MapDef = {
     { x: -19.4, z: -2.2, w: 1.0, d: 1.0, h: 1.5, kind: 'barrel' },
   ]),
   duel: duelAt(17.6),
-  corners: cornersAt(18.2, 11.2),
+  corners: [{ x: -19.5, z: -10 }, { x: 19.5, z: 10 }, { x: -6.5, z: 12 }, { x: 6.5, z: -12 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -17.6, z: 0 }, { x: -18.2, z: -11.2 }, { x: -18.2, z: 11.2 }, { x: -11.4, z: -11.6 }, { x: -6.4, z: 6.4 }, { x: -0.4, z: -0.2 }, { x: -12.8, z: 2.6 }]),
   powerSpots: symPts([{ x: 0, z: 0 }, { x: -11.4, z: -3.4 }, { x: -9.6, z: 11.8 }]),
   practice: { x: -6.5, z: 10.5 },
@@ -387,7 +386,7 @@ const TRAIN: MapDef = {
   ]),
   holes: holesFrom(trainWalk, TRAIN_W, TRAIN_D),
   duel: [{ x: -20.6, z: -5.4, aim: 0 }, { x: 20.6, z: 5.4, aim: Math.PI }],
-  corners: [{ x: -20.6, z: -5.4 }, { x: 20.6, z: 5.4 }, { x: 20.6, z: -5.4 }, { x: -20.6, z: 5.4 }],
+  corners: [{ x: -6.5, z: 3.3 }, { x: 6.5, z: -3.3 }, { x: 20.5, z: -5.7 }, { x: -20.5, z: 5.7 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -20.6, z: -5.4 }, { x: 20.6, z: -5.4 }, { x: -12.8, z: -2.6 }, { x: -5.8, z: -6.2 }, { x: 1.4, z: -2.6 }, { x: 12, z: -6.2 }, { x: 6.4, z: -4.4 }]),
   powerSpots: symPts([{ x: 0, z: 0 }, { x: -9, z: -2.4 }, { x: 18.6, z: -2.6 }]),
   practice: { x: -12, z: 4.4 },
@@ -444,7 +443,7 @@ const SKYJACK: MapDef = {
   ], flipZ),
   holes: holesFrom(skyWalk, SKY_W, SKY_D),
   duel: [{ x: -3.4, z: -12.6, aim: Math.PI / 2 }, { x: -3.4, z: 12.6, aim: -Math.PI / 2 }],
-  corners: [{ x: -3.4, z: -12.6 }, { x: -3.4, z: 12.6 }, { x: -18.4, z: 5.8 }, { x: -18.4, z: -5.8 }],
+  corners: [{ x: -18.5, z: -6.5 }, { x: -18.5, z: 6.5 }, { x: 0.5, z: -8.5 }, { x: 0.5, z: 8.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -3.4, z: -12.6 }, { x: 1.4, z: -8 }, { x: -17.4, z: -3.4 }, { x: 18.6, z: 0.9 }, { x: 4, z: -3.8 }, { x: -11.6, z: -1.6 }, { x: 11.6, z: -1.8 }], flipZ),
   powerSpots: symPts([{ x: 0, z: -1.6 }, { x: -2, z: -8.6 }, { x: 15.2, z: -1 }, { x: -12.8, z: 1.6 }], flipZ),
   practice: { x: -12, z: 1.2 },
@@ -468,7 +467,7 @@ const RANGE: MapDef = {
     { x: -14, z: -9, w: 2, d: 2, h: 1.6, kind: 'drums' },
   ]),
   duel: duelAt(16),
-  corners: cornersAt(16, 9),
+  corners: [{ x: -18.5, z: -9 }, { x: 18.5, z: 9 }, { x: -5.5, z: 11 }, { x: 5.5, z: -11 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16, z: 0 }, { x: -16, z: -9 }, { x: -16, z: 9 }, { x: -6, z: -10 }, { x: -6, z: 10 }, { x: -4, z: 4 }, { x: -12, z: 1 }]),
   powerSpots: symPts([{ x: 0, z: 4.6 }, { x: -12.5, z: -3 }]),
   practice: { x: -11.5, z: 2 },
