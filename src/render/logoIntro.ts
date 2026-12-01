@@ -1,0 +1,82 @@
+// The menu's logo intro: a pre-rendered 60 fps video (public/logo/intro.mp4, made by tools/logo-video.cjs from the live
+// CSS/SVG intro, logoSvg(true)), so it plays like a video on every device instead of animating the Ronin live.
+// Video has no portable alpha channel, so each frame is packed: colour (premultiplied) on top, alpha as grey below.
+// A small WebGL canvas recombines them, so the Ronin, glows and streaks are truly transparent over the menu and arena.
+
+const SRC = 'logo/intro.mp4';
+const START_DELAY_MS = 700; // a beat after the menu appears, so the eye is free
+const GIVE_UP_MS = 3000;    // if it hasn't started playing by then (slow network, Low Power Mode), skip it
+
+const VERT = 'attribute vec2 p; varying vec2 uv; void main() { uv = vec2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5); gl_Position = vec4(p, 0.0, 1.0); }';
+const FRAG = 'precision mediump float; varying vec2 uv; uniform sampler2D t; void main() {'
+  + ' vec3 c = texture2D(t, vec2(uv.x, uv.y * 0.5)).rgb; float a = texture2D(t, vec2(uv.x, 0.5 + uv.y * 0.5)).r;'
+  + ' gl_FragColor = vec4(min(c, vec3(a)), a); }';
+
+/**
+ * Plays the intro over `wrap` (a .sf-logo-wrap holding the plain SVG logo, hidden by its .playing class), then calls
+ * `done`. Any failure (no WebGL, no video, autoplay refused) just calls `done` and the plain logo shows.
+ */
+export function playLogoIntro(wrap: HTMLElement, done: () => void) {
+  let finished = false;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'sf-intro-vid';
+  canvas.setAttribute('aria-hidden', 'true');
+  const video = document.createElement('video');
+  video.className = 'sf-intro-src';
+  video.muted = true; video.playsInline = true; video.preload = 'auto';
+  video.setAttribute('muted', ''); video.setAttribute('playsinline', '');
+  video.src = SRC;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    canvas.remove(); video.remove();
+    video.removeAttribute('src'); video.load();
+    done();
+  };
+  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
+  if (!gl) { finish(); return; }
+  const shader = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const prog = gl.createProgram()!;
+  gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT));
+  gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FRAG));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { finish(); return; }
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  const draw = () => {
+    if (finished || video.readyState < 2) return;
+    if (canvas.width !== video.videoWidth) { canvas.width = video.videoWidth; canvas.height = video.videoHeight / 2; gl.viewport(0, 0, canvas.width, canvas.height); }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  };
+  // Draw each decoded video frame as it is presented (requestVideoFrameCallback where there is one, else every rAF).
+  type RVFC = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number };
+  const v = video as RVFC;
+  const loop = () => {
+    if (finished) return;
+    draw();
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); else requestAnimationFrame(loop);
+  };
+  video.addEventListener('ended', () => { draw(); finish(); }, { once: true });
+  video.addEventListener('error', finish, { once: true });
+  wrap.prepend(canvas);
+  wrap.append(video);
+  // Start a beat after the menu shows (play() waits for enough data; iOS only loads once play() is called). The
+  // give-up clock only runs from the play() call, so a page busy booting (and firing timers late) doesn't skip it.
+  setTimeout(() => {
+    if (finished) return;
+    const skip = setTimeout(finish, GIVE_UP_MS);
+    video.play().then(() => { clearTimeout(skip); loop(); }, finish);
+  }, START_DELAY_MS);
+}
