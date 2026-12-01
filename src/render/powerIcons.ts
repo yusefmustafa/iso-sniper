@@ -1,6 +1,7 @@
 import { config } from '../config';
 import { usesFor } from '../sim/powerups';
 import type { PowerupKind } from '../sim/types';
+import { UI_FONT } from './uiFont';
 
 /** Each power-up's color: the bubble, its icon, the pickup burst and the chip over your head. */
 export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, shotgun: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff, fpsrail: 0xff9e2c };
@@ -156,7 +157,7 @@ const urls = new Map<PowerupKind, string>();
  * glowing edge in the power-up's color, each kind its own shape so they differ even without
  * color, and a flat glyph in that color with a soft glow. 256 px, transparent around it.
  *   Phase (circle): a stick figure sprinting.
- *   Rail Gun (hexagon): an energy beam blasting through a wall.
+ *   Rail Gun (hexagon): a twin-rail rifle with coil bands, a white-hot bolt leaving the muzzle.
  *   Shotgun (rounded square): a double-barrel shotgun.
  *   Ricochet (diamond): a 45 degree angle with its arc, a bullet at the end.
  *   Tripwire (triangle): a spy gadget, a laser emitter beaming to a receiver.
@@ -238,18 +239,31 @@ export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
     g.beginPath(); g.moveTo(128, 46); g.lineTo(128, 108); g.moveTo(128, 148); g.lineTo(128, 210); g.moveTo(46, 128); g.lineTo(108, 128); g.moveTo(148, 128); g.lineTo(210, 128); g.stroke();
     g.beginPath(); g.arc(128, 128, 9, 0, Math.PI * 2); g.fill();
   } else if (kind === 'railshot') {
-    // A wall slab, broken where a fat beam blasts through it, a charge ball at the start.
-    g.lineWidth = 6;
-    g.beginPath(); g.moveTo(132, 58); g.lineTo(132, 100); g.moveTo(156, 58); g.lineTo(156, 100); g.moveTo(132, 156); g.lineTo(132, 198); g.moveTo(156, 156); g.lineTo(156, 198);
-    g.moveTo(132, 58); g.lineTo(156, 58); g.moveTo(132, 198); g.lineTo(156, 198); g.stroke();
-    g.beginPath(); g.roundRect(60, 110, 150, 36, 18); g.fill();
-    g.save(); g.shadowColor = '#ffffff'; g.shadowBlur = 10; g.fillStyle = '#ffffff';
-    g.beginPath(); g.roundRect(72, 122, 134, 12, 6); g.fill();
-    g.beginPath(); g.ellipse(144, 128, 10, 24, 0, 0, Math.PI * 2); g.fill();
+    // A rail gun firing: a long rifle whose barrel is two parallel rails wrapped in coil bands,
+    // a white-hot core running between the rails and a bolt leaving the muzzle. Big shapes so
+    // it still reads as "gun + beam" at chip size.
+    g.save(); g.translate(118, 136); g.rotate(-0.2); g.scale(0.74, 0.74);
+    g.beginPath(); // stock
+    g.moveTo(-104, -10); g.lineTo(-52, -18); g.lineTo(-48, 16); g.lineTo(-68, 20); g.lineTo(-78, 34); g.lineTo(-106, 32); g.closePath(); g.fill();
+    g.beginPath(); g.roundRect(-56, -26, 66, 46, 7); g.fill(); // receiver
+    g.beginPath(); g.moveTo(-36, 16); g.lineTo(-16, 16); g.lineTo(-26, 46); g.lineTo(-44, 44); g.closePath(); g.fill(); // grip
+    g.beginPath(); g.roundRect(-46, -40, 40, 12, 4); g.fill(); // scope on top
+    g.beginPath(); g.roundRect(6, -28, 100, 16, 4); g.roundRect(6, 10, 100, 16, 4); g.fill(); // the two rails
+    for (const x of [32, 72]) { g.beginPath(); g.roundRect(x - 8, -36, 16, 70, 4); g.fill(); } // coil bands
+    g.shadowBlur = 0; g.fillStyle = DARK; // the slot between the rails
+    g.fillRect(4, -12, 104, 22);
+    g.beginPath(); g.arc(-24, -3, 8, 0, Math.PI * 2); g.fill(); // charge port on the receiver
+    // The white-hot core between the rails, and the bolt leaving the muzzle.
+    g.shadowColor = '#ffffff'; g.shadowBlur = 16; g.fillStyle = '#ffffff';
+    g.beginPath(); g.roundRect(8, -6, 100, 10, 5); g.fill();
+    g.beginPath(); g.arc(-24, -3, 4.5, 0, Math.PI * 2); g.fill();
+    // The beam out of the muzzle: a fat glow in the color, a white core, both fading out.
+    const fade = (rgb: string) => { const lg = g.createLinearGradient(104, 0, 146, 0); lg.addColorStop(0, `rgba(${rgb},1)`); lg.addColorStop(1, `rgba(${rgb},0)`); return lg; };
+    g.shadowColor = soft; g.shadowBlur = 18;
+    g.fillStyle = fade(`${col >> 16},${(col >> 8) & 255},${col & 255}`); g.beginPath(); g.roundRect(100, -14, 46, 26, 13); g.fill();
+    g.fillStyle = fade('255,255,255'); g.beginPath(); g.roundRect(100, -6, 46, 10, 5); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(108, -1, 6, 17, 0, 0, Math.PI * 2); g.fill(); // muzzle ring
     g.restore();
-    g.beginPath(); g.arc(66, 128, 26, 0, Math.PI * 2); g.fill();
-    g.save(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(66, 128, 12, 0, Math.PI * 2); g.fill(); g.restore();
-    for (const [x, y, s] of [[176, 96, 8], [190, 162, 7], [204, 108, 5]] as const) { g.fillRect(x - s / 2, y - s / 2, s, s); }
   } else if (kind === 'shotgun') {
     g.save(); g.translate(124, 134); g.rotate(-0.2); g.scale(0.84, 0.84);
     g.beginPath(); // stock
@@ -332,15 +346,16 @@ export function sparkleCanvas(): HTMLCanvasElement {
   return c;
 }
 
-/** A floor name tag: the name in the power-up's color with a dark outline. */
-export function nameCanvas(kind: PowerupKind): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 64;
+/** A floor name tag: the name in the power-up's color, in the tactical font, with a dark outline. */
+export function nameCanvas(kind: PowerupKind, into?: HTMLCanvasElement): HTMLCanvasElement {
+  const c = into ?? document.createElement('canvas');
+  c.width = 256; c.height = 64; // (re)setting the size also clears it, for the redraw once the font loads
   const g = c.getContext('2d')!;
-  g.font = '800 34px system-ui, sans-serif';
+  g.font = `700 40px ${UI_FONT}`;
+  g.letterSpacing = '3px';
   // Long names shrink to fit the tag.
   const wide = g.measureText(POWERUP_NAMES[kind]).width;
-  if (wide > 240) g.font = `800 ${Math.floor(34 * 240 / wide)}px system-ui, sans-serif`;
+  if (wide > 240) g.font = `700 ${Math.floor(40 * 240 / wide)}px ${UI_FONT}`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineJoin = 'round';
   g.strokeStyle = 'rgba(12,14,19,0.75)'; g.lineWidth = 6;
