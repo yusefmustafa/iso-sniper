@@ -9,30 +9,25 @@ import { PLAYER_COLORS } from './scene';
 import { PALETTE } from '../colors';
 import { photoFromFile } from '../profile';
 import { logoSvg } from './logo';
+import { playLogoIntro } from './logoIntro';
 
-/** The logo intro plays once per page load; later screens get the logo with just its idle loop. */
-let logoIntroPlayed = false;
-// The intro's Ronin flipbook is a big image: start loading it now, and hold the intro (paused on its empty first
-// frame) until it has decoded. If it isn't ready in LOGO_WAIT_MS, show the plain logo instead.
-const LOGO_WAIT_MS = 3000;
-let logoSheet: 'loading' | 'ready' | 'failed' = 'loading';
-const logoSheetWaiters: (() => void)[] = [];
-if (typeof Image !== 'undefined') {
-  const img = new Image();
-  img.src = 'logo/ronin-sheet.webp';
-  const done = (ok: boolean) => { if (logoSheet !== 'loading') return; logoSheet = ok ? 'ready' : 'failed'; logoSheetWaiters.splice(0).forEach((f) => f()); };
-  img.decode().then(() => done(true), () => done(false));
-  setTimeout(() => done(false), LOGO_WAIT_MS);
-}
-function holdLogoIntro(svg: SVGSVGElement | null) {
-  if (!svg || logoSheet === 'ready') return;
-  const settle = () => {
-    if (logoSheet === 'ready') svg.classList.remove('wait');
-    else svg.outerHTML = logoSvg(false);
-  };
-  if (logoSheet === 'failed') { settle(); return; }
-  svg.classList.add('wait');
-  logoSheetWaiters.push(settle);
+/**
+ * The logo intro (render/logoIntro.ts) plays once per visit: per tab session, since creating a match loads a new URL
+ * and that must not replay it. Then the live SVG logo and its idle loop take over.
+ */
+const INTRO_KEY = 'sf-logo-intro-seen';
+let logoIntroPlayed = (() => {
+  try { return sessionStorage.getItem(INTRO_KEY) === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+})();
+const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${logoSvg(false)}</span>`;
+function startLogoIntro(wrap: HTMLElement | null) {
+  if (!wrap) return;
+  try { sessionStorage.setItem(INTRO_KEY, '1'); } catch { /* private mode: it just plays again next load */ }
+  playLogoIntro(wrap, () => {
+    // A fresh SVG, so its idle loop starts now rather than part-way through.
+    wrap.querySelector('svg.sf-logo')!.outerHTML = logoSvg(false);
+    wrap.classList.remove('playing');
+  });
 }
 import { formatCode } from '../net/roomCode';
 import { modeAllowed } from '../devTools';
@@ -347,8 +342,8 @@ export class Hud {
     // Keep the logo node across re-renders, so its one-time lock-on intro isn't restarted or cut off.
     const logo = this.join.querySelector('h1');
     const intro = !logo && !logoIntroPlayed;
-    this.join.innerHTML = `<h1>${logo ? '' : logoSvg(intro)}</h1>${body}`;
-    if (intro) holdLogoIntro(this.join.querySelector<SVGSVGElement>('h1 svg.sf-logo'));
+    this.join.innerHTML = `<h1>${logo ? '' : logoHtml(intro)}</h1>${body}`;
+    if (intro) startLogoIntro(this.join.querySelector<HTMLElement>('h1 .sf-logo-wrap'));
     logoIntroPlayed = true;
     if (logo) this.join.querySelector('h1')!.replaceWith(logo);
     this.setupStage(view);
