@@ -1,0 +1,50 @@
+// Dev only (not shipped): renders the Ronin kneeling in the Rail Gun aim, on a transparent background,
+// for the logo intro's duel sprites (public/logo/duel-*.png). Open /duelsprite.html, call window.shoot(...).
+import * as THREE from 'three';
+import { Character, makeGlintTexture } from '../render/character';
+import { characterEnv } from '../render/cyber';
+import { createGame, openArena, step } from '../sim/sim';
+import { config } from '../config';
+import { emptyCommand } from '../sim/types';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0x000000, 0);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.append(renderer.domElement);
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xffffff, 0x404050, 1.5));
+const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(4, 8, 6); scene.add(key);
+const rim = new THREE.DirectionalLight(0xff6a5a, 2.2); rim.position.set(-6, 3, -4); scene.add(rim);
+
+const state = createGame({ dummyP2: true });
+state.phase = 'playing'; state.phaseTicks = 1e9; state.arena = openArena(state.arena);
+state.players[1].x = 999;
+const p = state.players[0];
+
+const w = window as unknown as Record<string, unknown>;
+/** Kneel-aim pose for a character of `color`, camera at `camPos` (relative to the character) looking at the chest. */
+w.shoot = (color: number, aim: number, camPos: [number, number, number], fov = 24, look: [number, number, number] = [0, 0.75, 0]) => {
+  const char = new Character(color, makeGlintTexture());
+  char.setEnvironment(characterEnv(renderer));
+  scene.add(char.root);
+  p.x = 0; p.z = 0; p.vx = p.vz = 0; p.aim = aim; p.stance = 'normal'; p.ads = false; p.railshotShots = 1;
+  let time = 0;
+  for (let i = 0; i < 90; i++) {
+    step(state, [{ ...emptyCommand(), aim, aimActive: true, ads: true }, emptyCommand()], config);
+    state.events.length = 0;
+    time += 1 / 60;
+    char.root.position.set(p.x, 0, p.z);
+    char.update(p, 1 / 60, false, time);
+  }
+  const cam = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, 0.1, 100);
+  cam.position.set(p.x + camPos[0], camPos[1], p.z + camPos[2]);
+  cam.lookAt(p.x + look[0], look[1], p.z + look[2]);
+  renderer.render(scene, cam);
+  const url = renderer.domElement.toDataURL('image/png');
+  scene.remove(char.root);
+  return { url, stance: p.stance };
+};
+w.ready = true;
