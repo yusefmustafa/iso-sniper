@@ -62,7 +62,9 @@ export interface Settings {
   /** Touch controls only: while aiming, the laser is pulled a little toward a player it nearly covers. */
   laserAssist: 'on' | 'off';
   touchAimFrom: 'crosshair' | 'spread';
-  touchAimSpeed: 'slow' | 'medium' | 'fast';
+  touchAimSpeed: 'slow' | 'medium' | 'fast' | 'faster' | 'fastest';
+  /** Dev: touch Aim acceleration. A fast thumb swipe moves the laser farther per px than a slow one (like a trackpad). */
+  touchAimAccel: 'off' | 'light' | 'strong';
   /** Unused since the default Rail Shot was removed (2026-11-30); kept so old saved settings still load. */
   empoweredStyle: 'thin' | 'thick' | 'thickFast' | 'pierce';
   /** Power-ups (game rules: practice uses them, and online the host's picks apply to everyone). */
@@ -87,7 +89,8 @@ export interface Settings {
   aimSensitivity: number;
 }
 
-const KEY = 'snipefight:settings:v14'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail, v12 long-stride sprint, v13 full sprint, v14 faster roll cooldown)
+const KEY = 'snipefight:settings:v15'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail, v12 long-stride sprint, v13 full sprint, v14 faster roll cooldown, v15 faster touch Aim)
+const V14_KEY = 'snipefight:settings:v14'; // carried over, minus the touch Aim speed
 const V13_KEY = 'snipefight:settings:v13'; // carried over, minus the roll cooldown
 const V12_KEY = 'snipefight:settings:v12'; // carried over, minus the sprint body
 const V11_KEY = 'snipefight:settings:v11'; // carried over, minus the sprint body (every older key drops it too)
@@ -99,7 +102,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'medium', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
@@ -107,14 +110,16 @@ function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) return { ...defaults, ...JSON.parse(raw) };
+    const v14 = localStorage.getItem(V14_KEY);
+    if (v14) { const saved = JSON.parse(v14); delete saved.touchAimSpeed; return { ...defaults, ...saved }; }
     const v13 = localStorage.getItem(V13_KEY);
-    if (v13) { const saved = JSON.parse(v13); delete saved.rollCooldown; return { ...defaults, ...saved }; }
+    if (v13) { const saved = JSON.parse(v13); delete saved.touchAimSpeed; delete saved.rollCooldown; return { ...defaults, ...saved }; }
     const v12 = localStorage.getItem(V12_KEY);
-    if (v12) { const saved = JSON.parse(v12); delete saved.rollCooldown; delete saved.sprintGait; return { ...defaults, ...saved }; }
+    if (v12) { const saved = JSON.parse(v12); delete saved.touchAimSpeed; delete saved.rollCooldown; delete saved.sprintGait; return { ...defaults, ...saved }; }
     const v11 = localStorage.getItem(V11_KEY);
-    if (v11) { const saved = JSON.parse(v11); delete saved.rollCooldown; delete saved.sprintGait; return { ...defaults, ...saved }; }
+    if (v11) { const saved = JSON.parse(v11); delete saved.touchAimSpeed; delete saved.rollCooldown; delete saved.sprintGait; return { ...defaults, ...saved }; }
     const v10 = localStorage.getItem(V10_KEY);
-    if (v10) { const saved = JSON.parse(v10); delete saved.rollCooldown; delete saved.railTrail; delete saved.sprintGait; return { ...defaults, ...saved }; }
+    if (v10) { const saved = JSON.parse(v10); delete saved.touchAimSpeed; delete saved.rollCooldown; delete saved.railTrail; delete saved.sprintGait; return { ...defaults, ...saved }; }
     const v5 = localStorage.getItem(PREV_KEY) ?? localStorage.getItem(V8_KEY) ?? localStorage.getItem(V7_KEY) ?? localStorage.getItem(V6_KEY) ?? localStorage.getItem(V5_KEY);
     const prev = v5 ?? localStorage.getItem(V4_KEY) ?? localStorage.getItem(OLD_KEY);
     if (prev) {
@@ -124,6 +129,7 @@ function load(): Settings {
       delete saved.rifleStyle;
       delete saved.sprintGait;
       delete saved.rollCooldown;
+      delete saved.touchAimSpeed;
       return { ...defaults, ...saved };
     }
   } catch { /* storage unavailable: use defaults */ }
@@ -232,8 +238,13 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'touchAimSpeed', label: 'Touch Aim speed', dev: true,
-    hint: 'Phones and tablets: how far the laser moves as you drag AIM (free aim, like a trackpad). Also scaled by Aim sensitivity.',
-    options: [{ value: 'slow', label: 'Slow' }, { value: 'medium', label: 'Medium' }, { value: 'fast', label: 'Fast' }],
+    hint: 'Phones and tablets: how far the laser moves as you drag AIM (free aim, like a trackpad). Also scaled by Aim sensitivity. Faster (the default since 2026-12-01, was Medium): a thumb can swing the laser about 45 to 80 degrees in one press at long range, where Medium ran out of thumb room after about 20.',
+    options: [{ value: 'slow', label: 'Slow' }, { value: 'medium', label: 'Medium' }, { value: 'fast', label: 'Fast' }, { value: 'faster', label: 'Faster' }, { value: 'fastest', label: 'Fastest' }],
+  },
+  {
+    key: 'touchAimAccel', label: 'Touch Aim acceleration', dev: true,
+    hint: 'Phones and tablets: a quick swipe on AIM moves the laser farther than a slow drag over the same distance (like a laptop trackpad), so you can swing onto someone fast and still make tiny corrections. Off: every px of thumb moves the laser the same. Light: a fast swipe moves it up to 2x. Strong: up to 3x.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'strong', label: 'Strong' }],
   },
   {
     key: 'laserAssist', label: 'Touch laser help',
