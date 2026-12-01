@@ -67,7 +67,7 @@ export class Character {
   private upper = new THREE.Group();
   private gun = new THREE.Group();
   private rifle = new THREE.Group();
-  private shotgun: THREE.Group;
+  private launcher: THREE.Group;
   /** Phase afterimages: copies of the body, posed when a blink happens. The scene adds them to the world. */
   readonly ghosts: { root: THREE.Group; parts: THREE.Object3D[]; mat: THREE.MeshBasicMaterial; life: number; max: number; peak: number }[] = [];
   private legs: Leg[] = [];
@@ -128,7 +128,7 @@ export class Character {
     const joint = new THREE.MeshStandardMaterial({ color: 0x2b2f38, roughness: 0.6, metalness: 0.4 });
     const metal = new THREE.MeshStandardMaterial({ color: 0x1d2026, roughness: 0.45, metalness: 0.7 });
     const tan = new THREE.MeshStandardMaterial({ color: 0xa48d62, roughness: 0.75, metalness: 0.05 });
-    const shotgunWood = new THREE.MeshStandardMaterial({ color: 0x5a3a24, roughness: 0.7, metalness: 0.05 });
+    const launcherOlive = new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.7, metalness: 0.15 });
     const lens = new THREE.MeshStandardMaterial({ color: 0x0a0c10, roughness: 0.1, metalness: 0.9, emissive: c, emissiveIntensity: 0.35 });
     // Tactical look: a faceted mannequin in a muted take on your color, with dark joints and a plate carrier.
     const tacTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0x3a4048), 0.48);
@@ -300,10 +300,10 @@ export class Character {
     add(r, new THREE.CylinderGeometry(0.02, 0.02, 0.045, 10), metal, 0.31, 0.155, 0); // elevation turret
     add(r, new THREE.CylinderGeometry(0.018, 0.018, 0.04, 10).rotateX(Math.PI / 2), metal, 0.31, 0.11, 0.05); // windage turret
     for (const x of [0.22, 0.4]) add(r, new THREE.BoxGeometry(0.03, 0.06, 0.05), metal, x, 0.065, 0); // rings
-    // Shotgun (the power-up): same pivot and hand holds, shown instead of the rifle while you have shells.
-    this.shotgun = buildShotgun({ joint, metal, accent, wood: shotgunWood });
-    this.shotgun.visible = false;
-    g.add(this.shotgun);
+    // Grenade Launcher (the power-up): same pivot and hand holds, shown instead of the rifle while you have grenades.
+    this.launcher = buildLauncher({ joint, metal, accent, body: launcherOlive });
+    this.launcher.visible = false;
+    g.add(this.launcher);
     u.add(g);
 
     // Scope glint (shows when the empowered shot is ready)
@@ -636,10 +636,10 @@ export class Character {
     // A Phase blink uses the roll stance for its short recovery, but the body doesn't tumble.
     const rolling = p.stance === 'roll' && !p.rollPhased;
     const rifleStyle = settings.rifleStyle;
-    this.rifle.visible = p.shotgunShots === 0 && rifleStyle === 'classic';
-    this.cyber.rifle.group.visible = p.shotgunShots === 0 && rifleStyle === 'cyber';
-    this.heavyRifle.group.visible = p.shotgunShots === 0 && rifleStyle === 'heavy';
-    this.shotgun.visible = p.shotgunShots > 0;
+    this.rifle.visible = p.grenadeShots === 0 && rifleStyle === 'classic';
+    this.cyber.rifle.group.visible = p.grenadeShots === 0 && rifleStyle === 'cyber';
+    this.heavyRifle.group.visible = p.grenadeShots === 0 && rifleStyle === 'heavy';
+    this.launcher.visible = p.grenadeShots > 0;
     if (!frozen) this.updateGhosts(dt);
     const look = settings.bodyStyle;
     if (look !== this.look) {
@@ -1092,11 +1092,12 @@ function flatten(root: THREE.Object3D) {
 }
 
 /**
- * The power-up pump shotgun, in the rifle's frame (barrel along +X, pivot at the shoulder pocket).
- * Shorter than the rifle, with a fat barrel, tube magazine and a player-color pump where the
- * left hand already holds the rifle. Also used for the shotgun dropped on the floor.
+ * The Grenade Launcher power-up, in the rifle's frame (barrel along +X, pivot at the shoulder
+ * pocket). Short and chunky: a fat barrel, a revolving six-round drum under the receiver (it
+ * reads as "launcher" from above), a stock and a player-color band. Also used for the launcher
+ * dropped on the floor after the last grenade.
  */
-export function buildShotgun(m: { joint: THREE.Material; metal: THREE.Material; accent: THREE.Material; wood: THREE.Material }) {
+export function buildLauncher(m: { joint: THREE.Material; metal: THREE.Material; accent: THREE.Material; body: THREE.Material }) {
   const g = new THREE.Group();
   const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z = 0) => {
     const mesh = new THREE.Mesh(geo, mat);
@@ -1106,20 +1107,18 @@ export function buildShotgun(m: { joint: THREE.Material; metal: THREE.Material; 
     return mesh;
   };
   const alongX = (geo: THREE.BufferGeometry) => geo.rotateZ(-Math.PI / 2);
-  add(new THREE.BoxGeometry(0.04, 0.16, 0.07), m.joint, -0.25, -0.05); // recoil pad
-  const stock = add(new THREE.BoxGeometry(0.26, 0.08, 0.06), m.wood, -0.12, -0.04); // stock
-  stock.rotation.z = 0.12;
-  add(new THREE.BoxGeometry(0.1, 0.07, 0.06), m.wood, 0.03, -0.04); // wrist
-  add(new THREE.BoxGeometry(0.26, 0.1, 0.075), m.metal, 0.2, 0.0); // receiver
-  add(new THREE.BoxGeometry(0.09, 0.012, 0.03), m.metal, 0.12, -0.065); // trigger guard
-  add(alongX(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 12)), m.metal, 0.62, 0.025); // barrel
-  add(alongX(new THREE.CylinderGeometry(0.022, 0.022, 0.5, 10)), m.metal, 0.56, -0.035); // tube magazine
-  add(alongX(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 12)), m.wood, 0.47, -0.035); // pump
-  add(alongX(new THREE.CylinderGeometry(0.047, 0.047, 0.05, 12)), m.accent, 0.47, -0.035); // player-color band on the pump
-  add(alongX(new THREE.CylinderGeometry(0.036, 0.034, 0.05, 12)), m.joint, 0.92, 0.025); // muzzle
-  add(new THREE.SphereGeometry(0.012, 8, 6), m.accent, 0.9, 0.06); // bead sight
-  // Shells in a side saddle, so it reads as a shotgun even from above.
-  for (let i = 0; i < 3; i++) add(alongX(new THREE.CylinderGeometry(0.014, 0.014, 0.05, 8)).rotateZ(Math.PI / 2), m.accent, 0.16 + i * 0.045, 0.0, 0.05);
+  add(new THREE.BoxGeometry(0.04, 0.15, 0.07), m.joint, -0.24, -0.04); // butt pad
+  const stock = add(new THREE.BoxGeometry(0.22, 0.06, 0.05), m.metal, -0.12, -0.03); // skeleton stock
+  stock.rotation.z = 0.1;
+  add(new THREE.BoxGeometry(0.24, 0.1, 0.08), m.body, 0.1, 0.0); // receiver
+  add(new THREE.BoxGeometry(0.05, 0.11, 0.045), m.joint, 0.06, -0.09).rotation.z = -0.25; // grip
+  add(alongX(new THREE.CylinderGeometry(0.105, 0.105, 0.17, 6)).rotateX(0), m.body, 0.27, -0.035); // the drum
+  add(alongX(new THREE.CylinderGeometry(0.11, 0.11, 0.035, 6)), m.accent, 0.27, -0.035); // player-color band round it
+  add(alongX(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 14)), m.metal, 0.56, 0.035); // the fat barrel
+  add(alongX(new THREE.CylinderGeometry(0.062, 0.058, 0.07, 14)), m.joint, 0.78, 0.035); // muzzle
+  add(alongX(new THREE.CylinderGeometry(0.036, 0.036, 0.02, 14)), new THREE.MeshBasicMaterial({ color: 0x07080a }), 0.815, 0.035); // the bore
+  add(new THREE.BoxGeometry(0.16, 0.05, 0.06), m.body, 0.5, -0.03); // fore grip
+  add(new THREE.BoxGeometry(0.06, 0.06, 0.015), m.metal, 0.45, 0.1); // ladder sight
   return g;
 }
 

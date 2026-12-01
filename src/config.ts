@@ -75,12 +75,18 @@ export const config = {
   railshotShots: 1, // Rail Gun: this many charged shots (Aim kneels and charges) as huge lethal beams through cover
   railshotBeamRadius: 0.25, // (was 0.4; cut to the old Rail Shot's width 2026-11-30) Rail Gun: hits (and its trail burns) anyone within this many meters of the line
   railTrailTime: 0.25, // (was 0.5, cut 2026-11-30) Rail Gun: seconds its line stays lethal after the blast (0 = no trail)
-  shotgunShots: 2, // (was 3; cut 2026-12-01 with the range, stress test: 3.8x the kill rate) Shotgun: this many blasts, then you drop it
-  shotgunSpreadDeg: 28, // cone the pellets fill
-  shotgunPellets: 9,
-  shotgunRange: 6, // (was 8, then 7.2; cut to 6 on 2026-12-01) pellets stop after this many meters
-  shotgunBoltTime: 0.7, // pump time between blasts
-  shotgunKnockback: 2.4, // meters of push on hit (a sniper hit is knockback)
+  // Grenade Launcher (replaced the Shotgun 2026-12-01). Lobs grenades in a high arc, over cover,
+  // to where you point; each one blows up where it lands. The landing marker shows the whole time
+  // it is in the air, so it rewards catching someone standing still (kneeling, camping, mid-reload)
+  // and forces them to move, rather than being a sure kill.
+  grenadeShots: 3, // grenades per pickup, then you drop the launcher
+  grenadeRadius: 1.8, // blast radius (the ring on the floor): anyone whose body touches it is hit
+  grenadeMinRange: 2.5, // the closest it can land (meters from the muzzle)
+  grenadeRange: 13, // the farthest it can land
+  grenadeFlightTime: 0.5, // seconds in the air at point blank...
+  grenadeFlightPerMeter: 0.02, // ...plus this per meter (13 m: 0.76 s). The marker shows the whole time
+  grenadeBoltTime: 0.9, // reload between grenades
+  grenadeKnockback: 2.2, // meters of push away from the blast
   ricochetShots: 3, // Ricochet: this many rifle shots bounce off the first wall they hit (angle in = angle out)
   tripwireShots: 1, // Tripwire: this many rifle shots string a wire
   shieldHits: 1, // Shield: the bubble absorbs this many hits, then breaks

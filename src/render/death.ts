@@ -135,7 +135,7 @@ export class DeathFx {
 }
 
 /** Soft round puff, shared by the smoke and the scorch mark. */
-function smokeTexture() {
+export function smokeTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const g = c.getContext('2d')!;

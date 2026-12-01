@@ -69,7 +69,6 @@ export interface Settings {
   phaseDistance: 'short' | 'normal' | 'long';
   /** Game rule: how much of the blink is the slide at the end (the total distance stays the same). Renamed from phaseSkid when Slight became the default. */
   phaseSlideLen: 'slight' | 'short' | 'medium' | 'long';
-  shotgunSpread: 'tight' | 'wide' | 'huge';
   tripwireLife: '6' | '12' | 'round';
   /** Game rule: how long a Rail Gun's line stays lethal after the blast. */
   railTrail: 'off' | '0.25' | '0.5' | '0.8';
@@ -98,7 +97,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'medium', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock',
+  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
 function load(): Settings {
@@ -177,7 +176,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'aimStyle', label: 'Hip-fire aim', dev: true,
-    hint: 'Hip shots go one random way within the spread, so a target inside the cone is not a sure hit. Crosshair: brackets show how wide the spread is where you aim; the smaller they are next to a player, the likelier the hit. On a stick or touch the crosshair slides out to the range of the player you point at, so it passes right over them (greyed, with a mark on the cover, if cover blocks that shot). + line: a dotted line to where the shot stops. The shotgun keeps its cone (its blast fills it).',
+    hint: 'Hip shots go one random way within the spread, so a target inside the cone is not a sure hit. Crosshair: brackets show how wide the spread is where you aim; the smaller they are next to a player, the likelier the hit. On a stick or touch the crosshair slides out to the range of the player you point at, so it passes right over them (greyed, with a mark on the cover, if cover blocks that shot). + line: a dotted line to where the shot stops.',
     options: [{ value: 'cone', label: 'Cone' }, { value: 'crosshair', label: 'Crosshair' }, { value: 'crosshairLine', label: 'Crosshair + line' }],
   },
   {
@@ -277,11 +276,6 @@ const choices: Choice<keyof Settings>[] = [
     key: 'phaseSlideLen', label: 'Phase slide length', dev: true,
     hint: 'Game rule (the host\'s pick applies online). How much of the blink is the slide at the end; the total distance stays the same. Slight: 0.5 m over 0.12 s. Short: 1.1 m over 0.16 s (the first one). Medium: 1.2 m over 0.21 s. Long: 2.2 m over 0.34 s.',
     options: [{ value: 'slight', label: 'Slight' }, { value: 'short', label: 'Short' }, { value: 'medium', label: 'Medium' }, { value: 'long', label: 'Long' }],
-  },
-  {
-    key: 'shotgunSpread', label: 'Shotgun cone', dev: true,
-    hint: 'Game rule. Tight 18°, Wide 28°, Huge 40°. Range is 8 m either way (exact numbers in the \` panel).',
-    options: [{ value: 'tight', label: 'Tight' }, { value: 'wide', label: 'Wide' }, { value: 'huge', label: 'Huge' }],
   },
   {
     key: 'tripwireLife', label: 'Tripwire lasts', dev: true,
