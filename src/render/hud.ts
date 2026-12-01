@@ -179,6 +179,11 @@ export class Hud {
   private heldEl: HTMLElement; // your power-ups, bottom center
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
+  /** Phones: "this is you" after a respawn or a fresh start, a ring that closes in on your feet and an arrow over your head. */
+  private youRing!: HTMLElement;
+  private youArrow!: HTMLElement;
+  private youAlive = false;
+  private youPhase: string | null = null;
   /** Everyone's character in an idle pose, on the front screen and in the room. */
   private stage = new LobbyStage();
   /** The color panel: open over the lobby; what it needs to draw itself. */
@@ -236,6 +241,13 @@ export class Hud {
       pop.addEventListener('animationend', (e) => { if (e.target === pop) pop.classList.remove('go'); });
       this.tags.push(t);
     }
+    this.youRing = el('div', 'you-ring', this.root);
+    this.youArrow = el('div', 'you-arrow', this.root);
+    this.youArrow.innerHTML = '<span>YOU</span><i></i>';
+    // The ring's 2 s clock ends both (its pseudo-element rings fire animationend on it too, so check the name).
+    this.youRing.addEventListener('animationend', (ev) => {
+      if (ev.animationName === 'you-life') { this.youRing.classList.remove('go'); this.youArrow.classList.remove('go'); }
+    });
     this.heldEl = el('div', 'held', this.root);
   }
 
@@ -862,6 +874,9 @@ export class Hud {
       const el = this.tags[i];
       // Someone knocked out of a free-for-all round has no body to hang a tag over.
       el.style.display = (p.hp > 0 && !hidden[i]) || (n === 2 && !state.sandbox && !state.blitz && p.hp <= 0) ? 'flex' : 'none'; // no tag over someone hidden in the brush
+      // A hidden tag stops its pickup pop-up for good: left running, it would replay on the respawn
+      // (display: none cancels a CSS animation, and showing the tag again starts it over).
+      if (el.style.display === 'none') (el.children[3] as HTMLElement).classList.remove('go');
       el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
       el.style.setProperty('--c', hex(PLAYER_COLORS[i]));
       el.classList.toggle('eight-turn', !!state.eight && state.eight.turn === i && state.phase === 'playing');
@@ -891,7 +906,40 @@ export class Hud {
       }
     });
     this.lastHeld.length = n;
+    this.updateYou(state, toScreen, me, labels);
     this.updateHeld(me !== null ? state.players[me] : undefined);
+  }
+
+  /**
+   * Phones only: show where you are when you come back (a Blitz or Practice respawn) or a new game or
+   * round starts somewhere else on the map. A ring in your color closes in on your feet and a "YOU"
+   * arrow bobs over your head for the 2 s your respawn protection lasts.
+   */
+  private updateYou(state: GameState, toScreen: (x: number, y: number, z: number) => { x: number; y: number }, me: number | null, labels: string[]) {
+    const p = me !== null ? state.players[me] : undefined;
+    const alive = !!p && p.hp > 0;
+    const fresh = state.phase === 'countdown' && this.youPhase !== 'countdown';
+    const back = alive && !this.youAlive && this.youPhase !== null && state.phase === 'playing';
+    this.youAlive = alive;
+    this.youPhase = state.phase;
+    const els = [this.youRing, this.youArrow];
+    if (!p || !alive || !document.body.classList.contains('touchscreen') || state.eight) {
+      for (const e of els) e.classList.remove('go');
+      return;
+    }
+    // Practice already names you YOU: just the arrow there.
+    this.youArrow.classList.toggle('bare', (labels[p.id] ?? '').trim().toUpperCase() === 'YOU');
+    if (fresh || back) {
+      for (const e of els) { e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
+    }
+    if (!this.youRing.classList.contains('go')) return;
+    const c = hex(PLAYER_COLORS[p.id]);
+    const feet = toScreen(p.x, 0, p.z), head = toScreen(p.x, 2.2, p.z);
+    this.youRing.style.setProperty('--c', c);
+    this.youArrow.style.setProperty('--c', c);
+    this.youRing.style.transform = `translate(${feet.x}px, ${feet.y}px)`;
+    // Just over the name tag (about 28 px tall on a phone), kept on screen near the top edge.
+    this.youArrow.style.transform = `translate(${head.x}px, ${Math.max(40, head.y - 30)}px)`;
   }
 
   private powerEl: HTMLElement | null = null;
