@@ -1,5 +1,5 @@
 import { config as defaultConfig, type Config } from '../config';
-import { BRUSH_SEE, concealed, moverAt, rayToWorld } from '../sim/arena';
+import { BRUSH_SEE, concealed, moverAt, moverMoving, rayToWorld } from '../sim/arena';
 import { rayToBalls } from '../sim/pool';
 import { EightBot } from './eightball';
 import { emptyMask, flowTo, markBox, markSegment, navGrid, steerAlong, walkable, type NavGrid } from './nav';
@@ -264,7 +264,7 @@ export class BotBrain {
     for (const d of dangers) {
       const side = (p.x - d.x) * -d.hz + (p.z - d.z) * d.hx >= 0 ? 1 : -1;
       const ex = -d.hz * side, ez = d.hx * side;
-      const w = 2.5 * (1 - d.t / Math.max(0.1, this.skill.hazardSense)) + 0.8;
+      const w = 2.5 * Math.max(0, 1 - d.t / Math.max(0.1, this.skill.hazardSense)) + 0.8;
       mx += ex * w; mz += ez * w;
       if (!urgent || d.t < urgent.t) urgent = { x: ex, z: ez, t: d.t };
     }
@@ -628,7 +628,10 @@ export class BotBrain {
     const horizon = Math.round(this.skill.hazardSense * cfg.tickRate);
     for (const m of ms) {
       if (m.harmless) continue;
-      for (let k = 0; k <= horizon; k += 4) {
+      // A pool ball's whole route lights up before the strike: a bot reads it a second sooner too.
+      const ahead = m.keys ? horizon + cfg.tickRate : horizon;
+      for (let k = 0; k <= ahead; k += 4) {
+        if (!moverMoving(m, state.tick + k, cfg.tickRate)) continue; // a pool ball at rest is cover, not a danger
         const at = moverAt(m, state.tick + k);
         const px = p.x + p.vx * (k / cfg.tickRate) * 0.5, pz = p.z + p.vz * (k / cfg.tickRate) * 0.5;
         if (Math.abs(px - at.x) < at.w / 2 + r && Math.abs(pz - at.z) < at.d / 2 + r) {
@@ -675,6 +678,7 @@ export class BotBrain {
       for (const m of ms) {
         if (m.harmless) continue;
         for (const k of [ticks >> 1, ticks, ticks + 10]) {
+          if (!moverMoving(m, state.tick + k, cfg.tickRate)) continue;
           const at = moverAt(m, state.tick + k);
           const f = Math.min(1, k / ticks);
           const px = p.x + (ex - p.x) * f, pz = p.z + (ez - p.z) * f;

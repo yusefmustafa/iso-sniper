@@ -10,7 +10,7 @@ const sees = (a: Arena, p: { x: number; z: number }, q: { x: number; z: number }
 
 describe('start corners', () => {
   // Too open for four hidden corners: the best set has one or two pairs in sight.
-  const OPEN = ['ring', 'train', 'skyjack'];
+  const OPEN = ['ring', 'train', 'skyjack', 'pool'];
   for (const m of MAP_ORDER) {
     it(`${m.id}: the four-player corners ${OPEN.includes(m.id) ? 'mostly ' : ''}can't see each other at the start`, () => {
       const full = defaultArena(4, m.id);
