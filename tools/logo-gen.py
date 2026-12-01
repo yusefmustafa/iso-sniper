@@ -166,6 +166,7 @@ def cell_svg(cls, x, inner):
 PRE_IDX = FR['pre_cell']                       # last sprint frame: the shell left at the blink
 SHELL1 = cell_svg('shell', cell_x(0, FR['pre_x']), cell_img(PRE_IDX))
 SHELL2 = cell_svg('shell2', END_X, cell_img(LAST[0]))
+SMEAR = cell_svg('smear', END_X, cell_img(LAST[0]))  # the exit dash's motion smear, stretched off to the right
 FLIP = (f'<g class="ronin">' + cell_svg('', 0, f'<image class="sheet" href="logo/ronin-sheet.webp" width="{SW}" height="{SH}"/>') + '</g>')
 
 SPARKS = []
@@ -201,10 +202,11 @@ export function logoSvg(intro: boolean): string {{
   const range = RANGE.map(([x, rw]) => `<rect class="r" x="${{x}}" y="{r1(RANGE_Y)}" width="${{rw}}" height="6"/>`).join('');
   // Drawn under the word, so the Ronin stands behind the letters.
   const actors = intro
-    ? `<style>${{FLIP_CSS}}</style><defs><filter id="sf-shell" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0"/><feGaussianBlur stdDeviation="1"/></filter></defs>`
+    ? `<style>${{FLIP_CSS}}</style><defs><filter id="sf-shell" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0"/><feGaussianBlur stdDeviation="1"/></filter>`
+      + `<filter id="sf-phase" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0.75  0 0 0 0 0.97  0 0 0 0 1  0 0 0 0.85 0"/><feGaussianBlur stdDeviation="2 0.6"/></filter></defs>`
       + `<line class="streak" x1="{r1(START_C)}" y1="{r1(CHEST)}" x2="{r1(LAND_C)}" y2="{r1(CHEST)}"/>`
-      + `<line class="streak2" x1="{r1(END_X + CWU * 0.5)}" y1="{r1(CHEST)}" x2="{r1(EXIT_TO)}" y2="{r1(CHEST)}"/>`
-      + `{SHELL1}{SHELL2}{FLIP}`
+      + `<line class="streak2" x1="{r1(END_X + CWU * 0.5)}" y1="{r1(CHEST)}" x2="{r1(EXIT_TO)}" y2="{r1(CHEST)}" pathLength="1"/>`
+      + `{SHELL1}{SHELL2}{SMEAR}{FLIP}`
     : '';
   const fx = intro
     ? `<circle class="pwave" cx="{r1(START_C)}" cy="{r1(CHEST)}" r="30"/>`
