@@ -1,9 +1,10 @@
 import { datan2 } from './dmath';
-import type { Arena, Box } from './types';
+import { THEMED_MAPS } from './maps';
+import { MAP_IDS, PRACTICE_MAP, type Arena, type Box, type MoverDef } from './types';
 
 /**
  * A map: its size, cover, where players start and where Blitz respawns them.
- * Every map lives in MAPS; only one exists so far, more come later.
+ * Every map lives in MAPS. The themed ones (Barn, Highway, ...) are in sim/maps.ts.
  */
 export interface MapDef {
   id: string;
@@ -18,14 +19,33 @@ export interface MapDef {
   respawns: { x: number; z: number }[];
   /** Pool Brawl tables: pockets along the rails. */
   pockets?: { x: number; z: number; r: number }[];
+  /** Open air players can't walk into but shots fly over (see Arena.holes). */
+  holes?: Box[];
+  /** Moving cover (see MoverDef). */
+  movers?: MoverDef[];
+  /** Where power-ups appear (random clear spots when missing). Symmetric, like the respawns. */
+  powerSpots?: { x: number; z: number }[];
+  /** Practice: where you stand. The power-up pads run in a row from here (see practicePads). */
+  practice?: { x: number; z: number };
+  /** How the two halves match up: turned 180 degrees (default), or mirrored across x = 0 or z = 0. */
+  symmetry?: 'rot' | 'mirrorX' | 'mirrorZ';
 }
 
-const H = 1.4;
+const H = 1.6;
 
-/** A 40 x 25 m yard, symmetric under a 180 degree rotation so neither spawn is favored. */
+/**
+ * Cover lower than this is shot over: it stops your feet but not your bullets (the rifle sits at
+ * 1.38 m). Anything that blocks shots must look like it, so maps keep every box either at most
+ * LOW_COVER or at least TALL_COVER tall; nothing in between, where you can't tell by looking.
+ */
+export const LOW_COVER = 1.2;
+export const TALL_COVER = 1.5;
+export const blocksShots = (b: Box) => b.h > LOW_COVER;
+
+/** The Arena (was the Yard): plain blocks, Practice only. 40 x 25 m, symmetric under a 180 degree rotation so neither spawn is favored. */
 const YARD: MapDef = {
-  id: 'yard',
-  name: 'Yard',
+  id: 'yard', // still 'yard' inside, so saved Practice settings keep working
+  name: 'Arena',
   width: 40,
   depth: 25,
   boxes: [
@@ -75,8 +95,41 @@ const TABLE: MapDef = {
   ],
 };
 
-export const MAPS: Record<string, MapDef> = { yard: YARD, table: TABLE };
-export const DEFAULT_MAP = 'yard';
+export const MAPS: Record<string, MapDef> = { yard: YARD, table: TABLE, ...Object.fromEntries(THEMED_MAPS.map((m) => [m.id, m])) };
+export const DEFAULT_MAP = PRACTICE_MAP;
+
+/** The maps a room can pick, in menu order (the pool table is Pool Brawl's own). */
+export const MAP_ORDER: MapDef[] = MAP_IDS.map((id) => MAPS[id]).filter(Boolean);
+/** Practice can go anywhere: the Arena first, then every match map. */
+export const PRACTICE_MAPS: MapDef[] = [YARD, ...MAP_ORDER];
+
+/** The map a match plays on: the room's pick, or for 'random' one picked from the match seed (the same on every peer). */
+export function pickMap(map: string | undefined, seed: number): string {
+  if (map === 'random') {
+    // Mix the seed a little so neighbouring seeds don't walk the list in order.
+    const h = Math.imul((seed >>> 0) ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
+    return MAP_IDS[h % MAP_IDS.length];
+  }
+  return map && MAPS[map] && map !== 'table' ? map : DEFAULT_MAP;
+}
+
+/** The map every Blitz starts on (yusef, 2026-11-30). */
+export const FIRST_MAP = 'range';
+
+/** Maps the Blitz rotation draws from: the online maps, less the Firing Range (always first). */
+export const ROTATION_MAPS: readonly string[] = MAP_IDS.filter((id) => id !== FIRST_MAP);
+
+/**
+ * A Blitz's five maps: `first`, then four different maps drawn from ROTATION_MAPS with the
+ * match seed (so every peer draws the same ones).
+ */
+export function seriesMaps(first: string, seed: number, games: number): string[] {
+  const pool = ROTATION_MAPS.filter((id) => id !== first);
+  let h = Math.imul((seed >>> 0) ^ 0x2545f491, 0x9e3779b1) >>> 0;
+  const next = () => { h = (Math.imul(h ^ (h >>> 15), 0x85ebca6b) + 0x6d2b79f5) >>> 0; return h; };
+  for (let i = pool.length - 1; i > 0; i--) { const j = next() % (i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  return [first, ...pool.slice(0, games - 1)];
+}
 
 /** Start points for a match of `players`, every one facing the middle. */
 export function spawnsFor(players: number, map: MapDef = YARD): Arena['spawns'] {
@@ -86,21 +139,101 @@ export function spawnsFor(players: number, map: MapDef = YARD): Arena['spawns'] 
 
 export function defaultArena(players = 2, mapId = DEFAULT_MAP): Arena {
   const map = MAPS[mapId] ?? YARD;
-  return {
+  const arena: Arena = {
+    map: map.id,
     width: map.width,
     depth: map.depth,
     boxes: map.boxes.map((b) => ({ ...b })),
     spawns: spawnsFor(players, map),
     respawns: map.respawns.map((r) => ({ ...r })),
     ...(map.pockets ? { pockets: map.pockets.map((k) => ({ ...k })) } : {}),
+    ...(map.holes ? { holes: map.holes.map((k) => ({ ...k })) } : {}),
+    ...(map.powerSpots ? { powerSpots: map.powerSpots.map((k) => ({ ...k })) } : {}),
   };
+  if (map.movers?.length) {
+    arena.movers = map.movers;
+    arena.moverBase = arena.boxes.length;
+    for (const m of map.movers) arena.boxes.push({ x: 0, z: 0, w: m.len, d: m.wid, h: m.h, kind: m.kind });
+    updateMovers(arena, 0);
+  }
+  return arena;
+}
+
+/** Total length of a mover's path. */
+function pathLength(m: MoverDef): number {
+  const n = m.path.length, legs = m.closed ? n : n - 1;
+  let total = 0;
+  for (let i = 0; i < legs; i++) {
+    const a = m.path[i], b = m.path[(i + 1) % n];
+    total += Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z));
+  }
+  return total;
+}
+const lengths = new WeakMap<MoverDef, number>();
+
+/**
+ * Where a mover is at tick t (fractional for drawing between ticks): its center, its heading
+ * (a unit vector along the leg it is on) and its box, which turns with the leg.
+ */
+export function moverAt(m: MoverDef, t: number) {
+  let total = lengths.get(m);
+  if (total === undefined) { total = pathLength(m); lengths.set(m, total); }
+  if (m.from !== undefined && t < m.from) t = m.from;
+  const phase = (((t + m.offset) % m.period) + m.period) % m.period;
+  let u = (phase / m.period) * total;
+  const n = m.path.length, legs = m.closed ? n : n - 1;
+  for (let i = 0; i < legs; i++) {
+    const a = m.path[i], b = m.path[(i + 1) % n];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const len = Math.sqrt(dx * dx + dz * dz);
+    if (u <= len || i === legs - 1) {
+      const k = len > 0 ? Math.min(1, u / len) : 0;
+      const hx = len > 0 ? dx / len : 1, hz = len > 0 ? dz / len : 0;
+      const ax = Math.abs(hx), az = Math.abs(hz);
+      // Along X, along Z, or a diagonal (a square box that covers it turning).
+      const w = ax >= 2 * az ? m.len : az >= 2 * ax ? m.wid : (m.len + m.wid) / 2;
+      const d = ax >= 2 * az ? m.wid : az >= 2 * ax ? m.len : (m.len + m.wid) / 2;
+      return { x: a.x + dx * k, z: a.z + dz * k, hx, hz, w, d, leg: i, along: u };
+    }
+    u -= len;
+  }
+  const a = m.path[0];
+  return { x: a.x, z: a.z, hx: 1, hz: 0, w: m.len, d: m.wid, leg: 0, along: 0 };
+}
+
+/** Put every mover's box where its path has it at this tick. Called at the start of each sim step. */
+export function updateMovers(arena: Arena, tick: number): void {
+  const ms = arena.movers;
+  if (!ms) return;
+  const base = arena.moverBase ?? 0;
+  for (let i = 0; i < ms.length; i++) {
+    const at = moverAt(ms[i], tick);
+    const b = arena.boxes[base + i];
+    b.x = at.x; b.z = at.z; b.w = at.w; b.d = at.d;
+  }
 }
 
 /** Push a circle out of every box and keep it inside the arena. Mutates p. */
 export function resolveCircle(arena: Arena, p: { x: number; z: number }, r: number): void {
   const hx = arena.width / 2 - r;
   const hz = arena.depth / 2 - r;
-  for (const b of arena.boxes) {
+  pushOut(arena.boxes, p, r);
+  if (arena.holes) { pushOut(arena.holes, p, r); pushOut(arena.holes, p, r); } // twice: out of one drop can be into the one next to it
+  // Eight-ball: the table blocks players (shots fly over it). Pushed out the nearest side.
+  const t = arena.table;
+  if (t) {
+    const ex = t.w / 2 + t.rail + r, ez = t.d / 2 + t.rail + r;
+    if (Math.abs(p.x) < ex && Math.abs(p.z) < ez) {
+      if (ex - Math.abs(p.x) < ez - Math.abs(p.z)) p.x = p.x < 0 ? -ex : ex;
+      else p.z = p.z < 0 ? -ez : ez;
+    }
+  }
+  p.x = Math.max(-hx, Math.min(hx, p.x));
+  p.z = Math.max(-hz, Math.min(hz, p.z));
+}
+
+function pushOut(boxes: Box[], p: { x: number; z: number }, r: number): void {
+  for (const b of boxes) {
     const minX = b.x - b.w / 2, maxX = b.x + b.w / 2;
     const minZ = b.z - b.d / 2, maxZ = b.z + b.d / 2;
     const cx = Math.max(minX, Math.min(p.x, maxX));
@@ -122,17 +255,6 @@ export function resolveCircle(arena: Arena, p: { x: number; z: number }, r: numb
       else p.z = maxZ + r;
     }
   }
-  // Eight-ball: the table blocks players (shots fly over it). Pushed out the nearest side.
-  const t = arena.table;
-  if (t) {
-    const ex = t.w / 2 + t.rail + r, ez = t.d / 2 + t.rail + r;
-    if (Math.abs(p.x) < ex && Math.abs(p.z) < ez) {
-      if (ex - Math.abs(p.x) < ez - Math.abs(p.z)) p.x = p.x < 0 ? -ex : ex;
-      else p.z = p.z < 0 ? -ez : ez;
-    }
-  }
-  p.x = Math.max(-hx, Math.min(hx, p.x));
-  p.z = Math.max(-hz, Math.min(hz, p.z));
 }
 
 /** Distance along a ray (unit dir) to the first box or arena wall. */
@@ -167,7 +289,7 @@ export function rayHitWorld(arena: Arena, ox: number, oz: number, dx: number, dz
     const t = tmin >= 0 ? tmin : 0;
     if (t < best) { best = t; nx = tmin >= 0 ? ax : 0; nz = tmin >= 0 ? az : 0; }
   };
-  for (const b of arena.boxes) test(b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2);
+  for (const b of arena.boxes) if (blocksShots(b)) test(b.x - b.w / 2, b.x + b.w / 2, b.z - b.d / 2, b.z + b.d / 2);
   // Arena walls: distance to leaving the inner rectangle.
   const hx = arena.width / 2, hz = arena.depth / 2;
   const wall = (t: number, wx: number, wz: number) => { if (t < best) { best = t; nx = wx; nz = wz; } };

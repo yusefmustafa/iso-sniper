@@ -123,6 +123,11 @@ export class Sfx {
           this.tone({ freq: 1760, to: 440, dur: 0.25, gain: 0.18, type: 'triangle' });
           this.tone({ freq: 2640, to: 880, dur: 0.2, gain: 0.1, type: 'sine', delay: 0.03 });
           break;
+        case 'railWindup':
+          // Rail Gun wind-up: a rising whine over the 0.25 s before the beam.
+          this.tone({ freq: 520, to: 2600, dur: 0.25, gain: 0.14, type: 'sawtooth' });
+          this.tone({ freq: 1040, to: 4200, dur: 0.24, gain: 0.06, type: 'sine', delay: 0.01 });
+          break;
         case 'charged':
           this.tone({ freq: 1320, dur: 0.18, gain: 0.18, type: 'sine' });
           this.tone({ freq: 1980, dur: 0.12, gain: 0.08, type: 'sine', delay: 0.04 });

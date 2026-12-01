@@ -9,7 +9,7 @@ import { touchAssist } from './input/assist';
 import { FpsAim } from './input/fpsAim';
 import { Gamepad } from './input/gamepad';
 import { FpsTouch, ScopeHud } from './render/scope';
-import { rayToWorld } from './sim/arena';
+import { PRACTICE_MAPS, MAPS, rayToWorld } from './sim/arena';
 import { lockHook } from './input/lockOn';
 import { broadcastMesh, type Mesh } from './net/mesh';
 import { FULL_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from './net/lobby';
@@ -35,7 +35,7 @@ import { aimThrough, createGame, fpsScoped, hipSpreadDeg, secToTicks, shotOrigin
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
-import { cleanRules, DEFAULT_RULES, emptyCommand, MAX_PLAYERS, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
+import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 // Before the renderer, so the note still shows if WebGL can't start at all.
@@ -76,6 +76,7 @@ const settingsUi = new SettingsUi(document.body);
 // Live tuning (the ` panel) is a dev tool, for practice only: online, both sims must run on identical numbers.
 // The production build never loads it.
 let tuning: { hide(): void } | null = null;
+config.devSkip = DEV_TOOLS ? 1 : 0; // the menu's Skip game (dev builds only; online the host's copy decides)
 if (DEV_TOOLS) void import('./dev/tuning').then((t) => { tuning = t.createTuningPanel(() => mode === 'online'); });
 let savedConfig: Config | null = null; // our own values, restored after an online match imports the host's
 
@@ -112,11 +113,11 @@ let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ??
 const saveColor = (c: number) => { myColor = c; if (BOT) return; try { localStorage.setItem(COLOR_KEY, String(c)); } catch { /* not saved */ } };
 const saveName = (n: string) => { myName = cleanName(n); if (BOT) return; try { localStorage.setItem(NAME_KEY, myName); } catch { /* not saved */ } };
 // The rules this browser last picked as host. A hosting bot tab can be told `&mode=hp`.
-const RULES_KEY = 'snipefight:rules';
+const RULES_KEY = 'snipefight:rules3'; // 3: Blitz games 1:15 (2: five games on the Firing Range first (2026-11-30): old saved picks start over
 // Prod never hosts a dev-only mode, even if the dev build (same storage) saved one.
 const hostRules = (r: unknown): MatchRules => { const c = cleanRules(r); return modeAllowed(c.mode) ? c : { ...c, mode: DEFAULT_RULES.mode }; };
 let myRules: MatchRules = BOT
-  ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || 1 })
+  ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || DEFAULT_RULES.minutes, map: params.get('map') ?? undefined })
   : (() => { try { return hostRules(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES); } catch { return { ...DEFAULT_RULES }; } })();
 const saveRules = (r: MatchRules) => { myRules = hostRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
 // The bot tab shares the player's storage too: it plays without a photo.
@@ -136,13 +137,24 @@ const gone = new Set<string>(); // peers that left the current match
 let dropsSeen = 0;
 let menuOpen = false; // the Esc menu during a match
 let playAgain = false; // the results card's Play again button: sent as Start on the next tick
+let nextPick = 0; // Blitz, between games: the Next map button (1) or a map picked from the list (2 + its MAP_IDS index)
 let resultsShown = false; // the results card frees the mouse so its buttons can be clicked
 let state: GameState = createGame(); // rendered behind the lobby
 // Dev builds only: lets browser tests read the live game (aim, positions) instead of guessing from pixels.
 /** Dev only: scripted inputs for practice targets (by slot), for recording clips. */
 const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
 const devFireAims: number[] = [];
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer };
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); },
+  /** tools/map-thumbs.cjs: the map with nobody on it, the camera on its middle. */
+  mapIds: () => [...MAP_IDS],
+  mapThumbSetup: (id: string) => {
+    sb.map = id; startPractice();
+    while (state.players.length > 1) removeTarget(state.players.length - 1);
+    state.pickups = [];
+    const me = state.players[0];
+    me.x = 0; me.z = 0; me.hp = 0;
+    if (state.sandbox) state.sandbox.respawnTicks[0] = 1e9;
+  } };
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
 let session: RollbackSession | null = null;
@@ -503,12 +515,12 @@ function startOnline(s: MatchSetup) {
  * Practice is a sandbox: you plus up to three targets (dummies or bots) you add and remove
  * from the panel on the left, with no rounds. The panel's options are remembered in this browser.
  */
-interface SandboxOptions { youTakeDamage: boolean; targetsTakeDamage: boolean; botsFight: 'you' | 'all'; botLevel: BotLevel; speed: number; collapsed: boolean; cam: CamTune; camV?: number }
+interface SandboxOptions { map: string; youTakeDamage: boolean; targetsTakeDamage: boolean; botsFight: 'you' | 'all'; botLevel: BotLevel; speed: number; collapsed: boolean; cam: CamTune; camV?: number }
 const SANDBOX_KEY = 'snipefight:sandbox';
 /** What the production sandbox keeps from the saved options (the rest are dev tools and stay at their defaults). */
-const PROD_SANDBOX_KEYS = ['botLevel', 'collapsed'] as const;
+const PROD_SANDBOX_KEYS = ['botLevel', 'collapsed', 'map'] as const;
 const sb: SandboxOptions = (() => {
-  const d: SandboxOptions = { youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: TOUCH, cam: { ...DEFAULT_CAM } };
+  const d: SandboxOptions = { map: 'yard', youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: TOUCH, cam: { ...DEFAULT_CAM } };
   try {
     const saved = JSON.parse(localStorage.getItem(SANDBOX_KEY) ?? '{}');
     if (!DEV_TOOLS) { for (const k of PROD_SANDBOX_KEYS) if (k in saved) (d as unknown as Record<string, unknown>)[k] = saved[k]; return d; }
@@ -532,8 +544,10 @@ const sandboxPanel = new SandboxPanel(document.body, sandboxAction, (t) => { sb.
 
 function startPractice() {
   leaveOnline();
-  state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, DEV_TOOLS); // test power-ups (FPS Railgun): dev builds only
-  aimPoint = { x: -4, z: 5 }; // until the cursor moves in the game: open ground in front of you
+  if (!MAPS[sb.map] || sb.map === 'table') sb.map = 'yard';
+  state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, DEV_TOOLS, sb.map); // test power-ups (FPS Railgun): dev builds only
+  const home = state.arena.spawns[0];
+  aimPoint = { x: home.x + 10, z: home.z + 5 }; // until the cursor moves in the game: open ground in front of you
   applySandboxRules();
   sbSlots = [{ bot: false, mode: 'still', color: myColor }, { bot: false, mode: 'still', color: freeColor([myColor]) }];
   brains = new Map();
@@ -619,7 +633,7 @@ function removeTarget(slot: number) {
 }
 
 /** Sandbox actions the production build has: targets, bot skill and the panel itself. */
-const PROD_SANDBOX_ACTIONS = new Set(['dummy', 'bot', 'remove', 'removeLast', 'clear', 'mode', 'level', 'collapse']);
+const PROD_SANDBOX_ACTIONS = new Set(['dummy', 'bot', 'remove', 'removeLast', 'clear', 'mode', 'level', 'collapse', 'map']);
 
 function sandboxAction(a: string) {
   if (mode !== 'practice' || !state.sandbox) return;
@@ -630,6 +644,15 @@ function sandboxAction(a: string) {
   else if (what === 'removeLast') removeTarget(state.players.length - 1);
   else if (what === 'clear') while (state.players.length > 1) removeTarget(state.players.length - 1);
   else if (what === 'mode') { const t = sbSlots[Number(arg)]; if (t && !t.bot) t.mode = DUMMY_MODES[(DUMMY_MODES.indexOf(t.mode) + 1) % DUMMY_MODES.length]; }
+  else if (what === 'map') {
+    // Practice on another map: start over there (the targets go; it's a new field).
+    const list = PRACTICE_MAPS.map((m) => m.id);
+    const i = Math.max(0, list.indexOf(sb.map));
+    sb.map = MAPS[arg] && arg !== 'table' ? arg : list[(i + (arg === 'prev' ? -1 : 1) + list.length) % list.length];
+    saveSandbox();
+    startPractice();
+    return;
+  }
   else if (!DEV_TOOLS && !PROD_SANDBOX_ACTIONS.has(what)) return; // the rest of the panel is a dev tool
   else if (what === 'youDmg') sb.youTakeDamage = !sb.youTakeDamage;
   else if (what === 'targetDmg') sb.targetsTakeDamage = !sb.targetsTakeDamage;
@@ -683,6 +706,7 @@ function sandboxView(): SandboxView | null {
     full: state.players.length >= MAX_PLAYERS,
     youTakeDamage: sb.youTakeDamage, targetsTakeDamage: sb.targetsTakeDamage, botsFight: sb.botsFight, botLevel: sb.botLevel, speed: sb.speed,
     stats: { shots: st.shots[0], hits: st.hits[0], charged: st.charged[0], longest: st.longest[0] },
+    map: MAPS[state.arena.map ?? 'yard']?.name ?? 'Arena',
     free: !kbm.locked, collapsed: sb.collapsed, cam: DEV_TOOLS ? sb.cam : undefined, dev: DEV_TOOLS,
   };
 }
@@ -714,7 +738,8 @@ function handleEvents(events: SimEvent[]) {
   for (const e of events) {
     if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', `${names[state.eight.turn]?.toUpperCase()} BREAKS · YOUR BULLET IS THE CUE`, 2.2);
     else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', 'SINK YOUR BALLS · ONE SHOT KILLS', 2);
-    else if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, blitz ? `${state.rules.minutes} MIN · MOST KILLS WINS` : '', blitz ? 1.6 : 0.9);
+    else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1}`, `${(MAPS[state.arena.map ?? '']?.name ?? '').toUpperCase()} · ${minutesText(state.rules.minutes)} · MOST KILLS WINS`, 1.8);
+    else if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, blitz ? `${minutesText(state.rules.minutes)} · MOST KILLS WINS` : '', blitz ? 1.6 : 0.9);
     if (e.type === 'potted' && e.owner >= 0) hud.feed(`${tag(e.owner)} +1 · ball ${e.ball} sunk${e.by >= 0 && e.by !== e.owner ? ` by ${tag(e.by)}` : ''}`);
     if (e.type === 'potted' && e.owner < 0) hud.feed(e.foul ? `${e.by >= 0 ? tag(e.by) : 'Someone'} sank the 8 too early · −1, it comes back` : `${tag(e.by)} sank the 8!`, 4);
     if (e.type === 'pocketed') hud.feed(e.by !== e.player ? `${tag(e.by)} +1 · knocked ${tag(e.player)} into a pocket` : `${tag(e.player)} fell into a pocket`);
@@ -734,14 +759,19 @@ function handleEvents(events: SimEvent[]) {
     if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? (state.eight ? 'BREAK' : 'FIGHT') : String(e.secondsLeft), '', e.secondsLeft === 0 ? 0.6 : 0.9);
     // Practice names the colors ("ORANGE WINS"); online uses the players' names.
     const winner = names[('player' in e ? e.player : 0) as number]?.toUpperCase();
-    if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(`${tag(e.by)} eliminated ${tag(e.player)}`);
+    if (e.type === 'bumped') lastBumpedBy[e.player] = e.kind;
+    if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(e.by === e.player ? `${tag(e.player)} ${ENV_DEATH[lastBumpedBy[e.player] ?? ''] ?? 'got run over'}${blitz ? ' (−1)' : ''}` : `${tag(e.by)} eliminated ${tag(e.player)}`);
     if (e.type === 'overtime') hud.flash('OVERTIME', pool ? 'TIED ON POINTS · NEXT POINT WINS' : 'TIED ON KILLS · NEXT KILL THAT BREAKS THE TIE WINS', 2.2);
     if (e.type === 'roundWon') hud.flash(`${winner} WINS`, ffa ? 'LAST ONE STANDING' : `${e.score[0]} - ${e.score[1]}`, 2);
     if (e.type === 'matchWon' && state.eight) hud.flash(`${winner} WINS THE RACK`, '', 2.8);
+    else if (e.type === 'matchWon' && state.series) hud.flash(`${winner} WINS GAME ${state.series.game + 1}`, e.timeUp ? 'TIME\'S UP' : 'OVERTIME KILL', 2.4); // the standings follow
     else if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, e.timeUp ? 'TIME\'S UP' : pool && !state.blitz?.overtime ? 'SANK THE 8' : '', 2.8); // the results card follows
   }
 }
 
+/** How the kill feed puts it when something on the map kills you (the sim's bumped kind). */
+const ENV_DEATH: Record<string, string> = { horse: 'got trampled', bull: 'got flattened by The Bull', buggy: 'got run over by a cart' };
+const lastBumpedBy: Record<number, string> = {};
 const FOUL_TEXT: Record<EightFoul, string> = {
   scratch: 'SCRATCH', miss: 'MISSED EVERY BALL', noHit: 'HIT NOTHING', wrongFirst: 'WRONG BALL FIRST', objectFirst: 'SHOT THE WRONG BALL', time: 'OUT OF TIME',
 };
@@ -788,7 +818,9 @@ window.addEventListener('keydown', (e) => {
 });
 function onResults(id: string) {
   if (id === 'leave') { leaveMatch(); return; }
-  playAgain = true;
+  if (id === 'next') nextPick = 1;
+  else if (id.startsWith('map:')) { const i = MAP_IDS.indexOf(id.slice(4)); nextPick = i >= 0 ? 2 + i : 1; }
+  else playAgain = true;
   // This click is a user gesture, so the mouse can be captured again for the next match.
   kbm.lockEnabled = true;
   if (input.active === kbm) kbm.capture();
@@ -797,6 +829,7 @@ function onResults(id: string) {
 function onPause(id: string) {
   if (id === 'resume') { menuOpen = false; if (input.active === kbm) kbm.capture(); }
   else if (id === 'settings') settingsUi.show();
+  else if (id === 'skip' && DEV_TOOLS) { nextPick = SKIP_GAME; menuOpen = false; if (input.active === kbm) kbm.capture(); }
   else if (id === 'leave') leaveMatch();
 }
 
@@ -806,8 +839,9 @@ function tick() {
     const cmd = BOT ? botCommand(session.local, session.state) : input.command(me);
     if (!BOT) cmd.wait = holdForTurn(session.state);
     if (playAgain) { cmd.start = true; playAgain = false; }
-    // A hosting bot calls the rematch a few seconds after the results, so a stress test keeps going.
-    if (BOT_HOST && session.state.phase === 'matchEnd' && session.state.slowmoTicks === 0) cmd.start = ++botResultsTicks > 5 * config.tickRate;
+    if (nextPick) { cmd.next = nextPick; nextPick = 0; }
+    // A hosting bot calls the rematch a few seconds after the results, so a stress test keeps going (between Blitz games the next map starts by itself).
+    if (BOT_HOST && session.state.phase === 'matchEnd' && session.state.slowmoTicks === 0 && !(session.state.series && !session.state.series.done)) cmd.start = ++botResultsTicks > 5 * config.tickRate;
     else botResultsTicks = 0;
     input.endTick();
     const before = session.state.players.map((p) => ({ x: p.x, z: p.z }));
@@ -834,6 +868,7 @@ function tick() {
     fpsCommand(cmd, me);
     cmd.wait = holdForTurn(state);
     if (playAgain) { cmd.start = true; playAgain = false; }
+    if (nextPick) { cmd.next = nextPick; nextPick = 0; }
     input.endTick();
     // New targets spawn at the cursor (while the game has the mouse), or 8 m ahead on a controller.
     const cur = input.active === kbm && kbm.locked && kbm.cursor ? renderer.screenToWorld(kbm.cursor.x, kbm.cursor.y) : null;
@@ -935,7 +970,7 @@ function frame(now: number) {
     rematch: input.active === touch ? '' : mode === 'online' ? 'Or anyone presses Enter or Start.' : 'Or press Enter or Start.',
   } : null);
   const paused = mode !== 'lobby' && menuOpen && !kbm.locked && !settingsUi.open;
-  hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', on: onPause } : null);
+  hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', skip: DEV_TOOLS && !!state.series && state.phase === 'playing', on: onPause } : null);
   settingsUi.setAvailable(false); // Settings is in the front screen's footer and the in-match menu
   sandboxPanel.set(sandboxView());
   if (touch) touch.visible = mode !== 'lobby' && !over && !paused && !settingsUi.open && !renderer.firstPerson;
@@ -969,7 +1004,7 @@ function applyEmpoweredShot() {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.shotgunSpread}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}`;
+  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.shotgunSpread}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 1;
@@ -984,6 +1019,8 @@ function applyPowerupSettings() {
   config.tripwireLifetime = { '6': 6, '12': 12, round: 0 }[settings.tripwireLife];
   config.railTrailTime = settings.railTrail === 'off' ? 0 : Number(settings.railTrail);
   config.tripwireSnap = settings.tripwireSnap === 'snap' ? 1 : 0;
+  config.railWindupTime = settings.railWindup === 'off' ? 0 : 0.25;
+  config.railWindupLockAim = settings.railWindup === 'lock' ? 1 : 0;
 }
 
 // ---------------------------------------------------------------- bot tab

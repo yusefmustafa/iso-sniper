@@ -4,7 +4,7 @@ import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
 import { settings } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
-import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
+import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
 import { rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
@@ -19,6 +19,8 @@ import { firstBall, eightCanShoot, eightPower } from '../sim/eightball';
 import { setCameraYaw } from '../input/devices';
 import { BODY_TOP, pickBody, type AimBody } from '../input/aimPick';
 import { CAM_DIST, camTune, OLD_PITCH, pitchRad } from './camTune';
+import { DEFAULT_LOOK, ThemeInstance, type Look } from './maps/theme';
+import { THEMES } from './maps';
 
 /**
  * The renderer only reads game state and sim events. It never changes the
@@ -118,6 +120,11 @@ export class GameRenderer {
   /** True while the last frame was drawn in first person. */
   firstPerson = false;
   private sceneBg = new THREE.Color(0x14161c);
+  private hemi = new THREE.HemisphereLight(0xbcd4ff, 0x2a2420, 1.1);
+  private sun = new THREE.DirectionalLight(0xfff1dd, 2.2);
+  /** The themed map being drawn (null on the Yard, the pool tables and 8-Ball). */
+  private theme: ThemeInstance | null = null;
+
   private fpsBg = new THREE.Color(0x2b3342); // first person: a lighter sky, so the horizon reads
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -135,14 +142,15 @@ export class GameRenderer {
     this.scene.fog = new THREE.Fog(0x14161c, 40, 80);
 
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-    this.scene.add(new THREE.HemisphereLight(0xbcd4ff, 0x2a2420, 1.1));
-    const sun = new THREE.DirectionalLight(0xfff1dd, 2.2);
+    this.scene.add(this.hemi);
+    const sun = this.sun;
     sun.position.set(-12, 30, 8);
     sun.castShadow = true;
     sun.shadow.mapSize.set(this.light ? 1024 : 2048, this.light ? 1024 : 2048);
     const sc = sun.shadow.camera;
     sc.left = -26; sc.right = 26; sc.top = 20; sc.bottom = -20; sc.near = 1; sc.far = 80;
     sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.025; // no acne bands across big flat tops (Train's containers)
     this.scene.add(sun);
     this.scene.add(this.muzzleLight);
 
@@ -230,6 +238,20 @@ export class GameRenderer {
     return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight };
   }
 
+  /** Light the world for a map: sky, fog, the sun and the sky light. */
+  private applyLook(l: Look) {
+
+    this.sceneBg.setHex(l.bg);
+    this.fpsBg.setHex(l.fpsBg ?? (l === DEFAULT_LOOK ? 0x2b3342 : l.bg));
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.setHex(l.fog[0]); fog.near = l.fog[1]; fog.far = l.fog[2];
+    this.hemi.color.setHex(l.hemi[0]); this.hemi.groundColor.setHex(l.hemi[1]); this.hemi.intensity = l.hemi[2];
+    this.sun.color.setHex(l.sun[0]); this.sun.intensity = l.sun[1];
+    const sp = l.sunPos ?? DEFAULT_LOOK.sunPos!;
+    this.sun.position.set(sp[0], sp[1], sp[2]);
+    this.renderer.toneMappingExposure = l.exposure ?? 1;
+  }
+
   private buildArena(state: GameState) {
     const { arena } = state;
     // Clear the last map's floor, cover and walls (the pool table is a different size from the yard).
@@ -240,6 +262,16 @@ export class GameRenderer {
       if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose();
     });
     this.arenaGroup.clear();
+    this.theme?.dispose();
+    this.theme = null;
+    const themeFn = !arena.table && arena.map ? THEMES[arena.map] : undefined;
+    if (themeFn) {
+      this.theme = new ThemeInstance(themeFn, arena, this.light, () => this.yaw, () => this.pitch);
+      this.scene.add(this.theme.group);
+      this.applyLook(this.theme.look);
+      return;
+    }
+    this.applyLook(DEFAULT_LOOK);
     if (!this.arenaGroup.parent) this.scene.add(this.arenaGroup);
     // Floor with a subtle 1 m grid
     const tex = this.gridTexture();
@@ -420,6 +452,10 @@ export class GameRenderer {
         } else {
           this.spawnSparks(e.toX, e.toZ, e.blocked ? 0xffffff : e.hit !== null ? PLAYER_COLORS[e.hit] : 0xffe2b0, e.hit !== null ? 14 : 8);
         }
+      } else if (e.type === 'bumped') {
+        this.theme?.bump(e.x, e.z, e.kind);
+        this.spawnSparks(e.x, e.z, 0xffe2b0, 8);
+        this.addTrauma(0.3);
       } else if (e.type === 'hit') {
         this.views[e.player].char.flash = 0.12;
         this.views[e.player].hitDir = { x: e.dirX, z: e.dirZ };
@@ -449,6 +485,13 @@ export class GameRenderer {
         this.addTrauma(0.12);
       } else if (e.type === 'charged') {
         this.views[e.player].char.glintBurst = 1;
+      } else if (e.type === 'railWindup') {
+        // Rail Gun press: a bright flare at the scope and sparks at the muzzle while it winds up.
+        const p = state.players[e.player];
+        this.views[e.player].char.glintBurst = 1.4;
+        const o = shotOrigin(p.x, p.z, p.aim);
+        this.spawnSparks(o.x, o.z, 0xffe680, 10);
+        this.addTrauma(0.08);
       } else if (e.type === 'roundStart') {
         this.camVel.set(0, 0, 0);
         this.deaths.clear();
@@ -549,7 +592,8 @@ export class GameRenderer {
   render(state: GameState, prev: { x: number; z: number }[], alpha: number, dt: number, frozen: boolean) {
     // The arena is rebuilt when the map changes (the 8-Ball table has its own room).
     const a = state.arena;
-    const arenaKey = `${a.width}x${a.depth}:${JSON.stringify(a.boxes)}:${a.table ? 'eight' : ''}`;
+    // Moving cover changes every tick, so only the fixed cover goes in the key.
+    const arenaKey = `${a.map ?? ''}:${a.width}x${a.depth}:${JSON.stringify(a.moverBase !== undefined ? a.boxes.slice(0, a.moverBase) : a.boxes)}:${a.table ? 'eight' : ''}`;
     if (arenaKey !== this.arenaKey) { this.arenaKey = arenaKey; this.buildArena(state); }
     // Eight turns the camera square to the table so the whole table fits the screen.
     // Practice can turn and tilt the camera (sandbox sliders, render/camTune.ts); 8-Ball keeps its own view.
@@ -591,6 +635,8 @@ export class GameRenderer {
       top: p.stance === 'kneel' ? BODY_TOP.kneel : p.stance === 'roll' ? BODY_TOP.roll : BODY_TOP.stand,
     }));
     this.updateHitDiscs(state, positions);
+    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })));
+    if (this.theme) this.trauma = Math.max(this.trauma, this.theme.rumble());
     state.players.forEach((p, i) => this.updatePlayerView(state, p, this.views[i], positions[i], dt, frozen));
     this.updateCamera(state, positions, dt);
     // FPS Railgun: once scoped, this player looks out from the scope (their own body hidden).
@@ -668,10 +714,14 @@ export class GameRenderer {
       const tip = Math.min(end, MUZZLE_REACH - (settings.rifleLength === 'short' ? 0.28 : 0) - MUZZLE_OFFSET * 0.5);
       const ox = o0.x + fwdX * tip, oz = o0.z + fwdZ * tip;
       const dist = Math.max(0.001, end - tip);
-      const pulse = wide ? 1 + Math.sin(this.time * 30) * 0.12 : 1;
+      // Rail Gun wind-up (0..1): the beam gathers, a fast flicker that tightens then swells to full width.
+      const windTotal = Math.max(1, secToTicks(config.railWindupTime, config));
+      const wind = p.railWindTicks > 0 ? 1 - p.railWindTicks / windTotal : 0;
+      const winding = p.railWindTicks > 0;
+      const pulse = winding ? (0.45 + 0.75 * wind) * (1 + Math.sin(this.time * 70) * 0.25) : wide ? 1 + Math.sin(this.time * 30) * 0.12 : 1;
       const progress = chargeProgress(p);
       const outerW = (wide ? Math.max(0.16, beamR * 2) : 0.07 + progress * 0.04) * pulse;
-      const coreW = wide ? 0.05 : 0.025;
+      const coreW = winding ? 0.05 + 0.06 * wind : wide ? 0.05 : 0.025;
       for (const [m, w] of [[v.laserOuter, outerW], [v.laserCore, coreW]] as const) {
         m.scale.set(dist, w, w);
         m.position.set(ox + fwdX * dist / 2, AIM_HEIGHT, oz + fwdZ * dist / 2);
@@ -679,7 +729,8 @@ export class GameRenderer {
       }
       (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = wide ? (outerW > 0.25 ? 0.5 : 0.85) : 0.4 + progress * 0.3;
       // Gold while a charged Rail Shot is super, green while shots ricochet, violet while the next one strings a tripwire.
-      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
+      if (winding) (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.4 * wind;
+      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
     }
 
     // Ground ring: charge progress in ADS (reload shows only on your own crosshair, render/cursor.ts).
