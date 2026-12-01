@@ -58,13 +58,25 @@ describe('bot navigation', () => {
 });
 
 describe('bot power-ups', () => {
-  it('rushes in with a Shotgun and blasts', () => {
-    const g = duel([], { x: -8, z: 0 }, { x: 6, z: 0 });
-    g.players[0].shotgunShots = 3;
-    const ev = play(g, new BotBrain('hard'), T(4), idle, (e) => e.some((x) => x.type === 'shot'));
-    const shot = ev.find((e) => e.type === 'shot');
-    expect(shot && shot.type === 'shot' && !!shot.pellets).toBe(true);
-    expect(ev.some((e) => e.type === 'eliminated' && e.player === 1)).toBe(true);
+  it('lobs a grenade over a wall onto someone it cannot see', () => {
+    // A tall wall right between them: no straight shot, but the grenade goes over.
+    const g = duel([{ x: 0, z: 0, w: 1, d: 14, h: 2.4 }], { x: -5, z: 0 }, { x: 4, z: 0 });
+    g.players[0].grenadeShots = 3;
+    const ev = play(g, new BotBrain('hard'), T(6), idle, (e) => e.some((x) => x.type === 'eliminated'));
+    expect(ev.some((e) => e.type === 'grenade' && e.player === 0)).toBe(true);
+    expect(ev.some((e) => e.type === 'eliminated' && e.player === 1 && e.by === 0)).toBe(true);
+    expect(ev.some((e) => e.type === 'shot' && e.player === 0)).toBe(false); // no wasted rifle shots into the wall
+  });
+
+  it('gets out from under an incoming grenade', () => {
+    // The bot stands still in the open with a grenade already on its way down onto it.
+    const g = duel([], { x: 0, z: 0 }, { x: -9, z: 0 });
+    g.players[1].invulnTicks = 1e6; // nothing to shoot at: only the grenade matters
+    g.grenades.push({ id: 500, owner: 1, ox: -9, oz: 0, tx: 0, tz: 0, ticks: T(0.8), total: T(0.8) });
+    const ev = play(g, new BotBrain('hard'), T(1.2));
+    const blast = ev.find((e) => e.type === 'blast');
+    expect(blast && blast.type === 'blast' && blast.hits).toEqual([]);
+    expect(g.players[0].hp).toBe(1);
   });
 
   it('banks a Ricochet off a wall at someone hiding behind cover', () => {

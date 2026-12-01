@@ -4,8 +4,10 @@ import type { PowerupKind } from '../sim/types';
 import { UI_FONT } from './uiFont';
 
 /** Each power-up's color: the bubble, its icon, the pickup burst and the chip over your head. */
-export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, shotgun: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff, fpsrail: 0xff9e2c };
-export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'RAIL GUN', shotgun: 'SHOTGUN', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD', fpsrail: 'FPS RAILGUN' };
+export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, grenade: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff, fpsrail: 0xff9e2c };
+/** The name tag on the floor under a power-up, where a long name would shrink too small to read. */
+const FLOOR_NAMES: Partial<Record<PowerupKind, string>> = { grenade: 'GRENADES' };
+export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'RAIL GUN', grenade: 'GRENADE LAUNCHER', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD', fpsrail: 'FPS RAILGUN' };
 
 /** How many uses a fresh pickup gives (the pips in the HUD). */
 export const powerupUses = (kind: PowerupKind) => usesFor(kind, config);
@@ -17,7 +19,7 @@ export function powerupTagline(kind: PowerupKind): string {
   if (kind === 'phase') return n === 1 ? 'Your next roll blinks' : `Next ${n} rolls blink`;
   if (kind === 'railshot') return n === 1 ? 'Aim to charge, then a lethal beam through walls' : `${n} charged shots: lethal beams through walls`;
   if (kind === 'fpsrail') return 'Aim to scope in: first person, can\'t be hit, one lethal beam';
-  if (kind === 'shotgun') return `${n} close-range ${n === 1 ? 'blast' : 'blasts'}`;
+  if (kind === 'grenade') return `${n} ${s('grenade')}: they land where you point, over cover`;
   if (kind === 'ricochet') return `Next ${n} ${s('shot')} bounce off walls`;
   if (kind === 'shield') return n === 1 ? 'Blocks the next hit' : `Blocks the next ${n} hits`;
   return n === 1 ? 'Next shot strings a deadly wire' : `Next ${n} shots string deadly wires`;
@@ -30,7 +32,7 @@ const cache = new Map<PowerupKind, HTMLCanvasElement>();
  * The icon inside each bubble, drawn on a 128 px canvas (transparent around it).
  *   Phase: three chevrons, the back two fading like afterimages.
  *   Rail Gun: a fat energy beam blasting through a wall.
- *   Shotgun: a shell.
+ *   Grenade Launcher: a grenade.
  *   Ricochet: a shot glancing off a wall in a V.
  *   Tripwire: a wire pulled taut between two spikes.
  */
@@ -120,21 +122,21 @@ export function bubbleIconCanvas(kind: PowerupKind): HTMLCanvasElement {
     g.fillStyle = '#ffffff';
     g.beginPath(); g.arc(70, 74, 7, 0, Math.PI * 2); g.fill();
   } else {
-    // A shell, tilted: color hull, brass head, crimped top.
+    // A launcher grenade, tilted: a round-nosed slug in the color with a brass base and a band.
     g.save();
     g.translate(64, 64);
     g.rotate(-Math.PI / 4);
     g.fillStyle = color;
-    g.fillRect(-18, -46, 36, 66);
+    g.beginPath(); g.roundRect(-24, -40, 48, 56, 22); g.fill();
     g.fillStyle = '#ffd36b';
-    g.fillRect(-20, 20, 40, 26);
+    g.fillRect(-22, 12, 44, 26);
     g.fillStyle = '#b88a2a';
-    g.fillRect(-22, 40, 44, 8);
+    g.fillRect(-24, 34, 48, 8);
+    g.fillStyle = '#7a2a1a';
+    g.fillRect(-24, -6, 48, 7);
     g.strokeStyle = '#ffffff'; g.globalAlpha = 0.55; g.lineWidth = 4;
-    g.beginPath(); g.moveTo(-9, -40); g.lineTo(-9, 16); g.stroke();
+    g.beginPath(); g.moveTo(-12, -30); g.lineTo(-12, 6); g.stroke();
     g.globalAlpha = 1;
-    g.strokeStyle = '#7a2a1a'; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(-18, -46); g.lineTo(0, -36); g.lineTo(18, -46); g.stroke();
     g.restore();
   }
   cache.set(kind, c);
@@ -158,7 +160,7 @@ const urls = new Map<PowerupKind, string>();
  * color, and a flat glyph in that color with a soft glow. 256 px, transparent around it.
  *   Phase (circle): a stick figure sprinting.
  *   Rail Gun (hexagon): a twin-rail rifle with coil bands, a white-hot bolt leaving the muzzle.
- *   Shotgun (rounded square): a double-barrel shotgun.
+ *   Grenade Launcher (rounded square): a stubby launcher with a drum, a grenade arcing out of it.
  *   Ricochet (diamond): a 45 degree angle with its arc, a bullet at the end.
  *   Tripwire (triangle): a spy gadget, a laser emitter beaming to a receiver.
  *   Shield (pentagon, point down): a heater shield.
@@ -180,7 +182,7 @@ export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
     g.beginPath();
     if (kind === 'phase') g.arc(128, 128, 110 - inset, 0, Math.PI * 2);
     else if (kind === 'railshot' || kind === 'fpsrail') poly(6, 116 - inset, Math.PI / 6, 18);
-    else if (kind === 'shotgun') poly(4, 150 - inset * 1.41, Math.PI / 4, 30);
+    else if (kind === 'grenade') poly(4, 150 - inset * 1.41, Math.PI / 4, 30);
     else if (kind === 'ricochet') poly(4, 122 - inset, 0, 20);
     else if (kind === 'shield') poly(5, 116 - inset, Math.PI / 2, 22, 122);
     else poly(3, 132 - inset, -Math.PI / 2, 20, 150);
@@ -264,17 +266,45 @@ export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
     g.fillStyle = fade('255,255,255'); g.beginPath(); g.roundRect(100, -6, 46, 10, 5); g.fill();
     g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(108, -1, 6, 17, 0, 0, Math.PI * 2); g.fill(); // muzzle ring
     g.restore();
-  } else if (kind === 'shotgun') {
-    g.save(); g.translate(124, 134); g.rotate(-0.2); g.scale(0.84, 0.84);
+  } else if (kind === 'grenade') {
+    // A grenade launcher tipped up, with a grenade lobbed out of it: dots climbing from the muzzle
+    // over the top, the round coming down, and a small landing ring where it will hit. The arc and
+    // the ring are what make it read as "lobs" at chip size.
+    g.save(); g.translate(104, 168); g.rotate(-0.6); g.scale(0.74, 0.74);
     g.beginPath(); // stock
-    g.moveTo(-98, -4); g.lineTo(-38, -12); g.lineTo(-30, 10); g.lineTo(-56, 16); g.quadraticCurveTo(-86, 30, -100, 26); g.closePath(); g.fill();
-    g.beginPath(); g.roundRect(-38, -18, 40, 32, 4); g.fill(); // action
-    g.beginPath(); g.roundRect(0, -18, 100, 14, 4); g.roundRect(0, -1, 100, 14, 4); g.fill(); // barrels
-    g.beginPath(); g.roundRect(6, 14, 42, 8, 3); g.fill(); // fore-end
-    g.lineWidth = 5; g.beginPath(); g.arc(-16, 18, 9, 0.2, Math.PI - 0.2); g.stroke(); // trigger guard
-    g.shadowBlur = 0; g.fillStyle = DARK; // the seam between the barrels, and the muzzles
-    g.fillRect(2, -4.5, 96, 3);
-    g.beginPath(); g.arc(98, -11, 3.5, 0, Math.PI * 2); g.arc(98, 6, 3.5, 0, Math.PI * 2); g.fill();
+    g.moveTo(-96, -6); g.lineTo(-44, -14); g.lineTo(-40, 12); g.lineTo(-62, 16); g.lineTo(-72, 30); g.lineTo(-98, 26); g.closePath(); g.fill();
+    g.beginPath(); g.roundRect(-46, -22, 56, 34, 6); g.fill(); // receiver
+    g.beginPath(); g.moveTo(-30, 10); g.lineTo(-12, 10); g.lineTo(-20, 40); g.lineTo(-38, 38); g.closePath(); g.fill(); // grip
+    g.beginPath(); g.roundRect(6, -26, 74, 30, 8); g.fill(); // the fat barrel
+    g.beginPath(); g.roundRect(74, -30, 14, 38, 4); g.fill(); // muzzle ring
+    g.beginPath(); g.arc(-6, 20, 25, 0, Math.PI * 2); g.fill(); // the drum
+    g.shadowBlur = 0; g.fillStyle = DARK;
+    g.beginPath(); g.ellipse(88, -11, 4, 12, 0, 0, Math.PI * 2); g.fill(); // the bore
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.3; g.beginPath(); g.arc(-6 + Math.cos(a) * 14.5, 20 + Math.sin(a) * 14.5, 5, 0, Math.PI * 2); g.fill(); } // chambers
+    g.beginPath(); g.arc(-6, 20, 4, 0, Math.PI * 2); g.fill();
+    g.fillRect(12, -14, 60, 3); // a seam along the barrel
+    g.restore();
+    // The lob, on a parabola from the muzzle (S) to where it lands (E).
+    const S = [150, 114], E = [206, 172], H = 78;
+    const at = (u: number) => [S[0] + (E[0] - S[0]) * u, S[1] + (E[1] - S[1]) * u - 4 * H * u * (1 - u)];
+    g.save(); g.shadowColor = soft; g.shadowBlur = 8; g.fillStyle = '#ffffff';
+    for (let i = 0; i < 7; i++) {
+      const [x, y] = at(0.08 + i * 0.085);
+      g.globalAlpha = 0.35 + 0.1 * i;
+      g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fill();
+    }
+    g.globalAlpha = 1;
+    g.restore();
+    // The landing ring.
+    g.save(); g.lineWidth = 5; g.strokeStyle = fg; g.globalAlpha = 0.9;
+    g.beginPath(); g.ellipse(E[0], E[1], 19, 8, 0, 0, Math.PI * 2); g.stroke();
+    g.restore();
+    // The grenade, nose down as it comes in.
+    const [gx, gy] = at(0.8), [hx, hy] = at(0.84);
+    g.save(); g.translate(gx, gy); g.rotate(Math.atan2(hy - gy, hx - gx)); g.scale(0.85, 0.85);
+    g.beginPath(); g.roundRect(-20, -14, 30, 28, 9); g.fill();
+    g.beginPath(); g.ellipse(10, 0, 13, 14, 0, -Math.PI / 2, Math.PI / 2); g.fill();
+    g.shadowBlur = 0; g.fillStyle = DARK; g.fillRect(-8, -14, 5, 28);
     g.restore();
   } else if (kind === 'ricochet') {
     const vx = 72, vy = 166, len = 74;
@@ -351,16 +381,17 @@ export function nameCanvas(kind: PowerupKind, into?: HTMLCanvasElement): HTMLCan
   const c = into ?? document.createElement('canvas');
   c.width = 256; c.height = 64; // (re)setting the size also clears it, for the redraw once the font loads
   const g = c.getContext('2d')!;
+  const name = FLOOR_NAMES[kind] ?? POWERUP_NAMES[kind];
   g.font = `700 40px ${UI_FONT}`;
   g.letterSpacing = '3px';
   // Long names shrink to fit the tag.
-  const wide = g.measureText(POWERUP_NAMES[kind]).width;
+  const wide = g.measureText(name).width;
   if (wide > 240) g.font = `700 ${Math.floor(40 * 240 / wide)}px ${UI_FONT}`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineJoin = 'round';
   g.strokeStyle = 'rgba(12,14,19,0.75)'; g.lineWidth = 6;
-  g.strokeText(POWERUP_NAMES[kind], 128, 34);
+  g.strokeText(name, 128, 34);
   g.fillStyle = shade(POWERUP_COLORS[kind], 0.25);
-  g.fillText(POWERUP_NAMES[kind], 128, 34);
+  g.fillText(name, 128, 34);
   return c;
 }

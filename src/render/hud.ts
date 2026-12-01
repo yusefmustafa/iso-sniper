@@ -106,7 +106,7 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** Uses left of each power-up a player holds. */
 const held = (p: PlayerState): Record<PowerupKind, number> => ({
-  phase: p.phaseCharges, railshot: p.railshotShots, shotgun: p.shotgunShots, ricochet: p.ricochetShots, tripwire: p.tripwireShots, shield: p.shield, fpsrail: p.fpsrailShots,
+  phase: p.phaseCharges, railshot: p.railshotShots, grenade: p.grenadeShots, ricochet: p.ricochetShots, tripwire: p.tripwireShots, shield: p.shield, fpsrail: p.fpsrailShots,
 });
 /** A row of pips: filled for uses left, hollow for used. */
 const usePips = (left: number, max: number) => Array.from({ length: Math.max(max, left) }, (_, i) => `<i data-on="${i < left}"></i>`).join('');

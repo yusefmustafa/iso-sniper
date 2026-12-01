@@ -2,11 +2,11 @@ import { config as defaultConfig, type Config } from '../config';
 import { defaultArena, moverAt, pickMap, seriesMaps, rayHitWorld, updateMovers, rayToCircle, rayToWorld, resolveCircle } from './arena';
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
-import { shotHitsTarget, tickTargets, TARGET_DOWN_TIME } from './rangeTargets';
+import { shotHitsTarget, targetX, tickTargets, TARGET_DOWN_TIME, TARGET_RADIUS } from './rangeTargets';
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
-import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire } from './types';
+import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade } from './types';
 
 /**
  * The game rules. step() is a pure function of (state, commands, config):
@@ -59,8 +59,8 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     rollTicks: 0, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
-    phaseCharges: 0, rollPhased: false, railshotShots: 0, shotgunShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0,
-    railWindTicks: 0,
+    phaseCharges: 0, rollPhased: false, railshotShots: 0, grenadeShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0,
+    railWindTicks: 0, aimDist: 8,
   };
 }
 
@@ -81,7 +81,7 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
     rules, blitz: rules.mode === 'blitz' || rules.mode === 'pool' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
     pool: rules.mode === 'pool' ? newPool(n, cfg) : undefined,
     series,
-    pickups: [], pickupClock: 0, nextPickupId: 1, wires: [], rails: [], waiting: 0,
+    pickups: [], pickupClock: 0, nextPickupId: 1, wires: [], rails: [], grenades: [], waiting: 0,
   };
   resetPickups(state, cfg);
   for (let i = 0; i < n; i++) state.players.push(newPlayer(i, state, i > 0 && !!opts.dummyP2, cfg));
@@ -117,13 +117,13 @@ export const chargeTicksFor = (_p: PlayerState, cfg: Config = defaultConfig) =>
 
 /** 0..1 progress of the empowered charge; 0 unless kneeling in focus. */
 export const chargeProgress = (p: PlayerState, cfg: Config = defaultConfig) =>
-  p.ads && p.stance === 'kneel' && p.shotgunShots === 0 ? Math.min(1, p.adsTicks / Math.max(1, chargeTicksFor(p, cfg))) : 0;
+  p.ads && p.stance === 'kneel' ? Math.min(1, p.adsTicks / Math.max(1, chargeTicksFor(p, cfg))) : 0;
 
 export const isCharged = (p: PlayerState, cfg: Config = defaultConfig) =>
-  p.ads && p.stance === 'kneel' && p.shotgunShots === 0 && p.adsTicks >= chargeTicksFor(p, cfg);
+  p.ads && p.stance === 'kneel' && p.adsTicks >= chargeTicksFor(p, cfg);
 
 /** Holding a Rail Gun of either kind (the plain one or the FPS Railgun test). */
-export const holdsRailGun = (p: PlayerState) => (p.railshotShots > 0 || p.fpsrailShots > 0) && p.shotgunShots === 0;
+export const holdsRailGun = (p: PlayerState) => p.railshotShots > 0 || p.fpsrailShots > 0;
 
 /**
  * FPS Railgun (practice test, 2026-11-30): once its kneel has charged you are "scoped". You see
@@ -171,6 +171,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
       state.players.forEach((p, i) => {
         const c = commands[i];
         if (!p.dummy && c && c.aimActive) p.aim = c.aim;
+        if (!p.dummy && c) p.aimDist = c.aimDist;
         if (c) { p.prevFire = c.fire; p.prevRoll = c.roll; }
       });
       if (state.phaseTicks <= 0) {
@@ -230,6 +231,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   if (state.eight) { if (state.phase === 'playing') tickEight(state, cfg); return; } // eight: no wires or power-ups
   if (state.phase === 'playing') tickRails(state, cfg);
   if (state.phase === 'playing') tickWires(state, cfg);
+  if (state.phase === 'playing') tickGrenades(state, cfg);
   if (state.phase === 'playing' && !state.pool) tickPickups(state, cfg); // no power-ups on the pool table (yet)
 }
 
@@ -360,7 +362,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   // tracked so nothing fires the instant the stun ends, and buffered presses are dropped.
   if (p.stunTicks > 0) {
     p.stunTicks--;
-    if (c) { if (c.aimActive) p.aim = c.aim; p.prevFire = c.fire; p.prevRoll = c.roll; }
+    if (c) { if (c.aimActive) p.aim = c.aim; p.aimDist = c.aimDist; p.prevFire = c.fire; p.prevRoll = c.roll; }
     p.fireBuffer = 0; p.rollBuffer = 0;
     c = undefined;
   }
@@ -379,6 +381,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   // Aim: explicit aim input wins. A gamepad with an idle right stick faces the move direction.
   // Aim keeps tracking during a roll (the flip is drawn along the roll direction).
   // A Rail Gun wind-up can lock the aim, so the beam goes where the laser froze (a window to dodge).
+  if (c) p.aimDist = c.aimDist; // where a grenade would land (the marker follows it)
   if (c && !(winding && cfg.railWindupLockAim >= 0.5)) {
     if (c.aimActive) p.aim = c.aim;
     else if (moving && !wantsAds && p.stance !== 'kneel' && p.stance !== 'roll') p.aim = datan2(mz, mx);
@@ -649,9 +652,9 @@ export function openArena(arena: Arena): Arena {
 
 /** How this player's next shot behaves, for the sim and for the cone, laser and HUD. */
 export const shotMods = (p: PlayerState) => {
-  const shotgun = p.shotgunShots > 0;
-  // Ricochet and Tripwire are rifle rounds: they wait while the shotgun is out.
-  return { railshot: p.railshotShots > 0 || p.fpsrailShots > 0, shotgun, ricochet: !shotgun && p.ricochetShots > 0, tripwire: !shotgun && p.tripwireShots > 0 };
+  const grenade = p.grenadeShots > 0;
+  // Ricochet and Tripwire are rifle rounds: they wait while the launcher is out (they share its slot anyway).
+  return { railshot: p.railshotShots > 0 || p.fpsrailShots > 0, grenade, ricochet: !grenade && p.ricochetShots > 0, tripwire: !grenade && p.tripwireShots > 0 };
 };
 
 /**
@@ -668,8 +671,8 @@ export function hipSpreadDeg(p: PlayerState, cfg: Config = defaultConfig): numbe
 
 function fire(state: GameState, p: PlayerState, cfg: Config) {
   if (state.eight) { eightFire(state, p, cfg); return; }
-  const { railshot: superLoaded, shotgun, ricochet, tripwire } = shotMods(p);
-  if (shotgun) { fireShotgun(state, p, false, cfg); return; }
+  const { railshot: superLoaded, grenade, ricochet, tripwire } = shotMods(p);
+  if (grenade && !state.pool) { fireGrenade(state, p, cfg); return; }
   if (state.pool) { firePool(state, p, cfg); return; }
   if (ricochet) p.ricochetShots--;
   if (tripwire) p.tripwireShots--;
@@ -933,57 +936,92 @@ function tickWires(state: GameState, cfg: Config) {
   }
 }
 
+// ---------------------------------------------------------------- Grenade Launcher
+
 /**
- * Shotgun: pellets spread evenly across a wide cone (no randomness: the blast fills the cone),
- * each stopping on the first player or wall within shotgunRange. Every player any pellet
- * touches takes one hit. After the last shell the shotgun is dropped.
+ * Where a grenade fired now would land: straight out along the aim, as far as the player is
+ * pointing (Command.aimDist), kept between grenadeMinRange and grenadeRange and inside the arena.
+ * Cover doesn't matter: it flies over. Deterministic (dmath trig), so every peer agrees.
  */
-function fireShotgun(state: GameState, p: PlayerState, railshot: boolean, cfg: Config) {
-  const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);
-  const n = Math.max(1, Math.round(cfg.shotgunPellets));
-  const half = (cfg.shotgunSpreadDeg / 2) * DEG;
-  const pellets: { toX: number; toZ: number }[] = [];
-  const nearest = new Map<number, number>(); // player -> closest pellet hit
-  let targetHit = false;
-  for (let i = 0; i < n; i++) {
-    const ang = n === 1 ? p.aim : p.aim - half + (2 * half * i) / (n - 1);
-    const dx = dcos(ang), dz = dsin(ang);
-    const { hit, dist } = traceShot(state, p.id, ox, oz, dx, dz, 0, cfg, false, { throughCover: railshot, range: cfg.shotgunRange });
-    // Practice Range: a pellet that meets a standing target first knocks it down and stops there.
-    const tg = state.sandbox?.targets ? shotHitsTarget(state, ox, oz, dx, dz, dist) : null;
-    if (tg) {
-      state.sandbox!.targets![tg.index].down = secToTicks(TARGET_DOWN_TIME, cfg);
-      state.events.push({ type: 'targetHit', player: p.id, target: tg.index, x: tg.x, z: tg.z });
-      targetHit = true;
-      pellets.push({ toX: ox + dx * tg.t, toZ: oz + dz * tg.t });
-      continue;
-    }
-    pellets.push({ toX: ox + dx * dist, toZ: oz + dz * dist });
-    if (hit !== null && !(nearest.get(hit)! <= dist)) nearest.set(hit, dist);
-  }
-  const hits = [...nearest.entries()].sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([id]) => id);
-  const fx = dcos(p.aim), fz = dsin(p.aim);
-  state.events.push({
-    type: 'shot', player: p.id, fromX: ox, fromZ: oz, toX: ox + fx * cfg.shotgunRange, toZ: oz + fz * cfg.shotgunRange,
-    charged: false, aimed: p.ads, hit: hits[0] ?? null, hits, blocked: hits.length > 0 && hits.every((id) => state.players[id].invulnTicks > 0),
-    railshot, pellets,
-  });
-  p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(cfg.shotgunBoltTime, cfg));
+export function grenadeTarget(state: Pick<GameState, 'arena'>, p: Pick<PlayerState, 'x' | 'z' | 'aim' | 'aimDist'>, cfg: Config = defaultConfig) {
+  const o = shotOrigin(p.x, p.z, p.aim);
+  const d = Math.max(cfg.grenadeMinRange, Math.min(cfg.grenadeRange, p.aimDist));
+  const hx = state.arena.width / 2 - 0.3, hz = state.arena.depth / 2 - 0.3;
+  const x = Math.max(-hx, Math.min(hx, o.x + dcos(p.aim) * d));
+  const z = Math.max(-hz, Math.min(hz, o.z + dsin(p.aim) * d));
+  return { ox: o.x, oz: o.z, x, z, dist: dhypot(x - o.x, z - o.z) };
+}
+
+/** Ticks a grenade lobbed `dist` meters stays in the air. */
+export const grenadeFlightTicks = (dist: number, cfg: Config = defaultConfig) =>
+  Math.max(1, secToTicks(cfg.grenadeFlightTime + cfg.grenadeFlightPerMeter * dist, cfg));
+
+/**
+ * The height of a grenade's arc `u` (0 at the muzzle, 1 landing) of the way along a lob of
+ * `dist` meters. Render only (the sim never asks how high it is: it flies over all cover), but
+ * shared so the aim preview and the shell in the air draw the same curve.
+ */
+export const grenadeArcHeight = (u: number, dist: number, muzzleY: number) =>
+  muzzleY * (1 - u) + 4 * (2.2 + 0.32 * dist) * u * (1 - u);
+
+/**
+ * Grenade Launcher: lob one grenade to where the player points. It goes up in a high arc over
+ * any cover and blows up where it lands (tickGrenades). Hip fire and Aim both throw it; there is
+ * no spread. After the last one the launcher is dropped.
+ */
+function fireGrenade(state: GameState, p: PlayerState, cfg: Config) {
+  const t = grenadeTarget(state, p, cfg);
+  const ticks = grenadeFlightTicks(t.dist, cfg);
+  const g: Grenade = { id: state.nextPickupId++, owner: p.id, ox: t.ox, oz: t.oz, tx: t.x, tz: t.z, ticks, total: ticks };
+  state.grenades.push(g);
+  state.events.push({ type: 'grenade', grenade: g.id, player: p.id, fromX: t.ox, fromZ: t.oz, toX: t.x, toZ: t.z, ticks });
+  p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(cfg.grenadeBoltTime, cfg));
   p.adsTicks = 0;
-  p.shotgunShots--;
-  if (p.shotgunShots === 0) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim });
+  p.grenadeShots--;
+  if (p.grenadeShots === 0) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim });
   state.stats.shots[p.id]++;
-  if (state.blitz) p.invulnTicks = 0;
-  let landed = targetHit;
-  if (targetHit) state.stats.hits[p.id]++;
-  for (const id of hits) {
-    const o = state.players[id];
-    if (o.invulnTicks > 0) continue;
-    if (!landed) { landed = true; state.stats.hits[p.id]++; }
-    state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], nearest.get(id)!);
-    // Pushed straight away from the shooter.
-    const dx = o.x - p.x, dz = o.z - p.z, d = dhypot(dx, dz) || 1;
-    if (applyHit(state, p, o, false, dx / d, dz / d, cfg, cfg.shotgunKnockback)) return;
+  if (state.blitz) p.invulnTicks = 0; // shooting ends your respawn protection
+}
+
+/**
+ * Fly the grenades, and blow up the ones that land. A blast hits everyone (but the one who fired
+ * it) whose body is inside grenadeRadius of where it landed, cover or not: it is small, and it
+ * came down from above. Each takes one hit (a kill in Blitz), knocked straight away from it.
+ */
+function tickGrenades(state: GameState, cfg: Config) {
+  for (const g of [...state.grenades]) {
+    if (--g.ticks > 0) continue;
+    state.grenades = state.grenades.filter((q) => q !== g);
+    const hits: { o: PlayerState; d: number }[] = [];
+    for (const o of state.players) {
+      if (o.id === g.owner || o.hp <= 0) continue;
+      const d = dhypot(o.x - g.tx, o.z - g.tz);
+      if (d < cfg.grenadeRadius + hitRadius(o, cfg)) hits.push({ o, d });
+    }
+    state.events.push({ type: 'blast', grenade: g.id, player: g.owner, x: g.tx, z: g.tz, hits: hits.map((h) => h.o.id) });
+    const owner = state.players[g.owner];
+    // Practice Range: pop-up targets inside the blast go down too.
+    let landed = false;
+    state.sandbox?.targets?.forEach((tg, index) => {
+      if (tg.down > 0) return;
+      const x = targetX(tg, state.tick);
+      if (dhypot(x - g.tx, tg.z - g.tz) >= cfg.grenadeRadius + TARGET_RADIUS) return;
+      tg.down = secToTicks(TARGET_DOWN_TIME, cfg);
+      state.events.push({ type: 'targetHit', player: g.owner, target: index, x, z: tg.z });
+      landed = true;
+    });
+    if (landed && owner) state.stats.hits[g.owner]++;
+    if (!owner) continue;
+    for (const { o } of hits) {
+      if (o.invulnTicks > 0 || o.hp <= 0) continue;
+      if (!landed) { landed = true; state.stats.hits[g.owner]++; }
+      state.stats.longest[g.owner] = Math.max(state.stats.longest[g.owner], dhypot(o.x - g.ox, o.z - g.oz));
+      // Thrown straight out from the blast (a dead-center hit goes along the grenade's flight).
+      const ex = o.x - g.tx, ez = o.z - g.tz, ed = dhypot(ex, ez);
+      const fx = g.tx - g.ox, fz = g.tz - g.oz, fd = dhypot(fx, fz) || 1;
+      const nx = ed > 1e-3 ? ex / ed : fx / fd, nz = ed > 1e-3 ? ez / ed : fz / fd;
+      if (applyHit(state, owner, o, false, nx, nz, cfg, cfg.grenadeKnockback)) return; // the round or match just ended
+    }
   }
 }
 
@@ -1057,7 +1095,7 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
 
 /** Take away every power-up a player holds (on death). */
 export function clearPowerups(p: PlayerState) {
-  p.phaseCharges = 0; p.rollPhased = false; p.railshotShots = 0; p.shotgunShots = 0; p.ricochetShots = 0; p.tripwireShots = 0; p.shield = 0; p.fpsrailShots = 0;
+  p.phaseCharges = 0; p.rollPhased = false; p.railshotShots = 0; p.grenadeShots = 0; p.ricochetShots = 0; p.tripwireShots = 0; p.shield = 0; p.fpsrailShots = 0;
 }
 
 /** Seconds a knocked-out player stays down in the practice sandbox. */

@@ -8,6 +8,7 @@ import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTi
 import { BRUSH_SEE, concealed, rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
+import { GrenadeFx } from './grenades';
 import { PoolFx } from './pool';
 import { POWERUP_COLORS } from './powerIcons';
 import { MAX_PLAYERS, type GameState, type PlayerState, type SimEvent } from '../sim/types';
@@ -96,6 +97,7 @@ export class GameRenderer {
   private deaths = new DeathFx(this.scene);
   private powerups = new PowerupFx(this.scene);
   private rangeTargets = new RangeTargetsFx(this.scene);
+  private grenades = new GrenadeFx(this.scene);
   private rail = new RailFx(this.scene, typeof document !== 'undefined' ? document.body : null);
   private eight = new EightFx(this.scene);
   private yaw = Math.PI / 4;
@@ -225,6 +227,14 @@ export class GameRenderer {
     }
     const hit = new THREE.Vector3();
     return this.raycaster.ray.intersectPlane(this.aimPlane, hit) ? { x: hit.x, z: hit.z } : null;
+  };
+
+  /** The point on the floor (y = 0) under a screen position: where a lobbed grenade would land. */
+  screenToFloor = (clientX: number, clientY: number) => {
+    const ndc = new THREE.Vector2((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const hit = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit) ? { x: hit.x, z: hit.z } : null;
   };
 
   /** World position to screen pixels through the isometric camera, even while in first person. */
@@ -416,17 +426,21 @@ export class GameRenderer {
         for (const q of hit.length ? hit : [{ x: e.toX, z: e.toZ }]) this.beamFocus.push({ ...q, life: BEAM_FOCUS_TIME });
         if (e.bounce && !hit.length) this.beamFocus.push({ x: e.bounce.x, z: e.bounce.z, life: BEAM_FOCUS_TIME });
       }
-      if (e.type === 'shot' && e.pellets) {
-        // Shotgun blast: a fan of short tracers, a big flash and kick.
-        for (const q of e.pellets) {
-          this.spawnTracer(e.fromX, e.fromZ, q.toX, q.toZ, false, e.player, 'pellet');
-          this.spawnSparks(q.toX, q.toZ, 0xffe2b0, 2);
-        }
-        for (const id of e.hits) this.spawnSparks(state.players[id].x, state.players[id].z, e.blocked ? 0xffffff : PLAYER_COLORS[id], 16);
-        this.views[e.player].char.recoil = 1.5;
+      if (e.type === 'grenade') {
+        // Lobbed: a thump, a puff at the muzzle, the launcher kicks up.
+        this.views[e.player].char.recoil = 1.3;
         this.muzzleLight.position.set(e.fromX, AIM_HEIGHT + 0.2, e.fromZ);
-        this.muzzleLight.intensity = 45;
-        this.addTrauma(0.35);
+        this.muzzleLight.intensity = 20;
+        this.spawnSparks(e.fromX, e.fromZ, 0xffd08a, 5);
+        this.addTrauma(0.12);
+      } else if (e.type === 'blast') {
+        this.grenades.blast(e.x, e.z, state.arena);
+        this.spawnSparks(e.x, e.z, 0xffb04a, 22);
+        for (const id of e.hits) {
+          const o = state.players[id];
+          if (o) this.spawnSparks(o.x, o.z, o.invulnTicks > 0 ? 0xffffff : PLAYER_COLORS[id], 14);
+        }
+        this.addTrauma(e.hits.length ? 0.6 : 0.4);
       } else if (e.type === 'shot' && e.bounce) {
         // Ricochet: two legs, a green streak on each, and a spray of sparks off the wall it glanced off.
         const kind = e.railshot ? 'railshot' : 'ricochet';
@@ -509,6 +523,7 @@ export class GameRenderer {
         this.deaths.clear();
         this.powerups.clear();
         this.rail.clear();
+        this.grenades.clear();
       }
     }
     this.eight.onEvents(events);
@@ -556,7 +571,7 @@ export class GameRenderer {
     if (railshot) this.zoomVel -= 2; // a small flinch with the blast (the camera then pulls out to show the beam)
   }
 
-  private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number, kind: 'normal' | 'railshot' | 'pellet' | 'ricochet' = 'normal', muzzle = true) {
+  private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number, kind: 'normal' | 'railshot' | 'ricochet' = 'normal', muzzle = true) {
     const len = Math.hypot(tx - fx, tz - fz);
     const add = (color: number, w: number, h: number, life: number, opacity: number) => {
       const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -575,8 +590,6 @@ export class GameRenderer {
       const beamW = Math.max(0.2, config.chargedBeamRadius * 2);
       add(0xcfe6ff, beamW, beamW * 0.5, 0.32, 0.55);
       add(0xffffff, 0.16, 0.16, 0.24, 1);
-    } else if (kind === 'pellet') {
-      add(0xffd2a0, 0.04, 0.04, 0.12, 0.9);
     } else if (kind === 'ricochet') {
       add(0x8dff5a, 0.16, 0.16, 0.3, 0.5); // green glow: this one bounced
       add(0xeaffd8, 0.07, 0.07, 0.22, 1);
@@ -674,6 +687,7 @@ export class GameRenderer {
     this.powerups.update(state, dt);
     this.rangeTargets.update(state, state.tick - 1 + alpha, dt);
     this.rail.update(state, dt);
+    this.grenades.update(state, alpha, dt);
     this.pool.update(state, alpha, dt);
     this.eight.update(state, alpha, dt);
     this.renderer.render(this.scene, this.firstPerson ? this.fpsCamera : this.camera);
@@ -737,7 +751,7 @@ export class GameRenderer {
 
     // Laser: from the muzzle to the first wall or player along the aim.
     const mods = shotMods(p);
-    const showLaser = alive && p.ads && state.phase !== 'countdown' && !mods.shotgun && !hidden; // the shotgun always fires its cone
+    const showLaser = alive && p.ads && state.phase !== 'countdown' && !mods.grenade && !hidden; // the launcher shows its landing marker instead
     v.laserOuter.visible = v.laserCore.visible = showLaser;
     if (showLaser) {
       // The exact line a shot takes (the sim's), so whatever the laser stops on is what a shot hits,
