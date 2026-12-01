@@ -5,7 +5,7 @@ import { nextRandom } from './rng';
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
-import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_GAMES, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire } from './types';
+import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire } from './types';
 
 /**
  * The game rules. step() is a pure function of (state, commands, config):
@@ -89,7 +89,7 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
 }
 
 const newSeries = (n: number, first: string, seed: number) => ({
-  maps: seriesMaps(first, seed, SERIES_GAMES), game: 0, wins: Array(n).fill(0), winners: [], scores: [], totals: emptyStats(n), done: false,
+  maps: seriesMaps(first, seed, SERIES_MAX_GAMES), game: 0, wins: Array(n).fill(0), winners: [], scores: [], totals: emptyStats(n), done: false,
 });
 
 const newBlitz = (n: number, rules: MatchRules, cfg: Config) =>
@@ -205,11 +205,9 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   }
 
   if (state.blitz) tickClock(state, cfg);
-  // Dev builds: Skip game ends a Blitz game now; the leader wins (the lowest slot on a tie).
-  if (cfg.devSkip && state.series && state.phase === 'playing' && commands.some((c) => c?.next === SKIP_GAME)) {
-    endBlitz(state, state.score.indexOf(Math.max(...state.score)), cfg, true);
-    return;
-  }
+  // Dev builds: Auto-win game ends a Blitz game now with whoever pressed it as the winner (the lowest slot if two did).
+  const auto = cfg.devSkip && state.series && state.phase === 'playing' ? commands.findIndex((c) => c?.next === SKIP_GAME) : -1;
+  if (auto >= 0) { endBlitz(state, auto, cfg, true); return; }
 
   // The practice dummy normally gets empty commands; the dev toggle can make it shoot.
   // Players who are out this round (free-for-all) do nothing until the next one.
@@ -263,7 +261,7 @@ function endBlitz(state: GameState, winner: number, cfg: Config, timeUp: boolean
       t.shots[i] += g.shots[i]; t.hits[i] += g.hits[i]; t.charged[i] += g.charged[i]; t.kills[i] += g.kills[i];
       t.deaths[i] += g.deaths[i]; t.pickups[i] += g.pickups[i]; t.longest[i] = Math.max(t.longest[i], g.longest[i]);
     }
-    sr.done = sr.game >= sr.maps.length - 1;
+    sr.done = sr.wins[winner] >= SERIES_WINS || sr.game >= sr.maps.length - 1;
     state.phaseTicks = secToTicks(SERIES_NEXT_TIME, cfg); // counts down once the slow motion is over
   }
   state.slowmoTicks = secToTicks(cfg.finalShotSlowmoTime / cfg.finalShotSlowmo, cfg);

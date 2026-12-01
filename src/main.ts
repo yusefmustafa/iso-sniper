@@ -738,7 +738,7 @@ function handleEvents(events: SimEvent[]) {
   for (const e of events) {
     if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', `${names[state.eight.turn]?.toUpperCase()} BREAKS · YOUR BULLET IS THE CUE`, 2.2);
     else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', 'SINK YOUR BALLS · ONE SHOT KILLS', 2);
-    else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1} OF ${state.series.maps.length}`, `${(MAPS[state.arena.map ?? '']?.name ?? '').toUpperCase()} · ${minutesText(state.rules.minutes)} · MOST KILLS WINS`, 1.8);
+    else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1}`, `${(MAPS[state.arena.map ?? '']?.name ?? '').toUpperCase()} · ${minutesText(state.rules.minutes)} · MOST KILLS WINS`, 1.8);
     else if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, blitz ? `${minutesText(state.rules.minutes)} · MOST KILLS WINS` : '', blitz ? 1.6 : 0.9);
     if (e.type === 'potted' && e.owner >= 0) hud.feed(`${tag(e.owner)} +1 · ball ${e.ball} sunk${e.by >= 0 && e.by !== e.owner ? ` by ${tag(e.by)}` : ''}`);
     if (e.type === 'potted' && e.owner < 0) hud.feed(e.foul ? `${e.by >= 0 ? tag(e.by) : 'Someone'} sank the 8 too early · −1, it comes back` : `${tag(e.by)} sank the 8!`, 4);

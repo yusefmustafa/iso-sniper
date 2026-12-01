@@ -765,3 +765,13 @@ body.touchscreen .scope-hint { display: none; }
 .results .next-count { margin: 12px 0 0; line-height: 32px; height: 32px; font-size: 18px; font-weight: 800; letter-spacing: 0.04em; color: var(--ink); }
 .results .next-count b { color: #ff8a3d; font-size: 26px; margin-left: 4px; display: inline-block; min-width: 0.7em; animation: next-pop 0.35s ease-out; }
 @keyframes next-pop { 0% { transform: scale(1.5); opacity: 0.4; } 100% { transform: scale(1); opacity: 1; } }
+/* First to 3: a pip per game won. */
+.results .pips { display: inline-flex; gap: 4px; vertical-align: middle; margin-left: 6px; }
+.results .pips i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--c); opacity: 0.45; }
+.results .pips i.on { background: var(--c); opacity: 1; }
+.results .race { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px; }
+.results .race b { font-size: 11px; letter-spacing: 0.2em; color: var(--quiet); }
+.results .race .pips { margin: 0; }
+.results .race .pips i { width: 14px; height: 14px; }
+.results .games li { max-width: 120px; }
+.results .games { justify-content: center; flex-wrap: wrap; }
