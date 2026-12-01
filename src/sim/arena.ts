@@ -42,16 +42,24 @@ export const LOW_COVER = 1.2;
 export const TALL_COVER = 1.5;
 export const blocksShots = (b: Box) => b.h > LOW_COVER;
 
-/** The Arena (was the Yard): plain blocks, Practice only. 40 x 25 m, symmetric under a 180 degree rotation so neither spawn is favored. */
+/**
+ * The Arena (was the Yard): plain blocks, Practice only. 40 x 25 m, symmetric under a 180 degree
+ * rotation. Practice (yusef, 2026-12-01): you start on the left, the dummy stands in the open in
+ * the middle between two low blocks (shots fly over them), and the power-up pads run along the
+ * far right side (see ARENA_PADS).
+ */
+const LOW = 1;
 const YARD: MapDef = {
   id: 'yard', // still 'yard' inside, so saved Practice settings keep working
   name: 'Arena',
   width: 40,
   depth: 25,
   boxes: [
-    { x: 0, z: 0, w: 2.5, d: 2.5, h: H },
-    { x: -9, z: -5, w: 2, d: 4, h: H },
-    { x: 9, z: 5, w: 2, d: 4, h: H },
+    // The middle is open for the dummy, with a low block either side.
+    { x: 0, z: -4, w: 1.5, d: 2.5, h: LOW },
+    { x: 0, z: 4, w: 1.5, d: 2.5, h: LOW },
+    { x: -8, z: -8, w: 2, d: 4, h: H },
+    { x: 8, z: 8, w: 2, d: 4, h: H },
     { x: -9, z: 6, w: 4, d: 1.5, h: H },
     { x: 9, z: -6, w: 4, d: 1.5, h: H },
     { x: 0, z: -9, w: 6, d: 1.2, h: H },

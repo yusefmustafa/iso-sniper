@@ -15,7 +15,7 @@ import { MAX_PLAYERS, emptyStats, type GameState } from './types';
  */
 
 const YOU = { x: -14, z: 0, aim: 0 };
-const FIRST_DUMMY = { x: -6, z: 0 };
+const FIRST_DUMMY = { x: 0, z: 0 }; // the Arena's open middle
 
 export function createSandbox(seed: number, cfg: Config = defaultConfig, testPads = true, mapId = 'yard'): GameState {
   const arena = defaultArena(2, MAPS[mapId] && mapId !== 'table' ? mapId : 'yard');
@@ -29,7 +29,7 @@ export function createSandbox(seed: number, cfg: Config = defaultConfig, testPad
     pickups: practicePickups(testPads, arena, you), pickupClock: 0, nextPickupId: 100, wires: [], rails: [], waiting: 0,
   };
   state.players.push(newPlayer(0, state, false, cfg));
-  // The first dummy stands 8 m ahead of you (on the Yard, in the open), slid out of any cover.
+  // The first dummy stands in the middle of the Arena (8 m ahead of you on a themed map), slid out of any cover.
   addPlayer(state, map.practice ? { x: you.x + 8, z: you.z } : FIRST_DUMMY, true, cfg);
   return state;
 }

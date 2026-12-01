@@ -42,6 +42,7 @@ export class PowerupFx {
   private fades: Fading[] = [];
   private drops: Dropped[] = [];
   private section: THREE.Group | null = null;
+  private sectionKey = '';
   private wires = new Map<number, WireView>();
   private wireGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).rotateZ(-Math.PI / 2).translate(0.5, 0, 0); // unit length along +X, from 0
   private spikeGeo = new THREE.ConeGeometry(0.07, 0.45, 8).rotateX(Math.PI).translate(0, 0.2, 0);
@@ -494,7 +495,15 @@ export class PowerupFx {
   private updateSection(state: GameState) {
     const pads = state.sandbox ? state.pickups.filter((k) => k.pad) : [];
     if (!pads.length) { if (this.section) this.section.visible = false; return; }
+    const key = pads.map((k) => `${k.x},${k.z}`).join(';');
+    if (this.section && key !== this.sectionKey) {
+      // The pads moved (another map): build the strip again where they are now.
+      this.scene.remove(this.section);
+      this.section.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); const mat = m.material as THREE.MeshBasicMaterial | undefined; mat?.map?.dispose(); mat?.dispose(); });
+      this.section = null;
+    }
     if (!this.section) {
+      this.sectionKey = key;
       // A strip along the row of pads (the row runs left to right on screen), with a label above it.
       const a = pads[0], z = pads[pads.length - 1];
       const len = Math.hypot(z.x - a.x, z.z - a.z);
