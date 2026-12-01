@@ -172,6 +172,26 @@ export class GameRenderer {
 
   private light: boolean;
   private pixelRatio: number;
+  /** A lower ceiling on the pixel ratio (the menu's attract reel); null for none. */
+  private pixelCap: number | null = null;
+  /** The menu's attract reel is drawing (render/attract.ts): a slow, steady broadcast camera. */
+  attract = false;
+  private camSnap = false;
+
+  setPixelCap(cap: number | null) {
+    if (cap === this.pixelCap) return;
+    this.pixelCap = cap;
+    this.resize();
+  }
+
+  /** The GPU's name, where the browser tells it (for spotting software WebGL). */
+  gpuName(): string {
+    try {
+      const gl = this.renderer.getContext();
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+    } catch { return ''; }
+  }
   private slowFrames = 0;
   private sampledFrames = 0;
 
@@ -188,12 +208,13 @@ export class GameRenderer {
     this.sampledFrames = this.slowFrames = 0;
     if (!slow) return;
     this.pixelRatio = this.pixelRatio > 1.25 ? Math.max(1, this.pixelRatio - 0.5) : 1;
-    this.renderer.setPixelRatio(this.pixelRatio);
     this.resize();
   }
 
   private resize() {
     const w = window.innerWidth, h = window.innerHeight;
+    const ratio = Math.min(this.pixelRatio, this.pixelCap ?? Infinity);
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
@@ -618,7 +639,7 @@ export class GameRenderer {
     const a = state.arena;
     // Moving cover changes every tick, so only the fixed cover goes in the key.
     const arenaKey = `${a.map ?? ''}:${a.width}x${a.depth}:${JSON.stringify(a.moverBase !== undefined ? a.boxes.slice(0, a.moverBase) : a.boxes)}:${a.table ? 'eight' : ''}`;
-    if (arenaKey !== this.arenaKey) { this.arenaKey = arenaKey; this.buildArena(state); }
+    if (arenaKey !== this.arenaKey) { this.arenaKey = arenaKey; this.buildArena(state); this.camSnap = true; }
     // Eight turns the camera square to the table so the whole table fits the screen.
     // Practice can turn and tilt the camera (sandbox sliders, render/camTune.ts); 8-Ball keeps its own view.
     const yaw = a.table ? 0 : Math.PI / 4 + (camTune.yaw * Math.PI) / 180;
@@ -875,7 +896,8 @@ export class GameRenderer {
     const cx = table ? 0 : (minX + maxX) / 2, cz = table ? 0.6 : (minZ + maxZ) / 2;
 
     // Critically damped spring toward the target: smooth, never overshoots.
-    const omega = 6;
+    // The attract reel's camera eases along much more slowly, like a broadcast camera.
+    const omega = this.attract ? 1.4 : 6;
     const spring = (x: number, v: number, target: number) => {
       const f = 1 + 2 * dt * omega, oo = omega * omega, hoo = dt * oo, hhoo = dt * hoo;
       const detInv = 1 / (f + hhoo);
@@ -893,12 +915,19 @@ export class GameRenderer {
     const want = table
       ? Math.max(state.arena.depth * 0.65 + 2.5, (state.arena.width + 0.5) / aspect)
       : viewHeight(sw, sh, aspect, maxZoom, settings.cameraView, CAMERA_ZOOM[settings.cameraZoom]);
-    [this.zoom, this.zoomVel] = spring(this.zoom, this.zoomVel, want);
+    const zoomTo = this.attract ? want * 0.84 + 1 * Math.sin(this.time * 0.11) : want; // closer, so a duel's two players sit out at the sides of the menu, breathing slowly
+    if (this.attract && this.camSnap) {
+      // A new map in the reel: start framed, not gliding in from the last one.
+      this.camSnap = false;
+      this.camTarget.x = cx; this.camTarget.z = cz; this.camVel.set(0, 0, 0);
+      this.zoom = zoomTo; this.zoomVel = 0;
+    }
+    [this.zoom, this.zoomVel] = spring(this.zoom, this.zoomVel, zoomTo);
     this.applyZoom();
 
     // Shake from trauma (squared for a punchy falloff)
     this.trauma = Math.max(0, this.trauma - dt * 1.8);
-    const s = this.trauma * this.trauma * 0.45;
+    const s = this.trauma * this.trauma * (this.attract ? 0.15 : 0.45);
     const t = this.time * 60;
     const shake = new THREE.Vector3(Math.sin(t * 1.1) * s, Math.sin(t * 1.7 + 1) * s * 0.5, Math.sin(t * 1.3 + 2) * s);
     this.camera.position.copy(this.camTarget).add(CAM_OFFSET).add(shake);

@@ -19,9 +19,14 @@ let logoIntroPlayed = (() => {
   try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 })();
 const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${logoSvg(false)}</span>`;
+let introPlaying = false;
+/** True while the one-time logo intro plays (the attract reel waits for it, so the intro never stutters). */
+export const logoIntroBusy = () => introPlaying;
 function startLogoIntro(wrap: HTMLElement | null) {
   if (!wrap) return;
+  introPlaying = true;
   playLogoIntro(wrap, () => {
+    introPlaying = false;
     wrap.querySelector('svg.sf-logo')!.outerHTML = logoSvg(false);
     wrap.classList.remove('playing');
   });
