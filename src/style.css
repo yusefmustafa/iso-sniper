@@ -808,7 +808,8 @@ body.touchscreen .scope-hint { display: none; }
 
 /* ---- the two-beat intro (elements only rendered with .intro). The Ronin is a flipbook filmed from the game
    (render/logo.ts holds its stepped keyframes, sf-ron-cell and sf-ron-pos, 1.8 s like sf-cam). */
-.sf-logo .ronin, .sf-logo .shell, .sf-logo .shell2 { opacity: 0; }
+.sf-logo .ronin, .sf-logo .shell, .sf-logo .shell2, .sf-logo .smear { opacity: 0; }
+.sf-logo .smear { filter: url(#sf-phase); transform-box: fill-box; transform-origin: 30% 50%; }
 .sf-logo .shell, .sf-logo .shell2 { filter: url(#sf-shell); transform-box: fill-box; transform-origin: center; }
 .sf-logo .streak, .sf-logo .streak2 { stroke: #bff8ff; stroke-width: 26; stroke-linecap: round; opacity: 0;
   filter: blur(4px) drop-shadow(0 0 10px #3ae0ff); }
@@ -831,8 +832,9 @@ body.touchscreen .scope-hint { display: none; }
 .sf-logo.intro .shell { animation: sf-shell calc(0.42s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)); }
 .sf-logo.intro .streak { animation: sf-streak calc(0.3s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)); }
 .sf-logo.intro .pwave { animation: sf-pwave calc(0.4s * var(--s)) cubic-bezier(.1,.7,.3,1) calc(var(--d) + 0.18s * var(--s)); }
-.sf-logo.intro .shell2 { animation: sf-shell calc(0.4s * var(--s)) ease-out calc(var(--d) + 1.12s * var(--s)); }
-.sf-logo.intro .streak2 { animation: sf-streak calc(0.3s * var(--s)) ease-out calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .shell2 { animation: sf-shell calc(0.5s * var(--s)) ease-out calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .smear { animation: sf-smear calc(0.22s * var(--s)) cubic-bezier(.5,0,1,.6) calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .streak2 { stroke-dasharray: 1; animation: sf-streak-out calc(0.34s * var(--s)) linear calc(var(--d) + 1.12s * var(--s)); }
 .sf-logo.intro .pwave2 { animation: sf-pwave calc(0.4s * var(--s)) cubic-bezier(.1,.7,.3,1) calc(var(--d) + 1.12s * var(--s)); }
 .sf-logo.intro .l { animation: sf-shimmer 5s linear infinite, sf-flash-in calc(0.32s * var(--s)) cubic-bezier(.2,.9,.3,1.1) backwards;
   animation-delay: calc(var(--d) + 2.4s * var(--s) + var(--x) * 0.55s), calc(var(--d) + var(--t) * var(--s)); }
@@ -864,6 +866,11 @@ body.touchscreen .scope-hint { display: none; }
 @keyframes sf-show { from, to { opacity: 1; } }
 /* The white shell left where a blink started, like the in-game Phase. */
 @keyframes sf-shell { 0% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(1.12, 1.04); } }
+/* The exit dash: a cyan smear of the Ronin stretches away to the right while the streak draws after it and fades. */
+@keyframes sf-smear { 0% { opacity: 0.95; transform: none; } 30% { opacity: 0.85; transform: translateX(60px) scaleX(2.2); }
+  100% { opacity: 0; transform: translateX(380px) scaleX(4); } }
+@keyframes sf-streak-out { 0% { opacity: 1; stroke-width: 30; stroke-dashoffset: 1; } 30% { opacity: 1; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-width: 2; stroke-dashoffset: 0; } }
 @keyframes sf-streak { 0% { opacity: 1; stroke-width: 34; } 100% { opacity: 0; stroke-width: 2; } }
 @keyframes sf-pwave { 0% { opacity: 1; transform: scale(0.3); } 100% { opacity: 0; transform: scale(3.6, 2.4); } }
 /* SNIPE: a white-cyan flash out of the blink. */
