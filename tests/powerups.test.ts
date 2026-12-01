@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { config } from '../src/config';
+
+// These tests fire the Rail Gun on the press; its wind-up has its own tests (railWindup.test.ts).
+const windup = config.railWindupTime;
+beforeAll(() => { config.railWindupTime = 0; });
+afterAll(() => { config.railWindupTime = windup; });
 import { aimThrough, createGame, fpsScoped, secToTicks, step } from '../src/sim/sim';
 import { createSandbox, resetSandbox } from '../src/sim/sandbox';
 import { grant, MATCH_SPAWN_KINDS, phaseTarget, PRACTICE_PADS } from '../src/sim/powerups';

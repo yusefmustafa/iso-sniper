@@ -67,6 +67,7 @@ export interface PlayerState {
   tripwireShots: number; // rifle shots left that string a tripwire along their line
   shield: number; // Shield: hits a bubble shield will still absorb (it breaks on the first)
   fpsrailShots: number; // FPS Railgun (practice test): a Rail Gun whose charged shot is aimed in first person
+  railWindTicks: number; // Rail Gun: >0 while the shot winds up after the press (it goes off when this reaches 0)
 }
 
 /** The power-ups. Order matters: it is the index the RNG picks and the hash stores. */
@@ -205,6 +206,7 @@ export type SimEvent =
   | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
   | { type: 'hit'; player: number; by: number; damage: number; dirX: number; dirZ: number }
   | { type: 'charged'; player: number }
+  | { type: 'railWindup'; player: number } // a Rail Gun press: the shot goes off railWindupTime later
   | { type: 'boltReady'; player: number }
   | { type: 'roll'; player: number }
   | { type: 'kneel'; player: number }

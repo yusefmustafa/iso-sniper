@@ -73,6 +73,7 @@ export interface Settings {
   tripwireLife: '6' | '12' | 'round';
   /** Game rule: how long a Rail Gun's line stays lethal after the blast. */
   railTrail: 'off' | '0.25' | '0.5' | '0.8';
+  railWindup: 'lock' | 'track' | 'off';
   tripwireSnap: 'snap' | 'stay';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
@@ -97,7 +98,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'medium', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25',
+  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', shotgunSpread: 'wide', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
 function load(): Settings {
@@ -246,6 +247,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'railTrail', label: 'Rail Gun trail', dev: true,
     hint: 'Game rule (the host\'s pick applies online). After a Rail Gun the beam\'s line stays lethal this long: anyone but the shooter who runs into it dies. Off: no trail.',
     options: [{ value: 'off', label: 'Off' }, { value: '0.25', label: '0.25 s' }, { value: '0.5', label: '0.5 s' }, { value: '0.8', label: '0.8 s' }],
+  },
+  {
+    key: 'railWindup', label: 'Rail Gun wind-up', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). The Rail Gun goes off 0.25 s after you click, with a wind-up flash. Aim locked: the laser freezes for that moment, so the target can dodge. Aim tracks: you keep aiming through it. Off: instant, like before.',
+    options: [{ value: 'lock', label: '0.25 s, aim locked' }, { value: 'track', label: '0.25 s, aim tracks' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'rollCooldown', label: 'Roll cooldown', dev: true,

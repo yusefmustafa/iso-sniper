@@ -4,7 +4,7 @@ import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
 import { settings } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
-import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
+import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
 import { rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
@@ -485,6 +485,13 @@ export class GameRenderer {
         this.addTrauma(0.12);
       } else if (e.type === 'charged') {
         this.views[e.player].char.glintBurst = 1;
+      } else if (e.type === 'railWindup') {
+        // Rail Gun press: a bright flare at the scope and sparks at the muzzle while it winds up.
+        const p = state.players[e.player];
+        this.views[e.player].char.glintBurst = 1.4;
+        const o = shotOrigin(p.x, p.z, p.aim);
+        this.spawnSparks(o.x, o.z, 0xffe680, 10);
+        this.addTrauma(0.08);
       } else if (e.type === 'roundStart') {
         this.camVel.set(0, 0, 0);
         this.deaths.clear();
@@ -707,10 +714,14 @@ export class GameRenderer {
       const tip = Math.min(end, MUZZLE_REACH - (settings.rifleLength === 'short' ? 0.28 : 0) - MUZZLE_OFFSET * 0.5);
       const ox = o0.x + fwdX * tip, oz = o0.z + fwdZ * tip;
       const dist = Math.max(0.001, end - tip);
-      const pulse = wide ? 1 + Math.sin(this.time * 30) * 0.12 : 1;
+      // Rail Gun wind-up (0..1): the beam gathers, a fast flicker that tightens then swells to full width.
+      const windTotal = Math.max(1, secToTicks(config.railWindupTime, config));
+      const wind = p.railWindTicks > 0 ? 1 - p.railWindTicks / windTotal : 0;
+      const winding = p.railWindTicks > 0;
+      const pulse = winding ? (0.45 + 0.75 * wind) * (1 + Math.sin(this.time * 70) * 0.25) : wide ? 1 + Math.sin(this.time * 30) * 0.12 : 1;
       const progress = chargeProgress(p);
       const outerW = (wide ? Math.max(0.16, beamR * 2) : 0.07 + progress * 0.04) * pulse;
-      const coreW = wide ? 0.05 : 0.025;
+      const coreW = winding ? 0.05 + 0.06 * wind : wide ? 0.05 : 0.025;
       for (const [m, w] of [[v.laserOuter, outerW], [v.laserCore, coreW]] as const) {
         m.scale.set(dist, w, w);
         m.position.set(ox + fwdX * dist / 2, AIM_HEIGHT, oz + fwdZ * dist / 2);
@@ -718,7 +729,8 @@ export class GameRenderer {
       }
       (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = wide ? (outerW > 0.25 ? 0.5 : 0.85) : 0.4 + progress * 0.3;
       // Gold while a charged Rail Shot is super, green while shots ricochet, violet while the next one strings a tripwire.
-      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
+      if (winding) (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.4 * wind;
+      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
     }
 
     // Ground ring: charge progress in ADS (reload shows only on your own crosshair, render/cursor.ts).
