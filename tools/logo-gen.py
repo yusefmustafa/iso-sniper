@@ -106,125 +106,81 @@ open(f'{OUT}/favicon.svg', 'w').write(FAV)
 # ---------------------------------------------------------------- game module: animated inline SVG
 CX, CY = BX + BW / 2, mid
 L = len(letters)
-
-# Two kneeling snipers in a battle face-off: one bottom-left, one top-right, each rifle aimed at the centre.
-# Style "ronin": renders of the game's Ronin (public/logo/duel-*.webp, made with src/dev/duelsprite.ts): the
-# bottom-left one seen from behind, the top-right one from the front. Style "sniper": detailed vector snipers.
-SPR_L = dict(w=245, h=260, mx=0.9957, my=0.1646)   # muzzle as a fraction of the sprite
-SPR_R = dict(w=329, h=260, mx=0.0015, my=0.344)
-HL, HR = 180, 150
-LW = SPR_L['w'] * HL / SPR_L['h']; RW = SPR_R['w'] * HR / SPR_R['h']
-# The bullets leave along each barrel (slopes measured from the renders) and meet at (CX, CY_R), a bit above the
-# word's middle; the sprites are placed so both barrels point there.
-SLOPE_L, SLOPE_R = -0.117, 0.05    # dy per unit x, left one going right, right one going left
-CY_R = 60
-_lx = -40; _mxl = _lx + SPR_L['mx'] * LW; _myl = CY_R - SLOPE_L * (CX - _mxl)
-IMG_L = (_lx, _myl - SPR_L['my'] * HL, LW, HL)
-_rx = VW - RW + 40; _mxr = _rx + SPR_R['mx'] * RW; _myr = CY_R - SLOPE_R * (_mxr - CX)
-IMG_R = (_rx, _myr - SPR_R['my'] * HR, RW, HR)
-ML_RONIN = (_mxl, _myl)
-MR_RONIN = (_mxr, _myr)
-
-# Vector sniper, side profile facing right, kneeling, ground at y=110. P = rifle pivot at the shoulder, M = muzzle.
-FIG = (
-    # legs: rear knee down on the ground, front knee up
-    '<path class="k" d="M34 64C27 74 25 90 27 104L20 108C10 108 4 108 2 104 2 100 8 99 14 99L18 98C17 86 19 72 24 62Z"/>'
-    '<path class="k" d="M40 62C52 60 66 62 74 68 77 72 76 80 74 90L73 101 82 103C85 104 86 108 84 110H62L64 100 66 78C58 76 48 74 40 72Z"/>'
-    # torso with plate carrier, leaning into the rifle
-    '<path d="M22 66C20 54 24 40 32 32L46 28C52 30 56 36 56 44L54 64C46 70 30 70 22 66Z"/>'
-    '<path class="a" d="M27 50 52 46 52 52 26 56Z"/>'
-    # head: helmet, goggles, neck
-    '<path d="M44 26C42 18 46 10 54 9 62 8 68 14 68 21L64 23 60 30 48 31Z"/>'
-    '<path class="a" d="M45 15C49 10 58 9 64 12L65 15C58 13 51 13 46 18Z"/>'
-    '<path class="g" d="M60 18H68V23H61Z"/>'
-    # arms: rear hand on the grip, front hand on the handguard
-    '<path class="k" d="M34 34C30 40 30 46 36 50L48 46 50 41 40 43 42 36Z"/>'
-    '<path class="k" d="M44 32C52 34 62 38 74 36L78 38 76 42 62 44C54 44 46 42 40 38Z"/>'
-    '<path class="a" d="M38 46 44 44 45 47 39 49Z"/>'
-    # rifle: stock, receiver, magazine, bipod, barrel, suppressor, scope
-    '<path class="k" d="M24 30 46 29 47 37 38 38 30 43 22 41 20 34Z"/>'
-    '<path class="k" d="M46 28H88L90 31V36H70L66 38H46Z"/>'
-    '<path class="k" d="M62 37H70L71 45 64 46Z"/>'
-    '<path class="k" d="M90 31H132V34H90Z"/>'
-    '<path class="k" d="M130 30H150V35H130Z"/>'
-    '<path class="k" d="M96 35 98 34 106 47 103 48ZM92 35 94 34 98 48 95 48Z"/>'
-    '<path class="k" d="M50 22H58L60 20H80L82 22V27H50Z"/>'
-    '<path class="k" d="M66 17H70V21H66Z"/>'
-    '<path class="g" d="M81 21.5H84V27.5H81Z"/>'
-)
-PX, PY, MX, MY = 46, 32, 150, 32.5
-FS = 1.4
+# Intro: the Ronin phases left to right (cyan afterimages), leaving SNIPE behind and FIGHT a gap further right,
+# turns and fires back; the shot drives FIGHT into SNIPE and they slam together into SNIPEFIGHT.
+# Sprites: public/logo/phase-run.webp / phase-aim.webp, rendered with src/dev/duelsprite.ts.
+GAP = 70                                  # how far right FIGHT is dropped before the shot
+FEET = base + 10
+RUN_H, RUN_W = 132, 132 * 332 / 280
+AIM_H, AIM_W = 150, 150 * 236 / 280
+AIM_MY = 0.244                             # muzzle height as a fraction of the aim sprite (muzzle at its left edge)
+fight_end = letters[9][1][2] + GAP
+AIM_X = fight_end + 16                     # muzzle just behind FIGHT: point-blank
+AIM_Y = FEET - AIM_H
+MUZ = (AIM_X, AIM_Y + AIM_MY * AIM_H)
+RUN_X0 = -RUN_W - 60                       # runner starts off the left edge...
+RUN_X1 = AIM_X - RUN_W * 0.35              # ...and ends where the shooter stands
+RUN_Y = FEET - RUN_H
+T_DASH, DASH = 0.1, 0.45                   # s
+JX = (letters[4][1][2] + letters[5][1][0]) / 2   # the E|F junction, where FIGHT hits SNIPE
 
 
-def sniper(px, py, mirror):
-    dx, dy = CX - px, CY - py
-    lvx, lvy = (-(MX - PX) if mirror else MX - PX), MY - PY
-    th = math.atan2(dy, dx) - math.atan2(lvy, lvx)
-    ln = math.hypot(lvx, lvy) * FS
-    mx, my = px + math.cos(math.atan2(dy, dx)) * ln, py + math.sin(math.atan2(dy, dx)) * ln
-    tf = f'translate({r1(px)} {r1(py)}) rotate({math.degrees(th):.2f}) scale({"-" if mirror else ""}{FS} {FS}) translate(-{PX} -{PY})'
-    return tf, (mx, my)
+def appear(x):  # when the runner's centre passes x
+    c0 = RUN_X0 + RUN_W / 2; c1 = RUN_X1 + RUN_W / 2
+    return T_DASH + DASH * max(0.0, min(1.0, (x - c0) / (c1 - c0)))
 
 
-TF_L, ML_VEC = sniper(BX + 60, BY + BH - 40, False)
-TF_R, MR_VEC = sniper(BX + BW - 60, BY + 20, True)
-# Collision sparks: short dashes that fly out from the centre along these rays.
-random_state = 7
+lt = []
+for k, (d, b) in enumerate(letters):
+    cxl = (b[0] + b[2]) / 2 + (GAP if k >= 5 else 0)
+    lt.append([d, round((b[0] - BX) / BW, 3), round(appear(cxl), 3)])
 SPARKS = []
 for k in range(16):
     a = (k / 16) * 2 * math.pi + (math.sin(k * 12.9898) * 0.25)
-    r = 120 + (k * 37) % 90
-    SPARKS.append(f'M{r1(CX)} {r1(CY)}L{r1(CX + math.cos(a) * r * 1.6)} {r1(CY + math.sin(a) * r * 0.8)}')
+    r = 110 + (k * 37) % 90
+    SPARKS.append(f'M{r1(JX)} {r1(CY)}L{r1(JX + math.cos(a) * r * 1.5)} {r1(CY + math.sin(a) * r * 0.9)}')
 
 ts = f"""// Generated by tools/logo-gen.py (Target Lock direction). Rajdhani Bold outlined, so no font load is needed.
-// logoSvg(true) adds the one-time intro: two snipers face off (bottom-left vs top-right), aim, fire at each other,
-// the bullets collide in the middle (flash, shockwave, sparks, heavy shake) and SNIPEFIGHT bursts out of the impact.
+// logoSvg(true) adds the one-time intro: the Ronin phases across left to right, leaving SNIPE behind (and FIGHT a gap
+// further on), turns and fires back point-blank, and the shot drives FIGHT into SNIPE: they slam together into
+// SNIPEFIGHT (impact flash, shockwave, sparks, camera punch-in and shake), then the brackets lock.
 // Every logo then keeps a live idle loop: reticle sway, a laser sweep, re-lock and a smaller shot. CSS: .sf-logo in style.css.
 
 const BRACKETS: [string, string][] = {[list(p) for p in brk]};
 const TICKS = {ticks};
-// [path, x position 0..1 across the word, offset from the impact point to the letter's centre]
-const LETTERS: [string, number, number][] = {[[d, round((b[0] - BX) / BW, 3), round((b[0] + b[2]) / 2 - CX, 1)] for d, b in letters]};
+// [path, x position 0..1 across the word (idle shimmer), seconds into the intro when the runner drops it]
+const LETTERS: [string, number, number][] = {lt};
 const RANGE: [number, number][] = {[[round(x, 1), w] for x, w in rng]};
 const SPARKS = {SPARKS};
-const FIG = '{FIG}';
-const M_RONIN = [[{r1(ML_RONIN[0])}, {r1(ML_RONIN[1])}], [{r1(MR_RONIN[0])}, {r1(MR_RONIN[1])}]];
-const M_VEC = [[{r1(ML_VEC[0])}, {r1(ML_VEC[1])}], [{r1(MR_VEC[0])}, {r1(MR_VEC[1])}]];
 
 export const LOGO_VIEWBOX = '0 0 {r1(VW)} {r1(VH)}';
 
-/** style: 'ronin' (renders of the game's character) or 'sniper' (vector snipers); dev setting Logo intro. */
-export type DuelStyle = 'ronin' | 'sniper';
-
-export function logoSvg(intro: boolean, style: DuelStyle = 'ronin'): string {{
+export function logoSvg(intro: boolean): string {{
   const brk = BRACKETS.map(([n, d]) => `<path class="b b-${{n}}" d="${{d}}"/>`).join('');
   const ticks = TICKS.map((d) => `<path class="t" d="${{d}}"/>`).join('');
-  // --x staggers the idle shimmer along the word; --o is how far the letter flies out from the impact.
-  const letters = LETTERS.map(([d, x, o]) => `<path class="l" style="--x:${{x}};--o:${{o}}px" d="${{d}}"/>`).join('');
+  const letter = ([d, x, t]: [string, number, number]) => `<path class="l" style="--x:${{x}};--t:${{t}}s" d="${{d}}"/>`;
+  const word = `<g class="snipe">${{LETTERS.slice(0, 5).map(letter).join('')}}</g><g class="fight" style="--gap:{GAP}px">${{LETTERS.slice(5).map(letter).join('')}}</g>`;
   const range = RANGE.map(([x, rw]) => `<rect class="r" x="${{x}}" y="{r1(RANGE_Y)}" width="${{rw}}" height="6"/>`).join('');
-  const ronin = style === 'ronin';
-  const mL = ronin ? M_RONIN[0] : M_VEC[0], mR = ronin ? M_RONIN[1] : M_VEC[1];
-  const cy = ronin ? {CY_R} : {r1(CY)}; // where the bullets meet
-  const snipers = ronin
-    ? `<g class="sniper s-l" style="--back:-1"><image href="logo/duel-l.webp" x="{r1(IMG_L[0])}" y="{r1(IMG_L[1])}" width="{r1(LW)}" height="{r1(HL)}"/></g>`
-      + `<g class="sniper s-r" style="--back:1"><image href="logo/duel-r.webp" x="{r1(IMG_R[0])}" y="{r1(IMG_R[1])}" width="{r1(RW)}" height="{r1(HR)}"/></g>`
-    : `<g transform="{TF_L}"><g class="sniper vec s-l">${{FIG}}</g></g><g transform="{TF_R}"><g class="sniper vec s-r">${{FIG}}</g></g>`;
-  const line = (cls: string, [x, y]: number[]) => `<line class="${{cls}}" x1="${{x}}" y1="${{y}}" x2="{r1(CX)}" y2="${{cy}}" pathLength="1"/>`;
-  const duel = intro
-    ? snipers + line('sight', mL) + line('sight', mR) + line('shot', mL) + line('shot', mR)
-      + `<circle class="muzzle" cx="${{mL[0]}}" cy="${{mL[1]}}" r="14"/><circle class="muzzle" cx="${{mR[0]}}" cy="${{mR[1]}}" r="14"/>`
-      + `<g class="sparks" transform="translate(0 ${{(cy - {r1(CY)}).toFixed(1)}})">${{SPARKS.map((d) => `<path d="${{d}}" pathLength="1"/>`).join('')}}</g>`
-      + `<circle class="burst" cx="{r1(CX)}" cy="${{cy}}" r="30"/>`
-      + `<circle class="wave" cx="{r1(CX)}" cy="${{cy}}" r="30"/>`
+  const run = (cls: string) => `<image class="${{cls}}" href="logo/phase-run.webp" x="{r1(RUN_X0)}" y="{r1(RUN_Y)}" width="{r1(RUN_W)}" height="{RUN_H}" style="--d:{r1(RUN_X1 - RUN_X0)}px"/>`;
+  const fx = intro
+    ? `<defs><filter id="sf-phase" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0.24  0 0 0 0 0.88  0 0 0 0 1  0 0 0 0.85 0"/><feGaussianBlur stdDeviation="1.5"/></filter></defs>`
+      + `<line class="streak" x1="{r1(RUN_X0 + RUN_W / 2)}" y1="{r1(RUN_Y + RUN_H * 0.45)}" x2="{r1(RUN_X1 + RUN_W / 2)}" y2="{r1(RUN_Y + RUN_H * 0.45)}" pathLength="1"/>`
+      + [4, 3, 2, 1].map((k) => run(`ghost g${{k}}`)).join('') + run('runner')
+      + `<image class="shooter" href="logo/phase-aim.webp" x="{r1(AIM_X)}" y="{r1(AIM_Y)}" width="{r1(AIM_W)}" height="{AIM_H}"/>`
+      + `<circle class="muzzle" cx="{r1(MUZ[0])}" cy="{r1(MUZ[1])}" r="16"/>`
+      + `<line class="shot" x1="{r1(MUZ[0])}" y1="{r1(MUZ[1])}" x2="{r1(fight_end - 40)}" y2="{r1(MUZ[1] + 6)}" pathLength="1"/>`
+      + `<g class="sparks">${{SPARKS.map((d) => `<path d="${{d}}" pathLength="1"/>`).join('')}}</g>`
+      + `<circle class="burst" cx="{r1(JX)}" cy="{r1(CY)}" r="30"/>`
+      + `<circle class="wave" cx="{r1(JX)}" cy="{r1(CY)}" r="30"/>`
     : '';
-  return `<svg class="sf-logo${{intro ? ' intro' : ''}}" style="--oy:${{intro ? (cy - {r1(CY)}).toFixed(1) : 0}}px" viewBox="${{LOGO_VIEWBOX}}" role="img" aria-label="Snipefight">`
-    + `<g class="word">${{letters}}</g>${{range}}`
+  return `<svg class="sf-logo${{intro ? ' intro' : ''}}" viewBox="${{LOGO_VIEWBOX}}" role="img" aria-label="Snipefight">`
+    + `<g class="word">${{word}}</g>${{range}}`
     + `<line class="laser" x1="{r1(BX)}" y1="{r1(CY)}" x2="{r1(BX+BW)}" y2="{r1(CY)}" pathLength="1"/>`
     + `<g class="brk">${{brk}}${{ticks}}<circle class="dot" cx="{r1(CX)}" cy="{r1(CY)}" r="5"/></g>`
-    + duel
+    + fx
     + `<circle class="ring" cx="{r1(CX)}" cy="{r1(CY)}" r="30"/>`
     + `<rect class="flash" x="{r1(BX)}" y="{r1(BY)}" width="{r1(BW)}" height="{r1(BH)}"/></svg>`;
 }}
 """
 open(f'{REPO}/src/render/logo.ts', 'w').write(ts)
-print('viewBox', VW, VH, 'muzzles', ML_RONIN, MR_RONIN, ML_VEC, MR_VEC)
+print('viewBox', VW, VH, 'aim x', AIM_X, 'right edge', AIM_X + AIM_W, 'JX', JX, 'times', [l[2] for l in lt])
