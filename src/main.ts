@@ -1034,7 +1034,7 @@ function applyPowerupSettings() {
   const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
-  config.rollCooldown = Number(settings.rollCooldown) || 1;
+  config.rollCooldown = Number(settings.rollCooldown) || 0.7;
   config.hipBloom = settings.hipBloom === 'on' ? 1 : 0;
   config.powerups = settings.powerups === 'on' ? 1 : 0;
   config.pickupInterval = { few: 15, normal: 10, lots: 6 }[settings.pickupRate];
