@@ -10,14 +10,17 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type Box, t
  *   Rail Gun  Aim kneels and charges (kneelChargeTime, no shot until then); the next railshotShots
  *            charged shots are huge beams: through every player and all cover
  *            (not the arena's outer walls), lethal, and the line burns for railTrailTime after.
- *   Shotgun  the next shotgunShots shots are short range blasts that fill a wide cone.
+ *   Grenade Launcher  the next grenadeShots shots are grenades lobbed in a high arc (over cover) to
+ *            where you point; each blows up where it lands, hitting anyone inside grenadeRadius.
+ *            A marker on the floor shows where it will land, to you while aiming it and to
+ *            everyone once it is in the air.
  *   Ricochet the next ricochetShots rifle shots bounce once off the first wall they hit, like a
  *            ball off a cushion (angle in = angle out), and fly on.
  *   Tripwire the next rifle shot strings a deadly wire: it anchors where the shot lands, then
  *            grows back along the shot's line, past the shooter, to the wall behind them.
  *   Shield   a bubble around you that takes the next hit for you, then breaks.
  *
- * Each kind has a category (bullet: Rail Gun, Shotgun, Ricochet, Tripwire; dash: Phase; shield:
+ * Each kind has a category (bullet: Rail Gun, Grenade Launcher, Ricochet, Tripwire; dash: Phase; shield:
  * Shield). You hold one per category: a new pickup replaces the old one in its category, and
  * power-ups from different categories work together.
  *
@@ -65,7 +68,7 @@ export function phaseTarget(arena: Arena, x: number, z: number, dx: number, dz: 
 export const PRACTICE_PADS: { kind: PowerupKind; x: number; z: number }[] = [
   { kind: 'phase', x: -18.6, z: -1 },
   { kind: 'railshot', x: -16.8, z: -2.8 },
-  { kind: 'shotgun', x: -15, z: -4.6 },
+  { kind: 'grenade', x: -15, z: -4.6 },
   { kind: 'ricochet', x: -13.2, z: -6.4 },
   { kind: 'tripwire', x: -11.4, z: -8.2 },
   { kind: 'shield', x: -9.6, z: -10 },
@@ -119,6 +122,7 @@ export function practicePickups(testPads = true, arena?: Arena, you?: { x: numbe
 export function resetPickups(state: GameState, cfg: Config) {
   state.wires = [];
   state.rails = [];
+  state.grenades = [];
   if (state.sandbox) {
     for (const k of state.pickups) k.cooldown = 0;
     return;
@@ -129,7 +133,7 @@ export function resetPickups(state: GameState, cfg: Config) {
 
 /** Uses a fresh pickup of this kind gives. */
 export function usesFor(kind: PowerupKind, cfg: Config): number {
-  const n = { phase: cfg.phaseCharges, railshot: cfg.railshotShots, shotgun: cfg.shotgunShots, ricochet: cfg.ricochetShots, tripwire: cfg.tripwireShots, shield: cfg.shieldHits, fpsrail: cfg.railshotShots }[kind];
+  const n = { phase: cfg.phaseCharges, railshot: cfg.railshotShots, grenade: cfg.grenadeShots, ricochet: cfg.ricochetShots, tripwire: cfg.tripwireShots, shield: cfg.shieldHits, fpsrail: cfg.railshotShots }[kind];
   return Math.max(1, Math.round(n));
 }
 
@@ -172,8 +176,8 @@ export function tickPickups(state: GameState, cfg: Config) {
       const dropped = grant(p, k.kind, cfg);
       state.events.push({ type: 'pickup', player: p.id, kind: k.kind, x: k.x, z: k.z });
       state.stats.pickups[p.id]++;
-      // Swapping the shotgun for another gun power-up drops the shotgun on the floor.
-      if (dropped.includes('shotgun')) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim });
+      // Swapping the launcher for another gun power-up drops the launcher on the floor.
+      if (dropped.includes('grenade')) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim });
       if (k.pad) k.cooldown = Math.max(1, secToTicks(cfg.pickupPadRespawn, cfg));
       else k.life = -1; // taken: removed below
       break;

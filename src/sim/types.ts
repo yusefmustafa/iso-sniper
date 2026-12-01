@@ -17,11 +17,17 @@ export interface Command {
   wait: boolean; // a phone still in portrait: hold the match's first countdown until it turns
   /** Blitz, between games: 0 nothing, 1 play the rotation's next map, 2 + i play MAP_IDS[i] instead. During a game, SKIP_GAME (dev builds) ends it. */
   next: number;
+  /**
+   * Meters from the muzzle to where the player is pointing: the mouse cursor, or how far a stick
+   * or touch crosshair is pushed out (or the player it is locked onto). The Grenade Launcher lobs
+   * to this range. Sent in 0.1 m steps (0 to 25.5 m).
+   */
+  aimDist: number;
 }
 
 export const emptyCommand = (): Command => ({
   moveX: 0, moveZ: 0, aim: 0, aimActive: false,
-  sprint: false, ads: false, fire: false, roll: false, start: false, wait: false, next: 0,
+  sprint: false, ads: false, fire: false, roll: false, start: false, wait: false, next: 0, aimDist: 8,
 });
 
 export type Stance = 'normal' | 'sprint' | 'roll' | 'kneel';
@@ -62,7 +68,8 @@ export interface PlayerState {
   phaseCharges: number; // Phase: this many of your next rolls are instant blinks instead
   rollPhased: boolean; // the current 'roll' stance is a Phase blink (a short recovery), not a ground roll
   railshotShots: number; // Rail Gun: shots left as huge lethal beams through cover
-  shotgunShots: number; // shots left as a shotgun blast
+  grenadeShots: number; // Grenade Launcher: grenades left to lob
+  aimDist: number; // meters out the player is pointing (Command.aimDist): where a grenade would land
   ricochetShots: number; // rifle shots left that bounce off the first wall they hit
   tripwireShots: number; // rifle shots left that string a tripwire along their line
   shield: number; // Shield: hits a bubble shield will still absorb (it breaks on the first)
@@ -71,7 +78,7 @@ export interface PlayerState {
 }
 
 /** The power-ups. Order matters: it is the index the RNG picks and the hash stores. */
-export const POWERUP_KINDS = ['phase', 'railshot', 'shotgun', 'ricochet', 'tripwire', 'shield', 'fpsrail'] as const;
+export const POWERUP_KINDS = ['phase', 'railshot', 'grenade', 'ricochet', 'tripwire', 'shield', 'fpsrail'] as const;
 export type PowerupKind = (typeof POWERUP_KINDS)[number];
 
 /**
@@ -80,13 +87,27 @@ export type PowerupKind = (typeof POWERUP_KINDS)[number];
  */
 export type PowerupCategory = 'bullet' | 'dash' | 'shield';
 export const POWERUP_CATEGORY: Record<PowerupKind, PowerupCategory> = {
-  phase: 'dash', railshot: 'bullet', shotgun: 'bullet', ricochet: 'bullet', tripwire: 'bullet', shield: 'shield', fpsrail: 'bullet',
+  phase: 'dash', railshot: 'bullet', grenade: 'bullet', ricochet: 'bullet', tripwire: 'bullet', shield: 'shield', fpsrail: 'bullet',
 };
 
 /** The player field that counts what is left of each power-up. */
 export const POWERUP_FIELD = {
-  phase: 'phaseCharges', railshot: 'railshotShots', shotgun: 'shotgunShots', ricochet: 'ricochetShots', tripwire: 'tripwireShots', shield: 'shield', fpsrail: 'fpsrailShots',
+  phase: 'phaseCharges', railshot: 'railshotShots', grenade: 'grenadeShots', ricochet: 'ricochetShots', tripwire: 'tripwireShots', shield: 'shield', fpsrail: 'fpsrailShots',
 } as const satisfies Record<PowerupKind, keyof PlayerState>;
+
+/**
+ * A grenade in the air from a Grenade Launcher. It flies a high arc from (ox, oz) to (tx, tz),
+ * over any cover, and goes off when it lands (`ticks` reaches 0). Everyone it was fired at sees
+ * the landing marker the whole time it is up.
+ */
+export interface Grenade {
+  id: number;
+  owner: number;
+  ox: number; oz: number; // where it left the muzzle
+  tx: number; tz: number; // where it lands and blows up
+  ticks: number; // ticks until it lands
+  total: number; // ticks of flight it started with
+}
 
 /** A power-up bubble on the floor. Run into it to take it. */
 export interface Pickup {
@@ -195,7 +216,6 @@ export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
 export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
       railshot?: boolean; // a Rail Gun: a huge lethal beam that went through cover
-      pellets?: { toX: number; toZ: number }[]; // a shotgun blast: where each pellet stopped
       bounce?: { x: number; z: number }; // a ricochet: the shot went from -> bounce -> to
     }
   | { type: 'tripwire'; wire: number; player: number; ax: number; az: number; bx: number; bz: number } // a wire is strung (it then grows from a to b)
@@ -204,7 +224,9 @@ export type SimEvent =
   | { type: 'bumped'; player: number; x: number; z: number; kind: string } // a moving vehicle shoved someone out of its way
   | { type: 'pickup'; player: number; kind: PowerupKind; x: number; z: number }
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
-  | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last shotgun shell is spent (or it was swapped for another gun power-up)
+  | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last grenade is spent (or the launcher was swapped for another gun power-up)
+  | { type: 'grenade'; grenade: number; player: number; fromX: number; fromZ: number; toX: number; toZ: number; ticks: number } // a grenade is lobbed
+  | { type: 'blast'; grenade: number; player: number; x: number; z: number; hits: number[] } // it landed and went off (hits: everyone in the blast)
   | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
   | { type: 'targetHit'; player: number; target: number; x: number; z: number } // Practice Range: a pop-up target knocked down
   | { type: 'hit'; player: number; by: number; damage: number; dirX: number; dirZ: number }
@@ -375,6 +397,7 @@ export interface GameState {
   nextPickupId: number;
   wires: Tripwire[]; // tripwires strung across the map
   rails: RailTrail[]; // Rail Gun trails still burning
+  grenades: Grenade[]; // grenades in the air
   waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;
