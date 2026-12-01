@@ -41,7 +41,7 @@ describe('maps', () => {
 
   // yusef, 2026-11-30: the plain Arena (the old Yard) is the Practice map now, not an online one.
   it('the Arena is Practice only: a room can\'t pick it, and Random never lands on it', () => {
-    expect(MAPS.yard.name).toBe('Arena');
+    expect(MAPS.yard.name).toBe('Practice Range');
     expect(MAP_IDS).not.toContain('yard');
     expect(cleanRules({ map: 'yard' }).map).toBe('range');
     for (let seed = 0; seed < 500; seed++) expect(pickMap('random', seed)).not.toBe('yard');
@@ -94,7 +94,8 @@ describe('maps', () => {
         }
       });
 
-      it('is fair: the second duel spawn sees the map the first one does', () => {
+      // The Practice Range is laid out for practice (a target gallery on one side), not for duels.
+      it.skipIf(map.id === 'yard')('is fair: the second duel spawn sees the map the first one does', () => {
         // Turned (or mirrored) copies of every box exist.
         type Q = { x: number; z: number };
         const f = map.symmetry === 'mirrorZ' ? (b: Q) => ({ x: b.x, z: -b.z }) : map.symmetry === 'mirrorX' ? (b: Q) => ({ x: -b.x, z: b.z }) : (b: Q) => ({ x: -b.x, z: -b.z });
