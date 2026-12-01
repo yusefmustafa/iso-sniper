@@ -50,4 +50,37 @@ w.shoot = (color: number, aim: number, camPos: [number, number, number], fov = 2
   scene.remove(char.root);
   return { url, stance: p.stance };
 };
+type Seg = { ticks: number; aim?: number; moveX?: number; ads?: boolean; fire?: boolean; roll?: boolean; sprint?: boolean };
+/**
+ * Plays a scripted command sequence through the real sim and Character, capturing every tick with the camera
+ * following the player at `camPos`, so every frame lines up (the movement comes back as `x`, in metres).
+ * Used for the logo intro's flipbook (public/logo/ronin-*.webp, tools/logo-frames.py).
+ */
+w.film = (color: number, camPos: [number, number, number], fov: number, look: [number, number, number], segs: Seg[], setup: Record<string, number> = {}) => {
+  const char = new Character(color, makeGlintTexture());
+  char.setEnvironment(characterEnv(renderer));
+  scene.add(char.root);
+  p.x = 0; p.z = 0; p.vx = p.vz = 0; p.aim = 0; p.stance = 'normal'; p.ads = false;
+  Object.assign(p, setup);
+  const cam = new THREE.PerspectiveCamera(fov, innerWidth / innerHeight, 0.1, 100);
+  const out: { url: string; x: number; stance: string; tick: number }[] = [];
+  let time = 0, tick = 0;
+  for (const g of segs) {
+    for (let i = 0; i < g.ticks; i++) {
+      const aim = g.aim ?? p.aim;
+      const cmd = { ...emptyCommand(), aim, aimActive: true, moveX: g.moveX ?? 0, moveZ: 0, ads: !!g.ads, fire: !!g.fire && i < 2, roll: !!g.roll && i < 2, sprint: !!g.sprint };
+      step(state, [cmd, emptyCommand()], config);
+      state.events.length = 0;
+      time += 1 / 60; tick++;
+      char.root.position.set(p.x, 0, p.z);
+      char.update(p, 1 / 60, false, time);
+      cam.position.set(p.x + camPos[0], camPos[1], p.z + camPos[2]);
+      cam.lookAt(p.x + look[0], look[1], p.z + look[2]);
+      renderer.render(scene, cam);
+      out.push({ url: renderer.domElement.toDataURL('image/png'), x: p.x, stance: p.stance, tick });
+    }
+  }
+  scene.remove(char.root);
+  return out;
+};
 w.ready = true;
