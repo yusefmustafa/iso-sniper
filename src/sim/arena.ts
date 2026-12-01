@@ -23,24 +23,58 @@ export interface MapDef {
   holes?: Box[];
   /** Moving cover (see MoverDef). */
   movers?: MoverDef[];
+  /** Brush that hides players (see Arena.brush). */
+  brush?: Box[];
   /** Where power-ups appear (random clear spots when missing). Symmetric, like the respawns. */
   powerSpots?: { x: number; z: number }[];
   /** Practice: where you stand. The power-up pads run in a row from here (see practicePads). */
   practice?: { x: number; z: number };
   /** How the two halves match up: turned 180 degrees (default), or mirrored across x = 0 or z = 0. */
   symmetry?: 'rot' | 'mirrorX' | 'mirrorZ';
+  /** With BIG_FROM or more players the whole map grows by this much each way (default BIG_SCALE). */
+  big?: number;
+}
+
+/**
+ * Bigger lobbies get bigger maps (yusef, 2026-12-01): up to four players a map plays at its own
+ * size; with five or six it grows by its `big` scale, cover and all, so each player keeps about the
+ * floor space they have in a four-player game. The 2026-12-01 stress test (six bots) found ~1.25x
+ * each way brought lives, spawn deaths and engagement range back to four-player levels.
+ */
+export const BIG_FROM = 5;
+export const BIG_SCALE = 1.25;
+const bigMaps = new Map<string, MapDef>();
+export function mapForPlayers(map: MapDef, players: number): MapDef {
+  const s = map.big ?? BIG_SCALE;
+  if (players < BIG_FROM || s === 1) return map;
+  let m = bigMaps.get(map.id);
+  if (m) return m;
+  const q = (v: number) => Math.round(v * s * 100) / 100 || 0;
+  const pt = <T extends { x: number; z: number }>(p: T): T => ({ ...p, x: q(p.x), z: q(p.z) });
+  const box = <T extends { x: number; z: number; w: number; d: number }>(b: T): T => ({ ...pt(b), w: q(b.w), d: q(b.d) });
+  m = {
+    ...map, width: q(map.width), depth: q(map.depth), boxes: map.boxes.map(box), duel: map.duel.map(pt), corners: map.corners.map(pt),
+    respawns: map.respawns.map(pt),
+    ...(map.holes ? { holes: map.holes.map(box) } : {}),
+    ...(map.brush ? { brush: map.brush.map(box) } : {}),
+    ...(map.powerSpots ? { powerSpots: map.powerSpots.map(pt) } : {}),
+    ...(map.practice ? { practice: pt(map.practice) } : {}),
+    // Vehicles drive the longer path at the same speed.
+    ...(map.movers ? { movers: map.movers.map((v) => ({ ...v, path: v.path.map(pt), period: Math.round(v.period * s) })) } : {}),
+  };
+  bigMaps.set(map.id, m);
+  return m;
 }
 
 const H = 1.6;
 
 /**
- * Cover lower than this is shot over: it stops your feet but not your bullets (the rifle sits at
- * 1.38 m). Anything that blocks shots must look like it, so maps keep every box either at most
- * LOW_COVER or at least TALL_COVER tall; nothing in between, where you can't tell by looking.
+ * yusef, 2026-12-01: anything that blocks your movement blocks your shots too; there's no
+ * shoot-over cover. So every box stops bullets, and must look like it: at least TALL_COVER tall
+ * (the rifle sits at 1.38 m). Only drops (Arena.holes) let shots across where feet can't go.
  */
-export const LOW_COVER = 1.2;
 export const TALL_COVER = 1.5;
-export const blocksShots = (b: Box) => b.h > LOW_COVER;
+export const blocksShots = (_b: Box) => true;
 
 /**
  * The Practice Range (was the Arena, before that the Yard): Practice only, 40 x 25 m, dressed like
@@ -139,7 +173,7 @@ export function spawnsFor(players: number, map: MapDef = YARD): Arena['spawns'] 
 }
 
 export function defaultArena(players = 2, mapId = DEFAULT_MAP): Arena {
-  const map = MAPS[mapId] ?? YARD;
+  const map = mapForPlayers(MAPS[mapId] ?? YARD, players);
   const arena: Arena = {
     map: map.id,
     width: map.width,
@@ -149,6 +183,7 @@ export function defaultArena(players = 2, mapId = DEFAULT_MAP): Arena {
     respawns: map.respawns.map((r) => ({ ...r })),
     ...(map.pockets ? { pockets: map.pockets.map((k) => ({ ...k })) } : {}),
     ...(map.holes ? { holes: map.holes.map((k) => ({ ...k })) } : {}),
+    ...(map.brush ? { brush: map.brush.map((k) => ({ ...k })) } : {}),
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map((k) => ({ ...k })) } : {}),
   };
   if (map.movers?.length) {
@@ -256,6 +291,23 @@ function pushOut(boxes: Box[], p: { x: number; z: number }, r: number): void {
       else p.z = maxZ + r;
     }
   }
+}
+
+/** Is (x, z) inside a patch of brush? */
+export function inBrush(arena: Arena, x: number, z: number): boolean {
+  if (!arena.brush) return false;
+  for (const b of arena.brush) if (Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2) return true;
+  return false;
+}
+
+/**
+ * Brush (yusef 2026-12-01): a player standing in it is hard to see. Others see only a faint shape
+ * and no laser, and bots lose them unless they're close. Firing gives you away while the bolt
+ * cycles. Nothing about bullets or movement changes: it's only what others can see.
+ */
+export const BRUSH_SEE = 4.5; // meters: closer than this, brush doesn't hide you
+export function concealed(arena: Arena, p: { x: number; z: number; hp: number; boltTicks: number }): boolean {
+  return p.hp > 0 && p.boltTicks <= 0 && inBrush(arena, p.x, p.z);
 }
 
 /** Distance along a ray (unit dir) to the first box or arena wall. */

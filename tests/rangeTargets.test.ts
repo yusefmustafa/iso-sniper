@@ -42,7 +42,7 @@ describe('practice range targets', () => {
         for (const b of map.boxes) expect(Math.abs(x - b.x) < b.w / 2 + 0.5 && Math.abs(t.z - b.z) < b.d / 2 + 0.5).toBe(false);
       }
     }
-    // Whatever stops your feet stops bullets: no low cover here.
+    // Whatever stops your feet stops bullets (yusef, 2026-12-01): no low cover, every box tall.
     for (const b of map.boxes) expect(blocksShots(b) && b.h >= 1.5).toBe(true);
   });
 

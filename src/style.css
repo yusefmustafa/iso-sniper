@@ -1,3 +1,7 @@
+/* Power-up names: Rajdhani Bold, a condensed tactical sans (SIL OFL), bundled. See render/uiFont.ts. */
+@font-face { font-family: 'Rajdhani'; font-style: normal; font-weight: 700; font-display: swap;
+  src: url('./assets/fonts/rajdhani-latin-700-normal.woff2') format('woff2'); }
+:root { --tac-font: 'Rajdhani', 'Bahnschrift', 'Arial Narrow', sans-serif; }
 :root { --ink: #f2f4f8; --quiet: #9aa1ad; --bg: #14161c; }
 * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea { -webkit-user-select: text; user-select: text; }
@@ -46,9 +50,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
   transform: translateX(-50%); pointer-events: none; white-space: nowrap; }
 .pu-pop.go { display: flex; animation: pu-pop 1.7s cubic-bezier(.2,.8,.3,1) forwards; }
 .pu-pop img { width: 46px; height: 46px; filter: drop-shadow(0 3px 6px rgba(0,0,0,0.5)); animation: pu-spin 0.5s cubic-bezier(.2,1.5,.4,1); }
-.pu-name { margin-top: 2px; font-size: 20px; font-weight: 900; letter-spacing: 0.06em; color: var(--k);
+.pu-name { margin-top: 2px; font-family: var(--tac-font); font-size: 24px; font-weight: 700; letter-spacing: 0.1em; line-height: 1; color: var(--k);
   text-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 0 12px var(--k); }
-.pu-tag { margin-top: 1px; font-size: 12px; font-weight: 700; color: #fff; background: rgba(10,12,16,0.78); padding: 2px 8px; border-radius: 8px; }
+.pu-tag { margin-top: 3px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(10,12,16,0.78); padding: 2px 8px; border-radius: 3px; }
 @keyframes pu-pop {
   0% { opacity: 0; transform: translateX(-50%) translateY(14px) scale(0.3); }
   14% { opacity: 1; transform: translateX(-50%) translateY(-4px) scale(1.15); }
@@ -65,7 +69,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
   animation: held-in 0.3s ease-out; }
 .held-card.used { animation: held-used 0.25s ease-out; }
 .held-card img { width: 30px; height: 30px; }
-.held-name { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; color: var(--k); }
+.held-name { font-family: var(--tac-font); font-size: 14px; font-weight: 700; letter-spacing: 0.12em; line-height: 1; color: var(--k); }
 .held-pips { display: flex; gap: 3px; margin: 2px 0 1px; }
 .held-pips i { width: 6px; height: 6px; }
 .held-tag { font-size: 10px; color: rgba(255,255,255,0.55); white-space: nowrap; }
@@ -78,7 +82,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .touchscreen .buff img { width: 16px; height: 16px; }
 .touchscreen .buff i { width: 4px; height: 4px; box-shadow: none; }
 .touchscreen .pu-pop img { width: 30px; height: 30px; }
-.touchscreen .pu-name { font-size: 14px; }
+.touchscreen .pu-name { font-size: 17px; }
 .touchscreen .pu-tag { font-size: 10px; }
 
 .join { position: relative; width: min(440px, 100%); flex: none;
