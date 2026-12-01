@@ -139,6 +139,18 @@ describe('lock-on edge cases', () => {
       expect(l.pos).toEqual({ x: 0, z: -3 });
     });
 
+    it('after a Practice target goes down, the lock moves to whatever is nearest the crosshair, not the dummy', () => {
+      // Practice Range: you at (-14,0), the dummy at (0,0), targets in a row along z = -11.
+      const me = P(-14, 0), l = new LockOn();
+      const tgt = (x: number, alive = true) => ({ ...P(x, -11, alive), minor: true });
+      l.update(0, me, null, [me, P(0, 0), tgt(-10), tgt(-5)], true);
+      l.update(0, me, -70 * DEG, [me, P(0, 0), tgt(-10), tgt(-5)], true); // nudge onto the first target
+      expect(l.target).toBe(2);
+      l.update(0, me, null, [me, P(0, 0), tgt(-10), tgt(-5)], true);
+      expect(l.update(0, me, null, [me, P(0, 0), tgt(-10, false), tgt(-5)], true)).toBeCloseTo(aimThrough(-14, 0, -5, -11));
+      expect(l.target).toBe(3);
+    });
+
     it('with nobody to lock, the stick aims freely', () => {
       const me = P(0, 0);
       expect(new LockOn().update(0, me, 1, [me], true)).toBeNull();
