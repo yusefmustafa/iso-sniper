@@ -6,7 +6,7 @@ import type { ThemeFn } from './theme';
 
 /**
  * Forest: a clearing in an old wood around one giant oak. Its trunk is the big cover in the
- * middle; fallen logs and mossy rocks are the rest, stumps you shoot over, a creek you can splash across. Crowns sway, leaves
+ * middle; fallen logs, mossy rocks and dead snags are the rest, brush to hide in, a creek you can splash across. Crowns sway, leaves
  * drift down through shafts of light, butterflies wander.
  */
 
@@ -58,12 +58,22 @@ function giantCrown(k: Kit, b: Box, seed: number, leafMat: THREE.Material) {
   }
 }
 
-/** A sawn-off stump: low, you shoot over it. */
-function stump(k: Kit, b: Box) {
+/** A snag: a dead tree snapped off at head height, jagged top, bracket fungus. Blocks shots. */
+function snag(k: Kit, b: Box, seed: number) {
+  const r = rng(seed);
   const R = b.w / 2;
-  k.cyl(b.x, 0, b.z, R * 0.9, b.h, BARK, { seg: 12, r2: R, mat: 'rough' });
-  k.part(new THREE.CircleGeometry(R * 0.86, 14), 0xc8a46a, b.x, b.h + 0.005, b.z, { rx: -Math.PI / 2, mat: 'rough' });
-  for (const f of [0.3, 0.55, 0.78]) k.part(new THREE.RingGeometry(R * f, R * f + 0.025, 16), 0x9a7a48, b.x, b.h + 0.01, b.z, { rx: -Math.PI / 2, mat: 'rough' });
+  k.cyl(b.x, 0, b.z, R * 0.82, b.h - 0.25, shade(BARK, 0.85), { seg: 11, r2: R, mat: 'rough' });
+  // The break: splintered spikes of pale wood round the rim.
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + r() * 0.3, hgt = 0.18 + r() * 0.4;
+    k.atR(b.x + Math.cos(a) * R * 0.55, b.h - 0.27, b.z + Math.sin(a) * R * 0.55, Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25, () => k.cone(0, 0, 0, 0.12, hgt, 0xb8955e, { seg: 5, mat: 'rough' }));
+  }
+  k.part(new THREE.CircleGeometry(R * 0.7, 12), 0x8a6a40, b.x, b.h - 0.25, b.z, { rx: -Math.PI / 2, mat: 'rough' });
+  for (let i = 0; i < 3; i++) {
+    const a = r() * Math.PI * 2;
+    k.cyl(b.x + Math.cos(a) * R * 0.92, 0.4 + r() * 0.8, b.z + Math.sin(a) * R * 0.92, 0.2, 0.05, 0xd8b884, { seg: 9, mat: 'satin' });
+  }
+  k.box(b.x - R * 0.3, 0.1, b.z - R * 0.85, R * 0.9, b.h * 0.6, 0.12, MOSS, { mat: 'rough' });
 }
 
 function log(k: Kit, b: Box, seed: number) {
@@ -189,7 +199,31 @@ export const forest: ThemeFn = (ctx) => {
     crown.kit.flush();
     ctx.occluder(crown.obj, { x: b.x, z: b.z, w: 10, d: 10 }, 15);
   });
-  ctx.boxes('stump').forEach((b) => stump(kit, b));
+  ctx.boxes('snag').forEach((b, i) => snag(kit, b, 640 + i));
+  // Brush: thick tall grass and ferns, swaying, that you can crouch in (see sim concealed()).
+  {
+    const grass = windMat('matte', 0.09, 1.7);
+    const r = rng(77);
+    for (const b of arena.brush ?? []) {
+      const n = Math.round(b.w * b.d * (low ? 22 : 40));
+      for (let i = 0; i < n; i++) {
+        // Denser in the middle, ragged at the edges.
+        const u = (r() + r() - 1) * 0.55 + (r() - 0.5) * 0.45, v = (r() + r() - 1) * 0.55 + (r() - 0.5) * 0.45;
+        const x = b.x + u * b.w, z = b.z + v * b.d;
+        const edge = Math.max(Math.abs(u) * 2, Math.abs(v) * 2);
+        const hgt = b.h * (1.05 - edge * 0.45) * (0.75 + r() * 0.45);
+        const c = shade([0x5a8a34, 0x6e9a3a, 0x4a7a2e, 0x8a9a44][Math.floor(r() * 4)], 0.8 + r() * 0.35);
+        kit.atR(x, 0, z, (r() - 0.5) * 0.5, r() * Math.PI, (r() - 0.5) * 0.5, () => kit.box(0, 0, 0, 0.07, hgt, 0.03, c, { mat: grass, shadow: false }));
+      }
+      // A few ferns and seed heads poking out.
+      for (let i = 0; i < 5; i++) fern(kit, b.x + (r() - 0.5) * b.w * 0.8, b.z + (r() - 0.5) * b.d * 0.8, 1.2 + r() * 0.4, 950 + i, fernMat);
+      for (let i = 0; i < 8; i++) {
+        const x = b.x + (r() - 0.5) * b.w * 0.8, z = b.z + (r() - 0.5) * b.d * 0.8, hgt = b.h * (1 + r() * 0.2);
+        kit.box(x, 0, z, 0.03, hgt, 0.03, 0x9aa04a, { mat: grass, shadow: false });
+        kit.box(x, hgt, z, 0.06, 0.22, 0.06, 0xc8b060, { mat: grass, shadow: false });
+      }
+    }
+  }
   ctx.boxes('log', 'logv').forEach((b, i) => log(kit, b, 500 + i));
   ctx.boxes('rock', 'boulder').forEach((b, i) => mossRock(kit, b, 600 + i));
 

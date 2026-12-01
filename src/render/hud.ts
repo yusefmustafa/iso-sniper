@@ -775,7 +775,7 @@ export class Hud {
     this.bannerUntil = now + seconds * 1000;
   }
 
-  update(state: GameState, toScreen: (x: number, y: number, z: number) => { x: number; y: number }, labels: string[], me: number | null = 0) {
+  update(state: GameState, toScreen: (x: number, y: number, z: number) => { x: number; y: number }, labels: string[], me: number | null = 0, hidden: boolean[] = []) {
     const now = performance.now();
     const visible = now < this.bannerUntil;
     this.banner.style.opacity = this.sub.style.opacity = visible ? '1' : '0';
@@ -825,7 +825,7 @@ export class Hud {
       const s = toScreen(p.x, 2.2, p.z);
       const el = this.tags[i];
       // Someone knocked out of a free-for-all round has no body to hang a tag over.
-      el.style.display = p.hp > 0 || (n === 2 && !state.sandbox && !state.blitz) ? 'flex' : 'none';
+      el.style.display = (p.hp > 0 && !hidden[i]) || (n === 2 && !state.sandbox && !state.blitz && p.hp <= 0) ? 'flex' : 'none'; // no tag over someone hidden in the brush
       el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
       el.style.setProperty('--c', hex(PLAYER_COLORS[i]));
       el.classList.toggle('eight-turn', !!state.eight && state.eight.turn === i && state.phase === 'playing');
