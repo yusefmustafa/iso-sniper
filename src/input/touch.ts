@@ -329,10 +329,11 @@ export class TouchControls implements InputDevice {
     }
     if (stickAim !== null) { this.lastAim = stickAim; this.hasAimed = true; }
     this.push.update(push, performance.now());
-    // Lock-on: pointing roughly at a player keeps the aim on them as you both move (lockOn.ts).
-    // Hip fire only: the laser is always aimed by hand (also on the tick an AIM lift fires it).
+    // Lock-on (lockOn.ts): hip fire is always locked onto someone; the HIPFIRE stick only nudges
+    // the lock onto whoever it points closest to. The laser is always aimed by hand (also on the
+    // tick an AIM lift fires it).
     const laser = adsDown || (this.shotQueued && this.shotAds);
-    const locked = lockHook.fn?.(playerPos, stickAim, laser) ?? null;
+    const locked = lockHook.fn?.(playerPos, stickAim, laser, true) ?? null;
     if (locked !== null) { this.lastAim = locked; this.hasAimed = true; }
     // Once you've aimed, you keep facing that way (like a mouse cursor) instead of turning to where you walk.
     c.aimActive = this.hasAimed;

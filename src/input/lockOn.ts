@@ -17,20 +17,76 @@ export const RELEASE = (50 * Math.PI) / 180;
 
 export const SWING = (15 * Math.PI) / 180;
 
+/**
+ * Always-on lock (touch hip fire): how much closer to the stick another target has to be before
+ * the lock moves over to them. Small, so nudging the lock onto someone else is easy.
+ */
+export const SWITCH = (10 * Math.PI) / 180;
+
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export interface LockTarget { x: number; z: number; alive: boolean }
+/** `minor`: something worth shooting but not a player (a Practice Range target): the always-on lock
+ * only picks it by itself when there's nobody else, but the stick can nudge onto it any time. */
+export interface LockTarget { x: number; z: number; alive: boolean; minor?: boolean }
 
 export class LockOn {
   /** The locked player's slot, or null. */
   target: number | null = null;
   private anchor = 0; // where the stick last pointed while within RELEASE of the target
+  /** Where the locked target was on the last update (for targets that aren't players). */
+  pos: { x: number; z: number } | null = null;
 
   /**
    * Call once per tick. `stickAim` is where the stick points (world angle), or null while it is
    * let go. Returns the aim to send (straight at the locked player), or null for no lock.
    */
-  update(me: number, pos: { x: number; z: number }, stickAim: number | null, players: LockTarget[]): number | null {
+  update(me: number, pos: { x: number; z: number }, stickAim: number | null, players: LockTarget[], always = false): number | null {
+    const aim = always ? this.always(me, pos, stickAim, players) : this.pointed(me, pos, stickAim, players);
+    this.pos = this.target !== null && players[this.target]?.alive ? { x: players[this.target].x, z: players[this.target].z } : null;
+    return aim;
+  }
+
+  /**
+   * Always locked (touch hip fire): there's no free aim while anyone is there to lock onto. With
+   * no lock yet, or when the target goes down or out of sight, it picks the nearest player by itself.
+   * The stick only nudges it: whoever is closest to where the stick points gets the lock, so a
+   * small push toward someone else moves it over (SWITCH keeps it from flickering between two).
+   */
+  private always(me: number, pos: { x: number; z: number }, stickAim: number | null, players: LockTarget[]): number | null {
+    const bearing = (j: number) => Math.atan2(players[j].z - pos.z, players[j].x - pos.x);
+    const dist = (j: number) => Math.hypot(players[j].x - pos.x, players[j].z - pos.z);
+    const near = (j: number) => dist(j) <= 0.6;
+    const valid = (j: number) => j !== me && !!players[j]?.alive && !near(j);
+    if (this.target !== null && (this.target === me || this.target >= players.length)) this.target = null;
+    const up = this.target !== null && players[this.target].alive;
+    if (stickAim !== null) {
+      let best: number | null = null, bestOff = Infinity;
+      players.forEach((_, j) => {
+        if (!valid(j)) return;
+        const off = Math.abs(wrap(bearing(j) - stickAim));
+        if (off < bestOff) { bestOff = off; best = j; }
+      });
+      if (best !== null && best !== this.target) {
+        const cur = !up ? Infinity : near(this.target!) ? 0 : Math.abs(wrap(bearing(this.target!) - stickAim));
+        if (bestOff < cur - SWITCH) this.target = best;
+      }
+    } else if (!up) {
+      // Nobody locked, or they went down or into the brush: lock the nearest player (a Practice
+      // target only if there's no one else). With nobody at all, keep waiting on the old target.
+      let best: number | null = null, bestKey = Infinity;
+      players.forEach((p, j) => {
+        if (!valid(j)) return;
+        const key = dist(j) + (p.minor ? 1e6 : 0);
+        if (key < bestKey) { bestKey = key; best = j; }
+      });
+      if (best !== null) this.target = best;
+    }
+    if (this.target === null || !players[this.target].alive || near(this.target)) return null;
+    const t = players[this.target];
+    return aimThrough(pos.x, pos.z, t.x, t.z);
+  }
+
+  private pointed(me: number, pos: { x: number; z: number }, stickAim: number | null, players: LockTarget[]): number | null {
     const bearing = (j: number) => Math.atan2(players[j].z - pos.z, players[j].x - pos.x);
     const near = (j: number) => Math.hypot(players[j].x - pos.x, players[j].z - pos.z) <= 0.6;
     const valid = (j: number) => j !== me && !!players[j]?.alive && !near(j);
@@ -70,8 +126,8 @@ export class LockOn {
     return aimThrough(pos.x, pos.z, t.x, t.z);
   }
 
-  clear() { this.target = null; }
+  clear() { this.target = null; this.pos = null; }
 }
 
 /** The game sets this: it knows where everyone is. Touch and controllers call it each tick. */
-export const lockHook: { fn: ((pos: { x: number; z: number }, stickAim: number | null, laser: boolean) => number | null) | null; lock: LockOn } = { fn: null, lock: new LockOn() };
+export const lockHook: { fn: ((pos: { x: number; z: number }, stickAim: number | null, laser: boolean, always?: boolean) => number | null) | null; lock: LockOn } = { fn: null, lock: new LockOn() };
