@@ -30,7 +30,6 @@ import { shotHitsTarget } from '../sim/rangeTargets';
  * simulation, so it can be swapped or run at any frame rate.
  */
 
-/** Orange, blue, green, pink. None is red (the laser) or white (the empowered shot). */
 /** Each seat's color for the current match. Everything that draws a player reads it, so changing it recolors them. */
 export const PLAYER_COLORS: number[] = PALETTE.slice(0, MAX_PLAYERS).map((c) => c.hex);
 export function setPlayerColors(colors: number[]) { colors.slice(0, MAX_PLAYERS).forEach((c, i) => (PLAYER_COLORS[i] = c)); }

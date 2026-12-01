@@ -51,7 +51,7 @@ rimB.position.set(6, 2.5, -5); scene.add(rimB);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: 0.55 }));
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 
-const char = new Character(0xff8a3d, makeGlintTexture());
+const char = new Character(0xe8202a, makeGlintTexture());
 char.setEnvironment(characterEnv(renderer));
 char.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
 scene.add(char.root, char.fx);
