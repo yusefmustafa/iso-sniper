@@ -781,7 +781,7 @@ function handleEvents(events: SimEvent[]) {
 }
 
 /** How the kill feed puts it when something on the map kills you (the sim's bumped kind). */
-const ENV_DEATH: Record<string, string> = { horse: 'got trampled', bull: 'got flattened by The Bull', buggy: 'got run over by a cart' };
+const ENV_DEATH: Record<string, string> = { horse: 'got trampled', bull: 'got flattened by The Bull', buggy: 'got run over by a cart', eightball: 'got flattened by the 8-ball', ball: 'got flattened by a pool ball' };
 const lastBumpedBy: Record<number, string> = {};
 const FOUL_TEXT: Record<EightFoul, string> = {
   scratch: 'SCRATCH', miss: 'MISSED EVERY BALL', noHit: 'HIT NOTHING', wrongFirst: 'WRONG BALL FIRST', objectFirst: 'SHOT THE WRONG BALL', time: 'OUT OF TIME',
