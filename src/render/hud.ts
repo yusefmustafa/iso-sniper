@@ -179,9 +179,8 @@ export class Hud {
   private heldEl: HTMLElement; // your power-ups, bottom center
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
-  /** Phones: "this is you" after a respawn or a fresh start, a ring that closes in on your feet and an arrow over your head. */
+  /** Phones: "this is you" after a respawn or a fresh start, a ring that closes in on your feet. */
   private youRing!: HTMLElement;
-  private youArrow!: HTMLElement;
   private youAlive = false;
   private youPhase: string | null = null;
   /** Everyone's character in an idle pose, on the front screen and in the room. */
@@ -242,12 +241,8 @@ export class Hud {
       this.tags.push(t);
     }
     this.youRing = el('div', 'you-ring', this.root);
-    this.youArrow = el('div', 'you-arrow', this.root);
-    this.youArrow.innerHTML = '<span>YOU</span><i></i>';
-    // The ring's 2 s clock ends both (its pseudo-element rings fire animationend on it too, so check the name).
-    this.youRing.addEventListener('animationend', (ev) => {
-      if (ev.animationName === 'you-life') { this.youRing.classList.remove('go'); this.youArrow.classList.remove('go'); }
-    });
+    // Its 2 s clock ends it (the pseudo-element rings fire animationend on it too, so check the name).
+    this.youRing.addEventListener('animationend', (ev) => { if (ev.animationName === 'you-life') this.youRing.classList.remove('go'); });
     this.heldEl = el('div', 'held', this.root);
   }
 
@@ -906,40 +901,33 @@ export class Hud {
       }
     });
     this.lastHeld.length = n;
-    this.updateYou(state, toScreen, me, labels);
+    this.updateYou(state, toScreen, me);
     this.updateHeld(me !== null ? state.players[me] : undefined);
   }
 
   /**
    * Phones only: show where you are when you come back (a Blitz or Practice respawn) or a new game or
-   * round starts somewhere else on the map. A ring in your color closes in on your feet and a "YOU"
-   * arrow bobs over your head for the 2 s your respawn protection lasts.
+   * round starts somewhere else on the map. A ring in your color closes in on your feet for the 2 s
+   * your respawn protection lasts.
    */
-  private updateYou(state: GameState, toScreen: (x: number, y: number, z: number) => { x: number; y: number }, me: number | null, labels: string[]) {
+  private updateYou(state: GameState, toScreen: (x: number, y: number, z: number) => { x: number; y: number }, me: number | null) {
     const p = me !== null ? state.players[me] : undefined;
     const alive = !!p && p.hp > 0;
     const fresh = state.phase === 'countdown' && this.youPhase !== 'countdown';
     const back = alive && !this.youAlive && this.youPhase !== null && state.phase === 'playing';
     this.youAlive = alive;
     this.youPhase = state.phase;
-    const els = [this.youRing, this.youArrow];
+    const r = this.youRing;
     if (!p || !alive || !document.body.classList.contains('touchscreen') || state.eight) {
-      for (const e of els) e.classList.remove('go');
+      if (r.classList.contains('go')) r.classList.remove('go');
       return;
     }
-    // Practice already names you YOU: just the arrow there.
-    this.youArrow.classList.toggle('bare', (labels[p.id] ?? '').trim().toUpperCase() === 'YOU');
-    if (fresh || back) {
-      for (const e of els) { e.classList.remove('go'); void e.offsetWidth; e.classList.add('go'); }
-    }
+    if (fresh || back) { r.classList.remove('go'); void r.offsetWidth; r.classList.add('go'); }
     if (!this.youRing.classList.contains('go')) return;
     const c = hex(PLAYER_COLORS[p.id]);
-    const feet = toScreen(p.x, 0, p.z), head = toScreen(p.x, 2.2, p.z);
-    this.youRing.style.setProperty('--c', c);
-    this.youArrow.style.setProperty('--c', c);
-    this.youRing.style.transform = `translate(${feet.x}px, ${feet.y}px)`;
-    // Just over the name tag (about 28 px tall on a phone), kept on screen near the top edge.
-    this.youArrow.style.transform = `translate(${head.x}px, ${Math.max(40, head.y - 30)}px)`;
+    const feet = toScreen(p.x, 0, p.z);
+    r.style.setProperty('--c', c);
+    r.style.transform = `translate(${feet.x}px, ${feet.y}px)`;
   }
 
   private powerEl: HTMLElement | null = null;
