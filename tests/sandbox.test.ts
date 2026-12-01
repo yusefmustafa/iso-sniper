@@ -41,8 +41,9 @@ describe('practice sandbox', () => {
 
   it('a target placed inside cover is pushed out of it', () => {
     const g = createSandbox(1);
-    const id = addPlayer(g, { x: 0, z: 0 }, true)!; // the center box
-    expect(Math.max(Math.abs(g.players[id].x), Math.abs(g.players[id].z))).toBeGreaterThan(1.25);
+    const id = addPlayer(g, { x: 8, z: 8 }, true)!; // inside the 2 x 4 m ammo stack at (8, 8)
+    const p = g.players[id];
+    expect(Math.abs(p.x - 8) > 1 || Math.abs(p.z - 8) > 2).toBe(true);
   });
 
   it('a knocked-out target comes back where it was placed, with no round end', () => {

@@ -128,7 +128,7 @@ function prism(k: Kit, x: number, z: number, len: number, profile: [number, numb
 
 /** A paper silhouette target with scoring rings (one shared texture). */
 let targetTex: THREE.Texture | null = null;
-function targetMaterial() {
+export function targetMaterial() {
   targetTex ??= canvasTex(128, 192, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.fillStyle = '#d8c79a';
@@ -243,8 +243,9 @@ export const range: ThemeFn = (ctx) => {
   }
 
   // Pop-up targets, one per lane, just past the far edge. Each drops when "hit" and springs back.
+  // The Practice Range has real ones you can shoot instead (render/rangeTargets.ts).
   const tmat = targetMaterial();
-  const targets = Array.from({ length: LANES }, (_, i) => {
+  const targets = Array.from({ length: arena.map === 'yard' ? 0 : LANES }, (_, i) => {
     const s = ctx.sub();
     s.kit.box(0, 0, 0, 1.0, 0.22, 0.3, 0x5a5e5a, { mat: 'metal' }); // the lifter
     for (const sx of [-1, 1]) s.kit.box(sx * 0.38, 0.18, 0, 0.06, 1.0, 0.04, 0x3a3e44, { mat: 'metal' });

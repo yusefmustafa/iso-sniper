@@ -184,6 +184,8 @@ export interface Arena {
   /** Moving cover. Their boxes are arena.boxes[moverBase + i]. */
   movers?: MoverDef[];
   moverBase?: number;
+  /** Brush: tall grass and ferns that hide whoever stands in it. Blocks nothing (see concealed). */
+  brush?: Box[];
   /** Where power-ups appear on this map (random clear spots when missing). */
   powerSpots?: { x: number; z: number }[];
 }
@@ -204,6 +206,7 @@ export type SimEvent =
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last shotgun shell is spent (or it was swapped for another gun power-up)
   | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
+  | { type: 'targetHit'; player: number; target: number; x: number; z: number } // Practice Range: a pop-up target knocked down
   | { type: 'hit'; player: number; by: number; damage: number; dirX: number; dirZ: number }
   | { type: 'charged'; player: number }
   | { type: 'railWindup'; player: number } // a Rail Gun press: the shot goes off railWindupTime later
@@ -409,4 +412,16 @@ export interface SandboxRules {
   respawnTicks: number[]; // by player slot: ticks until a knocked-out player returns
   /** Test power-ups (FPS Railgun) get a pad. Dev builds only; missing means yes. */
   testPads?: boolean;
+  /** Practice Range only: the pop-up targets you can shoot (sim/rangeTargets.ts). */
+  targets?: RangeTarget[];
+}
+
+/** A Practice Range pop-up target sliding between ax and bx at depth z (see sim/rangeTargets.ts). */
+export interface RangeTarget {
+  ax: number;
+  bx: number;
+  z: number;
+  period: number; // ticks for one there-and-back
+  offset: number; // ticks: where in its swing it starts
+  down: number; // ticks left lying flat after being shot (0 = standing)
 }

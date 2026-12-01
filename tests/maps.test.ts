@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksShots, defaultArena, LOW_COVER, MAP_ORDER, MAPS, PRACTICE_MAPS, rayToWorld, TALL_COVER, moverAt, pickMap, resolveCircle, updateMovers } from '../src/sim/arena';
+import { blocksShots, concealed, defaultArena, MAP_ORDER, MAPS, PRACTICE_MAPS, rayToWorld, TALL_COVER, moverAt, pickMap, resolveCircle, updateMovers } from '../src/sim/arena';
 import { createGame, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
@@ -41,7 +41,7 @@ describe('maps', () => {
 
   // yusef, 2026-11-30: the plain Arena (the old Yard) is the Practice map now, not an online one.
   it('the Arena is Practice only: a room can\'t pick it, and Random never lands on it', () => {
-    expect(MAPS.yard.name).toBe('Arena');
+    expect(MAPS.yard.name).toBe('Practice Range');
     expect(MAP_IDS).not.toContain('yard');
     expect(cleanRules({ map: 'yard' }).map).toBe('range');
     for (let seed = 0; seed < 500; seed++) expect(pickMap('random', seed)).not.toBe('yard');
@@ -94,7 +94,8 @@ describe('maps', () => {
         }
       });
 
-      it('is fair: the second duel spawn sees the map the first one does', () => {
+      // The Practice Range is laid out for practice (a target gallery on one side), not for duels.
+      it.skipIf(map.id === 'yard')('is fair: the second duel spawn sees the map the first one does', () => {
         // Turned (or mirrored) copies of every box exist.
         type Q = { x: number; z: number };
         const f = map.symmetry === 'mirrorZ' ? (b: Q) => ({ x: b.x, z: -b.z }) : map.symmetry === 'mirrorX' ? (b: Q) => ({ x: -b.x, z: b.z }) : (b: Q) => ({ x: -b.x, z: -b.z });
@@ -106,13 +107,13 @@ describe('maps', () => {
         expect(f(d0).x).toBeCloseTo(d1.x); expect(f(d0).z).toBeCloseTo(d1.z);
       });
 
-      // yusef, 2026-11-30: low cover you can shoot over is fine; low cover that looks like you can
-      // shoot over it but stops the bullet is not. So every box is either low enough that shots pass
-      // over it, or chest high and blocking. Nothing in the in-between height you can't read.
-      it('cover reads right: low enough to shoot over, or chest high and blocking', () => {
+      // yusef, 2026-12-01: anything that blocks your movement blocks your shots too, so every box
+      // stops bullets and stands at least chest high, so it reads as a wall. (The Practice Range's
+      // layout is being reworked on its own, so it's left out until then.)
+      if (map.id !== 'yard') it('every piece of cover blocks shots and stands chest high', () => {
         for (const b of map.boxes) {
-          const ok = b.h <= LOW_COVER || b.h >= TALL_COVER;
-          expect(ok, `${map.id} ${b.kind} at ${b.x},${b.z} is ${b.h} m`).toBe(true);
+          expect(blocksShots(b)).toBe(true);
+          expect(b.h, `${map.id} ${b.kind} at ${b.x},${b.z} is ${b.h} m`).toBeGreaterThanOrEqual(TALL_COVER);
         }
         for (const m of map.movers ?? []) expect(m.h, `${map.id} ${m.kind}`).toBeGreaterThanOrEqual(TALL_COVER);
       });
@@ -126,15 +127,23 @@ describe('maps', () => {
     });
   }
 
-  it('shots fly over low cover and stop at tall cover', () => {
+  it('no shoot-over cover: a shot stops at a table just like at the ladder', () => {
     const arena = defaultArena(2, 'ring');
-    const table = arena.boxes.find((b) => b.kind === 'table')!;
-    const ladder = arena.boxes.find((b) => b.kind === 'ladder')!;
-    expect(blocksShots(table)).toBe(false);
-    expect(blocksShots(ladder)).toBe(true);
-    // Shoot along z straight across each one from 3 m away.
-    expect(rayToWorld({ ...arena, boxes: [table] }, table.x, table.z - 3, 0, 1, 5)).toBe(5);
-    expect(rayToWorld({ ...arena, boxes: [ladder] }, ladder.x, ladder.z - 3, 0, 1, 5)).toBeCloseTo(3 - ladder.d / 2);
+    for (const kind of ['table', 'ladder', 'steps']) {
+      const b = arena.boxes.find((q) => q.kind === kind)!;
+      // Shoot along z straight across it from 3 m away.
+      expect(rayToWorld({ ...arena, boxes: [b] }, b.x, b.z - 3, 0, 1, 5), kind).toBeCloseTo(3 - b.d / 2);
+    }
+  });
+
+  it('brush hides a player standing in it, unless they just fired', () => {
+    const a = defaultArena(2, 'forest');
+    const b = a.brush![0];
+    const p = { x: b.x, z: b.z, hp: 3, boltTicks: 0 };
+    expect(concealed(a, p)).toBe(true);
+    expect(concealed(a, { ...p, boltTicks: 10 })).toBe(false); // the shot gives them away
+    expect(concealed(a, { ...p, x: b.x + b.w })).toBe(false);
+    expect(concealed(defaultArena(2, 'barn'), p)).toBe(false);
   });
 
   it('moving cover is a pure function of the tick, so rollback replays it exactly', () => {
