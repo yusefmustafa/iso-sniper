@@ -822,39 +822,42 @@ body.touchscreen .scope-hint { display: none; }
 .sf-logo .snipe, .sf-logo .fight { transform-box: fill-box; transform-origin: center; }
 
 /* First-in-list animations are the idle loop's, so the intro ones come after and win while they run.
-   0.18 s Phase blink, SNIPE flashes in; turn and kneel; 0.85 s kneel shot left, FIGHT in its wake; 0.93 s hit on SNIPE;
-   1.12 s Phase dash out right; brackets lock. */
-.sf-logo.intro { animation: sf-idle-kick 5s ease-out 2.4s infinite, sf-cam 1.8s linear; }
-.sf-logo.intro .ronin { animation: sf-show 1.02s linear 0.1s, sf-ron-pos 1.8s steps(1, end); }
-.sf-logo.intro .ronin .sheet { animation: sf-ron-cell 1.8s steps(1, end); }
-.sf-logo.intro .shell { animation: sf-shell 0.42s ease-out 0.18s; }
-.sf-logo.intro .streak { animation: sf-streak 0.3s ease-out 0.18s; }
-.sf-logo.intro .pwave { animation: sf-pwave 0.4s cubic-bezier(.1,.7,.3,1) 0.18s; }
-.sf-logo.intro .shell2 { animation: sf-shell 0.4s ease-out 1.12s; }
-.sf-logo.intro .streak2 { animation: sf-streak 0.3s ease-out 1.12s; }
-.sf-logo.intro .pwave2 { animation: sf-pwave 0.4s cubic-bezier(.1,.7,.3,1) 1.12s; }
-.sf-logo.intro .l { animation: sf-shimmer 5s linear infinite, sf-flash-in 0.32s cubic-bezier(.2,.9,.3,1.1) backwards;
-  animation-delay: calc(2.4s + var(--x) * 0.55s), var(--t); }
-.sf-logo.intro .fight .l { animation: sf-shimmer 5s linear infinite, sf-slam-in 0.34s cubic-bezier(.2,.9,.3,1.15) backwards;
-  animation-delay: calc(2.4s + var(--x) * 0.55s), var(--t); }
-.sf-logo.intro .snipe { animation: sf-blink-kick 0.25s ease-out 0.18s, sf-knock 0.34s cubic-bezier(.2,.9,.3,1.2) 0.93s; }
-.sf-logo.intro .word { animation: sf-hot 0.5s ease-out 0.93s; }
-.sf-logo.intro .sight { animation: sf-sight 0.23s linear 0.62s; }
-.sf-logo.intro .muzzle { animation: sf-pop 0.16s ease-out 0.85s; }
-.sf-logo.intro .shot { animation: sf-blast-line 0.24s linear 0.85s; }
-.sf-logo.intro .burst { animation: sf-blast 0.3s ease-out 0.93s; }
-.sf-logo.intro .wave { animation: sf-wave 0.45s cubic-bezier(.1,.7,.3,1) 0.93s; }
-.sf-logo.intro .sparks path { animation: sf-spark 0.45s cubic-bezier(.1,.8,.3,1) 0.93s; }
-.sf-logo.intro .sparks path:nth-child(odd) { animation-duration: 0.6s; }
-.sf-logo.intro .b { animation: sf-relock 5s linear 2.4s infinite, sf-hunt 0.3s cubic-bezier(.2,.9,.3,1.2) 1.02s backwards, sf-lock 0.4s ease-out 1.32s; }
+   Times below are on the intro's own clock (before --d and --s): 0.18 s Phase blink, SNIPE flashes in; turn and kneel;
+   0.85 s kneel shot left, FIGHT in its wake; 0.93 s hit on SNIPE; 1.12 s Phase dash out right; brackets lock. */
+/* --d: a beat before the intro starts, so the page has settled and the eye is free; --s slows the whole intro. */
+.sf-logo.intro { --d: 0.7s; --s: 1.5; animation: sf-idle-kick 5s ease-out calc(var(--d) + 2.4s * var(--s)) infinite, sf-cam calc(1.8s * var(--s)) linear var(--d); }
+.sf-logo.intro .ronin { animation: sf-show calc(1.02s * var(--s)) linear calc(var(--d) + 0.1s * var(--s)), sf-ron-pos calc(1.8s * var(--s)) steps(1, end) var(--d); }
+.sf-logo.intro .ronin .sheet { animation: sf-ron-cell calc(1.8s * var(--s)) steps(1, end) var(--d); }
+.sf-logo.intro .shell { animation: sf-shell calc(0.42s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)); }
+.sf-logo.intro .streak { animation: sf-streak calc(0.3s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)); }
+.sf-logo.intro .pwave { animation: sf-pwave calc(0.4s * var(--s)) cubic-bezier(.1,.7,.3,1) calc(var(--d) + 0.18s * var(--s)); }
+.sf-logo.intro .shell2 { animation: sf-shell calc(0.4s * var(--s)) ease-out calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .streak2 { animation: sf-streak calc(0.3s * var(--s)) ease-out calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .pwave2 { animation: sf-pwave calc(0.4s * var(--s)) cubic-bezier(.1,.7,.3,1) calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .l { animation: sf-shimmer 5s linear infinite, sf-flash-in calc(0.32s * var(--s)) cubic-bezier(.2,.9,.3,1.1) backwards;
+  animation-delay: calc(var(--d) + 2.4s * var(--s) + var(--x) * 0.55s), calc(var(--d) + var(--t) * var(--s)); }
+.sf-logo.intro .fight .l { animation: sf-shimmer 5s linear infinite, sf-slam-in calc(0.34s * var(--s)) cubic-bezier(.2,.9,.3,1.15) backwards;
+  animation-delay: calc(var(--d) + 2.4s * var(--s) + var(--x) * 0.55s), calc(var(--d) + var(--t) * var(--s)); }
+.sf-logo.intro .snipe { animation: sf-blink-kick calc(0.25s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)), sf-knock calc(0.34s * var(--s)) cubic-bezier(.2,.9,.3,1.2) calc(var(--d) + 0.93s * var(--s)); }
+.sf-logo.intro .word { animation: sf-hot calc(0.5s * var(--s)) ease-out calc(var(--d) + 0.93s * var(--s)); }
+.sf-logo.intro .sight { animation: sf-sight calc(0.23s * var(--s)) linear calc(var(--d) + 0.62s * var(--s)); }
+.sf-logo.intro .muzzle { animation: sf-pop calc(0.16s * var(--s)) ease-out calc(var(--d) + 0.85s * var(--s)); }
+.sf-logo.intro .shot { animation: sf-blast-line calc(0.24s * var(--s)) linear calc(var(--d) + 0.85s * var(--s)); }
+.sf-logo.intro .burst { animation: sf-blast calc(0.3s * var(--s)) ease-out calc(var(--d) + 0.93s * var(--s)); }
+.sf-logo.intro .wave { animation: sf-wave calc(0.45s * var(--s)) cubic-bezier(.1,.7,.3,1) calc(var(--d) + 0.93s * var(--s)); }
+.sf-logo.intro .sparks path { animation: sf-spark calc(0.45s * var(--s)) cubic-bezier(.1,.8,.3,1) calc(var(--d) + 0.93s * var(--s)); }
+.sf-logo.intro .sparks path:nth-child(odd) { animation-duration: calc(0.6s * var(--s)); }
+.sf-logo.intro .b { animation: sf-relock 5s linear calc(var(--d) + 2.4s * var(--s)) infinite, sf-hunt calc(0.3s * var(--s)) cubic-bezier(.2,.9,.3,1.2) calc(var(--d) + 1.02s * var(--s)) backwards, sf-lock calc(0.4s * var(--s)) ease-out calc(var(--d) + 1.32s * var(--s)); }
 .sf-logo.intro .b-tl { --dx: -60px; --dy: -30px; }
 .sf-logo.intro .b-tr { --dx: 60px;  --dy: -30px; }
 .sf-logo.intro .b-bl { --dx: -60px; --dy: 30px; }
 .sf-logo.intro .b-br { --dx: 60px;  --dy: 30px; }
-.sf-logo.intro .t { animation: sf-fade 0.1s linear 1.32s backwards; }
-.sf-logo.intro .r { animation: sf-range 0.3s ease-out backwards; }
-.sf-logo.intro .r:nth-of-type(1) { animation-delay: 1.4s; }
-.sf-logo.intro .r:nth-of-type(2) { animation-delay: 1.48s; }
+.sf-logo.intro .t { animation: sf-fade calc(0.1s * var(--s)) linear calc(var(--d) + 1.32s * var(--s)) backwards; }
+.sf-logo.intro .r { animation: sf-range calc(0.3s * var(--s)) ease-out backwards var(--d); }
+.sf-logo.intro .r:nth-of-type(1) { animation-delay: calc(var(--d) + 1.4s * var(--s)); }
+.sf-logo.intro .r:nth-of-type(2) { animation-delay: calc(var(--d) + 1.48s * var(--s)); }
+/* The idle loop's other parts start after the slowed intro too. */
+.sf-logo.intro .brk, .sf-logo.intro .dot, .sf-logo.intro .laser, .sf-logo.intro .ring { animation-delay: calc(var(--d) + 2.4s * var(--s)); }
 
 @keyframes sf-show { from, to { opacity: 1; } }
 /* The white shell left where a blink started, like the in-game Phase. */
