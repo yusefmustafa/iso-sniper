@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import type { Box } from '../../sim/types';
 import { beamCone, canvasTex, css, floorMesh, Kit, rng, speckle, tickWind, windMat } from './kit';
 import { shade, tree } from './props';
+import { CREEK } from '../../sim/maps';
 import type { ThemeFn } from './theme';
 
 /**
  * Forest: a clearing in an old wood around one giant oak. Its trunk is the big cover in the
- * middle; fallen logs, mossy rocks and dead snags are the rest, brush to hide in, a creek you can splash across. Crowns sway, leaves
+ * middle; fallen logs, mossy rocks and dead snags are the rest, brush to hide in, a creek you can't wade (log bridges are the only ways over). Crowns sway, leaves
  * drift down through shafts of light, butterflies wander.
  */
 
@@ -96,6 +97,23 @@ function log(k: Kit, b: Box, seed: number) {
   });
 }
 
+/** A walkable log bridge across the creek at (x, z): split logs, flat side up, along z. */
+function logBridge(k: Kit, x: number, z: number, hw: number, hl: number, seed: number) {
+  const r = rng(seed);
+  const n = 3, rad = (hw * 2 * 0.98) / n / 2;
+  for (let i = 0; i < n; i++) {
+    const ox = x - hw + rad * (1 + 2 * i) + (r() - 0.5) * 0.04, len = hl * 2 + (r() - 0.5) * 0.5;
+    // Half a cylinder lying along z, the cut face up just above the ground.
+    const g = new THREE.CylinderGeometry(rad, rad, len, 10, 1, false, Math.PI / 2, Math.PI);
+    k.part(g, shade(BARK, 0.9 + r() * 0.2), ox, 0.1, z, { rx: Math.PI / 2, rz: Math.PI, mat: 'rough' });
+    k.box(ox, 0.09, z, rad * 1.85, 0.02, len, shade(0xa88a58, 0.85 + r() * 0.2), { mat: 'rough' }); // the cut face
+    for (const s of [-1, 1]) k.part(new THREE.CircleGeometry(rad * 0.96, 10, 0, Math.PI), 0xb8955e, ox, 0.1, z + s * (len / 2 + 0.005), { ry: s > 0 ? 0 : Math.PI, rz: Math.PI, mat: 'rough' });
+  }
+  // Rope lashings near each end, and moss.
+  for (const s of [-1, 1]) k.box(x, 0.06, z + s * (hl - 0.35), hw * 2 + 0.06, 0.1, 0.08, 0xc8b080, { mat: 'rough' });
+  k.box(x + (r() - 0.5) * hw, 0.105, z + (r() - 0.5) * hl, 0.4, 0.015, 0.6, MOSS, { mat: 'rough' });
+}
+
 function mossRock(k: Kit, b: Box, seed: number) {
   const r = rng(seed);
   for (let i = 0; i < 3; i++) {
@@ -125,8 +143,10 @@ export const forest: ThemeFn = (ctx) => {
   const leafMat = windMat('matte', 0.006, 1.1);
   const fernMat = windMat('matte', 0.25, 2.2);
 
-  // The creek: a curve across the clearing, off the main lines.
-  const creek = (t: number) => ({ x: -hx + t * W, z: -2 + Math.sin(t * Math.PI * 2 + 0.6) * 6 });
+  // The creek: the sim's S curve (sim/maps CREEK), scaled with the map. You can't wade it.
+  const cs = W / 42, half = CREEK.half * cs;
+  const creek = (t: number) => { const x = -hx + t * W; return { x, z: CREEK.z(x, cs) }; };
+  const wet = (x: number, z: number, m: number) => Math.abs(z - CREEK.z(x, cs)) < (half + m) * Math.sqrt(1 + CREEK.slope(x, cs) ** 2);
   const tex = canvasTex(1024, Math.round(1024 * (D / W)), (g, w, h) => {
     speckle(g, w, h, 0x62783e, [
       { color: 0x4a6232, n: 2400, size: [1, 4], alpha: 0.55 },
@@ -140,7 +160,7 @@ export const forest: ThemeFn = (ctx) => {
     g.strokeStyle = css(0x8a7450, 0.65); g.lineWidth = (1.6 / W) * w;
     g.beginPath(); g.moveTo(px(-hx), pz(0.5)); g.bezierCurveTo(px(-8), pz(8), px(-4), pz(-9), px(0), pz(-1.5)); g.bezierCurveTo(px(4), pz(9), px(8), pz(-8), px(hx), pz(-0.5)); g.stroke();
     // Creek bed: a damp dark band under the water.
-    g.strokeStyle = css(0x3c4a2c, 0.9); g.lineWidth = (2.6 / W) * w;
+    g.strokeStyle = css(0x3c4a2c, 0.9); g.lineWidth = ((2 * half + 0.7) / W) * w;
     g.beginPath();
     for (let i = 0; i <= 60; i++) { const p = creek(i / 60); if (i) g.lineTo(px(p.x), pz(p.z)); else g.moveTo(px(p.x), pz(p.z)); }
     g.stroke();
@@ -162,7 +182,7 @@ export const forest: ThemeFn = (ctx) => {
     for (let i = 0; i < pts.length; i++) {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
       const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
-      const nx = -dz / l, nz = dx / l, half = 0.95;
+      const nx = -dz / l, nz = dx / l;
       pos.push(pts[i].x + nx * half, 0.03, pts[i].z + nz * half, pts[i].x - nx * half, 0.03, pts[i].z - nz * half);
       uv.push(i / 80, 0, i / 80, 1);
       if (i) { const o = (i - 1) * 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); }
@@ -182,8 +202,18 @@ export const forest: ThemeFn = (ctx) => {
     const r = rng(8);
     for (let i = 0; i < 90; i++) {
       const p = creek(r()), s = r() < 0.5 ? 1 : -1;
-      kit.sphere(p.x + s * (0.9 + r() * 0.4) * 0.3, 0.03, p.z + s * (0.9 + r() * 0.4), 0.07 + r() * 0.09, shade(0x9a9890, 0.8 + r() * 0.4), { seg: 5, sy: 0.5, shadow: false });
+      if (CREEK.bridges.some((b) => Math.abs(p.x - b * cs) < (CREEK.bridgeHalf + 0.2) * cs)) continue;
+      kit.sphere(p.x + s * (0.9 + r() * 0.4) * 0.3, 0.03, p.z + s * (half + r() * 0.4), 0.07 + r() * 0.09, shade(0x9a9890, 0.8 + r() * 0.4), { seg: 5, sy: 0.5, shadow: false });
     }
+    // Reeds along the banks.
+    for (let i = 0; i < (low ? 30 : 70); i++) {
+      const p = creek(r()), s = r() < 0.5 ? 1 : -1;
+      if (CREEK.bridges.some((b) => Math.abs(p.x - b * cs) < (CREEK.bridgeHalf + 0.4) * cs)) continue;
+      const z = p.z + s * (half + 0.05 + r() * 0.25) * Math.sqrt(1 + CREEK.slope(p.x, cs) ** 2);
+      for (let j = 0; j < 4; j++) kit.box(p.x + (r() - 0.5) * 0.3, 0, z + (r() - 0.5) * 0.2, 0.03, 0.4 + r() * 0.4, 0.03, shade(0x6a8a3a, 0.8 + r() * 0.3), { mat: fernMat, shadow: false, rx: (r() - 0.5) * 0.4, rz: (r() - 0.5) * 0.4 });
+    }
+    // The bridges: split logs laid flat side up across the water, lashed together, ends dug into the banks.
+    CREEK.bridges.forEach((b, i) => logBridge(kit, b * cs, CREEK.z(b * cs, cs), CREEK.bridgeHalf * cs, (half + 0.55) * Math.sqrt(1 + CREEK.slope(b * cs, cs) ** 2) + 0.35, 700 + i));
     (waterTex as THREE.Texture & { tick?: (t: number) => void }).tick = (t) => { waterTex.offset.x = -t * 0.12; };
   }
 
@@ -232,6 +262,7 @@ export const forest: ThemeFn = (ctx) => {
   for (let i = 0; i < (low ? 40 : 80); i++) {
     const x = (r() * 2 - 1) * (hx - 0.6), z = (r() * 2 - 1) * (hz - 0.6);
     if (arena.boxes.some((b) => Math.abs(b.x - x) < b.w / 2 + 0.6 && Math.abs(b.z - z) < b.d / 2 + 0.6)) continue;
+    if (wet(x, z, 0.4)) continue;
     if (r() < 0.55) fern(kit, x, z, 0.6 + r() * 0.5, 900 + i, fernMat);
     else kit.sphere(x, 0.05, z, 0.06, [0xf0e070, 0xe8e8f0, 0xc070d0][i % 3], { seg: 5, shadow: false });
   }
