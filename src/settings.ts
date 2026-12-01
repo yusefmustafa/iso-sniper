@@ -57,6 +57,8 @@ export interface Settings {
   cameraPowerups: 'on' | 'off';
   /** Touch and controller: the aim locks onto the player you point the stick at, and follows them. */
   lockOn: 'on' | 'off';
+  /** Dev: touch hip fire. 'always': always locked onto someone, the stick only nudges it to another. 'point': locks only when you point at someone (the controller way). */
+  touchLock: 'always' | 'point';
   /** Touch controls only: while aiming, the laser is pulled a little toward a player it nearly covers. */
   laserAssist: 'on' | 'off';
   touchAimFrom: 'crosshair' | 'spread';
@@ -97,7 +99,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'medium', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'medium', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
@@ -200,8 +202,13 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'lockOn', label: 'Lock-on (touch, controller)',
-    hint: 'Hip fire only. Point the aim stick roughly at a player and your aim locks onto them, following them as you both move, even after you let go. Point well away to let go. The laser is always aimed by hand. Mouse never locks.',
+    hint: 'Hip fire only. On touch you are always locked onto someone, and the HIPFIRE stick moves the lock to whoever it points at. On a controller, point the aim stick roughly at a player and your aim locks onto them, following them as you both move, even after you let go. Point well away to let go. The laser is always aimed by hand. Mouse never locks.',
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'touchLock', label: 'Touch hip lock', dev: true,
+    hint: 'Phones and tablets, hip fire. Always: you are always locked onto someone (the nearest player to start); push the HIPFIRE stick toward someone else to move the lock onto them. On point: the controller way, it locks only when you point the stick at someone.',
+    options: [{ value: 'always', label: 'Always' }, { value: 'point', label: 'On point' }],
   },
   {
     key: 'cameraView', label: 'Camera view', dev: true,
