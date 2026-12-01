@@ -831,8 +831,7 @@ body.touchscreen .scope-hint { display: none; }
   .results .card.final-card table.ffa th { font-size: 11px; padding-right: 6px; }
 }
 
-/* Snipefight logo: the console wordmark SNIPEFIGHT_ (JetBrains Mono ExtraBold, outlined), white with a red cursor.
+/* Snipefight logo: the console wordmark SNIPEFIGHT (JetBrains Mono ExtraBold, outlined), white.
    Markup from render/logo.ts, made by tools/logo-gen.py. Static: no intro, no idle loop. */
 .sf-logo { display: block; width: 100%; height: auto; color: var(--ink); }
 .sf-logo .l { fill: currentColor; }
-.sf-logo .cur { fill: var(--red); }

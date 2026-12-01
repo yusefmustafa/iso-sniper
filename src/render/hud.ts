@@ -252,7 +252,7 @@ export class Hud {
     const footer = `<div class="foot"><button data-id="controls" class="linkish">Controls</button><button data-id="settings" class="linkish">Settings</button></div>`;
     let body = '';
     if (view.kind === 'menu') {
-      body = `<p class="tag">Fast online sniper duels, 1v1 up to 4 players</p>
+      body = `<p class="tag">Fast-paced arena shooter. Snipe your friends.</p>
         ${profileBox(view.name, 'create', 'Create online match', view.color, view.photo)}
         <div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Practice')}</div>
         ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
