@@ -563,14 +563,15 @@ export class Hud {
         <tr class="who"><th></th>${order.map((i) => `<td ${col(i)}>${escapeHtml(r.names[i])}</td>`).join('')}</tr>
         ${ffaRows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><th>${label}</th>${order.map((i) => `<td ${col(i)}>${f(i)}</td>`).join('')}</tr>`).join('')}</table>`;
     }
-    this.results.innerHTML = `<div class="card${n > 2 ? ' wide' : ''}">
+    // The body scrolls on a short screen (a phone on its side); the buttons stay pinned below it.
+    this.results.innerHTML = `<div class="card${n > 2 ? ' wide' : ''}"><div class="card-body">
       ${r.photos[winner] ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
       <p class="eyebrow">${eight ? 'RACK OVER' : pool ? 'POOL BRAWL' : blitz ? 'TIME\'S UP · MOST KILLS' : 'MATCH OVER'}</p>
       <h1 ${col(winner)}>${escapeHtml(r.names[winner].toUpperCase())} ${r.names[winner].toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}</h1>
       ${n === 2 && !eight ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>${blitz ? `<p class="final-label">${unit}</p>` : ''}` : ''}
-      ${table}
-      <div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>
-      ${r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : ''}</div>`;
+      ${table}</div>
+      <div class="card-foot"><div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>
+      ${r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : ''}</div></div>`;
     const on = r.on;
     this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => on(b.dataset.id!)));
   }
@@ -652,6 +653,7 @@ export class Hud {
     }
     const thumb = (id: string) => `<img src="${mapThumb(id)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'" />`;
     let actions: string;
+    let mapList = '';
     if (done) {
       actions = `<div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>`;
     } else {
@@ -659,21 +661,26 @@ export class Hud {
       const menu = this.mapMenu ? `<div class="map-menu" role="listbox" aria-label="Choose the next map">${MAP_IDS.map((id) =>
         `<button data-id="map:${id}" class="${id === next ? 'current' : ''}" role="option">${thumb(id)}<span>${escapeHtml(mapName(id))}</span></button>`).join('')}</div>` : '';
       actions = `<div class="actions"><button data-id="next" class="primary next-map">${thumb(next)}<span><small>NEXT MAP · GAME ${sr.game + 2}</small>${escapeHtml(mapName(next))}</span></button></div>
-        <button class="choose-map" data-id="choose" aria-expanded="${this.mapMenu}">or choose another map</button>${menu}`;
+        <button class="choose-map" data-id="choose" aria-expanded="${this.mapMenu}">or choose another map</button>`;
+      mapList = menu;
     }
     const eyebrow = done ? `BLITZ OVER · FIRST TO ${SERIES_WINS} · ${sr.winners.length} GAMES` : `GAME ${sr.game + 1} · ${escapeHtml(mapName(sr.maps[sr.game]).toUpperCase())} · FIRST TO ${SERIES_WINS} WINS`;
     const head = tied ? 'IT\'S A DRAW' : (done ? `${upper(winner)} ${wins(winner)}!` : `${upper(winner)} ${wins(winner)} GAME ${sr.game + 1}`);
-    this.results.innerHTML = `<div class="card series${n > 2 ? ' wide' : ''}${done ? ' final-card' : ''}">
+    // The body scrolls on a short screen (a phone on its side, yusef 2026-12-01); the buttons stay pinned below it.
+    this.results.innerHTML = `<div class="card series${n > 2 ? ' wide' : ''}${done ? ' final-card' : ''}"><div class="card-body">
       ${done && !tied && r.photos[winner] ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
       <p class="eyebrow">${eyebrow}</p>
       <h1 ${tied ? '' : col(winner)}>${head}</h1>
       ${n === 2 ? `<div class="final"><span ${col(0)}>${sr.wins[0]}</span><i>–</i><span ${col(1)}>${sr.wins[1]}</span></div><p class="final-label">GAMES WON</p>` : ''}
       ${chips}
       ${table}
-      ${actions}
-      ${done ? (r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : '') : '<p class="next-count">Next map starting in <b></b></p>'}</div>`;
+      ${mapList}</div>
+      <div class="card-foot">${actions}
+      ${done ? (r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : '') : '<p class="next-count">Next map starting in <b></b></p>'}</div></div>`;
     this.shownCount = -1;
     this.setNextCount(count);
+    // The map list sits at the end of the scrolling body, just above the buttons: bring it into view.
+    if (this.mapMenu) this.results.querySelector('.map-menu')?.scrollIntoView({ block: 'nearest' });
     const on = r.on;
     this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.id!;
