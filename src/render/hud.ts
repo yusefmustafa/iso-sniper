@@ -8,7 +8,14 @@ import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE } from '../colors';
 import { photoFromFile } from '../profile';
-import { logoSvg } from './logo';
+import { logoSvg, type DuelStyle } from './logo';
+import { settings } from '../settings';
+
+/** Which snipers the logo intro uses: ?duel=ronin|sniper, else the dev setting. */
+const duelStyle = (): DuelStyle => {
+  const q = new URLSearchParams(location.search).get('duel');
+  return q === 'ronin' || q === 'sniper' ? q : settings.logoDuel;
+};
 import { formatCode } from '../net/roomCode';
 import { modeAllowed } from '../devTools';
 import { isTouchDevice } from '../input/touch';
@@ -321,7 +328,7 @@ export class Hud {
     const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
     // Keep the logo node across re-renders, so its one-time lock-on intro isn't restarted or cut off.
     const logo = this.join.querySelector('h1');
-    this.join.innerHTML = `<h1>${logo ? '' : logoSvg(true)}</h1>${body}`;
+    this.join.innerHTML = `<h1>${logo ? '' : logoSvg(true, duelStyle())}</h1>${body}`;
     if (logo) this.join.querySelector('h1')!.replaceWith(logo);
     this.setupStage(view);
     const codeInput = this.join.querySelector<HTMLInputElement>('input.code');
