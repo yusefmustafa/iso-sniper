@@ -35,7 +35,7 @@ import { aimThrough, createGame, fpsScoped, hipSpreadDeg, secToTicks, shotOrigin
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
-import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
+import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 // Before the renderer, so the note still shows if WebGL can't start at all.
@@ -76,6 +76,7 @@ const settingsUi = new SettingsUi(document.body);
 // Live tuning (the ` panel) is a dev tool, for practice only: online, both sims must run on identical numbers.
 // The production build never loads it.
 let tuning: { hide(): void } | null = null;
+config.devSkip = DEV_TOOLS ? 1 : 0; // the menu's Skip game (dev builds only; online the host's copy decides)
 if (DEV_TOOLS) void import('./dev/tuning').then((t) => { tuning = t.createTuningPanel(() => mode === 'online'); });
 let savedConfig: Config | null = null; // our own values, restored after an online match imports the host's
 
@@ -737,7 +738,7 @@ function handleEvents(events: SimEvent[]) {
   for (const e of events) {
     if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', `${names[state.eight.turn]?.toUpperCase()} BREAKS · YOUR BULLET IS THE CUE`, 2.2);
     else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', 'SINK YOUR BALLS · ONE SHOT KILLS', 2);
-    else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1} OF ${state.series.maps.length}`, `${(MAPS[state.arena.map ?? '']?.name ?? '').toUpperCase()} · ${minutesText(state.rules.minutes)} · MOST KILLS WINS`, 1.8);
+    else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1}`, `${(MAPS[state.arena.map ?? '']?.name ?? '').toUpperCase()} · ${minutesText(state.rules.minutes)} · MOST KILLS WINS`, 1.8);
     else if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, blitz ? `${minutesText(state.rules.minutes)} · MOST KILLS WINS` : '', blitz ? 1.6 : 0.9);
     if (e.type === 'potted' && e.owner >= 0) hud.feed(`${tag(e.owner)} +1 · ball ${e.ball} sunk${e.by >= 0 && e.by !== e.owner ? ` by ${tag(e.by)}` : ''}`);
     if (e.type === 'potted' && e.owner < 0) hud.feed(e.foul ? `${e.by >= 0 ? tag(e.by) : 'Someone'} sank the 8 too early · −1, it comes back` : `${tag(e.by)} sank the 8!`, 4);
@@ -828,6 +829,7 @@ function onResults(id: string) {
 function onPause(id: string) {
   if (id === 'resume') { menuOpen = false; if (input.active === kbm) kbm.capture(); }
   else if (id === 'settings') settingsUi.show();
+  else if (id === 'skip' && DEV_TOOLS) { nextPick = SKIP_GAME; menuOpen = false; if (input.active === kbm) kbm.capture(); }
   else if (id === 'leave') leaveMatch();
 }
 
@@ -968,7 +970,7 @@ function frame(now: number) {
     rematch: input.active === touch ? '' : mode === 'online' ? 'Or anyone presses Enter or Start.' : 'Or press Enter or Start.',
   } : null);
   const paused = mode !== 'lobby' && menuOpen && !kbm.locked && !settingsUi.open;
-  hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', on: onPause } : null);
+  hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', skip: DEV_TOOLS && !!state.series && state.phase === 'playing', on: onPause } : null);
   settingsUi.setAvailable(false); // Settings is in the front screen's footer and the in-match menu
   sandboxPanel.set(sandboxView());
   if (touch) touch.visible = mode !== 'lobby' && !over && !paused && !settingsUi.open && !renderer.firstPerson;

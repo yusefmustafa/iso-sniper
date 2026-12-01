@@ -1,7 +1,7 @@
 import { config } from '../config';
 import type { LobbySlot } from '../net/lobby';
 import { MAPS } from '../sim/arena';
-import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, SERIES_GAMES, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
+import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, SERIES_WINS, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
 import { iconUrl, POWERUP_COLORS, POWERUP_NAMES, powerupTagline, powerupUses } from './powerIcons';
 import { startHp } from '../sim/sim';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
@@ -50,8 +50,8 @@ export function rulesSummary(r: MatchRules): { title: string; ffa: boolean; fact
   const time = minutesText(r.minutes);
   if (r.mode === 'blitz') {
     return {
-      title: 'Blitz', ffa: true, facts: [['Games', `${SERIES_GAMES} maps`], ['Time limit', `${time} each`], ['First map', where]],
-      detail: `${SERIES_GAMES} games on ${SERIES_GAMES} maps: the first, then ${SERIES_GAMES - 1} at random. Every shot kills and you respawn; most kills wins each game. Most games won wins the Blitz.`,
+      title: 'Blitz', ffa: true, facts: [['Win', `first to ${SERIES_WINS} games`], ['Time limit', `${time} each`], ['First map', where]],
+      detail: `A new map every game: the first, then random ones. Every shot kills and you respawn; most kills wins the game. First to win ${SERIES_WINS} games wins the Blitz.`,
     };
   }
   if (r.mode === 'pool') return { title: 'Pool Brawl', ffa: true, facts: [['Time limit', time]], detail: 'Shoot balls into pockets: a point for each of yours that drops. One shot kills (a point), and they come back where they fell. Fast balls slam players, maybe into a pocket. Clear your balls, then sink the 8 to win.' };
@@ -548,6 +548,20 @@ export class Hud {
     this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => on(b.dataset.id!)));
   }
 
+  private shownCount = -1;
+  /** "Next map starting in 3, 2, 1": the line keeps its space so nothing moves; only the number pops. */
+  private setNextCount(count: number) {
+    if (count === this.shownCount) return;
+    this.shownCount = count;
+    const line = this.results.querySelector<HTMLElement>('.next-count');
+    if (!line) return;
+    line.style.visibility = count ? 'visible' : 'hidden';
+    const b = line.querySelector('b')!;
+    const fresh = b.cloneNode() as HTMLElement; // a new element restarts the pop
+    fresh.textContent = count ? String(count) : '';
+    b.replaceWith(fresh);
+  }
+
   private mapMenu = false; // "or choose another map" is open
   private mapMenuGame = -1;
 
@@ -568,21 +582,24 @@ export class Hud {
     // Between games the next map starts by itself: "Next map starting in 3, 2, 1" over the last 3 s.
     const left = done || r.state.slowmoTicks > 0 ? 99 : Math.max(1, Math.ceil(r.state.phaseTicks / config.tickRate));
     const count = left <= 3 ? left : 0;
-    const key = JSON.stringify([r.names, score, sr, r.rematch, this.mapMenu, r.photos[winner] ?? null, count]);
-    if (key === this.resultsKey) return;
+    // The count changes in place: re-rendering the card every second made it jump (yusef: don't shake it).
+    const key = JSON.stringify([r.names, score, sr, r.rematch, this.mapMenu, r.photos[winner] ?? null]);
+    if (key === this.resultsKey) { this.setNextCount(count); return; }
     this.resultsKey = key;
     const col = (i: number) => `style="--c:${hex(PLAYER_COLORS[i])}"`;
     const name = (i: number) => escapeHtml(r.names[i]);
     const upper = (i: number) => escapeHtml(r.names[i].toUpperCase());
     const wins = (i: number) => (r.names[i].toUpperCase() === 'YOU' ? 'WIN' : 'WINS');
     // The five maps, in order: who won each, which is next.
-    const chips = `<ol class="games">${sr.maps.map((m, k) => {
+    // The games so far and the next one (the Blitz runs until someone has SERIES_WINS).
+    const chips = `<ol class="games">${sr.maps.slice(0, sr.winners.length + (done ? 0 : 1)).map((m, k) => {
       const w = sr.winners[k];
       const cls = k < sr.winners.length ? 'played' : k === sr.game + 1 && !done ? 'next' : '';
       return `<li class="${cls}" ${w !== undefined ? col(w) : ''} title="${escapeHtml(mapName(m))}${w !== undefined ? ` · ${name(w)}` : ''}"><span class="n">${k + 1}</span><span class="m">${escapeHtml(mapName(m))}</span>${w !== undefined ? `<span class="w">${name(w)}</span>` : ''}</li>`;
     }).join('')}</ol>`;
     const pct = (i: number) => (t.shots[i] ? `${Math.round((100 * t.hits[i]) / t.shots[i])}%` : '–');
     type Row = [string, (i: number) => string, boolean?];
+    const pips = (i: number) => `<span class="pips">${Array.from({ length: SERIES_WINS }, (_, k) => `<i class="${k < sr.wins[i] ? 'on' : ''}"></i>`).join('')}</span>`;
     const rows: Row[] = done ? [
       ['Games won', (i) => String(sr.wins[i]), true],
       ['Kills', (i) => String(t.kills[i])],
@@ -594,10 +611,10 @@ export class Hud {
       ['Longest hit', (i) => (t.hits[i] ? `${t.longest[i].toFixed(1)} m` : '–')],
     ] : [
       // Between games only the standings (yusef: stats are for the end of the Blitz).
-      ['Games won', (i) => String(sr.wins[i]), true],
+      [`Games won · first to ${SERIES_WINS}`, (i) => `${sr.wins[i]} ${pips(i)}`, true],
     ];
     let table: string;
-    if (n === 2 && !done) table = ''; // the big games-won score above is the standings
+    if (n === 2 && !done) table = `<div class="race"><span ${col(0)}>${pips(0)}</span><b>FIRST TO ${SERIES_WINS}</b><span ${col(1)}>${pips(1)}</span></div>`; // the big score above, and the race to 3
     else if (n === 2) {
       table = `<table>
         <tr class="who"><td ${col(0)}>${name(0)}</td><th></th><td ${col(1)}>${name(1)}</td></tr>
@@ -615,10 +632,10 @@ export class Hud {
       const next = sr.maps[sr.game + 1];
       const menu = this.mapMenu ? `<div class="map-menu" role="listbox" aria-label="Choose the next map">${MAP_IDS.map((id) =>
         `<button data-id="map:${id}" class="${id === next ? 'current' : ''}" role="option">${thumb(id)}<span>${escapeHtml(mapName(id))}</span></button>`).join('')}</div>` : '';
-      actions = `<div class="actions"><button data-id="next" class="primary next-map">${thumb(next)}<span><small>NEXT MAP · ${sr.game + 2} OF ${sr.maps.length}</small>${escapeHtml(mapName(next))}</span></button></div>
+      actions = `<div class="actions"><button data-id="next" class="primary next-map">${thumb(next)}<span><small>NEXT MAP · GAME ${sr.game + 2}</small>${escapeHtml(mapName(next))}</span></button></div>
         <button class="choose-map" data-id="choose" aria-expanded="${this.mapMenu}">or choose another map</button>${menu}`;
     }
-    const eyebrow = done ? `BLITZ OVER · ${sr.maps.length} GAMES · MOST GAMES WON` : `GAME ${sr.game + 1} OF ${sr.maps.length} · ${escapeHtml(mapName(sr.maps[sr.game]).toUpperCase())}`;
+    const eyebrow = done ? `BLITZ OVER · FIRST TO ${SERIES_WINS} · ${sr.winners.length} GAMES` : `GAME ${sr.game + 1} · ${escapeHtml(mapName(sr.maps[sr.game]).toUpperCase())} · FIRST TO ${SERIES_WINS} WINS`;
     const head = tied ? 'IT\'S A DRAW' : `${upper(winner)} ${wins(winner)} ${done ? 'THE BLITZ' : `GAME ${sr.game + 1}`}`;
     this.results.innerHTML = `<div class="card series${n > 2 ? ' wide' : ''}${done ? ' final-card' : ''}">
       ${done && !tied && r.photos[winner] ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
@@ -628,7 +645,9 @@ export class Hud {
       ${chips}
       ${table}
       ${actions}
-      ${done ? (r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : '') : count ? `<p class="next-count">Next map starting in <b>${count}</b></p>` : ''}</div>`;
+      ${done ? (r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : '') : '<p class="next-count">Next map starting in <b></b></p>'}</div>`;
+    this.shownCount = -1;
+    this.setNextCount(count);
     const on = r.on;
     this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.id!;
@@ -647,13 +666,14 @@ export class Hud {
   }
 
   /** The Esc menu: big and centered while the mouse is free during a match. */
-  setPause(view: { note: string; on: (id: string) => void } | null) {
+  setPause(view: { note: string; skip?: boolean; on: (id: string) => void } | null) {
     this.pause.style.display = view ? 'flex' : 'none';
     if (!view) { this.pauseKey = null; return; }
-    if (this.pauseKey === view.note) return;
-    this.pauseKey = view.note;
+    const pk = `${view.note}|${view.skip ? 1 : 0}`;
+    if (this.pauseKey === pk) return;
+    this.pauseKey = pk;
     this.pause.innerHTML = `<div class="card"><h1>MENU</h1>${view.note ? `<p class="hint">${escapeHtml(view.note)}</p>` : ''}
-      <button data-id="resume" class="primary">Resume</button><button data-id="settings">Settings</button><button data-id="leave">Leave match</button></div>
+      <button data-id="resume" class="primary">Resume</button><button data-id="settings">Settings</button>${view.skip ? '<button data-id="skip">Auto-win game (dev)</button>' : ''}<button data-id="leave">Leave match</button></div>
       <div class="controls"></div>`;
     this.wireControls(this.pause.querySelector<HTMLElement>('.controls')!);
     this.pause.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => view.on(b.dataset.id!)));
@@ -781,7 +801,7 @@ export class Hud {
     };
     const tally = (i: number) => (bz ? `<span class="kills">${state.score[i]}</span>${balls(i)}` : dots(state.score[i], PLAYER_COLORS[i]));
     const middle = bz
-      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : state.pool ? 'MOST POINTS' : state.series ? `GAME ${state.series.game + 1} OF ${state.series.maps.length}` : 'MOST KILLS'}</small></div>`
+      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : state.pool ? 'MOST POINTS' : state.series ? `GAME ${state.series.game + 1} · FIRST TO ${SERIES_WINS}` : 'MOST KILLS'}</small></div>`
       : '';
     let html: string;
     if (n === 2) {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { createGame, secToTicks, SERIES_NEXT_TIME, step } from '../src/sim/sim';
 import { ROTATION_MAPS, seriesMaps } from '../src/sim/arena';
-import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, SERIES_GAMES, type Command, type GameState } from '../src/sim/types';
+import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Command, type GameState } from '../src/sim/types';
 import { cloneState, hashState } from '../src/net/snapshot';
 import { decodeCommand, encodeCommand } from '../src/net/codec';
 
@@ -32,14 +32,17 @@ describe('Blitz series', () => {
     expect(g.arena.map).toBe('range');
   });
 
-  it('five maps: the Firing Range, then four different online maps from the seed', () => {
+  it('maps: the Firing Range, then different online maps from the seed, enough for the longest Blitz', () => {
+    expect(SERIES_WINS).toBe(3);
+    expect(SERIES_MAX_GAMES).toBe(2 * MAX_PLAYERS + 1);
+    expect(ROTATION_MAPS.length).toBeGreaterThanOrEqual(SERIES_MAX_GAMES - 1);
     for (const seed of [1, 2, 3, 99, 12345]) {
-      const maps = seriesMaps('range', seed, SERIES_GAMES);
-      expect(maps).toHaveLength(5);
+      const maps = seriesMaps('range', seed, SERIES_MAX_GAMES);
+      expect(maps).toHaveLength(SERIES_MAX_GAMES);
       expect(maps[0]).toBe('range');
-      expect(new Set(maps).size).toBe(5);
+      expect(new Set(maps).size).toBe(SERIES_MAX_GAMES);
       for (const m of maps.slice(1)) expect(ROTATION_MAPS).toContain(m);
-      expect(seriesMaps('range', seed, SERIES_GAMES)).toEqual(maps); // every peer draws the same
+      expect(seriesMaps('range', seed, SERIES_MAX_GAMES)).toEqual(maps); // every peer draws the same
     }
     expect(ROTATION_MAPS).not.toContain('yard');
     expect(ROTATION_MAPS).not.toContain('range');
@@ -74,8 +77,10 @@ describe('Blitz series', () => {
     step(g, idle(g));
     expect(g.phase).toBe('countdown');
     expect(g.arena.map).toBe(maps[1]);
-    // After the last game it waits for Play again.
-    for (let k = 1; k < 5; k++) { finishGame(g, 0); if (k < 4) step(g, press(g, { next: 1 })); }
+    // After the last game (someone's third win) it waits for Play again.
+    finishGame(g, 0); step(g, press(g, { next: 1 }));
+    finishGame(g, 0);
+    expect(g.series!.done).toBe(true);
     for (let i = 0; i < secToTicks(SERIES_NEXT_TIME) * 2; i++) step(g, idle(g));
     expect(g.phase).toBe('matchEnd');
   });
@@ -87,14 +92,14 @@ describe('Blitz series', () => {
     const later = maps[3];
     step(g, press(g, { next: 2 + MAP_IDS.indexOf(later) }));
     expect(g.arena.map).toBe(later);
-    expect(g.series!.maps).toEqual([maps[0], later, maps[2], maps[1], maps[4]]);
+    expect(g.series!.maps).toEqual([maps[0], later, maps[2], maps[1], ...maps.slice(4)]);
     // The Arena (practice) can be picked too, it just isn't drawn at random.
     finishGame(g, 0);
     step(g, press(g, { next: 2 + MAP_IDS.indexOf('range') }));
     expect(g.arena.map).toBe('range');
   });
 
-  it('after five games: most games won wins, totals add up, and Play again starts a new series', () => {
+  it('first to 3 game wins takes the Blitz; totals add up; Play again starts a new one', () => {
     const g = createGame({ seed: 11, players: 3, rules: DEFAULT_RULES });
     const winners = [0, 2, 2, 1, 2];
     winners.forEach((w, k) => {
@@ -107,6 +112,12 @@ describe('Blitz series', () => {
     expect(sr.winners).toEqual(winners);
     expect(sr.totals.kills).toEqual([1, 4, 2 + 3 + 5]);
     expect(sr.scores).toHaveLength(5);
+    // A four-player Blitz can run to its ninth game.
+    const long = createGame({ seed: 3, players: 4, rules: DEFAULT_RULES });
+    [0, 1, 2, 3, 0, 1, 2, 3].forEach((w) => { finishGame(long, w); expect(long.series!.done).toBe(false); step(long, press(long, { next: 1 })); });
+    expect(long.arena.map).toBe(long.series!.maps[8]);
+    finishGame(long, 3);
+    expect(long.series!.done).toBe(true);
     // Next does nothing now; Play again does.
     step(g, press(g, { next: 1 }));
     expect(g.phase).toBe('matchEnd');
@@ -135,6 +146,17 @@ describe('Blitz series', () => {
       expect(c.next).toBe(next);
       expect(c.start && c.wait).toBe(true);
     }
+  });
+
+  it('dev builds: Auto-win game ends the game now with the presser winning; release builds ignore it', () => {
+    const g = createGame({ seed: 5, rules: DEFAULT_RULES });
+    while (g.phase === 'countdown') step(g, idle(g));
+    g.score = [0, 2];
+    step(g, press(g, { next: SKIP_GAME }));
+    expect(g.phase).toBe('playing'); // config.devSkip is off
+    step(g, press(g, { next: SKIP_GAME }), { ...config, devSkip: 1 });
+    expect(g.phase).toBe('matchEnd');
+    expect(g.series!.wins).toEqual([1, 0]); // the presser wins, whatever the score
   });
 
   it('HP mode and Pool Brawl have no series', () => {
