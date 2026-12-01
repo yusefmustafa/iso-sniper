@@ -99,7 +99,8 @@ export class ThemeInstance {
           mesh.renderOrder = 21;
           const list = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((m) => {
             const c = m.clone();
-            c.userData = { ...c.userData, shared: false };
+            // See-through parts (a glass) keep their own opacity and fade from there.
+            c.userData = { ...c.userData, shared: false, ...(m.transparent ? { glass: m.opacity, glassDepth: m.depthWrite } : {}) };
             mats.push(c);
             return c;
           });
@@ -162,9 +163,11 @@ export class ThemeInstance {
       const faded = o.fade < 0.99;
       for (const m of o.mats) {
         // The shader bakes in whether it's opaque, so flipping this needs a recompile (a cached one).
-        if (m.transparent !== faded) { m.transparent = faded; m.needsUpdate = true; }
-        m.opacity = o.fade;
-        m.depthWrite = true;
+        const glass = m.userData.glass as number | undefined;
+        const see = faded || glass !== undefined;
+        if (m.transparent !== see) { m.transparent = see; m.needsUpdate = true; }
+        m.opacity = o.fade * (glass ?? 1);
+        m.depthWrite = glass === undefined || (m.userData.glassDepth as boolean);
       }
       for (const d of o.depth) d.visible = faded;
     }
