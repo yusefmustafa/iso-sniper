@@ -59,6 +59,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
     phaseCharges: 0, rollPhased: false, railshotShots: 0, shotgunShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0,
+    railWindTicks: 0,
   };
 }
 
@@ -351,17 +352,20 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   const mlen = dhypot(mx, mz);
   if (mlen > 1) { mx /= mlen; mz /= mlen; }
   const moving = mlen > 0.15;
-  const wantsAds = !!c?.ads;
+  // Rail Gun wind-up: you stay in the kneel until the shot goes off.
+  const winding = p.railWindTicks > 0;
+  const wantsAds = !!c?.ads || winding;
 
   // Aim: explicit aim input wins. A gamepad with an idle right stick faces the move direction.
   // Aim keeps tracking during a roll (the flip is drawn along the roll direction).
-  if (c) {
+  // A Rail Gun wind-up can lock the aim, so the beam goes where the laser froze (a window to dodge).
+  if (c && !(winding && cfg.railWindupLockAim >= 0.5)) {
     if (c.aimActive) p.aim = c.aim;
     else if (moving && !wantsAds && p.stance !== 'kneel' && p.stance !== 'roll') p.aim = datan2(mz, mx);
   }
 
   // Roll start (buffered press)
-  if (p.rollBuffer > 0 && p.rollCooldownTicks === 0 && p.stance !== 'roll') {
+  if (p.rollBuffer > 0 && p.rollCooldownTicks === 0 && p.stance !== 'roll' && !winding) {
     p.rollBuffer = 0;
     // Roll toward the move direction (falls back to the aim when standing still), or always toward the aim.
     const towardAim = cfg.rollTowardCursor >= 0.5 || !moving;
@@ -444,9 +448,19 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   // Rail Gun: no shot until the kneel has charged (a press before that is dropped).
   if (p.stance === 'kneel' && !isCharged(p, cfg)) p.fireBuffer = 0;
   // Fire (buffered press). The gun-raise delay after a sprint only holds back ADS, not hipfire.
-  if (p.fireBuffer > 0 && p.boltTicks === 0 && p.stance !== 'roll' && p.stance !== 'sprint') {
+  if (p.railWindTicks > 0) {
+    // Rail Gun wind-up: the shot goes off railWindupTime after the press. A hit (which knocks you
+    // out of the kneel) cancels it and you keep the shot.
     p.fireBuffer = 0;
-    fire(state, p, cfg);
+    if (!isCharged(p, cfg) || !holdsRailGun(p)) p.railWindTicks = 0;
+    else if (--p.railWindTicks === 0) fire(state, p, cfg);
+  } else if (p.fireBuffer > 0 && p.boltTicks === 0 && p.stance !== 'roll' && p.stance !== 'sprint') {
+    p.fireBuffer = 0;
+    const windup = secToTicks(cfg.railWindupTime, cfg);
+    if (windup > 0 && p.railshotShots > 0 && p.fpsrailShots === 0 && isCharged(p, cfg)) {
+      p.railWindTicks = windup;
+      state.events.push({ type: 'railWindup', player: p.id });
+    } else fire(state, p, cfg);
   }
 
   // Movement velocity
@@ -943,7 +957,7 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
   o.invulnTicks = harmless ? 0 : secToTicks(cfg.invulnTime, cfg);
   // Getting shot breaks your aim.
   // Getting hit cancels focus and any charge (empowered shot included); focus needs a fresh press.
-  o.ads = false; o.adsTicks = 0; o.adsLock = true;
+  o.ads = false; o.adsTicks = 0; o.adsLock = true; o.railWindTicks = 0;
   if (o.stance === 'kneel') o.stance = 'normal';
   state.hitstop = charged ? cfg.chargedHitstopFrames : cfg.hitstopFrames;
   state.events.push({ type: 'hit', player: o.id, by: p.id, damage, dirX: dx, dirZ: dz });
