@@ -85,31 +85,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .touchscreen .pu-name { font-size: 17px; }
 .touchscreen .pu-tag { font-size: 10px; }
 
-/* Phones: "this is you" after a respawn or at the start of a game. A ring closes in on your feet
-   twice and a YOU arrow bobs over your name tag, then both fade (2 s, the respawn protection). */
-.you-ring, .you-arrow { position: absolute; left: 0; top: 0; display: none; pointer-events: none; will-change: transform; }
-.touchscreen .you-ring.go, .touchscreen .you-arrow.go { display: block; }
-.you-ring::before, .you-ring::after { content: ''; position: absolute; left: 0; top: 0; width: 64px; height: 32px; margin: -16px 0 0 -32px;
-  border-radius: 50%; border: 3px solid var(--c); box-shadow: 0 0 10px var(--c), inset 0 0 8px var(--c); opacity: 0; }
-.you-ring.go::before { animation: you-ring 0.8s cubic-bezier(.3,.7,.4,1) 2 both; }
-.you-ring.go::after { animation: you-ring 0.8s cubic-bezier(.3,.7,.4,1) 0.4s 2 both; }
-.you-ring.go { animation: you-life 2s linear forwards; }
-@keyframes you-ring {
-  0% { opacity: 0; transform: scale(3.2); }
-  25% { opacity: 1; }
-  100% { opacity: 0.15; transform: scale(0.9); }
-}
-@keyframes you-life { to { opacity: 1; } }
-.you-arrow > * { display: block; margin: 0 auto; }
-.you-arrow span { position: absolute; left: 0; bottom: 15px; transform: translateX(-50%); font-family: var(--tac-font); font-size: 15px; font-weight: 700;
-  letter-spacing: 0.14em; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 0 8px var(--c); }
-.you-arrow i { position: absolute; left: -11px; bottom: 0; width: 0; height: 0; border-left: 11px solid transparent; border-right: 11px solid transparent;
-  border-top: 14px solid var(--c); filter: drop-shadow(0 0 5px var(--c)) drop-shadow(0 2px 2px rgba(0,0,0,0.7)); }
-.you-arrow.bare span { display: none; }
-.you-arrow.go > * { animation: you-bob 0.5s ease-in-out infinite alternate, you-fade 2s ease-out forwards; }
-@keyframes you-bob { from { translate: 0 -6px; } to { translate: 0 0; } }
-@keyframes you-fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; } }
-
 .join { position: relative; width: min(440px, 100%); flex: none;
   background: rgba(10,10,11, 0.82); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 28px; text-align: center; }
 .join h1 { margin: 0; font-size: 34px; letter-spacing: 0.14em; line-height: 0; }
@@ -958,22 +933,3 @@ body.touchscreen .scope-hint { display: none; }
   68% { transform: translate(-2px, 1px); } 80%, 100% { transform: none; } }
 
 @media (prefers-reduced-motion: reduce) { .sf-logo, .sf-logo * { animation: none !important; } }
-
-/* The attract reel behind the menu screens (render/attract.ts): dimmed, lightly blurred, vignetted,
-   so it sells the game without pulling the eye off the menu. Phones skip the blur (it costs a full-screen pass). */
-.attract-veil, .attract-fade { position: fixed; inset: 0; pointer-events: none; display: none; }
-body.attract:not(.playing) .attract-veil, body.attract:not(.playing) .attract-fade { display: block; }
-body.attract:not(.playing) #game { filter: blur(1.3px) brightness(0.8) saturate(0.92); transform: scale(1.02); }
-body.attract.attract-phone:not(.playing) #game { filter: brightness(0.72) saturate(0.92); transform: none; }
-.attract-veil { background:
-  radial-gradient(ellipse 75% 70% at 50% 50%, transparent 35%, rgba(5,5,6, 0.72) 100%),
-  linear-gradient(rgba(8,8,9, 0.18), rgba(8,8,9, 0.18)); }
-.attract-fade { background: var(--bg); opacity: 1; }
-.attract-caption { position: fixed; left: 20px; bottom: 16px; display: none; pointer-events: none;
-  font: 700 12px/1 var(--tac-font); letter-spacing: 0.22em; text-transform: uppercase; color: rgba(244,244,244, 0.42);
-  opacity: 0; transition: opacity 0.8s ease 0.4s; }
-.attract-caption::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%;
-  background: var(--red); vertical-align: 1px; box-shadow: 0 0 6px var(--red); }
-body.attract:not(.playing) .attract-caption { display: block; }
-.attract-caption.on { opacity: 1; }
-@media (max-width: 900px), (max-height: 500px) { .attract-caption { display: none !important; } }
