@@ -7,6 +7,7 @@ import { characterEnv } from '../render/cyber';
 import { createGame, openArena, step } from '../sim/sim';
 import { config } from '../config';
 import { emptyCommand, MAX_PLAYERS } from '../sim/types';
+import { logoSvg } from '../render/logo';
 
 const W = 1200, H = 630;
 const q = new URLSearchParams(location.search);
@@ -20,8 +21,8 @@ card.innerHTML = `
   <div class="vignette"></div>
   <div class="copy">
     <div class="kicker">You've been challenged</div>
-    <div class="logo">SNIPEFIGHT</div>
-    <div class="tag">One shot. One life. Out-snipe your friends.</div>
+    <div class="logo">${logoSvg()}</div>
+    <div class="tag">Fast-paced arena shooter. Snipe your friends.</div>
     ${joined > 0 ? `<div class="lobby"><span class="pips">${Array.from({ length: MAX_PLAYERS }, (_, i) => `<i class="${i < joined ? 'on' : ''}"></i>`).join('')}</span>
       <span class="count"><b>${joined}/${MAX_PLAYERS}</b> players joined</span><span class="live"></span></div>` : `<div class="lobby plain"><span class="count">Free online sniper duels in your browser</span></div>`}
   </div>`;
@@ -42,9 +43,9 @@ key.position.set(4, 7, 6); key.castShadow = true;
 Object.assign(key.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 });
 key.shadow.mapSize.set(2048, 2048);
 scene.add(key);
-const rimO = new THREE.DirectionalLight(0xff7a2a, 2.4); // hot orange rim from behind
+const rimO = new THREE.DirectionalLight(0xff2a33, 3.2); // hot red rim from behind
 rimO.position.set(-5, 3, -6); scene.add(rimO);
-const rimB = new THREE.DirectionalLight(0x5aa8ff, 2.6); // cool rim on the other side
+const rimB = new THREE.DirectionalLight(0xdfe6ff, 2.2); // cool white rim on the other side
 rimB.position.set(6, 2.5, -5); scene.add(rimB);
 
 // The floor only catches the shadow; the CSS behind draws the arena.
@@ -65,7 +66,7 @@ p.x = 0; p.z = 0;
 
 // Sprint toward the camera's left, a few seconds in so the gait is up to speed. `frames` picks the stride.
 const dir = Number(q.get('dir') ?? 2.3); // run heading in radians (world), 0 = +X
-const frames = Number(q.get('f') ?? 160);
+const frames = Number(q.get('f') ?? 156);
 const cmd = { ...emptyCommand(), moveX: Math.cos(dir), moveZ: Math.sin(dir), aim: dir, aimActive: true, sprint: pose !== 'aim', ads: pose === 'aim' };
 let time = 0;
 for (let i = 0; i < frames; i++) {
