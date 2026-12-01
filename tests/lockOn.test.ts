@@ -92,4 +92,57 @@ describe('lock-on edge cases', () => {
     expect(l.target).toBe(1);
     expect(l.update(0, me, null, [me, P(-5, 0)])).toBeCloseTo(aimThrough(0, 0, -5, 0)); // and back on them
   });
+
+  describe('always on (touch hip fire)', () => {
+    it('locks the nearest player with no stick at all', () => {
+      const me = P(0, 0), l = new LockOn();
+      expect(l.update(0, me, null, [me, P(-12, 0), P(5, 5)], true)).toBeCloseTo(aimThrough(0, 0, 5, 5));
+      expect(l.target).toBe(2);
+    });
+
+    it('a stick pointed anywhere never frees the aim in a 1v1', () => {
+      const me = P(0, 0), them = P(10, 0), l = new LockOn();
+      for (const a of [0, 60, 120, 179, -90]) expect(l.update(0, me, a * DEG, [me, them], true)).toBeCloseTo(aimThrough(0, 0, 10, 0));
+    });
+
+    it('an easy nudge toward someone else moves the lock, without flicker in between', () => {
+      const me = P(0, 0), a = P(10, 0), b = P(10 * Math.cos(40 * DEG), 10 * Math.sin(40 * DEG)), l = new LockOn();
+      l.update(0, me, null, [me, a, b], true);
+      expect(l.target).toBe(1);
+      l.update(0, me, 22 * DEG, [me, a, b], true); // just past halfway: not enough yet
+      expect(l.target).toBe(1);
+      l.update(0, me, 26 * DEG, [me, a, b], true);
+      expect(l.target).toBe(2);
+      l.update(0, me, 18 * DEG, [me, a, b], true); // wobbling back a bit keeps the new lock
+      expect(l.target).toBe(2);
+      l.update(0, me, null, [me, a, b], true); // and it stays after letting go
+      expect(l.target).toBe(2);
+    });
+
+    it('moves on to the next player when the target goes down, and waits in a 1v1', () => {
+      const me = P(0, 0), l = new LockOn();
+      l.update(0, me, null, [me, P(5, 0), P(-9, 0)], true);
+      expect(l.update(0, me, null, [me, P(5, 0, false), P(-9, 0)], true)).toBeCloseTo(aimThrough(0, 0, -9, 0));
+      const l2 = new LockOn();
+      l2.update(0, me, null, [me, P(5, 0)], true);
+      expect(l2.update(0, me, null, [me, P(5, 0, false)], true)).toBeNull();
+      expect(l2.update(0, me, null, [me, P(-3, 4)], true)).toBeCloseTo(aimThrough(0, 0, -3, 4));
+    });
+
+    it('picks a player over a Practice target by itself, but the stick can nudge onto one', () => {
+      const me = P(0, 0), l = new LockOn();
+      const list = [me, P(14, 0), { ...P(0, -3), minor: true }];
+      l.update(0, me, null, list, true);
+      expect(l.target).toBe(1);
+      l.update(0, me, -90 * DEG, list, true);
+      expect(l.target).toBe(2);
+      expect(l.pos).toEqual({ x: 0, z: -3 });
+    });
+
+    it('with nobody to lock, the stick aims freely', () => {
+      const me = P(0, 0);
+      expect(new LockOn().update(0, me, 1, [me], true)).toBeNull();
+    });
+  });
 });
+
