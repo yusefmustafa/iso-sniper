@@ -88,7 +88,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .join { position: relative; width: min(440px, 100%); flex: none;
   background: rgba(10,10,11, 0.82); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 28px; text-align: center; }
 .join h1 { margin: 0; font-size: 34px; letter-spacing: 0.14em; line-height: 0; }
-.join h1 .sf-logo { max-width: 340px; margin: 2px auto 0; }
+.join h1 .sf-logo-wrap { max-width: 340px; margin: 2px auto 0; }
 .join .tag { margin: 4px 0 20px; color: var(--quiet); font-size: 13px; }
 .join .slot { display: flex; gap: 12px; align-items: center; justify-content: flex-start; padding: 12px 16px; margin: 8px 0;
   border-radius: 10px; border: 1px solid var(--c); background: rgba(255,255,255,0.03); font-size: 15px; }
@@ -412,7 +412,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
     padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .join { padding: 18px 20px; }
   .join h1 { font-size: 24px; }
-  .join h1 .sf-logo { max-width: 250px; }
+  .join h1 .sf-logo-wrap { max-width: 250px; }
   .join .tag { margin-bottom: 10px; }
   .join .name-label { margin-top: 6px; }
   .join input.name { padding: 9px 12px; }
@@ -470,7 +470,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 @media (max-width: 420px) {
   .join { padding: 22px 18px; }
   .join h1 { font-size: 28px; }
-  .join h1 .sf-logo { max-width: 290px; }
+  .join h1 .sf-logo-wrap { max-width: 290px; }
   .join .profile { gap: 12px; }
   .join .profile .model { width: 112px; }
   .join .profile .stage { width: 101px; height: 131px; }
@@ -832,6 +832,104 @@ body.touchscreen .scope-hint { display: none; }
 }
 
 /* Snipefight logo: the console wordmark SNIPEFIGHT (JetBrains Mono ExtraBold, outlined), white.
-   Markup from render/logo.ts, made by tools/logo-gen.py. Static: no intro, no idle loop. */
-.sf-logo { display: block; width: 100%; height: auto; color: var(--ink); }
+   Markup from render/logo.ts, made by tools/logo-gen.py. The menu plays a one-time intro first (see below). */
+.sf-logo { display: block; width: 100%; height: auto; color: var(--ink, #f4f4f4); }
 .sf-logo .l { fill: currentColor; }
+.sf-logo.intro { overflow: visible; }
+
+/* The menu plays the intro as a pre-rendered video drawn into a WebGL canvas (render/logoIntro.ts), laid over the
+   logo's spot. The frames cover INTRO_FRAME (render/logo.ts), wider than the word so the Ronin can run past both ends;
+   logoIntro.ts sets the canvas's position and size from it. */
+.sf-logo-wrap { display: block; position: relative; }
+.sf-logo-wrap .sf-intro-vid { position: absolute; height: auto; pointer-events: none; }
+.sf-logo-wrap .sf-intro-src { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.sf-logo-wrap.playing .sf-logo { visibility: hidden; }
+
+/* ---- the two-beat intro: logoSvg(true), live. The menu doesn't use it; tools/logo-video.cjs renders it to the video (elements only rendered with .intro). The Ronin is a flipbook filmed from the game
+   (render/logo.ts holds its stepped keyframes, sf-ron-cell and sf-ron-pos, 1.8 s like sf-cam). */
+.sf-logo .ronin, .sf-logo .shell, .sf-logo .shell2, .sf-logo .smear { opacity: 0; }
+.sf-logo .smear { filter: url(#sf-phase); transform-box: fill-box; transform-origin: 30% 50%; }
+.sf-logo .shell, .sf-logo .shell2 { filter: url(#sf-shell); transform-box: fill-box; transform-origin: center; }
+.sf-logo .streak, .sf-logo .streak2 { stroke: #bff8ff; stroke-width: 26; stroke-linecap: round; opacity: 0;
+  filter: blur(4px) drop-shadow(0 0 10px #3ae0ff); }
+.sf-logo .pwave, .sf-logo .pwave2 { fill: none; stroke: #bff8ff; stroke-width: 4; vector-effect: non-scaling-stroke; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.sf-logo .sight { stroke: #e8202a; stroke-width: 2.5; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; filter: drop-shadow(0 0 4px #e8202a); }
+.sf-logo .shot { stroke: #fff; stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; filter: drop-shadow(0 0 8px #e8202a); }
+.sf-logo .muzzle, .sf-logo .burst { fill: #fff; opacity: 0; transform-box: fill-box; transform-origin: center; filter: drop-shadow(0 0 14px #e8202a); }
+.sf-logo .wave { fill: none; stroke: #fff; stroke-width: 5; vector-effect: non-scaling-stroke; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.sf-logo .sparks { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; }
+.sf-logo .sparks path { stroke-dasharray: 0.18 2; stroke-dashoffset: 0.18; opacity: 0; }
+.sf-logo .snipe, .sf-logo .fight { transform-box: fill-box; transform-origin: center; }
+.sf-logo .xhair { fill: none; stroke: #e8202a; stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center;
+  filter: drop-shadow(0 0 4px #e8202a); }
+.sf-logo .xhair .xi { stroke-width: 1.5; opacity: 0.7; }
+.sf-logo .xhair .xd { fill: #e8202a; stroke: none; }
+
+/* Times are on the intro's own clock (before --d and --s): 0.18 s Phase blink, SNIPE flashes in; turn and kneel;
+   0.85 s kneel shot left, FIGHT in its wake; 0.93 s hit on SNIPE; 1.12 s Phase dash out right.
+   --d: a beat before the intro starts, so the page has settled and the eye is free; --s slows the whole intro. */
+.sf-logo.intro { --d: 0.7s; --s: 1.5; animation: sf-cam calc(1.8s * var(--s)) linear var(--d); }
+.sf-logo.intro .ronin { animation: sf-show calc(1.02s * var(--s)) linear calc(var(--d) + 0.1s * var(--s)), sf-ron-pos calc(1.8s * var(--s)) steps(1, end) var(--d); }
+.sf-logo.intro .ronin .sheet { animation: sf-ron-cell calc(1.8s * var(--s)) steps(1, end) var(--d); }
+.sf-logo.intro .shell { animation: sf-shell calc(0.42s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)); }
+.sf-logo.intro .streak { animation: sf-streak calc(0.3s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)); }
+.sf-logo.intro .pwave { animation: sf-pwave calc(0.4s * var(--s)) cubic-bezier(.1,.7,.3,1) calc(var(--d) + 0.18s * var(--s)); }
+.sf-logo.intro .shell2 { animation: sf-shell calc(0.5s * var(--s)) ease-out calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .smear { animation: sf-smear calc(0.22s * var(--s)) cubic-bezier(.5,0,1,.6) calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .streak2 { stroke-dasharray: 1; animation: sf-streak-out calc(0.34s * var(--s)) linear calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .pwave2 { animation: sf-pwave calc(0.4s * var(--s)) cubic-bezier(.1,.7,.3,1) calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .l { animation: sf-flash-in calc(0.32s * var(--s)) cubic-bezier(.2,.9,.3,1.1) backwards;
+  animation-delay: calc(var(--d) + var(--t) * var(--s)); }
+.sf-logo.intro .fight .l { animation: sf-slam-in calc(0.34s * var(--s)) cubic-bezier(.2,.9,.3,1.15) backwards;
+  animation-delay: calc(var(--d) + var(--t) * var(--s)); }
+.sf-logo.intro .snipe { animation: sf-blink-kick calc(0.25s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)), sf-knock calc(0.34s * var(--s)) cubic-bezier(.2,.9,.3,1.2) calc(var(--d) + 0.93s * var(--s)); }
+.sf-logo.intro .word { animation: sf-hot calc(0.5s * var(--s)) ease-out calc(var(--d) + 0.93s * var(--s)); }
+.sf-logo.intro .xhair { animation: sf-xhair calc(0.4s * var(--s)) ease-out calc(var(--d) + 0.6s * var(--s)); }
+.sf-logo.intro .sight { animation: sf-sight calc(0.23s * var(--s)) linear calc(var(--d) + 0.62s * var(--s)); }
+.sf-logo.intro .muzzle { animation: sf-pop calc(0.16s * var(--s)) ease-out calc(var(--d) + 0.85s * var(--s)); }
+.sf-logo.intro .shot { animation: sf-blast-line calc(0.24s * var(--s)) linear calc(var(--d) + 0.85s * var(--s)); }
+.sf-logo.intro .wave { animation: sf-wave calc(0.45s * var(--s)) cubic-bezier(.1,.7,.3,1) calc(var(--d) + 0.93s * var(--s)); }
+.sf-logo.intro .sparks path { animation: sf-spark calc(0.45s * var(--s)) cubic-bezier(.1,.8,.3,1) calc(var(--d) + 0.93s * var(--s)); }
+.sf-logo.intro .sparks path:nth-child(odd) { animation-duration: calc(0.6s * var(--s)); }
+
+/* The scope crosshair on SNIPE (0.6 s to 1.0 s): it spins in and locks, flashes white at the shot (0.85 s), and
+   collapses into the hit (0.93 s). */
+@keyframes sf-xhair { 0% { opacity: 0; transform: scale(2.4) rotate(-60deg); } 40% { opacity: 1; transform: scale(0.95) rotate(0deg); }
+  55%, 62% { opacity: 1; transform: scale(1); stroke: #e8202a; } 63.5% { stroke: #fff; transform: scale(0.8); }
+  80% { opacity: 1; transform: scale(0.85); } 100% { opacity: 0; transform: scale(0.4); } }
+@keyframes sf-show { from, to { opacity: 1; } }
+/* The white shell left where a blink started, like the in-game Phase. */
+@keyframes sf-shell { 0% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(1.12, 1.04); } }
+/* The exit dash: a cyan smear of the Ronin stretches away to the right while the streak draws after it and fades. */
+@keyframes sf-smear { 0% { opacity: 0.95; transform: none; } 30% { opacity: 0.85; transform: translateX(60px) scaleX(2.2); }
+  100% { opacity: 0; transform: translateX(380px) scaleX(4); } }
+@keyframes sf-streak-out { 0% { opacity: 1; stroke-width: 30; stroke-dashoffset: 1; } 30% { opacity: 1; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-width: 2; stroke-dashoffset: 0; } }
+@keyframes sf-streak { 0% { opacity: 1; stroke-width: 34; } 100% { opacity: 0; stroke-width: 2; } }
+@keyframes sf-pwave { 0% { opacity: 1; transform: scale(0.3); } 100% { opacity: 0; transform: scale(3.6, 2.4); } }
+/* SNIPE: a white-cyan flash out of the blink. */
+@keyframes sf-flash-in { 0% { opacity: 0; transform: translateX(-30px) skewX(-25deg) scaleX(1.5); fill: #fff; filter: drop-shadow(0 0 12px #3ae0ff); }
+  30% { opacity: 1; fill: #bff8ff; } 100% { opacity: 1; transform: none; fill: #f4f4f4; filter: drop-shadow(0 0 0 #3ae0ff); } }
+/* FIGHT: left behind in the bullet's wake, dragged and white-hot, then it snaps into place. */
+@keyframes sf-slam-in { 0% { opacity: 0; transform: translateX(-26px) scale(1.7, 1.3) skewX(14deg); fill: #fff; filter: drop-shadow(0 0 16px #e8202a); }
+  25% { opacity: 1; transform: translateX(6px) scale(0.92); fill: #fff; } 55% { transform: scale(1.05); } 100% { opacity: 1; transform: none; fill: #f4f4f4; filter: drop-shadow(0 0 0 #e8202a); } }
+@keyframes sf-blink-kick { 0% { transform: translateX(10px); } 100% { transform: none; } }
+@keyframes sf-knock { 0% { transform: translateX(-18px) scaleX(0.93) skewX(-6deg); } 45% { transform: translateX(3px); } 100% { transform: none; } }
+@keyframes sf-hot { 0% { filter: drop-shadow(0 0 16px #fff) drop-shadow(0 0 4px #fff); } 100% { filter: drop-shadow(0 0 0 #fff); } }
+@keyframes sf-sight { 0% { opacity: 0.9; stroke-dashoffset: 1; } 35% { opacity: 0.9; stroke-dashoffset: 0; } 60% { opacity: 0.4; } 70% { opacity: 1; } 85% { opacity: 0.5; }
+  100% { opacity: 1; stroke-dashoffset: 0; stroke-width: 4; } }
+@keyframes sf-pop { 0% { opacity: 1; transform: scale(0.2); } 35% { opacity: 1; transform: scale(1.6); } 100% { opacity: 0; transform: scale(2.4); } }
+@keyframes sf-blast-line { 0% { opacity: 1; stroke-dashoffset: 1; } 33% { opacity: 1; stroke-dashoffset: 0; } 100% { opacity: 0; stroke-dashoffset: 0; stroke-width: 2; } }
+@keyframes sf-blast { 0% { opacity: 1; transform: scale(0.3); } 20% { opacity: 1; transform: scale(2); } 100% { opacity: 0; transform: scale(2.6); } }
+@keyframes sf-wave { 0% { opacity: 1; transform: scale(0.4); } 100% { opacity: 0; transform: scale(16, 6); } }
+@keyframes sf-spark { 0% { opacity: 1; stroke-dashoffset: 0.18; } 100% { opacity: 0; stroke-dashoffset: -0.82; } }
+/* The camera (1.8 s): pulled back; a jolt at the blink (10%); a slow creep in through the turn and kneel; a bump at the
+   shot (47.2%); at the hit on SNIPE (51.7%) a punch-in with heavy shake; a small jolt at the exit dash (62.2%). */
+@keyframes sf-cam {
+  0%, 9.9% { transform: scale(0.82); } 10% { transform: translateX(-8px) scale(0.85); } 12.5% { transform: translateX(4px) scale(0.84); } 16% { transform: scale(0.835); }
+  47.1% { transform: scale(0.87); } 47.2% { transform: translateX(6px) scale(0.885); } 51.6% { transform: scale(0.875); }
+  51.7% { transform: translate(-16px, 7px) rotate(-1.4deg) scale(1.08); } 55% { transform: translate(13px, -6px) rotate(1deg) scale(0.99); }
+  59% { transform: translate(-8px, 4px) rotate(-0.6deg) scale(1.01); } 62.1% { transform: translate(3px, -1px); } 62.2% { transform: translate(8px, -1px); }
+  68% { transform: translate(-2px, 1px); } 80%, 100% { transform: none; } }
+
+@media (prefers-reduced-motion: reduce) { .sf-logo, .sf-logo * { animation: none !important; } }
