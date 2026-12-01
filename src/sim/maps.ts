@@ -111,6 +111,43 @@ const BARN: MapDef = {
 
 // ---------------------------------------------------------------- Forest
 
+/**
+ * The creek (yusef 2026-12-01): you can't wade it, the logs across it are the only ways over.
+ * An S through the middle, z = AMP sin(pi x / LEN), so it's the same turned 180 degrees and it runs
+ * under the giant's roots. Shots fly over the water like over any drop; the bridges block nothing.
+ * Everything is in four-player meters; the six-player map scales it all by `big`.
+ */
+export const CREEK = {
+  amp: 5, len: 14,
+  /** Half the water's width; the hole is a touch narrower so you stop with your feet at the edge. */
+  half: 1, holeHalf: 0.85,
+  /** Log bridges: their middle (x) and half their width. N-S logs, so the hole stops either side. */
+  bridges: [-18.6, -7, 3.6, 18.6, 7, -3.6],
+  bridgeHalf: 0.9,
+  z: (x: number, s = 1) => s * CREEK.amp * Math.sin((Math.PI * (x / s)) / CREEK.len),
+  slope: (x: number, s = 1) => ((CREEK.amp * Math.PI) / CREEK.len) * Math.cos((Math.PI * (x / s)) / CREEK.len),
+};
+
+/** The water as drops: thin slices along x, each tall enough to cover the band where it slants. */
+function creekHoles(width: number): Box[] {
+  const hx = width / 2, out: Box[] = [];
+  const cuts = [-hx, hx, ...CREEK.bridges.flatMap((b) => [b - CREEK.bridgeHalf, b + CREEK.bridgeHalf])].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const a = cuts[i], b = cuts[i + 1];
+    if (CREEK.bridges.some((x) => Math.abs((a + b) / 2 - x) < CREEK.bridgeHalf)) continue; // a bridge
+    const n = Math.max(1, Math.ceil((b - a) / 0.5));
+    for (let j = 0; j < n; j++) {
+      const x0 = a + ((b - a) * j) / n, x1 = a + ((b - a) * (j + 1)) / n;
+      const zs = [x0, (x0 + x1) / 2, x1].map((x) => CREEK.z(x));
+      const k = Math.max(...[x0, (x0 + x1) / 2, x1].map((x) => Math.abs(CREEK.slope(x))));
+      const e = CREEK.holeHalf * Math.sqrt(1 + k * k);
+      const z0 = Math.min(...zs) - e, z1 = Math.max(...zs) + e;
+      out.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, h: 0, kind: 'water' });
+    }
+  }
+  return out;
+}
+
 const FOREST: MapDef = {
   id: 'forest', name: 'Forest', big: 1.2, width: 42, depth: 27,
   // One giant tree in the middle and fallen logs for cover (yusef, 2026-11-30: the many trees,
@@ -118,29 +155,30 @@ const FOREST: MapDef = {
   // trunks) and the giant's base are all chest high or more, and all block (no shoot-over cover).
   boxes: sym([
     { x: 0, z: 0, w: 3.4, d: 3.4, h: 14, kind: 'giant' },
-    { x: -6.6, z: -3.4, w: 4.2, d: 1.5, h: 1.5, kind: 'log' },
-    { x: -11.6, z: 4.4, w: 1.5, d: 4.2, h: 1.5, kind: 'logv' },
-    { x: -15, z: -6.6, w: 4, d: 1.5, h: 1.5, kind: 'log' },
+    { x: -8.6, z: 1.2, w: 4.2, d: 1.5, h: 1.5, kind: 'log' },
+    { x: -11.6, z: 6, w: 1.5, d: 4.2, h: 1.5, kind: 'logv' },
+    { x: -15.6, z: -6.6, w: 4, d: 1.5, h: 1.5, kind: 'log' },
     { x: -5.2, z: 8.2, w: 4.4, d: 1.5, h: 1.5, kind: 'log' },
     { x: -9.8, z: -9.6, w: 1.5, d: 3.6, h: 1.5, kind: 'logv' },
-    { x: -14, z: 0.8, w: 1.8, d: 1.5, h: 1.6, kind: 'rock' },
+    { x: -15.6, z: -3.4, w: 1.8, d: 1.5, h: 1.6, kind: 'rock' },
     { x: -3.4, z: -9.4, w: 1.7, d: 1.4, h: 1.6, kind: 'rock' },
-    { x: -8.4, z: 1.6, w: 1.0, d: 1.0, h: 1.7, kind: 'snag' },
-    { x: -17.6, z: 6.2, w: 0.9, d: 0.9, h: 1.6, kind: 'snag' },
+    { x: -12.8, z: 2.4, w: 1.0, d: 1.0, h: 1.7, kind: 'snag' },
+    { x: -17.6, z: 7.4, w: 0.9, d: 0.9, h: 1.6, kind: 'snag' },
   ]),
   // Brush (yusef 2026-12-01): tall grass and ferns that hide you (and your laser) from anyone
   // further than BRUSH_SEE. Blocks nothing.
   brush: sym([
-    { x: -12.6, z: -2.4, w: 3.2, d: 2.6, h: 1.4, kind: 'brush' },
+    { x: -12.4, z: -9.2, w: 3.2, d: 2.6, h: 1.4, kind: 'brush' },
     { x: -4.4, z: 4.6, w: 3.4, d: 2.4, h: 1.4, kind: 'brush' },
     { x: -16.4, z: 9.4, w: 3.2, d: 2.6, h: 1.4, kind: 'brush' },
     { x: -6.6, z: -11.2, w: 3, d: 2, h: 1.4, kind: 'brush' },
   ]),
+  holes: creekHoles(42),
   duel: duelAt(17.6),
   corners: [{ x: -19.5, z: -10 }, { x: 19.5, z: 10 }, { x: -6.5, z: 12 }, { x: 6.5, z: -12 }], // hidden from each other at the start (2026-12-01)
-  respawns: symPts([{ x: -17.6, z: 0 }, { x: -17.4, z: -10.6 }, { x: -17.4, z: 10.6 }, { x: -9, z: 7.4 }, { x: -6.4, z: -6.6 }, { x: 0, z: -11 }, { x: -12.8, z: -3.2 }]),
+  respawns: symPts([{ x: -17.6, z: 0 }, { x: -17.4, z: -10.6 }, { x: -17.4, z: 10.6 }, { x: -9, z: 7.4 }, { x: -6.4, z: -8 }, { x: 0, z: -11 }, { x: -13.2, z: -4.6 }]),
   powerSpots: symPts([{ x: 0, z: -4.6 }, { x: -10.6, z: -0.8 }, { x: -9.4, z: 10.6 }]),
-  practice: { x: -14.5, z: 3.4 },
+  practice: { x: -14.5, z: 4.6 },
 };
 
 // ---------------------------------------------------------------- Highway

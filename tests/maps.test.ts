@@ -3,6 +3,8 @@ import { blocksShots, concealed, defaultArena, MAP_ORDER, MAPS, PRACTICE_MAPS, r
 import { createGame, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
+import { CREEK } from '../src/sim/maps';
+import { cellIndex, flowTo, navGrid } from '../src/bot/nav';
 import { hashState, cloneState } from '../src/net/snapshot';
 import { emptyCommand, MAP_IDS, cleanRules, type Arena } from '../src/sim/types';
 
@@ -144,6 +146,37 @@ describe('maps', () => {
     expect(concealed(a, { ...p, boltTicks: 10 })).toBe(false); // the shot gives them away
     expect(concealed(a, { ...p, x: b.x + b.w })).toBe(false);
     expect(concealed(defaultArena(2, 'barn'), p)).toBe(false);
+  });
+
+  it('Forest creek: no wading, the log bridges are the only way over, and bots can path across them', () => {
+    for (const players of [2, 6]) {
+      const a = staticArena('forest');
+      const arena = players === 2 ? a : defaultArena(players, 'forest');
+      const s = arena.width / 42;
+      // Standing in the water (away from a bridge) puts you back on a bank.
+      const p = { x: -11 * s, z: CREEK.z(-11 * s, s) };
+      resolveCircle(arena, p, R);
+      expect(Math.abs(p.z - CREEK.z(p.x, s))).toBeGreaterThan(CREEK.holeHalf * s);
+      // On a bridge you stay put.
+      for (const bx of CREEK.bridges) {
+        const q = { x: bx * s, z: CREEK.z(bx * s, s) };
+        resolveCircle(arena, q, R);
+        expect(q.x).toBeCloseTo(bx * s, 5);
+        expect(q.z).toBeCloseTo(CREEK.z(bx * s, s), 5);
+      }
+      // Shots fly over the water.
+      expect(rayToWorld(arena, -13 * s, -5 * s, 0, 1, 6 * s)).toBeGreaterThan(5.9 * s);
+      // Bots: the walk grid reaches the other bank, over a bridge.
+      const g = navGrid(arena);
+      const flow = flowTo(g, null, arena.spawns[0].x, arena.spawns[0].z);
+      const far = arena.spawns[1];
+      expect(Number.isFinite(flow[cellIndex(g, far.x, far.z)])).toBe(true);
+      // Nothing (cover, brush, spawns, respawns, power-ups) sits in the water.
+      const wet = (x: number, z: number, m = 0) => { for (let t = -arena.width / 2; t <= arena.width / 2; t += 0.1) if (Math.hypot(x - t, z - CREEK.z(t, s)) < CREEK.half * s + m) return true; return false; };
+      for (const b of [...arena.boxes.filter((b) => b.kind !== 'giant'), ...(arena.brush ?? [])])
+        for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1], [0, 0]]) expect(wet(b.x + (u * b.w) / 2, b.z + (v * b.d) / 2), `${b.kind} ${b.x},${b.z}`).toBe(false);
+      for (const q of [...arena.spawns, ...arena.respawns, ...(arena.powerSpots ?? [])]) expect(wet(q.x, q.z, 0.5), `${q.x},${q.z}`).toBe(false);
+    }
   });
 
   it('moving cover is a pure function of the tick, so rollback replays it exactly', () => {
