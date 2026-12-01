@@ -15,7 +15,7 @@ export interface Command {
   roll: boolean; // held state; the sim detects presses
   start: boolean; // rematch request at the end of a match
   wait: boolean; // a phone still in portrait: hold the match's first countdown until it turns
-  /** Blitz, between games: 0 nothing, 1 play the rotation's next map, 2 + i play MAP_IDS[i] instead. */
+  /** Blitz, between games: 0 nothing, 1 play the rotation's next map, 2 + i play MAP_IDS[i] instead. During a game, SKIP_GAME (dev builds) ends it. */
   next: number;
 }
 
@@ -332,6 +332,8 @@ export interface BlitzState {
  * the most games wins the Blitz. Part of the simulated state (rolled back with it).
  */
 export const SERIES_GAMES = 5;
+/** Command.next during a Blitz game in a dev build: end the game now (yusef: step through the series fast). */
+export const SKIP_GAME = 31;
 export interface SeriesState {
   maps: string[]; // the maps in play order (the next one can be swapped before it starts)
   game: number; // the game being played (0-based)

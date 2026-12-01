@@ -5,7 +5,7 @@ import { nextRandom } from './rng';
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
-import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_GAMES, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire } from './types';
+import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_GAMES, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire } from './types';
 
 /**
  * The game rules. step() is a pure function of (state, commands, config):
@@ -205,6 +205,11 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   }
 
   if (state.blitz) tickClock(state, cfg);
+  // Dev builds: Skip game ends a Blitz game now; the leader wins (the lowest slot on a tie).
+  if (cfg.devSkip && state.series && state.phase === 'playing' && commands.some((c) => c?.next === SKIP_GAME)) {
+    endBlitz(state, state.score.indexOf(Math.max(...state.score)), cfg, true);
+    return;
+  }
 
   // The practice dummy normally gets empty commands; the dev toggle can make it shoot.
   // Players who are out this round (free-for-all) do nothing until the next one.

@@ -87,6 +87,7 @@ export const config = {
   tripwireLifetime: 12, // seconds a wire stays up (0 = until someone trips it or the round ends)
   tripwireSnap: 1, // 1 = a wire snaps after it catches someone, 0 = it stays up
   tripwireMax: 4, // at most this many wires on the map; a new one takes down the oldest
+  devSkip: 0, // 1 (dev builds, set by main.ts) = the menu's Skip game ends a Blitz game now; the host's value counts online
 
   // Pool Brawl (sim/pool.ts). Online, the host's numbers are used.
   poolBallRadius: 0.45,

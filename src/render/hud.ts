@@ -664,13 +664,14 @@ export class Hud {
   }
 
   /** The Esc menu: big and centered while the mouse is free during a match. */
-  setPause(view: { note: string; on: (id: string) => void } | null) {
+  setPause(view: { note: string; skip?: boolean; on: (id: string) => void } | null) {
     this.pause.style.display = view ? 'flex' : 'none';
     if (!view) { this.pauseKey = null; return; }
-    if (this.pauseKey === view.note) return;
-    this.pauseKey = view.note;
+    const pk = `${view.note}|${view.skip ? 1 : 0}`;
+    if (this.pauseKey === pk) return;
+    this.pauseKey = pk;
     this.pause.innerHTML = `<div class="card"><h1>MENU</h1>${view.note ? `<p class="hint">${escapeHtml(view.note)}</p>` : ''}
-      <button data-id="resume" class="primary">Resume</button><button data-id="settings">Settings</button><button data-id="leave">Leave match</button></div>
+      <button data-id="resume" class="primary">Resume</button><button data-id="settings">Settings</button>${view.skip ? '<button data-id="skip">Skip game (dev)</button>' : ''}<button data-id="leave">Leave match</button></div>
       <div class="controls"></div>`;
     this.wireControls(this.pause.querySelector<HTMLElement>('.controls')!);
     this.pause.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => view.on(b.dataset.id!)));

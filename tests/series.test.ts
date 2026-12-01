@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { createGame, secToTicks, SERIES_NEXT_TIME, step } from '../src/sim/sim';
 import { ROTATION_MAPS, seriesMaps } from '../src/sim/arena';
-import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, SERIES_GAMES, type Command, type GameState } from '../src/sim/types';
+import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, SERIES_GAMES, SKIP_GAME, type Command, type GameState } from '../src/sim/types';
 import { cloneState, hashState } from '../src/net/snapshot';
 import { decodeCommand, encodeCommand } from '../src/net/codec';
 
@@ -135,6 +135,17 @@ describe('Blitz series', () => {
       expect(c.next).toBe(next);
       expect(c.start && c.wait).toBe(true);
     }
+  });
+
+  it('dev builds: Skip game ends the game now; release builds ignore it', () => {
+    const g = createGame({ seed: 5, rules: DEFAULT_RULES });
+    while (g.phase === 'countdown') step(g, idle(g));
+    g.score = [0, 2];
+    step(g, press(g, { next: SKIP_GAME }));
+    expect(g.phase).toBe('playing'); // config.devSkip is off
+    step(g, press(g, { next: SKIP_GAME }), { ...config, devSkip: 1 });
+    expect(g.phase).toBe('matchEnd');
+    expect(g.series!.wins).toEqual([0, 1]);
   });
 
   it('HP mode and Pool Brawl have no series', () => {
