@@ -607,7 +607,6 @@ export class Hud {
       ['Accuracy', pct],
       ['Shots landed', (i) => `${t.hits[i]} / ${t.shots[i]}`],
       ['Power-ups collected', (i) => String(t.pickups[i])],
-      ['Rail Gun hits', (i) => String(t.charged[i])],
       ['Longest hit', (i) => (t.hits[i] ? `${t.longest[i].toFixed(1)} m` : '–')],
     ] : [
       // Between games only the standings (yusef: stats are for the end of the Blitz).
@@ -636,7 +635,7 @@ export class Hud {
         <button class="choose-map" data-id="choose" aria-expanded="${this.mapMenu}">or choose another map</button>${menu}`;
     }
     const eyebrow = done ? `BLITZ OVER · FIRST TO ${SERIES_WINS} · ${sr.winners.length} GAMES` : `GAME ${sr.game + 1} · ${escapeHtml(mapName(sr.maps[sr.game]).toUpperCase())} · FIRST TO ${SERIES_WINS} WINS`;
-    const head = tied ? 'IT\'S A DRAW' : `${upper(winner)} ${wins(winner)} ${done ? 'THE BLITZ' : `GAME ${sr.game + 1}`}`;
+    const head = tied ? 'IT\'S A DRAW' : (done ? `${upper(winner)} ${wins(winner)}!` : `${upper(winner)} ${wins(winner)} GAME ${sr.game + 1}`);
     this.results.innerHTML = `<div class="card series${n > 2 ? ' wide' : ''}${done ? ' final-card' : ''}">
       ${done && !tied && r.photos[winner] ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
       <p class="eyebrow">${eyebrow}</p>
