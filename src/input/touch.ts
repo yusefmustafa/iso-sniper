@@ -26,7 +26,18 @@ const SPRINT_AT = 0.92;
 // AIM is free aim, like a trackpad: the laser starts on the hipfire crosshair, and every pixel the
 // thumb moves moves the laser's aim point by aimGain pixels (times the sensitivity). Letting the thumb
 // rest holds it still; there is no spring back to the middle and no drift.
+// Optional AIM acceleration (F2): a fast swipe moves the laser farther per px than a slow drag (up to
+// aimAccel x, ramping between these thumb speeds), like a laptop trackpad.
+const ACCEL_FROM = 250; // px/s of thumb: slower than this is 1x (fine corrections stay exact)
+const ACCEL_TO = 1100; // px/s: this fast or faster gets the full aimAccel
 const ROLL_LATCH_MS = 900; // after tapping ROLL, holding ADS within this keeps the roll "held"
+
+/** AIM acceleration: how many times farther than 1:1 a thumb moving at `speed` px/s moves the laser. */
+export function aimAccelMult(speed: number, max: number) {
+  if (max <= 1) return 1;
+  const t = Math.min(1, Math.max(0, (speed - ACCEL_FROM) / (ACCEL_TO - ACCEL_FROM)));
+  return 1 + (max - 1) * t * t * (3 - 2 * t);
+}
 
 interface Stick { id: number | null; ox: number; oy: number; x: number; y: number; moved: boolean }
 const stick = (): Stick => ({ id: null, ox: 0, oy: 0, x: 0, y: 0, moved: false });
@@ -55,6 +66,8 @@ export class TouchControls implements InputDevice {
   aimStartOffset: ((pos: { x: number; z: number }) => number) | null = null;
   /** Screen px the laser's aim point moves per px of AIM drag (F2 "Touch Aim speed"), set by the game. */
   aimGain = 1;
+  /** Fast swipes move the laser up to this many times farther per px (F2 "Touch Aim acceleration"), 1 = off. */
+  aimAccel = 1;
   /**
    * The aim through the point `dx, dy` screen px from where the aim `aim` points (at the range of
    * the player it points at, or a few meters out), set by the game. Null when off screen.
@@ -82,6 +95,8 @@ export class TouchControls implements InputDevice {
   private adsOn = false; // AIM is held and its laser has started
   private adsMove = { x: 0, y: 0 }; // px the AIM thumb has moved since AIM went down
   private adsStart = 0; // the aim when AIM went down
+  private adsT = 0; // when the AIM thumb last moved (ms), for acceleration
+  private adsV = 0; // the AIM thumb's speed (px/s, smoothed)
   private startTap = false;
   private pressed = false;
   private lastAim = 0;
@@ -121,6 +136,16 @@ export class TouchControls implements InputDevice {
     // (long press). Cancelling the touch events does that on iOS and Firefox; pointer events still arrive.
     for (const ev of ['touchstart', 'touchmove', 'touchend'] as const) this.el.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  /** How many times farther than 1:1 a thumb move of `d` px at time `now` moves the laser (acceleration). */
+  private accel(d: number, now: number) {
+    const dt = Math.max(4, now - this.adsT);
+    this.adsT = now;
+    // Smoothed, so one jumpy event doesn't fling the laser; a pause lets the speed fall back.
+    const v = (d / dt) * 1000;
+    this.adsV = dt > 80 ? v : this.adsV * 0.5 + v * 0.5;
+    return aimAccelMult(this.adsV, this.aimAccel);
   }
 
   private rollWindow() { return performance.now() - this.rollAt < ROLL_LATCH_MS; }
@@ -190,14 +215,18 @@ export class TouchControls implements InputDevice {
       // the button is a plain tap (shoot ahead), never an aim toward wherever it happened to land.
       s.id = e.pointerId; s.ox = s.x = e.clientX; s.oy = s.y = e.clientY; s.moved = false;
       b.classList.add('down');
-      if (laser) { this.el.classList.add('ads-on'); this.adsFresh = true; }
+      if (laser) { this.el.classList.add('ads-on'); this.adsFresh = true; this.adsV = 0; this.adsT = performance.now(); }
       this.placeShooter(s, b);
       this.pressed = true;
     });
     b.addEventListener('pointermove', (e) => {
       if (e.pointerId !== s.id) return;
       e.preventDefault();
-      if (laser) { this.adsMove.x += e.clientX - s.x; this.adsMove.y += e.clientY - s.y; }
+      if (laser) {
+        const dx = e.clientX - s.x, dy = e.clientY - s.y, now = performance.now();
+        const m = this.accel(Math.hypot(dx, dy), now);
+        this.adsMove.x += dx * m; this.adsMove.y += dy * m;
+      }
       s.x = e.clientX; s.y = e.clientY;
       this.placeShooter(s, b);
     });
@@ -322,6 +351,7 @@ export class TouchControls implements InputDevice {
     // moves make small corrections and it never jumps onto the thumb's direction.
     if (adsDown && this.adsOn) {
       const k = this.aimGain * aimSens.value;
+
       // The total movement from the start, so the same thumb spot always gives the same aim.
       const nudged = this.nudgeAim?.(playerPos, this.adsStart, this.adsMove.x * k, this.adsMove.y * k) ?? null;
       if (nudged !== null) stickAim = nudged;

@@ -373,6 +373,9 @@ lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   return lockHook.lock.update(me, pos, stickAim, players, always);
 };
 
+/** Touch AIM: screen px the laser's aim point moves per px of thumb, by F2 "Touch Aim speed". */
+const TOUCH_AIM_GAIN: Record<string, number> = { slow: 0.8, medium: 1.3, fast: 1.8, faster: 2.4, fastest: 3.2 };
+
 if (touch) {
   touch.onMenu = () => { menuOpen = true; };
   // The stick gives a direction on screen. The camera is tilted, so aim at the ground point
@@ -388,7 +391,8 @@ if (touch) {
   // AIM starts the laser on the hipfire crosshair. F2 "Touch Aim starts: In hip spread" starts it at a
   // random spot where a hip shot could land instead.
   touch.aimStartOffset = (pos) => {
-    touch.aimGain = settings.touchAimSpeed === 'slow' ? 0.8 : settings.touchAimSpeed === 'fast' ? 1.8 : 1.3;
+    touch.aimGain = TOUCH_AIM_GAIN[settings.touchAimSpeed] ?? TOUCH_AIM_GAIN.faster;
+    touch.aimAccel = settings.touchAimAccel === 'strong' ? 3 : settings.touchAimAccel === 'light' ? 2 : 1;
     if (settings.touchAimFrom !== 'spread' || state.eight || mode === 'lobby') return 0;
     const half = (hipSpreadDeg(pos as PlayerState, config) * Math.PI) / 360;
     return (Math.random() < 0.5 ? -1 : 1) * half * (0.45 + 0.55 * Math.random());
