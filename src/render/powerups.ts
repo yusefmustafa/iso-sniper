@@ -4,6 +4,7 @@ import { POWERUP_KINDS, type GameState, type PowerupKind } from '../sim/types';
 import { buildShotgun } from './character';
 import { settings } from '../settings';
 import { badgeCanvas, bubbleIconCanvas, nameCanvas, POWERUP_COLORS, sparkleCanvas } from './powerIcons';
+import { uiFontReady } from './uiFont';
 
 /**
  * Power-ups in the world: the bubbles on the floor, the practice section's floor marking,
@@ -55,6 +56,8 @@ export class PowerupFx {
     this.icons = each(bubbleIconCanvas);
     this.badges = each(badgeCanvas);
     this.labels = each(nameCanvas);
+    // Draw the floor names again once the tactical font has loaded.
+    void uiFontReady.then(() => { for (const k of POWERUP_KINDS) { nameCanvas(k, this.labels[k].image as HTMLCanvasElement); this.labels[k].needsUpdate = true; } });
     this.sparkleTex = tex(sparkleCanvas());
     // A soft round glow for the floor under a badge.
     const gc = document.createElement('canvas');
