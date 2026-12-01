@@ -629,6 +629,7 @@ export class GameRenderer {
     }));
     this.updateHitDiscs(state, positions);
     this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })));
+    if (this.theme) this.trauma = Math.max(this.trauma, this.theme.rumble());
     state.players.forEach((p, i) => this.updatePlayerView(state, p, this.views[i], positions[i], dt, frozen));
     this.updateCamera(state, positions, dt);
     // FPS Railgun: once scoped, this player looks out from the scope (their own body hidden).

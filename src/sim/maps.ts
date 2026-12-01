@@ -225,7 +225,7 @@ const CONCERT: MapDef = {
  * same. Off the mat he loops far out of sight, which is what spaces the runs 30 s apart.
  */
 export const BULL_Z = 2.18; // his two lanes, z = +BULL_Z (running +x) and -BULL_Z (running -x)
-export const BULL_SPEED = 11; // m/s
+export const BULL_SPEED = 17; // m/s: a full charge, across the mat in about 2 s (was 11, read as a jog)
 export const BULL_EVERY = 30 * 60; // ticks between charges
 const BULL_IN = 22; // the lane runs from x = -22 to 22, past the ropes at 18
 const BULL_OUT = 22 + ((2 * BULL_EVERY / 60) * BULL_SPEED - 4 * BULL_IN - 4 * BULL_Z) / 4; // the loop out of sight
