@@ -2,7 +2,7 @@
 @font-face { font-family: 'Rajdhani'; font-style: normal; font-weight: 700; font-display: swap;
   src: url('./assets/fonts/rajdhani-latin-700-normal.woff2') format('woff2'); }
 :root { --tac-font: 'Rajdhani', 'Bahnschrift', 'Arial Narrow', sans-serif; }
-:root { --ink: #f2f4f8; --quiet: #9aa1ad; --bg: #14161c; }
+:root { --ink: #f4f4f4; --quiet: #9a9a9a; --bg: #0d0d0e; --red: #e8202a; --red-hi: #ff3b44; }
 * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea { -webkit-user-select: text; user-select: text; }
 /* No double-tap zoom anywhere (iOS ignores user-scalable=no); menus can still scroll. */
@@ -14,7 +14,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 
 .score { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: none; gap: 24px;
   align-items: center; font-weight: 700; letter-spacing: 0.08em; font-size: 14px;
-  background: rgba(10, 12, 16, 0.55); padding: 8px 16px; border-radius: 999px; }
+  background: rgba(10,10,11, 0.55); padding: 8px 16px; border-radius: 999px; }
 .score .side { display: flex; align-items: center; gap: 6px; color: var(--c); }
 .score .round { color: var(--quiet); font-size: 12px; }
 .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--c); display: inline-block; }
@@ -37,7 +37,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .pips span[data-on='true'] { background: var(--c); box-shadow: 0 0 8px var(--c); }
 .buffs { display: flex; gap: 4px; }
 .buffs:empty { display: none; }
-.buff { display: flex; align-items: center; gap: 3px; padding: 1px 5px 1px 1px; border-radius: 10px; background: rgba(10,12,16,0.6);
+.buff { display: flex; align-items: center; gap: 3px; padding: 1px 5px 1px 1px; border-radius: 10px; background: rgba(10,10,11,0.6);
   border: 1px solid var(--k); animation: buff-in 0.3s ease-out; }
 .buff img { width: 18px; height: 18px; }
 .buff b { display: flex; gap: 2px; }
@@ -52,7 +52,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .pu-pop img { width: 46px; height: 46px; filter: drop-shadow(0 3px 6px rgba(0,0,0,0.5)); animation: pu-spin 0.5s cubic-bezier(.2,1.5,.4,1); }
 .pu-name { margin-top: 2px; font-family: var(--tac-font); font-size: 24px; font-weight: 700; letter-spacing: 0.1em; line-height: 1; color: var(--k);
   text-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 0 12px var(--k); }
-.pu-tag { margin-top: 3px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(10,12,16,0.78); padding: 2px 8px; border-radius: 3px; }
+.pu-tag { margin-top: 3px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(10,10,11,0.78); padding: 2px 8px; border-radius: 3px; }
 @keyframes pu-pop {
   0% { opacity: 0; transform: translateX(-50%) translateY(14px) scale(0.3); }
   14% { opacity: 1; transform: translateX(-50%) translateY(-4px) scale(1.15); }
@@ -65,7 +65,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 /* Your power-ups: a card each, bottom center. */
 .held { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: none; gap: 8px; pointer-events: none; }
 .held-card { display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 4px; border-radius: 10px;
-  background: rgba(10,12,16,0.6); border: 1px solid color-mix(in srgb, var(--k) 60%, transparent);
+  background: rgba(10,10,11,0.6); border: 1px solid color-mix(in srgb, var(--k) 60%, transparent);
   animation: held-in 0.3s ease-out; }
 .held-card.used { animation: held-used 0.25s ease-out; }
 .held-card img { width: 30px; height: 30px; }
@@ -86,9 +86,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .touchscreen .pu-tag { font-size: 10px; }
 
 .join { position: relative; width: min(440px, 100%); flex: none;
-  background: rgba(10, 12, 16, 0.82); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 28px; text-align: center; }
+  background: rgba(10,10,11, 0.82); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 28px; text-align: center; }
 .join h1 { margin: 0; font-size: 34px; letter-spacing: 0.14em; line-height: 0; }
-.join h1 .sf-logo { max-width: 340px; margin: 2px auto 0; }
+.join h1 .sf-logo-wrap { max-width: 340px; margin: 2px auto 0; }
 .join .tag { margin: 4px 0 20px; color: var(--quiet); font-size: 13px; }
 .join .slot { display: flex; gap: 12px; align-items: center; justify-content: flex-start; padding: 12px 16px; margin: 8px 0;
   border-radius: 10px; border: 1px solid var(--c); background: rgba(255,255,255,0.03); font-size: 15px; }
@@ -107,8 +107,8 @@ body.playing.results-up #game { cursor: default; }
 .join button { display: block; width: 100%; margin: 10px 0 0; padding: 13px 16px; border-radius: 10px; font: inherit; font-weight: 700;
   font-size: 15px; letter-spacing: 0.04em; color: var(--ink); background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); cursor: pointer; }
 .join button:hover { background: rgba(255,255,255,0.12); }
-.join button.primary { background: #ff8a3d; border-color: #ff8a3d; color: #1a1209; }
-.join button.primary:hover { background: #ffa15f; }
+.join button.primary { background: var(--red); border-color: var(--red); color: #fff; }
+.join button.primary:hover { background: var(--red-hi); }
 .join .link { display: flex; gap: 8px; align-items: stretch; margin-top: 8px; }
 .join .link input { flex: 1; min-width: 0; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.14);
   background: rgba(0,0,0,0.35); color: var(--ink); font: inherit; font-size: 14px; user-select: text; }
@@ -116,20 +116,20 @@ body.playing.results-up #game { cursor: default; }
 .join .code-label { margin-top: 18px; }
 .join .code-entry input { height: 46px; font-size: 16px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
 .join .code-entry input::placeholder { color: rgba(255,255,255,0.25); }
-.join .join-code { margin: 4px 0 0; font: 800 28px/1.2 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.12em; color: #ffcf5c;
+.join .join-code { margin: 4px 0 0; font: 800 28px/1.2 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.12em; color: #fff;
   user-select: text; -webkit-user-select: text; }
 .join .status { margin: 18px 0 4px; font-size: 14px; }
 .join .warn { color: #ff6b6b; }
 .net { white-space: pre; text-align: right; position: absolute; top: 18px; right: 18px; display: none; font-size: 12px; font-weight: 600; color: var(--quiet);
-  background: rgba(10, 12, 16, 0.55); padding: 6px 10px; border-radius: 999px; font-variant-numeric: tabular-nums; }
-.net.warn { color: #ffcf5c; }
+  background: rgba(10,10,11, 0.55); padding: 6px 10px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.net.warn { color: var(--red); }
 
 .settings-btn { position: fixed; top: 14px; left: 16px; display: none; z-index: 5; padding: 8px 14px; border-radius: 999px; font: inherit;
-  font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink); background: rgba(10, 12, 16, 0.7);
+  font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink); background: rgba(10,10,11, 0.7);
   border: 1px solid rgba(255,255,255,0.18); cursor: pointer; }
 .settings-btn:hover { background: rgba(40, 44, 52, 0.9); }
 .settings-panel { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 6; width: min(460px, calc(100% - 32px));
-  background: rgba(10, 12, 16, 0.94); border: 1px solid rgba(255,255,255,0.12); border-radius: 16px; padding: 22px 24px; }
+  background: rgba(10,10,11, 0.94); border: 1px solid rgba(255,255,255,0.12); border-radius: 16px; padding: 22px 24px; }
 .settings-panel h2 { margin: 0 0 14px; font-size: 18px; letter-spacing: 0.1em; }
 .settings-panel .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 0;
   border-top: 1px solid rgba(255,255,255,0.08); }
@@ -138,11 +138,11 @@ body.playing.results-up #game { cursor: default; }
 .settings-panel .seg { display: flex; flex-wrap: wrap; border: 1px solid rgba(255,255,255,0.16); border-radius: 10px; overflow: hidden; }
 .settings-panel .seg button { font: inherit; font-size: 13px; font-weight: 600; padding: 8px 12px; color: var(--quiet); background: transparent;
   border: 0; cursor: pointer; }
-.settings-panel .seg button.on { background: #ff8a3d; color: #1a1209; }
+.settings-panel .seg button.on { background: var(--red); color: #fff; }
 .settings-panel .done { margin-top: 14px; width: 100%; padding: 11px; border-radius: 10px; font: inherit; font-weight: 700; color: var(--ink);
   background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); cursor: pointer; }
 .settings-panel { max-height: calc(100% - 32px); overflow-y: auto; }
-.settings-panel h3 { margin: 18px 0 4px; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #ffcf5c; }
+.settings-panel h3 { margin: 18px 0 4px; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--red); }
 .settings-panel h3 small { display: block; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--quiet); font-size: 12px; margin-top: 3px; }
 
 /* Front screen: the lobby card with the controls box beside it (below it on narrow screens). */
@@ -156,7 +156,7 @@ body.playing.results-up #game { cursor: default; }
   color: var(--quiet); margin: 22px 0 6px; }
 .join input.name { width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.18);
   background: rgba(0,0,0,0.35); color: var(--ink); font: inherit; font-size: 16px; user-select: text; outline: none; }
-.join input.name:focus { border-color: #ff8a3d; }
+.join input.name:focus { border-color: var(--red); }
 .join .name-error { min-height: 16px; margin: 6px 0 0; text-align: left; font-size: 12px; color: #ff6b6b; }
 .join button:disabled { opacity: 0.4; cursor: not-allowed; }
 .join .invite { color: var(--ink); font-size: 15px; }
@@ -165,14 +165,14 @@ body.playing.results-up #game { cursor: default; }
 .join .slot b { width: auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .join .slot .ok, .join .slot .wait { margin-left: auto; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
 
-.controls { width: min(400px, 100%); background: rgba(10, 12, 16, 0.82); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px;
+.controls { width: min(400px, 100%); background: rgba(10,10,11, 0.82); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px;
   padding: 20px 22px; font-size: 13px; }
 .controls h2 { margin: 0; font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; }
 .controls-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
 .controls .tabs { display: flex; border: 1px solid rgba(255,255,255,0.16); border-radius: 999px; overflow: hidden; }
 .controls .tabs button { font: inherit; font-size: 12px; font-weight: 700; padding: 6px 12px; color: var(--quiet); background: transparent;
   border: 0; cursor: pointer; }
-.controls .tabs button[aria-selected='true'] { background: #ff8a3d; color: #1a1209; }
+.controls .tabs button[aria-selected='true'] { background: var(--red); color: #fff; }
 .controls table[data-for] { display: none; }
 .controls[data-scheme='kbm'] table[data-for='kbm'], .controls[data-scheme='pad'] table[data-for='pad'], .controls[data-scheme='touch'] table[data-for='touch'] { display: table; }
 .controls table { width: 100%; border-collapse: collapse; }
@@ -184,14 +184,14 @@ body.playing.results-up #game { cursor: default; }
 /* Gameplay clip for the hovered (or tapped) control, floating over the box next to its row. */
 .controls { position: relative; }
 .controls tr[data-clip] { cursor: pointer; outline: none; }
-.controls tr[data-clip]:hover td, .controls tr.clip-on td { background: rgba(255,138,61,0.08); }
+.controls tr[data-clip]:hover td, .controls tr.clip-on td { background: rgba(232,32,42,0.08); }
 .controls tr.clip-on td:first-child { color: var(--ink); }
 .controls .play { display: inline-block; width: 0; height: 0; margin-left: 7px; vertical-align: 1px; opacity: 0.45;
   border-left: 6px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
-.controls tr.clip-on .play { opacity: 1; color: #ff8a3d; }
+.controls tr.clip-on .play { opacity: 1; color: var(--red); }
 .controls .clip-tip { margin-top: 10px; }
 .controls .clip { position: absolute; left: 12px; right: 12px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; z-index: 3;
-  background: #15171c; border: 1px solid rgba(255,138,61,0.55); box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+  background: #111112; border: 1px solid rgba(232,32,42,0.55); box-shadow: 0 10px 30px rgba(0,0,0,0.6);
   opacity: 0; visibility: hidden; transform: scale(0.97); transition: opacity 0.12s, transform 0.12s, visibility 0s 0.12s; pointer-events: none; }
 .controls .clip.show { opacity: 1; visibility: visible; transform: none; transition: opacity 0.12s, transform 0.12s; }
 .controls .clip video { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -199,19 +199,19 @@ body.playing.results-up #game { cursor: default; }
 /* Esc menu: big and centered. */
 .pause { position: fixed; inset: 0; display: none; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: center; align-content: center;
   padding: 16px; overflow-y: auto; background: rgba(8, 9, 12, 0.6); backdrop-filter: blur(3px); pointer-events: auto; z-index: 4; }
-.pause .card { width: min(440px, 100%); background: rgba(10, 12, 16, 0.92); border: 1px solid rgba(255,255,255,0.1); border-radius: 18px;
+.pause .card { width: min(440px, 100%); background: rgba(10,10,11, 0.92); border: 1px solid rgba(255,255,255,0.1); border-radius: 18px;
   padding: 32px 28px; text-align: center; }
 .pause h1 { margin: 0 0 8px; font-size: 40px; letter-spacing: 0.16em; }
 .pause .hint { color: var(--quiet); font-size: 13px; margin: 0 0 8px; }
 .pause .card button { display: block; width: 100%; margin: 12px 0 0; padding: 16px; border-radius: 12px; font: inherit; font-weight: 800; font-size: 17px;
   letter-spacing: 0.06em; color: var(--ink); background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); cursor: pointer; }
 .pause .card button:hover { background: rgba(255,255,255,0.12); }
-.pause .card button.primary { background: #ff8a3d; border-color: #ff8a3d; color: #1a1209; }
-.pause .card button.primary:hover { background: #ffa15f; }
+.pause .card button.primary { background: var(--red); border-color: var(--red); color: #fff; }
+.pause .card button.primary:hover { background: var(--red-hi); }
 
 /* End-of-match results. */
 .results { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 16px; pointer-events: none; z-index: 3; }
-.results .card { width: min(480px, 100%); background: rgba(10, 12, 16, 0.9); border: 1px solid rgba(255,255,255,0.1); border-radius: 18px;
+.results .card { width: min(480px, 100%); background: rgba(10,10,11, 0.9); border: 1px solid rgba(255,255,255,0.1); border-radius: 18px;
   padding: 28px; text-align: center; animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
 .results .eyebrow { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.2em; color: var(--quiet); }
 .results h1 { margin: 6px 0 4px; font-size: 38px; letter-spacing: 0.06em; color: var(--c); overflow-wrap: anywhere; }
@@ -223,6 +223,7 @@ body.playing.results-up #game { cursor: default; }
 .results td { width: 36%; font-weight: 700; color: var(--c); font-size: 15px; }
 .results td:first-child { text-align: left; } .results td:last-child { text-align: right; }
 .results th { font-size: 12px; font-weight: 600; color: var(--quiet); letter-spacing: 0.04em; }
+.results tr.who th { border-top: 0; }
 .results tr.who td { border-top: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 0; }
 .results tr.main td { font-size: 26px; }
 .results .hint { margin: 10px 0 0; color: var(--quiet); font-size: 12px; }
@@ -234,8 +235,8 @@ body.playing.results-up #game { cursor: default; }
 .results .actions button { flex: 1; padding: 13px 16px; border-radius: 10px; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer;
   background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); }
 .results .actions button:hover { background: rgba(255,255,255,0.12); }
-.results .actions button.primary { flex: 2; background: #ff8a3d; border-color: #ff8a3d; color: #1a1209; }
-.results .actions button.primary:hover { background: #ffa15f; }
+.results .actions button.primary { flex: 2; background: var(--red); border-color: var(--red); color: #fff; }
+.results .actions button.primary:hover { background: var(--red-hi); }
 
 /* A ?bot tab plays without drawing the game: just a status line. */
 body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-panel, body.bot .lil-gui { display: none !important; }
@@ -251,7 +252,7 @@ body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-panel,
 .join .slot .x { display: inline-block; margin: 0 0 0 10px; padding: 2px 8px; width: auto; min-width: 0; font-size: 12px; line-height: 1.4; background: transparent; border: 1px solid rgba(255,255,255,0.18); color: var(--quiet); }
 .join .slot .x:hover { color: #fff; border-color: rgba(255,255,255,0.4); }
 .feed { position: absolute; top: 18px; left: 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
-.feed .line { font-size: 13px; font-weight: 700; color: var(--quiet); background: rgba(10, 12, 16, 0.6); padding: 4px 10px; border-radius: 8px; transition: opacity 0.4s; }
+.feed .line { font-size: 13px; font-weight: 700; color: var(--quiet); background: rgba(10,10,11, 0.6); padding: 4px 10px; border-radius: 8px; transition: opacity 0.4s; }
 .feed .line b { color: var(--c); }
 .feed .line.out { opacity: 0; }
 .results .card.wide { width: min(640px, 100%); }
@@ -301,21 +302,21 @@ body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-panel,
 
 /* Practice sandbox panel (left edge). Faded while you play; Tab frees the mouse to click it. */
 .sandbox { position: fixed; top: 50%; left: 14px; transform: translateY(-50%); z-index: 3; width: 248px; max-height: calc(100% - 28px); overflow-y: auto;
-  padding: 10px; border-radius: 14px; background: rgba(10, 12, 16, 0.72); border: 1px solid rgba(255,255,255,0.08);
+  padding: 10px; border-radius: 14px; background: rgba(10,10,11, 0.72); border: 1px solid rgba(255,255,255,0.08);
   font-size: 12px; color: var(--ink); pointer-events: none; opacity: 0.78; transition: opacity 0.15s, border-color 0.15s; }
-.sandbox.free { pointer-events: auto; opacity: 1; border-color: rgba(255,138,61,0.6); }
+.sandbox.free { pointer-events: auto; opacity: 1; border-color: rgba(232,32,42,0.6); }
 .sandbox.collapsed { width: auto; padding: 4px; }
 .sandbox button { font: inherit; color: inherit; cursor: pointer; }
 .sandbox kbd { font: 700 10px/1 ui-monospace, monospace; padding: 3px 5px; border-radius: 4px; background: rgba(255,255,255,0.1); color: var(--quiet); margin-left: auto; }
 .sandbox .head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 4px 8px; background: none; border: 0; text-align: left; }
 .sandbox.collapsed .head { padding: 4px 6px; }
-.sandbox .head b { letter-spacing: 0.14em; font-size: 12px; color: #ffcf5c; }
+.sandbox .head b { letter-spacing: 0.14em; font-size: 12px; color: var(--red); }
 .sandbox .head .hint { color: var(--quiet); font-size: 11px; }
 .sandbox .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .sandbox .grid2 button, .sandbox .row { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 8px;
   background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08); text-align: left; }
 .sandbox .grid2 button:hover:not(:disabled), .sandbox .row:hover { background: rgba(255,255,255,0.1); }
-.sandbox .big { font-weight: 800 !important; font-size: 13px !important; background: rgba(255,138,61,0.18) !important; border-color: rgba(255,138,61,0.5) !important; }
+.sandbox .big { font-weight: 800 !important; font-size: 13px !important; background: rgba(232,32,42,0.18) !important; border-color: rgba(232,32,42,0.5) !important; }
 .sandbox button:disabled { opacity: 0.4; cursor: default; }
 .sandbox .sub, .sandbox .empty { margin: 5px 2px 6px; color: var(--quiet); font-size: 11px; }
 .sandbox .targets { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
@@ -329,19 +330,21 @@ body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-panel,
 .sandbox h4 { margin: 10px 2px 4px; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--quiet); }
 .sandbox .row { width: 100%; margin-top: 4px; }
 .sandbox .pill { font-style: normal; font-weight: 800; font-size: 10px; padding: 2px 6px; border-radius: 999px; background: rgba(255,255,255,0.1); color: var(--quiet); margin-left: auto; }
-.sandbox .pill.on { background: #ff8a3d; color: #1a1209; }
+.sandbox .pill.on { background: var(--red); color: #fff; }
 .sandbox .pill + kbd { margin-left: 0; }
 .sandbox .seg-row { cursor: default; }
 .sandbox .seg-row:hover { background: rgba(255,255,255,0.05); }
 .sandbox .seg { display: flex; margin-left: auto; border-radius: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,0.14); }
 .sandbox .seg button { padding: 3px 7px; border: 0; background: none; color: var(--quiet); font-size: 11px; }
-.sandbox .seg button.on { background: #ff8a3d; color: #1a1209; font-weight: 700; }
+.sandbox .seg button.on { background: var(--red); color: #fff; font-weight: 700; }
 .sandbox .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 10px; text-align: center; color: var(--quiet); font-size: 10px; }
 .sandbox .stats b { display: block; color: var(--ink); font-size: 13px; }
 body.bot .sandbox { display: none !important; }
 
 /* ---------------------------------------------------------------- touch (phones and tablets, landscape) */
 body.touchscreen.playing, body.touchscreen.playing #game { touch-action: none; }
+/* The results card scrolls: Safari folds every ancestor's touch-action in, so the page lets a swipe through while it's up. */
+body.touchscreen.playing.results-up { touch-action: pan-y; }
 body.touchscreen { -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 body.touchscreen #game { cursor: default; }
 /* iOS zooms into any text field under 16px when it gets focus. */
@@ -353,26 +356,28 @@ body.touchscreen input, body.touchscreen textarea { font-size: 16px !important; 
 .touch .tzone.right { right: 0; width: 50%; } /* inert: HIPFIRE and AIM are the aim sticks */
 /* A stick appears under the thumb: a ring and a knob. */
 .touch .tstick { position: absolute; width: 128px; height: 128px; margin: -64px 0 0 -64px; border-radius: 50%; display: none;
-  border: 2px solid rgba(255,255,255,0.22); background: rgba(10,12,16,0.25); pointer-events: none; }
+  border: 2px solid rgba(255,255,255,0.22); background: rgba(10,10,11,0.25); pointer-events: none; }
 .touch .tstick.on { display: block; }
 .touch .tstick i { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%;
   background: rgba(255,255,255,0.35); box-shadow: 0 2px 10px rgba(0,0,0,0.4); }
-.touch .tstick.move.hot { border-color: rgba(255,207,92,0.7); }   /* sprinting */
-.touch .tstick.move.hot i { background: rgba(255,207,92,0.7); }
+.touch .tstick.move.hot { border-color: rgba(255,255,255,0.75); }   /* sprinting */
+.touch .tstick.move.hot i { background: rgba(255,255,255,0.75); }
 .touch .tbtn { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; font: 800 13px/1 inherit; letter-spacing: 0.08em;
-  font-family: inherit; color: var(--ink); background: rgba(10,12,16,0.45); border: 2px solid rgba(255,255,255,0.28); user-select: none;
+  font-family: inherit; color: var(--ink); background: rgba(10,10,11,0.45); border: 2px solid rgba(255,255,255,0.28); user-select: none;
   -webkit-user-select: none; display: flex; align-items: center; justify-content: center; padding: 0; }
 .touch .tbtn.down { background: rgba(255,255,255,0.3); transform: scale(0.94); }
 /* ROLL sits in the middle of the cluster (the corner, under the thumb at rest) since it's used most;
    HIPFIRE to its left, AIM above it. */
 .touch .tbtn.roll { width: 84px; height: 84px; right: calc(22px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); font-size: 14px; }
 .touch .tbtn.fire { width: 76px; height: 76px; right: calc(122px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom));
-  font-size: 11px; letter-spacing: 0.04em; border-color: rgba(255,90,90,0.6); }
+  font-size: 12px; letter-spacing: 0.04em; border-color: rgba(255,90,90,0.6); }
+.touch .tbtn.fire s { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap; text-decoration: none;
+  font-size: 9px; font-weight: 600; letter-spacing: 0.03em; opacity: 0.7; pointer-events: none; } /* subtitle above SHOOT */
 .touch .tbtn.ads { width: 70px; height: 70px; right: calc(30px + env(safe-area-inset-right)); bottom: calc(128px + env(safe-area-inset-bottom));
   font-size: 12px; border-color: rgba(255,70,70,0.5); }
 /* HIPFIRE and ADS turn into sticks under the thumb: a ring around the button and a knob that follows the drag. */
 .touch .tjoy::before { content: ''; position: absolute; left: 50%; top: 50%; width: 128px; height: 128px; margin: -64px 0 0 -64px; border-radius: 50%;
-  border: 2px solid rgba(255,255,255,0.25); background: rgba(10,12,16,0.3); opacity: 0; transition: opacity 0.08s; pointer-events: none; }
+  border: 2px solid rgba(255,255,255,0.25); background: rgba(10,10,11,0.3); opacity: 0; transition: opacity 0.08s; pointer-events: none; }
 .touch .tjoy i { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
   background: rgba(255,255,255,0.4); box-shadow: 0 2px 10px rgba(0,0,0,0.4); opacity: 0; pointer-events: none; }
 .touch .tjoy b { font: inherit; transition: opacity 0.08s; }
@@ -407,7 +412,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
     padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .join { padding: 18px 20px; }
   .join h1 { font-size: 24px; }
-  .join h1 .sf-logo { max-width: 250px; }
+  .join h1 .sf-logo-wrap { max-width: 250px; }
   .join .tag { margin-bottom: 10px; }
   .join .name-label { margin-top: 6px; }
   .join input.name { padding: 9px 12px; }
@@ -465,7 +470,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 @media (max-width: 420px) {
   .join { padding: 22px 18px; }
   .join h1 { font-size: 28px; }
-  .join h1 .sf-logo { max-width: 290px; }
+  .join h1 .sf-logo-wrap { max-width: 290px; }
   .join .profile { gap: 12px; }
   .join .profile .model { width: 112px; }
   .join .profile .stage { width: 101px; height: 131px; }
@@ -473,7 +478,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 
 /* Room: invite box on top, one row for open seats, Leave in the footer. */
 .join .invite-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; margin: 14px 0 6px;
-  padding: 12px 14px; border-radius: 12px; background: rgba(255,207,92,0.06); border: 1px solid rgba(255,207,92,0.25); }
+  padding: 12px 14px; border-radius: 12px; background: rgba(232,32,42,0.06); border: 1px solid rgba(232,32,42,0.3); }
 .join .invite-box .eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--quiet); }
 .join .invite-box .join-code { margin: 2px 0 0; font-size: 24px; white-space: nowrap; }
 .join .invite-box button { width: auto; margin: 0; flex: none; padding: 11px 14px; }
@@ -489,13 +494,13 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 /* Room: the match rules. A summary for everyone; the host's Customize opens the editor. */
 .join .rules { text-align: left; margin: 14px 0 4px; padding: 12px 14px; border-radius: 12px;
   background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.12); }
-.join .rules.open { border-color: rgba(255,138,61,0.45); background: rgba(255,138,61,0.05); }
+.join .rules.open { border-color: rgba(232,32,42,0.45); background: rgba(232,32,42,0.05); }
 .join .rules-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .join .rules .eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--quiet); }
 .join .rules-title { margin: 2px 0 0; font-size: 18px; font-weight: 800; letter-spacing: 0.02em; }
 .join .rules-head button { width: auto; margin: 0; flex: none; padding: 8px 14px; font-size: 13px; }
 .join .rules-title .ffa { display: inline-block; vertical-align: 3px; margin-left: 10px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800;
-  letter-spacing: 0.1em; text-transform: uppercase; background: #ff8a3d; color: #1a1209; }
+  letter-spacing: 0.1em; text-transform: uppercase; background: var(--red); color: #fff; }
 .join .rules-facts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
 .join .rules-facts > div { flex: 1 1 0; min-width: 110px; padding: 7px 10px; border-radius: 9px; background: rgba(255,255,255,0.06); }
 .join .rules-facts dt { margin: 0; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--quiet); }
@@ -507,7 +512,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .join .rules .seg button, .join .rules .stepper button { width: auto; margin: 0; border: 0; border-radius: 0; padding: 9px 14px; min-width: 52px;
   font-size: 14px; background: rgba(255,255,255,0.04); }
 .join .rules .seg button + button, .join .rules .stepper button + button { border-left: 1px solid rgba(255,255,255,0.16); }
-.join .rules .seg button[aria-checked='true'] { background: #ff8a3d; color: #1a1209; }
+.join .rules .seg button[aria-checked='true'] { background: var(--red); color: #fff; }
 .join .rules .stepper .value { min-width: 82px; }
 .join .rules .map-step .value { min-width: 128px; white-space: nowrap; }
 .join .rules .map-step button:not(.value) { min-width: 40px; padding: 9px 10px; }
@@ -517,7 +522,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .score .kills { min-width: 1.2em; padding: 1px 7px; border-radius: 6px; background: var(--c); color: #111; font-weight: 900; text-align: center; }
 .score .round.clock { font-size: 18px; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 .score .round.clock.low { color: #ff6b5a; animation: blink 1s infinite; }
-.score .round.clock.overtime { color: #ffcf5c; font-size: 14px; }
+.score .round.clock.overtime { color: var(--red); font-size: 14px; }
 .score.many .round.clock { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
 .score .round.clock small { font-size: 9px; color: var(--quiet); letter-spacing: 0.08em; }
 .results .final-label { margin: -6px 0 6px; font-size: 11px; letter-spacing: 0.2em; color: var(--quiet); font-weight: 700; }
@@ -525,7 +530,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 @media (max-width: 560px) { .score.many .round.clock { display: flex; } }
 
 .settings-panel .slider { display: flex; align-items: center; gap: 10px; }
-.settings-panel .slider input { width: 140px; accent-color: #ff8a3d; }
+.settings-panel .slider input { width: 140px; accent-color: var(--red); }
 .settings-panel .slider output { min-width: 42px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .settings-panel .slider button { font: inherit; font-size: 12px; padding: 5px 9px; border-radius: 8px; color: var(--quiet); background: transparent;
   border: 1px solid rgba(255,255,255,0.16); cursor: pointer; }
@@ -533,10 +538,10 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 /* Hardware acceleration off: small note at the bottom, above everything, dismissible. */
 .hwaccel { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1000; display: flex; gap: 12px;
   align-items: flex-start; width: min(560px, calc(100vw - 32px)); padding: 12px 14px; border-radius: 12px;
-  background: rgba(10, 12, 16, 0.92); border: 1px solid #f5a524; box-shadow: 0 8px 28px rgba(0,0,0,0.5);
+  background: rgba(10,10,11, 0.92); border: 1px solid var(--red); box-shadow: 0 8px 28px rgba(0,0,0,0.5);
   font-size: 13px; line-height: 1.45; pointer-events: auto; cursor: default; }
 .hwaccel-text { display: flex; flex-direction: column; gap: 4px; flex: 1; }
-.hwaccel-text b { color: #f5a524; }
+.hwaccel-text b { color: var(--red); }
 .hwaccel-text span { color: var(--ink); }
 .hwaccel code { -webkit-user-select: all; user-select: all; background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; }
 .hwaccel button { font: inherit; color: var(--ink); background: rgba(255,255,255,0.1); border: 0; border-radius: 6px; cursor: pointer; }
@@ -587,7 +592,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .color-panel[hidden] { display: none; }
 @keyframes panel-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 .color-panel .eyebrow { margin: 0 2px 8px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--quiet); }
-.color-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.color-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .color-grid button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 2px; margin: 0; border-radius: 10px;
   font: inherit; font-size: 11px; font-weight: 700; color: var(--quiet); background: transparent; border: 1px solid transparent; cursor: pointer; }
 .color-grid button:hover:not(:disabled) { background: rgba(255,255,255,0.06); color: var(--ink); }
@@ -641,14 +646,14 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 @media (max-width: 560px) { .score.eight { gap: 10px; } .score .eight-mid { min-width: 7em; } .score .pb { width: 8px; height: 8px; } }
 .hud-tag.eight-turn, .eight-turn { filter: drop-shadow(0 0 6px var(--c)); }
 .eight-power { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); display: none; align-items: center; gap: 10px;
-  background: rgba(10, 12, 16, 0.6); padding: 6px 14px; border-radius: 999px; font-weight: 800; letter-spacing: 0.08em; font-size: 12px; color: var(--quiet); }
+  background: rgba(10,10,11, 0.6); padding: 6px 14px; border-radius: 999px; font-weight: 800; letter-spacing: 0.08em; font-size: 12px; color: var(--quiet); }
 .eight-power .bar { width: 180px; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .eight-power .bar i { display: block; height: 100%; border-radius: 5px; }
 .eight-power b { min-width: 5.5em; color: #fff; text-align: right; font-variant-numeric: tabular-nums; }
 .eight-power.rail b { color: #cfe6ff; }
 
 /* ---- FPS Railgun (practice test): sniper scope over the first person view (render/scope.ts) */
-.scope { --r: min(40vh, 40vw); --ink: rgba(8, 10, 14, 0.88); position: fixed; inset: 0; z-index: 2; pointer-events: none; display: none; }
+.scope { --r: min(40vh, 40vw); --ink: rgba(8,8,9, 0.88); position: fixed; inset: 0; z-index: 2; pointer-events: none; display: none; }
 .scope.on { display: block; }
 .scope-flash { position: fixed; inset: 0; background: #e9fff8; opacity: 0; pointer-events: none; z-index: 3; }
 .scope-flash.go { animation: scope-flash 0.32s ease-out; }
@@ -657,7 +662,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .scope-guard { position: absolute; inset: 0;
   background: radial-gradient(circle at 50% 50%, transparent calc(var(--r) - 1px), rgba(6, 8, 12, 0.34) calc(var(--r) + 1px)); }
 .scope-lens { position: absolute; left: 50%; top: 50%; width: calc(var(--r) * 2); height: calc(var(--r) * 2); transform: translate(-50%, -50%);
-  border-radius: 50%; border: 4px solid var(--ink); box-shadow: 0 0 0 10px rgba(8, 10, 14, 0.4), inset 0 0 70px rgba(0, 0, 0, 0.38), inset 0 0 0 1px rgba(255,255,255,0.08); }
+  border-radius: 50%; border: 4px solid var(--ink); box-shadow: 0 0 0 10px rgba(8,8,9, 0.4), inset 0 0 70px rgba(0, 0, 0, 0.38), inset 0 0 0 1px rgba(255,255,255,0.08); }
 .scope-lens i { position: absolute; background: var(--ink); }
 .scope-lens i.h { top: 50%; height: 2px; margin-top: -1px; width: calc(50% - 26px); }
 .scope-lens i.h.l { left: 0; } .scope-lens i.h.r { right: 0; }
@@ -674,7 +679,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .scope-lens .mils b:nth-child(4), .scope-lens .mils b:nth-child(5) { visibility: hidden; }
 .scope-lens .dot { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #ff3b2f;
   box-shadow: 0 0 6px #ff3b2f; transition: transform 0.08s; }
-.scope.locked .scope-lens .dot { transform: scale(1.8); background: #ff9e2c; box-shadow: 0 0 10px #ff9e2c; }
+.scope.locked .scope-lens .dot { transform: scale(1.8); background: var(--red); box-shadow: 0 0 10px var(--red); }
 .scope.locked .scope-lens { border-color: rgba(120, 30, 12, 0.92); }
 /* Invulnerable while scoped: a soft mint glow around the screen edge, breathing. */
 .scope.on::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 90px rgba(120, 255, 214, 0.42); animation: scope-breathe 1.2s ease-in-out infinite; }
@@ -707,11 +712,11 @@ body.touchscreen .scope-hint { display: none; }
 /* Sandbox camera test (practice only) */
 .sandbox .cam-tune h4 .hint { text-transform: none; letter-spacing: 0; color: var(--quiet); opacity: 0.7; margin-left: 4px; }
 .sandbox .cam-tune .slider { display: grid; grid-template-columns: 34px 1fr 62px; align-items: center; gap: 6px; padding: 4px 2px; }
-.sandbox .cam-tune .slider input { width: 100%; accent-color: #ff8a3d; }
+.sandbox .cam-tune .slider input { width: 100%; accent-color: var(--red); }
 .sandbox .cam-tune .slider output { font-variant-numeric: tabular-nums; color: var(--ink); text-align: right; font-size: 11px; }
 .sandbox .cam-tune .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 0 0 4px 40px; }
 .sandbox .cam-tune .presets button { padding: 3px 0; border-radius: 6px; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.05); font-size: 10px; }
-.sandbox .cam-tune .presets button.on { background: #ff8a3d; color: #1a1209; border-color: #ff8a3d; }
+.sandbox .cam-tune .presets button.on { background: var(--red); color: #fff; border-color: var(--red); }
 .sandbox .cam-tune .seg-row { flex-wrap: wrap; }
 
 /* Practice: the map picker at the top of the sandbox panel. */
@@ -735,8 +740,8 @@ body.touchscreen .scope-hint { display: none; }
 .results .games li .w { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; color: var(--c); }
 .results .games li.played { border-color: color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 14%, transparent); }
 .results .games li.played .n { opacity: 1; color: var(--c); }
-.results .games li.next { border: 1px dashed #ff8a3d; color: var(--ink); }
-.results .games li.next .n { color: #ff8a3d; opacity: 1; }
+.results .games li.next { border: 1px dashed var(--red); color: var(--ink); }
+.results .games li.next .n { color: var(--red); opacity: 1; }
 .results .actions button.next-map { display: flex; align-items: center; gap: 12px; padding: 8px 14px 8px 8px; text-align: left; font-size: 18px; }
 .results .actions button.next-map img { width: 88px; height: 50px; object-fit: cover; border-radius: 6px; flex: none; box-shadow: 0 1px 4px rgba(0,0,0,0.4); }
 .results .actions button.next-map span { display: flex; flex-direction: column; min-width: 0; }
@@ -749,7 +754,7 @@ body.touchscreen .scope-hint { display: none; }
 .results .map-menu button { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);
   background: rgba(255,255,255,0.04); color: var(--ink); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; text-align: left; }
 .results .map-menu button:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.3); }
-.results .map-menu button.current { border-color: #ff8a3d; }
+.results .map-menu button.current { border-color: var(--red); }
 .results .map-menu img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 5px; display: block; }
 .results .map-menu span { padding: 0 2px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-height: 520px) {
@@ -770,7 +775,7 @@ body.touchscreen .scope-hint { display: none; }
 }
 /* Between Blitz games the next map starts by itself: the last 3 seconds count down. */
 .results .next-count { margin: 12px 0 0; line-height: 32px; height: 32px; font-size: 18px; font-weight: 800; letter-spacing: 0.04em; color: var(--ink); }
-.results .next-count b { color: #ff8a3d; font-size: 26px; margin-left: 4px; display: inline-block; min-width: 0.7em; animation: next-pop 0.35s ease-out; }
+.results .next-count b { color: var(--red); font-size: 26px; margin-left: 4px; display: inline-block; min-width: 0.7em; animation: next-pop 0.35s ease-out; }
 @keyframes next-pop { 0% { transform: scale(1.5); opacity: 0.4; } 100% { transform: scale(1); opacity: 1; } }
 /* First to 3: a pip per game won. */
 .results .pips { display: inline-flex; gap: 4px; vertical-align: middle; margin-left: 6px; }
@@ -783,90 +788,131 @@ body.touchscreen .scope-hint { display: none; }
 .results .games li { max-width: 120px; }
 .results .games { justify-content: center; flex-wrap: wrap; }
 
-/* Snipefight logo (Target Lock). Markup from render/logo.ts.
-   Intro (once per page load, about 1.6 s), two beats, with a flipbook of the real Ronin filmed from the game. Beat 1 at
-   0.18 s: it Phase-blinks from left of the word to past its right end (white shell, streak, shockwave, skate stop) and
-   SNIPE flashes in behind it. It turns round and drops into the Rail Gun kneel. Beat 2 at 0.85 s: the kneel shot back
-   left; FIGHT is left in the bullet's wake and the shot hits SNIPE at 0.93 s (blast, shockwave, sparks, camera punch and
-   shake). At 1.12 s it Phase-dashes out to the right and the brackets lock. Then every logo runs a 5 s idle loop: reticle
-   sway, laser sweep, re-lock, a smaller shot. */
-.sf-logo { display: block; width: 100%; height: auto; overflow: visible;
-  animation: sf-idle-kick 5s ease-out 2.4s infinite; }
-.sf-logo .b { fill: none; stroke: #ff3b3b; stroke-width: 7; animation: sf-relock 5s linear 2.4s infinite; }
-.sf-logo .t { fill: none; stroke: #ff3b3b; stroke-width: 4; }
-.sf-logo .word { fill: #f4f6fa; }
-.sf-logo .l { transform-box: fill-box; transform-origin: center;
-  animation: sf-shimmer 5s linear infinite; animation-delay: calc(2.4s + var(--x) * 0.55s); }
-.sf-logo .r { fill: #ff3b3b; opacity: 0.65; }
-.sf-logo .brk { animation: sf-sway 5s ease-in-out 2.4s infinite; }
-.sf-logo .dot { fill: #ff3b3b; opacity: 0; filter: drop-shadow(0 0 3px #ff3b3b); animation: sf-idle-dot 5s linear 2.4s infinite; }
-.sf-logo .laser { stroke: #ff3b3b; stroke-width: 3; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0;
-  filter: drop-shadow(0 0 4px #ff3b3b); animation: sf-idle-sweep 5s linear 2.4s infinite; }
-.sf-logo .ring { fill: none; stroke: #fff; stroke-width: 3; vector-effect: non-scaling-stroke; opacity: 0;
-  transform-box: fill-box; transform-origin: center; animation: sf-idle-ring 5s ease-out 2.4s infinite; }
-.sf-logo .flash { fill: #fff; opacity: 0; pointer-events: none; }
+/* Results cards fit the screen (yusef 2026-12-01: on a phone on its side the Blitz final ran off the bottom and
+   couldn't be scrolled). The card is never taller than the visible area inside the notch and home bar; its body
+   scrolls and the buttons stay pinned at the bottom. */
+.results { overflow: hidden; align-items: center;
+  padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+.results .card { display: flex; flex-direction: column; max-height: 100%; min-height: 0; box-sizing: border-box; }
+@supports (height: 100dvh) { .results { height: 100dvh; } }
+.results .card-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-y;
+  margin: -12px -8px 0; padding: 12px 8px 0; } /* room inside the scroll box for the winner photo's glow */
+.results .card-foot { flex: none; }
+.results .card-foot .hint { margin-top: 8px; }
+/* A soft edge says there's more above the buttons. */
+.results .card-body { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); padding-bottom: 10px; }
+@media (max-height: 520px) {
+  .results { align-items: center; }
+  .results .card { padding: 12px 18px 12px; }
+  .results .eyebrow { font-size: 10px; }
+  .results .card.series h1, .results .card.series.final-card h1 { font-size: 22px; margin: 2px 0; }
+  .results .final { font-size: 26px; margin: 0 0 4px; line-height: 1.1; }
+  .results .final-label { margin: -2px 0 4px; font-size: 10px; }
+  .results .avatar.winner { width: 44px; height: 44px; border-width: 3px; box-shadow: 0 0 12px var(--c); } .results .winner-photo { margin-bottom: 4px; }
+  .results .games { margin: 2px 0 6px; }
+  .results .games li { padding: 3px 6px; }
+  .results .card.final-card td, .results .card.final-card th { padding: 2px 4px; }
+  .results .card.final-card tr.who td { font-size: 12px; }
+  .results .card.final-card tr.main td { font-size: 18px; }
+  .results .card.final-card td { font-size: 14px; }
+  .results .actions { margin-top: 8px; }
+  .results .actions button { padding: 9px 14px; }
+  .results .actions button.next-map { padding: 5px 12px 5px 5px; font-size: 16px; }
+  .results .choose-map { margin-top: 4px; }
+  .results .next-count { margin-top: 4px; line-height: 24px; height: 24px; font-size: 15px; }
+  .results .next-count b { font-size: 20px; }
+  /* The Blitz final on a phone on its side: the winner and games on the left, the totals on the right, so it all fits. */
+  .results .card.series.final-card { width: min(860px, 100%); }
+  .results .card.final-card .card-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 22px; align-content: start; }
+  .results .card.final-card .card-body > * { grid-column: 1; }
+  .results .card.final-card .card-body > table { grid-column: 2; grid-row: 1 / span 10; align-self: center; }
+  .results .card.final-card .games li { max-width: none; }
+  .results .card.final-card td, .results .card.final-card th { white-space: nowrap; }
+  .results .card.final-card table.ffa th { font-size: 11px; padding-right: 6px; }
+}
 
-/* ---- the two-beat intro (elements only rendered with .intro). The Ronin is a flipbook filmed from the game
+/* Snipefight logo: the console wordmark SNIPEFIGHT (JetBrains Mono ExtraBold, outlined), white.
+   Markup from render/logo.ts, made by tools/logo-gen.py. The menu plays a one-time intro first (see below). */
+.sf-logo { display: block; width: 100%; height: auto; color: var(--ink, #f4f4f4); }
+.sf-logo .l { fill: currentColor; }
+.sf-logo.intro { overflow: visible; }
+
+/* The menu plays the intro as a pre-rendered video drawn into a WebGL canvas (render/logoIntro.ts), laid over the
+   logo's spot. The frames cover INTRO_FRAME (render/logo.ts), wider than the word so the Ronin can run past both ends;
+   logoIntro.ts sets the canvas's position and size from it. */
+.sf-logo-wrap { display: block; position: relative; }
+.sf-logo-wrap .sf-intro-vid { position: absolute; height: auto; pointer-events: none; }
+.sf-logo-wrap .sf-intro-src { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.sf-logo-wrap.playing .sf-logo { visibility: hidden; }
+
+/* ---- the two-beat intro: logoSvg(true), live. The menu doesn't use it; tools/logo-video.cjs renders it to the video (elements only rendered with .intro). The Ronin is a flipbook filmed from the game
    (render/logo.ts holds its stepped keyframes, sf-ron-cell and sf-ron-pos, 1.8 s like sf-cam). */
-.sf-logo .ronin, .sf-logo .shell, .sf-logo .shell2 { opacity: 0; }
+.sf-logo .ronin, .sf-logo .shell, .sf-logo .shell2, .sf-logo .smear { opacity: 0; }
+.sf-logo .smear { filter: url(#sf-phase); transform-box: fill-box; transform-origin: 30% 50%; }
 .sf-logo .shell, .sf-logo .shell2 { filter: url(#sf-shell); transform-box: fill-box; transform-origin: center; }
 .sf-logo .streak, .sf-logo .streak2 { stroke: #bff8ff; stroke-width: 26; stroke-linecap: round; opacity: 0;
   filter: blur(4px) drop-shadow(0 0 10px #3ae0ff); }
 .sf-logo .pwave, .sf-logo .pwave2 { fill: none; stroke: #bff8ff; stroke-width: 4; vector-effect: non-scaling-stroke; opacity: 0; transform-box: fill-box; transform-origin: center; }
-.sf-logo .sight { stroke: #ff3b3b; stroke-width: 2.5; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; filter: drop-shadow(0 0 4px #ff3b3b); }
-.sf-logo .shot { stroke: #fff6d8; stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; filter: drop-shadow(0 0 8px #ffb36b); }
-.sf-logo .muzzle, .sf-logo .burst { fill: #fff8e6; opacity: 0; transform-box: fill-box; transform-origin: center; filter: drop-shadow(0 0 14px #ffb36b); }
+.sf-logo .sight { stroke: #e8202a; stroke-width: 2.5; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; filter: drop-shadow(0 0 4px #e8202a); }
+.sf-logo .shot { stroke: #fff; stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; filter: drop-shadow(0 0 8px #e8202a); }
+.sf-logo .muzzle, .sf-logo .burst { fill: #fff; opacity: 0; transform-box: fill-box; transform-origin: center; filter: drop-shadow(0 0 14px #e8202a); }
 .sf-logo .wave { fill: none; stroke: #fff; stroke-width: 5; vector-effect: non-scaling-stroke; opacity: 0; transform-box: fill-box; transform-origin: center; }
-.sf-logo .sparks { fill: none; stroke: #ffd9a8; stroke-width: 3; stroke-linecap: round; }
+.sf-logo .sparks { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; }
 .sf-logo .sparks path { stroke-dasharray: 0.18 2; stroke-dashoffset: 0.18; opacity: 0; }
 .sf-logo .snipe, .sf-logo .fight { transform-box: fill-box; transform-origin: center; }
+.sf-logo .xhair { fill: none; stroke: #e8202a; stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center;
+  filter: drop-shadow(0 0 4px #e8202a); }
+.sf-logo .xhair .xi { stroke-width: 1.5; opacity: 0.7; }
+.sf-logo .xhair .xd { fill: #e8202a; stroke: none; }
 
-/* First-in-list animations are the idle loop's, so the intro ones come after and win while they run.
-   0.18 s Phase blink, SNIPE flashes in; turn and kneel; 0.85 s kneel shot left, FIGHT in its wake; 0.93 s hit on SNIPE;
-   1.12 s Phase dash out right; brackets lock. */
-.sf-logo.intro { animation: sf-idle-kick 5s ease-out 2.4s infinite, sf-cam 1.8s linear; }
-.sf-logo.intro .ronin { animation: sf-show 1.02s linear 0.1s, sf-ron-pos 1.8s steps(1, end); }
-.sf-logo.intro .ronin .sheet { animation: sf-ron-cell 1.8s steps(1, end); }
-.sf-logo.intro .shell { animation: sf-shell 0.42s ease-out 0.18s; }
-.sf-logo.intro .streak { animation: sf-streak 0.3s ease-out 0.18s; }
-.sf-logo.intro .pwave { animation: sf-pwave 0.4s cubic-bezier(.1,.7,.3,1) 0.18s; }
-.sf-logo.intro .shell2 { animation: sf-shell 0.4s ease-out 1.12s; }
-.sf-logo.intro .streak2 { animation: sf-streak 0.3s ease-out 1.12s; }
-.sf-logo.intro .pwave2 { animation: sf-pwave 0.4s cubic-bezier(.1,.7,.3,1) 1.12s; }
-.sf-logo.intro .l { animation: sf-shimmer 5s linear infinite, sf-flash-in 0.32s cubic-bezier(.2,.9,.3,1.1) backwards;
-  animation-delay: calc(2.4s + var(--x) * 0.55s), var(--t); }
-.sf-logo.intro .fight .l { animation: sf-shimmer 5s linear infinite, sf-slam-in 0.34s cubic-bezier(.2,.9,.3,1.15) backwards;
-  animation-delay: calc(2.4s + var(--x) * 0.55s), var(--t); }
-.sf-logo.intro .snipe { animation: sf-blink-kick 0.25s ease-out 0.18s, sf-knock 0.34s cubic-bezier(.2,.9,.3,1.2) 0.93s; }
-.sf-logo.intro .word { animation: sf-hot 0.5s ease-out 0.93s; }
-.sf-logo.intro .sight { animation: sf-sight 0.23s linear 0.62s; }
-.sf-logo.intro .muzzle { animation: sf-pop 0.16s ease-out 0.85s; }
-.sf-logo.intro .shot { animation: sf-blast-line 0.24s linear 0.85s; }
-.sf-logo.intro .burst { animation: sf-blast 0.3s ease-out 0.93s; }
-.sf-logo.intro .wave { animation: sf-wave 0.45s cubic-bezier(.1,.7,.3,1) 0.93s; }
-.sf-logo.intro .sparks path { animation: sf-spark 0.45s cubic-bezier(.1,.8,.3,1) 0.93s; }
-.sf-logo.intro .sparks path:nth-child(odd) { animation-duration: 0.6s; }
-.sf-logo.intro .b { animation: sf-relock 5s linear 2.4s infinite, sf-hunt 0.3s cubic-bezier(.2,.9,.3,1.2) 1.02s backwards, sf-lock 0.4s ease-out 1.32s; }
-.sf-logo.intro .b-tl { --dx: -60px; --dy: -30px; }
-.sf-logo.intro .b-tr { --dx: 60px;  --dy: -30px; }
-.sf-logo.intro .b-bl { --dx: -60px; --dy: 30px; }
-.sf-logo.intro .b-br { --dx: 60px;  --dy: 30px; }
-.sf-logo.intro .t { animation: sf-fade 0.1s linear 1.32s backwards; }
-.sf-logo.intro .r { animation: sf-range 0.3s ease-out backwards; }
-.sf-logo.intro .r:nth-of-type(1) { animation-delay: 1.4s; }
-.sf-logo.intro .r:nth-of-type(2) { animation-delay: 1.48s; }
+/* Times are on the intro's own clock (before --d and --s): 0.18 s Phase blink, SNIPE flashes in; turn and kneel;
+   0.85 s kneel shot left, FIGHT in its wake; 0.93 s hit on SNIPE; 1.12 s Phase dash out right.
+   --d: a beat before the intro starts, so the page has settled and the eye is free; --s slows the whole intro. */
+.sf-logo.intro { --d: 0.7s; --s: 1.5; animation: sf-cam calc(1.8s * var(--s)) linear var(--d); }
+.sf-logo.intro .ronin { animation: sf-show calc(1.02s * var(--s)) linear calc(var(--d) + 0.1s * var(--s)), sf-ron-pos calc(1.8s * var(--s)) steps(1, end) var(--d); }
+.sf-logo.intro .ronin .sheet { animation: sf-ron-cell calc(1.8s * var(--s)) steps(1, end) var(--d); }
+.sf-logo.intro .shell { animation: sf-shell calc(0.42s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)); }
+.sf-logo.intro .streak { animation: sf-streak calc(0.3s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)); }
+.sf-logo.intro .pwave { animation: sf-pwave calc(0.4s * var(--s)) cubic-bezier(.1,.7,.3,1) calc(var(--d) + 0.18s * var(--s)); }
+.sf-logo.intro .shell2 { animation: sf-shell calc(0.5s * var(--s)) ease-out calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .smear { animation: sf-smear calc(0.22s * var(--s)) cubic-bezier(.5,0,1,.6) calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .streak2 { stroke-dasharray: 1; animation: sf-streak-out calc(0.34s * var(--s)) linear calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .pwave2 { animation: sf-pwave calc(0.4s * var(--s)) cubic-bezier(.1,.7,.3,1) calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .l { animation: sf-flash-in calc(0.32s * var(--s)) cubic-bezier(.2,.9,.3,1.1) backwards;
+  animation-delay: calc(var(--d) + var(--t) * var(--s)); }
+.sf-logo.intro .fight .l { animation: sf-slam-in calc(0.34s * var(--s)) cubic-bezier(.2,.9,.3,1.15) backwards;
+  animation-delay: calc(var(--d) + var(--t) * var(--s)); }
+.sf-logo.intro .snipe { animation: sf-blink-kick calc(0.25s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)), sf-knock calc(0.34s * var(--s)) cubic-bezier(.2,.9,.3,1.2) calc(var(--d) + 0.93s * var(--s)); }
+.sf-logo.intro .word { animation: sf-hot calc(0.5s * var(--s)) ease-out calc(var(--d) + 0.93s * var(--s)); }
+.sf-logo.intro .xhair { animation: sf-xhair calc(0.4s * var(--s)) ease-out calc(var(--d) + 0.6s * var(--s)); }
+.sf-logo.intro .sight { animation: sf-sight calc(0.23s * var(--s)) linear calc(var(--d) + 0.62s * var(--s)); }
+.sf-logo.intro .muzzle { animation: sf-pop calc(0.16s * var(--s)) ease-out calc(var(--d) + 0.85s * var(--s)); }
+.sf-logo.intro .shot { animation: sf-blast-line calc(0.24s * var(--s)) linear calc(var(--d) + 0.85s * var(--s)); }
+.sf-logo.intro .wave { animation: sf-wave calc(0.45s * var(--s)) cubic-bezier(.1,.7,.3,1) calc(var(--d) + 0.93s * var(--s)); }
+.sf-logo.intro .sparks path { animation: sf-spark calc(0.45s * var(--s)) cubic-bezier(.1,.8,.3,1) calc(var(--d) + 0.93s * var(--s)); }
+.sf-logo.intro .sparks path:nth-child(odd) { animation-duration: calc(0.6s * var(--s)); }
 
+/* The scope crosshair on SNIPE (0.6 s to 1.0 s): it spins in and locks, flashes white at the shot (0.85 s), and
+   collapses into the hit (0.93 s). */
+@keyframes sf-xhair { 0% { opacity: 0; transform: scale(2.4) rotate(-60deg); } 40% { opacity: 1; transform: scale(0.95) rotate(0deg); }
+  55%, 62% { opacity: 1; transform: scale(1); stroke: #e8202a; } 63.5% { stroke: #fff; transform: scale(0.8); }
+  80% { opacity: 1; transform: scale(0.85); } 100% { opacity: 0; transform: scale(0.4); } }
 @keyframes sf-show { from, to { opacity: 1; } }
 /* The white shell left where a blink started, like the in-game Phase. */
 @keyframes sf-shell { 0% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(1.12, 1.04); } }
+/* The exit dash: a cyan smear of the Ronin stretches away to the right while the streak draws after it and fades. */
+@keyframes sf-smear { 0% { opacity: 0.95; transform: none; } 30% { opacity: 0.85; transform: translateX(60px) scaleX(2.2); }
+  100% { opacity: 0; transform: translateX(380px) scaleX(4); } }
+@keyframes sf-streak-out { 0% { opacity: 1; stroke-width: 30; stroke-dashoffset: 1; } 30% { opacity: 1; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-width: 2; stroke-dashoffset: 0; } }
 @keyframes sf-streak { 0% { opacity: 1; stroke-width: 34; } 100% { opacity: 0; stroke-width: 2; } }
 @keyframes sf-pwave { 0% { opacity: 1; transform: scale(0.3); } 100% { opacity: 0; transform: scale(3.6, 2.4); } }
 /* SNIPE: a white-cyan flash out of the blink. */
 @keyframes sf-flash-in { 0% { opacity: 0; transform: translateX(-30px) skewX(-25deg) scaleX(1.5); fill: #fff; filter: drop-shadow(0 0 12px #3ae0ff); }
-  30% { opacity: 1; fill: #bff8ff; } 100% { opacity: 1; transform: none; fill: #f4f6fa; filter: drop-shadow(0 0 0 #3ae0ff); } }
+  30% { opacity: 1; fill: #bff8ff; } 100% { opacity: 1; transform: none; fill: #f4f4f4; filter: drop-shadow(0 0 0 #3ae0ff); } }
 /* FIGHT: left behind in the bullet's wake, dragged and white-hot, then it snaps into place. */
-@keyframes sf-slam-in { 0% { opacity: 0; transform: translateX(-26px) scale(1.7, 1.3) skewX(14deg); fill: #fff; filter: drop-shadow(0 0 16px #ffb36b); }
-  25% { opacity: 1; transform: translateX(6px) scale(0.92); fill: #fff6d8; } 55% { transform: scale(1.05); } 100% { opacity: 1; transform: none; fill: #f4f6fa; filter: drop-shadow(0 0 0 #ffb36b); } }
+@keyframes sf-slam-in { 0% { opacity: 0; transform: translateX(-26px) scale(1.7, 1.3) skewX(14deg); fill: #fff; filter: drop-shadow(0 0 16px #e8202a); }
+  25% { opacity: 1; transform: translateX(6px) scale(0.92); fill: #fff; } 55% { transform: scale(1.05); } 100% { opacity: 1; transform: none; fill: #f4f4f4; filter: drop-shadow(0 0 0 #e8202a); } }
 @keyframes sf-blink-kick { 0% { transform: translateX(10px); } 100% { transform: none; } }
 @keyframes sf-knock { 0% { transform: translateX(-18px) scaleX(0.93) skewX(-6deg); } 45% { transform: translateX(3px); } 100% { transform: none; } }
 @keyframes sf-hot { 0% { filter: drop-shadow(0 0 16px #fff) drop-shadow(0 0 4px #fff); } 100% { filter: drop-shadow(0 0 0 #fff); } }
@@ -877,9 +923,6 @@ body.touchscreen .scope-hint { display: none; }
 @keyframes sf-blast { 0% { opacity: 1; transform: scale(0.3); } 20% { opacity: 1; transform: scale(2); } 100% { opacity: 0; transform: scale(2.6); } }
 @keyframes sf-wave { 0% { opacity: 1; transform: scale(0.4); } 100% { opacity: 0; transform: scale(16, 6); } }
 @keyframes sf-spark { 0% { opacity: 1; stroke-dashoffset: 0.18; } 100% { opacity: 0; stroke-dashoffset: -0.82; } }
-@keyframes sf-hunt { 0% { transform: translate(var(--dx), var(--dy)); opacity: 0; stroke: #fff; } 70% { transform: translate(calc(var(--dx) * -0.06), calc(var(--dy) * -0.06)); opacity: 1; }
-  100% { transform: none; opacity: 1; stroke: #fff; } }
-@keyframes sf-lock { 0% { stroke: #fff; stroke-width: 13; } 25% { stroke: #ff3b3b; stroke-width: 5; } 50% { stroke-width: 11; } 100% { stroke: #ff3b3b; stroke-width: 7; } }
 /* The camera (1.8 s): pulled back; a jolt at the blink (10%); a slow creep in through the turn and kneel; a bump at the
    shot (47.2%); at the hit on SNIPE (51.7%) a punch-in with heavy shake; a small jolt at the exit dash (62.2%). */
 @keyframes sf-cam {
@@ -888,17 +931,5 @@ body.touchscreen .scope-hint { display: none; }
   51.7% { transform: translate(-16px, 7px) rotate(-1.4deg) scale(1.08); } 55% { transform: translate(13px, -6px) rotate(1deg) scale(0.99); }
   59% { transform: translate(-8px, 4px) rotate(-0.6deg) scale(1.01); } 62.1% { transform: translate(3px, -1px); } 62.2% { transform: translate(8px, -1px); }
   68% { transform: translate(-2px, 1px); } 80%, 100% { transform: none; } }
-@keyframes sf-range { from { opacity: 0; transform: translateX(-12px); } to { opacity: 0.65; transform: none; } }
-@keyframes sf-fade { from { opacity: 0; } to { opacity: 1; } }
 
-/* ---- idle loop (5 s): sway 0-66%, laser sweep 52-66%, re-lock at 70%, small shot at 74%. */
-@keyframes sf-sway { 0%, 70%, 100% { transform: none; } 18% { transform: translate(5px, -2px); } 36% { transform: translate(-4px, 2px); }
-  52% { transform: translate(3px, 2.5px); } 63% { transform: translate(-1px, -1px); } }
-@keyframes sf-idle-dot { 0%, 8% { opacity: 0; } 14%, 72% { opacity: 0.9; } 74%, 100% { opacity: 0; } }
-@keyframes sf-idle-sweep { 0%, 52% { opacity: 0; stroke-dashoffset: 1; } 53% { opacity: 1; stroke-dashoffset: 1; } 64% { opacity: 1; stroke-dashoffset: 0; }
-  68%, 100% { opacity: 0; stroke-dashoffset: 0; } }
-@keyframes sf-shimmer { 0%, 52% { fill: #f4f6fa; } 55% { fill: #ff8f8f; } 60%, 100% { fill: #f4f6fa; } }
-@keyframes sf-relock { 0%, 69% { stroke-width: 7; } 71% { stroke-width: 11; } 73% { stroke-width: 5; } 75% { stroke-width: 10; } 79%, 100% { stroke-width: 7; } }
-@keyframes sf-idle-ring { 0%, 73.9% { opacity: 0; transform: scale(0.3); } 74% { opacity: 0.8; transform: scale(0.3); } 86%, 100% { opacity: 0; transform: scale(4.5); } }
-@keyframes sf-idle-kick { 0%, 73.9% { transform: none; } 74% { transform: translate(-4px, 1px) scale(1.015); } 78% { transform: translate(2px, -1px); } 82%, 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .sf-logo, .sf-logo * { animation: none !important; } }

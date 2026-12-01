@@ -1,12 +1,12 @@
 import { config as defaultConfig, type Config } from '../config';
-import { defaultArena, moverAt, pickMap, seriesMaps, rayHitWorld, updateMovers, rayToCircle, rayToWorld, resolveCircle } from './arena';
+import { defaultArena, moverAt, moverMoving, moverPhase, pickMap, seriesMaps, rayHitWorld, updateMovers, rayToCircle, rayToWorld, resolveCircle } from './arena';
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { shotHitsTarget, targetX, tickTargets, TARGET_DOWN_TIME, TARGET_RADIUS } from './rangeTargets';
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
-import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade } from './types';
+import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
 
 /**
  * The game rules. step() is a pure function of (state, commands, config):
@@ -565,6 +565,8 @@ function bumpPlayers(state: GameState, cfg: Config) {
   for (let i = 0; i < ms.length; i++) {
     const m = ms[i];
     if (!m.bump) continue;
+    if (m.hits) poolSounds(state, m, i);
+    if (m.keys && !moverMoving(m, state.tick, cfg.tickRate)) continue; // a pool ball at rest is just cover
     const b = state.arena.boxes[base + i];
     const at = moverAt(m, state.tick);
     for (const p of state.players) {
@@ -585,6 +587,17 @@ function bumpPlayers(state: GameState, cfg: Config) {
       // takes a point off them (applyHit). Respawn protection and a shield still save you.
       if (!m.harmless && p.invulnTicks <= 0 && applyHit(state, p, p, false, ox / ol, oz / ol, cfg, m.bump * BUMP_DIST, p.hp)) return;
     }
+  }
+}
+
+/** Pool Hall: the cue's clack and the cushions' thuds, on the ticks the roll was worked out to have them. */
+function poolSounds(state: GameState, m: MoverDef, i: number) {
+  if (m.from !== undefined && state.tick < m.from) return;
+  const phase = moverPhase(m, state.tick);
+  for (const h of m.hits!) {
+    if (h.t !== phase) continue;
+    const at = state.arena.boxes[(state.arena.moverBase ?? 0) + i];
+    state.events.push({ type: h.cue ? 'clack' : 'cushion', x: at.x, z: at.z, speed: h.speed });
   }
 }
 
