@@ -1004,7 +1004,7 @@ function applyEmpoweredShot() {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.shotgunSpread}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}`;
+  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.shotgunSpread}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 1;
@@ -1019,6 +1019,8 @@ function applyPowerupSettings() {
   config.tripwireLifetime = { '6': 6, '12': 12, round: 0 }[settings.tripwireLife];
   config.railTrailTime = settings.railTrail === 'off' ? 0 : Number(settings.railTrail);
   config.tripwireSnap = settings.tripwireSnap === 'snap' ? 1 : 0;
+  config.railWindupTime = settings.railWindup === 'off' ? 0 : 0.25;
+  config.railWindupLockAim = settings.railWindup === 'lock' ? 1 : 0;
 }
 
 // ---------------------------------------------------------------- bot tab
