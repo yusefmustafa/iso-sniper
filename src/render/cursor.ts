@@ -1,7 +1,7 @@
 import { config } from '../config';
 import { settings } from '../settings';
 import { rayToWorld } from '../sim/arena';
-import { chargeProgress, gunUp, hipSpreadDeg, isCharged } from '../sim/sim';
+import { chargeProgress, grenadeArcHeight, grenadeTarget, gunUp, hipSpreadDeg, isCharged } from '../sim/sim';
 import type { Arena, GameState } from '../sim/types';
 import { AIM_HEIGHT, PLAYER_COLORS } from './scene';
 import { playerAtCrosshair, stickDistance } from './stickAim';
@@ -175,6 +175,72 @@ export class AimCursor {
     this.g.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
+  /**
+   * Grenade Launcher: where the next grenade lands, drawn on the floor. A ring the size of the
+   * blast, a dot in the middle, and a dotted arc from the muzzle up and over to it (the same
+   * curve the grenade flies). It sits where you point (the mouse, or as far as the stick is
+   * pushed / the player it's locked onto), held between the launcher's closest and farthest range.
+   * It dims while you can't fire, and a ring fills in the middle while the next grenade loads.
+   */
+  private drawGrenadeAim(state: GameState, p: GameState['players'][number], i: number, pos: { x: number; z: number }, src: AimSource,
+    toScreen: ToScreen, toWorld: ToWorld) {
+    const g = this.g;
+    const t = grenadeTarget(state, { x: pos.x, z: pos.z, aim: p.aim, aimDist: p.aimDist }, config);
+    const color = `#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}`;
+    const ready = gunUp(p) && p.boltTicks === 0 && state.phase !== 'countdown';
+    const a = ready ? 1 : 0.45;
+    const floor = 0.03;
+    const ring = (r: number) => {
+      g.beginPath();
+      for (let k = 0; k <= 40; k++) {
+        const ang = (k / 40) * Math.PI * 2;
+        const q = toScreen(t.x + Math.cos(ang) * r, floor, t.z + Math.sin(ang) * r);
+        if (k === 0) g.moveTo(q.x, q.y); else g.lineTo(q.x, q.y);
+      }
+      g.closePath();
+    };
+    // The arc: dots from the muzzle to the landing spot.
+    const n = Math.max(8, Math.round(t.dist * 2.2));
+    for (let k = 1; k < n; k++) {
+      const u = k / n;
+      const q = toScreen(t.ox + (t.x - t.ox) * u, grenadeArcHeight(u, t.dist, AIM_HEIGHT), t.oz + (t.z - t.oz) * u);
+      g.globalAlpha = a * (0.35 + 0.45 * Math.sin(u * Math.PI));
+      g.fillStyle = 'rgba(10,12,16,0.6)';
+      g.beginPath(); g.arc(q.x, q.y, 3.2, 0, Math.PI * 2); g.fill();
+      g.fillStyle = color;
+      g.beginPath(); g.arc(q.x, q.y, 2, 0, Math.PI * 2); g.fill();
+    }
+    // The blast ring on the floor.
+    ring(config.grenadeRadius);
+    g.globalAlpha = 0.14 * a; g.fillStyle = color; g.fill();
+    g.globalAlpha = 0.7 * a; g.strokeStyle = 'rgba(10,12,16,0.7)'; g.lineWidth = 4; g.stroke();
+    g.globalAlpha = a; g.strokeStyle = color; g.lineWidth = 2; g.stroke();
+    ring(config.grenadeRadius * 0.45);
+    g.globalAlpha = 0.5 * a; g.lineWidth = 1.5; g.stroke();
+    const c = toScreen(t.x, floor, t.z);
+    g.globalAlpha = a; g.fillStyle = color;
+    g.beginPath(); g.arc(c.x, c.y, 2.5, 0, Math.PI * 2); g.fill();
+    // The mouse past the launcher's range: a small dot where the cursor is, so you can find it.
+    if (src.mouse) {
+      const w = toWorld(src.mouse.x, src.mouse.y, pos);
+      if (w && Math.hypot(w.x - t.x, w.z - t.z) > 0.6) {
+        const m = toScreen(w.x, AIM_HEIGHT, w.z);
+        g.globalAlpha = 0.6; g.strokeStyle = color; g.lineWidth = 1.5;
+        g.beginPath(); g.arc(m.x, m.y, 4, 0, Math.PI * 2); g.stroke();
+      }
+    }
+    // Loading the next grenade.
+    if (p.boltTicks > 0) {
+      const frac = 1 - p.boltTicks / Math.max(1, p.boltTotalTicks);
+      g.globalAlpha = 0.9;
+      g.lineWidth = 4; g.strokeStyle = 'rgba(10,12,16,0.75)';
+      g.beginPath(); g.arc(c.x, c.y, 12, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 2.5; g.strokeStyle = '#e8ebf0';
+      g.beginPath(); g.arc(c.x, c.y, 12, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+
   draw(state: GameState, positions: { x: number; z: number }[], sources: (AimSource | null)[], toScreen: ToScreen, toWorld: ToWorld, dt: number) {
     this.clear();
     const g = this.g;
@@ -184,14 +250,16 @@ export class AimCursor {
     state.players.forEach((p, i) => {
       const src = sources[i];
       if (!src || p.dummy || p.hp <= 0) return;
-      // Shotgun: the cone is the blast (wide, short, and open even while aiming). A charged Rail Gun: cover doesn't cut it.
-      const sg = p.shotgunShots > 0, railshot = (p.railshotShots > 0 || p.fpsrailShots > 0) && isCharged(p, config); // only the charged Rail Shot is super
-      this.open[i] += ((p.ads && !sg ? 0 : 1) - this.open[i]) * k;
+      // Grenade Launcher: no crosshair, a landing marker on the floor instead.
+      if (p.grenadeShots > 0) { this.drawGrenadeAim(state, p, i, positions[i], src, toScreen, toWorld); return; }
+      // A charged Rail Gun: cover doesn't cut the cone.
+      const railshot = (p.railshotShots > 0 || p.fpsrailShots > 0) && isCharged(p, config); // only the charged Rail Shot is super
+      this.open[i] += ((p.ads ? 0 : 1) - this.open[i]) * k;
       const open = this.open[i];
       const pos = positions[i];
 
-      const useCone = settings.aimStyle === 'cone' || sg;
-      const hipDeg = sg ? config.shotgunSpreadDeg : hipSpreadDeg(p, config);
+      const useCone = settings.aimStyle === 'cone';
+      const hipDeg = hipSpreadDeg(p, config);
       this.spreadS[i] += (hipDeg - this.spreadS[i]) * (this.spreadS[i] === 0 ? 1 : 1 - Math.exp(-12 * dt));
       const spreadDeg = this.spreadS[i];
       const aimDx = Math.cos(p.aim), aimDz = Math.sin(p.aim);
@@ -227,12 +295,12 @@ export class AimCursor {
       const coneAlpha = ready ? 1 : 0.35;
       const alpha = 1;
       const half = (spreadDeg / 2) * DEG * open;
-      const range = sg ? config.shotgunRange : config.shotRange;
+      const range = config.shotRange;
       const start = 0.7; // start the cone just past the muzzle
       // Settings: end the cone at the cursor, or project it the whole way out to the arena edge.
       // Projected, each ray is colored up to where a shot along it would stop; past cover the
       // rest of it is greyed out ("Grey out blocked"), or colored all the way ("Through walls").
-      const full = settings.coneLength === 'full' || sg;
+      const full = settings.coneLength === 'full';
       const style = settings.coneWalls; // how the part of the cone behind cover is shown
       const blocks = full && style !== 'through' && !railshot;
       const open2 = this.openArena(state.arena);
