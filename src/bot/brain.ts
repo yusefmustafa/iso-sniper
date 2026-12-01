@@ -1,9 +1,10 @@
 import { config as defaultConfig, type Config } from '../config';
-import { rayToWorld } from '../sim/arena';
+import { moverAt, rayToWorld } from '../sim/arena';
 import { rayToBalls } from '../sim/pool';
 import { EightBot } from './eightball';
-import { aimThrough, gunUp, isCharged, shotOrigin } from '../sim/sim';
-import { emptyCommand, type Command, type GameState, type PlayerState } from '../sim/types';
+import { emptyMask, flowTo, markBox, markSegment, navGrid, steerAlong, walkable, type NavGrid } from './nav';
+import { aimThrough, gunUp, holdsRailGun, isCharged, shotMods, shotOrigin, shotPath } from '../sim/sim';
+import { POWERUP_CATEGORY, POWERUP_FIELD, emptyCommand, type Command, type GameState, type Pickup, type PlayerState, type PowerupKind } from '../sim/types';
 
 /**
  * A scripted opponent. It reads the game state each tick and returns a Command,
@@ -12,6 +13,18 @@ import { emptyCommand, type Command, type GameState, type PlayerState } from '..
  *
  * It is not deterministic and doesn't need to be: its commands are inputs,
  * which the netcode sends to the other player like any human's.
+ *
+ * What it knows about (2026-12-01):
+ *   - finds its way around cover on a walking grid (bot/nav.ts)
+ *   - goes for power-ups it can reach before anyone else, and uses each one its own way:
+ *     Shotgun rushes in and blasts, Rail Gun kneels and fires through cover, Ricochet banks shots
+ *     off walls at someone out of sight, Tripwire strings a fence across the way to it, Shield plays
+ *     bolder, Phase blinks to dodge and to close in
+ *   - stays clear of enemy tripwires and Rail Gun trails, and of anything that moves on the map
+ *     (cars, buggies, horses, the bull), which kills
+ *   - rolls out of the line of a Rail Gun that is charging or winding up at it
+ *   - keeps away from an enemy holding a Shotgun, and doesn't waste shots on anyone protected
+ *   - hip-fires up close when someone is on top of it
  */
 
 export type BotLevel = 'easy' | 'normal' | 'hard';
@@ -23,18 +36,53 @@ interface Skill {
   settle: number; // seconds for the aim error to halve
   dodge: number; // chance per second to roll when the opponent's laser is on it
   turnRate: number; // radians per second the aim can swing
+  railDodge: number; // chance per second to roll out of a Rail Gun's line while it winds up at it
+  hipRange: number; // meters: inside this it hip-fires at someone who is a threat
+  wallbang: number; // chance it uses a Rail Gun on someone it can't see (through cover)
+  bank: boolean; // looks for Ricochet bank shots
+  hazardSense: number; // seconds ahead it sees a vehicle coming
+  railAware: number; // chance it notices a Rail Gun lined up on it (then it steps out of the line)
 }
 
 const SKILLS: Record<BotLevel, Skill> = {
-  easy: { reaction: 0.45, aimTime: [0.7, 1.3], aimError: 0.12, settle: 0.45, dodge: 0.6, turnRate: 5 },
-  normal: { reaction: 0.28, aimTime: [0.45, 0.9], aimError: 0.08, settle: 0.3, dodge: 1.6, turnRate: 9 },
-  hard: { reaction: 0.16, aimTime: [0.3, 0.6], aimError: 0.05, settle: 0.18, dodge: 3, turnRate: 16 },
+  easy: { reaction: 0.45, aimTime: [0.7, 1.3], aimError: 0.12, settle: 0.45, dodge: 0.6, turnRate: 5, railDodge: 0.8, hipRange: 0, wallbang: 0, bank: false, hazardSense: 0.45, railAware: 0.3 },
+  normal: { reaction: 0.28, aimTime: [0.45, 0.9], aimError: 0.08, settle: 0.3, dodge: 1.6, turnRate: 9, railDodge: 2, hipRange: 4, wallbang: 0.5, bank: true, hazardSense: 0.65, railAware: 0.6 },
+  hard: { reaction: 0.16, aimTime: [0.3, 0.6], aimError: 0.05, settle: 0.18, dodge: 3, turnRate: 16, railDodge: 4, hipRange: 6, wallbang: 1, bank: true, hazardSense: 0.8, railAware: 0.85 },
 };
 
-type Plan = 'reposition' | 'aim';
+/** What a power-up is worth to the bot (0..~1.2) before distance. */
+const PICKUP_VALUE: Record<PowerupKind, number> = { railshot: 1.2, shield: 1.1, shotgun: 1, phase: 0.7, ricochet: 0.6, tripwire: 0.6, fpsrail: 0 };
+
+type Plan = 'reposition' | 'aim' | 'bank' | 'fence';
 
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const ENEMY_WIRE_MARGIN = 0.75; // how close (body center to wire) it lets itself get to an enemy wire
+
+/** Closest distance between segments a-b and c-d. */
+function segDist(ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): number {
+  const cross = (ux: number, uz: number, vx: number, vz: number) => ux * vz - uz * vx;
+  const r = { x: bx - ax, z: bz - az }, s = { x: dx - cx, z: dz - cz };
+  const den = cross(r.x, r.z, s.x, s.z);
+  if (Math.abs(den) > 1e-9) {
+    const t = cross(cx - ax, cz - az, s.x, s.z) / den, u = cross(cx - ax, cz - az, r.x, r.z) / den;
+    if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return 0;
+  }
+  return Math.min(pointSeg(ax, az, cx, cz, dx, dz), pointSeg(bx, bz, cx, cz, dx, dz), pointSeg(cx, cz, ax, az, bx, bz), pointSeg(dx, dz, ax, az, bx, bz));
+}
+
+/** Distance from point p to segment a-b. */
+function pointSeg(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const lx = bx - ax, lz = bz - az, l2 = lx * lx + lz * lz;
+  const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((px - ax) * lx + (pz - az) * lz) / l2)) : 0;
+  return Math.hypot(px - ax - lx * t, pz - az - lz * t);
+}
+
+/** A lethal line on the floor the bot must not touch: an enemy wire's formed part, or a Rail Gun trail. */
+interface Line { ax: number; az: number; bx: number; bz: number }
+
+/** Somewhere it must not be soon: where a vehicle will be (box grown by the body), `t` seconds from now. */
+interface Danger { x: number; z: number; w: number; d: number; t: number; hx: number; hz: number }
 
 export class BotBrain {
   readonly skill: Skill;
@@ -44,20 +92,41 @@ export class BotBrain {
   private err = 0; // current aim error, radians
   private aim = 0; // where the bot's "hand" is pointing
   private seenFor = 0; // seconds the opponent has been in line of sight
+  private hiddenFor = 0; // seconds the opponent has been out of sight
   private strafe = 1; // +1 / -1: which way it circles
   private strafeT = 0;
   private fireTicks = 0; // >0 while the fire button is held
+  private fireAds = false; // the held shot is from Aim (not the hip)
   private rollTicks = 0; // >0 while the roll button is held
   private rollDir = { x: 0, z: 0 };
   private wantDist = rand(9, 15);
   private lastPos = { x: 0, z: 0 };
   private stuckT = 0;
   private detour = 0; // seconds left walking sideways around cover
-  private target = -1; // player slot it is fighting
+  target = -1; // player slot it is fighting (the playtest harness reads it)
   private retarget = 0; // seconds until it reconsiders the target
   private poolPick: { x: number; z: number } | null = null; // Pool Brawl: the point on a ball to shoot to pot it
   private poolPickT = 0;
   private eightBot: EightBot | null = null;
+  // Finding its way
+  private grid: NavGrid | null = null;
+  private gridArena: unknown = null;
+  private mask: Uint8Array | null = null;
+  private maskT = 0;
+  private flow: Float32Array | null = null;
+  private flowGoal = { x: 0, z: 0 };
+  private flowT = 0;
+  // Power-ups and tricks
+  private goal: Pickup | null = null; // the power-up it is going for
+  private goalT = 0;
+  private fixedAim = 0; // bank / fence: the angle it is lining up
+  private bankT = 0;
+  private wallbangOk = false; // this Rail Gun plan may go through cover
+  private railCommit = false; // decided to fire the Rail Gun at an unseen target
+  private beamFrom = -1; // the enemy Rail Gun lined up on us
+  private beamSeen = -1; // seconds since we noticed it (-1: we haven't, and won't this time)
+  private dodgeT = 0; // seconds until it will dodge-roll again
+  private railExposed = false; // holding a Rail Gun with someone watching: kneeling would be a bad idea
 
   constructor(level: BotLevel = 'normal') {
     this.skill = SKILLS[level];
@@ -86,6 +155,7 @@ export class BotBrain {
       if (this.poolPick) visible = true;
     } else this.poolPick = null;
     this.seenFor = visible ? this.seenFor + dt : 0;
+    this.hiddenFor = visible ? 0 : this.hiddenFor + dt;
 
     if (state.phase === 'matchEnd') {
       // The human calls the rematch (Enter or Start), so they get to read the results first.
@@ -103,27 +173,63 @@ export class BotBrain {
     this.strafeT -= dt;
     if (this.strafeT <= 0) { this.strafe = Math.random() < 0.5 ? -1 : 1; this.strafeT = rand(0.6, 1.8); this.wantDist = rand(8, 15); }
 
-    // Where to point: the opponent, a little ahead of where they're moving, plus a settling error.
-    const lead = dist / 60; // bullets are instant; this is the bot's own reaction lag compensation
-    const target = this.poolPick ? aimThrough(p.x, p.z, this.poolPick.x, this.poolPick.z) : aimThrough(p.x, p.z, o.x + o.vx * lead, o.z + o.vz * lead);
+    // What we and they are holding.
+    const mods = shotMods(p);
+    const rail = holdsRailGun(p) && p.fpsrailShots === 0;
+    const shotgun = mods.shotgun;
+    const theirShotgun = o.shotgunShots > 0;
+    const loaded = p.boltTicks === 0;
+    const protectedFoe = o.invulnTicks > 0; // a shot would do nothing (respawn or hit protection)
+    this.updateNav(state, p, cfg, dt);
+
+    // ---------------------------------------------------------------- where to point
+    let target: number;
+    if (this.plan === 'bank' || this.plan === 'fence') target = this.fixedAim;
+    else if (this.poolPick) target = aimThrough(p.x, p.z, this.poolPick.x, this.poolPick.z);
+    else {
+      // A little ahead of where they're moving. A Rail Gun's wind-up freezes the aim, so lead that too.
+      const lead = dist / 60 + (rail && p.stance === 'kneel' ? cfg.railWindupTime : 0);
+      target = aimThrough(p.x, p.z, o.x + o.vx * lead, o.z + o.vz * lead);
+    }
     this.err *= Math.pow(0.5, dt / this.skill.settle);
-    const want = target + this.err;
+    const want = target + (this.plan === 'bank' || this.plan === 'fence' ? 0 : this.err);
     const delta = wrap(want - this.aim);
     const maxTurn = this.skill.turnRate * dt;
     this.aim = wrap(this.aim + Math.max(-maxTurn, Math.min(maxTurn, delta)));
     c.aim = this.aim;
 
-    // Movement: keep a comfortable range and circle; walk around cover when blocked.
-    let mx = 0, mz = 0;
+    // ---------------------------------------------------------------- where to go
     const ux = dx / (dist || 1), uz = dz / (dist || 1);
-    const range = dist - this.wantDist;
-    const radial = Math.max(-1, Math.min(1, range / 4));
-    mx = ux * radial - uz * this.strafe * 0.8;
-    mz = uz * radial + ux * this.strafe * 0.8;
-    if (!visible) {
-      // Close in, sliding sideways so we come around the box.
-      mx = ux - uz * this.strafe * 0.9;
-      mz = uz + ux * this.strafe * 0.9;
+    // Range it likes: point blank with a Shotgun, out of reach of theirs, a bit closer behind a Shield.
+    let keep = this.wantDist;
+    if (shotgun) keep = cfg.shotgunRange * 0.4;
+    else if (theirShotgun) keep = Math.max(keep, cfg.shotgunRange + 3.5);
+    else if (p.shield > 0) keep = Math.min(keep, rand(6, 9));
+    let mx = 0, mz = 0, sprint = false;
+    this.goalT -= dt;
+    if (this.goalT <= 0) { this.goalT = rand(0.25, 0.4); this.goal = this.pickPickup(state, p, o, visible, dist, cfg); }
+    if (this.goal && !state.pickups.some((k) => k.id === this.goal!.id && k.cooldown === 0)) this.goal = null;
+    const busyAiming = this.plan !== 'reposition';
+    if (this.goal && !busyAiming) {
+      // Go get it.
+      const m = this.goTo(p, this.goal.x, this.goal.z);
+      mx = m.x; mz = m.z;
+      sprint = Math.hypot(this.goal.x - p.x, this.goal.z - p.z) > 3;
+    } else if (visible || this.poolPick) {
+      // Keep a comfortable range and circle.
+      const range = dist - keep;
+      const radial = Math.max(-1, Math.min(1, range / 4));
+      mx = ux * radial - uz * this.strafe * 0.8;
+      mz = uz * radial + ux * this.strafe * 0.8;
+      if (shotgun && dist > 5) { mx = ux; mz = uz; sprint = !busyAiming; }
+    } else if (rail && loaded) {
+      // A Rail Gun goes through cover: no need to walk around it. Ease in a little.
+      mx = ux * 0.3; mz = uz * 0.3;
+    } else {
+      // Out of sight: find the way around the cover to them.
+      const m = this.goTo(p, o.x, o.z);
+      mx = m.x; mz = m.z;
+      sprint = dist > 10 || (shotgun && dist > 4);
     }
     if (this.detour > 0) { this.detour -= dt; mx = -uz * this.strafe; mz = ux * this.strafe; }
     // Stay away from the arena edges.
@@ -135,50 +241,170 @@ export class BotBrain {
       const ex = p.x - k.x, ez = p.z - k.z, ed = Math.hypot(ex, ez);
       if (ed < k.r + 3.5 && ed > 1e-3) { mx += (ex / ed) * 2; mz += (ez / ed) * 2; }
     }
+
+    // ---------------------------------------------------------------- what could kill us that isn't a bullet
+    const lines = this.lethalLines(state, p);
+    const dangers = this.vehicleDangers(state, p, cfg);
+    // A vehicle about to run us down: get out of its way, across its path.
+    let urgent: { x: number; z: number; t: number } | null = null;
+    for (const d of dangers) {
+      const side = (p.x - d.x) * -d.hz + (p.z - d.z) * d.hx >= 0 ? 1 : -1;
+      const ex = -d.hz * side, ez = d.hx * side;
+      const w = 2.5 * (1 - d.t / Math.max(0.1, this.skill.hazardSense)) + 0.8;
+      mx += ex * w; mz += ez * w;
+      if (!urgent || d.t < urgent.t) urgent = { x: ex, z: ez, t: d.t };
+    }
+    // Lethal lines nearby push us off them.
+    for (const l of lines) {
+      const lx = l.bx - l.ax, lz = l.bz - l.az, l2 = lx * lx + lz * lz;
+      const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((p.x - l.ax) * lx + (p.z - l.az) * lz) / l2)) : 0;
+      const ex = p.x - (l.ax + lx * t), ez = p.z - (l.az + lz * t), ed = Math.hypot(ex, ez);
+      if (ed < 1.6 && ed > 1e-4) { const w = (1.6 - ed) * 2.5; mx += (ex / ed) * w; mz += (ez / ed) * w; }
+    }
+
     // Unstick: if we barely moved while trying to, go sideways for a bit.
     const moved = Math.hypot(p.x - this.lastPos.x, p.z - this.lastPos.z);
     this.lastPos = { x: p.x, z: p.z };
     if (Math.hypot(mx, mz) > 0.3 && moved < 0.01 && p.stance !== 'kneel' && p.stunTicks === 0) this.stuckT += dt; else this.stuckT = 0;
     if (this.stuckT > 0.25) { this.stuckT = 0; this.strafe = -this.strafe; this.detour = rand(0.4, 0.8); }
-    const ml = Math.hypot(mx, mz);
-    if (ml > 1) { mx /= ml; mz /= ml; }
+    let ml = Math.hypot(mx, mz);
+    if (ml > 1) { mx /= ml; mz /= ml; ml = 1; }
+    // Never step onto a lethal line: slide along it instead.
+    const step = Math.max(0.9, (sprint ? cfg.sprintSpeed : cfg.walkSpeed) * 0.22);
+    for (const l of lines) {
+      if (ml < 0.05) break;
+      if (segDist(p.x, p.z, p.x + (mx / ml) * step, p.z + (mz / ml) * step, l.ax, l.az, l.bx, l.bz) > ENEMY_WIRE_MARGIN) continue;
+      const lx = l.bx - l.ax, lz = l.bz - l.az, ll = Math.hypot(lx, lz) || 1;
+      const along = (mx * lx + mz * lz) / ll;
+      // Which side of the line are we on? Lean that way.
+      const side = (p.x - l.ax) * -lz + (p.z - l.az) * lx >= 0 ? 1 : -1;
+      mx = (lx / ll) * along + (-lz / ll) * side * 0.4;
+      mz = (lz / ll) * along + (lx / ll) * side * 0.4;
+      ml = Math.hypot(mx, mz);
+      sprint = false;
+    }
     c.moveX = mx; c.moveZ = mz;
+    c.sprint = sprint && p.stance !== 'roll';
 
     // A hit cancels focus until the button is let go: let go, and start the aim over.
     if (p.adsLock || p.stunTicks > 0) { this.toPlan('reposition'); }
 
-    const loaded = p.boltTicks === 0;
-    // Blitz: wait out a fresh respawn's shield rather than waste the shot.
-    const canShoot = visible && loaded && this.seenFor >= this.skill.reaction && o.hp > 0 && !p.adsLock && (!!this.poolPick || !(state.blitz && o.invulnTicks > 0));
-
-    // Dodge: someone is focusing at us. Roll across their laser now and then.
+    // ---------------------------------------------------------------- dodging
+    const canRoll = p.rollCooldownTicks === 0 && p.stance !== 'roll' && this.rollTicks === 0 && p.railWindTicks === 0;
+    const blink = p.phaseCharges > 0;
+    // A vehicle is nearly on us: roll out of its way.
+    if (urgent && urgent.t < 0.35 && canRoll && this.safeRoll(state, p, urgent.x, urgent.z, lines, cfg)) {
+      this.startRoll(urgent.x, urgent.z, 2);
+      this.toPlan('reposition');
+    }
+    // A Rail Gun lined up on us (it goes through cover): roll out of the line.
+    let beam = this.railThreat(state, p, cfg);
+    if (beam && beam.from !== this.beamFrom) { this.beamFrom = beam.from; this.beamSeen = Math.random() < this.skill.railAware ? 0 : -1; }
+    if (!beam) this.beamFrom = -1;
+    else if (this.beamSeen >= 0) this.beamSeen += dt;
+    if (beam && this.beamSeen < this.skill.reaction) beam = null; // not noticed (yet)
+    if (beam) {
+      c.moveX = beam.x; c.moveZ = beam.z; c.sprint = false;
+      if (beam.urgent && canRoll && this.rollTicks === 0 && Math.random() < this.skill.railDodge * dt
+        && this.safeRoll(state, p, beam.x, beam.z, lines, cfg)) {
+        this.startRoll(beam.x, beam.z, 2);
+        this.toPlan('reposition');
+      }
+    }
+    // Someone is focusing at us. Roll across their laser now and then (more often with Phase).
     const threatened = state.players.some((q) => {
       if (q.id === me || q.hp <= 0 || !q.ads || q.boltTicks > 0) return false;
       const err = Math.abs(wrap(q.aim - Math.atan2(p.z - q.z, p.x - q.x)));
       return err < 0.12 && (q === o ? visible : this.lineOfSight(state, q, p));
     });
-    if (threatened && p.rollCooldownTicks === 0 && p.stance !== 'roll' && this.rollTicks === 0
-      && Math.random() < this.skill.dodge * dt) {
-      this.startRoll(-uz * this.strafe, ux * this.strafe, 2);
-      this.toPlan('reposition');
+    const shieldUp = p.shield > 0 || p.invulnTicks > 0;
+    this.dodgeT -= dt;
+    if (threatened && !shieldUp && canRoll && this.dodgeT <= 0 && this.rollTicks === 0 && Math.random() < this.skill.dodge * dt) {
+      const rx = -uz * this.strafe, rz = ux * this.strafe;
+      this.dodgeT = 1; // a Phase blink is back sooner than a roll, but don't spend every one dodging
+      if (this.safeRoll(state, p, rx, rz, lines, cfg)) { this.startRoll(rx, rz, 2); this.toPlan('reposition'); }
+      else if (this.safeRoll(state, p, -rx, -rz, lines, cfg)) { this.startRoll(-rx, -rz, 2); this.toPlan('reposition'); }
+    }
+    // Phase with a Shotgun: blink in to point blank.
+    if (shotgun && blink && visible && dist > 6 && dist < 12 && canRoll && this.rollTicks === 0 && Math.random() < 2 * dt
+      && this.safeRoll(state, p, ux, uz, lines, cfg)) this.startRoll(ux, uz, 2);
+
+    // ---------------------------------------------------------------- shooting
+    const reacted = this.seenFor >= this.skill.reaction;
+    const aimedErr = Math.abs(wrap(want - this.aim));
+    const canShoot = visible && loaded && reacted && o.hp > 0 && !p.adsLock && (!!this.poolPick || !protectedFoe);
+
+    // Shotgun: no need to aim in. Point and blast once they're in reach.
+    if (shotgun && !this.poolPick) {
+      if (canShoot && dist < cfg.shotgunRange * 0.85 && aimedErr < 0.12 && p.stance !== 'roll') { this.fireTicks = 2; this.fireAds = false; }
+      if (this.plan !== 'reposition') this.toPlan('reposition');
+    }
+    // Hip fire: someone right on top of us who is a threat (or holding a Shotgun).
+    // Holding a Rail Gun, Aim means a long kneel: when that isn't safe, fight from the hip a bit farther out.
+    else if (canShoot && p.stance !== 'roll' && p.stance !== 'kneel' && this.plan === 'reposition'
+      && (rail ? this.skill.hipRange > 0 && dist < this.skill.hipRange * 1.8 && (threatened || theirShotgun || this.railExposed)
+        : dist < this.skill.hipRange && (threatened || theirShotgun || dist < this.skill.hipRange * 0.5))
+      && aimedErr < Math.atan2(0.3, dist)) {
+      this.fireTicks = 2; this.fireAds = false;
     }
 
     switch (this.plan) {
-      case 'reposition':
-        if (canShoot && p.stance !== 'roll') this.toPlan('aim');
-        else c.sprint = !visible && dist > 10 && p.stance !== 'roll';
+      case 'reposition': {
+        if (shotgun || p.stance === 'roll' || this.goal && !visible) break;
+        // A Rail Gun kneels for a while: not with someone else watching, or the target aiming at us.
+        const exposed = this.railExposed = rail && p.shield === 0 && (threatened || state.players.some((q) => q.id !== p.id && q.id !== o.id && q.hp > 0
+          && Math.hypot(q.x - p.x, q.z - p.z) < 18 && this.lineOfSight(state, q, p)));
+        if (canShoot && !exposed) { this.toPlan('aim'); this.wallbangOk = false; break; }
+        // Rail Gun at someone we can't see: kneel and send it through the cover.
+        if (rail && loaded && !visible && o.hp > 0 && !protectedFoe && dist > 3 && !exposed && this.hiddenFor > 0.4) {
+          if (!this.railCommit) this.railCommit = Math.random() < this.skill.wallbang;
+          if (this.railCommit) { this.toPlan('aim'); this.wallbangOk = true; break; }
+        }
+        // Ricochet: look for a bank shot off a wall at someone out of sight.
+        if (this.skill.bank && mods.ricochet && loaded && !visible && this.hiddenFor > 0.3) {
+          this.bankT -= dt;
+          if (this.bankT <= 0) {
+            this.bankT = 0.2;
+            const a = this.findBank(state, p, cfg);
+            if (a !== null) { this.fixedAim = a; this.toPlan('bank'); }
+          }
+          break;
+        }
+        // Tripwire with nobody to shoot: string a fence across their way to us.
+        if (mods.tripwire && loaded && !visible && this.hiddenFor > 1.5 && dist < 25) {
+          const a = this.findFence(state, p, ux, uz, cfg);
+          if (a !== null) { this.fixedAim = a; this.toPlan('fence'); }
+        }
         break;
+      }
       case 'aim': {
         c.ads = true;
         c.moveX *= 0.6; c.moveZ *= 0.6;
-        if (!visible || !loaded) { this.toPlan('reposition'); break; }
+        const railAim = rail && this.wallbangOk;
+        if ((!visible && !railAim) || !loaded || protectedFoe || o.hp <= 0) { this.toPlan('reposition'); break; }
         // Holding a Rail Gun, Aim kneels and charges: wait for the charge before firing.
-        const railReady = (p.railshotShots === 0 && p.fpsrailShots === 0) || isCharged(p, cfg);
-        if (railReady && this.planT >= this.aimFor && Math.abs(wrap(want - this.aim)) < 0.02 && gunUp(p) && p.ads) {
-          this.fireTicks = 2;
+        const railReady = !rail || isCharged(p, cfg);
+        if (railReady && this.planT >= this.aimFor && aimedErr < 0.02 && (railAim ? p.stance === 'kneel' : gunUp(p)) && p.ads) {
+          this.fireTicks = 2; this.fireAds = true;
+          this.railCommit = false;
           this.toPlan('reposition');
         }
-        if (this.planT > 3) this.toPlan('reposition');
+        if (this.planT > (rail ? 3.5 : 3)) { this.railCommit = false; this.toPlan('reposition'); }
+        break;
+      }
+      case 'bank':
+      case 'fence': {
+        c.ads = true;
+        c.moveX = 0; c.moveZ = 0; // hold still so the line stays true
+        if (!loaded || visible || (this.plan === 'bank' ? !mods.ricochet : !mods.tripwire)) { this.toPlan('reposition'); break; }
+        if (this.plan === 'bank' && this.planT > 0.15) {
+          // Keep the bank on target as they move; fire once the laser would really reach them.
+          if (this.bankHits(state, p, this.aim, cfg) && aimedErr < 0.01 && p.ads) { this.fireTicks = 2; this.fireAds = true; this.toPlan('reposition'); break; }
+          this.bankT -= dt;
+          if (this.bankT <= 0) { this.bankT = 0.1; const a = this.findBank(state, p, cfg); if (a === null) { this.toPlan('reposition'); break; } this.fixedAim = a; }
+        }
+        if (this.plan === 'fence' && aimedErr < 0.02 && p.ads && this.planT > 0.25) { this.fireTicks = 2; this.fireAds = true; this.toPlan('reposition'); break; }
+        if (this.planT > 1.6) this.toPlan('reposition');
         break;
       }
     }
@@ -187,19 +413,22 @@ export class BotBrain {
       this.rollTicks--;
       c.roll = true;
       if (p.stance === 'roll') { c.moveX = this.rollDir.x; c.moveZ = this.rollDir.z; }
+      else { c.moveX = this.rollDir.x; c.moveZ = this.rollDir.z; }
     }
     if (this.fireTicks > 0) {
       this.fireTicks--;
       c.fire = true;
-      c.ads = true;
+      // A Shotgun or a hip shot goes from the hip; everything else from Aim.
+      if (this.fireAds) c.ads = true;
     }
+    if (p.railWindTicks > 0) c.ads = true; // stay in the kneel until the beam goes
     return c;
   }
 
   /**
-   * Who to fight. In a duel, the other player. In a free-for-all it sticks with
-   * its target while it can see them, and otherwise switches to the nearest
-   * player it can see (or the nearest one at all).
+   * Who to fight. In a duel, the other player. In a free-for-all it sticks with its target for a
+   * moment, then picks again: the nearest it can see, preferring anyone aiming at it or kneeling
+   * with a Rail Gun, and passing over anyone protected (their shot would do nothing).
    */
   private pickTarget(state: GameState, p: PlayerState, dt: number): PlayerState | null {
     const others = state.players.filter((q) => q.id !== p.id && q.hp > 0);
@@ -209,14 +438,231 @@ export class BotBrain {
     const keep = cur && cur.id !== p.id && cur.hp > 0 && this.retarget > 0;
     if (keep) return cur;
     this.retarget = rand(0.4, 0.8);
-    const d = (q: PlayerState) => Math.hypot(q.x - p.x, q.z - p.z);
-    const seen = others.filter((q) => this.lineOfSight(state, p, q));
-    const pool = seen.length ? seen : others;
-    let best = pool.reduce((a, b) => (d(b) < d(a) ? b : a));
-    // Don't flip between two similar targets: keep the current one unless the new one is clearly closer.
-    if (cur && cur.hp > 0 && cur.id !== p.id && pool.includes(cur) && d(best) > d(cur) * 0.7) best = cur;
-    if (best.id !== this.target) this.seenFor = 0;
+    const cost = (q: PlayerState) => {
+      let s = Math.hypot(q.x - p.x, q.z - p.z);
+      const seen = this.lineOfSight(state, p, q);
+      if (!seen) s += 12;
+      if (q.invulnTicks > 0) s += 25;
+      if (q.shield > 0) s += 5;
+      if (seen && q.ads && Math.abs(wrap(q.aim - Math.atan2(p.z - q.z, p.x - q.x))) < 0.2) s -= 6; // aiming at us
+      if (seen && q.stance === 'kneel') s -= 6; // a sitting Rail Gun
+      return s;
+    };
+    let best = others.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+    // Don't flip between two similar targets: keep the current one unless the new one is clearly better.
+    if (cur && cur.hp > 0 && cur.id !== p.id && others.includes(cur) && cost(best) > cost(cur) - 3) best = cur;
+    if (best.id !== this.target) { this.seenFor = 0; this.hiddenFor = 0; this.railCommit = false; }
     this.target = best.id;
+    return best;
+  }
+
+  /**
+   * The power-up worth going for, if any: one it values, that it can reach before the others
+   * (or that is right next to it), and not while it's in a straight fight.
+   */
+  private pickPickup(state: GameState, p: PlayerState, o: PlayerState, visible: boolean, dist: number, cfg: Config): Pickup | null {
+    if (!state.pickups.length || state.pool) return null;
+    const bulletHeld = (['railshot', 'shotgun', 'ricochet', 'tripwire'] as const).find((k) => p[POWERUP_FIELD[k]] > 0);
+    let best: Pickup | null = null, bestScore = 0.12;
+    for (const k of state.pickups) {
+      // Practice pads are the player's to try things with (they refill every few seconds): leave them.
+      if (k.cooldown > 0 || k.pad) continue;
+      let v = PICKUP_VALUE[k.kind];
+      if (k.kind === 'shield' && p.shield > 0) v = 0;
+      if (k.kind === 'phase' && p.phaseCharges >= 2) v *= 0.2;
+      // Don't throw away a gun power-up for another one (or a refill) unless it's nearly spent.
+      if (POWERUP_CATEGORY[k.kind] === 'bullet' && bulletHeld) v *= bulletHeld === k.kind ? 0.3 : 0.25;
+      if (v <= 0) continue;
+      const myD = Math.hypot(k.x - p.x, k.z - p.z);
+      if (myD > 24) continue;
+      // In a fight with someone close: only grab what's right here.
+      if (visible && dist < 10 && myD > 4 && p.shield === 0 && p.invulnTicks === 0) continue;
+      let theirD = Infinity;
+      for (const q of state.players) if (q.id !== p.id && q.hp > 0) theirD = Math.min(theirD, Math.hypot(k.x - q.x, k.z - q.z));
+      const race = myD < theirD + 2 ? 1 : myD < 4 ? 0.8 : 0.35;
+      const score = (v * race) / (1 + myD / 8);
+      if (score > bestScore) { bestScore = score; best = k; }
+    }
+    // Keep going for the one we picked unless another is clearly better.
+    if (this.goal && best && best.id !== this.goal.id && state.pickups.includes(this.goal)) {
+      const d = Math.hypot(this.goal.x - p.x, this.goal.z - p.z);
+      if (d < 3) return this.goal;
+    }
+    void o; void cfg;
+    return best;
+  }
+
+  /** Moving vehicles and enemy wires this tick, baked into a mask for path finding. Refreshed a few times a second. */
+  private updateNav(state: GameState, p: PlayerState, cfg: Config, dt: number) {
+    if (this.gridArena !== state.arena) {
+      this.grid = navGrid(state.arena); this.gridArena = state.arena; this.flow = null; this.mask = null; this.goal = null;
+    }
+    const g = this.grid!;
+    this.maskT -= dt;
+    this.flowT -= dt;
+    if (this.mask && this.maskT > 0) return;
+    this.maskT = 0.2;
+    const mask = emptyMask(g);
+    const ms = state.arena.movers, base = state.arena.moverBase ?? 0;
+    if (ms) {
+      for (let i = 0; i < ms.length; i++) {
+        if (ms[i].harmless) continue;
+        for (const ahead of [0, 20, 40]) {
+          const at = moverAt(ms[i], state.tick + ahead);
+          markBox(g, mask, at, 0.9);
+        }
+        void base;
+      }
+    }
+    for (const w of state.wires) {
+      if (w.owner === p.id) continue;
+      markSegment(g, mask, w.ax, w.az, w.bx, w.bz, ENEMY_WIRE_MARGIN);
+    }
+        // Things that move changed the way: plan it again soon.
+    if (ms || state.wires.length || this.mask?.some((v) => v)) this.flowT = Math.min(this.flowT, 0.05);
+    this.mask = mask;
+    void cfg;
+  }
+
+  /** A move toward (x, z): straight if the way is clear, else around cover along the grid. */
+  private goTo(p: PlayerState, x: number, z: number): { x: number; z: number } {
+    const g = this.grid!;
+    const d = Math.hypot(x - p.x, z - p.z);
+    if (d < 0.2) return { x: 0, z: 0 };
+    if (walkable(g, this.mask, p.x, p.z, x, z)) return { x: (x - p.x) / d, z: (z - p.z) / d };
+    if (!this.flow || this.flowT <= 0 || Math.hypot(x - this.flowGoal.x, z - this.flowGoal.z) > 1.5) {
+      this.flow = flowTo(g, this.mask, x, z);
+      this.flowGoal = { x, z };
+      this.flowT = 0.4;
+    }
+    let s = steerAlong(g, this.mask, this.flow, p.x, p.z, 4);
+    if (!s) {
+      // No way around with the hazards in: try with fixed cover only.
+      s = steerAlong(g, null, flowTo(g, null, x, z), p.x, p.z, 4);
+      if (!s) return { x: (x - p.x) / d, z: (z - p.z) / d };
+    }
+    const sx = s.x - p.x, sz = s.z - p.z, sl = Math.hypot(sx, sz);
+    return sl > 1e-3 ? { x: sx / sl, z: sz / sl } : { x: (x - p.x) / d, z: (z - p.z) / d };
+  }
+
+  /** Enemy wires (all of each wire: it grows fast) and every Rail Gun trail but our own. */
+  private lethalLines(state: GameState, p: PlayerState): Line[] {
+    const out: Line[] = [];
+    for (const w of state.wires) if (w.owner !== p.id) out.push({ ax: w.ax, az: w.az, bx: w.bx, bz: w.bz });
+    for (const r of state.rails) if (r.owner !== p.id) out.push({ ax: r.ax, az: r.az, bx: r.bx, bz: r.bz });
+    return out;
+  }
+
+  /** Where moving vehicles will be over the next moment that our body is (or will be) too. */
+  private vehicleDangers(state: GameState, p: PlayerState, cfg: Config): Danger[] {
+    const ms = state.arena.movers;
+    if (!ms || p.invulnTicks > 0) return [];
+    const out: Danger[] = [];
+    const r = cfg.playerRadius + 0.45;
+    const horizon = Math.round(this.skill.hazardSense * cfg.tickRate);
+    for (const m of ms) {
+      if (m.harmless) continue;
+      for (let k = 0; k <= horizon; k += 4) {
+        const at = moverAt(m, state.tick + k);
+        const px = p.x + p.vx * (k / cfg.tickRate) * 0.5, pz = p.z + p.vz * (k / cfg.tickRate) * 0.5;
+        if (Math.abs(px - at.x) < at.w / 2 + r && Math.abs(pz - at.z) < at.d / 2 + r) {
+          out.push({ x: at.x, z: at.z, w: at.w, d: at.d, t: k / cfg.tickRate, hx: at.hx, hz: at.hz });
+          break;
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * An enemy Rail Gun whose beam line runs through us: charging at us in its kneel, or (urgent)
+   * charged or already winding up. Returns the way out of the line (sideways, the side we're on).
+   */
+  private railThreat(state: GameState, p: PlayerState, cfg: Config): { x: number; z: number; urgent: boolean; from: number } | null {
+    let best: { x: number; z: number; urgent: boolean; from: number } | null = null;
+    for (const q of state.players) {
+      if (q.id === p.id || q.hp <= 0 || !holdsRailGun(q) || q.stance !== 'kneel') continue;
+      const o = shotOrigin(q.x, q.z, q.aim);
+      const ax = Math.cos(q.aim), az = Math.sin(q.aim);
+      const t = (p.x - o.x) * ax + (p.z - o.z) * az;
+      if (t < 0) continue;
+      const side = (p.x - o.x) * -az + (p.z - o.z) * ax;
+      const reach = cfg.playerRadius + cfg.railshotBeamRadius + 0.6;
+      if (Math.abs(side) > reach) continue;
+      const urgent = q.railWindTicks > 0 || isCharged(q, cfg);
+      const s = side >= 0 ? 1 : -1;
+      const out = { x: -az * s, z: ax * s, urgent, from: q.id };
+      if (!best || (urgent && !best.urgent)) best = out;
+    }
+    return best;
+  }
+
+  /** Is a roll (or Phase blink) this way safe: no enemy wire or trail crossed, no vehicle where it ends? */
+  private safeRoll(state: GameState, p: PlayerState, x: number, z: number, lines: Line[], cfg: Config): boolean {
+    const l = Math.hypot(x, z) || 1;
+    const len = p.phaseCharges > 0 ? cfg.phaseDistance : cfg.rollDistance;
+    const ex = p.x + (x / l) * len, ez = p.z + (z / l) * len;
+    for (const w of lines) if (segDist(p.x, p.z, ex, ez, w.ax, w.az, w.bx, w.bz) < ENEMY_WIRE_MARGIN) return false;
+    const ms = state.arena.movers;
+    if (ms) {
+      const ticks = Math.round(cfg.rollTime * cfg.tickRate);
+      for (const m of ms) {
+        if (m.harmless) continue;
+        for (const k of [ticks >> 1, ticks, ticks + 10]) {
+          const at = moverAt(m, state.tick + k);
+          const f = Math.min(1, k / ticks);
+          const px = p.x + (ex - p.x) * f, pz = p.z + (ez - p.z) * f;
+          if (Math.abs(px - at.x) < at.w / 2 + 0.9 && Math.abs(pz - at.z) < at.d / 2 + 0.9) return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  /** Would a Ricochet shot along `aim` (from Aim, so dead straight) hit an enemy who can be hurt? */
+  private bankHits(state: GameState, p: PlayerState, aim: number, cfg: Config): boolean {
+    const o = shotOrigin(p.x, p.z, aim);
+    const path = shotPath(state, p.id, o.x, o.z, Math.cos(aim), Math.sin(aim), 0, cfg, false, false, true);
+    const h = path.hits[0];
+    return !!h && !!path.bounce && state.players[h.id].invulnTicks === 0;
+  }
+
+  /** A Ricochet angle that banks off a wall into someone out of sight (the one nearest our aim), or null. */
+  private findBank(state: GameState, p: PlayerState, cfg: Config): number | null {
+    let best: number | null = null, bestTurn = Infinity;
+    const N = 240;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2 - Math.PI;
+      if (!this.bankHits(state, p, a, cfg)) continue;
+      // Refine to the middle of the window that hits, so a small drift still lands.
+      let lo = a, hi = a;
+      const stepA = (Math.PI * 2) / N / 4;
+      while (lo > a - stepA * 4 && this.bankHits(state, p, lo - stepA, cfg)) lo -= stepA;
+      while (hi < a + stepA * 4 && this.bankHits(state, p, hi + stepA, cfg)) hi += stepA;
+      const mid = (lo + hi) / 2;
+      const turn = Math.abs(wrap(mid - this.aim));
+      if (turn < bestTurn) { bestTurn = turn; best = mid; }
+      i += 2;
+    }
+    return best;
+  }
+
+  /**
+   * Tripwire: a wire runs from where the shot lands back through us to the wall behind. Strung
+   * across the way the enemy would come, it fences them off. Picks the line most across that
+   * way (and long enough to matter), or null.
+   */
+  private findFence(state: GameState, p: PlayerState, ux: number, uz: number, cfg: Config): number | null {
+    let best: number | null = null, bestLen = 8;
+    for (const s of [-1, 1]) for (const tilt of [0, 0.3, -0.3]) {
+      const base = Math.atan2(ux * s, -uz * s) + tilt; // across the way to them
+      const o = shotOrigin(p.x, p.z, base);
+      const ax = Math.cos(base), az = Math.sin(base);
+      const front = rayToWorld(state.arena, o.x, o.z, ax, az, cfg.shotRange);
+      const back = rayToWorld(state.arena, p.x, p.z, -ax, -az, cfg.shotRange);
+      const len = front + back;
+      if (len > bestLen) { bestLen = len; best = base; }
+    }
     return best;
   }
 
@@ -236,7 +682,8 @@ export class BotBrain {
   }
 
   private reset() {
-    this.plan = 'reposition'; this.planT = 0; this.fireTicks = 0; this.rollTicks = 0; this.seenFor = 0; this.detour = 0;
+    this.plan = 'reposition'; this.planT = 0; this.fireTicks = 0; this.rollTicks = 0; this.seenFor = 0; this.hiddenFor = 0; this.detour = 0;
+    this.goal = null; this.railCommit = false;
   }
 
   /** Can a shot from p's muzzle reach o without hitting a box? */
