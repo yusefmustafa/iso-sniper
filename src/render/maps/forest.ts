@@ -5,39 +5,65 @@ import { shade, tree } from './props';
 import type { ThemeFn } from './theme';
 
 /**
- * Forest: a clearing in an old wood. Fat trunks to duck behind (their crowns go see-through
- * over you), fallen logs, mossy rocks, a creek you can splash across. Crowns sway, leaves
+ * Forest: a clearing in an old wood around one giant oak. Its trunk is the big cover in the
+ * middle; fallen logs and mossy rocks are the rest, stumps you shoot over, a creek you can splash across. Crowns sway, leaves
  * drift down through shafts of light, butterflies wander.
  */
 
 const BARK = 0x5b4332, MOSS = 0x5f7a34;
 
-function bigTree(k: Kit, b: Box, seed: number, leafMat: THREE.Material) {
+/**
+ * The giant: an ancient oak in the middle of the clearing. Its trunk fills the cover box and
+ * never fades, so you can always see it's there; only the crown, high overhead, goes see-through
+ * when someone's under it.
+ */
+function giantTrunk(k: Kit, up: Kit, b: Box, seed: number) {
   const r = rng(seed);
-  const pine = r() < 0.4;
-  const h = 9.5 + r() * 3;
-  // Trunk fills the cover box, flaring at the roots.
-  k.cyl(b.x, 0, b.z, b.w * 0.55, 0.5, shade(BARK, 0.9), { seg: 9, r2: b.w * 0.45, mat: 'rough' });
-  k.cyl(b.x, 0, b.z, b.w * 0.45, h * 0.6, BARK, { seg: 9, r2: b.w * 0.32, mat: 'rough' });
-  for (let i = 0; i < 4; i++) {
+  const R = b.w / 2;
+  // The base (the cover, chest high and a bit) is solid; everything above it is `up`, which fades
+  // so a player behind the tree still shows.
+  k.cyl(b.x, 0, b.z, R * 1.05, 1.2, shade(BARK, 0.85), { seg: 14, r2: R * 1.25, mat: 'rough' }); // root flare
+  k.cyl(b.x, 1.2, b.z, R * 0.98, 1.0, BARK, { seg: 14, r2: R * 1.05, mat: 'rough' });
+  up.cyl(b.x, 2.2, b.z, R * 0.82, 6.8, BARK, { seg: 14, r2: R * 0.98, mat: 'rough' });
+  // Buttress roots spreading over the ground, inside the box's corners.
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + r() * 0.4;
+    k.atR(b.x + Math.cos(a) * R * 0.85, 0, b.z + Math.sin(a) * R * 0.85, 0, -a, 0, () => k.box(0, 0, 0, R * 0.55, 0.55 + r() * 0.3, 0.26, shade(BARK, 0.75 + r() * 0.15), { mat: 'rough', rz: -0.35 }));
+  }
+  // Bark ridges up the trunk, a hollow knot, moss on the north side, a few shelf mushrooms.
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    k.box(b.x + Math.cos(a) * R * 0.97, 0.6, b.z + Math.sin(a) * R * 0.97, 0.14, 1.6, 0.14, shade(BARK, 0.7), { ry: -a, mat: 'rough' });
+    up.box(b.x + Math.cos(a) * R * 0.85, 2.2, b.z + Math.sin(a) * R * 0.85, 0.14, 4.5 + r() * 2, 0.14, shade(BARK, 0.7), { ry: -a, mat: 'rough' });
+  }
+  k.sphere(b.x + R * 1.0, 1.3, b.z + 0.3, 0.38, 0x1e140c, { seg: 10, sy: 1.3 });
+  k.box(b.x - R * 0.2, 0.4, b.z - R * 1.0, R * 1.2, 1.8, 0.2, MOSS, { mat: 'rough' });
+  for (let i = 0; i < 5; i++) {
     const a = r() * Math.PI * 2;
-    k.box(b.x + Math.cos(a) * b.w * 0.45, 0, b.z + Math.sin(a) * b.w * 0.45, 0.5, 0.22, 0.16, shade(BARK, 0.8), { ry: -a, mat: 'rough' });
+    k.cyl(b.x + Math.cos(a) * R * 1.02, 0.8 + r() * 1.2, b.z + Math.sin(a) * R * 1.02, 0.28, 0.06, 0xd8b884, { seg: 10, mat: 'satin' });
   }
-  // Mostly green with a few trees already turning.
-  const leaf = pine ? 0x2f5a34 : [0x4a7a30, 0x5a8a34, 0xc88a2a, 0x4a7a30, 0xb8562a][Math.floor(r() * 5)];
-  if (pine) {
-    for (let i = 0; i < 5; i++) {
-      const yy = h * (0.42 + i * 0.1), rr = h * (0.24 - i * 0.036);
-      k.cone(b.x, yy, b.z, rr, h * 0.22, shade(leaf, 0.82 + i * 0.07 + r() * 0.05), { seg: 10, mat: leafMat, ry: r() * 3 });
-    }
-  } else {
-    for (let i = 0; i < 9; i++) {
-      const a = r() * Math.PI * 2, d = i === 0 ? 0 : 1.1 + r() * 1.2;
-      const rr = i === 0 ? 2.5 : 1.4 + r() * 0.7;
-      k.sphere(b.x + Math.cos(a) * d, h * 0.72 + (i === 0 ? 0.3 : r() * 1.2), b.z + Math.sin(a) * d, rr, shade(leaf, 0.75 + r() * 0.4), { seg: 9, sy: 0.75, mat: leafMat });
-    }
+  // Big limbs heading up into the crown.
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.3;
+    up.atR(b.x + Math.cos(a) * R * 0.5, 7.6, b.z + Math.sin(a) * R * 0.5, Math.sin(a) * 0.7, 0, -Math.cos(a) * 0.7, () => up.cyl(0, 0, 0, 0.4, 3.6, BARK, { seg: 8, r2: 0.55, mat: 'rough' }));
   }
-  return h;
+}
+
+function giantCrown(k: Kit, b: Box, seed: number, leafMat: THREE.Material) {
+  const r = rng(seed);
+  for (let i = 0; i < 14; i++) {
+    const a = r() * Math.PI * 2, d = i === 0 ? 0 : 2 + r() * 2.8;
+    const rr = i === 0 ? 3.6 : 2 + r() * 1.2;
+    k.sphere(b.x + Math.cos(a) * d, 11.5 + (i === 0 ? 0.8 : r() * 1.6), b.z + Math.sin(a) * d, rr, shade(0x4a7a30, 0.75 + r() * 0.4), { seg: 10, sy: 0.7, mat: leafMat });
+  }
+}
+
+/** A sawn-off stump: low, you shoot over it. */
+function stump(k: Kit, b: Box) {
+  const R = b.w / 2;
+  k.cyl(b.x, 0, b.z, R * 0.9, b.h, BARK, { seg: 12, r2: R, mat: 'rough' });
+  k.part(new THREE.CircleGeometry(R * 0.86, 14), 0xc8a46a, b.x, b.h + 0.005, b.z, { rx: -Math.PI / 2, mat: 'rough' });
+  for (const f of [0.3, 0.55, 0.78]) k.part(new THREE.RingGeometry(R * f, R * f + 0.025, 16), 0x9a7a48, b.x, b.h + 0.01, b.z, { rx: -Math.PI / 2, mat: 'rough' });
 }
 
 function log(k: Kit, b: Box, seed: number) {
@@ -151,13 +177,19 @@ export const forest: ThemeFn = (ctx) => {
     (waterTex as THREE.Texture & { tick?: (t: number) => void }).tick = (t) => { waterTex.offset.x = -t * 0.12; };
   }
 
-  // Trees: each its own see-through object.
-  ctx.boxes('tree').forEach((b, i) => {
-    const s = ctx.sub();
-    const h = bigTree(s.kit, b, 300 + i, leafMat);
-    s.kit.flush();
-    ctx.occluder(s.obj, { x: b.x, z: b.z, w: 6, d: 6 }, h);
+  // The giant: a solid trunk (never fades) and a crown high above that goes see-through over you.
+  // The base stays solid (it's the cover); the trunk above it and the crown fade when they'd hide someone.
+  ctx.boxes('giant').forEach((b, i) => {
+    const trunk = ctx.sub();
+    giantTrunk(kit, trunk.kit, b, 300 + i);
+    trunk.kit.flush();
+    ctx.occluder(trunk.obj, b, 9.5);
+    const crown = ctx.sub();
+    giantCrown(crown.kit, b, 310 + i, leafMat);
+    crown.kit.flush();
+    ctx.occluder(crown.obj, { x: b.x, z: b.z, w: 10, d: 10 }, 15);
   });
+  ctx.boxes('stump').forEach((b) => stump(kit, b));
   ctx.boxes('log', 'logv').forEach((b, i) => log(kit, b, 500 + i));
   ctx.boxes('rock', 'boulder').forEach((b, i) => mossRock(kit, b, 600 + i));
 
