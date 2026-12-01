@@ -48,6 +48,8 @@ export interface ThemeBuild {
   update?(f: FrameCtx): void;
   /** A vehicle's model, built once per mover. Faces +x; the framework turns and moves it. */
   mover?(m: MoverDef, index: number): THREE.Object3D;
+  /** Screen shake this map wants right now (0 to 1): something huge thundering past. */
+  rumble?(): number;
   /** An event from the sim on this map (a car shoving someone): horn, sparks. */
   onBump?(x: number, z: number, kind: string): void;
 }
@@ -123,6 +125,9 @@ export class ThemeInstance {
       this.movers.push({ m, obj, heading: 0 });
     });
   }
+
+  /** How hard the map is shaking the camera right now (0 to 1). */
+  rumble(): number { return this.build.rumble?.() ?? 0; }
 
   update(dt: number, tick: number, players: FrameCtx['players']) {
     this.time += dt;
