@@ -46,7 +46,7 @@ export interface Settings {
    */
   rollDirection: 'move' | 'cursor';
   /** Game rule: seconds after a roll before the next one (online, the host's pick). */
-  rollCooldown: '1' | '0.75' | '0.5';
+  rollCooldown: '1' | '0.7' | '0.5';
   /** How well a bot added to an online room plays (and the sandbox's first default). */
   botLevel: 'easy' | 'normal' | 'hard';
   /** Dev: camera framing. 'equal': every screen shape sees the same arena area. 'wide': fixed height, wider screens see more (the old way). */
@@ -85,7 +85,8 @@ export interface Settings {
   aimSensitivity: number;
 }
 
-const KEY = 'snipefight:settings:v13'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail, v12 long-stride sprint, v13 full sprint)
+const KEY = 'snipefight:settings:v14'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail, v12 long-stride sprint, v13 full sprint, v14 faster roll cooldown)
+const V13_KEY = 'snipefight:settings:v13'; // carried over, minus the roll cooldown
 const V12_KEY = 'snipefight:settings:v12'; // carried over, minus the sprint body
 const V11_KEY = 'snipefight:settings:v11'; // carried over, minus the sprint body (every older key drops it too)
 const V10_KEY = 'snipefight:settings:v10'; // carried over, minus the Rail Gun trail
@@ -97,19 +98,21 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'medium', lockOn: 'on', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '1', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock',
+  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
 
 function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) return { ...defaults, ...JSON.parse(raw) };
+    const v13 = localStorage.getItem(V13_KEY);
+    if (v13) { const saved = JSON.parse(v13); delete saved.rollCooldown; return { ...defaults, ...saved }; }
     const v12 = localStorage.getItem(V12_KEY);
-    if (v12) { const saved = JSON.parse(v12); delete saved.sprintGait; return { ...defaults, ...saved }; }
+    if (v12) { const saved = JSON.parse(v12); delete saved.rollCooldown; delete saved.sprintGait; return { ...defaults, ...saved }; }
     const v11 = localStorage.getItem(V11_KEY);
-    if (v11) { const saved = JSON.parse(v11); delete saved.sprintGait; return { ...defaults, ...saved }; }
+    if (v11) { const saved = JSON.parse(v11); delete saved.rollCooldown; delete saved.sprintGait; return { ...defaults, ...saved }; }
     const v10 = localStorage.getItem(V10_KEY);
-    if (v10) { const saved = JSON.parse(v10); delete saved.railTrail; delete saved.sprintGait; return { ...defaults, ...saved }; }
+    if (v10) { const saved = JSON.parse(v10); delete saved.rollCooldown; delete saved.railTrail; delete saved.sprintGait; return { ...defaults, ...saved }; }
     const v5 = localStorage.getItem(PREV_KEY) ?? localStorage.getItem(V8_KEY) ?? localStorage.getItem(V7_KEY) ?? localStorage.getItem(V6_KEY) ?? localStorage.getItem(V5_KEY);
     const prev = v5 ?? localStorage.getItem(V4_KEY) ?? localStorage.getItem(OLD_KEY);
     if (prev) {
@@ -118,6 +121,7 @@ function load(): Settings {
       delete saved.bodyStyle;
       delete saved.rifleStyle;
       delete saved.sprintGait;
+      delete saved.rollCooldown;
       return { ...defaults, ...saved };
     }
   } catch { /* storage unavailable: use defaults */ }
@@ -255,7 +259,7 @@ const choices: Choice<keyof Settings>[] = [
   {
     key: 'rollCooldown', label: 'Roll cooldown', dev: true,
     hint: 'Game rule. Time after a roll ends before you can roll again. A press up to 0.3 s early waits and goes off when it is ready.',
-    options: [{ value: '1', label: '1 s' }, { value: '0.75', label: '0.75 s' }, { value: '0.5', label: '0.5 s' }],
+    options: [{ value: '1', label: '1 s' }, { value: '0.7', label: '0.7 s' }, { value: '0.5', label: '0.5 s' }],
   },
   {
     key: 'powerups', label: 'Power-ups in matches', dev: true,
