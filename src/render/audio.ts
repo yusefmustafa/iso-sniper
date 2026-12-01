@@ -79,6 +79,11 @@ export class Sfx {
           this.burst({ dur: 0.6, gain: 0.12, freq: 900, q: 0.5, delay: 0.06 });
           if (e.hit === null) this.burst({ dur: 0.05, gain: 0.25, freq: 2500, q: 4, delay: 0.03 }); // wall impact
           break;
+        case 'targetHit':
+          // Practice Range: a steel ping as the target slaps down.
+          this.tone({ freq: 1250, to: 1150, dur: 0.25, gain: 0.22, type: 'triangle' });
+          this.tone({ freq: 2500, dur: 0.12, gain: 0.06, type: 'sine' });
+          break;
         case 'hit':
           this.tone({ freq: e.damage > 1 ? 70 : 110, to: 35, dur: e.damage > 1 ? 0.5 : 0.3, gain: 0.9, type: 'sine' });
           this.burst({ dur: 0.12, gain: 0.5, freq: 600, q: 1 });

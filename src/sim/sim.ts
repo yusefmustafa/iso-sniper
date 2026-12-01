@@ -2,6 +2,7 @@ import { config as defaultConfig, type Config } from '../config';
 import { defaultArena, moverAt, pickMap, seriesMaps, rayHitWorld, updateMovers, rayToCircle, rayToWorld, resolveCircle } from './arena';
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
+import { shotHitsTarget, tickTargets, TARGET_DOWN_TIME } from './rangeTargets';
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
@@ -219,6 +220,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
     else if (state.blitz && --state.blitz.respawnTicks[p.id] <= 0) blitzRespawn(state, p.id, cfg);
   }
   separatePlayers(state, cfg);
+  if (state.sandbox?.targets) tickTargets(state);
   if (state.arena.movers) bumpPlayers(state, cfg);
   if (state.phase === 'playing' && state.pool) tickPool(state, cfg, timeScale(state, cfg) / cfg.tickRate, true);
   if (state.eight) { if (state.phase === 'playing') tickEight(state, cfg); return; } // eight: no wires or power-ups
@@ -669,6 +671,8 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   const pierce = railshot || (charged && cfg.chargedPierce >= 0.5);
   const beam = railshot ? cfg.railshotBeamRadius : charged ? cfg.chargedBeamRadius : 0;
   const path = shotPath(state, p.id, ox, oz, dx, dz, beam, cfg, pierce, railshot, ricochet);
+  // Practice Range: a pop-up target on the line (before whatever stopped the shot) goes down.
+  const target = state.sandbox?.targets ? shotTarget(state, p, path, ox, oz, dx, dz, beam, pierce, cfg) : null;
   const { hits, end } = path;
   const hit = hits.length ? hits[0].id : null;
 
@@ -696,7 +700,8 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   state.stats.shots[p.id]++;
   // Blitz: shooting ends your respawn protection, so nobody fires from behind it.
   if (state.blitz) p.invulnTicks = 0;
-  let landed = false;
+  let landed = !!target;
+  if (target) { state.stats.hits[p.id]++; state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], target.t); }
   for (const h of hits) {
     const o = state.players[h.id];
     if (o.invulnTicks > 0) continue;
@@ -709,6 +714,28 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
     state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], h.t);
     if (applyHit(state, p, o, charged, h.dx, h.dz, cfg, cfg.knockback, railshot ? o.hp : undefined)) return; // the round or match just ended
   }
+}
+
+/**
+ * Practice Range: knock down the first standing target on the shot's first leg, short of where the
+ * shot stopped (cover, a wall, or the first player it hit). A shot that stops on a target ends
+ * there: its players and bounce are dropped. A piercing shot goes on through.
+ */
+function shotTarget(state: GameState, p: PlayerState, path: ReturnType<typeof shotPath>, ox: number, oz: number, dx: number, dz: number,
+  beam: number, pierce: boolean, cfg: Config) {
+  const legEnd = path.bounce ?? path.end;
+  let maxT = (legEnd.x - ox) * dx + (legEnd.z - oz) * dz;
+  if (!pierce && path.hits.length && path.hits[0].dx === dx && path.hits[0].dz === dz) maxT = Math.min(maxT, path.hits[0].t);
+  const hit = shotHitsTarget(state, ox, oz, dx, dz, maxT, beam);
+  if (!hit) return null;
+  state.sandbox!.targets![hit.index].down = secToTicks(TARGET_DOWN_TIME, cfg);
+  state.events.push({ type: 'targetHit', player: p.id, target: hit.index, x: hit.x, z: hit.z });
+  if (!pierce) {
+    path.hits.length = 0;
+    path.bounce = undefined;
+    path.end = { x: ox + dx * hit.t, z: oz + dz * hit.t, dx, dz };
+  }
+  return hit;
 }
 
 /**
@@ -899,10 +926,20 @@ function fireShotgun(state: GameState, p: PlayerState, railshot: boolean, cfg: C
   const half = (cfg.shotgunSpreadDeg / 2) * DEG;
   const pellets: { toX: number; toZ: number }[] = [];
   const nearest = new Map<number, number>(); // player -> closest pellet hit
+  let targetHit = false;
   for (let i = 0; i < n; i++) {
     const ang = n === 1 ? p.aim : p.aim - half + (2 * half * i) / (n - 1);
     const dx = dcos(ang), dz = dsin(ang);
     const { hit, dist } = traceShot(state, p.id, ox, oz, dx, dz, 0, cfg, false, { throughCover: railshot, range: cfg.shotgunRange });
+    // Practice Range: a pellet that meets a standing target first knocks it down and stops there.
+    const tg = state.sandbox?.targets ? shotHitsTarget(state, ox, oz, dx, dz, dist) : null;
+    if (tg) {
+      state.sandbox!.targets![tg.index].down = secToTicks(TARGET_DOWN_TIME, cfg);
+      state.events.push({ type: 'targetHit', player: p.id, target: tg.index, x: tg.x, z: tg.z });
+      targetHit = true;
+      pellets.push({ toX: ox + dx * tg.t, toZ: oz + dz * tg.t });
+      continue;
+    }
     pellets.push({ toX: ox + dx * dist, toZ: oz + dz * dist });
     if (hit !== null && !(nearest.get(hit)! <= dist)) nearest.set(hit, dist);
   }
@@ -919,7 +956,8 @@ function fireShotgun(state: GameState, p: PlayerState, railshot: boolean, cfg: C
   if (p.shotgunShots === 0) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim });
   state.stats.shots[p.id]++;
   if (state.blitz) p.invulnTicks = 0;
-  let landed = false;
+  let landed = targetHit;
+  if (targetHit) state.stats.hits[p.id]++;
   for (const id of hits) {
     const o = state.players[id];
     if (o.invulnTicks > 0) continue;
