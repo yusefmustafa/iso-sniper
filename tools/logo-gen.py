@@ -138,7 +138,8 @@ const CRACKS = {cracks};
 
 export const LOGO_VIEWBOX = '0 0 {r1(VW)} {r1(VH)}';
 
-export function logoSvg(intro: boolean): string {{
+/** intro: the small in-place lock-on intro. cine: extras for the full-screen reveal (render/logoIntro.ts), a shine clipped to the letters. */
+export function logoSvg(intro: boolean, cine = false): string {{
   const w = {r1(VW)};
   const brk = BRACKETS.map(([n, d]) => `<path class="b b-${{n}}" d="${{d}}"/>`).join('');
   const ticks = TICKS.map((d) => `<path class="t" d="${{d}}"/>`).join('');
@@ -146,9 +147,14 @@ export function logoSvg(intro: boolean): string {{
   const letters = LETTERS.map(([d, x]) => `<path class="l" style="--x:${{(x / w).toFixed(3)}}" d="${{d}}"/>`).join('');
   const range = RANGE.map(([x, rw]) => `<rect class="r" x="${{x}}" y="{r1(RANGE_Y)}" width="${{rw}}" height="6"/>`).join('');
   const cracks = CRACKS.map((d) => `<path d="${{d}}" pathLength="1"/>`).join('');
-  return `<svg class="sf-logo${{intro ? ' intro' : ''}}" viewBox="${{LOGO_VIEWBOX}}" role="img" aria-label="Snipefight">`
+  const shine = cine
+    ? `<defs><clipPath id="sf-letters">${{LETTERS.map(([d]) => `<path d="${{d}}"/>`).join('')}}</clipPath>`
+      + `<linearGradient id="sf-shine" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`
+      + `<g clip-path="url(#sf-letters)"><rect class="shine" x="0" y="0" width="140" height="{r1(VH)}" fill="url(#sf-shine)" transform="translate(-260 0)"/></g>`
+    : '';
+  return `<svg class="sf-logo${{intro ? ' intro' : ''}}${{cine ? ' cine' : ''}}" viewBox="${{LOGO_VIEWBOX}}" role="img" aria-label="Snipefight">`
     + `<g class="crack">${{cracks}}</g>`
-    + `<g class="word">${{letters}}</g>${{range}}`
+    + `<g class="word">${{letters}}</g>${{shine}}${{range}}`
     + `<line class="aim" x1="{r1(BX)}" y1="{r1(CY)}" x2="{r1(CX)}" y2="{r1(CY)}" pathLength="1"/>`
     + `<line class="laser" x1="{r1(BX)}" y1="{r1(CY)}" x2="{r1(BX+BW)}" y2="{r1(CY)}" pathLength="1"/>`
     + `<g class="brk">${{brk}}${{ticks}}<circle class="dot" cx="{r1(CX)}" cy="{r1(CY)}" r="5"/></g>`
