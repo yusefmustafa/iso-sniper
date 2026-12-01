@@ -337,7 +337,7 @@ export const range: ThemeFn = (ctx) => {
   }
 
   return {
-    look: { bg: 0x070a10, fog: [0x0a1018, 45, 115], hemi: [0x9ab8e0, 0x14161a, 1.15], sun: [0xc8dcff, 2.0], sunPos: [-14, 28, 8], exposure: 1.12, fpsBg: 0x0a1018 },
+    look: { bg: 0x0b1018, fog: [0x101824, 50, 125], hemi: [0x9ab8e0, 0x1c1f26, 1.4], sun: [0xc8dcff, 2.4], sunPos: [-14, 28, 8], exposure: 1.25, fpsBg: 0x101824 },
     update: (f) => {
       for (const fl of flutters) fl(f.time);
       for (const tg of targets) {
