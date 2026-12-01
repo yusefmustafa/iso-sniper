@@ -106,36 +106,68 @@ open(f'{OUT}/favicon.svg', 'w').write(FAV)
 # ---------------------------------------------------------------- game module: animated inline SVG
 CX, CY = BX + BW / 2, mid
 L = len(letters)
-# Intro, two beats. Beat 1: the Ronin Phase-blinks left to right like the game's Phase (instant blink, white shell
-# left behind, streak, shockwave, skid) clean past the word, and SNIPE flashes in along the streak. A held beat while
-# it turns and the red sight comes up. Beat 2: a stylish shot back LEFT into SNIPE; FIGHT is left behind in the
-# bullet's wake, the shot hits SNIPE (blast, shake), then the Ronin blinks away.
-# Sprites: public/logo/phase-run.webp / phase-aim.webp (aiming right, mirrored here), rendered with src/dev/duelsprite.ts.
-FEET = base + 10
-RUN_H = 132; RUN_W = RUN_H * 332 / 280
-AIM_H = 122; AIM_W = AIM_H * 244 / 280
-AIM_MX, AIM_MY = 0.9978, 0.2446               # muzzle as a fraction of the (right-facing) aim sprite
+# Intro, two beats, with a flipbook of the real Ronin (tools/logo-frames.py: the sim + Character filmed at 60 fps).
+# Beat 1: it Phase-blinks left to right (white shell left behind, streak, shockwave) clean past the word, skate-stops,
+# and SNIPE flashes in along the streak. It turns round and drops into the Rail Gun kneel; the scope glints.
+# Beat 2: the kneel shot, fired back left: FIGHT is left in the bullet's wake and the shot hits SNIPE. Then it
+# Phase-dashes out to the right.
+import json
+FR = json.load(open(f'{REPO}/tools/logo-frames.json'))
+CW, CH = FR['cell']; COLS = FR['cols']; SW, SH = FR['sheet']
+RON_H = 145                                    # standing height in viewBox units
+U = RON_H / (293 * FR['scale'])                # viewBox units per sheet px
+UPM = FR['px_per_m'] * FR['scale'] * U         # viewBox units per metre of sim movement
+CWU, CHU = CW * U, CH * U
 JX = (letters[4][1][2] + letters[5][1][0]) / 2  # the E|F seam: where the shot hits SNIPE
 TX = letters[9][1][2]                          # right edge of the T
-MUZ_X = TX + 4                                 # muzzle just past the T
-AIM_X = MUZ_X - (1 - AIM_MX) * AIM_W           # mirrored: the muzzle is at the sprite's left edge
-AIM_Y = FEET + 16 - AIM_H  # stands a little in front of the baseline so the shot runs through FIGHT
-MUZ = (MUZ_X, AIM_Y + AIM_MY * AIM_H)
-MIRROR = f'matrix(-1 0 0 1 {r1(2 * AIM_X + AIM_W)} 0)'
-RUN_Y = FEET - RUN_H
-END_C = AIM_X + AIM_W / 2                      # where the skid stops (centre)
-SKID = 46
-LAND_C = END_C - SKID                          # where the blink lands
-START_C = BX - 40                              # where it starts, left of the S
-T_BLINK, T_SHOT, TRAVEL = 0.18, 0.72, 0.08     # the bullet reaches SNIPE at T_SHOT + TRAVEL
+FEET_U = base + 16                             # a little in front of the baseline so the shot runs through FIGHT
+CELL_Y = FEET_U - FR['ground'] * U
+MUZ = (TX + 6, CELL_Y + FR['muzzle'][1] * U)
+# Cell left edge for a frame at sim x: after the blink, anchored so the kneel muzzle sits just past the T.
+POST0 = MUZ[0] - FR['muzzle'][0] * U - (FR['kneel_x'] - FR['land_x']) * UPM
+PRE0 = BX - 250                                # before the blink: left of the S
+def cell_x(t, x):
+    return PRE0 + (x - FR['pre_x']) * UPM if t < 0.18 else POST0 + (x - FR['land_x']) * UPM
+T_PRE, T_BLINK, T_SHOT, TRAVEL, T_EXIT = 0.10, 0.18, 0.85, 0.08, 1.12
+T_HIT = T_SHOT + TRAVEL
+DUR = 1.8                                      # the camera keyframes and the flipbook share this length
+CHEST = CELL_Y + CH * U * 0.42
+START_C = cell_x(0, FR['pre_x']) + CWU * 0.5
+LAND_C = cell_x(T_BLINK, FR['land_x']) + CWU * 0.5
+LAST = FR['seq'][-1]
+END_X = cell_x(T_EXIT, LAST[2])
+EXIT_TO = BX + BW + 420
 
 lt = []
 for k, (d, b) in enumerate(letters):
     if k < 5:
         t = T_BLINK + 0.03 * (b[0] - BX) / (LAND_C - BX)
     else:
-        t = T_SHOT + TRAVEL * max(0.0, (MUZ_X - b[2]) / (MUZ_X - JX))
+        t = T_SHOT + TRAVEL * max(0.0, (MUZ[0] - b[2]) / (MUZ[0] - JX))
     lt.append([d, round((b[0] - BX) / BW, 3), round(t, 3)])
+
+# Flipbook keyframes: which sheet cell shows (inner image offset) and where the cell stands (outer x), stepped.
+pct = lambda t: f'{t / DUR * 100:.3f}'.rstrip('0').rstrip('.') + '%'
+kf_cell, kf_pos = [], []
+for idx, t, x in FR['seq']:
+    cx, cy = (idx % COLS) * CW, (idx // COLS) * CH
+    kf_cell.append(f'{pct(t)}{{transform:translate(-{cx}px,-{cy}px)}}')
+    dx = cell_x(t, x)
+    if T_SHOT <= t < T_SHOT + 0.12:            # recoil kick on the kneel shot
+        dx += 9 * (1 - (t - T_SHOT) / 0.12)
+    kf_pos.append(f'{pct(t)}{{transform:translateX({dx:.1f}px)}}')
+kf_pos.append(f'{pct(T_EXIT - 0.001)}{{transform:translateX({END_X:.1f}px)}}')
+FLIP_CSS = ('@keyframes sf-ron-cell{' + ''.join(kf_cell) + '}@keyframes sf-ron-pos{' + ''.join(kf_pos) + '}')
+def cell_img(idx):
+    return f'<image href="logo/ronin-sheet.webp" x="-{(idx % COLS) * CW}" y="-{(idx // COLS) * CH}" width="{SW}" height="{SH}"/>'
+def cell_svg(cls, x, inner):
+    svg = f'<svg x="{r1(x)}" y="{r1(CELL_Y)}" width="{r1(CWU)}" height="{r1(CHU)}" viewBox="0 0 {CW} {CH}" overflow="hidden">{inner}</svg>'
+    return f'<g class="{cls}">{svg}</g>' if cls else svg
+PRE_IDX = FR['seq'][7][0]                      # last sprint frame: the shell left at the blink
+SHELL1 = cell_svg('shell', cell_x(0, FR['pre_x']), cell_img(PRE_IDX))
+SHELL2 = cell_svg('shell2', END_X, cell_img(LAST[0]))
+FLIP = (f'<g class="ronin">' + cell_svg('', 0, f'<image class="sheet" href="logo/ronin-sheet.webp" width="{SW}" height="{SH}"/>') + '</g>')
+
 SPARKS = []
 for k in range(18):
     a = (k / 18) * 2 * math.pi + (math.sin(k * 12.9898) * 0.25)
@@ -143,10 +175,11 @@ for k in range(18):
     SPARKS.append(f'M{r1(JX)} {r1(CY)}L{r1(JX + math.cos(a) * r * 1.6)} {r1(CY + math.sin(a) * r * 0.9)}')
 
 ts = f"""// Generated by tools/logo-gen.py (Target Lock direction). Rajdhani Bold outlined, so no font load is needed.
-// logoSvg(true) adds the one-time intro, in two beats: the Ronin Phase-blinks across past the word (white shell,
-// streak, shockwave, skid) and SNIPE flashes in; a held beat as it turns and the red sight comes up; then the snipe,
-// fired back left: FIGHT is left in the bullet's wake, it hits SNIPE (blast, shockwave, sparks, camera punch-in and
-// heavy shake), and the Ronin blinks away.
+// logoSvg(true) adds the one-time intro, in two beats, with a flipbook of the real Ronin (public/logo/ronin-sheet.webp,
+// filmed from the game by tools/logo-frames.py): it Phase-blinks across past the word (white shell, streak,
+// shockwave, skate stop) and SNIPE flashes in; it turns round into the Rail Gun kneel; the kneel shot goes back left,
+// FIGHT is left in the bullet's wake and it hits SNIPE (blast, shockwave, sparks, camera punch-in and heavy shake);
+// then it Phase-dashes out to the right.
 // Every logo then keeps a live idle loop: reticle sway, a laser sweep, re-lock and a smaller shot. CSS: .sf-logo in style.css.
 
 const BRACKETS: [string, string][] = {[list(p) for p in brk]};
@@ -155,6 +188,8 @@ const TICKS = {ticks};
 const LETTERS: [string, number, number][] = {lt};
 const RANGE: [number, number][] = {[[round(x, 1), w] for x, w in rng]};
 const SPARKS = {SPARKS};
+// The flipbook's stepped keyframes (generated from the film's timing).
+const FLIP_CSS = {json.dumps(FLIP_CSS)};
 
 export const LOGO_VIEWBOX = '0 0 {r1(VW)} {r1(VH)}';
 
@@ -164,25 +199,22 @@ export function logoSvg(intro: boolean): string {{
   const letter = ([d, x, t]: [string, number, number]) => `<path class="l" style="--x:${{x}};--t:${{t}}s" d="${{d}}"/>`;
   const word = `<g class="snipe">${{LETTERS.slice(0, 5).map(letter).join('')}}</g><g class="fight">${{LETTERS.slice(5).map(letter).join('')}}</g>`;
   const range = RANGE.map(([x, rw]) => `<rect class="r" x="${{x}}" y="{r1(RANGE_Y)}" width="${{rw}}" height="6"/>`).join('');
-  const run = (cls: string, c: number) => `<image class="${{cls}}" href="logo/phase-run.webp" x="${{(c - {r1(RUN_W / 2)}).toFixed(1)}}" y="{r1(RUN_Y)}" width="{r1(RUN_W)}" height="{RUN_H}"/>`;
   // Drawn under the word, so the Ronin stands behind the letters.
   const actors = intro
-    ? `<defs><filter id="sf-shell" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0"/><feGaussianBlur stdDeviation="1"/></filter>`
-      + `<filter id="sf-phase" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0.24  0 0 0 0 0.88  0 0 0 0 1  0 0 0 0.8 0"/><feGaussianBlur stdDeviation="2"/></filter></defs>`
-      + `<line class="streak" x1="{r1(START_C)}" y1="{r1(RUN_Y + RUN_H * 0.45)}" x2="{r1(LAND_C)}" y2="{r1(RUN_Y + RUN_H * 0.45)}"/>`
-      + run('shell', {r1(START_C)}) + run('pre', {r1(START_C)}) + run('slider', {r1(LAND_C)})
-      + `<g transform="{MIRROR}"><image class="shooter" href="logo/phase-aim.webp" x="{r1(AIM_X)}" y="{r1(AIM_Y)}" width="{r1(AIM_W)}" height="{AIM_H}"/>`
-      + `<image class="shell2" href="logo/phase-aim.webp" x="{r1(AIM_X)}" y="{r1(AIM_Y)}" width="{r1(AIM_W)}" height="{AIM_H}"/></g>`
+    ? `<style>${{FLIP_CSS}}</style><defs><filter id="sf-shell" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0"/><feGaussianBlur stdDeviation="1"/></filter></defs>`
+      + `<line class="streak" x1="{r1(START_C)}" y1="{r1(CHEST)}" x2="{r1(LAND_C)}" y2="{r1(CHEST)}"/>`
+      + `<line class="streak2" x1="{r1(END_X + CWU * 0.5)}" y1="{r1(CHEST)}" x2="{r1(EXIT_TO)}" y2="{r1(CHEST)}"/>`
+      + `{SHELL1}{SHELL2}{FLIP}`
     : '';
   const fx = intro
-    ? `<circle class="pwave" cx="{r1(START_C)}" cy="{r1(RUN_Y + RUN_H * 0.45)}" r="30"/>`
+    ? `<circle class="pwave" cx="{r1(START_C)}" cy="{r1(CHEST)}" r="30"/>`
+      + `<circle class="pwave2" cx="{r1(END_X + CWU * 0.5)}" cy="{r1(CHEST)}" r="30"/>`
       + `<line class="sight" x1="{r1(MUZ[0])}" y1="{r1(MUZ[1])}" x2="{r1(JX)}" y2="{r1(MUZ[1])}" pathLength="1"/>`
       + `<line class="shot" x1="{r1(MUZ[0])}" y1="{r1(MUZ[1])}" x2="{r1(JX)}" y2="{r1(MUZ[1])}" pathLength="1"/>`
       + `<circle class="muzzle" cx="{r1(MUZ[0])}" cy="{r1(MUZ[1])}" r="18"/>`
       + `<g class="sparks">${{SPARKS.map((d) => `<path d="${{d}}" pathLength="1"/>`).join('')}}</g>`
       + `<circle class="burst" cx="{r1(JX)}" cy="{r1(CY)}" r="20"/>`
       + `<circle class="wave" cx="{r1(JX)}" cy="{r1(CY)}" r="30"/>`
-      + `<circle class="pwave2" cx="{r1(END_C)}" cy="{r1(AIM_Y + AIM_H * 0.5)}" r="30"/>`
     : '';
   return `<svg class="sf-logo${{intro ? ' intro' : ''}}" viewBox="${{LOGO_VIEWBOX}}" role="img" aria-label="Snipefight">`
     + actors + `<g class="word">${{word}}</g>${{range}}`
@@ -194,4 +226,4 @@ export function logoSvg(intro: boolean): string {{
 }}
 """
 open(f'{REPO}/src/render/logo.ts', 'w').write(ts)
-print('viewBox', VW, VH, 'start', START_C, 'land', LAND_C, 'end', END_C, 'muzzle', MUZ, 'times', [l[2] for l in lt])
+print('muzzle', MUZ, 'land', LAND_C, 'end', END_X, 'post0', POST0, 'cell', CWU, CHU, 'times', [l[2] for l in lt])
