@@ -31,6 +31,39 @@ export interface MapDef {
   practice?: { x: number; z: number };
   /** How the two halves match up: turned 180 degrees (default), or mirrored across x = 0 or z = 0. */
   symmetry?: 'rot' | 'mirrorX' | 'mirrorZ';
+  /** With BIG_FROM or more players the whole map grows by this much each way (default BIG_SCALE). */
+  big?: number;
+}
+
+/**
+ * Bigger lobbies get bigger maps (yusef, 2026-12-01): up to four players a map plays at its own
+ * size; with five or six it grows by its `big` scale, cover and all, so each player keeps about the
+ * floor space they have in a four-player game. The 2026-12-01 stress test (six bots) found ~1.25x
+ * each way brought lives, spawn deaths and engagement range back to four-player levels.
+ */
+export const BIG_FROM = 5;
+export const BIG_SCALE = 1.25;
+const bigMaps = new Map<string, MapDef>();
+export function mapForPlayers(map: MapDef, players: number): MapDef {
+  const s = map.big ?? BIG_SCALE;
+  if (players < BIG_FROM || s === 1) return map;
+  let m = bigMaps.get(map.id);
+  if (m) return m;
+  const q = (v: number) => Math.round(v * s * 100) / 100 || 0;
+  const pt = <T extends { x: number; z: number }>(p: T): T => ({ ...p, x: q(p.x), z: q(p.z) });
+  const box = <T extends { x: number; z: number; w: number; d: number }>(b: T): T => ({ ...pt(b), w: q(b.w), d: q(b.d) });
+  m = {
+    ...map, width: q(map.width), depth: q(map.depth), boxes: map.boxes.map(box), duel: map.duel.map(pt), corners: map.corners.map(pt),
+    respawns: map.respawns.map(pt),
+    ...(map.holes ? { holes: map.holes.map(box) } : {}),
+    ...(map.brush ? { brush: map.brush.map(box) } : {}),
+    ...(map.powerSpots ? { powerSpots: map.powerSpots.map(pt) } : {}),
+    ...(map.practice ? { practice: pt(map.practice) } : {}),
+    // Vehicles drive the longer path at the same speed.
+    ...(map.movers ? { movers: map.movers.map((v) => ({ ...v, path: v.path.map(pt), period: Math.round(v.period * s) })) } : {}),
+  };
+  bigMaps.set(map.id, m);
+  return m;
 }
 
 const H = 1.6;
@@ -149,7 +182,7 @@ export function spawnsFor(players: number, map: MapDef = YARD): Arena['spawns'] 
 }
 
 export function defaultArena(players = 2, mapId = DEFAULT_MAP): Arena {
-  const map = MAPS[mapId] ?? YARD;
+  const map = mapForPlayers(MAPS[mapId] ?? YARD, players);
   const arena: Arena = {
     map: map.id,
     width: map.width,
