@@ -1,5 +1,5 @@
 import type { Config } from '../config';
-import { rayToWorld } from '../sim/arena';
+import { BRUSH_SEE, concealed, rayToWorld } from '../sim/arena';
 import { aimThrough, hitRadius, shotOrigin } from '../sim/sim';
 import type { GameState } from '../sim/types';
 
@@ -22,6 +22,7 @@ export function touchAssist(state: GameState, me: number, pos: { x: number; z: n
     if (o.id === me || o.hp <= 0) continue;
     const dist = Math.hypot(o.x - pos.x, o.z - pos.z);
     if (dist < 0.5 || dist > cfg.shotRange) continue;
+    if (dist > BRUSH_SEE && concealed(state.arena, o)) continue; // no help finding someone in the brush
     const toward = aimThrough(pos.x, pos.z, o.x, o.z);
     const diff = wrap(toward - aim);
     const window = Math.atan((hitRadius(o, cfg) + ASSIST_REACH) / dist);
