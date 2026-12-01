@@ -163,7 +163,7 @@ def cell_img(idx):
 def cell_svg(cls, x, inner):
     svg = f'<svg x="{r1(x)}" y="{r1(CELL_Y)}" width="{r1(CWU)}" height="{r1(CHU)}" viewBox="0 0 {CW} {CH}" overflow="hidden">{inner}</svg>'
     return f'<g class="{cls}">{svg}</g>' if cls else svg
-PRE_IDX = FR['seq'][7][0]                      # last sprint frame: the shell left at the blink
+PRE_IDX = FR['pre_cell']                       # last sprint frame: the shell left at the blink
 SHELL1 = cell_svg('shell', cell_x(0, FR['pre_x']), cell_img(PRE_IDX))
 SHELL2 = cell_svg('shell2', END_X, cell_img(LAST[0]))
 FLIP = (f'<g class="ronin">' + cell_svg('', 0, f'<image class="sheet" href="logo/ronin-sheet.webp" width="{SW}" height="{SH}"/>') + '</g>')
