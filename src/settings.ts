@@ -208,12 +208,12 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'lockOn', label: 'Lock-on (touch, controller)',
-    hint: 'Hip fire only. On touch you are always locked onto someone, and the HIPFIRE stick moves the lock to whoever it points at. On a controller, point the aim stick roughly at a player and your aim locks onto them, following them as you both move, even after you let go. Point well away to let go. The laser is always aimed by hand. Mouse never locks.',
+    hint: 'Hip fire only. On touch you are always locked onto someone, and the SHOOT stick moves the lock to whoever it points at. On a controller, point the aim stick roughly at a player and your aim locks onto them, following them as you both move, even after you let go. Point well away to let go. The laser is always aimed by hand. Mouse never locks.',
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'touchLock', label: 'Touch hip lock', dev: true,
-    hint: 'Phones and tablets, hip fire. Always: you are always locked onto someone (the nearest player to start); push the HIPFIRE stick toward someone else to move the lock onto them. On point: the controller way, it locks only when you point the stick at someone.',
+    hint: 'Phones and tablets, hip fire. Always: you are always locked onto someone (the nearest player to start); push the SHOOT stick toward someone else to move the lock onto them. On point: the controller way, it locks only when you point the stick at someone.',
     options: [{ value: 'always', label: 'Always' }, { value: 'point', label: 'On point' }],
   },
   {
@@ -233,7 +233,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'touchAimFrom', label: 'Touch Aim starts', dev: true,
-    hint: 'Phones and tablets: where the laser starts when you press AIM. On crosshair: where a hipfire tap would go. In hip spread: a random spot where a hip shot could land.',
+    hint: 'Phones and tablets: where the laser starts when you press AIM. On crosshair: where a SHOOT tap would go. In hip spread: a random spot where a hip shot could land.',
     options: [{ value: 'crosshair', label: 'On crosshair' }, { value: 'spread', label: 'In hip spread' }],
   },
   {
