@@ -75,10 +75,10 @@ export const config = {
   railshotShots: 1, // Rail Gun: this many charged shots (Aim kneels and charges) as huge lethal beams through cover
   railshotBeamRadius: 0.25, // (was 0.4; cut to the old Rail Shot's width 2026-11-30) Rail Gun: hits (and its trail burns) anyone within this many meters of the line
   railTrailTime: 0.25, // (was 0.5, cut 2026-11-30) Rail Gun: seconds its line stays lethal after the blast (0 = no trail)
-  shotgunShots: 3, // Shotgun: this many blasts, then you drop it
+  shotgunShots: 2, // (was 3; cut 2026-12-01 with the range, stress test: 3.8x the kill rate) Shotgun: this many blasts, then you drop it
   shotgunSpreadDeg: 28, // cone the pellets fill
   shotgunPellets: 9,
-  shotgunRange: 7.2, // (was 8; cut 10% 2026-11-30) pellets stop after this many meters
+  shotgunRange: 6, // (was 8, then 7.2; cut to 6 on 2026-12-01) pellets stop after this many meters
   shotgunBoltTime: 0.7, // pump time between blasts
   shotgunKnockback: 2.4, // meters of push on hit (a sniper hit is knockback)
   ricochetShots: 3, // Ricochet: this many rifle shots bounce off the first wall they hit (angle in = angle out)

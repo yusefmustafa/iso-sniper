@@ -5,7 +5,7 @@ import { settings } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
 import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
-import { rayToWorld } from '../sim/arena';
+import { BRUSH_SEE, concealed, rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
 import { PoolFx } from './pool';
@@ -21,6 +21,8 @@ import { BODY_TOP, pickBody, type AimBody } from '../input/aimPick';
 import { CAM_DIST, camTune, OLD_PITCH, pitchRad } from './camTune';
 import { DEFAULT_LOOK, ThemeInstance, type Look } from './maps/theme';
 import { THEMES } from './maps';
+import { RangeTargetsFx } from './rangeTargets';
+import { shotHitsTarget } from '../sim/rangeTargets';
 
 /**
  * The renderer only reads game state and sim events. It never changes the
@@ -45,6 +47,8 @@ interface PlayerView {
   color: number;
   glow: THREE.Mesh;
   shell: THREE.Group; // FPS Railgun: the invulnerable shell while scoped
+  hide: number; // 0..1, how hidden in the brush this player is drawn (eased)
+  bodyMats: THREE.MeshStandardMaterial[] | null; // the body's own materials, faded in the brush
   shellAmt: number; // 0..1, grows in when the scope goes up
 }
 
@@ -91,6 +95,7 @@ export class GameRenderer {
   private glintTexture: THREE.Texture | null = null;
   private deaths = new DeathFx(this.scene);
   private powerups = new PowerupFx(this.scene);
+  private rangeTargets = new RangeTargetsFx(this.scene);
   private rail = new RailFx(this.scene, typeof document !== 'undefined' ? document.body : null);
   private eight = new EightFx(this.scene);
   private yaw = Math.PI / 4;
@@ -111,6 +116,10 @@ export class GameRenderer {
   private warmed = false;
   /** FPS Railgun (practice): this player sees in first person while scoped. Set by main. */
   fpsPlayer: number | null = null;
+  /** Whose eyes the match is seen through (brush hides the others from them); null sees everyone. */
+  viewer: number | null = null;
+  /** Players drawn hidden in the brush this frame (the HUD hides their tags too). */
+  readonly hiddenInBrush: boolean[] = [];
   readonly fpsCamera = new THREE.PerspectiveCamera(FPS_FOV, 1, 0.05, 140);
   /**
    * Rail Gun beams (both kinds) the camera keeps in the shot for a moment after the blast, so a
@@ -395,7 +404,7 @@ export class GameRenderer {
     this.scene.add(root);
     for (const gh of char.ghosts) this.scene.add(gh.root); // Phase afterimages live in world space
     this.scene.add(char.fx); // and the Phase slide sparks and skid marks
-    return { char, laserOuter, laserCore, ring, glow, alive: true, hitDir: { x: 1, z: 0 }, color: PLAYER_COLORS[i], shell, shellAmt: 0 };
+    return { char, laserOuter, laserCore, ring, glow, alive: true, hitDir: { x: 1, z: 0 }, color: PLAYER_COLORS[i], shell, shellAmt: 0, hide: 0, bodyMats: null };
   }
 
   /** React to sim events with one-off effects. */
@@ -456,6 +465,9 @@ export class GameRenderer {
         this.theme?.bump(e.x, e.z, e.kind);
         this.spawnSparks(e.x, e.z, 0xffe2b0, 8);
         this.addTrauma(0.3);
+      } else if (e.type === 'targetHit') {
+        this.rangeTargets.hit(e.target);
+        this.spawnSparks(e.x, e.z, 0x7ff0ff, 12);
       } else if (e.type === 'hit') {
         this.views[e.player].char.flash = 0.12;
         this.views[e.player].hitDir = { x: e.dirX, z: e.dirZ };
@@ -660,10 +672,29 @@ export class GameRenderer {
     }
     this.updateEffects(dt);
     this.powerups.update(state, dt);
+    this.rangeTargets.update(state, state.tick - 1 + alpha, dt);
     this.rail.update(state, dt);
     this.pool.update(state, alpha, dt);
     this.eight.update(state, alpha, dt);
     this.renderer.render(this.scene, this.firstPerson ? this.fpsCamera : this.camera);
+  }
+
+  /** Fade a player's body (its own lit materials) to `a`; 1 puts it back exactly as it was. */
+  private fadeBody(v: PlayerView, a: number) {
+    if (!v.bodyMats) {
+      if (a >= 1) return;
+      const set = new Set<THREE.MeshStandardMaterial>();
+      v.char.root.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        for (const mm of Array.isArray(m) ? m : m ? [m] : []) if (mm instanceof THREE.MeshStandardMaterial && !mm.transparent) set.add(mm);
+      });
+      v.bodyMats = [...set];
+    }
+    const faded = a < 0.999;
+    for (const m of v.bodyMats) {
+      if (m.transparent !== faded) { m.transparent = faded; m.needsUpdate = true; }
+      m.opacity = faded ? a : 1;
+    }
   }
 
   private updatePlayerView(state: GameState, p: PlayerState, v: PlayerView, pos: { x: number; z: number }, dt: number, frozen: boolean) {
@@ -692,9 +723,21 @@ export class GameRenderer {
       (cage.material as THREE.MeshBasicMaterial).opacity = a * (0.22 + 0.1 * Math.sin(this.time * 5));
     }
 
+    // Brush: someone else hiding in it shows only faintly, with no laser, ring or tag; you, in
+    // it, show half see-through so you know you're hidden. Close up, or after a shot, it doesn't hide.
+    const me = this.viewer !== null ? state.players[this.viewer] : undefined;
+    const inBush = alive && concealed(state.arena, p);
+    const hidden = inBush && !!me && me.id !== p.id && Math.hypot(me.x - p.x, me.z - p.z) > BRUSH_SEE;
+    this.hiddenInBrush[p.id] = hidden;
+    const wantHide = hidden ? 1 : inBush && me?.id === p.id ? 0.5 : 0;
+    v.hide += (wantHide - v.hide) * Math.min(1, dt * 10);
+    if (v.hide < 0.003) v.hide = 0;
+    this.fadeBody(v, 1 - v.hide * 0.8); // fully hidden: 20% visible
+    v.glow.visible = !hidden;
+
     // Laser: from the muzzle to the first wall or player along the aim.
     const mods = shotMods(p);
-    const showLaser = alive && p.ads && state.phase !== 'countdown' && !mods.shotgun; // the shotgun always fires its cone
+    const showLaser = alive && p.ads && state.phase !== 'countdown' && !mods.shotgun && !hidden; // the shotgun always fires its cone
     v.laserOuter.visible = v.laserCore.visible = showLaser;
     if (showLaser) {
       // The exact line a shot takes (the sim's), so whatever the laser stops on is what a shot hits,
@@ -708,9 +751,12 @@ export class GameRenderer {
       // Once the empowered shot is ready the laser stops where the thick beam would (at the wall when it
       // pierces), and shows its width.
       // In eight the shot ignores players and stops on the first ball.
-      const end = state.eight
+      const pierces = superShot || (charged && config.chargedPierce >= 0.5);
+      let end = state.eight
         ? Math.min(rayToWorld(state.arena, o0.x, o0.z, fwdX, fwdZ, config.shotRange), firstBall(state.eight, o0.x, o0.z, fwdX, fwdZ).dist)
-        : traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, beamR, config, superShot || (charged && config.chargedPierce >= 0.5), { throughCover: superShot }).dist;
+        : traceShot(state, p.id, o0.x, o0.z, fwdX, fwdZ, beamR, config, pierces, { throughCover: superShot }).dist;
+      // Practice Range: the laser stops on a standing target the way the shot will.
+      if (state.sandbox?.targets && !pierces) end = shotHitsTarget(state, o0.x, o0.z, fwdX, fwdZ, end, beamR)?.t ?? end;
       const tip = Math.min(end, MUZZLE_REACH - (settings.rifleLength === 'short' ? 0.28 : 0) - MUZZLE_OFFSET * 0.5);
       const ox = o0.x + fwdX * tip, oz = o0.z + fwdZ * tip;
       const dist = Math.max(0.001, end - tip);
@@ -745,7 +791,7 @@ export class GameRenderer {
       ringMat.color.setHex(isCharged(p) ? 0xffffff : PLAYER_COLORS[p.id]);
     }
     v.ring.geometry = this.ringGeoms[Math.round(frac * 32)];
-    v.ring.visible = alive && frac > 0;
+    v.ring.visible = alive && frac > 0 && !this.hiddenInBrush[p.id];
   }
 
   /**

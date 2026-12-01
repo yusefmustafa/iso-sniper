@@ -259,7 +259,7 @@ describe('pickups', () => {
   it('practice has a pad for every power-up, which refills after being taken', () => {
     const g = createSandbox(1);
     expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fpsrail', 'phase', 'railshot', 'ricochet', 'shield', 'shotgun', 'tripwire']);
-    const pad = PRACTICE_PADS[2];
+    const pad = g.pickups.find((q) => q.kind === PRACTICE_PADS[2].kind)!;
     g.players[0].x = pad.x; g.players[0].z = pad.z;
     step(g, [emptyCommand(), emptyCommand()]);
     expect(g.players[0].shotgunShots).toBe(config.shotgunShots);

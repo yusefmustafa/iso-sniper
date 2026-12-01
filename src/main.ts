@@ -9,7 +9,7 @@ import { touchAssist } from './input/assist';
 import { FpsAim } from './input/fpsAim';
 import { Gamepad } from './input/gamepad';
 import { FpsTouch, ScopeHud } from './render/scope';
-import { PRACTICE_MAPS, MAPS, rayToWorld } from './sim/arena';
+import { BRUSH_SEE, concealed, PRACTICE_MAPS, MAPS, rayToWorld } from './sim/arena';
 import { lockHook } from './input/lockOn';
 import { broadcastMesh, type Mesh } from './net/mesh';
 import { FULL_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from './net/lobby';
@@ -359,7 +359,9 @@ lockHook.fn = (pos, stickAim, laser) => {
     const cue = state.eight.balls[0];
     return lockHook.lock.update(me, pos, stickAim, [...state.players.map(() => ({ x: 0, z: 0, alive: false })), { x: cue.x, z: cue.z, alive: !cue.down }]);
   }
-  return lockHook.lock.update(me, pos, stickAim, state.players.map((o) => ({ x: o.x, z: o.z, alive: o.hp > 0 })));
+  // No lock-on onto someone hidden in the brush (unless they're close).
+  const hidden = (o: PlayerState) => Math.hypot(o.x - pos.x, o.z - pos.z) > BRUSH_SEE && concealed(state.arena, o);
+  return lockHook.lock.update(me, pos, stickAim, state.players.map((o) => ({ x: o.x, z: o.z, alive: o.hp > 0 && !hidden(o) })));
 };
 
 if (touch) {
@@ -949,10 +951,11 @@ function frame(now: number) {
   } else {
     const { s, p } = displayState(dt);
     renderer.fpsPlayer = mode === 'practice' && !BOT ? 0 : null; // FPS Railgun: practice only
+    renderer.viewer = BOT ? null : mode === 'online' && session ? session.local : 0; // brush hides others from this player
     renderer.render(s, p, Math.min(1, acc / TICK), dt, state.hitstop > 0);
     const toScreen = (x: number, y: number, z: number) => renderer.worldToScreen(x, y, z);
     const me = mode === 'online' && session ? session.local : 0;
-    hud.update(s, toScreen, labels, BOT ? null : me);
+    hud.update(s, toScreen, labels, BOT ? null : me, renderer.hiddenInBrush);
     const sources = s.players.map((_, i) => (i === me ? { mouse: input.active === kbm ? kbm.cursor : null, push: input.active.aimPush } : null));
     if (renderer.firstPerson) cursor.clear(); // the scope is the crosshair
     else cursor.draw(s, renderer.positions, sources, toScreen, renderer.screenToWorld, dt);
