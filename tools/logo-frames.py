@@ -1,0 +1,47 @@
+"""Builds the logo intro's Ronin flipbook from frames filmed with the dev page duelsprite.html (window.film).
+
+usage: python3 tools/logo-frames.py <film dir>   (the dir holds 000.png.. and meta.json from window.film)
+Writes public/logo/ronin-sheet.webp and tools/logo-frames.json (read by tools/logo-gen.py).
+
+The film is the real sim + Character at 60 fps, camera following the player: a sprint, a Phase blink right with the
+skate stop, a turn to face left, the Rail Gun kneel and charge, the shot, then a Phase blink out to the right.
+"""
+import json, os, sys
+from PIL import Image
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+src = sys.argv[1]
+meta = json.load(open(f'{src}/meta.json'))
+CROP = (8, 134, 507, 497)          # union of every frame's opaque box
+SCALE = 0.6                        # sheet px per film px
+COLS = 8
+PX_PER_M = 600 / (2 * 8 * 0.23087)  # film: 600 px tall view, camera 8 m away, fov 26 (tan 13 deg)
+MUZZLE = (20, 293)                 # kneel muzzle in film px
+GROUND = 466                       # feet line in film px
+
+# (film frame, seconds into the intro) for every frame the flipbook shows
+seq = []
+seq += [(f, 0.10 + (f - 4) * 0.01) for f in range(4, 12)]           # sprint in
+seq += [(f, 0.18 + (f - 12) / 60) for f in range(12, 28)]           # blink lands, skate stop
+seq += [(f, 0.447 + (f - 28) / 120) for f in range(28, 49, 2)]      # turn round to face left and drop to the kneel
+seq += [(f, 0.62 + (f - 50) * 0.23 / 44) for f in range(50, 95, 4)] # kneel, charging (the scope glints)
+seq += [(f, 0.85 + (f - 99) / 60) for f in range(99, 114)]          # the shot and the hold after it
+seq += [(f, 1.085 + (f - 114) / 60) for f in range(114, 116)]       # up, about to blink out
+frames = sorted({f for f, _ in seq})
+cw, ch = round((CROP[2] - CROP[0]) * SCALE), round((CROP[3] - CROP[1]) * SCALE)
+rows = (len(frames) + COLS - 1) // COLS
+sheet = Image.new('RGBA', (cw * COLS, ch * rows), (0, 0, 0, 0))
+for k, f in enumerate(frames):
+    im = Image.open(f'{src}/{f:03d}.png').convert('RGBA').crop(CROP).resize((cw, ch), Image.LANCZOS)
+    sheet.alpha_composite(im, ((k % COLS) * cw, (k // COLS) * ch))
+os.makedirs(f'{REPO}/public/logo', exist_ok=True)
+sheet.save(f'{REPO}/public/logo/ronin-sheet.webp', 'WEBP', quality=74, method=6)
+xs = {m['i']: m['x'] for m in meta}
+out = {
+    'cell': [cw, ch], 'cols': COLS, 'sheet': list(sheet.size), 'scale': SCALE, 'px_per_m': PX_PER_M,
+    'muzzle': [(MUZZLE[0] - CROP[0]) * SCALE, (MUZZLE[1] - CROP[1]) * SCALE], 'ground': (GROUND - CROP[1]) * SCALE,
+    'seq': [[frames.index(f), round(t, 4), xs[f]] for f, t in seq],
+    'land_x': xs[12], 'kneel_x': xs[90], 'pre_x': xs[11],
+}
+json.dump(out, open(f'{REPO}/tools/logo-frames.json', 'w'))
+print('frames', len(frames), 'sheet', sheet.size, os.path.getsize(f'{REPO}/public/logo/ronin-sheet.webp') // 1024, 'KB')
