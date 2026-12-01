@@ -1,4 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 /**
  * The dev build (VITE_DEV_TOOLS=1, published at snipefight.com/dev/) keeps the internal tools
@@ -13,7 +15,15 @@ function devBuildPage(): Plugin {
     transformIndexHtml(html) {
       return html
         .replace('<title>Snipefight</title>', '<title>Snipefight (dev)</title>\n    <meta name="robots" content="noindex, nofollow" />')
+        .replaceAll('https://snipefight.com/', 'https://snipefight.com/dev/') // its link previews use its own cards
         .replace('<body>', '<body>\n    <div style="position:fixed;top:6px;right:50%;transform:translateX(50%);z-index:9999;pointer-events:none;font:700 11px/1 system-ui,sans-serif;letter-spacing:.12em;color:#14161c;background:#ffd23f;padding:4px 8px;border-radius:4px;opacity:.85">' + tag + '</div>');
+    },
+    // The match-link pages (public/N/) are copied as is: point their preview cards and links at /dev/ too.
+    writeBundle(opts) {
+      for (const n of [1, 2, 3]) {
+        const f = join(opts.dir ?? 'dist', String(n), 'index.html');
+        if (existsSync(f)) writeFileSync(f, readFileSync(f, 'utf8').replaceAll('https://snipefight.com/', 'https://snipefight.com/dev/'));
+      }
     },
   };
 }
