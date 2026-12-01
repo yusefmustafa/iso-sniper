@@ -174,8 +174,7 @@ describe('FPS Railgun (practice test)', () => {
     // Production practice has no test pads, even after a reset.
     const prod = createSandbox(1, undefined, false);
     expect(prod.pickups.some((k) => k.kind === 'fpsrail')).toBe(false);
-    expect(prod.pickups.some((k) => k.kind === 'shield')).toBe(false); // the Shield is dev only too
-    expect(prod.pickups.length).toBe(5);
+    expect(prod.pickups.length).toBe(6);
     resetSandbox(prod);
     expect(prod.pickups.some((k) => k.kind === 'fpsrail')).toBe(false);
   });
@@ -562,21 +561,8 @@ describe('match spawns', () => {
       for (let i = 0; i < T(config.pickupInterval * 4); i++) { step(g, [emptyCommand(), emptyCommand()]); for (const k of g.pickups) seen.add(k.kind); }
     }
     expect(seen.has('railshot')).toBe(true);
-    expect(seen.has('shield')).toBe(false); // prod: no Shield (config.shieldSpawns is off)
-    expect(seen.size).toBe(MATCH_SPAWN_KINDS.length - 1);
-    expect(createSandbox(1).pickups.some((k) => k.kind === 'railshot')).toBe(true);
-  });
-
-  it('the Shield spawns only when the host is a dev build', () => {
-    const cfg = { ...config, shieldSpawns: 1 };
-    const seen = new Set<string>();
-    for (let seed = 1; seed <= 40; seed++) {
-      const g = duel(seed);
-      g.players[0].x = -100; g.players[1].x = 100;
-      g.pickupClock = 1;
-      for (let i = 0; i < T(cfg.pickupInterval * 4); i++) { step(g, [emptyCommand(), emptyCommand()], cfg); for (const k of g.pickups) seen.add(k.kind); }
-    }
     expect(seen.size).toBe(MATCH_SPAWN_KINDS.length);
+    expect(createSandbox(1).pickups.some((k) => k.kind === 'railshot')).toBe(true);
   });
 });
 
