@@ -60,7 +60,10 @@ export function mapForPlayers(map: MapDef, players: number): MapDef {
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map(pt) } : {}),
     ...(map.practice ? { practice: pt(map.practice) } : {}),
     // Vehicles drive the longer path at the same speed.
-    ...(map.movers ? { movers: map.movers.map((v) => ({ ...v, path: v.path.map(pt), period: Math.round(v.period * s) })) } : {}),
+    ...(map.movers ? { movers: map.movers.map((v) => v.keys
+      // A struck ball keeps its timing: the bigger table, and the ball, are scaled with it (it rolls a touch faster).
+      ? { ...v, len: q(v.len), wid: q(v.wid), h: q(v.h), keys: v.keys.map((k) => ({ ...k, x: Math.round(k.x * s * 1000) / 1000 || 0, z: Math.round(k.z * s * 1000) / 1000 || 0 })) }
+      : { ...v, path: v.path.map(pt), period: Math.round(v.period * s) }) } : {}),
   };
   bigMaps.set(map.id, m);
   return m;
@@ -212,6 +215,7 @@ const lengths = new WeakMap<MoverDef, number>();
  * (a unit vector along the leg it is on) and its box, which turns with the leg.
  */
 export function moverAt(m: MoverDef, t: number) {
+  if (m.keys) return keyedAt(m, m.keys, t);
   let total = lengths.get(m);
   if (total === undefined) { total = pathLength(m); lengths.set(m, total); }
   if (m.from !== undefined && t < m.from) t = m.from;
@@ -235,6 +239,34 @@ export function moverAt(m: MoverDef, t: number) {
   }
   const a = m.path[0];
   return { x: a.x, z: a.z, hx: 1, hz: 0, w: m.len, d: m.wid, leg: 0, along: 0 };
+}
+
+/** Where in its period a mover is at tick t. */
+export function moverPhase(m: MoverDef, t: number): number {
+  if (m.from !== undefined && t < m.from) t = m.from;
+  return (((t + m.offset) % m.period) + m.period) % m.period;
+}
+
+/** A keyed mover (see MoverDef.keys): straight between the two keys either side of tick t. */
+function keyedAt(m: MoverDef, ks: NonNullable<MoverDef['keys']>, t: number) {
+  const phase = moverPhase(m, t);
+  let lo = 0, hi = ks.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ks[mid].t <= phase) lo = mid; else hi = mid - 1; }
+  const a = ks[lo], b = ks[lo + 1] ?? { t: m.period, x: ks[0].x, z: ks[0].z };
+  const k = b.t > a.t ? (phase - a.t) / (b.t - a.t) : 0;
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const len = Math.sqrt(dx * dx + dz * dz);
+  return { x: a.x + dx * k, z: a.z + dz * k, hx: len > 0 ? dx / len : 1, hz: len > 0 ? dz / len : 0, w: m.len, d: m.wid, leg: lo, along: 0 };
+}
+
+/** A keyed mover rolling slower than this (m/s) is at rest: it blocks, but runs nobody over. */
+export const KEYED_ROLL = 1;
+/** Is this mover on the move at tick t (always, for one on a path; a struck ball only while it rolls)? */
+export function moverMoving(m: MoverDef, t: number, tickRate = 60): boolean {
+  if (!m.keys) return true;
+  const a = moverAt(m, t), b = moverAt(m, t - 1);
+  const dx = a.x - b.x, dz = a.z - b.z;
+  return (dx * dx + dz * dz) * tickRate * tickRate >= KEYED_ROLL * KEYED_ROLL;
 }
 
 /** Put every mover's box where its path has it at this tick. Called at the start of each sim step. */

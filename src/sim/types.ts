@@ -185,6 +185,15 @@ export interface MoverDef {
    * "they should all kill you"). Only small, clearly harmless things are spared: set this for those.
    */
   harmless?: boolean;
+  /**
+   * Instead of a steady speed along `path`, where it is at given ticks of the period (the first
+   * at tick 0), in between in a straight line. A pool ball struck by an unseen cue (Pool Hall):
+   * resting, then rolling fast and slowing to a stop. `path` is unused then. A keyed mover only
+   * runs into players while it rolls (KEYED_ROLL), so a ball at rest is plain cover.
+   */
+  keys?: { t: number; x: number; z: number }[];
+  /** Keyed movers: ticks of the period it's struck (a clack) or comes off a cushion, for the sound. */
+  hits?: { t: number; speed: number; cue: boolean }[];
 }
 
 export interface Arena {
@@ -343,7 +352,7 @@ export function cleanRules(r: unknown): MatchRules {
  * The plain Arena ('yard') isn't one: it's the Practice map only (yusef 2026-11-30).
  */
 export const PRACTICE_MAP = 'yard';
-export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'skyjack'];
+export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'skyjack', 'pool'];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {

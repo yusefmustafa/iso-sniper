@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { blocksShots, concealed, defaultArena, MAP_ORDER, MAPS, PRACTICE_MAPS, rayToWorld, TALL_COVER, moverAt, pickMap, resolveCircle, updateMovers } from '../src/sim/arena';
+import { blocksShots, concealed, defaultArena, MAP_ORDER, MAPS, PRACTICE_MAPS, rayToWorld, TALL_COVER, moverAt, moverMoving, pickMap, resolveCircle, updateMovers } from '../src/sim/arena';
 import { createGame, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
-import { CREEK } from '../src/sim/maps';
+import { CREEK, POOL_HALL } from '../src/sim/maps';
 import { cellIndex, flowTo, navGrid } from '../src/bot/nav';
 import { hashState, cloneState } from '../src/net/snapshot';
 import { emptyCommand, MAP_IDS, cleanRules, type Arena } from '../src/sim/types';
@@ -261,6 +261,81 @@ describe('maps', () => {
     // He's across the mat in a few seconds.
     let t = runs[0].t; while (onMat(t)) t++;
     expect((t - runs[0].t) / 60).toBeLessThan(4);
+  });
+
+  describe('Pool Hall', () => {
+    const a = defaultArena(2, 'pool');
+    const ms = a.movers!;
+    const per = ms[0].period;
+
+    it('balls sit still until the first strike, 4 s into play, then a pair rolls off together', () => {
+      for (const m of ms) { expect(moverAt(m, 0).x).toBe(moverAt(m, POOL_HALL.first).x); expect(moverAt(m, 0).z).toBe(moverAt(m, POOL_HALL.first).z); }
+      const moving = (t: number) => ms.filter((m) => moverMoving(m, t)).map((m) => m.variant);
+      expect(moving(POOL_HALL.first - 1)).toEqual([]);
+      expect(moving(POOL_HALL.first + 5)).toEqual([3, 11]); // a ball and its twin, turned 180 degrees
+      expect(moving(POOL_HALL.first + POOL_HALL.every + 5)).toEqual([8]);
+      // Each roll stops well before the next strike's warning.
+      for (let k = 0; k < POOL_HALL.strikes; k++) {
+        const t = POOL_HALL.first + k * POOL_HALL.every;
+        expect(moving(t + POOL_HALL.every - POOL_HALL.warn - 1)).toEqual([]);
+      }
+    });
+
+    it('every ball is back where it started after a cycle, and no two balls ever touch', () => {
+      for (const m of ms) {
+        const s0 = moverAt(m, 300), s1 = moverAt(m, 300 + per);
+        expect(s1.x).toBeCloseTo(s0.x, 6); expect(s1.z).toBeCloseTo(s0.z, 6);
+      }
+      for (let t = 0; t < per + 400; t++) {
+        const ps = ms.map((m) => moverAt(m, t));
+        for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
+          expect(Math.hypot(ps[i].x - ps[j].x, ps[i].z - ps[j].z), `balls ${ms[i].variant} and ${ms[j].variant} at ${t}`).toBeGreaterThan(2 * POOL_HALL.ball + 0.3);
+        }
+        for (const p of ps) {
+          expect(Math.abs(p.x)).toBeLessThanOrEqual(a.width / 2 - POOL_HALL.ball + 1e-6);
+          expect(Math.abs(p.z)).toBeLessThanOrEqual(a.depth / 2 - POOL_HALL.ball + 1e-6);
+        }
+      }
+    });
+
+    it('the 8 runs over a player standing on its route (-1 in Blitz); a ball at rest is only cover', () => {
+      const g = createGame({ seed: 3, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 2, map: 'pool' } });
+      g.phase = 'playing';
+      const p = g.players[0], q = g.players[1];
+      q.x = -16; q.z = 0;
+      // Up against the resting 3 ball (it's at its start until the first strike).
+      const three = moverAt(ms[1], 0);
+      let died = false;
+      while (g.tick < POOL_HALL.first - 30) {
+        p.x = three.x + POOL_HALL.ball + 0.42; p.z = three.z; p.invulnTicks = 0;
+        step(g, [emptyCommand(), emptyCommand()]);
+        if (g.events.some((e) => e.type === 'eliminated' && e.player === 0)) died = true;
+      }
+      expect(died).toBe(false);
+      // Then out on the 8's route, 6 m from the middle, until it comes through.
+      const strike8 = POOL_HALL.first + POOL_HALL.every;
+      while (g.tick < strike8 + 120 && !died) {
+        p.x = 4.8; p.z = -3.6; p.invulnTicks = 0;
+        step(g, [emptyCommand(), emptyCommand()]);
+        if (g.events.some((e) => e.type === 'eliminated' && e.player === 0 && e.by === 0)) died = true;
+      }
+      expect(died).toBe(true);
+      expect(g.tick).toBeGreaterThan(strike8);
+      expect(g.score[0]).toBe(-1);
+    });
+
+    it('the clack of the cue and the cushions are heard on every peer', () => {
+      const g = createGame({ seed: 3, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 2, map: 'pool' } });
+      g.phase = 'playing';
+      g.players[0].x = -16; g.players[0].z = 0; g.players[1].x = 16; g.players[1].z = 0;
+      const heard: string[] = [];
+      while (g.tick < POOL_HALL.first + 2 * POOL_HALL.every - 1) {
+        step(g, [emptyCommand(), emptyCommand()]);
+        for (const e of g.events) if (e.type === 'clack' || e.type === 'cushion') heard.push(`${e.type}@${g.tick}`);
+      }
+      expect(heard.filter((h) => h.startsWith('clack')), heard.join(' ')).toHaveLength(3); // the 3 and the 11, then the 8
+      expect(heard.some((h) => h.startsWith('cushion'))).toBe(true);
+    });
   });
 
   it('players never end up inside a drop', () => {

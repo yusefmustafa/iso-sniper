@@ -17,7 +17,7 @@ export const BALL_Y = SHOULDER_HEIGHT;
 const BALL_COLORS = ['#f4f1e6', '#f2c418', '#1f4fd1', '#d8262c', '#5b2a86', '#f07a1a', '#178a43', '#7a1f1f', '#151515'];
 const colorOf = (n: number) => BALL_COLORS[n === 0 ? 0 : n <= 8 ? n : n - 8];
 
-function ballTexture(n: number): THREE.Texture {
+export function ballTexture(n: number): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 128;
   const g = c.getContext('2d')!;
