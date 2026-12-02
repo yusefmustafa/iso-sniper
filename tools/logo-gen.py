@@ -49,7 +49,7 @@ BX = L0 - 30                           # where the intro's layout is measured fr
 # Phase-dashes back out to the left, the way it came.
 FR = json.load(open(f'{REPO}/tools/logo-frames.json'))
 CW, CH = FR['cell']; COLS = FR['cols']; SW, SH = FR['sheet']
-RON_H = 145                                    # standing height in viewBox units
+RON_H = 185                                    # standing height in viewBox units
 U = RON_H / (293 * FR['scale'])                # viewBox units per sheet px
 UPM = FR['px_per_m'] * FR['scale'] * U         # viewBox units per metre of sim movement
 CWU, CHU = CW * U, CH * U
@@ -62,8 +62,8 @@ POST0 = MUZ[0] - FR['muzzle'][0] * U - (FR['kneel_x'] - FR['land_x']) * UPM
 PRE0 = L0 - 280                                # before the blink: left of the S
 def cell_x(t, x):
     return PRE0 + (x - FR['pre_x']) * UPM if t < 0.18 else POST0 + (x - FR['land_x']) * UPM
-T_BLINK, T_SHOT, TRAVEL, T_EXIT = 0.18, 0.85, 0.08, 1.12
-DUR = 1.8                                      # the camera keyframes and the flipbook share this length
+T_BLINK, T_SHOT, TRAVEL, T_EXIT = 0.18, 1.3, 0.08, 1.57
+DUR = 2.25                                     # the camera keyframes and the flipbook share this length
 CHEST = CELL_Y + CH * U * 0.42
 START_C = cell_x(0, FR['pre_x']) + CWU * 0.5
 LAND_C = cell_x(T_BLINK, FR['land_x']) + CWU * 0.5
@@ -71,7 +71,7 @@ LAST = FR['seq'][-1]
 END_X = cell_x(T_EXIT, LAST[2])
 EXIT_TO = L0 - 330                             # the exit blink goes back left, the way it came, off past the S
 # The video frame (viewBox units): room for the Ronin past both ends and the camera shake.
-FRAME = [round(L0 - 327, 1), round(base - 203, 1), round(TX + 258, 1), round(base + 117, 1)]
+FRAME = [round(L0 - 327, 1), round(base - 203, 1), round(TX + 330, 1), round(base + 117, 1)]
 
 times = []
 for k, (d, b) in enumerate(letters):
@@ -104,7 +104,7 @@ SMEAR = cell_svg('smear', END_X, cell_img(LAST[0]))  # the exit dash's motion sm
 FLIP = (f'<g class="ronin">' + cell_svg('', 0, f'<image class="sheet" href="logo/ronin-sheet.webp" width="{SW}" height="{SH}"/>') + '</g>')
 
 # The scope crosshair on SNIPE while the kneel shot lines up.
-XR = 40
+XR = 62
 XHAIR = (f'<g class="xhair"><circle cx="{r1(SX)}" cy="{r1(CY)}" r="{XR}"/><circle cx="{r1(SX)}" cy="{r1(CY)}" r="{XR * 0.55}" class="xi"/>'
     + ''.join(f'<path d="M{r1(SX + dx * XR * 0.3)} {r1(CY + dy * XR * 0.3)}L{r1(SX + dx * XR * 1.35)} {r1(CY + dy * XR * 1.35)}"/>' for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)])
     + f'<circle cx="{r1(SX)}" cy="{r1(CY)}" r="3.5" class="xd"/></g>')
@@ -149,6 +149,7 @@ export function logoSvg(intro = false): string {{
     + `{XHAIR}`
     + `<line class="sight" x1="{r1(MUZ[0])}" y1="{r1(MUZ[1])}" x2="{r1(SX)}" y2="{r1(CY)}" pathLength="1"/>`
     + `<line class="shot" x1="{r1(MUZ[0])}" y1="{r1(MUZ[1])}" x2="{r1(SX)}" y2="{r1(CY)}" pathLength="1"/>`
+    + `<circle class="charge" cx="{r1(MUZ[0])}" cy="{r1(MUZ[1])}" r="9"/>`
     + `<circle class="muzzle" cx="{r1(MUZ[0])}" cy="{r1(MUZ[1])}" r="18"/>`
     + `<g class="sparks">${{SPARKS.map((d) => `<path d="${{d}}" pathLength="1"/>`).join('')}}</g>`
     + `<circle class="burst" cx="{r1(SX)}" cy="{r1(CY)}" r="20"/>`
