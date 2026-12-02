@@ -367,6 +367,18 @@ describe('ricochet', () => {
     expect(g.players[0].ricochetShots).toBe(2);
   });
 
+  it('bounces a second time when the first bounce finds nobody', () => {
+    const g = duel();
+    g.players[0].ricochetShots = 3;
+    g.players[1].x = -20; g.players[1].z = 10; // out of the way
+    const shot = shotIn(bankShot(g))!;
+    expect(shot.bounces).toHaveLength(config.ricochetBounces);
+    expect(config.ricochetBounces).toBe(2);
+    expect(shot.bounces![0].z).toBeCloseTo(-12.5, 3);
+    expect(shot.bounces![1].z).toBeCloseTo(12.5, 3); // off the top wall, then the bottom one
+    expect(shot.bounces![1].x).toBeCloseTo(10, 0); // ~10 (the shot leaves from the muzzle, not the body)
+  });
+
   it('without it, the same shot just hits the wall', () => {
     const g = duel();
     const shot = shotIn(bankShot(g))!;
@@ -464,8 +476,9 @@ describe('tripwire', () => {
     const shot = shotIn(ev)!;
     const w = g.wires[0];
     expect(shot.bounce).toBeDefined();
-    expect(w.bx).toBeCloseTo(shot.bounce!.x, 1); // anchored at the end of leg 2, back to the wall it bounced off
-    expect(w.bz).toBeCloseTo(shot.bounce!.z, 1);
+    const last = shot.bounces![shot.bounces!.length - 1];
+    expect(w.bx).toBeCloseTo(last.x, 1); // anchored at the end of the last leg, back to the wall it last bounced off
+    expect(w.bz).toBeCloseTo(last.z, 1);
   });
 
   it('a snapshot copy simulates identically (rollback)', () => {
