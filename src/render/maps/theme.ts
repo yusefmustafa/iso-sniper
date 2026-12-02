@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { moverAt } from '../../sim/arena';
-import type { Arena, BeastState, Box, MoverDef, SimEvent } from '../../sim/types';
+import type { Arena, BeastState, Box, HordeState, MoverDef, SimEvent } from '../../sim/types';
 import { Kit } from './kit';
 
 /**
@@ -41,6 +41,7 @@ export interface FrameCtx {
   tick: number; // sim tick (fractional between ticks), for anything that must line up with the sim
   players: { x: number; z: number; alive: boolean }[];
   beast?: BeastState; // the Lab's creature (the sim's, this tick)
+  horde?: HordeState; // the Mansion's zombies (the sim's, this tick)
 }
 
 export interface ThemeBuild {
@@ -57,6 +58,8 @@ export interface ThemeBuild {
   lighting?(): { k: number; red: number };
   /** The Lab's creature did something (sim/beast.ts): cracked its tank, charged, spat. */
   onBeast?(e: Extract<SimEvent, { type: 'beast' }>): void;
+  /** One of the Mansion's zombies did something (sim/zombies.ts): climbed in, swiped, went down. */
+  onZombie?(e: Extract<SimEvent, { type: 'zombie' }>): void;
 }
 
 export type ThemeFn = (ctx: BuildCtx) => ThemeBuild;
@@ -135,7 +138,7 @@ export class ThemeInstance {
   /** How hard the map is shaking the camera right now (0 to 1). */
   rumble(): number { return this.build.rumble?.() ?? 0; }
 
-  update(dt: number, tick: number, players: FrameCtx['players'], beast?: BeastState) {
+  update(dt: number, tick: number, players: FrameCtx['players'], beast?: BeastState, horde?: HordeState) {
     this.time += dt;
     // Vehicles: where the sim has them, turned smoothly through corners.
     for (const v of this.movers) {
@@ -176,11 +179,12 @@ export class ThemeInstance {
       }
       for (const d of o.depth) d.visible = faded;
     }
-    this.build.update?.({ time: this.time, dt, tick, players, beast });
+    this.build.update?.({ time: this.time, dt, tick, players, beast, horde });
   }
 
   bump(x: number, z: number, kind: string) { this.build.onBump?.(x, z, kind); }
   beastEvent(e: Extract<SimEvent, { type: 'beast' }>) { this.build.onBeast?.(e); }
+  zombieEvent(e: Extract<SimEvent, { type: 'zombie' }>) { this.build.onZombie?.(e); }
   lighting() { return this.build.lighting?.(); }
 
   dispose() {

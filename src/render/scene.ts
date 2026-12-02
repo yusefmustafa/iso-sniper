@@ -499,6 +499,10 @@ export class GameRenderer {
         } else {
           this.spawnSparks(e.toX, e.toZ, e.blocked ? 0xffffff : e.hit !== null ? PLAYER_COLORS[e.hit] : 0xffe2b0, e.hit !== null ? 14 : 8);
         }
+      } else if (e.type === 'zombie') {
+        this.theme?.zombieEvent(e);
+        if (e.what === 'hit' || e.what === 'die') this.spawnSparks(e.x, e.z, 0x8a2a2a, e.what === 'die' ? 18 : 8);
+        if (e.what === 'maul') this.addTrauma(0.3);
       } else if (e.type === 'beast') {
         // The Lab's creature: the map draws it; the camera feels it.
         this.theme?.beastEvent(e);
@@ -745,7 +749,7 @@ export class GameRenderer {
       top: p.stance === 'kneel' ? BODY_TOP.kneel : p.stance === 'roll' ? BODY_TOP.roll : BODY_TOP.stand,
     }));
     this.updateHitDiscs(state, positions);
-    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })), state.beast);
+    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })), state.beast, state.horde);
     if (this.theme) this.trauma = Math.max(this.trauma, this.theme.rumble());
     const lit = this.theme?.lighting();
     if (lit && this.theme) {

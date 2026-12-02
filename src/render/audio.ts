@@ -189,6 +189,22 @@ export class Sfx {
           this.tone({ freq: 85, to: 28, dur: 0.55, gain: 1, type: 'sine' });
           this.burst({ dur: 0.7, gain: 0.55, freq: 420, q: 0.4, type: 'lowpass', delay: 0.01 });
           break;
+        case 'zombie':
+          // The Mansion's zombies: splintering boards, groans, a wet swipe, a thud.
+          if (e.what === 'climb') {
+            this.burst({ dur: 0.18, gain: 0.5, freq: 1200, q: 0.8, type: 'bandpass' }); // a board gives
+            this.tone({ freq: 110, to: 80, dur: 0.9, gain: 0.18, type: 'sawtooth', delay: 0.15 }); // a groan
+          } else if (e.what === 'claw') {
+            this.tone({ freq: 140, to: 95, dur: 0.5, gain: 0.2, type: 'sawtooth' });
+          } else if (e.what === 'swipe') {
+            this.burst({ dur: 0.14, gain: 0.35, freq: 1500, q: 0.8, type: 'bandpass' });
+          } else if (e.what === 'hit') {
+            this.burst({ dur: 0.08, gain: 0.35, freq: 600, q: 1, type: 'lowpass' });
+          } else if (e.what === 'die') {
+            this.tone({ freq: 90, to: 50, dur: 0.6, gain: 0.25, type: 'sawtooth' });
+            this.burst({ dur: 0.3, gain: 0.4, freq: 300, q: 0.6, type: 'lowpass', delay: 0.25 }); // hits the floor
+          }
+          break;
         case 'beast':
           // The Lab's creature. Low, wet, ugly sounds; the alarm when its tank goes.
           if (e.what === 'crack') {

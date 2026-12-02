@@ -6,6 +6,7 @@ import { shotHitsTarget, targetX, tickTargets, TARGET_DOWN_TIME, TARGET_RADIUS }
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
+import { blastZombies, hurtZombie, newHorde, rayToZombies, tickHorde, ZOMBIE, type HordeHooks } from './zombies';
 import { BEAST, beastLoose, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
 import { countKill, hotReload, hotRoll, hotRun } from './hot';
 import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
@@ -109,6 +110,7 @@ export function resetRound(state: GameState, cfg: Config = defaultConfig) {
   state.players = state.players.map((p) => ({ ...newPlayer(p.id, state, p.dummy, cfg), streak: p.hp > 0 ? p.streak : 0 }));
   resetPickups(state, cfg); // HP mode: every round starts with a clean floor
   state.beast = undefined; // the Lab's creature is back in its tank (a new one is made on the first tick played)
+  state.horde = undefined; // the Mansion's zombies: a fresh night
   state.phase = 'countdown';
   state.phaseTicks = secToTicks(cfg.countdownTime, cfg);
   state.events.push({ type: 'roundStart', round: state.round });
@@ -245,6 +247,10 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
     state.beast ??= labBeast(state);
     if (tickBeast(state, cfg, beastHooks(state, cfg))) return;
   }
+  if (state.phase === 'playing' && state.arena.map === 'mansion') {
+    state.horde ??= newHorde();
+    if (tickHorde(state, cfg, hordeHooks(state, cfg))) return;
+  }
   if (state.phase === 'playing' && !state.pool) tickPickups(state, cfg); // no power-ups on the pool table (yet)
 }
 
@@ -313,6 +319,7 @@ function endBlitz(state: GameState, winner: number, cfg: Config, timeUp: boolean
  */
 const RESPAWN_NEAR = 8;
 const BEAST_AWAY = 10;
+const ZOMBIE_AWAY = 5;
 export function respawnPoint(state: GameState, id: number): { x: number; z: number } {
   const pts = state.arena.respawns.length ? state.arena.respawns : state.arena.spawns;
   const alive = state.players.filter((q) => q.id !== id && q.hp > 0 && !allies(state, q.id, id)); // teammates are no threat
@@ -329,6 +336,8 @@ export function respawnPoint(state: GameState, id: number): { x: number; z: numb
     // The Lab's creature, once it's out: never right next to it.
     const bst = state.beast;
     if (bst && beastLoose(state) && (r.x - bst.x) * (r.x - bst.x) + (r.z - bst.z) * (r.z - bst.z) < BEAST_AWAY * BEAST_AWAY) seen = true;
+    // The Mansion's zombies: not into their arms.
+    if (state.horde?.z.some((z) => z.on && (r.x - z.x) * (r.x - z.x) + (r.z - z.z) * (r.z - z.z) < ZOMBIE_AWAY * ZOMBIE_AWAY)) seen = true;
     // 0: hidden and not close, 1: hidden but close, 2: in someone's sight.
     const rank = seen ? 2 : d < RESPAWN_NEAR * RESPAWN_NEAR ? 1 : 0;
     return { i, d, rank };
@@ -668,6 +677,8 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
   if (state.pool) wallDist = rayToBalls(state.pool, ox, oz, dx, dz, wallDist, cfg.poolBallRadius).t;
   // The Lab's creature stops bullets (not a Rail Gun beam).
   if (!opts.throughCover && state.beast) wallDist = Math.min(wallDist, rayToBeast(state, ox, oz, dx, dz));
+  // So do the Mansion's zombies.
+  if (!opts.throughCover && state.horde) wallDist = Math.min(wallDist, rayToZombies(state, ox, oz, dx, dz).t);
   const found: { id: number; t: number }[] = [];
   for (const o of state.players) {
     if (o.id === shooter || o.hp <= 0 || allies(state, shooter, o.id)) continue; // shots pass through teammates
@@ -770,6 +781,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   });
   if (tripwire) stringWire(state, p, end.x, end.z, end.dx, end.dz, false, cfg);
   if (state.beast) beastStruck(state, cfg, ox, oz, path, railshot);
+  if (state.horde) zombiesStruck(state, cfg, ox, oz, path, railshot);
   if (railshot) leaveRailTrail(state, p, ox, oz, path.bounce, end, cfg);
 
   p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks((charged ? cfg.chargedBoltTime : cfg.boltTime) / hotReload(p, cfg), cfg));
@@ -894,7 +906,7 @@ export function shotPath(state: GameState, shooter: number, ox: number, oz: numb
   let end = { x: ox + dx * leg1.dist, z: oz + dz * leg1.dist, dx, dz };
   let bounce: { x: number; z: number } | undefined;
   const stoppedOnPlayer = !pierce && leg1.hit !== null;
-  const stoppedOnBeast = !railshot && !!state.beast && rayToBeast(state, ox, oz, dx, dz) <= leg1.dist + 1e-6;
+  const stoppedOnBeast = !railshot && ((!!state.beast && rayToBeast(state, ox, oz, dx, dz) <= leg1.dist + 1e-6) || (!!state.horde && rayToZombies(state, ox, oz, dx, dz).t <= leg1.dist + 1e-6));
   if (ricochet && !stoppedOnPlayer && !stoppedOnBeast) {
     const arena = railshot ? openArena(state.arena) : state.arena;
     const w = rayHitWorld(arena, ox, oz, dx, dz, cfg.shotRange);
@@ -1080,6 +1092,7 @@ function tickGrenades(state: GameState, cfg: Config) {
     });
     if (landed && owner) state.stats.hits[g.owner]++;
     if (state.beast && beastLoose(state) && dhypot(state.beast.x - g.tx, state.beast.z - g.tz) < cfg.grenadeRadius + BEAST.body) staggerBeast(state, cfg, false, g.tx, g.tz, g.owner >= 0 ? 2 : 0); // its own acid doesn't hurt it
+    if (state.horde) blastZombies(state, cfg, g.tx, g.tz, cfg.grenadeRadius, 2);
     if (!owner && g.owner >= 0) continue;
     for (const { o } of hits) {
       if (o.invulnTicks > 0 || o.hp <= 0) continue;
@@ -1263,6 +1276,30 @@ function beastHooks(state: GameState, cfg: Config): BeastHooks {
     hitRadius: (o) => hitRadius(o, cfg),
     settle: (o) => resolveCircle(state.arena, o, cfg.playerRadius),
   };
+}
+
+function hordeHooks(state: GameState, cfg: Config): HordeHooks {
+  return {
+    hurt: (o, dx, dz) => applyHit(state, o, o, false, dx, dz, cfg, ZOMBIE.swipeKnock, 1),
+    hitRadius: (o) => hitRadius(o, cfg),
+    settle: (o) => resolveCircle(state.arena, o, cfg.playerRadius),
+  };
+}
+
+/** A shot's line ran into the Mansion's zombies: a bullet hurts the first it meets, a Rail Gun beam every one on its line. */
+function zombiesStruck(state: GameState, cfg: Config, ox: number, oz: number, path: ReturnType<typeof shotPath>, rail: boolean) {
+  const legs = path.bounce ? [[ox, oz, path.bounce.x, path.bounce.z], [path.bounce.x, path.bounce.z, path.end.x, path.end.z]] : [[ox, oz, path.end.x, path.end.z]];
+  for (const [ax, az, bx, bz] of legs) {
+    const l = dhypot(bx - ax, bz - az);
+    if (l < 1e-6) continue;
+    const dx = (bx - ax) / l, dz = (bz - az) / l;
+    if (rail) {
+      state.horde!.z.forEach((z, i) => { if (z.on && rayToCircle(ax, az, dx, dz, z.x, z.z, ZOMBIE.body) <= l + 0.05) hurtZombie(state, cfg, i, 3, ax, az); });
+      continue;
+    }
+    const hit = rayToZombies(state, ax, az, dx, dz);
+    if (hit.i >= 0 && hit.t <= l + 0.05) { hurtZombie(state, cfg, hit.i, 1, ax, az); return; }
+  }
 }
 
 /** A shot's line ran into the creature (either leg of a ricochet; a Rail Gun beam goes through it). */
