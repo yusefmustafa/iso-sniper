@@ -1072,7 +1072,8 @@ function tickGrenades(state: GameState, cfg: Config) {
       const fx = g.tx - g.ox, fz = g.tz - g.oz, fd = dhypot(fx, fz) || 1;
       const nx = ed > 1e-3 ? ex / ed : fx / fd, nz = ed > 1e-3 ? ez / ed : fz / fd;
       // The Lab creature's acid (no owner) is the map's: an environment death.
-      if (applyHit(state, owner ?? o, o, false, nx, nz, cfg, cfg.grenadeKnockback)) return; // the round or match just ended
+      // Its acid kills in one hit whatever your HP (yusef 2026-12-02).
+      if (applyHit(state, owner ?? o, o, false, nx, nz, cfg, cfg.grenadeKnockback, owner ? undefined : o.hp)) return; // the round or match just ended
     }
   }
 }

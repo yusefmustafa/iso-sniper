@@ -24,6 +24,7 @@ import { DEFAULT_LOOK, ThemeInstance, type Look } from './maps/theme';
 import { THEMES } from './maps';
 import { RangeTargetsFx } from './rangeTargets';
 import { HotAuraFx } from './hotAura';
+import { hotTier } from '../sim/hot';
 import { shotHitsTarget } from '../sim/rangeTargets';
 /** Ricochet sightline: the most dots drawn, and the gap between them (meters). */
 const BOUNCE_DOTS_MAX = 120;
@@ -106,7 +107,7 @@ export class GameRenderer {
   private grenades = new GrenadeFx(this.scene);
   private rail = new RailFx(this.scene, typeof document !== 'undefined' ? document.body : null);
   private eight = new EightFx(this.scene);
-  private hot = new HotAuraFx(this.scene);
+  private hot = new HotAuraFx(this.scene, PLAYER_COLORS);
   private yaw = Math.PI / 4;
   private pitch = (OLD_PITCH * Math.PI) / 180; // CAM_OFFSET starts at the original camera
   /** How much screen-up shrinks ground distance at this pitch (0.78 live), for framing. */
@@ -543,7 +544,7 @@ export class GameRenderer {
         // A kill streak reached a new tier: the flames flare up around them.
         this.hot.flareUp(e.player);
         const o = state.players[e.player];
-        if (o) this.spawnSparks(o.x, o.z, 0xff7a1a, 10 + 6 * e.tier);
+        if (o) this.spawnSparks(o.x, o.z, 0xffffff, 10 + 6 * e.tier);
         this.addTrauma(0.12 + 0.06 * e.tier);
       } else if (e.type === 'charged') {
         this.views[e.player].char.glintBurst = 1;
@@ -812,6 +813,8 @@ export class GameRenderer {
     if (v.alive && !alive) this.deaths.spawn(pos.x, pos.z, PLAYER_COLORS[p.id], v.hitDir.x, v.hitDir.z);
     v.alive = alive;
     v.char.root.visible = alive;
+    v.char.hot = alive && !this.hiddenInBrush[p.id] ? hotTier(p, config) : 0;
+    v.char.hotEchoes = HotAuraFx.surgeOn();
     v.char.update(p, dt, frozen, this.time);
     const fwdX = Math.cos(p.aim), fwdZ = Math.sin(p.aim);
 

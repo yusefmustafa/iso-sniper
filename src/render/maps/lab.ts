@@ -378,7 +378,8 @@ export const lab: ThemeFn = (ctx) => {
     for (let x = -hx; x <= hx; x += 2) { g.beginPath(); g.moveTo(px(x), 0); g.lineTo(px(x), h); g.stroke(); }
     for (let z = -hz; z <= hz; z += 2) { g.beginPath(); g.moveTo(0, pz(z)); g.lineTo(w, pz(z)); g.stroke(); }
     // Containment ring: yellow/black chevrons round the tank, a red keep-out circle.
-    const cx = px(0), cz = pz(0), R1 = (2.9 / W) * w, R2 = (3.4 / W) * w;
+    const tk = arena.boxes.find((b) => b.kind === 'tank') ?? { x: 0, z: 0 };
+    const cx = px(tk.x), cz = pz(tk.z), R1 = (2.9 / W) * w, R2 = (3.4 / W) * w;
     for (let i = 0; i < 40; i++) {
       const a0 = (i / 40) * Math.PI * 2, a1 = ((i + 1) / 40) * Math.PI * 2;
       g.fillStyle = i % 2 ? '#1a1a1a' : '#f0c020';
@@ -389,7 +390,7 @@ export const lab: ThemeFn = (ctx) => {
     g.fillStyle = css(0x3a7ad8, 0.55);
     for (const zz of [-hz + 0.9, hz - 0.9]) g.fillRect(px(-hx + 1), pz(zz) - 2, px(hx - 1) - px(-hx + 1), 4);
     g.fillStyle = css(0x1a1a1a, 0.5); g.font = `bold ${Math.round(h * 0.03)}px monospace`; g.textAlign = 'center';
-    for (const [x, z, t] of [[-10, 0, 'SECTOR 7'], [10, 0, 'SECTOR 7'], [0, -6, 'KEEP CLEAR'], [0, 6, 'KEEP CLEAR']] as const) g.fillText(t, px(x), pz(z));
+    for (const [x, z, t] of [[-10, 0, 'SECTOR 7'], [10, 0, 'SECTOR 7'], [tk.x, tk.z + 4, 'KEEP CLEAR'], [-tk.x, -tk.z - 3.4, 'COLD STORAGE']] as const) g.fillText(t, px(x), pz(z));
     // Drain grates.
     for (const [x, z] of [[-6, -6], [6, 6], [-13, 6], [13, -6]]) { g.fillStyle = '#5a626c'; g.fillRect(px(x) - 10, pz(z) - 10, 20, 20); g.strokeStyle = '#2a2e34'; for (let i = -8; i <= 8; i += 4) { g.beginPath(); g.moveTo(px(x) + i, pz(z) - 9); g.lineTo(px(x) + i, pz(z) + 9); g.stroke(); } }
   });
@@ -425,6 +426,26 @@ export const lab: ThemeFn = (ctx) => {
   for (const b of ctx.boxes('pod')) { const glows: THREE.Mesh[] = []; const s = ctx.sub(); pod(s.kit, b, podGlass, glows); s.kit.flush(); for (const g of glows) s.obj.add(g); ctx.occluder(s.obj, b, b.h + 0.2); }
   ctx.boxes('drums').forEach((b) => drums(kit, b));
   ctx.boxes('crate').forEach((b) => hazCrate(kit, b));
+  // The tank's partner across the room: a walk-in sample freezer, frosted, breathing cold vapor.
+  const vapor: THREE.Sprite[] = [];
+  for (const b of ctx.boxes('freezer')) {
+    const s = ctx.sub(), k = s.kit;
+    k.box(b.x, 0, b.z, b.w, b.h, b.d, 0xd8e0e8, { mat: 'metal' });
+    k.box(b.x, b.h, b.z, b.w + 0.1, 0.12, b.d + 0.1, STEEL_D, { mat: 'metal' });
+    const fz = b.z - b.d / 2 - 0.01; // its door faces the middle
+    k.box(b.x, 0.1, fz, b.w - 0.3, b.h - 0.5, 0.04, 0xc8d4e0, { mat: 'satin' });
+    k.box(b.x + b.w * 0.3, 1.2, fz - 0.04, 0.08, 0.5, 0.06, 0x2a2e34, { mat: 'metal' });
+    k.box(b.x, 2.2, fz - 0.03, 0.9, 0.5, 0.02, 0x9ad8ff, { mat: 'glow' });
+    k.box(b.x, 0.5, fz - 0.03, b.w - 0.3, 0.12, 0.02, HAZ, { shadow: false });
+    for (const sx of [-1, 1]) k.box(b.x + sx * (b.w / 2 + 0.15), 0, b.z, 0.3, 2.6, 0.5, STEEL, { mat: 'metal' }); // compressors
+    k.flush();
+    ctx.occluder(s.obj, b, b.h + 0.3);
+    for (let i = 0; i < 5; i++) {
+      const v = glowSprite(b.x + (i - 2) * 0.35, 0.3, fz - 0.3, 1.2, 0xd8f0ff, 0.15);
+      v.material.blending = THREE.NormalBlending; v.userData = { ph: i * 1.3, x: v.position.x, z: fz - 0.3 };
+      group.add(v); vapor.push(v);
+    }
+  }
   for (const b of ctx.boxes('pillar')) { const s = ctx.sub(); pillar(s.kit, b); s.kit.flush(); ctx.occluder(s.obj, b, b.h + 1.6); }
   for (const b of ctx.boxes('cabinet')) { const glows: THREE.Mesh[] = []; cabinet(kit, b, glass, glows); for (const g of glows) group.add(g); }
   for (const m of [...screens, ...leds]) group.add(m);
@@ -609,7 +630,8 @@ export const lab: ThemeFn = (ctx) => {
   for (let i = 0; i < 4; i++) { const p = lightPool(0, 0, 7, 0xff2a1a, 0); group.add(p); redPools.push(p); }
 
   // ---------------------------------------------------------------- scientists
-  const sciSpots = [{ x: -4.2, z: -7.6 }, { x: 4.2, z: 7.6 }, { x: 1.6, z: -2.2 }, { x: -7.4, z: -2.5 }, { x: 7.4, z: 2.5 }, { x: -2.2, z: 2.0 }];
+  // The scientists work round the tank.
+  const sc = W / 38, sciSpots = [{ x: -2.4, z: -7.2 }, { x: 2.4, z: -7.4 }, { x: 2.6, z: -10.5 }, { x: -1.9, z: -11 }, { x: 5.6, z: -7.6 }, { x: -6.6, z: -10 }].map((p) => ({ x: p.x * sc, z: p.z * sc }));
   const sci: Sci[] = sciSpots.map((p, i) => {
     const s = scientist(31 + i * 7);
     group.add(s.g);
@@ -763,6 +785,12 @@ export const lab: ThemeFn = (ctx) => {
         // Out of the way of the players: anyone right on top of one doesn't see them.
         s.g.visible = !f.players.some((p) => p.alive && Math.hypot(p.x - s.x, p.z - s.z) < 0.7);
       }
+      vapor.forEach((v) => {
+        const u = (f.time * 0.4 + (v.userData.ph as number)) % 1;
+        v.position.set(v.userData.x as number, 0.15 + u * 0.5, (v.userData.z as number) - u * 0.6);
+        v.scale.setScalar(0.6 + u * 1.4);
+        (v.material as THREE.SpriteMaterial).opacity = 0.22 * Math.sin(u * Math.PI);
+      });
       watchers.forEach((w, i) => {
         w.position.x = -7 + i * 3.4 + (phase >= 1 ? Math.sin(f.time * 6 + i) * 1.2 : Math.sin(f.time * 0.3 + i) * 0.3);
         w.rotation.y = phase >= 1 ? f.time * 3 + i : -Math.PI / 2;

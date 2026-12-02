@@ -84,8 +84,8 @@ export interface Settings {
   hotStreak: 'off' | 'mild' | 'normal' | 'strong';
   /** Game rule: kills in a row for the three hot tiers. */
   hotKills: '2-3-5' | '3-4-6' | '1-2-3';
-  /** Look only: the flaming aura on a hot player. */
-  hotAura: 'blaze' | 'subtle' | 'off';
+  /** Look only: the aura on a hot player. Gold energy (default), the player's colour, the first fire look, or none. */
+  hotLook: 'surge' | 'energy' | 'color' | 'fire' | 'off';
   tripwireSnap: 'snap' | 'stay';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
@@ -115,7 +115,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'ready', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotKills: '2-3-5', hotAura: 'blaze',
+  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotKills: '2-3-5', hotLook: 'surge',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1 };
 
 function load(): Settings {
@@ -353,9 +353,9 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: '1-2-3', label: '1 / 2 / 3' }, { value: '2-3-5', label: '2 / 3 / 5' }, { value: '3-4-6', label: '3 / 4 / 6' }],
   },
   {
-    key: 'hotAura', label: 'Hot streak flames', dev: true,
-    hint: 'Look only. Blaze: flames lick up the whole body and grow with each tier, with a glow on the floor and a burst when you reach a new tier. Subtle: smaller flames. Off: no flames (the speed boost still applies).',
-    options: [{ value: 'blaze', label: 'Blaze' }, { value: 'subtle', label: 'Subtle' }, { value: 'off', label: 'Off' }],
+    key: 'hotLook', label: 'Hot streak look', dev: true,
+    hint: 'Look only. Surge (default): no aura around the body. Moving fast leaves afterimages behind you, your colour parts glow and pulse, electric arcs crackle over the body, and a buff ring turns at your feet (more of each tier), plus a burst of light and a shockwave on each new tier. Gold energy / Player colour: a super-saiyan aura around the body. Fire: the first look. Off: nothing (the speed boost still applies).',
+    options: [{ value: 'surge', label: 'Surge' }, { value: 'energy', label: 'Gold energy' }, { value: 'color', label: 'Player colour' }, { value: 'fire', label: 'Fire' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'powerupLook', label: 'Power-up look', dev: true,
