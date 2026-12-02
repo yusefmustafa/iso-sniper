@@ -22,9 +22,11 @@ export interface PartOpts {
   shadow?: boolean; // casts a shadow (default true)
   rx?: number; ry?: number; rz?: number;
   emissive?: number; // only with mat 'glow': the glow color (defaults to the color)
+  /** Per-vertex tint: called with each vertex's baked position; may change the color in place. */
+  paint?: (x: number, y: number, z: number, c: THREE.Color) => void;
 }
 
-type Entry = { geo: THREE.BufferGeometry; color: THREE.Color; mat: MatKind | THREE.Material; shadow: boolean; emissive?: THREE.Color };
+type Entry = { geo: THREE.BufferGeometry; color: THREE.Color; mat: MatKind | THREE.Material; shadow: boolean; emissive?: THREE.Color; paint?: PartOpts['paint'] };
 
 /** Seeded random numbers (render only, so every viewer sees the same set dressing). */
 export function rng(seed: number) {
@@ -87,7 +89,7 @@ export class Kit {
     g.applyMatrix4(this.top.clone().multiply(m));
     geo.dispose();
     const c = new THREE.Color(color);
-    this.entries.push({ geo: g, color: c, mat: o.mat ?? 'matte', shadow: o.shadow ?? true, emissive: o.emissive !== undefined ? new THREE.Color(o.emissive) : undefined });
+    this.entries.push({ geo: g, color: c, mat: o.mat ?? 'matte', shadow: o.shadow ?? true, emissive: o.emissive !== undefined ? new THREE.Color(o.emissive) : undefined, paint: o.paint });
   }
 
   /** A box whose BOTTOM sits at y. */
@@ -124,7 +126,10 @@ export class Kit {
       const n = e.geo.attributes.position.count;
       const cols = new Float32Array(n * 3);
       const c = e.emissive ?? e.color;
-      for (let i = 0; i < n; i++) { cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b; }
+      if (e.paint) {
+        const pos = e.geo.attributes.position, t = new THREE.Color();
+        for (let i = 0; i < n; i++) { t.copy(c); e.paint(pos.getX(i), pos.getY(i), pos.getZ(i), t); cols[i * 3] = t.r; cols[i * 3 + 1] = t.g; cols[i * 3 + 2] = t.b; }
+      } else for (let i = 0; i < n; i++) { cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b; }
       e.geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
       const mat = typeof e.mat === 'string' ? Kit.material(e.mat) : e.mat;
       const key = `${mat.uuid}:${e.shadow}`;
@@ -244,11 +249,12 @@ const windMats = new Map<string, THREE.MeshStandardMaterial>();
  * A vertex-colored material that sways in the wind: the higher a vertex (world y, since kit
  * geometry is baked in place), the more it moves. For foliage, corn, laundry, flags.
  */
-export function windMat(kind: MatKind = 'matte', strength = 0.05, speed = 1.6): THREE.MeshStandardMaterial {
-  const key = `${kind}:${strength}:${speed}`;
+export function windMat(kind: MatKind = 'matte', strength = 0.05, speed = 1.6, cutout?: THREE.Texture): THREE.MeshStandardMaterial {
+  const key = `${kind}:${strength}:${speed}:${cutout?.uuid ?? ''}`;
   let m = windMats.get(key);
   if (m) return m;
-  m = new THREE.MeshStandardMaterial({ ...MAT_PARAMS[kind], vertexColors: true });
+  // `cutout`: an alpha-tested texture (blossom or leaf cards).
+  m = new THREE.MeshStandardMaterial({ ...MAT_PARAMS[kind], vertexColors: true, ...(cutout ? { map: cutout, alphaTest: 0.5 } : {}) });
   m.side = THREE.DoubleSide;
   m.userData.shared = true;
   m.userData.wind = true;
