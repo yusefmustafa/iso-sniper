@@ -6,7 +6,7 @@ Every sound here is made by this script (FM piano, a mellow electric-piano lead,
 synthesized drums, vinyl hiss and crackle, tape wobble), from fixed seeds, so the tracks are ours and the same on every run.
 
   pip install numpy scipy        (and ffmpeg with libmp3lame on the PATH)
-  python3 tools/lofi.py          -> public/music/*.mp3
+  python3 tools/lofi.py          -> src/assets/music/*.mp3
 
 Each track is a seamless loop: the reverb tail and the tape wobble wrap around to the start.
 """
@@ -17,7 +17,7 @@ import numpy as np
 from scipy.signal import lfilter, butter, sosfilt, fftconvolve
 
 SR = 44100
-OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'music')
+OUT = os.path.join(os.path.dirname(__file__), '..', 'src', 'assets', 'music')  # imported by render/music.ts, so builds get hashed names
 
 NOTE = {'F#': 6, 'C': 0, 'Db': 1, 'D': 2, 'Eb': 3, 'E': 4, 'F': 5, 'Gb': 6, 'G': 7, 'Ab': 8, 'A': 9, 'Bb': 10, 'B': 11}
 
@@ -147,14 +147,14 @@ def shaker(vel, rng):
 
 
 def piano(f, dur, vel, rng):
-    """A brighter, punchier keys sound (the anime-lofi piano): FM body, a ringing 2nd partial and a hammer tick."""
+    """The chord keys: a warm, round piano (low FM, no ringing upper partial, so nothing sounds like a bell)."""
     n = int((dur + 1.4) * SR)
     t = np.arange(n) / SR
     det = 1 + rng.uniform(-0.001, 0.001)
-    idx = 1.5 * vel * np.exp(-t / 0.1) + 0.3
+    idx = 0.6 * vel * np.exp(-t / 0.08) + 0.1
     body = np.sin(2 * np.pi * f * det * t + idx * np.sin(2 * np.pi * f * det * t))
-    part = 0.3 * np.sin(2 * np.pi * 2.003 * f * t) * np.exp(-t / 0.5)
-    hammer = bandpass(rng.uniform(-1, 1, n), 1200, 5000) * np.exp(-t / 0.006) * 0.25 * vel
+    part = 0.08 * np.sin(2 * np.pi * 2 * f * t) * np.exp(-t / 0.3)
+    hammer = bandpass(rng.uniform(-1, 1, n), 400, 2500) * np.exp(-t / 0.005) * 0.15 * vel
     a = env(n, 0.002, 1.3 if f < 400 else 0.8, 0.22, dur)
     return (body + part) * a * (0.4 + 0.6 * vel) + hammer
 
@@ -384,7 +384,7 @@ def render(spec):
             if name in ('B', 'B2', 'break', 'intro'):
                 pads.add(pad([hz(m) for m in notes[:3]], bar * 0.95, rng), b * bar, 0.16)
             # a soft muted-pluck arpeggio up the chord in the B sections (and soft in the intro)
-            if name in ('B', 'B2', 'intro'):
+            if spec.get('arp_on', False) and name in ('B', 'B2', 'intro'):  # off: yusef found high sparkly parts bell-like
                 arp_notes = [m + 12 for m in notes]
                 pattern = spec.get('arp', [0, 1, 2, 3, 2, 1, 2, 3])
                 for j, idx in enumerate(pattern):
@@ -463,7 +463,7 @@ def render(spec):
     # the pump: keys, pad, arp and bass duck under the kick
     k = lowpass(kick_env, 40)
     duck = 1 - spec.get('pump', 0.45) * k
-    keys_st = lowpass(keys.st * duck, spec.get('keys_lp', 7000))
+    keys_st = lowpass(keys.st * duck, spec.get('keys_lp', 3500))
     pad_st = pads.st * (1 - 0.6 * k)
     bs_st = bs.st * (1 - 0.55 * k)
     ir = reverb_ir(2.4, rng, tone=7000)
