@@ -1185,8 +1185,12 @@ function applyPowerupSettings() {
   if (bloom) [config.hipSpreadStillDeg, config.hipSpreadDeg, config.hipSpreadSprintDeg, config.hipBloomRecover] = bloom;
   else config.hipSpreadDeg = HIP_SPREAD;
   config.powerups = settings.powerups === 'on' ? 1 : 0;
-  config.pickupInterval = { few: 15, normal: 10, lots: 6 }[settings.pickupRate];
-  config.pickupMax = { few: 1, normal: 2, lots: 3 }[settings.pickupRate];
+  // Power-ups ~30% rarer since 2026-12-02 (yusef); 'old' keeps the earlier rate to compare.
+  config.pickupInterval = { few: 20, normal: 14, lots: 9, old: 10 }[settings.pickupRate];
+  config.pickupFirstDelay = settings.pickupRate === 'old' ? 6 : 9;
+  config.pickupMax = { few: 1, normal: 2, lots: 3, old: 2 }[settings.pickupRate];
+  config.zombieDropChance = { few: 0.18, normal: 0.25, lots: 0.35, old: 0.35 }[settings.pickupRate];
+  config.zombieDropDry = settings.pickupRate === 'old' || settings.pickupRate === 'lots' ? 3 : 4;
   config.phaseDistance = { short: 6, normal: 7, long: 8.5 }[settings.phaseDistance];
   config.phaseSlide = { slight: 0.5, short: 1.1, medium: 1.2, long: 2.2 }[settings.phaseSlideLen];
   config.phaseTime = { slight: 0.12, short: 0.16, medium: 0.21, long: 0.34 }[settings.phaseSlideLen];
