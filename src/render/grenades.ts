@@ -16,6 +16,7 @@ import { smokeTexture } from './death';
  */
 
 const WARN = 0xff4a2a; // the landing marker: the same hot red-orange for everyone, it means "get out"
+const ACID = 0x9aff2a; // the Lab creature's acid (a grenade nobody owns): sick green
 
 interface View { shell: THREE.Group; trail: THREE.Sprite[]; marker: THREE.Group; fill: THREE.Mesh; ring: THREE.Mesh; cross: THREE.Mesh; floorY: number; history: THREE.Vector3[] }
 interface Fade { obj: THREE.Object3D; mat: THREE.Material & { opacity: number }; life: number; max: number; grow: [number, number]; peak: number; rise?: number }
@@ -30,6 +31,7 @@ export class GrenadeFx {
   private ballGeo = new THREE.SphereGeometry(1, 18, 12);
   private shellBody = new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.6, metalness: 0.3 });
   private shellBand = new THREE.MeshStandardMaterial({ color: 0xffb02e, roughness: 0.4, metalness: 0.5, emissive: 0xff7a1a, emissiveIntensity: 0.9 });
+  private acidBody = new THREE.MeshStandardMaterial({ color: 0x6ad020, roughness: 0.25, metalness: 0, emissive: 0x4aa010, emissiveIntensity: 0.9 });
   private light = new THREE.PointLight(0xffa04a, 0, 11, 2); // always in the scene (adding lights recompiles shaders)
   private lightT = 0;
   private time = 0;
@@ -40,13 +42,21 @@ export class GrenadeFx {
 
   private add(v: Grenade, arena: Arena): View {
     const shell = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.13, 14).rotateZ(Math.PI / 2), this.shellBody);
-    const nose = new THREE.Mesh(this.ballGeo, this.shellBody); nose.scale.setScalar(0.075); nose.position.x = 0.065;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.079, 0.079, 0.03, 14).rotateZ(Math.PI / 2), this.shellBand);
-    for (const m of [body, nose, band]) { m.castShadow = true; shell.add(m); }
+    const acid = v.owner < 0;
+    if (acid) {
+      // A dripping glob: a lumpy ball with a couple of smaller blobs trailing it.
+      for (const [r, x, y] of [[0.2, 0, 0], [0.12, -0.16, 0.05], [0.08, -0.28, -0.03], [0.1, 0.06, 0.12]] as const) {
+        const m = new THREE.Mesh(this.ballGeo, this.acidBody); m.scale.set(r * 1.1, r, r); m.position.set(x, y, 0); m.castShadow = true; shell.add(m);
+      }
+    } else {
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.13, 14).rotateZ(Math.PI / 2), this.shellBody);
+      const nose = new THREE.Mesh(this.ballGeo, this.shellBody); nose.scale.setScalar(0.075); nose.position.x = 0.065;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.079, 0.079, 0.03, 14).rotateZ(Math.PI / 2), this.shellBand);
+      for (const m of [body, nose, band]) { m.castShadow = true; shell.add(m); }
+    }
     this.scene.add(shell);
     const trail = Array.from({ length: 6 }, () => {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smoke, color: 0xb9bcc4, transparent: true, opacity: 0, depthWrite: false }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smoke, color: acid ? 0x8ad84a : 0xb9bcc4, transparent: true, opacity: 0, depthWrite: false }));
       this.scene.add(s);
       return s;
     });
@@ -55,7 +65,7 @@ export class GrenadeFx {
     for (const b of arena.boxes) if (Math.abs(v.tx - b.x) <= b.w / 2 && Math.abs(v.tz - b.z) <= b.d / 2) floorY = Math.max(floorY, b.h + 0.035);
     const marker = new THREE.Group();
     marker.position.set(v.tx, floorY, v.tz);
-    const mat = (o: number) => new THREE.MeshBasicMaterial({ color: WARN, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    const mat = (o: number) => new THREE.MeshBasicMaterial({ color: acid ? ACID : WARN, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
     const ring = new THREE.Mesh(this.ringGeo, mat(0.95));
     const fill = new THREE.Mesh(this.discGeo, mat(0.28));
     const back = new THREE.Mesh(this.discGeo, mat(0.1));
@@ -133,33 +143,35 @@ export class GrenadeFx {
   }
 
   /** A grenade went off at (x, z) (on top of the cover there, if it came down on some). */
-  blast(x: number, z: number, arena: Arena) {
+  blast(x: number, z: number, arena: Arena, acid = false) {
     let y = 0;
     for (const b of arena.boxes) if (Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2) y = Math.max(y, b.h);
     const R = config.grenadeRadius;
     const basic = (color: number, opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
     // Hot flash and fireball.
-    const flash = new THREE.Mesh(this.ballGeo, basic(0xfff1c8, 1));
+    const flash = new THREE.Mesh(this.ballGeo, basic(acid ? 0xe8ffb0 : 0xfff1c8, 1));
     flash.position.set(x, y + 0.5, z);
     this.fade(flash, flash.material, 0.14, [0.3, R * 0.55], 0.85);
-    const ball = new THREE.Mesh(this.ballGeo, basic(0xff5a14, 0.8));
+    const ball = new THREE.Mesh(this.ballGeo, basic(acid ? 0x5ad010 : 0xff5a14, 0.8));
     ball.position.set(x, y + 0.6, z);
     this.fade(ball, ball.material, 0.38, [0.4, R * 0.62], 0.75);
     // Shockwave along the floor to the edge of the blast.
-    const wave = new THREE.Mesh(this.ringGeo, basic(0xffd08a, 0.9));
+    const wave = new THREE.Mesh(this.ringGeo, basic(acid ? 0xb8ff5a : 0xffd08a, 0.9));
     wave.position.set(x, y + 0.05, z);
     this.fade(wave, wave.material, 0.3, [0.3, R * 1.05], 0.9);
     // Smoke: dark, a bit heavier than a death's, drifting up.
     for (let i = 0; i < 8; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smoke, color: i < 4 ? 0x3c3d40 : 0x77797e, transparent: true, opacity: 0, depthWrite: false }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smoke, color: acid ? (i < 4 ? 0x4a7a20 : 0x9ad860) : i < 4 ? 0x3c3d40 : 0x77797e, transparent: true, opacity: 0, depthWrite: false }));
       const a = (i / 8) * Math.PI * 2;
       s.position.set(x + Math.cos(a) * R * 0.35, y + 0.4 + Math.random() * 0.5, z + Math.sin(a) * R * 0.35);
       this.fade(s, s.material, 1.6 + Math.random() * 0.8, [0.6, 1.8 + Math.random() * 0.6], 0.55, 0.5 + Math.random() * 0.4);
     }
     // Scorch on the floor.
-    const scorch = new THREE.Mesh(this.discGeo, new THREE.MeshBasicMaterial({ map: this.smoke, color: 0x000000, transparent: true, opacity: 0.7, depthWrite: false }));
+    // Scorch on the floor (acid: a bubbling green puddle that eats in and fades).
+    const scorch = new THREE.Mesh(this.discGeo, new THREE.MeshBasicMaterial({ map: this.smoke, color: acid ? 0x6aff1a : 0x000000, transparent: true, opacity: 0.7, depthWrite: false, ...(acid ? { blending: THREE.AdditiveBlending, toneMapped: false } : {}) }));
     scorch.position.set(x, y + 0.02, z);
     this.fade(scorch, scorch.material as THREE.MeshBasicMaterial, 5, [R * 0.75, R * 0.8], 0.7);
+    this.light.color.setHex(acid ? 0x8aff3a : 0xffa04a);
     this.light.position.set(x, y + 1.2, z);
     this.lightT = 0.3;
   }
