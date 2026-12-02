@@ -20,6 +20,8 @@ let logoIntroPlayed = (() => {
 })();
 const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${logoSvg(false)}</span>`;
 let introPlaying = false;
+/** True while the one-time logo intro plays (the menu music waits for it). */
+export const logoIntroBusy = () => introPlaying;
 /**
  * While the intro plays, the menu shows only the logo, centred in the menu box (.intro-hold on the lobby wrap; the rest
  * keeps its layout but is hidden). When it ends the logo glides up to its place and the rest of the menu fades in.
