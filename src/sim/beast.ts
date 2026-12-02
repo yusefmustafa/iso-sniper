@@ -1,0 +1,239 @@
+import type { Config } from '../config';
+import { flowTo, navGrid, steerAlong, type NavGrid } from '../bot/nav';
+import { rayToCircle, rayToWorld, resolveCircle } from './arena';
+import { datan2, dcos, dhypot, dsin } from './dmath';
+import type { BeastState, GameState, PlayerState } from './types';
+
+/**
+ * The Lab's creature (yusef 2026-12-02). It floats in the containment tank in the middle of the
+ * map. Halfway through the game the glass cracks, the alarms go and it breaks out, then hunts
+ * whoever is nearest for the rest of the game:
+ *
+ *   - It runs at medium speed: faster than a walk, slower than a sprint, so you can get away.
+ *   - Close and in sight, it rears up and charges in a straight line (the rear-up is the tell).
+ *   - Further out, it heaves and spits a glob of acid that lands like a grenade (same marker, same
+ *     blast, its own green look): the grenade logic with nobody as the owner.
+ *   - Touching it kills, as the map (an environment death: no kill, -1 in Blitz).
+ *   - It can't be killed. Shots stop on it and stagger it for a moment; a Rail Gun beam staggers it longer.
+ *
+ * Everything here is deterministic (it runs in the rollback sim): fixed-step math, the bots' nav
+ * grid for finding its way around cover, no randomness but the match seed.
+ */
+
+export const BEAST = {
+  radius: 0.6, // against cover and walls (it squeezes through any walkway)
+  body: 0.85, // what touches players and stops shots
+  speed: 6.0, // m/s: walk 4.7, sprint 9.5
+  crackTime: 2.5, // the glass going, before it gets out
+  leapTime: 0.45, // out over the tank's rim
+  retarget: 1, // seconds between picks of who to hunt
+  chargeRange: 7, chargeWindup: 0.5, chargeTime: 0.5, chargeSpeed: 13, chargeRecover: 0.6, chargeCooldown: 3,
+  spitMin: 5, spitMax: 14, spitWindup: 0.6, spitCooldown: 4, spitSlow: 1.4, // acid flies 1.4x as long as a grenade over the same distance
+  stagger: 0.35, railStagger: 1.2, feed: 0.8, // after a kill it stops a moment over the body
+  /** When the tank breaks: half the Blitz clock, 25 s into an HP round, 12 s into practice. */
+  breakAt: (s: GameState, cfg: Config) => Math.round(
+    s.sandbox ? 12 * cfg.tickRate : s.blitz ? (s.rules.minutes * 60 * cfg.tickRate) / 2 : 25 * cfg.tickRate),
+};
+
+/** What it's doing. */
+export const Act = { None: 0, Leap: 1, ChargeWind: 2, Charge: 3, Recover: 4, SpitWind: 5, Stagger: 6, Feed: 7 } as const;
+
+export const newBeast = (x: number, z: number): BeastState => ({
+  phase: 0, t: 0, x, z, facing: Math.PI / 2, target: -1, retarget: 0, act: Act.None, actTicks: 0,
+  dirX: 1, dirZ: 0, aimX: 0, aimZ: 0, chargeCd: 0, spitCd: 0, wx: x, wz: z, nav: 0,
+});
+
+export const beastLoose = (s: GameState) => !!s.beast && s.beast.phase === 2;
+
+/** The sim's own pieces the creature needs (passed in, so this file doesn't import sim.ts). */
+export interface BeastHooks {
+  /** Kill `o` as the map. True when that ended the round or match. */
+  kill(o: PlayerState): boolean;
+  /** Spit acid from (ox, oz) to land on (tx, tz). */
+  spit(ox: number, oz: number, tx: number, tz: number): void;
+  hitRadius(o: PlayerState): number;
+}
+
+// Flow fields toward a cell, shared across ticks and rollbacks (they only depend on the map).
+const flows = new WeakMap<NavGrid, Map<number, Float32Array>>();
+function flowFor(g: NavGrid, x: number, z: number): Float32Array {
+  let m = flows.get(g);
+  if (!m) { m = new Map(); flows.set(g, m); }
+  const i = Math.max(0, Math.min(g.nx - 1, Math.round((x - g.x0) / g.cell)));
+  const j = Math.max(0, Math.min(g.nz - 1, Math.round((z - g.z0) / g.cell)));
+  const k = j * g.nx + i;
+  let f = m.get(k);
+  if (!f) {
+    if (m.size > 64) m.delete(m.keys().next().value!);
+    f = flowTo(g, null, g.x0 + i * g.cell, g.z0 + j * g.cell);
+    m.set(k, f);
+  }
+  return f;
+}
+
+const huntable = (o: PlayerState) => o.hp > 0 && o.invulnTicks === 0;
+
+/** One tick of the creature. True when it ended the round or match (a kill). */
+export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boolean {
+  const b = state.beast;
+  if (!b) return false;
+  const T = (sec: number) => Math.round(sec * cfg.tickRate);
+  b.t++;
+  if (b.chargeCd > 0) b.chargeCd--;
+  if (b.spitCd > 0) b.spitCd--;
+  if (b.phase === 0) {
+    if (b.t >= BEAST.breakAt(state, cfg)) {
+      b.phase = 1; b.t = 0;
+      state.events.push({ type: 'beast', what: 'crack', x: b.x, z: b.z });
+    }
+    return false;
+  }
+  if (b.phase === 1) {
+    if (b.t < T(BEAST.crackTime)) return false;
+    // Out: over the rim toward whoever is nearest.
+    b.phase = 2; b.t = 0;
+    const q = nearest(state, b.x, b.z);
+    const a = q ? datan2(q.z - b.z, q.x - b.x) : b.facing;
+    const tank = state.arena.boxes.find((k) => k.kind === 'tank');
+    const out = (tank ? Math.max(tank.w, tank.d) / 2 : 0) + BEAST.radius + 0.2;
+    b.aimX = b.x + dcos(a) * out; b.aimZ = b.z + dsin(a) * out;
+    b.dirX = b.x; b.dirZ = b.z; // where the leap starts
+    b.facing = a;
+    b.act = Act.Leap; b.actTicks = T(BEAST.leapTime);
+    b.chargeCd = T(1); b.spitCd = T(1.5);
+    state.events.push({ type: 'beast', what: 'loose', x: b.x, z: b.z });
+    return false;
+  }
+
+  // Loose.
+  if (b.act === Act.Leap) {
+    const n = T(BEAST.leapTime), u = 1 - (b.actTicks - 1) / n;
+    b.x = b.dirX + (b.aimX - b.dirX) * u; b.z = b.dirZ + (b.aimZ - b.dirZ) * u;
+    if (--b.actTicks <= 0) { b.act = Act.None; resolveCircle(state.arena, b, BEAST.radius); }
+    return false;
+  }
+
+  // Who to hunt.
+  const cur = b.target >= 0 ? state.players[b.target] : undefined;
+  if (--b.retarget <= 0 || !cur || !huntable(cur)) {
+    const q = nearest(state, b.x, b.z);
+    b.target = q ? q.id : -1;
+    b.retarget = T(BEAST.retarget);
+  }
+  const tgt = b.target >= 0 ? state.players[b.target] : undefined;
+
+  switch (b.act) {
+    case Act.Stagger: case Act.Feed: case Act.Recover:
+      if (--b.actTicks <= 0) b.act = Act.None;
+      break;
+    case Act.ChargeWind:
+      // Rearing up: it turns to follow you until the moment it goes.
+      if (tgt) { b.facing = turn(b.facing, datan2(tgt.z - b.z, tgt.x - b.x), 0.12); }
+      if (--b.actTicks <= 0) {
+        b.dirX = dcos(b.facing); b.dirZ = dsin(b.facing);
+        b.act = Act.Charge; b.actTicks = T(BEAST.chargeTime);
+        state.events.push({ type: 'beast', what: 'charge', x: b.x, z: b.z });
+      }
+      break;
+    case Act.Charge: {
+      const v = BEAST.chargeSpeed / cfg.tickRate;
+      const ex = b.x + b.dirX * v, ez = b.z + b.dirZ * v;
+      b.x = ex; b.z = ez;
+      resolveCircle(state.arena, b, BEAST.radius);
+      const blocked = dhypot(b.x - ex, b.z - ez) > v * 0.5; // slammed into cover or a wall
+      if (blocked) state.events.push({ type: 'beast', what: 'slam', x: b.x, z: b.z });
+      if (--b.actTicks <= 0 || blocked) { b.act = Act.Recover; b.actTicks = T(BEAST.chargeRecover); b.chargeCd = T(BEAST.chargeCooldown); }
+      break;
+    }
+    case Act.SpitWind:
+      if (tgt) { b.facing = turn(b.facing, datan2(tgt.z - b.z, tgt.x - b.x), 0.15); b.aimX = tgt.x; b.aimZ = tgt.z; }
+      if (--b.actTicks <= 0) {
+        const ox = b.x + dcos(b.facing) * 0.9, oz = b.z + dsin(b.facing) * 0.9;
+        hooks.spit(ox, oz, b.aimX, b.aimZ);
+        state.events.push({ type: 'beast', what: 'spit', x: ox, z: oz });
+        b.act = Act.Recover; b.actTicks = T(0.3); b.spitCd = T(BEAST.spitCooldown);
+      }
+      break;
+    default: {
+      if (!tgt) break;
+      const dx = tgt.x - b.x, dz = tgt.z - b.z, d = dhypot(dx, dz);
+      const seen = d < 1e-6 || rayToWorld(state.arena, b.x, b.z, dx / d, dz / d, d) >= d - 0.05;
+      if (seen && d < BEAST.chargeRange && b.chargeCd <= 0) {
+        b.act = Act.ChargeWind; b.actTicks = T(BEAST.chargeWindup);
+        state.events.push({ type: 'beast', what: 'rear', x: b.x, z: b.z });
+        break;
+      }
+      if (d > BEAST.spitMin && d < BEAST.spitMax && b.spitCd <= 0) {
+        b.act = Act.SpitWind; b.actTicks = T(BEAST.spitWindup); b.aimX = tgt.x; b.aimZ = tgt.z;
+        state.events.push({ type: 'beast', what: 'heave', x: b.x, z: b.z });
+        break;
+      }
+      // Run at them: straight when nothing is in the way, else along the nav grid around the cover.
+      let gx = tgt.x, gz = tgt.z;
+      if (!seen) {
+        if (--b.nav <= 0) {
+          const g = navGrid(state.arena);
+          const w = steerAlong(g, null, flowFor(g, tgt.x, tgt.z), b.x, b.z, 4);
+          if (w) { b.wx = w.x; b.wz = w.z; }
+          b.nav = 6;
+        }
+        gx = b.wx; gz = b.wz;
+      } else b.nav = 0;
+      const mx = gx - b.x, mz = gz - b.z, ml = dhypot(mx, mz);
+      if (ml > 1e-4) {
+        b.facing = turn(b.facing, datan2(mz, mx), 0.2);
+        const v = Math.min(ml, BEAST.speed / cfg.tickRate);
+        b.x += (mx / ml) * v; b.z += (mz / ml) * v;
+        resolveCircle(state.arena, b, BEAST.radius);
+      }
+    }
+  }
+
+  // Anyone it touches dies (the leap and a stagger included: it's still a monster).
+  for (const o of state.players) {
+    if (!huntable(o)) continue;
+    if (dhypot(o.x - b.x, o.z - b.z) >= BEAST.body + hooks.hitRadius(o)) continue;
+    state.events.push({ type: 'beast', what: 'maul', x: o.x, z: o.z });
+    if (b.act !== Act.Charge) { b.act = Act.Feed; b.actTicks = T(BEAST.feed); }
+    b.retarget = 0;
+    if (hooks.kill(o)) return true;
+  }
+  return false;
+}
+
+/** The nearest player it can go for (alive, not protected), lowest slot on a tie. */
+function nearest(state: GameState, x: number, z: number): PlayerState | undefined {
+  let best: PlayerState | undefined, bd = Infinity;
+  for (const o of state.players) {
+    if (!huntable(o)) continue;
+    const d = (o.x - x) * (o.x - x) + (o.z - z) * (o.z - z);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+
+/** Turn `a` toward `to` by at most `max` radians. */
+function turn(a: number, to: number, max: number): number {
+  let d = to - a;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  return a + Math.max(-max, Math.min(max, d));
+}
+
+/** How far along a shot from (ox, oz) the creature stops it, or Infinity. Only once it's out. */
+export function rayToBeast(state: GameState, ox: number, oz: number, dx: number, dz: number): number {
+  const b = state.beast;
+  if (!b || b.phase !== 2) return Infinity;
+  return rayToCircle(ox, oz, dx, dz, b.x, b.z, BEAST.body);
+}
+
+/** A shot or blast struck it: it flinches (a Rail Gun beam rocks it longer). A charge isn't stopped. */
+export function staggerBeast(state: GameState, cfg: Config, rail: boolean, fromX: number, fromZ: number) {
+  const b = state.beast;
+  if (!b || b.phase !== 2 || b.act === Act.Leap) return;
+  state.events.push({ type: 'beast', what: 'hit', x: b.x, z: b.z, fromX, fromZ });
+  if (b.act === Act.Charge && !rail) return;
+  const n = Math.round((rail ? BEAST.railStagger : BEAST.stagger) * cfg.tickRate);
+  b.actTicks = b.act === Act.Stagger ? Math.max(b.actTicks, n) : n;
+  b.act = Act.Stagger;
+}
