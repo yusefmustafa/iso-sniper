@@ -1,10 +1,9 @@
 import { musicGain, onAudioPrefs } from '../audioPrefs';
-import menuRooftops from '../assets/music/menu-rooftops.mp3';
-import matchNightShift from '../assets/music/match-night-shift.mp3';
-import matchStatic from '../assets/music/match-static.mp3';
+import menuFamilies from '../assets/music/menu-families.mp3';
 
 /**
- * Background music: original lofi loops (src/assets/music, made by tools/lofi.py from scratch, no samples).
+ * Background music: CC0 lofi by HoliznaCC0 (src/assets/music, credits in CREDITS.md). The menu plays "Families",
+ * yusef's pick (2026-12-02). In-game tracks are still being picked, so with none listed matches play no music.
  *
  * The menu loop plays on the front screens and the results card. A match track starts on the match's "FIGHT" tick and
  * plays from where the sim clock says it should be, so everyone in the match hears the same bar at the same time with
@@ -14,8 +13,8 @@ import matchStatic from '../assets/music/match-static.mp3';
  * Nothing plays before the first click or key (browsers forbid it) or while the logo intro is on.
  */
 // Imported, so each build gives the files content-hashed names: a regenerated track is never served stale from a cache.
-export const MENU_TRACK = menuRooftops;
-export const MATCH_TRACKS = [matchNightShift, matchStatic];
+export const MENU_TRACK = menuFamilies;
+export const MATCH_TRACKS: string[] = [];
 
 /** Where the music should be. `match`: the track and the sim tick it started on. */
 export type MusicScene =
@@ -35,7 +34,7 @@ export class Music {
   private ctx: AudioContext | null = null;
   private bus: GainNode | null = null;
   private menu: Player | null = null;
-  private match: Player | null = null;
+  private match: Player | null = null; // none while MATCH_TRACKS is empty
   private matchKey = ''; // track + start tick the match player is set up for
   private lastSeek = 0;
 
@@ -51,9 +50,9 @@ export class Music {
     this.bus.connect(ctx.destination);
     this.applyVolume();
     this.menu = this.player(MENU_TRACK);
-    this.match = this.player(MATCH_TRACKS[0]);
-    // iOS only lets a media element play once it has been started inside a gesture: start both now (silent).
-    for (const p of [this.menu, this.match]) p.el.play().then(() => { if (p.level === 0) p.el.pause(); }).catch(() => { /* retried by update */ });
+    this.match = MATCH_TRACKS.length ? this.player(MATCH_TRACKS[0]) : null;
+    // iOS only lets a media element play once it has been started inside a gesture: start them now (silent).
+    for (const p of [this.menu, this.match]) if (p) p.el.play().then(() => { if (p.level === 0) p.el.pause(); }).catch(() => { /* retried by update */ });
   }
 
   private player(src: string): Player {
@@ -88,11 +87,11 @@ export class Music {
 
   /** Each frame: where the music should be. */
   update(scene: MusicScene) {
-    if (!this.ctx || !this.menu || !this.match) return;
+    if (!this.ctx || !this.menu) return;
     if (this.ctx.state === 'suspended') return; // waits for the next gesture's resume
     this.fade(this.menu, scene.kind === 'menu' ? MENU_LEVEL : 0);
-    if (scene.kind !== 'match') {
-      this.fade(this.match, 0);
+    if (scene.kind !== 'match' || !this.match) {
+      if (this.match) this.fade(this.match, 0);
       if (scene.kind !== 'countdown') this.matchKey = '';
       return;
     }
