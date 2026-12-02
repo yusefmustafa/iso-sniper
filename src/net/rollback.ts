@@ -177,7 +177,7 @@ export class RollbackSession {
   private opts: RollbackOptions;
   private clock: () => number;
   private unsubscribe: () => void;
-  /** Inputs each frame was last simulated with (debug only, see `?debug`). */
+  /** Inputs each frame was last simulated with (`?debug` keeps them all; the highlight recorder takes settled frames out as it goes). */
   history: Map<number, WireCmd[]> | null = null;
   readonly hashes = { local: new Map<number, number>(), remote: new Map<number, number>() };
 
@@ -226,6 +226,12 @@ export class RollbackSession {
 
   get frame() { return this.state.tick; }
   get isHost() { return this.self === this.host; }
+  /** Frames before this one were simulated with every player's real input: they won't change (the highlight recorder reads them from `history`). */
+  get settledFrame() {
+    let minConfirmed = Infinity;
+    for (let s = 0; s < this.n; s++) minConfirmed = Math.min(minConfirmed, this.confirmed[s]);
+    return Math.min(minConfirmed + 1, this.frame);
+  }
 
   private addPeer(id: string, ack: number, known: boolean) {
     if (id === this.self || this.peers.has(id)) return;
