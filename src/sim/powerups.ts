@@ -157,10 +157,12 @@ export function grant(p: PlayerState, kind: PowerupKind, cfg: Config): PowerupKi
 export function tickPickups(state: GameState, cfg: Config) {
   if (state.sandbox) {
     for (const k of state.pickups) if (k.cooldown > 0) k.cooldown--;
+    state.pickups = state.pickups.filter((k) => k.pad || k.life <= 0 || --k.life > 0); // zombie drops
   } else if (cfg.powerups >= 0.5) {
     // Untaken bubbles pop after a while, so the map keeps changing.
     state.pickups = state.pickups.filter((k) => k.life <= 0 || --k.life > 0);
-    if (--state.pickupClock <= 0) {
+    // The Haunted Manor has no spawns: its power-ups drop from zombies (dropPickup).
+    if (--state.pickupClock <= 0 && !state.arena.powerDrops) {
       state.pickupClock = Math.max(1, secToTicks(cfg.pickupInterval, cfg));
       if (state.pickups.length < cfg.pickupMax) spawnRandom(state, cfg);
     }
@@ -184,7 +186,7 @@ export function tickPickups(state: GameState, cfg: Config) {
       break;
     }
   }
-  if (!state.sandbox) state.pickups = state.pickups.filter((k) => k.life >= 0);
+  state.pickups = state.pickups.filter((k) => k.pad || k.life >= 0);
 }
 
 /**
@@ -210,6 +212,18 @@ export function pickSpawnKind(r: number): PowerupKind {
     if (x < 0) return k;
   }
   return MATCH_SPAWN_KINDS[MATCH_SPAWN_KINDS.length - 1];
+}
+
+/**
+ * A power-up dropped where a zombie fell (the Haunted Manor). Returns false when none can drop:
+ * power-ups are off for the match, or the floor already has the most it can hold.
+ */
+export function dropPickup(state: GameState, cfg: Config, x: number, z: number): boolean {
+  if (!state.sandbox && cfg.powerups < 0.5) return false;
+  if (state.pickups.filter((k) => !k.pad).length >= cfg.pickupMax) return false;
+  const q = (v: number) => Math.round(v * 20) / 20 || 0;
+  state.pickups.push({ id: state.nextPickupId++, kind: pickSpawnKind(nextRandom(state)), x: q(x), z: q(z), life: Math.max(1, secToTicks(cfg.pickupLifetime, cfg)), pad: false, cooldown: 0 });
+  return true;
 }
 
 /**

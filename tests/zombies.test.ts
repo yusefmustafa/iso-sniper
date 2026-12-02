@@ -16,7 +16,7 @@ const idle = (g: GameState) => g.players.map(() => emptyCommand());
 const run = (g: GameState, ticks: number, each?: () => void) => { for (let i = 0; i < ticks; i++) { each?.(); step(g, idle(g)); } };
 const park = (g: GameState) => g.players.forEach((p, k) => { p.x = k ? 17 : -17; p.z = k ? 5 : -5; });
 
-describe('the Haunted Mansion', () => {
+describe('the Haunted Manor', () => {
   it('is a dev build map', () => {
     expect(MAP_IDS).toContain('mansion');
     expect(MANSION_WINDOWS.length).toBe(10);
@@ -96,5 +96,36 @@ describe('the Haunted Mansion', () => {
     }
     expect(g.phase).toBe('matchEnd');
     expect(climbed).toBeGreaterThan(3);
+  });
+});
+
+describe('Haunted Manor power-ups', () => {
+  it('never spawn on their own: they only drop from killed zombies', async () => {
+    const { DROP_DRY } = await import('../src/sim/zombies');
+    const g = blitz();
+    run(g, 40 * config.tickRate, () => { park(g); g.players.forEach((p) => { p.invulnTicks = 30; }); });
+    // Zombies are up by now; none of the floor's power-ups came from a spawn.
+    expect(g.pickups.length).toBe(0);
+    // Kill zombies one by one: a drop at least every DROP_DRY + 1 kills, where the zombie fell.
+    let kills = 0, sinceDrop = 0, drops = 0;
+    for (let n = 0; n < 40 && kills < 12; n++) {
+      run(g, config.tickRate, () => { park(g); g.players.forEach((p) => { p.invulnTicks = 30; }); });
+      g.pickups = [];
+      const i = g.horde!.z.findIndex((z) => z.on && z.phase === 1);
+      if (i < 0) continue;
+      const z = g.horde!.z[i];
+      hurtZombie(g, config, i, 99, 0, 0);
+      kills++;
+      if (g.pickups.length) {
+        drops++; sinceDrop = 0;
+        expect(Math.hypot(g.pickups[0].x - z.x, g.pickups[0].z - z.z)).toBeLessThan(0.1);
+      } else expect(++sinceDrop).toBeLessThanOrEqual(DROP_DRY);
+    }
+    expect(kills).toBeGreaterThanOrEqual(8);
+    expect(drops).toBeGreaterThan(0);
+  });
+
+  it('zombies are 5% faster (2.31 m/s)', () => {
+    expect(ZOMBIE.speed).toBeCloseTo(2.31);
   });
 });

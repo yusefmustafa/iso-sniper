@@ -240,6 +240,8 @@ export interface Arena {
   decks?: Box[];
   /** A spot that gets each new power-up whenever it is free (see MapDef.powerFirst). */
   powerFirst?: { x: number; z: number };
+  /** Power-ups only drop from killed zombies, never spawn (see MapDef.powerDrops). */
+  powerDrops?: boolean;
 }
 
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
@@ -257,7 +259,7 @@ export type SimEvent =
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last grenade is spent (or the launcher was swapped for another gun power-up)
   | { type: 'grenade'; grenade: number; player: number; fromX: number; fromZ: number; toX: number; toZ: number; ticks: number } // a grenade is lobbed
-  | { type: 'zombie'; what: 'climb' | 'in' | 'claw' | 'swipe' | 'maul' | 'hit' | 'die'; i: number; x: number; z: number; fromX?: number; fromZ?: number } // the Haunted Mansion's zombies (sim/zombies.ts)
+  | { type: 'zombie'; what: 'climb' | 'in' | 'claw' | 'swipe' | 'maul' | 'hit' | 'die'; i: number; x: number; z: number; fromX?: number; fromZ?: number } // the Haunted Manor's zombies (sim/zombies.ts)
   | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'charge' | 'slam' | 'heave' | 'spit' | 'hit' | 'maul' | 'boom' | 'claw' | 'swipe'; x: number; z: number; fromX?: number; fromZ?: number } // the Lab's creature (sim/beast.ts)
   | { type: 'blast'; grenade: number; player: number; x: number; z: number; hits: number[] } // it landed and went off (hits: everyone in the blast)
   | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
@@ -442,7 +444,7 @@ export interface BeastState {
   wx: number; wz: number; nav: number; // its waypoint around cover, and ticks to the next one
 }
 
-/** One of the Haunted Mansion's zombies (sim/zombies.ts): a fixed slot, `on` while it's up. */
+/** One of the Haunted Manor's zombies (sim/zombies.ts): a fixed slot, `on` while it's up. */
 export interface ZombieState {
   on: number; // 1 while up
   phase: number; // 0 climbing in through its window, 1 in the room
@@ -454,7 +456,7 @@ export interface ZombieState {
   hp: number;
   wx: number; wz: number; nav: number; // its waypoint round cover, ticks to the next
 }
-export interface HordeState { next: number; n: number; z: ZombieState[] }
+export interface HordeState { next: number; n: number; z: ZombieState[]; dry: number /* kills since the last power-up drop */ }
 
 export interface GameState {
   tick: number;
@@ -482,7 +484,7 @@ export interface GameState {
   grenades: Grenade[]; // grenades in the air (owner -1: the Lab creature's acid)
   strikes?: Strike[]; // Zeus storm strikes called and waiting to hit (hot streak tier 3)
   beast?: BeastState; // the Lab's creature (sim/beast.ts), on that map only
-  horde?: HordeState; // the Haunted Mansion's zombies (sim/zombies.ts), on that map only
+  horde?: HordeState; // the Haunted Manor's zombies (sim/zombies.ts), on that map only
   waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;

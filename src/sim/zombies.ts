@@ -4,10 +4,12 @@ import { rayToCircle, rayToWorld, resolveCircle } from './arena';
 import { flowFor, huntable, turn } from './beast';
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { MANSION_WINDOWS } from './maps';
+import { dropPickup } from './powerups';
+import { nextRandom } from './rng';
 import type { GameState, HordeState, PlayerState, ZombieState } from './types';
 
 /**
- * The Haunted Mansion's zombies (yusef 2026-12-02). They keep climbing in through the boarded-up
+ * The Haunted Manor's zombies (yusef 2026-12-02). They keep climbing in through the boarded-up
  * windows round the hall and shamble at whoever is nearest, slower than a walk:
  *
  *   - Climbing in they're harmless (you can shoot them on the sill).
@@ -23,7 +25,7 @@ export const ZOMBIE = {
   slots: 8,
   radius: 0.4, // against cover
   body: 0.45, // what touches players and stops shots
-  speed: 2.2, // m/s: walk 4.7
+  speed: 2.31, // m/s (2.2 + 5%, yusef 2026-12-02): walk 4.7
   hp: 2,
   climbTime: 1.6, // over the sill, from outside the wall to its foot inside
   climbIn: 1.1, // how far inside the wall it ends up
@@ -38,7 +40,7 @@ export const ZOMBIE = {
 export const ZAct = { Walk: 0, SwipeWind: 1, Recover: 2, Stagger: 3 } as const;
 
 const emptyZombie = (): ZombieState => ({ on: 0, phase: 0, t: 0, x: 0, z: 0, facing: 0, win: 0, target: -1, retarget: 0, act: 0, actTicks: 0, hp: 0, wx: 0, wz: 0, nav: 0 });
-export const newHorde = (): HordeState => ({ next: 0, n: 0, z: Array.from({ length: ZOMBIE.slots }, emptyZombie) });
+export const newHorde = (): HordeState => ({ next: 0, n: 0, dry: 0, z: Array.from({ length: ZOMBIE.slots }, emptyZombie) });
 
 export interface HordeHooks {
   /** `o` is swiped (1 HP, as the map). True when that ended the round or match. */
@@ -189,6 +191,19 @@ export function rayToZombies(state: GameState, ox: number, oz: number, dx: numbe
   return { t, i };
 }
 
+/**
+ * On the Haunted Manor zombies are the only source of power-ups (yusef 2026-12-02). A kill drops
+ * one DROP_CHANCE of the time, and never more than DROP_DRY kills in a row come up empty.
+ */
+export const DROP_CHANCE = 0.35;
+export const DROP_DRY = 3;
+function zombieDrop(state: GameState, cfg: Config, x: number, z: number) {
+  const hd = state.horde;
+  if (!hd || !state.arena.powerDrops) return;
+  if (hd.dry >= DROP_DRY || nextRandom(state) < DROP_CHANCE) { if (dropPickup(state, cfg, x, z)) { hd.dry = 0; return; } }
+  hd.dry++;
+}
+
 /** Zombie `i` is hit for `damage`: it flinches, and at 0 it goes down for good. */
 export function hurtZombie(state: GameState, cfg: Config, i: number, damage: number, fromX: number, fromZ: number) {
   const z = state.horde?.z[i];
@@ -197,6 +212,7 @@ export function hurtZombie(state: GameState, cfg: Config, i: number, damage: num
   if (z.hp <= 0) {
     state.events.push({ type: 'zombie', what: 'die', i, x: z.x, z: z.z, fromX, fromZ });
     z.on = 0;
+    zombieDrop(state, cfg, z.x, z.z);
     return;
   }
   state.events.push({ type: 'zombie', what: 'hit', i, x: z.x, z: z.z, fromX, fromZ });

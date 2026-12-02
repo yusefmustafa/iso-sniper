@@ -31,6 +31,8 @@ export interface MapDef {
   decks?: Box[];
   /** A spot a new power-up goes to whenever it is free (the Highrise crane tip); otherwise powerSpots. */
   powerFirst?: { x: number; z: number };
+  /** Power-ups never spawn on their own here: they only drop from killed zombies (the Haunted Manor). */
+  powerDrops?: boolean;
   /** Practice: where you stand. The power-up pads run in a row from here (see practicePads). */
   practice?: { x: number; z: number };
   /** How the two halves match up: turned 180 degrees (default), or mirrored across x = 0 or z = 0. */
@@ -254,6 +256,7 @@ export function defaultArena(players = 2, mapId = DEFAULT_MAP, team?: number[]):
     ...(map.brush ? { brush: map.brush.map((k) => ({ ...k })) } : {}),
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map((k) => ({ ...k })) } : {}),
     ...(map.powerFirst ? { powerFirst: { ...map.powerFirst } } : {}),
+    ...(map.powerDrops ? { powerDrops: true } : {}),
     ...(map.decks ? { decks: map.decks.map((k) => ({ ...k })) } : {}),
   };
   if (map.movers?.length) {
