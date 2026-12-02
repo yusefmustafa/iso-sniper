@@ -18,6 +18,7 @@ export interface NavGrid {
 const CELL = 0.5;
 const BODY = 0.45; // a little more than the player radius, so paths keep off the corners
 const grids = new WeakMap<Arena, NavGrid>();
+const onDeck = (arena: Arena, x: number, z: number) => !!arena.decks?.some((d) => Math.abs(x - d.x) <= d.w / 2 - BODY + 0.1 && Math.abs(z - d.z) <= d.d / 2 - BODY + 0.1);
 
 function touches(boxes: Box[], x: number, z: number, r: number) {
   for (const b of boxes) {
@@ -32,15 +33,18 @@ function touches(boxes: Box[], x: number, z: number, r: number) {
 export function navGrid(arena: Arena): NavGrid {
   let g = grids.get(arena);
   if (g) return g;
-  const nx = Math.max(1, Math.floor(arena.width / CELL)), nz = Math.max(1, Math.floor(arena.depth / CELL));
-  const x0 = -arena.width / 2 + CELL / 2, z0 = -arena.depth / 2 + CELL / 2;
+  // The grid spans the rectangle and any decks out past it (the Highrise crane's jib).
+  let minX = -arena.width / 2, maxX = arena.width / 2, minZ = -arena.depth / 2, maxZ = arena.depth / 2;
+  for (const d of arena.decks ?? []) { minX = Math.min(minX, d.x - d.w / 2); maxX = Math.max(maxX, d.x + d.w / 2); minZ = Math.min(minZ, d.z - d.d / 2); maxZ = Math.max(maxZ, d.z + d.d / 2); }
+  const nx = Math.max(1, Math.floor((maxX - minX) / CELL)), nz = Math.max(1, Math.floor((maxZ - minZ) / CELL));
+  const x0 = minX + CELL / 2, z0 = minZ + CELL / 2;
   const fixed = arena.boxes.slice(0, arena.moverBase ?? arena.boxes.length);
   const blocked = new Uint8Array(nx * nz);
   const hx = arena.width / 2 - BODY + 0.1, hz = arena.depth / 2 - BODY + 0.1;
   const t = arena.table;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + i * CELL, z = z0 + j * CELL;
-    let b = Math.abs(x) > hx || Math.abs(z) > hz || touches(fixed, x, z, BODY) || (!!arena.holes && touches(arena.holes, x, z, BODY));
+    let b = ((Math.abs(x) > hx || Math.abs(z) > hz) && !onDeck(arena, x, z)) || touches(fixed, x, z, BODY) || (!!arena.holes && touches(arena.holes, x, z, BODY));
     if (!b && t) b = Math.abs(x) < t.w / 2 + t.rail + BODY && Math.abs(z) < t.d / 2 + t.rail + BODY;
     blocked[j * nx + i] = b ? 1 : 0;
   }
