@@ -141,6 +141,7 @@ export class SandboxPanel {
       ${view.dev ? `<h4>Damage</h4>
       ${toggle('youDmg', 'You take damage', view.youTakeDamage, '4')}
       ${toggle('targetDmg', 'Targets take damage', view.targetsTakeDamage, '5')}
+      <button class="row" data-a="killMe"><span>Kill me</span>${k('9')}</button>
       <h4>Bots</h4>
       ${seg('level', 'Skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], view.botLevel)}
       ${seg('fight', 'Shoot at', [['you', 'Only you'], ['all', 'Everyone']], view.botsFight)}
