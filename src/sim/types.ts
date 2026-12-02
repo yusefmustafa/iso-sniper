@@ -246,7 +246,7 @@ export type SimEvent =
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last grenade is spent (or the launcher was swapped for another gun power-up)
   | { type: 'grenade'; grenade: number; player: number; fromX: number; fromZ: number; toX: number; toZ: number; ticks: number } // a grenade is lobbed
-  | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'charge' | 'slam' | 'heave' | 'spit' | 'hit' | 'maul' | 'boom'; x: number; z: number; fromX?: number; fromZ?: number } // the Lab's creature (sim/beast.ts)
+  | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'charge' | 'slam' | 'heave' | 'spit' | 'hit' | 'maul' | 'boom' | 'claw' | 'swipe'; x: number; z: number; fromX?: number; fromZ?: number } // the Lab's creature (sim/beast.ts)
   | { type: 'blast'; grenade: number; player: number; x: number; z: number; hits: number[] } // it landed and went off (hits: everyone in the blast)
   | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
   | { type: 'targetHit'; player: number; target: number; x: number; z: number } // Practice Range: a pop-up target knocked down
