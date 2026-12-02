@@ -625,7 +625,7 @@ export class Hud {
         ${ffaRows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><th>${label}</th>${order.map((i) => `<td ${col(i)}>${f(i)}</td>`).join('')}</tr>`).join('')}</table>`;
     }
     // The body scrolls on a short screen (a phone on its side); the buttons stay pinned below it.
-    this.results.innerHTML = `<div class="card${n > 2 ? ' wide' : ''}"><div class="card-body">
+    this.results.innerHTML = `<div class="card${n > 2 ? ' wide' : ''}${n > 4 ? ' six' : ''}"><div class="card-body">
       ${r.photos[winner] && !teams ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
       <p class="eyebrow">${eight ? 'RACK OVER' : pool ? 'POOL BRAWL' : blitz ? 'TIME\'S UP · MOST KILLS' : 'MATCH OVER'}</p>
       <h1 ${col(winner)}>${teams ? `${teamLabel(sideOf(r.state, winner))} WINS` : `${escapeHtml(r.names[winner].toUpperCase())} ${r.names[winner].toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}`}</h1>
@@ -741,7 +741,7 @@ export class Hud {
     const eyebrow = done ? `BLITZ OVER · FIRST TO ${SERIES_WINS} · ${sr.winners.length} GAMES` : `GAME ${sr.game + 1} · ${escapeHtml(mapName(sr.maps[sr.game]).toUpperCase())} · FIRST TO ${SERIES_WINS} WINS`;
     const head = tied ? 'IT\'S A DRAW' : (done ? `${whoUpper(winner)} ${wins(winner)}!` : `${whoUpper(winner)} ${wins(winner)} GAME ${sr.game + 1}`);
     // The body scrolls on a short screen (a phone on its side, yusef 2026-12-01); the buttons stay pinned below it.
-    this.results.innerHTML = `<div class="card series${n > 2 ? ' wide' : ''}${done ? ' final-card' : ''}"><div class="card-body">
+    this.results.innerHTML = `<div class="card series${n > 2 ? ' wide' : ''}${n > 4 ? ' six' : ''}${done ? ' final-card' : ''}"><div class="card-body">
       ${done && !tied && !teams && r.photos[winner] ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
       <p class="eyebrow">${eyebrow}</p>
       <h1 ${tied ? '' : col(winner)}>${head}</h1>

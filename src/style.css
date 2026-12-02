@@ -1049,3 +1049,14 @@ body.attract:not(.playing) .attract-bg { display: block; }
 .join .slot.teamed { gap: 8px; }
 .join .slot.teamed b { flex: 0 1 auto; min-width: 4.5em; }
 .join .slot.teamed > em, .join .slot.teamed .team-chip, .join .slot.teamed .check { flex: none; }
+/* Five or six players: a wider card, and the win pips sit under the number so columns stay narrow. */
+.results .card.six { width: min(760px, 100%); }
+.results .card.six table.ffa tr.who td { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.results .card.six table.ffa td .pips { display: flex; justify-content: center; margin-top: 2px; }
+@media (max-width: 480px) {
+  .join .slot.teamed { padding: 10px 10px; gap: 6px; }
+  .join .slot.teamed .role, .join .slot.teamed > em:not(.role) { display: none; }
+  .join .slot.teamed .team-chip { margin-left: 2px; padding: 2px 7px; }
+  .join .slot.teamed .ready, .join .slot.teamed .notready { font-size: 11px; }
+  .join .slot.teamed .x { margin-left: 4px; }
+}
