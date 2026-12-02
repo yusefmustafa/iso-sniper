@@ -154,20 +154,20 @@ function cabinet(k: Kit, b: Box, glass: THREE.Material, glows: THREE.Mesh[]) {
 
 interface Limb { root: THREE.Group; mid: THREE.Group; end: THREE.Group }
 interface Creature {
-  root: THREE.Group; body: THREE.Group; neck: THREE.Group; head: THREE.Group; jaw: THREE.Group[]; sac: THREE.Mesh; sacMat: THREE.MeshStandardMaterial;
-  hind: Limb[]; fore: Limb[]; eyes: THREE.MeshBasicMaterial; tendrils: THREE.Group[];
+  root: THREE.Group; hips: THREE.Group; body: THREE.Group; neck: THREE.Group; head: THREE.Group; jaw: THREE.Group; sac: THREE.Mesh; sacMat: THREE.MeshStandardMaterial;
+  legs: Limb[]; big: Limb; small: Limb; eyes: THREE.MeshBasicMaterial; strands: THREE.Group[]; tumors: THREE.Mesh[];
 }
 
 /**
  * A lumpy organic shape: an ellipsoid pushed in and out by smooth noise, mottled in its vertex
- * colors (lighter on top, darker and bruised in the creases, raw patches here and there).
+ * colors (dark in the creases, raw wet patches here and there, paler skin where it's stretched).
  */
-function blob(rx: number, ry: number, rz: number, seed: number, base: number, o: { noise?: number; freq?: number; under?: number; mottle?: number; raw?: number; seg?: number } = {}): THREE.BufferGeometry {
+function blob(rx: number, ry: number, rz: number, seed: number, base: number, o: { noise?: number; freq?: number; mottle?: number; raw?: number; seg?: number; dark?: number; rawC?: number; pale?: number } = {}): THREE.BufferGeometry {
   const g = new THREE.SphereGeometry(1, o.seg ?? 22, Math.round((o.seg ?? 22) * 0.75));
   const p = g.attributes.position, n = p.count;
   const col = new Float32Array(n * 3);
-  const c0 = new THREE.Color(base), dark = new THREE.Color(0x2a2234), rawC = new THREE.Color(0x8a1a34), light = new THREE.Color(0xd8e0c0);
-  const s = seed * 1.37, f = o.freq ?? 2.6, amp = o.noise ?? 0.12;
+  const c0 = new THREE.Color(base), dark = new THREE.Color(o.dark ?? 0x12040a), rawC = new THREE.Color(o.rawC ?? 0xd890b0), pale = new THREE.Color(o.pale ?? 0xc8a8b0);
+  const s = seed * 1.37, f = o.freq ?? 2.6, amp = o.noise ?? 0.14;
   const tmp = new THREE.Color();
   for (let i = 0; i < n; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -175,11 +175,13 @@ function blob(rx: number, ry: number, rz: number, seed: number, base: number, o:
     const k = 1 + amp * nz;
     p.setXYZ(i, x * rx * k, y * ry * k, z * rz * k);
     tmp.copy(c0);
-    if (y < 0) tmp.lerp(light, -y * (o.under ?? 0.35)); // a paler belly
     const m = Math.sin(x * 7 + s) * Math.sin(y * 6 + s * 0.7) * Math.sin(z * 8 + s * 1.3);
-    if (m > 0.25) tmp.lerp(dark, Math.min(1, (m - 0.25) * 2.2) * (o.mottle ?? 0.6));
-    if (o.raw && m < -0.72) tmp.lerp(rawC, o.raw);
-    tmp.multiplyScalar(0.8 + 0.2 * (nz * 0.5 + 0.5)); // creases darker
+    if (m > 0.2) tmp.lerp(dark, Math.min(1, (m - 0.2) * 2) * (o.mottle ?? 0.7));
+    if (m < -0.45) tmp.lerp(o.raw ? rawC : pale, Math.min(1, (-m - 0.45) * 2.5) * (o.raw ?? 0.5));
+    const streak = Math.sin(y * 3 + Math.sin(x * 9 + s) * 1.5 + z * 11 + s * 2); // sinew running along it
+    if (o.raw && streak > 0.86) tmp.lerp(rawC, (streak - 0.86) * 5 * o.raw);
+    if (streak < -0.9) tmp.lerp(dark, 0.6);
+    tmp.multiplyScalar(0.72 + 0.28 * (nz * 0.5 + 0.5)); // creases darker
     col[i * 3] = tmp.r; col[i * 3 + 1] = tmp.g; col[i * 3 + 2] = tmp.b;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -187,152 +189,179 @@ function blob(rx: number, ry: number, rz: number, seed: number, base: number, o:
   return g;
 }
 
+/**
+ * The creature (yusef 2026-12-02: "a Resident Evil freak alien zombie", not a dog). An original
+ * design: what used to be a lab subject, standing upright and lopsided. Torn scrub trousers and
+ * bare feet; a steel restraint collar with a snapped chain. Its left arm has swollen into a
+ * huge club of flesh ending in five long bone hooks; the right arm is still a man's, withered.
+ * The ribcage has split down the middle into a second mouth with the acid glowing inside; green
+ * tumors bulge up the back and over the swollen shoulder. The head hangs to one side, the jaw
+ * unhinged.
+ */
 export function creature(): Creature {
-  // Wet, sickly skin with a faint glow of its own, so it reads under the red alarm lights.
-  const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.05, emissive: 0x16300c, emissiveIntensity: 1 });
-  const hide = 0x8a9a78, pale = 0xb8c4a0, bone = 0xe0d4b4, raw = 0x9a1e3a, claw = 0x1e1a1a;
-  const B = (parent: THREE.Object3D, geo: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => {
-    const m = new THREE.Mesh(geo, skin); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; parent.add(m); return m;
+  // Wet tissue: glossy, with a faint glow of its own so it reads in the dark and under the red alarm.
+  const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.12, emissive: 0x1a050c, emissiveIntensity: 1 });
+  const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  const flesh = 0x7a1a2c, purple = 0x4a2248, pale = 0xb89ca0, bone = 0xe0d0b8, claw = 0xd8c8a8, scrubs = 0x6a7a8a;
+  const B = (parent: THREE.Object3D, geo: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, mat: THREE.Material = skin) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; parent.add(m); return m;
   };
-  const K = (parent: THREE.Object3D, fn: (k: Kit) => void) => { const g = new THREE.Group(); const k = new Kit(g); fn(k); k.flush(); parent.add(g); return g; };
-  const bonePart = { mat: skin };
+  const K = (parent: THREE.Object3D, fn: (k: Kit) => void) => { const g = new THREE.Group(); const k = new Kit(g); fn(k); k.flush(); for (const c of g.children) c.castShadow = true; parent.add(g); return g; };
+  const G = (parent: THREE.Object3D, x: number, y: number, z: number) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
+  const tumorMat = new THREE.MeshStandardMaterial({ color: 0x6aa83a, emissive: ACID, emissiveIntensity: 0.5, roughness: 0.15, transparent: true, opacity: 0.85 });
+  const tumors: THREE.Mesh[] = [];
+  const tumor = (parent: THREE.Object3D, x: number, y: number, z: number, r: number, seed: number) => {
+    const m = new THREE.Mesh(blob(r, r * 0.85, r, seed, 0xffffff, { noise: 0.2, mottle: 0, raw: 0 }), tumorMat);
+    // Pushed out from the body's middle so they bulge out of the flesh rather than sink into it.
+    const l = Math.hypot(x, z) || 1;
+    m.position.set(x + (x / l) * r * 0.6, y, z + (z / l) * r * 0.6); parent.add(m); tumors.push(m);
+  };
 
   const root = new THREE.Group();
-  // The pelvis is the pivot: it rears up around it.
-  const body = new THREE.Group(); body.position.set(-0.45, 1.0, 0); root.add(body);
-  B(body, blob(0.5, 0.42, 0.44, 1, hide, { raw: 0.5 }), 0, 0, 0);
-  // Chest: hunched up and forward of the hips, bigger than them.
-  B(body, blob(0.78, 0.56, 0.58, 2, pale, { noise: 0.14, raw: 0.6 }), 0.68, 0.34, 0, 0, 0, 0.35);
-  B(body, blob(0.5, 0.36, 0.42, 3, hide, { noise: 0.18, under: 0.5 }), 0.5, -0.12, 0, 0, 0, 0.1); // the gut, sagging
-  // Ribs showing through on both sides: bone arcs over dark, raw hollows.
-  K(body, (k) => {
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 5; i++) {
-        const x = 0.35 + i * 0.16, y = 0.32 + i * 0.05;
-        k.part(new THREE.TorusGeometry(0.33 - i * 0.02, 0.028, 5, 12, Math.PI * 0.75), bone, x, y, s * 0.42, { mat: skin, rx: s > 0 ? 0 : Math.PI, rz: -Math.PI * 0.62 + 0.35 });
-      }
-      k.part(new THREE.SphereGeometry(0.2, 12, 8).scale(1.5, 0.8, 0.3), 0x5a1020, 0.62, 0.38, s * 0.5, { mat: skin, rz: 0.35 });
-    }
-    // Spines down the back, longest over the shoulders, curving back.
-    for (let i = 0; i < 9; i++) {
-      const t = i / 8, x = -0.35 + t * 1.25, y = 0.4 + Math.sin(t * Math.PI) * 0.5 + t * 0.2, L = 0.18 + Math.sin(t * Math.PI) * 0.38;
-      k.part(new THREE.ConeGeometry(0.06 + L * 0.08, L, 5), bone, x, y + L * 0.4, 0, { mat: skin, rz: 0.6 - t * 0.3 });
-      if (i % 2) for (const s of [-1, 1]) k.part(new THREE.ConeGeometry(0.04, L * 0.6, 4), bone, x, y + 0.05, s * 0.2, { mat: skin, rz: 0.5, rx: s * 0.6 });
-    }
-  });
-  // The tail: tapering segments that curl, with a barb.
-  const tail = new THREE.Group(); tail.position.set(-0.45, -0.05, 0); body.add(tail);
-  for (let i = 0; i < 5; i++) B(tail, blob(0.2 - i * 0.03, 0.16 - i * 0.022, 0.16 - i * 0.022, 10 + i, hide, { noise: 0.1 }), -i * 0.22, -i * i * 0.025, 0);
-  K(tail, (k) => k.part(new THREE.ConeGeometry(0.05, 0.3, 5), bone, -1.12, -0.42, 0, { mat: skin, rz: 2.3 }));
-
-  // Neck and head, low and forward off the chest.
-  const neck = new THREE.Group(); neck.position.set(1.3, 0.55, 0); body.add(neck);
-  for (let i = 0; i < 3; i++) B(neck, blob(0.2, 0.2 - i * 0.015, 0.2 - i * 0.015, 20 + i, i % 2 ? hide : pale, { noise: 0.15 }), i * 0.15, -i * 0.05, 0);
-  // The throat sac: where the acid comes from. Translucent, veined, it swells and glows before it spits.
-  const sacMat = new THREE.MeshStandardMaterial({ color: 0x6aa83a, emissive: ACID, emissiveIntensity: 0.6, roughness: 0.12, transparent: true, opacity: 0.82 });
-  const sac = new THREE.Mesh(blob(0.24, 0.2, 0.22, 30, 0xffffff, { noise: 0.2, mottle: 0 }), sacMat);
-  sac.position.set(0.2, -0.24, 0); sac.castShadow = true; neck.add(sac);
-  K(neck, (k) => { for (let i = 0; i < 4; i++) k.part(new THREE.TorusGeometry(0.22, 0.012, 3, 14, Math.PI * 0.8), 0x2a4a1a, 0.2, -0.24, 0, { mat: skin, ry: (i / 4) * Math.PI, rx: 0.4 }); });
-  const head = new THREE.Group(); head.position.set(0.48, -0.05, 0); neck.add(head);
-  B(head, blob(0.36, 0.22, 0.26, 40, pale, { noise: 0.12, mottle: 0.4 }), 0, 0.04, 0);
-  B(head, blob(0.28, 0.12, 0.3, 41, hide, { noise: 0.2 }), -0.08, 0.2, 0); // a heavy brow
-  K(head, (k) => { for (const s of [-1, 1]) for (let i = 0; i < 2; i++) k.part(new THREE.ConeGeometry(0.045, 0.34 - i * 0.12, 5), bone, -0.2 - i * 0.1, 0.24, s * (0.15 + i * 0.06), { mat: skin, rz: 1.95, rx: s * (0.5 + i * 0.3) }); });
-  const eyes = new THREE.MeshBasicMaterial({ color: 0xffd23a, toneMapped: false });
-  K(head, (k) => {
-    for (const [x, y, z, r] of [[0.2, 0.14, 0.13, 0.04], [0.2, 0.14, -0.13, 0.04], [0.14, 0.2, 0.19, 0.03], [0.14, 0.2, -0.19, 0.03], [0.25, 0.08, 0.2, 0.024], [0.25, 0.08, -0.2, 0.024], [0.08, 0.24, 0.1, 0.02], [0.08, 0.24, -0.1, 0.02]] as const) {
-      k.part(new THREE.SphereGeometry(r, 8, 6), 0xffffff, x, y, z, { mat: eyes });
-    }
-  });
-  // The maw: a round hole lined with rings of teeth, inside four petal jaws that peel open.
-  K(head, (k) => {
-    k.part(new THREE.CircleGeometry(0.15, 16).rotateY(Math.PI / 2), 0x3a0812, 0.33, 0, 0, { mat: skin });
-    for (const [rr, xx] of [[0.13, 0.32], [0.09, 0.3]] as const) for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; k.part(new THREE.ConeGeometry(0.016, 0.08, 4), bone, xx, Math.sin(a) * rr, Math.cos(a) * rr, { mat: skin, rz: -Math.PI / 2 - Math.sin(a) * 0.7, rx: Math.cos(a) * 0.7 }); }
-    for (let i = 0; i < 3; i++) k.part(new THREE.SphereGeometry(0.03, 6, 6).scale(0.8, 2.4, 0.8), GOO, 0.32, -0.14 - i * 0.05, (i - 1) * 0.07, { mat: 'glow' }); // drool
-  });
-  const jaw: THREE.Group[] = [];
-  for (let i = 0; i < 4; i++) {
-    const p = new THREE.Group(); p.position.set(0.28, 0, 0); p.rotation.x = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const petal = new THREE.Group(); p.add(petal);
-    B(petal, blob(0.2, 0.05, 0.12, 50 + i, i % 2 ? hide : pale, { noise: 0.15, mottle: 0.3 }), 0.14, 0.1, 0);
-    K(petal, (k) => { for (let t = 0; t < 4; t++) k.part(new THREE.ConeGeometry(0.018, 0.1, 4), bone, 0.06 + t * 0.07, 0.06, (t - 1.5) * 0.045, { mat: skin, rz: Math.PI }); });
-    head.add(p); jaw.push(p);
-  }
-  // Feelers hanging off the jaw.
-  const tendrils: THREE.Group[] = [];
-  for (let i = 0; i < 4; i++) {
-    const t = new THREE.Group(); t.position.set(0.22, -0.16, (i - 1.5) * 0.09);
-    for (let sgm = 0; sgm < 4; sgm++) B(t, blob(0.03 - sgm * 0.005, 0.06, 0.03 - sgm * 0.005, 60 + i * 4 + sgm, raw, { noise: 0.1, mottle: 0.2 }), 0.03 * sgm, -0.1 * sgm - 0.04, 0);
-    head.add(t); tendrils.push(t);
-  }
-
-  // Limbs. Hind legs: a heavy thigh, a long shin bent back, a clawed foot. Forelimbs: long and
-  // sinewy, knuckle-walking on three scythe claws.
-  const limb = (at: THREE.Vector3, a: number, b: number, ra: number, rb: number, c: number, hind: boolean, seed: number): Limb => {
-    const root = new THREE.Group(); root.position.copy(at); body.add(root);
-    B(root, blob(ra, a / 2 + ra * 0.6, ra, seed, c, { noise: 0.12, raw: 0.3 }), 0, -a / 2, 0);
-    if (hind) B(root, blob(ra * 1.5, ra * 1.7, ra * 1.25, seed + 1, c), 0.05, -0.08, 0);
-    const mid = new THREE.Group(); mid.position.set(0, -a, 0); root.add(mid);
-    B(mid, blob(rb, b / 2 + rb * 0.5, rb, seed + 2, shade(c, 0.9), { noise: 0.1, mottle: 0.7 }), 0, -b / 2, 0);
-    K(mid, (k) => k.part(new THREE.ConeGeometry(0.04, 0.2, 5), bone, -0.06, -0.02, 0, { ...bonePart, rz: 1.2 })); // a spur at the joint
-    const end = new THREE.Group(); end.position.set(0, -b, 0); mid.add(end);
-    B(end, blob(rb * 1.5, rb * 0.8, rb * 1.4, seed + 3, shade(c, 0.75)), 0.06, -0.02, 0);
-    K(end, (k) => { for (let i = 0; i < 3; i++) {
-      // A claw: a curved hook (two cones), long on the forelimbs.
-      const L = hind ? 0.18 : 0.34, z = (i - 1) * 0.08;
-      k.part(new THREE.ConeGeometry(0.035, L, 5), claw, 0.08 + L * 0.4, -0.05, z, { mat: 'glossy', rz: -Math.PI / 2 - (hind ? 0.25 : 0.55) });
-      k.part(new THREE.ConeGeometry(0.02, L * 0.5, 4), claw, 0.1 + L * 0.85, -0.05 - L * 0.35, z, { mat: 'glossy', rz: -Math.PI + 0.1 });
-    } });
-    return { root, mid, end };
-  };
-  const hind: Limb[] = [], fore: Limb[] = [];
+  const hips = G(root, 0, 1.05, 0);
+  B(hips, blob(0.24, 0.2, 0.3, 1, scrubs, { noise: 0.08, mottle: 0.5, dark: 0x3a2a2a, raw: 0.4, rawC: 0x6a1a22 }), 0, 0, 0, 0, 0, 0, cloth); // trousers' seat
+  // Legs: torn scrub trousers to mid-shin, bare raw feet.
+  const legs: Limb[] = [];
   for (const s of [-1, 1]) {
-    hind.push(limb(new THREE.Vector3(-0.05, -0.1, s * 0.4), 0.52, 0.6, 0.15, 0.09, hide, true, 70 + (s > 0 ? 5 : 0)));
-    fore.push(limb(new THREE.Vector3(1.05, 0.28, s * 0.52), 0.68, 0.8, 0.09, 0.07, pale, false, 80 + (s > 0 ? 5 : 0)));
+    const root2 = G(hips, 0, -0.05, s * 0.17);
+    B(root2, blob(0.13, 0.3, 0.13, 3 + s, scrubs, { noise: 0.1, mottle: 0.5, dark: 0x2a2a30, raw: 0.5, rawC: 0x6a1a22 }), 0, -0.26, 0, 0, 0, 0, cloth);
+    const mid = G(root2, 0, -0.52, 0);
+    B(mid, blob(0.1, 0.27, 0.1, 5 + s, scrubs, { noise: 0.1, mottle: 0.4, dark: 0x2a2a30 }), 0, -0.14, 0, 0, 0, 0, cloth);
+    K(mid, (k) => { for (let i = 0; i < 6; i++) k.part(new THREE.ConeGeometry(0.035, 0.12, 3), scrubs, Math.cos(i) * 0.08, -0.34, Math.sin(i * 1.7) * 0.08, { mat: cloth, rx: Math.PI }); }); // ragged hem
+    B(mid, blob(0.07, 0.2, 0.07, 7 + s, s < 0 ? flesh : purple, { raw: 0.6 }), 0, -0.36, 0);
+    const end = G(mid, 0, -0.5, 0);
+    B(end, blob(0.16, 0.05, 0.07, 9 + s, pale, { raw: 0.6 }), 0.07, 0.0, 0);
+    K(end, (k) => { for (let i = 0; i < 5; i++) k.part(new THREE.SphereGeometry(0.022, 6, 4), pale, 0.22, -0.02, (i - 2) * 0.025, { mat: skin }); });
+    legs.push({ root: root2, mid, end });
   }
-  return { root, body, neck, head, jaw, sac, sacMat, hind, fore, eyes, tendrils };
+
+  // The torso pivots at the waist; it hunches forward and to its heavy side.
+  const body = G(hips, 0, 0.1, 0);
+  B(body, blob(0.28, 0.32, 0.34, 11, flesh, { raw: 0.6 }), 0.02, 0.22, 0); // gut
+  B(body, blob(0.36, 0.38, 0.46, 12, purple, { raw: 0.7, noise: 0.18 }), 0.04, 0.62, 0.04); // chest
+  B(body, blob(0.2, 0.26, 0.2, 13, pale, { raw: 0.4, mottle: 0.5 }), 0.18, 0.5, -0.24); // a patch of the old skin
+  // The split ribcage: rib bones prised open around a glowing mouth full of teeth.
+  const sacMat = new THREE.MeshStandardMaterial({ color: 0x3a6a1a, emissive: ACID, emissiveIntensity: 0.6, roughness: 0.1 });
+  const sac = new THREE.Mesh(blob(0.14, 0.22, 0.16, 14, 0xffffff, { noise: 0.25, mottle: 0, raw: 0 }), sacMat);
+  sac.position.set(0.28, 0.6, 0); body.add(sac);
+  K(body, (k) => {
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+      // Each rib curls out from the breastbone's split edge, like fingers holding the mouth open.
+      k.part(new THREE.TorusGeometry(0.16, 0.022, 5, 10, Math.PI * 0.8), bone, 0.3, 0.42 + i * 0.1, s * 0.12, { mat: skin, ry: s * 0.9, rx: s > 0 ? 0 : Math.PI, rz: -0.2 });
+      k.part(new THREE.ConeGeometry(0.02, 0.09, 4), bone, 0.36, 0.46 + i * 0.09, s * 0.05, { mat: skin, rx: s * Math.PI / 2 });
+    }
+    k.part(new THREE.SphereGeometry(0.12, 10, 8).scale(1, 2, 0.6), 0x1a0408, 0.3, 0.6, 0, { mat: skin }); // the dark of the mouth
+  });
+  // The swollen left shoulder (z+): a mass of tumorous flesh over the huge arm.
+  B(body, blob(0.36, 0.34, 0.34, 15, flesh, { raw: 0.8, noise: 0.22 }), -0.02, 0.86, 0.42);
+  B(body, blob(0.22, 0.2, 0.2, 16, purple, { raw: 0.5, noise: 0.25 }), -0.15, 1.08, 0.34);
+  tumor(body, -0.12, 0.98, 0.6, 0.16, 17); tumor(body, 0.08, 1.1, 0.46, 0.11, 18); tumor(body, -0.28, 0.8, 0.52, 0.13, 19);
+  // Up the back: a ridge of spine knuckles poking through and more tumors.
+  K(body, (k) => { for (let i = 0; i < 6; i++) k.part(new THREE.SphereGeometry(0.06, 8, 6).scale(1, 0.7, 1), bone, -0.3, 0.25 + i * 0.13, -0.02, { mat: skin }); });
+  tumor(body, -0.36, 0.55, -0.15, 0.14, 20); tumor(body, -0.34, 0.78, 0.12, 0.12, 21); tumor(body, -0.3, 0.38, 0.15, 0.09, 22);
+  // Hanging strands of tissue (they sway).
+  const strands: THREE.Group[] = [];
+  for (const [x, y, z] of [[0.3, 0.32, 0.18], [0.25, 0.3, -0.14], [-0.05, 0.6, 0.62], [0.1, 0.74, 0.6]] as const) {
+    const g = G(body, x, y, z);
+    for (let i = 0; i < 4; i++) B(g, blob(0.025, 0.06, 0.025, 30 + i + x * 10, i % 2 ? flesh : purple, { raw: 0.5, noise: 0.1, seg: 8 }), 0, -0.05 - i * 0.1, 0);
+    strands.push(g);
+  }
+
+  // Neck, with the restraint collar and a snapped chain; the head hangs off to its light side.
+  const neck = G(body, 0.04, 1.0, -0.1);
+  B(neck, blob(0.1, 0.12, 0.1, 40, pale, { raw: 0.5 }), 0.02, 0.05, 0);
+  K(neck, (k) => {
+    k.part(new THREE.TorusGeometry(0.12, 0.03, 6, 16).rotateX(Math.PI / 2), 0x6a6e74, 0.02, 0.04, 0, { mat: 'metal' });
+    k.box(0.12, 0.0, 0, 0.05, 0.06, 0.06, 0xd02a1a, { mat: 'glow' }); // its tracking light, still blinking
+    for (let i = 0; i < 4; i++) k.part(new THREE.TorusGeometry(0.03, 0.009, 4, 8), 0x6a6e74, -0.1 - i * 0.04, -0.02 - i * 0.05, 0, { mat: 'metal', ry: i % 2 ? Math.PI / 2 : 0 });
+  });
+  const head = G(neck, 0.06, 0.18, -0.02);
+  B(head, blob(0.15, 0.16, 0.13, 41, pale, { raw: 0.6, mottle: 0.6, noise: 0.16 }), 0, 0.04, 0);
+  B(head, blob(0.1, 0.08, 0.12, 42, flesh, { raw: 0.7, noise: 0.2 }), -0.04, 0.15, 0.06); // the scalp torn back
+  K(head, (k) => { for (let i = 0; i < 5; i++) k.part(new THREE.ConeGeometry(0.012, 0.08, 3), 0x2a1a14, -0.04 + (i % 3) * 0.04, 0.2, -0.05 + i * 0.025, { mat: skin, rz: (i - 2) * 0.3 }); }); // tufts of hair
+  const eyes = new THREE.MeshBasicMaterial({ color: 0xffe24a, toneMapped: false });
+  K(head, (k) => { k.part(new THREE.SphereGeometry(0.026, 8, 6), 0xffffff, 0.13, 0.07, -0.05, { mat: eyes }); k.part(new THREE.SphereGeometry(0.018, 8, 6), 0xffffff, 0.135, 0.05, 0.06, { mat: eyes }); });
+  // The jaw hangs open from the skull, teeth along it.
+  const jaw = G(head, 0.04, -0.04, 0);
+  B(jaw, blob(0.1, 0.04, 0.1, 43, pale, { raw: 0.8 }), 0.06, -0.04, 0);
+  K(jaw, (k) => { for (let i = 0; i < 7; i++) k.part(new THREE.ConeGeometry(0.01, 0.04, 3), bone, 0.1 + Math.cos((i / 6) * Math.PI - Math.PI / 2) * 0.04, -0.0, (i - 3) * 0.025, { mat: skin }); });
+  K(head, (k) => k.part(new THREE.SphereGeometry(0.015, 6, 6).scale(1, 3, 1), GOO, 0.14, -0.12, 0, { mat: 'glow' })); // drool
+
+  // Arms. The small right one (z-): thin, the hand hooked. The huge left one (z+): a shoulder
+  // like a boulder, a forearm thicker than a man, five long bone hooks for fingers.
+  const arm = (at: THREE.Vector3, a: number, b: number, ra: number, rb: number, hookL: number, hooks: number, seed: number, c1: number, c2: number): Limb => {
+    const r0 = G(body, at.x, at.y, at.z);
+    B(r0, blob(ra, a / 2 + ra * 0.4, ra, seed, c1, { raw: 0.7, noise: 0.2 }), 0, -a / 2, 0);
+    const mid = G(r0, 0, -a, 0);
+    B(mid, blob(rb, b / 2 + rb * 0.3, rb, seed + 1, c2, { raw: 0.8, noise: 0.22 }), 0, -b / 2, 0);
+    if (hooks > 3) { tumor(mid, 0.1, -b * 0.4, rb * 0.6, rb * 0.45, seed + 5); B(mid, blob(rb * 0.8, rb * 0.6, rb * 0.8, seed + 6, purple, { raw: 0.6 }), -0.05, -b * 0.7, 0); }
+    const end = G(mid, 0, -b, 0);
+    B(end, blob(rb * 0.9, rb * 0.5, rb * 1.1, seed + 2, c1, { raw: 0.6 }), 0.02, -0.02, 0);
+    K(end, (k) => {
+      for (let i = 0; i < hooks; i++) {
+        // A hook: a long cone, then a shorter one curling in at the tip.
+        const z = (i - (hooks - 1) / 2) * (hooks > 3 ? 0.09 : 0.035), L = hookL * (1 - Math.abs(i - (hooks - 1) / 2) * 0.12);
+        k.part(new THREE.ConeGeometry(hooks > 3 ? 0.035 : 0.012, L, 6), claw, 0.06, -L / 2, z, { mat: 'glossy', rz: 0.25 });
+        k.part(new THREE.ConeGeometry(hooks > 3 ? 0.022 : 0.008, L * 0.45, 5), claw, 0.06 + L * 0.2, -L - L * 0.12, z, { mat: 'glossy', rz: 0.9 });
+      }
+    });
+    return { root: r0, mid, end };
+  };
+  const big = arm(new THREE.Vector3(0, 0.84, 0.66), 0.55, 0.62, 0.18, 0.22, 0.55, 5, 50, flesh, purple);
+  const small = arm(new THREE.Vector3(0.02, 0.9, -0.4), 0.38, 0.36, 0.065, 0.055, 0.1, 3, 60, pale, flesh);
+  return { root, hips, body, neck, head, jaw, sac, sacMat, legs, big, small, eyes, strands, tumors };
 }
 
-/** Pose the creature for this frame. `gait` is a running phase; `act`/`u` what it's doing and how far in. */
+/** Pose the creature for this frame. `gait` is a walking phase; `act`/`u` what it's doing and how far in. */
 export function pose(c: Creature, t: number, gait: number, speed: number, act: number, u: number, caged: boolean, sacGlow: number) {
   const run = Math.min(1, speed / BEAST.speed), fast = act === Act.Charge;
-  // Defaults: hunched forward, walking.
-  let pitch = 0.15, bob = Math.abs(Math.sin(gait)) * 0.08 * run, neckR = -0.25, headR = 0.05, jawOpen = 0.1 + 0.08 * Math.sin(t * 3), rearUp = 0;
-  if (caged) { pitch = 0.5 + Math.sin(t * 0.6) * 0.1; neckR = -0.6; jawOpen = 0.05; }
-  else if (act === Act.ChargeWind) { rearUp = Math.min(1, u * 1.6); jawOpen = 0.9; }
-  else if (act === Act.Charge) { pitch = 0.35; neckR = -0.05; jawOpen = 0.7; }
-  else if (act === Act.Recover) { neckR = -0.5 + Math.sin(t * 22) * 0.2; headR = Math.sin(t * 18) * 0.3; }
-  else if (act === Act.SpitWind) { neckR = -0.9 * Math.min(1, u * 1.5); jawOpen = 0.4 + u * 0.6; }
-  else if (act === Act.Stagger) { pitch = -0.25 * (1 - u); neckR = 0.3 * (1 - u); jawOpen = 0.8; }
-  else if (act === Act.Feed) { pitch = 0.55; neckR = -0.9 + Math.sin(t * 16) * 0.15; jawOpen = 0.5 + 0.5 * Math.abs(Math.sin(t * 14)); }
-  else if (act === Act.Leap) { pitch = 0.2 - Math.sin(u * Math.PI) * 0.5; jawOpen = 1; }
-  c.body.rotation.z = -pitch + rearUp * 0.95;
-  c.body.position.y = 1.0 + bob + rearUp * 0.35 + (act === Act.Leap ? Math.sin(u * Math.PI) * 1.3 : 0);
-  c.neck.rotation.z = neckR - rearUp * 0.8 + Math.sin(t * 1.3) * 0.05;
-  c.head.rotation.z = headR + rearUp * 0.3;
-  c.head.rotation.x = Math.sin(t * 0.9) * 0.15;
-  c.jaw.forEach((p) => { p.children[0].rotation.z = 0.1 + jawOpen * 0.95; });
-  c.tendrils.forEach((g, i) => { g.rotation.x = Math.sin(t * 3 + i) * 0.4; g.rotation.z = Math.sin(t * 2.3 + i * 2) * 0.3 + run * 0.6; });
-  // Legs: hind pair push in a gallop (both together when charging), forelimbs reach and pull.
-  const stride = fast ? 0.9 : 0.55;
-  c.hind.forEach((l, i) => {
-    const ph = gait + (fast ? 0 : i * Math.PI);
-    const sw = caged ? 0.9 + Math.sin(t * 0.8 + i) * 0.2 : Math.sin(ph) * stride * run;
-    l.root.rotation.z = -sw + pitch - 0.25 - rearUp * 0.9;
-    l.mid.rotation.z = (caged ? -1.6 : -0.9 - Math.max(0, Math.cos(ph)) * 0.6 * run) + rearUp * 0.3;
-    l.end.rotation.z = 1.0 - (caged ? 0.4 : 0);
+  // A lurching, lopsided gait: the heavy side drags.
+  let lean = 0.35, tilt = 0.12, headR = 0.35, jawOpen = 0.35 + 0.1 * Math.sin(t * 2.3), crouch = 0;
+  let bigUp = 0, bigFwd = 0, smallFwd = 0, rise = 0;
+  if (caged) { lean = 0.9; crouch = 0.6; jawOpen = 0.15; headR = 0.6; }
+  else if (act === Act.ChargeWind) { const k = Math.min(1, u * 1.8); lean = 0.35 - 0.6 * k; bigUp = k; jawOpen = 1; headR = -0.4 * k; }
+  else if (act === Act.Charge) { lean = 0.75; bigFwd = 1; jawOpen = 0.9; }
+  else if (act === Act.Recover) { lean = 0.5; headR = 0.5 + Math.sin(t * 18) * 0.25; }
+  else if (act === Act.SpitWind) { const k = Math.min(1, u * 1.4); lean = 0.35 - 0.45 * k; jawOpen = 0.8; headR = -0.3 * k; }
+  else if (act === Act.Stagger) { lean = 0.35 - 0.55 * (1 - u); tilt = 0.12 + 0.3 * (1 - u); jawOpen = 1; }
+  else if (act === Act.Feed) { lean = 0.85; crouch = 0.3; bigUp = Math.abs(Math.sin(t * 9)); bigFwd = 0.6; jawOpen = 0.7 + 0.3 * Math.sin(t * 14); }
+  else if (act === Act.Leap) { lean = 0.8 - 0.4 * u; crouch = 0.5 * (1 - u); rise = Math.sin(u * Math.PI) * 0.55; bigFwd = 1 - u; }
+  const step = fast ? 0.85 : 0.6;
+  // Legs: alternate, knees bending on the swing; crouching folds them.
+  c.legs.forEach((l, i) => {
+    const ph = gait + i * Math.PI, sw = Math.sin(ph) * step * run;
+    l.root.rotation.z = (caged ? 1.2 : sw + crouch * 0.9) + lean * 0.3;
+    l.mid.rotation.z = caged ? -1.9 : -Math.max(0, Math.cos(ph)) * 0.9 * run - crouch * 1.6 - 0.08;
+    l.end.rotation.z = caged ? 0.6 : crouch * 0.7 - l.root.rotation.z - l.mid.rotation.z; // the foot stays flat
   });
-  c.fore.forEach((l, i) => {
-    const ph = gait + Math.PI / 2 + (fast ? 0.3 * i : i * Math.PI);
-    const sw = caged ? -1.0 : Math.sin(ph) * stride * 1.2 * run;
-    const reach = rearUp ? -1.6 - Math.sin(t * 9 + i) * 0.3 : act === Act.Feed ? -0.9 + Math.sin(t * 12 + i * 2) * 0.4 : 0;
-    l.root.rotation.z = sw + pitch + 0.25 + reach;
-    l.mid.rotation.z = caged ? 1.8 : 0.7 + Math.max(0, -Math.cos(ph)) * 0.5 * run + (rearUp ? 0.9 : 0);
-    l.end.rotation.z = -0.6;
-    l.root.rotation.x = (i ? 1 : -1) * (0.15 + rearUp * 0.4);
-  });
+  const bob = Math.abs(Math.cos(gait)) * 0.06 * run;
+  c.hips.position.y = 1.05 - crouch * 0.38 + bob + rise;
+  c.hips.rotation.y = Math.sin(gait) * 0.15 * run;
+  c.hips.rotation.x = Math.sin(gait) * 0.06 * run;
+  c.body.rotation.z = -lean;
+  c.body.rotation.x = tilt + Math.sin(gait + 0.5) * 0.08 * run; // leaning to its heavy side
+  c.body.rotation.y = -Math.sin(gait) * 0.2 * run;
+  c.neck.rotation.x = -0.4 + Math.sin(t * 0.7) * 0.1; // the head hangs to one side
+  c.neck.rotation.z = lean * 0.6 - 0.2 + headR * 0.6;
+  c.head.rotation.z = headR * 0.4 + Math.sin(t * 1.9) * 0.08;
+  c.head.rotation.x = Math.sin(t * 1.1) * 0.12;
+  c.jaw.rotation.z = -0.15 - jawOpen * 0.7;
+  // The huge arm hangs and drags, swings up overhead to rear, forward to charge, down to maul.
+  const bigSw = -Math.sin(gait) * 0.35 * run;
+  c.big.root.rotation.z = caged ? 0.9 : bigSw + lean * 0.7 - 0.15 + bigUp * 2.6 + bigFwd * 1.1;
+  c.big.root.rotation.x = caged ? -0.3 : -0.25 - bigUp * 0.3;
+  c.big.mid.rotation.z = caged ? 1.6 : 0.35 + bigUp * 0.6 + bigFwd * 0.2 + Math.sin(t * 1.7) * 0.05;
+  c.big.end.rotation.z = 0.2 + Math.sin(t * 3) * 0.1;
+  smallFwd = act === Act.SpitWind ? 1 : 0;
+  c.small.root.rotation.z = caged ? 1.4 : Math.sin(gait) * 0.5 * run + lean * 0.6 + smallFwd * 0.8 + (act === Act.ChargeWind ? 1.8 * Math.min(1, u * 2) : 0);
+  c.small.root.rotation.x = caged ? 0.4 : 0.2 + Math.sin(t * 7) * 0.05;
+  c.small.mid.rotation.z = caged ? 2 : 0.6 + Math.sin(t * 5) * 0.15;
+  c.strands.forEach((g, i) => { g.rotation.x = Math.sin(t * 2.1 + i) * 0.35; g.rotation.z = Math.sin(t * 1.6 + i * 2) * 0.3 + lean * 0.8 + run * 0.4; });
+  // The chest mouth glows and swells before it spits; the tumors pulse.
   const pulse = sacGlow + 0.15 * Math.sin(t * 4);
-  c.sac.scale.setScalar(1 + sacGlow * 0.6 + 0.04 * Math.sin(t * 5));
-  c.sacMat.emissiveIntensity = 0.5 + pulse * 2.2;
+  c.sac.scale.set(1 + sacGlow * 0.5, 1 + sacGlow * 0.6, 1 + sacGlow * 0.5);
+  c.sacMat.emissiveIntensity = 0.6 + pulse * 2.6;
+  c.tumors.forEach((m, i) => m.scale.setScalar(1 + 0.06 * Math.sin(t * 3 + i * 1.7) + sacGlow * 0.15));
 }
 
 // ---------------------------------------------------------------- people
@@ -650,18 +679,35 @@ export const lab: ThemeFn = (ctx) => {
   // ---------------------------------------------------------------- state over time
   let alarm = 0; // 0..1 fades in on the breach
   let broke = false, crackU = 0;
-  interface Shard { m: THREE.Mesh; vx: number; vy: number; vz: number; spin: number; life: number }
+  // The glass going (yusef: "make sure the glass breaks when the alien crawls out"): the tube
+  // bursts outward in big glinting pieces, mostly on the side it climbs out, with a white flash
+  // and a gush of fluid; the pieces stay strewn across the floor until the next game.
+  interface Shard { m: THREE.Mesh; vx: number; vy: number; vz: number; sx: number; sz: number; rest: boolean }
   let shards: Shard[] = [];
-  const shardGeo = new THREE.ConeGeometry(0.08, 0.25, 3).scale(1, 1, 0.15);
-  const shatter = () => {
-    for (let i = 0; i < (low ? 24 : 50); i++) {
-      const a = Math.random() * Math.PI * 2, y = base + Math.random() * (cap - base);
-      const m = new THREE.Mesh(shardGeo, glass);
+  const shardMat = new THREE.MeshStandardMaterial({ color: 0xe8fff4, emissive: 0x4a8a7a, emissiveIntensity: 0.5, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
+  const shardGeos = Array.from({ length: 6 }, (_, i) => {
+    const rr = rng(200 + i), g = new THREE.BufferGeometry(), w = 0.12 + rr() * 0.3, h = 0.15 + rr() * 0.45;
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, w, rr() * 0.1, 0, w * (0.2 + rr() * 0.6), h, 0], 3));
+    g.computeVertexNormals();
+    return g;
+  });
+  const flash = glowSprite(tankBox.x, 2, tankBox.z, 0.1, 0xe8fff0, 0);
+  group.add(flash);
+  let flashT = 0, gush = 0;
+  const shatter = (towardX: number, towardZ: number) => {
+    const ta = Math.atan2(towardZ - tankBox.z, towardX - tankBox.x);
+    for (let i = 0; i < (low ? 40 : 90); i++) {
+      // Most of it blows out the way it's coming through; some goes every way.
+      const a = i % 3 ? ta + (Math.random() - 0.5) * 2.2 : Math.random() * Math.PI * 2, y = base + Math.random() * (cap - base);
+      const m = new THREE.Mesh(shardGeos[i % shardGeos.length], shardMat);
       m.position.set(tankBox.x + Math.cos(a) * TR, y, tankBox.z + Math.sin(a) * TR);
+      m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+      const k = 0.6 + Math.random() * 0.9; m.scale.setScalar(k);
       group.add(m);
-      const sp = 3 + Math.random() * 6;
-      shards.push({ m, vx: Math.cos(a) * sp, vy: 1 + Math.random() * 4, vz: Math.sin(a) * sp, spin: (Math.random() - 0.5) * 20, life: 2.5 + Math.random() });
+      const sp = (i % 3 ? 4 : 2) + Math.random() * 5;
+      shards.push({ m, vx: Math.cos(a) * sp, vy: 1.5 + Math.random() * 4, vz: Math.sin(a) * sp, sx: (Math.random() - 0.5) * 18, sz: (Math.random() - 0.5) * 18, rest: false });
     }
+    flashT = 0.35; gush = 1;
   };
   const resetTank = () => {
     broke = false; crackU = 0; alarm = 0;
@@ -673,6 +719,8 @@ export const lab: ThemeFn = (ctx) => {
     for (const m of [...screens, ...wallScreens]) (m.material as THREE.MeshBasicMaterial).map = calm;
   };
 
+  let lastPlayers: FrameCtx['players'] = [];
+  const nearestTo = (x: number, z: number) => lastPlayers.filter((p) => p.alive).sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z))[0] ?? { x: x + 1, z };
   const drawBeast = (f: FrameCtx, b: BeastState | undefined) => {
     const dt = Math.min(0.05, f.dt);
     const phase = b?.phase ?? 0;
@@ -696,7 +744,7 @@ export const lab: ThemeFn = (ctx) => {
     pose(beast, f.time, shown.gait, caged ? 0 : shown.speed, caged ? 0 : act, u, caged, shown.sac);
     beast.root.position.set(shown.x, caged ? 0.25 + Math.sin(f.time * 0.8) * 0.12 + (phase === 1 ? Math.sin(f.time * 30) * 0.04 : 0) : 0, shown.z);
     beast.root.rotation.set(caged ? Math.sin(f.time * 0.5) * 0.1 : 0, -shown.facing, phase === 1 ? Math.sin(f.time * 17) * 0.12 : 0);
-    beast.root.scale.setScalar(caged ? 0.86 : 1.3);
+    beast.root.scale.setScalar(caged ? 0.8 : 1.12);
     beastLight.position.set(shown.x, 2.2, shown.z);
     beastLight.intensity = caged ? 0 : 9 + shown.sac * 20;
     beastPool.position.set(shown.x, 0.025, shown.z);
@@ -708,11 +756,12 @@ export const lab: ThemeFn = (ctx) => {
     look: { bg: 0x0e1216, fog: [0x10161c, 45, 110], hemi: [0xd8ecff, 0x2a3038, 1.15], sun: [0xe8f4ff, 1.9], sunPos: [-10, 26, 12], exposure: 1.05 },
     lighting: () => ({ k: 1 - alarm * 0.62, red: alarm * 0.55 }),
     onBeast: (e) => {
-      if (e.what === 'loose' && !broke) { broke = true; shatter(); }
+      if (e.what === 'loose' && !broke) { broke = true; const q = nearestTo(e.x, e.z); shatter(q.x, q.z); }
     },
     update: (f) => {
       const dt = Math.min(0.05, f.dt);
       const b = f.beast;
+      lastPlayers = f.players;
       const phase = b?.phase ?? 0;
       if (phase === 0 && (broke || alarm > 0 || crackU > 0)) resetTank();
       // The glass: whole, cracking (spreading cracks, the thing thrashing), gone.
@@ -720,7 +769,7 @@ export const lab: ThemeFn = (ctx) => {
         crackU = Math.min(1, crackU + dt / BEAST.crackTime);
         crackMat.opacity = 0.25 + crackU * 0.75;
       }
-      if (phase === 2 && !broke) { broke = true; shatter(); }
+      if (phase === 2 && !broke) { broke = true; shatter(b ? b.aimX : tankBox.x + 1, b ? b.aimZ : tankBox.z); }
       if (phase >= 1) {
         alarm = Math.min(1, alarm + dt * 1.5);
         for (const m of [...screens, ...wallScreens]) (m.material as THREE.MeshBasicMaterial).map = alarmTex;
@@ -728,7 +777,7 @@ export const lab: ThemeFn = (ctx) => {
       if (broke) {
         tankGlass.visible = fluid.visible = cracks.visible = false; remains.visible = true;
         spill.visible = true;
-        const sNow = spill.scale.x + (3.4 - spill.scale.x) * Math.min(1, dt * 1.5);
+        const sNow = spill.scale.x + (3.6 - spill.scale.x) * Math.min(1, dt * (1.2 + gush * 5));
         spill.scale.set(sNow, 1, sNow * 0.8);
       }
       fluidMat.emissiveIntensity = 0.5 + 0.12 * Math.sin(f.time * 2) + (phase === 1 ? 0.4 * Math.abs(Math.sin(f.time * 13)) : 0);
@@ -740,14 +789,24 @@ export const lab: ThemeFn = (ctx) => {
         s.visible = !broke;
         s.position.set(tankBox.x + Math.cos(u.a + f.time * 0.3) * u.rad, base + 0.1 + u.y * (cap - base - 0.3), tankBox.z + Math.sin(u.a + f.time * 0.3) * u.rad);
       }
-      shards = shards.filter((s) => {
-        s.life -= dt; s.vy -= 14 * dt;
-        s.m.position.x += s.vx * dt; s.m.position.y = Math.max(0.03, s.m.position.y + s.vy * dt); s.m.position.z += s.vz * dt;
-        if (s.m.position.y <= 0.03) { s.vx *= 0.6; s.vz *= 0.6; s.vy = Math.abs(s.vy) * 0.25; s.spin *= 0.5; }
-        s.m.rotation.x += s.spin * dt; s.m.rotation.z += s.spin * 0.7 * dt;
-        if (s.life <= 0) { group.remove(s.m); return false; }
-        return true;
-      });
+      for (const s of shards) {
+        if (s.rest) continue;
+        s.vy -= 14 * dt;
+        s.m.position.x += s.vx * dt; s.m.position.y += s.vy * dt; s.m.position.z += s.vz * dt;
+        s.m.rotation.x += s.sx * dt; s.m.rotation.z += s.sz * dt;
+        if (s.m.position.y <= 0.02) {
+          // Hit the floor: skitter, then lie flat where it stopped.
+          s.m.position.y = 0.02; s.vx *= 0.45; s.vz *= 0.45; s.vy = Math.abs(s.vy) * 0.2; s.sx *= 0.4; s.sz *= 0.4;
+          if (Math.hypot(s.vx, s.vz) < 0.3) { s.rest = true; s.m.rotation.set(-Math.PI / 2, 0, Math.random() * 6); }
+        }
+        const hx2 = arena.width / 2 - 0.1, hz2 = arena.depth / 2 - 0.1;
+        if (Math.abs(s.m.position.x) > hx2) { s.vx = -s.vx * 0.3; s.m.position.x = Math.sign(s.m.position.x) * hx2; }
+        if (Math.abs(s.m.position.z) > hz2) { s.vz = -s.vz * 0.3; s.m.position.z = Math.sign(s.m.position.z) * hz2; }
+      }
+      flashT = Math.max(0, flashT - dt);
+      (flash.material as THREE.SpriteMaterial).opacity = (flashT / 0.35) ** 1.5;
+      flash.scale.setScalar(2 + (1 - flashT / 0.35) * 6);
+      gush = Math.max(0, gush - dt * 0.8);
       drawBeast(f, b);
       // Alarm: beacons spin, red light sweeps the floor; the white lamps die down.
       beacons.forEach((bc, i) => {
