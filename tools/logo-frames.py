@@ -12,7 +12,7 @@ from PIL import Image
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 src = sys.argv[1]
 meta = json.load(open(f'{src}/meta.json'))
-SCALE = 0.55                        # sheet px per film px
+SCALE = 1.0                         # sheet px per film px (full film resolution: the intro plays full-screen)
 COLS = 10
 PX_PER_M = 600 / (2 * 8 * 0.23087)  # film: 600 px tall view, camera 8 m away, fov 26 (tan 13 deg)
 MUZZLE = (20, 293)                 # kneel muzzle in film px
