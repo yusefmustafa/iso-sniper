@@ -76,6 +76,7 @@ export interface PlayerState {
   shield: number; // Shield: hits a bubble shield will still absorb (it breaks on the first)
   fpsrailShots: number; // FPS Railgun (practice test): a Rail Gun whose charged shot is aimed in first person
   railWindTicks: number; // Rail Gun: >0 while the shot winds up after the press (it goes off when this reaches 0)
+  bloom: number; // hip spread right now in degrees (hipBloom): jumps up with speed, recovers over time
   streak: number; // kills in a row since this player last died (sim/hot.ts: 'hot' tiers)
 }
 
@@ -245,7 +246,7 @@ export type SimEvent =
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last grenade is spent (or the launcher was swapped for another gun power-up)
   | { type: 'grenade'; grenade: number; player: number; fromX: number; fromZ: number; toX: number; toZ: number; ticks: number } // a grenade is lobbed
-  | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'charge' | 'slam' | 'heave' | 'spit' | 'hit' | 'maul'; x: number; z: number; fromX?: number; fromZ?: number } // the Lab's creature (sim/beast.ts)
+  | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'charge' | 'slam' | 'heave' | 'spit' | 'hit' | 'maul' | 'boom'; x: number; z: number; fromX?: number; fromZ?: number } // the Lab's creature (sim/beast.ts)
   | { type: 'blast'; grenade: number; player: number; x: number; z: number; hits: number[] } // it landed and went off (hits: everyone in the blast)
   | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
   | { type: 'targetHit'; player: number; target: number; x: number; z: number } // Practice Range: a pop-up target knocked down
@@ -409,7 +410,7 @@ export interface SeriesState {
 
 /** The Lab's creature (sim/beast.ts). */
 export interface BeastState {
-  phase: number; // 0 in its tank, 1 the glass is cracking, 2 loose
+  phase: number; // 0 in its tank, 1 the glass is cracking, 2 loose, 3 dead (it blew up)
   t: number; // ticks in this phase (in the tank: ticks played so far)
   x: number; z: number;
   facing: number;
@@ -420,6 +421,8 @@ export interface BeastState {
   dirX: number; dirZ: number; // a charge's heading (the leap: where it started)
   aimX: number; aimZ: number; // where the acid goes (the leap: where it lands)
   chargeCd: number; spitCd: number;
+  volley: number; // globs left in this run of spitting
+  hp: number; hpMax: number; // its health once out (set when it gets out, from the time left)
   wx: number; wz: number; nav: number; // its waypoint around cover, and ticks to the next one
 }
 

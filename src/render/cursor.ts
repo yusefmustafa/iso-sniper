@@ -260,7 +260,7 @@ export class AimCursor {
 
       const useCone = settings.aimStyle === 'cone';
       const hipDeg = hipSpreadDeg(p, config);
-      this.spreadS[i] += (hipDeg - this.spreadS[i]) * (this.spreadS[i] === 0 ? 1 : 1 - Math.exp(-12 * dt));
+      this.spreadS[i] += (hipDeg - this.spreadS[i]) * (this.spreadS[i] === 0 ? 1 : 1 - Math.exp(-40 * dt)); // the sim already eases recovery (p.bloom): only smooth frame jitter
       const spreadDeg = this.spreadS[i];
       const aimDx = Math.cos(p.aim), aimDz = Math.sin(p.aim);
       // Where a shot straight down the aim line stops (cover, or only the outer walls with a Rail Gun).
