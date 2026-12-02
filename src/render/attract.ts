@@ -1,9 +1,11 @@
+import { isTouchDevice } from '../input/touch';
 import { MAPS } from '../sim/arena';
 
 /**
  * The menu's background (yusef 2026-12-01): pre-rendered clips of bots playing Blitz, one map after
  * another, behind the title screen, the invite screen and the room. Each clip is 8 s of the best action
- * found for that map (tools/record-menu-reel.cjs, public/reel/), with the dim and a light blur baked in;
+ * found for that map (tools/record-menu-reel.cjs), with a slight dim baked in: 1080p for desktops (public/reel/hd/,
+ * yusef 2026-12-02: the 540p ones looked blurry on a big screen) and 540p for phones (public/reel/);
  * CSS adds a vignette and crossfades from one clip to the next.
  *
  * Starts at once: the poster (the first clip's first frame) shows on the first frame, and the clip takes
@@ -12,6 +14,12 @@ import { MAPS } from '../sim/arena';
  * `?attract=off` turns it off (main.ts), `?attract=still` shows only the poster.
  */
 const CLIPS = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'skyjack', 'pool'];
+/** Desktops and big screens get the sharp 1080p set; phones (and Data Saver) the light 540p one. */
+const DIR = (() => {
+  const saveData = !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  const big = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1) > 1400;
+  return !isTouchDevice() && big && !saveData ? 'reel/hd/' : 'reel/';
+})();
 const XFADE = 0.7; // seconds the next clip fades in over the end of the last one
 
 function wantsStill(): boolean {
@@ -45,7 +53,7 @@ export class AttractReel {
   constructor() {
     this.root.className = 'attract-bg';
     this.root.setAttribute('aria-hidden', 'true');
-    this.root.style.backgroundImage = 'url(reel/poster.jpg)';
+    this.root.style.backgroundImage = `url(${DIR}poster.jpg)`;
     this.caption.className = 'attract-caption';
     const veil = Object.assign(document.createElement('div'), { className: 'attract-veil' });
     if (!this.still) {
@@ -87,7 +95,7 @@ export class AttractReel {
   /** Play `map` on video `i`, fading it in on top of the other. */
   private show(i: number, map: string) {
     const v = this.videos[i];
-    if (!v.src.endsWith(`reel/${map}.mp4`)) v.src = `reel/${map}.mp4`;
+    if (!v.src.endsWith(`${DIR}${map}.mp4`)) v.src = `${DIR}${map}.mp4`;
     v.currentTime = 0;
     v.style.zIndex = String(++this.z);
     v.classList.remove('on');
@@ -102,7 +110,7 @@ export class AttractReel {
       this.nextMap = this.take();
       setTimeout(() => {
         o.classList.remove('on'); o.pause();
-        o.src = `reel/${this.nextMap}.mp4`; o.load();
+        o.src = `${DIR}${this.nextMap}.mp4`; o.load();
       }, XFADE * 1000 + 50);
     };
     v.addEventListener('playing', start, { once: true });
