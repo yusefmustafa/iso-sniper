@@ -18,7 +18,7 @@ const ROPES = [0xd02a2a, 0xf2f2f2, 0x2a52c8];
 const WARN = 2.2; // seconds of warning (the lane lights up) before The Bull hits the ropes
 
 /**
- * The Bull: the ring's hazard (yusef 2026-11-30), a huge wrestler who charges a lane every 30 s.
+ * The Bull: the ring's hazard (yusef 2026-11-30), a huge wrestler who charges a lane every 10 s (30 s until yusef asked for more, 2026-12-02).
  * An original heavyweight: a horned bull mask, a black-and-crimson singlet with a gold belt, taped
  * fists, a running charge with the head down and the horns out front. Faces +x.
  */
