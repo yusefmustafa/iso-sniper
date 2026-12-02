@@ -1,3 +1,4 @@
+import { allies } from '../sim/teams';
 import { config as defaultConfig, type Config } from '../config';
 import { BRUSH_SEE, concealed, moverAt, moverMoving, rayToWorld } from '../sim/arena';
 import { rayToBalls } from '../sim/pool';
@@ -352,7 +353,7 @@ export class BotBrain {
     }
     // Someone is focusing at us. Roll across their laser now and then (more often with Phase).
     const threatened = state.players.some((q) => {
-      if (q.id === me || q.hp <= 0 || !q.ads || q.boltTicks > 0) return false;
+      if (q.id === me || q.hp <= 0 || !q.ads || q.boltTicks > 0 || allies(state, q.id, me)) return false;
       const err = Math.abs(wrap(q.aim - Math.atan2(p.z - q.z, p.x - q.x)));
       return err < 0.12 && (q === o ? visible : this.lineOfSight(state, q, p));
     });
@@ -399,7 +400,7 @@ export class BotBrain {
       case 'reposition': {
         if (launcher || p.stance === 'roll' || this.goal && !visible) break;
         // A Rail Gun kneels for a while: not with someone else watching, or the target aiming at us.
-        const exposed = this.railExposed = rail && p.shield === 0 && (threatened || state.players.some((q) => q.id !== p.id && q.id !== o.id && q.hp > 0
+        const exposed = this.railExposed = rail && p.shield === 0 && (threatened || state.players.some((q) => q.id !== p.id && q.id !== o.id && q.hp > 0 && !allies(state, q.id, p.id)
           && Math.hypot(q.x - p.x, q.z - p.z) < 18 && this.lineOfSight(state, q, p)));
         if (canShoot && !exposed) { this.toPlan('aim'); this.wallbangOk = false; break; }
         // Rail Gun at someone we can't see: kneel and send it through the cover.
@@ -480,7 +481,7 @@ export class BotBrain {
    * with a Rail Gun, and passing over anyone protected (their shot would do nothing).
    */
   private pickTarget(state: GameState, p: PlayerState, dt: number): PlayerState | null {
-    const others = state.players.filter((q) => q.id !== p.id && q.hp > 0);
+    const others = state.players.filter((q) => q.id !== p.id && q.hp > 0 && !allies(state, q.id, p.id)); // never a teammate
     if (others.length <= 1) { this.target = others[0]?.id ?? -1; return others[0] ?? null; }
     this.retarget -= dt;
     const cur = state.players[this.target];
@@ -527,7 +528,7 @@ export class BotBrain {
       // In a fight with someone close: only grab what's right here.
       if (visible && dist < 10 && myD > 4 && p.shield === 0 && p.invulnTicks === 0) continue;
       let theirD = Infinity;
-      for (const q of state.players) if (q.id !== p.id && q.hp > 0) theirD = Math.min(theirD, Math.hypot(k.x - q.x, k.z - q.z));
+      for (const q of state.players) if (q.id !== p.id && q.hp > 0 && !allies(state, q.id, p.id)) theirD = Math.min(theirD, Math.hypot(k.x - q.x, k.z - q.z));
       const race = myD < theirD + 2 ? 1 : myD < 4 ? 0.8 : 0.35;
       const score = (v * race) / (1 + myD / 8);
       if (score > bestScore) { bestScore = score; best = k; }

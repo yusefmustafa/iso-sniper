@@ -31,14 +31,16 @@ if (runs.length >= 2) {
   const name = (r) => r.s.name.replace(/[^A-Za-z0-9 ]/g, '') + (r.s.endedEarly ? ' (dropped - a bot took over)' : '');
   const labels = runs.map((r, i) => `[${i}:v]scale=960:540,setsar=1,${pad},drawtext=text='${name(r)}':x=12:y=h-34:fontsize=22:fontcolor=white:box=1:boxcolor=black@0.5:boxborderw=6[v${i}]`);
   const n = runs.length;
-  const layout = n === 2 ? 'hstack=inputs=2' : n === 3 ? 'xstack=inputs=3:layout=0_0|w0_0|0_h0' : 'xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0';
+  // Up to six players: 2 side by side, 3-4 in a 2x2 grid, 5-6 in a 3x2 grid.
+  const layout = n === 2 ? 'hstack=inputs=2' : n === 3 ? 'xstack=inputs=3:layout=0_0|w0_0|0_h0' : n === 4 ? 'xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0'
+    : `xstack=inputs=${n}:layout=${['0_0', 'w0_0', 'w0+w0_0', '0_h0', 'w0_h0', 'w0+w0_h0'].slice(0, n).join('|')}${n === 5 ? ':fill=black' : ''}`;
   const filter = `${labels.join(';')};${runs.map((_, i) => `[v${i}]`).join('')}${layout},scale=1920:-2[out]`;
   try {
-    ff([...inputs, '-filter_complex', filter, '-map', '[out]', '-t', length.toFixed(2), ...enc, path.join(out, 'all-four.mp4')]);
+    ff([...inputs, '-filter_complex', filter, '-map', '[out]', '-t', length.toFixed(2), ...enc, path.join(out, 'all-players.mp4')]);
   } catch {
     // ffmpeg without drawtext: the same grid without names.
     const plain = `${runs.map((_, i) => `[${i}:v]scale=960:540,setsar=1,${pad}[v${i}]`).join(';')};${runs.map((_, i) => `[v${i}]`).join('')}${layout},scale=1920:-2[out]`;
-    ff([...inputs, '-filter_complex', plain, '-map', '[out]', '-t', length.toFixed(2), ...enc, path.join(out, 'all-four.mp4')]);
+    ff([...inputs, '-filter_complex', plain, '-map', '[out]', '-t', length.toFixed(2), ...enc, path.join(out, 'all-players.mp4')]);
   }
 }
 console.log(fs.readdirSync(out).join('\n'));
