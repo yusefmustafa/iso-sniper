@@ -44,6 +44,7 @@ export const config = {
   kneelChargeTime: 0.75, // Rail Gun: Aim kneels and charges this long before it can fire
   railWindupTime: 0.25, // Rail Gun: the shot goes off this long after the press (a wind-up; 0 = instant). Added 2026-12-01
   railWindupLockAim: 1, // 1 = the aim freezes during the Rail Gun wind-up (the beam goes where the laser froze)
+  aimShotRadius: 0.02, // an aimed (Aim) shot hits anyone within this many meters of its line: bodies are 0.4 m, so 5% wider (2026-12-02)
   chargedBeamRadius: 0.25, // the empowered shot is a thick beam: it hits anyone within this many meters of its line
   chargedPierce: 1, // 1 = the empowered shot goes through every player on its line (walls still stop it)
   chargedBoltTime: 0.6, // reload after an empowered shot (a normal shot reloads in boltTime)
