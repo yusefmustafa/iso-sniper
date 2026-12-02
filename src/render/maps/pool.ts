@@ -230,7 +230,7 @@ export const pool: ThemeFn = (ctx) => {
   kit.box(8 * s, RAIL_H, railZ, 1.3 * s, 1.3 * s, 1.3 * s, 0x2f6fc8, { mat: 'rough' });
   kit.cyl(railX, RAIL_H, -4 * s, 1.2 * s, 0.1 * s, 0xd8c8a8, { mat: 'matte', seg: 28 });
 
-  // ------------------------------------------------ cover: giant chalk cubes and whisky tumblers
+  // ------------------------------------------------ cover: giant chalk cubes and stacks of quarters
   for (const b of ctx.boxes('chalk')) {
     kit.box(b.x, 0, b.z, b.w, b.h * 0.94, b.d, 0x2f6fc8, { mat: 'rough' });
     kit.box(b.x, b.h * 0.18, b.z, b.w + 0.02, b.h * 0.42, b.d + 0.02, 0xe8ecf0, { mat: 'matte' }); // paper wrap
@@ -238,26 +238,19 @@ export const pool: ThemeFn = (ctx) => {
     kit.cyl(b.x, b.h * 0.97, b.z, b.w * 0.3, 0.05, 0x1c4a90, { mat: 'rough', seg: 20 }); // the dimple a tip wore in
     group.add(lightPool(b.x, b.z, b.w * 1.3, 0x5a9af0, 0.18, 0.015)); // chalk dust
   }
-  const glass = new THREE.MeshStandardMaterial({ color: 0xcfe6f4, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.3, depthWrite: false });
-  const whisky = new THREE.MeshStandardMaterial({ color: 0xb8661a, roughness: 0.2, metalness: 0, transparent: true, opacity: 0.88 });
-  const ice = new THREE.MeshStandardMaterial({ color: 0xf4fbff, roughness: 0.15, transparent: true, opacity: 0.7 });
-  for (const b of ctx.boxes('tumbler')) {
-    const obj = new THREE.Group();
-    obj.position.set(b.x, 0, b.z);
-    const rad = b.w / 2;
-    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = true; obj.add(m); return m; };
-    add(new THREE.CylinderGeometry(rad * 0.98, rad * 0.92, 0.3, 28), glass, 0.15); // the heavy base
-    add(new THREE.CylinderGeometry(rad, rad * 0.94, b.h - 0.3, 28, 1, true), glass, 0.3 + (b.h - 0.3) / 2);
-    add(new THREE.CylinderGeometry(rad * 0.9, rad * 0.86, b.h * 0.42, 28), whisky, 0.3 + b.h * 0.21);
-    for (let i = 0; i < 3; i++) {
-      const c = add(new THREE.BoxGeometry(0.62, 0.62, 0.62), ice, 0.3 + b.h * 0.4 + i * 0.08);
-      c.position.x = Math.cos(i * 2.1) * rad * 0.38; c.position.z = Math.sin(i * 2.1) * rad * 0.38;
-      c.rotation.set(r() * 3, r() * 3, r() * 3);
+  // A stack of quarters someone left for the next game: solid silver, slightly off true, so it
+  // reads as what it is (yusef 2026-12-02: the clear whisky glasses were distracting).
+  for (const b of ctx.boxes('coins')) {
+    const s2 = ctx.sub();
+    const rad = b.w / 2, n = 9, th = b.h / n;
+    for (let i = 0; i < n; i++) {
+      const ox = (r() - 0.5) * 0.12, oz = (r() - 0.5) * 0.12, y = i * th;
+      s2.kit.cyl(b.x + ox, y, b.z + oz, rad - 0.04, th * 0.92, i % 2 ? 0xdde2e7 : 0xe8ecf0, { mat: 'metal', seg: 36 });
+      s2.kit.cyl(b.x + ox, y + th * 0.92, b.z + oz, rad - 0.1, th * 0.08, 0xb4bac0, { mat: 'metal', seg: 36 }); // the reeded rim's shadow
     }
-    add(new THREE.TorusGeometry(rad, 0.035, 6, 32), glass, b.h).rotation.x = Math.PI / 2;
-    group.add(obj);
-    group.add(lightPool(b.x + 0.5, b.z + 0.4, rad * 2.2, 0xffa040, 0.14, 0.015)); // light through the whisky
-    ctx.occluder(obj, b, b.h);
+    s2.kit.cyl(b.x, b.h, b.z, rad * 0.45, 0.02, 0xaab0b6, { mat: 'metal', seg: 28 }); // the face on top
+    s2.kit.flush();
+    ctx.occluder(s2.obj, b, b.h);
   }
 
   // ------------------------------------------------ the balls, their lit routes and their cues
