@@ -33,6 +33,7 @@ import { settings, SettingsUi } from './settings';
 import { escapeHtml } from './net/names';
 import { Hud, logoIntroBusy, rulesSummary, type LobbyView } from './render/hud';
 import { AttractReel } from './render/attract';
+import { LoadingScreen } from './render/loading';
 import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
 import { GameRenderer } from './render/scene';
@@ -109,6 +110,8 @@ const WATCH = BOT && params.has('watch');
 // Music (not in a bot tab, which plays nothing). Audio waits for the first click, tap or key: browsers require one.
 const music = BOT ? null : new Music();
 const volumeUi = BOT ? null : new VolumeWidget(document.body); // bottom-left music volume on the menus
+// The loading screen between the menu and a match (a bot tab draws nothing, unless it's being watched).
+const loadingUi = BOT && !WATCH ? null : new LoadingScreen(document.body);
 if (BOT) readOnlyAudioPrefs();
 for (const ev of ['keydown', 'mousedown', 'touchstart', 'pointerdown'] as const) window.addEventListener(ev, () => { sfx.unlock(); music?.unlock(sfx.context); });
 /** The match music: which track, and the sim tick it started on (the same on every client, so everyone hears the same bar). */
@@ -502,13 +505,78 @@ function musicScene(over: boolean): MusicScene {
   };
 }
 
+// ---------------------------------------------------------------- loading screen
+
+/**
+ * A match being readied behind the loading screen (yusef 2026-12-02: the step into a match stuttered):
+ * the renderer's work left (map, players, shaders), one piece per frame so the bar moves and the page
+ * stays responsive. Practice waits for it; online the sim keeps time (it's the countdown) and the screen
+ * only covers the stall.
+ */
+let loading: { steps: (() => void | Promise<unknown>)[]; total: number; busy: boolean; since: number; painted: boolean; drawn: number; done?: () => void } | null = null;
+const LOAD_MIN_MS = 350; // long enough to read as a screen, not a flicker
+
+function beginLoading(title: string, sub: string, done?: () => void) {
+  if (!loadingUi) { done?.(); return; }
+  const steps = renderer.prepareSteps(state);
+  loading = { steps, total: steps.length, busy: false, since: performance.now(), painted: false, drawn: 0, done };
+  loadingUi.show(state.arena.table ? undefined : state.arena.map, title, sub);
+}
+
+function cancelLoading() {
+  if (!loading) return;
+  loading = null;
+  loadingUi?.cancel();
+}
+
+/** Run the next piece of loading. True while the match can't be drawn yet. */
+function loadStep(now: number): boolean {
+  const l = loading;
+  if (!l) return false;
+  if (!l.painted) { l.painted = true; return true; } // let the loading screen show before the work starts
+  if (l.steps.length || l.busy) {
+    if (!l.busy) {
+      const r = l.steps.shift()!();
+      if (r instanceof Promise) { l.busy = true; void r.finally(() => { l.busy = false; }); }
+    }
+    loadingUi?.progress(((l.total - l.steps.length - (l.busy ? 0.5 : 0)) / l.total) * 0.95);
+    return true;
+  }
+  // All built: draw a few frames underneath (textures upload on their first draw), then fade out.
+  if (++l.drawn >= 3 && now - l.since >= LOAD_MIN_MS) {
+    loading = null;
+    loadingUi?.hide();
+    l.done?.();
+  }
+  return false;
+}
+
+/** What the loading screen says: the map and what you're playing. */
+function loadingText(): [string, string] {
+  const map = state.arena.table ? '8-Ball' : MAPS[state.arena.map ?? '']?.name ?? 'Arena';
+  if (mode === 'practice') return [map, state.sandbox ? 'Practice' : `${state.rules.mode === 'pool' ? 'Pool Brawl' : '8-Ball'} · Practice vs bot`];
+  const n = state.players.length;
+  const sub = `${rulesSummary(state.rules).title} · ${n === 2 ? '1v1' : `${n} players`}`;
+  return [map, state.series ? `${sub} · Game 1` : sub];
+}
+
+/** Between Blitz games, build the next map out of sight while the standings are up (and the first map again after the final). */
+function prefetchNextMap() {
+  const sr = state.series;
+  if (!sr || state.phase !== 'matchEnd' || state.slowmoTicks !== 0) return;
+  const next = sr.done ? sr.maps[0] : sr.maps[sr.game + 1];
+  if (next) renderer.prefetchMap(next, state.players.length);
+}
+
 function toMenu(message?: string) {
+  cancelLoading();
   mode = 'lobby';
   setPlaying(false);
   lobby = menu(message);
 }
 
 function endOnline(message: string) {
+  cancelLoading();
   leaveOnline();
   mode = 'lobby';
   setPlaying(false);
@@ -548,6 +616,7 @@ function startOnline(s: MatchSetup) {
   tuning?.hide();
   hud.hideJoin();
   handleEvents(state.events);
+  beginLoading(...loadingText());
 }
 
 // ---------------------------------------------------------------- practice sandbox
@@ -598,8 +667,8 @@ function startPractice() {
   mode = 'practice';
   setPlaying(true);
   hud.hideJoin();
-  hud.flash('SANDBOX', TOUCH ? 'Tap SANDBOX at the top left for targets' : 'Tab frees the mouse to use the panel', 1.6);
   handleEvents(state.events);
+  beginLoading(...loadingText(), () => hud.flash('SANDBOX', TOUCH ? 'Tap SANDBOX at the top left for targets' : 'Tab frees the mouse to use the panel', 1.6));
 }
 
 /** Pool Brawl practice: you against a bot on the pool table, a full 3 minute match (offline). */
@@ -615,6 +684,7 @@ function startPoolPractice() {
   setPlaying(true);
   hud.hideJoin();
   handleEvents(state.events);
+  beginLoading(...loadingText());
 }
 
 /** 8-Ball practice: you against a bot at the pool table, one rack (offline). */
@@ -630,6 +700,7 @@ function startEightPractice() {
   setPlaying(true);
   hud.hideJoin();
   handleEvents(state.events);
+  beginLoading(...loadingText());
 }
 
 function applySandboxRules() {
@@ -1004,7 +1075,10 @@ let botResultsTicks = 0;
 
 function frame(now: number) {
   if (BOT && !WATCH) { botFrame(now); requestAnimationFrame(frame); return; }
-  const dt = advance(now);
+  if (mode === 'lobby') cancelLoading();
+  const blocked = mode !== 'lobby' && loadStep(now);
+  // Practice waits for its loading screen; online the match keeps time (it's in its countdown).
+  const dt = blocked && mode !== 'online' ? ((last = now), 0) : advance(now);
   if (WATCH) botLobby(now);
   const TICK = 1 / config.tickRate;
 
@@ -1016,8 +1090,12 @@ function frame(now: number) {
     renderer.viewer = renderer.fpsPlayer = null;
     if (attract) attract.frame(); // the clips cover the game canvas: nothing to draw under them
     else renderer.render(state, prev, 1, dt, false);
+  } else if (blocked) {
+    attract?.leave(); // the clips stop as soon as the loading screen covers them
+    cursor.clear();
   } else {
     attract?.leave();
+    prefetchNextMap();
     const { s, p } = displayState(dt);
     renderer.fpsPlayer = mode === 'practice' && !BOT ? 0 : null; // FPS Railgun: practice only
     renderer.viewer = BOT ? null : mode === 'online' && session ? session.local : 0; // brush hides others from this player
@@ -1049,7 +1127,7 @@ function frame(now: number) {
   sandboxPanel.set(sandboxView());
   if (touch) touch.visible = mode !== 'lobby' && !over && !paused && !settingsUi.open && !renderer.firstPerson;
   updateScope();
-  if (mode !== 'lobby') renderer.adaptQuality(dt);
+  if (mode !== 'lobby' && !blocked && !loading) renderer.adaptQuality(dt); // loading frames say nothing about the GPU
   // The roll direction setting is a game rule; online matches run on the host's copy of the config.
   if (mode !== 'online') config.rollTowardCursor = settings.rollDirection === 'cursor' ? 1 : 0;
   applyEmpoweredShot();

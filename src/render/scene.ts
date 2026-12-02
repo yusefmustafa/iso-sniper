@@ -5,13 +5,13 @@ import { settings } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
 import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
-import { BRUSH_SEE, concealed, rayToWorld } from '../sim/arena';
+import { BRUSH_SEE, concealed, defaultArena, rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
 import { GrenadeFx } from './grenades';
 import { PoolFx } from './pool';
 import { POWERUP_COLORS } from './powerIcons';
-import { MAX_PLAYERS, type GameState, type PlayerState, type SimEvent } from '../sim/types';
+import { MAX_PLAYERS, type Arena, type GameState, type PlayerState, type SimEvent } from '../sim/types';
 import { Character, makeGlintTexture, SHOULDER_HEIGHT } from './character';
 import { characterEnv } from './cyber';
 import { DeathFx } from './death';
@@ -115,6 +115,8 @@ export class GameRenderer {
   private pads: THREE.Mesh[] = [];
   private padsKey = '';
   private warmed = false;
+  /** A map built ahead of time (the next Blitz map, during the standings), swapped in when the match gets there. */
+  private spare: { key: string; theme: ThemeInstance } | null = null;
   /** FPS Railgun (practice): this player sees in first person while scoped. Set by main. */
   fpsPlayer: number | null = null;
   /** Whose eyes the match is seen through (brush hides the others from them); null sees everyone. */
@@ -287,8 +289,11 @@ export class GameRenderer {
     this.theme?.dispose();
     this.theme = null;
     const themeFn = !arena.table && arena.map ? THEMES[arena.map] : undefined;
+    const spare = this.spare;
+    this.spare = null;
+    if (spare && (!themeFn || spare.key !== this.arenaKey)) spare.theme.dispose();
     if (themeFn) {
-      this.theme = new ThemeInstance(themeFn, arena, this.light, () => this.yaw, () => this.pitch);
+      this.theme = spare && spare.key === this.arenaKey ? spare.theme : new ThemeInstance(themeFn, arena, this.light, () => this.yaw, () => this.pitch);
       this.scene.add(this.theme.group);
       this.applyLook(this.theme.look);
       return;
@@ -613,6 +618,53 @@ export class GameRenderer {
     }
   }
 
+  /** Build the map's floor, cover and walls when the map changes (the 8-Ball table has its own room). */
+  private syncArena(state: GameState) {
+    const key = arenaKeyOf(state.arena);
+    if (key === this.arenaKey) return;
+    this.arenaKey = key;
+    this.buildArena(state);
+    this.camSnap = true;
+  }
+
+  /**
+   * The work before a match can draw without a stall, in pieces to run one per frame behind the loading
+   * screen (main.ts): the map, each player not built yet, the effects' shaders, then every shader in the
+   * scene compiled (in parallel where the browser can). Only what isn't done yet is listed.
+   */
+  prepareSteps(state: GameState): (() => void | Promise<unknown>)[] {
+    const steps: (() => void | Promise<unknown>)[] = [() => this.syncArena(state)];
+    for (let i = this.views.length; i < MAX_PLAYERS; i++) steps.push(() => { if (this.views.length < MAX_PLAYERS) this.views.push(this.buildPlayer(this.views.length)); });
+    if (!this.warmed) steps.push(() => { if (!this.warmed) { this.prewarm(); this.warmed = true; } });
+    steps.push(() => this.compileAll(this.scene));
+    // One draw out of sight: without parallel shader compiling (Firefox, software GL) the browser finishes
+    // linking the shaders and uploads the textures on the first draw, so that stall happens here too.
+    steps.push(() => this.renderer.render(this.scene, this.camera));
+    return steps;
+  }
+
+  /** Compile every shader `obj` needs (lit as the scene is), without blocking where the browser can do it in parallel. Gives up waiting after 2 s. */
+  private compileAll(obj: THREE.Object3D): Promise<unknown> {
+    const r = this.renderer as THREE.WebGLRenderer & { compileAsync?: (o: THREE.Object3D, c: THREE.Camera, t?: THREE.Scene) => Promise<unknown> };
+    if (!r.compileAsync) { this.renderer.compile(obj, this.camera, this.scene); return Promise.resolve(); }
+    return Promise.race([r.compileAsync(obj, this.camera, this.scene).catch(() => undefined), new Promise((res) => setTimeout(res, 2000))]);
+  }
+
+  /**
+   * Build a map ahead of time, out of sight, and compile its shaders: the next Blitz map while the standings
+   * are up, so the next game doesn't open on a stall. Used when the match gets there; replaced by another call.
+   */
+  prefetchMap(map: string, players: number) {
+    const themeFn = THEMES[map];
+    if (!themeFn) return;
+    const key = arenaKeyOf(defaultArena(players, map));
+    if (key === this.arenaKey || this.spare?.key === key) return;
+    this.spare?.theme.dispose();
+    const theme = new ThemeInstance(themeFn, defaultArena(players, map), this.light, () => this.yaw, () => this.pitch);
+    this.spare = { key, theme };
+    void this.compileAll(theme.group);
+  }
+
   /**
    * Draw a frame. `prev` and `alpha` interpolate positions between sim ticks,
    * so motion is smooth at any refresh rate.
@@ -620,9 +672,7 @@ export class GameRenderer {
   render(state: GameState, prev: { x: number; z: number }[], alpha: number, dt: number, frozen: boolean) {
     // The arena is rebuilt when the map changes (the 8-Ball table has its own room).
     const a = state.arena;
-    // Moving cover changes every tick, so only the fixed cover goes in the key.
-    const arenaKey = `${a.map ?? ''}:${a.width}x${a.depth}:${JSON.stringify(a.moverBase !== undefined ? a.boxes.slice(0, a.moverBase) : a.boxes)}:${a.table ? 'eight' : ''}`;
-    if (arenaKey !== this.arenaKey) { this.arenaKey = arenaKey; this.buildArena(state); this.camSnap = true; }
+    this.syncArena(state);
     // Eight turns the camera square to the table so the whole table fits the screen.
     // Practice can turn and tilt the camera (sandbox sliders, render/camTune.ts); 8-Ball keeps its own view.
     const yaw = a.table ? 0 : Math.PI / 4 + (camTune.yaw * Math.PI) / 180;
@@ -639,6 +689,7 @@ export class GameRenderer {
     }
     this.updatePads(state);
     // All four players are built up front (and their shaders prewarmed); the ones not in this match are hidden.
+    // The loading screen normally did this already (prepareSteps).
     while (this.views.length < MAX_PLAYERS) this.views.push(this.buildPlayer(this.views.length));
     if (!this.warmed) { this.prewarm(); this.warmed = true; }
     this.views.forEach((v, i) => {
@@ -938,4 +989,9 @@ export class GameRenderer {
       return true;
     });
   }
+}
+
+/** Which map the floor, cover and walls were built for. Moving cover changes every tick, so only the fixed cover counts. */
+function arenaKeyOf(a: Arena) {
+  return `${a.map ?? ''}:${a.width}x${a.depth}:${JSON.stringify(a.moverBase !== undefined ? a.boxes.slice(0, a.moverBase) : a.boxes)}:${a.table ? 'eight' : ''}`;
 }
