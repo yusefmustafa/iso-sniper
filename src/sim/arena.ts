@@ -1,4 +1,4 @@
-import { datan2 } from './dmath';
+import { datan2, dcos, dhypot, dsin } from './dmath';
 import { THEMED_MAPS } from './maps';
 import { MAP_IDS, PRACTICE_MAP, type Arena, type Box, type MoverDef } from './types';
 
@@ -218,7 +218,7 @@ function teamSpawns(players: number, map: MapDef, team: number[]): { x: number; 
     && solid.every((b) => Math.max(Math.abs(p.x - b.x) - b.w / 2, Math.abs(p.z - b.z) - b.d / 2) > 0.7);
   const walls: Arena = { map: map.id, width: map.width, depth: map.depth, boxes: solid, spawns: [], respawns: [] };
   const seen = (a: { x: number; z: number }, p: { x: number; z: number }) => {
-    const d = Math.hypot(p.x - a.x, p.z - a.z);
+    const d = dhypot(p.x - a.x, p.z - a.z);
     return d < 1e-6 || rayToWorld(walls, a.x, a.z, (p.x - a.x) / d, (p.z - a.z) / d, d) >= d - 1e-6;
   };
   const respawns = [...map.corners, ...map.respawns];
@@ -227,11 +227,11 @@ function teamSpawns(players: number, map: MapDef, team: number[]): { x: number; 
     const a = anchors[team[i]] ?? anchors[0];
     let at: { x: number; z: number } | undefined = free(a) ? a : undefined;
     // Rings around the anchor, nearest first; on each ring, the spots across the line to the middle first.
-    const toMid = Math.atan2(-a.z, -a.x);
+    const toMid = datan2(-a.z, -a.x);
     for (let ring = 1; !at && ring <= 3; ring++) {
       for (let k = 0; k < 12 && !at; k++) {
         const turn = (Math.PI / 2) * (k % 2 ? -1 : 1) + Math.floor(k / 2) * (Math.PI / 6) * (k % 2 ? 1 : -1);
-        const p = { x: Math.round((a.x + Math.cos(toMid + turn) * 2.2 * ring) * 100) / 100, z: Math.round((a.z + Math.sin(toMid + turn) * 2.2 * ring) * 100) / 100 };
+        const p = { x: Math.round((a.x + dcos(toMid + turn) * 2.2 * ring) * 100) / 100, z: Math.round((a.z + dsin(toMid + turn) * 2.2 * ring) * 100) / 100 };
         if (free(p) && open(p) && seen(a, p)) at = p;
       }
     }

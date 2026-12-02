@@ -1,4 +1,5 @@
 import type { Config } from '../config';
+import { dcos, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { onFloor } from './arena';
 import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type Box, type GameState, type Pickup, type PlayerState, type PowerupKind } from './types';
@@ -105,7 +106,7 @@ export function practicePads(arena: Arena | undefined, you = PRACTICE_HOME) {
       search: for (let ring = 1; ring <= 24; ring++) {
         for (let k = 0; k < 8 * ring; k++) {
           const a = (k / (8 * ring)) * Math.PI * 2;
-          const tx = Math.round((x + Math.cos(a) * ring * 0.4) * 20) / 20, tz = Math.round((z + Math.sin(a) * ring * 0.4) * 20) / 20;
+          const tx = Math.round((x + dcos(a) * ring * 0.4) * 20) / 20, tz = Math.round((z + dsin(a) * ring * 0.4) * 20) / 20;
           if (clearSpot(arena, tx, tz, 0.8)) { x = tx; z = tz; break search; }
         }
       }
