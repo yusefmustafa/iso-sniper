@@ -10,6 +10,12 @@ import { PALETTE } from '../colors';
 import { photoFromFile } from '../profile';
 import { logoSvg } from './logo';
 import { playLogoIntro } from './logoIntro';
+import { sideOf, sides, sideTotal, TEAM_COLOR, TEAM_COUNTS, TEAM_NAMES, teamsOn } from '../sim/teams';
+
+/** A team's color as CSS. */
+const teamHex = (t: number) => hex(PALETTE[TEAM_COLOR[t] ?? 0].hex);
+/** "RED TEAM" */
+const teamLabel = (t: number) => `${(TEAM_NAMES[t] ?? 'Team').toUpperCase()} TEAM`;
 
 /**
  * The logo intro (render/logoIntro.ts) plays once per page load (a refresh plays it again), never when coming back to
@@ -91,18 +97,24 @@ export function stepMap(id: string | undefined, by: number): string {
  * labeled facts (Time limit, Map...), and a line on how it plays. yusef 2026-11-30: one run-on
  * line ("Blitz · 1 min · Yard") hid what the numbers meant and that it's a free-for-all.
  */
-export function rulesSummary(r: MatchRules): { title: string; ffa: boolean; facts: [string, string][]; detail: string } {
+export function rulesSummary(r: MatchRules): { title: string; ffa: boolean; teams: number; facts: [string, string][]; detail: string } {
   const where = mapName(r.map);
   const time = minutesText(r.minutes);
+  const teams = r.mode === 'blitz' || r.mode === 'hp' ? r.teams ?? 0 : 0;
+  const teamNote = teams ? ' Teammates can\'t hurt each other.' : '';
   if (r.mode === 'blitz') {
     return {
-      title: 'Blitz', ffa: true, facts: [['Win', `first to ${SERIES_WINS} games`], ['Time limit', `${time} each`], ['First map', where]],
-      detail: `A new map every game: the first, then random ones. Every shot kills and you respawn; most kills wins the game. First to win ${SERIES_WINS} games wins the Blitz.`,
+      title: 'Blitz', ffa: !teams, teams, facts: [['Win', `first to ${SERIES_WINS} games`], ['Time limit', `${time} each`], ['First map', where]],
+      detail: teams
+        ? `A new map every game: the first, then random ones. Every shot kills and you respawn; the team with the most kills wins the game. First team to win ${SERIES_WINS} games wins the Blitz.${teamNote}`
+        : `A new map every game: the first, then random ones. Every shot kills and you respawn; most kills wins the game. First to win ${SERIES_WINS} games wins the Blitz.`,
     };
   }
-  if (r.mode === 'pool') return { title: 'Pool Brawl', ffa: true, facts: [['Time limit', time]], detail: 'Shoot balls into pockets: a point for each of yours that drops. One shot kills (a point), and they come back where they fell. Fast balls slam players, maybe into a pocket. Clear your balls, then sink the 8 to win.' };
-  if (r.mode === 'eight') return { title: '8-Ball', ffa: false, facts: [], detail: 'Take turns. Your bullet is the cue: shoot the white ball, sink your group, then the 8. Hold Aim for the power meter.' };
-  return { title: 'HP', ffa: true, facts: [['Health', `${r.hp} HP`], ['Map', where]], detail: `Last one standing wins the round. First to ${config.roundsToWin} rounds wins.` };
+  if (r.mode === 'pool') return { title: 'Pool Brawl', ffa: true, teams: 0, facts: [['Time limit', time]], detail: 'Shoot balls into pockets: a point for each of yours that drops. One shot kills (a point), and they come back where they fell. Fast balls slam players, maybe into a pocket. Clear your balls, then sink the 8 to win.' };
+  if (r.mode === 'eight') return { title: '8-Ball', ffa: false, teams: 0, facts: [], detail: 'Take turns. Your bullet is the cue: shoot the white ball, sink your group, then the 8. Hold Aim for the power meter.' };
+  return { title: 'HP', ffa: !teams, teams, facts: [['Health', `${r.hp} HP`], ['Map', where]], detail: teams
+    ? `Last team standing wins the round. First team to ${config.roundsToWin} rounds wins.${teamNote}`
+    : `Last one standing wins the round. First to ${config.roundsToWin} rounds wins.` };
 }
 
 /** m:ss for the Blitz clock, counting up the last partial second so 0:00 only shows when time is up. */
@@ -331,10 +343,18 @@ export class Hud {
         const state = !s.name ? '<span class="wait">joining…</span>' : !s.linked ? '<span class="wait">connecting…</span>'
           : ready ? '<span class="ready">READY</span>' : '<span class="notready">NOT READY</span>';
         const remove = view.isHost && s.bot ? `<button class="x" data-id="removebot" data-slot="${i}" title="Remove bot" aria-label="Remove bot">✕</button>` : '';
+        // Team matches: a team chip on every seat. The host can move anyone, you can move yourself (a tap tries the next team).
+        const teams = view.rules.teams ?? 0;
+        const t = s.team ?? 0;
+        const movable = teams > 0 && (view.isHost || i === view.local);
+        const chip = teams ? (movable
+          ? `<button class="team-chip" data-id="team" data-slot="${i}:${(t + 1) % teams}" style="--t:${teamHex(t)}" title="Switch team">${escapeHtml(TEAM_NAMES[t])} ⇄</button>`
+          : `<span class="team-chip" style="--t:${teamHex(t)}">${escapeHtml(TEAM_NAMES[t])}</span>`) : '';
         const face = i === view.local
           ? avatar(view.photos[i] ?? null, s.name || view.name, 'pick', 'data-id="pickphoto" role="button" tabindex="0" title="Change your photo"')
           : avatar(view.photos[i] ?? null, s.bot ? 'Bot' : s.name || '?');
-        return `<div class="slot${i === view.local ? ' mine' : ''}${ready ? ' is-ready' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${mark}${face}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${level}${state}${remove}</div>`;
+        // A team row is tight: the bot's level makes way for the team chip.
+        return `<div class="slot${i === view.local ? ' mine' : ''}${ready ? ' is-ready' : ''}${teams ? ' teamed' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${mark}${face}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${teams ? '' : level}${chip}${state}${remove}</div>`;
       };
       const me = view.local !== null ? view.slots[view.local] : null;
       let actions = '';
@@ -346,7 +366,7 @@ export class Hud {
         // The host is always ready and starts the match; guests ready up.
         const waiting = view.slots.filter((s, i) => s && i > 0 && !s.bot && (!s.ready || !s.linked)).length;
         actions = `<button data-id="start" class="primary start" ${view.canStart ? '' : 'disabled'}>Start match</button>`;
-        actions += `<p class="hint">${filled < 2 ? 'Send the code or link to up to three friends.'
+        actions += `<p class="hint">${filled < 2 ? 'Send the code or link to up to five friends.'
           : waiting ? `${filled - waiting} of ${filled} ready. Waiting for ${waiting === 1 ? 'a player' : `${waiting} players`}…` : 'Everyone is ready. Start when you like.'}</p>`;
 
       } else if (me) {
@@ -363,11 +383,11 @@ export class Hud {
           ${view.isHost && view.hostFound ? '<button class="addbot" data-id="addbot">+ Add a bot</button>' : ''}</div>` : '';
       // The lineup: everyone's character, with their name under it; yours has the color button.
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
-      const cols = seated.map(({ s, i }) => `<div class="col" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">
+      const cols = seated.map(({ s, i }) => `<div class="col" style="--c:${view.rules.teams ? teamHex(s.team ?? 0) : hex(PALETTE[s.color]?.hex ?? 0xffffff)}">
           ${i === view.local ? colorButton(s.color, 'You') : `<b>${s.name ? escapeHtml(s.name) : '…'}</b>`}</div>`).join('');
       const lineup = seated.length ? `<div class="lineup"><div class="stage"></div><div class="cols">${cols}</div></div>` : '';
       body = `${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${invite}${lineup}
-        ${view.slots.map((_, i) => slot(i)).join('')}${openRow}${this.rulesCard(view)}${actions}
+        ${seatOrder(view).map((i) => slot(i)).join('')}${openRow}${this.rulesCard(view)}${actions}
         <div class="foot"><button data-id="cancel" class="linkish">Leave</button></div>`;
     }
     const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
@@ -424,7 +444,7 @@ export class Hud {
   private rulesCard(view: Extract<LobbyView, { kind: 'room' }>) {
     if (!view.hostFound) return '';
     const r = view.rules;
-    const { title, ffa, facts, detail } = rulesSummary(r);
+    const { title, ffa, teams, facts, detail } = rulesSummary(r);
     const editing = view.isHost && this.rulesOpen;
     const seg = (id: string, options: [string, string][], current: string, label: string) =>
       `<div class="seg" role="radiogroup" aria-label="${label}">${options.map(([v, text]) =>
@@ -444,10 +464,13 @@ export class Hud {
             <button data-id="rule-map" data-slot="1" class="value" title="Tap for the next map">${escapeHtml(mapName(r.map))}</button>
             <button data-id="rule-map" data-slot="1" aria-label="Next map">›</button></div></div>`
         : '';
-      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', ([['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl'], ['eight', '8-Ball']] as [string, string][]).filter(([m]) => modeAllowed(m)), r.mode, 'Mode')}</div>${mapField}${r.mode === 'eight' ? '' : field}`;
+      // Blitz and HP: every player for themselves, or 2 or 3 teams.
+      const teamField = r.mode === 'blitz' || r.mode === 'hp'
+        ? `<div class="field"><span>Teams</span>${seg('rule-teams', [['0', 'Free-for-all'], ...TEAM_COUNTS.map((k) => [String(k), `${k} teams`] as [string, string])], String(r.teams ?? 0), 'Teams')}</div>` : '';
+      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', ([['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl'], ['eight', '8-Ball']] as [string, string][]).filter(([m]) => modeAllowed(m)), r.mode, 'Mode')}</div>${teamField}${mapField}${r.mode === 'eight' ? '' : field}`;
     }
     return `<div class="rules${editing ? ' open' : ''}">
-      <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}${ffa ? '<span class="ffa">Free-for-all</span>' : ''}</p></div>
+      <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}${ffa ? '<span class="ffa">Free-for-all</span>' : teams ? `<span class="ffa teams">${teams} teams</span>` : ''}</p></div>
         ${view.isHost ? `<button data-id="customize" class="${editing ? 'primary' : ''}">${editing ? 'Done' : 'Customize'}</button>` : ''}</div>
       ${editing || !facts.length ? '' : `<dl class="rules-facts">${facts.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl>`}
       ${editor}<p class="rules-detail">${escapeHtml(detail)}</p></div>`;
@@ -463,7 +486,7 @@ export class Hud {
       this.colorCtx = { current: view.color, taken: [], stageIndex: 0, on: view.on };
     } else if (view.kind === 'room') {
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
-      colors = seated.map(({ s }) => s.color);
+      colors = seated.map(({ s }) => (view.rules.teams ? TEAM_COLOR[s.team ?? 0] ?? s.color : s.color)); // a team match shows team colors
       const k = seated.findIndex(({ i }) => i === view.local);
       if (k >= 0) {
         this.colorCtx = { current: seated[k].s.color, taken: seated.filter((_, j) => j !== k).map(({ s }) => s.color), stageIndex: k, on: view.on };
@@ -558,6 +581,7 @@ export class Hud {
     if (r.state.series) { this.seriesResults(r, r.state.series); return; }
     const { stats, score } = r.state;
     const n = score.length;
+    const teams = teamsOn(r.state.rules);
     const winner = score.indexOf(Math.max(...score));
     const pool = r.state.rules.mode === 'pool';
     const blitz = r.state.rules.mode === 'blitz' || pool;
@@ -580,7 +604,7 @@ export class Hud {
       ['Longest hit', (i) => (stats.hits[i] ? `${stats.longest[i].toFixed(1)} m` : '–')],
     ];
     let table: string;
-    if (n === 2) {
+    if (n === 2 && !teams) {
       const row = ([label, f, main]: (typeof rows)[number]) =>
         `<tr class="${main ? 'main' : ''}"><td ${col(0)}>${f(0)}</td><th>${label}</th><td ${col(1)}>${f(1)}</td></tr>`;
       table = `<table>
@@ -588,20 +612,25 @@ export class Hud {
         ${rows.map(row).join('')}</table>`;
     } else {
       // Free-for-all: one column per player, best first.
-      const order = [...score.keys()].sort((a, b) => score[b] - score[a] || stats.kills[b] - stats.kills[a]);
-      const ffaRows: (typeof rows) = eight ? rows : blitz
+      // Teams: grouped by team, the winners first.
+      const side = (i: number) => sideOf(r.state, i);
+      const order = [...score.keys()].sort((a, b) => (teams ? (side(a) === side(winner) ? 0 : 1) - (side(b) === side(winner) ? 0 : 1) || side(a) - side(b) : 0)
+        || score[b] - score[a] || stats.kills[b] - stats.kills[a]);
+      let ffaRows: (typeof rows) = eight ? rows : blitz
         ? [[pool ? 'Points' : 'Kills', (i) => String(score[i]), true], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)]
         : [['Rounds won', (i) => String(score[i]), true], ['Eliminations', (i) => String(stats.kills[i])], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)];
+      if (teams) ffaRows = [['Team', (i) => escapeHtml(TEAM_NAMES[side(i)] ?? ''), false], ...(teams && !blitz ? ffaRows.slice(1) : ffaRows)];
       table = `<table class="ffa">
         <tr class="who"><th></th>${order.map((i) => `<td ${col(i)}>${escapeHtml(r.names[i])}</td>`).join('')}</tr>
         ${ffaRows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><th>${label}</th>${order.map((i) => `<td ${col(i)}>${f(i)}</td>`).join('')}</tr>`).join('')}</table>`;
     }
     // The body scrolls on a short screen (a phone on its side); the buttons stay pinned below it.
-    this.results.innerHTML = `<div class="card${n > 2 ? ' wide' : ''}"><div class="card-body">
-      ${r.photos[winner] ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
+    this.results.innerHTML = `<div class="card${n > 2 ? ' wide' : ''}${n > 4 ? ' six' : ''}"><div class="card-body">
+      ${r.photos[winner] && !teams ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
       <p class="eyebrow">${eight ? 'RACK OVER' : pool ? 'POOL BRAWL' : blitz ? 'TIME\'S UP · MOST KILLS' : 'MATCH OVER'}</p>
-      <h1 ${col(winner)}>${escapeHtml(r.names[winner].toUpperCase())} ${r.names[winner].toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}</h1>
-      ${n === 2 && !eight ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>${blitz ? `<p class="final-label">${unit}</p>` : ''}` : ''}
+      <h1 ${col(winner)}>${teams ? `${teamLabel(sideOf(r.state, winner))} WINS` : `${escapeHtml(r.names[winner].toUpperCase())} ${r.names[winner].toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}`}</h1>
+      ${teams ? teamScoreLine(r.state, blitz ? score : score.map((v, i) => (sideMembers0(r.state, i) ? v : 0)), blitz ? unit : 'ROUNDS WON') : ''}
+      ${n === 2 && !eight && !teams ? `<div class="final"><span ${col(0)}>${score[0]}</span><i>–</i><span ${col(1)}>${score[1]}</span></div>${blitz ? `<p class="final-label">${unit}</p>` : ''}` : ''}
       ${table}</div>
       <div class="card-foot"><div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>
       ${r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : ''}</div></div>`;
@@ -639,7 +668,12 @@ export class Hud {
     const t = done ? sr.totals : stats;
     const order = seriesOrder(sr, n);
     const winner = done ? order[0] : sr.winners[sr.winners.length - 1];
-    const tied = done && order.length > 1 && sameStanding(sr, order[0], order[1]);
+    const teams = teamsOn(r.state.rules);
+    const side = (i: number) => sideOf(r.state, i);
+    // Teammates share their wins: a draw is only against someone on another team.
+    const rival = teams ? order.find((i) => side(i) !== side(order[0])) : order[1];
+    const tied = done && rival !== undefined && (teams ? sr.wins[rival] === sr.wins[order[0]] : sameStanding(sr, order[0], rival));
+    if (teams) order.sort((a, b) => sr.wins[b] - sr.wins[a] || side(a) - side(b) || t.kills[b] - t.kills[a] || a - b);
     // Between games the next map starts by itself: "Next map starting in 3, 2, 1" over the last 3 s.
     const left = done || r.state.slowmoTicks > 0 ? 99 : Math.max(1, Math.ceil(r.state.phaseTicks / config.tickRate));
     const count = left <= 3 ? left : 0;
@@ -650,18 +684,23 @@ export class Hud {
     const col = (i: number) => `style="--c:${hex(PLAYER_COLORS[i])}"`;
     const name = (i: number) => escapeHtml(r.names[i]);
     const upper = (i: number) => escapeHtml(r.names[i].toUpperCase());
-    const wins = (i: number) => (r.names[i].toUpperCase() === 'YOU' ? 'WIN' : 'WINS');
+    const wins = (i: number) => (r.names[i].toUpperCase() === 'YOU' && !teams ? 'WIN' : 'WINS');
+    // Who won, as the headline and the game list say it: the team in a team match.
+    const who = (i: number) => (teams ? escapeHtml(TEAM_NAMES[side(i)] ?? '') : name(i));
+    const whoUpper = (i: number) => (teams ? teamLabel(side(i)) : upper(i));
     // The five maps, in order: who won each, which is next.
     // The games so far and the next one (the Blitz runs until someone has SERIES_WINS).
     const chips = `<ol class="games">${sr.maps.slice(0, sr.winners.length + (done ? 0 : 1)).map((m, k) => {
       const w = sr.winners[k];
       const cls = k < sr.winners.length ? 'played' : k === sr.game + 1 && !done ? 'next' : '';
-      return `<li class="${cls}" ${w !== undefined ? col(w) : ''} title="${escapeHtml(mapName(m))}${w !== undefined ? ` · ${name(w)}` : ''}"><span class="n">${k + 1}</span><span class="m">${escapeHtml(mapName(m))}</span>${w !== undefined ? `<span class="w">${name(w)}</span>` : ''}</li>`;
+      return `<li class="${cls}" ${w !== undefined ? col(w) : ''} title="${escapeHtml(mapName(m))}${w !== undefined ? ` · ${who(w)}` : ''}"><span class="n">${k + 1}</span><span class="m">${escapeHtml(mapName(m))}</span>${w !== undefined ? `<span class="w">${who(w)}</span>` : ''}</li>`;
     }).join('')}</ol>`;
     const pct = (i: number) => (t.shots[i] ? `${Math.round((100 * t.hits[i]) / t.shots[i])}%` : '–');
     type Row = [string, (i: number) => string, boolean?];
     const pips = (i: number) => `<span class="pips">${Array.from({ length: SERIES_WINS }, (_, k) => `<i class="${k < sr.wins[i] ? 'on' : ''}"></i>`).join('')}</span>`;
+    const teamRow: Row[] = teams ? [['Team', (i) => escapeHtml(TEAM_NAMES[side(i)] ?? '')]] : [];
     const rows: Row[] = done ? [
+      ...teamRow,
       ['Games won', (i) => String(sr.wins[i]), true],
       ['Kills', (i) => String(t.kills[i])],
       ['Deaths', (i) => String(t.deaths[i])],
@@ -671,11 +710,13 @@ export class Hud {
       ['Longest hit', (i) => (t.hits[i] ? `${t.longest[i].toFixed(1)} m` : '–')],
     ] : [
       // Between games only the standings (yusef: stats are for the end of the Blitz).
+      ...teamRow,
       [`Games won · first to ${SERIES_WINS}`, (i) => `${sr.wins[i]} ${pips(i)}`, true],
+      ...(teams ? [['Kills this game', (i: number) => String(score[i])] as Row] : []),
     ];
     let table: string;
-    if (n === 2 && !done) table = `<div class="race"><span ${col(0)}>${pips(0)}</span><b>FIRST TO ${SERIES_WINS}</b><span ${col(1)}>${pips(1)}</span></div>`; // the big score above, and the race to 3
-    else if (n === 2) {
+    if (n === 2 && !done && !teams) table = `<div class="race"><span ${col(0)}>${pips(0)}</span><b>FIRST TO ${SERIES_WINS}</b><span ${col(1)}>${pips(1)}</span></div>`; // the big score above, and the race to 3
+    else if (n === 2 && !teams) {
       table = `<table>
         <tr class="who"><td ${col(0)}>${name(0)}</td><th></th><td ${col(1)}>${name(1)}</td></tr>
         ${rows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><td ${col(0)}>${f(0)}</td><th>${label}</th><td ${col(1)}>${f(1)}</td></tr>`).join('')}</table>`;
@@ -698,13 +739,13 @@ export class Hud {
       mapList = menu;
     }
     const eyebrow = done ? `BLITZ OVER · FIRST TO ${SERIES_WINS} · ${sr.winners.length} GAMES` : `GAME ${sr.game + 1} · ${escapeHtml(mapName(sr.maps[sr.game]).toUpperCase())} · FIRST TO ${SERIES_WINS} WINS`;
-    const head = tied ? 'IT\'S A DRAW' : (done ? `${upper(winner)} ${wins(winner)}!` : `${upper(winner)} ${wins(winner)} GAME ${sr.game + 1}`);
+    const head = tied ? 'IT\'S A DRAW' : (done ? `${whoUpper(winner)} ${wins(winner)}!` : `${whoUpper(winner)} ${wins(winner)} GAME ${sr.game + 1}`);
     // The body scrolls on a short screen (a phone on its side, yusef 2026-12-01); the buttons stay pinned below it.
-    this.results.innerHTML = `<div class="card series${n > 2 ? ' wide' : ''}${done ? ' final-card' : ''}"><div class="card-body">
-      ${done && !tied && r.photos[winner] ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
+    this.results.innerHTML = `<div class="card series${n > 2 ? ' wide' : ''}${n > 4 ? ' six' : ''}${done ? ' final-card' : ''}"><div class="card-body">
+      ${done && !tied && !teams && r.photos[winner] ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
       <p class="eyebrow">${eyebrow}</p>
       <h1 ${tied ? '' : col(winner)}>${head}</h1>
-      ${n === 2 ? `<div class="final"><span ${col(0)}>${sr.wins[0]}</span><i>–</i><span ${col(1)}>${sr.wins[1]}</span></div><p class="final-label">GAMES WON</p>` : ''}
+      ${teams ? teamScoreLine(r.state, sr.wins, 'GAMES WON', true) : n === 2 ? `<div class="final"><span ${col(0)}>${sr.wins[0]}</span><i>–</i><span ${col(1)}>${sr.wins[1]}</span></div><p class="final-label">GAMES WON</p>` : ''}
       ${chips}
       ${table}
       ${mapList}</div>
@@ -880,12 +921,26 @@ export class Hud {
       html = `${bz ? middle : `<div class="round">ROUND ${state.round}<small>FIRST TO ${config.roundsToWin}</small></div>`}${state.players.map((p) =>
         `<div class="side${p.hp > 0 ? '' : ' out'}" style="--c:${hex(PLAYER_COLORS[p.id])}">${name(p.id)} ${tally(p.id)}</div>`).join('')}`;
     }
+    if (teamsOn(state.rules)) {
+      // Teams: the clock (or round), then each team: its name, its score, and who's on it (struck through while down).
+      const teamSide = (t: number) => {
+        const members = state.players.filter((p) => sideOf(state, p.id) === t);
+        const score = bz ? `<span class="kills">${sideTotal(state, t, state.score)}</span>` : dots(state.score[members[0]?.id ?? 0] ?? 0, PALETTE[TEAM_COLOR[t]].hex);
+        const who = members.map((p) => `<i class="${p.hp > 0 ? '' : 'down'}${p.id === me ? ' me' : ''}">${escapeHtml(labels[p.id] ?? '')}</i>`).join('');
+        return `<div class="side team" style="--c:${teamHex(t)}"><span class="name">${escapeHtml(TEAM_NAMES[t].toUpperCase())}</span> ${score}<span class="members">${who}</span></div>`;
+      };
+      const all = sides(state);
+      html = all.length === 2
+        ? `${teamSide(all[0])}${bz ? middle : `<div class="round">ROUND ${state.round}</div>`}${teamSide(all[1])}`
+        : `${bz ? middle : `<div class="round">ROUND ${state.round}<small>FIRST TO ${config.roundsToWin}</small></div>`}${all.map(teamSide).join('')}`;
+    }
     if (state.eight) html = eightBar(state, labels, me);
     if (this.scoreKey !== html) { this.scoreKey = html; this.score.innerHTML = html; }
     this.score.classList.toggle('eight', !!state.eight);
     this.updateEightPower(state, me);
     this.score.style.display = state.sandbox ? 'none' : 'flex'; // the practice sandbox has no rounds
-    this.score.classList.toggle('many', n > 2 && !state.eight);
+    this.score.classList.toggle('many', n > 2 && !state.eight && !(teamsOn(state.rules) && sides(state).length === 2));
+    this.score.classList.toggle('teams', teamsOn(state.rules));
 
     this.tags.forEach((el, i) => { if (i >= n) el.style.display = 'none'; });
     state.players.forEach((p, i) => {
@@ -1025,6 +1080,7 @@ const sameStanding = (sr: SeriesState, a: number, b: number) =>
 export function nextRules(r: MatchRules, id: string, v: string): MatchRules {
   if (id === 'rule-mode') return { ...r, mode: (v === 'hp' || v === 'pool' || v === 'eight') && modeAllowed(v) ? v : 'blitz' };
   if (id === 'rule-hp') return { ...r, hp: Number(v) };
+  if (id === 'rule-teams') return { ...r, teams: TEAM_COUNTS.includes(Number(v)) ? Number(v) : 0 };
   if (id === 'rule-map') return { ...r, map: stepMap(r.map, Number(v) || 1) };
   if (id === 'rule-min') {
     const m = v === 'cycle' ? (r.minutes >= MINUTES_MAX ? MINUTES_MIN : r.minutes + MINUTES_STEP) : r.minutes + Number(v) * MINUTES_STEP;
@@ -1064,4 +1120,24 @@ function eightBar(state: GameState, labels: string[], me: number | null): string
     ? `<small class="${clock <= 10 ? 'low' : ''}">${clock}s${eight.visits > 1 ? ' · 2 SHOTS' : ''}${eight.breakShot ? ' · BREAK' : ''}</small>` : '<small>&nbsp;</small>';
   void n;
   return `${side(0)}<div class="eight-mid" style="--c:${hex(PLAYER_COLORS[shooter])}"><b>${mid}</b>${sub}</div>${side(1)}`;
+}
+
+/** The room's seats in the order the list shows them: by team in a team match, else by seat. */
+function seatOrder(view: Extract<LobbyView, { kind: 'room' }>): number[] {
+  const seats = view.slots.map((_, i) => i);
+  if (!view.rules.teams) return seats;
+  return seats.sort((a, b) => (view.slots[a]?.team ?? 9) - (view.slots[b]?.team ?? 9) || a - b);
+}
+
+/** Is this slot the first one on its team? (HP: every teammate holds the team's round count, so count it once.) */
+const sideMembers0 = (state: GameState, i: number) => state.players.findIndex((p) => sideOf(state, p.id) === sideOf(state, i)) === i;
+
+/**
+ * Team matches: the big team score line on the results card ("7 – 5" or "2 – 1 – 0"), each number in
+ * its team's color. `per` is by slot; `shared` means every teammate holds the team's count (games won).
+ */
+function teamScoreLine(state: GameState, per: number[], label: string, shared = false): string {
+  const all = sides(state);
+  const value = (t: number) => (shared ? per[state.players.find((p) => sideOf(state, p.id) === t)?.id ?? 0] ?? 0 : sideTotal(state, t, per));
+  return `<div class="final">${all.map((t) => `<span style="--c:${teamHex(t)}">${value(t)}</span>`).join('<i>–</i>')}</div><p class="final-label">${escapeHtml(label)}</p>`;
 }

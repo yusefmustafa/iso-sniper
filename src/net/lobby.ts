@@ -4,6 +4,7 @@ import { PROTOCOL_VERSION, type BotLevelName, type NetMessage, type StartSlot, t
 import type { Mesh } from './mesh';
 import { cleanName, nameError, sameName } from './names';
 import { freeColor, isColor } from '../colors';
+import { balanceTeams } from '../sim/teams';
 
 export interface MatchSetup {
   seed: number;
@@ -32,12 +33,12 @@ export interface LobbyCallbacks {
   onError(why: string, full?: boolean): void;
 }
 
-export const BOT_NAMES = ['Claude Bot', 'Claude Bot 2', 'Claude Bot 3', 'Claude Bot 4'];
-export const FULL_MESSAGE = 'This match already has four players. Ask for a new link, or create your own match.';
+export const BOT_NAMES = ['Claude Bot', 'Claude Bot 2', 'Claude Bot 3', 'Claude Bot 4', 'Claude Bot 5', 'Claude Bot 6'];
+export const FULL_MESSAGE = 'This match already has six players. Ask for a new link, or create your own match.';
 export const PLAYING_MESSAGE = 'That match has already started. Ask for a new link, or create your own match.';
 
 /**
- * The pre-match room for up to four players. The player who created the link
+ * The pre-match room for up to six players. The player who created the link
  * hosts and owns the room: the seats, names, ready flags, bots, and the match
  * start (seed + config). The host counts as always ready and starts the match
  * once every guest is ready and connected to every other guest. Guests only
@@ -66,6 +67,7 @@ export class MatchLobby {
       this.state.local = 0;
       this.state.hostFound = true;
       this.state.slots[0] = { name: this.name, peer: mesh.selfId, bot: null, ready: true, linked: true, color: freeColor([], opts.color ?? 0) };
+      this.dealTeams();
     }
     for (const id of mesh.peers()) this.hello(id);
     // Say hello again now and then until a host answers (a message can pass a peer that is still connecting).
@@ -79,6 +81,8 @@ export class MatchLobby {
   get filled() { return this.state.slots.filter(Boolean).length; }
   get canStart() {
     if (!this.isHost || this.started || this.filled < 2) return false;
+    // A team match needs at least two teams with someone on them.
+    if (this.state.rules.teams && new Set(this.state.slots.flatMap((s) => (s ? [s.team ?? 0] : []))).size < 2) return false;
     return this.state.slots.every((s) => !s || (!!s.name && s.ready && s.linked));
   }
 
@@ -122,8 +126,36 @@ export class MatchLobby {
   /** Host: change the match rules. Everyone in the room sees them; the match start carries them. */
   setRules(rules: MatchRules) {
     if (!this.isHost || this.started) return;
-    this.state.rules = cleanRules(rules);
+    const before = this.state.rules.teams ?? 0;
+    this.state.rules = cleanRules({ ...rules, team: undefined });
+    // A new number of teams deals everyone out again, alternating by seat.
+    if ((this.state.rules.teams ?? 0) !== before) this.dealTeams(true);
     this.broadcast();
+  }
+
+  /** Host: give every seat a team (keeping picks unless `fresh`), or clear them in a free-for-all. */
+  private dealTeams(fresh = false) {
+    const count = this.state.rules.teams ?? 0;
+    const seats = this.state.slots;
+    if (!count) { seats.forEach((s) => { if (s) delete s.team; }); return; }
+    const wanted = seats.filter(Boolean).map((s, k) => (fresh ? k % count : s!.team));
+    const teams = balanceTeams(wanted, count);
+    let k = 0;
+    seats.forEach((s) => { if (s) s.team = teams[k++]; });
+  }
+
+  /** Switch a seat's team: the host can move anyone, a guest asks for their own seat. */
+  setTeam(slot: number, team: number) {
+    const count = this.state.rules.teams ?? 0;
+    if (this.started || !count || !Number.isInteger(team) || team < 0 || team >= count) return;
+    if (this.isHost) {
+      const s = this.state.slots[slot];
+      if (!s) return;
+      s.team = team;
+      this.broadcast();
+    } else if (slot === this.state.local && this.hostId) {
+      this.mesh.sendReliable(this.hostId, { t: 'team', team });
+    }
   }
 
   /** Host: fill the first free seat with a bot this browser plays. */
@@ -133,6 +165,7 @@ export class MatchLobby {
     if (i < 0) return;
     const name = BOT_NAMES.find((n) => !this.state.slots.some((s) => s?.name && sameName(s.name, n)))!;
     this.state.slots[i] = { name, peer: null, bot: level, ready: true, linked: true, color: freeColor(this.takenColors(i), i) };
+    this.dealTeams();
     this.broadcast();
   }
 
@@ -149,9 +182,11 @@ export class MatchLobby {
     if (!this.canStart) return;
     this.started = true;
     // Seats are packed in order, so a 3-player match is slots 0..2.
-    const slots: StartSlot[] = this.state.slots.filter((s): s is LobbySlot => !!s)
-      .map((s) => ({ name: s.name, owner: s.bot ? this.mesh.selfId : s.peer!, bot: s.bot, color: s.color }));
-    this.startMsg = { t: 'start', v: PROTOCOL_VERSION, seed: this.seed, config: this.opts.config, rules: { ...this.state.rules }, slots };
+    const seated = this.state.slots.filter((s): s is LobbySlot => !!s);
+    const slots: StartSlot[] = seated.map((s) => ({ name: s.name, owner: s.bot ? this.mesh.selfId : s.peer!, bot: s.bot, color: s.color }));
+    // A team match carries each player's team (by slot) in the rules, so the sim knows who's on whose side.
+    const rules: MatchRules = { ...this.state.rules, ...(this.state.rules.teams ? { team: seated.map((s) => s.team ?? 0) } : {}) };
+    this.startMsg = { t: 'start', v: PROTOCOL_VERSION, seed: this.seed, config: this.opts.config, rules, slots };
     this.gone.clear();
     const send = () => { for (const h of this.humans) if (h.peer !== this.mesh.selfId && !this.gone.has(h.peer!)) this.mesh.sendReliable(h.peer!, this.startMsg!); };
     send();
@@ -261,6 +296,7 @@ export class MatchLobby {
           const i = this.state.slots.findIndex((s) => !s);
           if (i < 0) { this.mesh.sendReliable(from, { t: 'full' }); return; }
           this.state.slots[i] = { name: '', peer: from, bot: null, ready: false, linked: false, color: freeColor(this.takenColors(i), m.color ?? i) };
+          this.dealTeams();
         }
         this.takeName(from, m.name);
         return;
@@ -271,6 +307,11 @@ export class MatchLobby {
       case 'color':
         if (this.isHost && !this.started) this.takeColor(from, m.color);
         return;
+      case 'team': {
+        const i = this.state.slots.findIndex((s) => s?.peer === from);
+        if (this.isHost && i >= 0) this.setTeam(i, Number(m.team));
+        return;
+      }
       case 'ready': {
         const s = this.state.slots.find((x) => x?.peer === from);
         if (this.isHost && !this.started && s?.name) { s.ready = m.ready; this.broadcast(); }
@@ -292,7 +333,8 @@ export class MatchLobby {
           const s = m.slots[i];
           if (!s) return null;
           const name = s.name && !nameError(s.name) ? cleanName(s.name) : '';
-          return { name, peer: s.peer ? String(s.peer) : null, bot: s.bot ? (['easy', 'normal', 'hard'].includes(s.bot) ? s.bot : 'normal') : null, ready: !!s.ready, linked: !!s.linked, color: isColor(s.color) ? s.color : i };
+          return { name, peer: s.peer ? String(s.peer) : null, bot: s.bot ? (['easy', 'normal', 'hard'].includes(s.bot) ? s.bot : 'normal') : null, ready: !!s.ready, linked: !!s.linked, color: isColor(s.color) ? s.color : i,
+            ...(Number.isInteger(s.team) && s.team! >= 0 && s.team! < 3 ? { team: s.team } : {}) };
         });
         this.state.rules = cleanRules(m.rules);
         const i = this.state.slots.findIndex((s) => s?.peer === this.mesh.selfId);
