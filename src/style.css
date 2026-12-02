@@ -85,6 +85,22 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .touchscreen .pu-name { font-size: 17px; }
 .touchscreen .pu-tag { font-size: 10px; }
 
+/* Phones: "this is you" after a respawn or at the start of a game. A ring in your color closes in
+   on your feet twice, then fades (2 s, the respawn protection). */
+.you-ring { position: absolute; left: 0; top: 0; display: none; pointer-events: none; will-change: transform; }
+.touchscreen .you-ring.go { display: block; }
+.you-ring::before, .you-ring::after { content: ''; position: absolute; left: 0; top: 0; width: 56px; height: 28px; margin: -14px 0 0 -28px;
+  border-radius: 50%; border: 3px solid var(--c); box-shadow: 0 0 10px var(--c), inset 0 0 8px var(--c); opacity: 0; }
+.you-ring.go::before { animation: you-ring 0.8s cubic-bezier(.3,.7,.4,1) 2 both; }
+.you-ring.go::after { animation: you-ring 0.8s cubic-bezier(.3,.7,.4,1) 0.4s 2 both; }
+.you-ring.go { animation: you-life 2s linear forwards; }
+@keyframes you-ring {
+  0% { opacity: 0; transform: scale(2.6); }
+  25% { opacity: 1; }
+  100% { opacity: 0.15; transform: scale(0.85); }
+}
+@keyframes you-life { to { opacity: 1; } }
+
 .join { position: relative; width: min(440px, 100%); flex: none;
   background: rgba(10,10,11, 0.82); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 28px; text-align: center; }
 .join h1 { margin: 0; font-size: 34px; letter-spacing: 0.14em; line-height: 0; }
