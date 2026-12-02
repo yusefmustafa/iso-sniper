@@ -17,7 +17,7 @@ const OUT = path.join(__dirname, '..', 'public', 'reel');
 const TMP = path.join(require('os').tmpdir(), 'sf-reel');
 const MAPS = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'skyjack', 'pool'];
 const FFA = new Set(['concert', 'airport', 'slums']); // a few four-way free-for-alls among the duels
-const FPS = 30, CLIP = 8, SEEDS = 5, SCOUT = 45, W = 1920, H = 1080; // drawn at 1080p; phones get a 540p copy
+const FPS = 30, CLIP = 8, SEEDS = 8, SCOUT = 45, W = 1920, H = 1080; // drawn at 1080p; phones get a 540p copy
 const WEIGHT = { kill: 10, pickup: 3, blast: 3, phase: 2, shieldBreak: 3, tripped: 3, railWindup: 2, roll: 0.6, shot: 1 };
 const only = process.argv.slice(2);
 
@@ -57,19 +57,22 @@ function encode(map, dir) {
       const { moments, tickRate } = await page.evaluate(([m, sd, n, secs]) => window.__reel.scout(m, sd, n, secs), [map, seed, players, SCOUT]);
       const len = CLIP * tickRate, first = 4.5 * tickRate; // after the countdown, and a moment to get going
       for (let from = first; from + len < SCOUT * tickRate; from += tickRate / 2) {
-        let score = 0, kills = 0;
+        let score = 0, kills = 0, stuck = 0, idle = 0;
         for (const e of moments) {
           if (e.tick < from || e.tick >= from + len) continue;
+          // Nobody wants to watch a bot walk into a wall or stand around (yusef 2026-12-02).
+          if (e.type === 'stuck') { stuck++; continue; }
+          if (e.type === 'idle') { idle++; continue; }
           // A kill in the last second gets cut off by the fade, and one in the first second is over before you see it.
           if (e.type === 'eliminated') { if (!e.kill) continue; const t = (e.tick - from) / tickRate; score += t > 1 && t < CLIP - 1.2 ? WEIGHT.kill : 2; kills++; }
           else score += WEIGHT[e.type] ?? 0;
         }
-        if (kills && (!best || score > best.score)) best = { score, seed, from, kills, tickRate };
+        score -= idle * 1.5; // samples every 1/6 s: about 9 points per idle second
+        if (stuck === 0 && kills && (!best || score > best.score)) best = { score, seed, from, kills, idle, tickRate };
       }
     }
     if (!best) { console.log(map, 'no kills found, skipped'); continue; }
-    console.log(map, `seed ${best.seed} from ${(best.from / best.tickRate).toFixed(1)}s, ${best.kills} kills, score ${best.score.toFixed(1)}`);
-    await page.evaluate(([m, sd, n]) => window.__reel.scout(m, sd, n, 45), [map, best.seed, players]); // keep its commands
+    console.log(map, `seed ${best.seed} from ${(best.from / best.tickRate).toFixed(1)}s, ${best.kills} kills, ${best.idle} idle samples, score ${best.score.toFixed(1)}`);
     const lead = 1.5 * best.tickRate; // let the camera settle before the clip starts
     await page.evaluate(([m, sd, n, from]) => window.__reel.start(m, sd, n, from), [map, best.seed, players, best.from - lead]);
     const dir = path.join(TMP, map);
