@@ -36,11 +36,11 @@ export const config = {
   kneelWindow: 0.25, // unused since the default Rail Shot was removed (2026-11-30)
 
   // Shooting
-  hipSpreadDeg: 12, // (was 8 until 2026-11-29) full spread width of a hip shot (the cone or crosshair shows it). With hipBloom, the width while walking
+  hipSpreadDeg: 15, // (was 8 until 2026-11-29, 12 until 2026-12-02) full spread width of a hip shot (the cone or crosshair shows it). With hipBloom, the width while walking; with it off, always 12
   hipBloom: 1, // 1 = movement bloom (on by default since 2026-12-02, yusef "same as CoD"): hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting/rolling
-  hipSpreadStillDeg: 4, // hipBloom: spread when standing still
-  hipSpreadSprintDeg: 22, // hipBloom: spread at full sprint speed, while sprinting and while rolling
-  hipBloomRecover: 30, // hipBloom: degrees per second the spread shrinks back after you slow down (it grows instantly)
+  hipSpreadStillDeg: 12, // hipBloom: spread when standing still (yusef 2026-12-02: never tighter than the old fixed 12)
+  hipSpreadSprintDeg: 20, // hipBloom: spread at full sprint speed, while sprinting and while rolling
+  hipBloomRecover: 20, // hipBloom: degrees per second the spread shrinks back after you slow down (it grows instantly)
   boltTime: 0.9, // reload between shots (2026-12-01: was 1.2)
   kneelChargeTime: 0.75, // Rail Gun: Aim kneels and charges this long before it can fire
   railWindupTime: 0.25, // Rail Gun: the shot goes off this long after the press (a wind-up; 0 = instant). Added 2026-12-01
