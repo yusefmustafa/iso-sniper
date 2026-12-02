@@ -36,8 +36,8 @@ export const config = {
   kneelWindow: 0.25, // unused since the default Rail Shot was removed (2026-11-30)
 
   // Shooting
-  hipSpreadDeg: 15, // (was 8 until 2026-11-29, 12 until 2026-12-02) full spread width of a hip shot (the cone or crosshair shows it). With hipBloom, the width while walking; with it off, always 12
-  hipBloom: 1, // 1 = movement bloom (on by default since 2026-12-02, yusef "same as CoD"): hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting/rolling
+  hipSpreadDeg: 12.9, // full spread width of a hip shot (the cone or crosshair shows it). Was 8 until 2026-11-29, 12 until 2026-12-02 (yusef: 7.5% less accurate). With hipBloom, the width while walking
+  hipBloom: 0, // 1 = movement bloom (tried on by default 2026-12-02, yusef found it annoying, now off): hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting/rolling
   hipSpreadStillDeg: 12, // hipBloom: spread when standing still (yusef 2026-12-02: never tighter than the old fixed 12)
   hipSpreadSprintDeg: 20, // hipBloom: spread at full sprint speed, while sprinting and while rolling
   hipBloomRecover: 20, // hipBloom: degrees per second the spread shrinks back after you slow down (it grows instantly)

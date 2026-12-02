@@ -1164,20 +1164,21 @@ function applyEmpoweredShot() {
 // Power-up F2 picks are game rules: practice uses them, and the host's copy of the config
 // (sent at match start) carries them to everyone. Set once per change so the ` panel can fine-tune.
 /** F2 "Spread grows with speed": still / walking / sprinting-rolling spread (degrees) and recovery (deg/s). */
+const HIP_SPREAD = 12.9; // constant hip spread with bloom off (yusef 2026-12-02: 7.5% less accurate than 12°)
 const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
   off: null, light: [12, 14, 17, 30], normal: [12, 15, 20, 20], strong: [12, 17, 24, 15],
 };
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.bloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotKills}`;
+  const key = `${settings.spreadBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotKills}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
-  const bloom = BLOOM_PRESETS[settings.bloom] ?? BLOOM_PRESETS.normal;
+  const bloom = settings.spreadBloom in BLOOM_PRESETS ? BLOOM_PRESETS[settings.spreadBloom] : null;
   config.hipBloom = bloom ? 1 : 0;
   if (bloom) [config.hipSpreadStillDeg, config.hipSpreadDeg, config.hipSpreadSprintDeg, config.hipBloomRecover] = bloom;
-  else config.hipSpreadDeg = 12;
+  else config.hipSpreadDeg = HIP_SPREAD;
   config.powerups = settings.powerups === 'on' ? 1 : 0;
   config.pickupInterval = { few: 15, normal: 10, lots: 6 }[settings.pickupRate];
   config.pickupMax = { few: 1, normal: 2, lots: 3 }[settings.pickupRate];
