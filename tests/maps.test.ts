@@ -245,16 +245,17 @@ describe('maps', () => {
     expect(g.score[0]).toBe(0);
   });
 
-  it('The Bull charges every 30 s, down one lane and then back up the other', () => {
+  it('The Bull charges every 10 s, down one lane and then back up the other', () => {
     const a = defaultArena(2, 'ring');
     const m = a.movers![0];
     const onMat = (t: number) => Math.abs(moverAt(m, t).x) < a.width / 2;
     const runs: { t: number; z: number; hx: number }[] = [];
     for (let t = 1; t < 4 * 3600; t++) if (onMat(t) && !onMat(t - 1)) { const at = moverAt(m, t); runs.push({ t, z: at.z, hx: at.hx }); }
-    expect(runs.length).toBe(7);
-    expect(runs[0].t).toBeGreaterThan(30 * 60); // not before 30 s of play
+    expect(runs.length).toBe(23);
+    expect(runs[0].t).toBeGreaterThanOrEqual(180 + 600); // 10 s into play (he starts off the mat), not during the countdown
+    expect(runs[0].t).toBeLessThan(180 + 620);
     runs.forEach((r, i) => {
-      if (i) expect(r.t - runs[i - 1].t).toBe(1800);
+      if (i) expect(r.t - runs[i - 1].t).toBe(600);
       expect(r.z).toBeCloseTo(i % 2 ? -2.18 : 2.18); // the lanes take turns,
       expect(r.hx).toBe(i % 2 ? -1 : 1); // each run the other one turned round
     });
