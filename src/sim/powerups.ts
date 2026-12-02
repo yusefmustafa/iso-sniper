@@ -1,5 +1,6 @@
 import type { Config } from '../config';
 import { nextRandom } from './rng';
+import { onFloor } from './arena';
 import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type Box, type GameState, type Pickup, type PlayerState, type PowerupKind } from './types';
 
 /**
@@ -32,7 +33,7 @@ const secToTicks = (s: number, cfg: Config) => Math.round(s * cfg.tickRate);
 
 /** True when a circle of radius r at (x, z) is inside the arena and touches no cover. */
 export function clearSpot(arena: Arena, x: number, z: number, r: number): boolean {
-  if (Math.abs(x) > arena.width / 2 - r || Math.abs(z) > arena.depth / 2 - r) return false;
+  if (!onFloor(arena, x, z, r)) return false;
   return clearOf(arena.boxes, x, z, r) && (!arena.holes || clearOf(arena.holes, x, z, r));
 }
 
