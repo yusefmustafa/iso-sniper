@@ -63,10 +63,13 @@ export const config = {
 
   // Power-ups (sim/powerups.ts). Online, the host's numbers are used.
   powerups: 1, // 1 = power-ups spawn in online matches (practice always has its power-up pads)
-  pickupFirstDelay: 6, // first spawn this long into a match or round
-  pickupInterval: 10, // then one more every this many seconds
+  // Power-ups made ~30% rarer (yusef 2026-12-02, "nerf power drop rate in general"): were 6 s / 10 s.
+  pickupFirstDelay: 9, // first spawn this long into a match or round
+  pickupInterval: 14, // then one more every this many seconds
   pickupMax: 2, // at most this many on the floor at once
   pickupLifetime: 25, // an untaken power-up pops after this long
+  zombieDropChance: 0.25, // Haunted Manor: chance a zombie kill drops a power-up (was 0.35)
+  zombieDropDry: 4, // ...and never more than this many kills in a row drop nothing (was 3)
   pickupRadius: 0.55, // bubble radius; touching it with your body takes it
   pickupPadRespawn: 2, // practice: a taken pad refills after this long
   phaseCharges: 3, // Phase: your next this-many rolls are blinks (was 5 until 2026-11-29)

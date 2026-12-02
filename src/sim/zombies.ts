@@ -193,14 +193,13 @@ export function rayToZombies(state: GameState, ox: number, oz: number, dx: numbe
 
 /**
  * On the Haunted Manor zombies are the only source of power-ups (yusef 2026-12-02). A kill drops
- * one DROP_CHANCE of the time, and never more than DROP_DRY kills in a row come up empty.
+ * one cfg.zombieDropChance of the time, and never more than cfg.zombieDropDry kills in a row come up
+ * empty (both cut 2026-12-02 when power-ups got rarer everywhere: were 35% and 3).
  */
-export const DROP_CHANCE = 0.35;
-export const DROP_DRY = 3;
 function zombieDrop(state: GameState, cfg: Config, x: number, z: number) {
   const hd = state.horde;
   if (!hd || !state.arena.powerDrops) return;
-  if (hd.dry >= DROP_DRY || nextRandom(state) < DROP_CHANCE) { if (dropPickup(state, cfg, x, z)) { hd.dry = 0; return; } }
+  if (hd.dry >= cfg.zombieDropDry || nextRandom(state) < cfg.zombieDropChance) { if (dropPickup(state, cfg, x, z)) { hd.dry = 0; return; } }
   hd.dry++;
 }
 
