@@ -1195,7 +1195,7 @@ function updateNetHud() {
   if (s.desyncFrame !== null) hud.setNet(`DESYNC at frame ${s.desyncFrame}. Please report this.`, true);
   else if (s.lastHeardMs > 1500) hud.setNet('Connection lost… waiting', true);
   else if (s.stalled) hud.setNet(`${Math.round(s.rttMs)} ms · waiting for ${s.waitingFor !== null ? names[s.waitingFor] : 'the others'}`, true);
-  else hud.setNet(`${Math.round(s.rttMs)} ms`, s.rttMs > 150);
+  else hud.setNet(settings.showPing === 'off' ? '' : `Ping ${Math.round(s.rttMs)} ms`, s.rttMs > 150);
   if (s.lastHeardMs > 10000) endOnline('Lost connection to the other players.');
 }
 

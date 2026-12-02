@@ -1,4 +1,5 @@
 import { config } from '../config';
+import { settings } from '../settings';
 import type { LobbySlot } from '../net/lobby';
 import { MAPS } from '../sim/arena';
 import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, SERIES_WINS, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
@@ -22,6 +23,7 @@ const teamLabel = (t: number) => `${(TEAM_NAMES[t] ?? 'Team').toUpperCase()} TEA
  * the menu from other screens. Then the static SVG logo shows.
  */
 let logoIntroPlayed = (() => {
+  if (settings.reduceMotion === 'on') return true; // Settings > Accessibility
   try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 })();
 const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${logoSvg(false)}</span>`;

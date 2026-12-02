@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { isTouchDevice } from '../input/touch';
 import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
-import { settings } from '../settings';
+import { settings, shakeScale } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
 import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
@@ -781,7 +781,7 @@ export class GameRenderer {
     }
     if (me && scoped) {
       const o = shotOrigin(positions[me.id].x, positions[me.id].z, me.aim);
-      const s = this.trauma * this.trauma * 0.03, t = this.time * 60;
+      const s = this.trauma * this.trauma * 0.03 * shakeScale(), t = this.time * 60;
       this.fpsCamera.position.set(o.x, FPS_EYE, o.z);
       const yaw = me.aim + Math.sin(t * 1.3) * s, pitch = Math.sin(t * 1.7 + 1) * s;
       this.fpsCamera.lookAt(o.x + Math.cos(yaw) * 10, FPS_EYE + pitch * 10, o.z + Math.sin(yaw) * 10);
@@ -1014,7 +1014,7 @@ export class GameRenderer {
 
     // Shake from trauma (squared for a punchy falloff)
     this.trauma = Math.max(0, this.trauma - dt * 1.8);
-    const s = this.trauma * this.trauma * (this.attract ? 0.15 : 0.45);
+    const s = this.trauma * this.trauma * (this.attract ? 0.15 : 0.45) * shakeScale();
     const t = this.time * 60;
     const shake = new THREE.Vector3(Math.sin(t * 1.1) * s, Math.sin(t * 1.7 + 1) * s * 0.5, Math.sin(t * 1.3 + 2) * s);
     this.camera.position.copy(this.camTarget).add(CAM_OFFSET).add(shake);
