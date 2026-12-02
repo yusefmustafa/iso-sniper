@@ -1,5 +1,5 @@
 import type { MapDef } from './arena';
-import type { Box, MoverDef } from './types';
+import type { Box, MoverDef, WalkPoly } from './types';
 
 /**
  * The themed maps (yusef, 2026-11-30). Each is laid out as one half; `sym` adds the other half
@@ -478,6 +478,24 @@ const skyWalk = (() => {
   return r;
 })();
 
+/**
+ * The same floor as convex pieces for walking (yusef 2026-12-02: running around the plane felt
+ * wonky; the strips' stair-stepped edges snagged you). You slide along a swept edge in one smooth
+ * line. Each wing piece starts inside the fuselage, so they join without a seam.
+ */
+function sweptPiece(w: Swept, side: number, root = 1.8): WalkPoly {
+  const at = (a: number, b: number, z: number) => a + (b - a) * ((z - w.z0) / (w.z1 - w.z0));
+  return {
+    pts: [{ x: at(w.lead0, w.lead1, root), z: side * root }, { x: w.lead1, z: side * w.z1 }, { x: w.trail1, z: side * w.z1 }, { x: at(w.trail0, w.trail1, root), z: side * root }],
+    air: [true, true, true, false],
+  };
+}
+export const SKY_FUSELAGE = [[-20, -2.6], [16.5, -2.6], [19.4, -1.8], [21, -0.9], [21, 0.9], [19.4, 1.8], [16.5, 2.6], [-20, 2.6]] as const;
+const skyFloor: WalkPoly[] = [
+  { pts: SKY_FUSELAGE.map(([x, z]) => ({ x, z })), air: SKY_FUSELAGE.map(() => true) },
+  ...[-1, 1].flatMap((s) => [sweptPiece(SKY_WING, s), sweptPiece(SKY_TAIL, s)]),
+];
+
 const SKYJACK: MapDef = {
   id: 'skyjack', name: 'Airplane', width: SKY_W, depth: SKY_D, symmetry: 'mirrorZ',
   boxes: sym([
@@ -488,8 +506,10 @@ const SKYJACK: MapDef = {
     { x: 13.6, z: 1.3, w: 1.3, d: 1.3, h: 1.6, kind: 'crate' },
     { x: -16.8, z: -5, w: 1.2, d: 1.2, h: 1.6, kind: 'crate' },
     { x: 3.8, z: 0, w: 1.0, d: 1.0, h: 1.6, kind: 'antenna' },
+    { x: -1.4, z: -10.2, w: 1.2, d: 1.2, h: 1.6, kind: 'crate' }, // cover out on the wings (2026-12-02)
   ], flipZ),
-  holes: holesFrom(skyWalk, SKY_W, SKY_D),
+  holes: holesFrom(skyWalk, SKY_W, SKY_D), // bots and power-up spots; players use `walk`
+  walk: skyFloor,
   duel: [{ x: -3.4, z: -12.6, aim: Math.PI / 2 }, { x: -3.4, z: 12.6, aim: -Math.PI / 2 }],
   corners: [{ x: -18.5, z: -6.5 }, { x: -18.5, z: 6.5 }, { x: 0.5, z: -8.5 }, { x: 0.5, z: 8.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -3.4, z: -12.6 }, { x: 1.4, z: -8 }, { x: -17.4, z: -3.4 }, { x: 18.6, z: 0.9 }, { x: 4, z: -3.8 }, { x: -11.6, z: -1.6 }, { x: 11.6, z: -1.8 }], flipZ),
