@@ -4,7 +4,7 @@ import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
 import { settings } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
-import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
+import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, shotPath, spawnIndex, traceShot } from '../sim/sim';
 import { BRUSH_SEE, concealed, defaultArena, rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
@@ -24,6 +24,9 @@ import { DEFAULT_LOOK, ThemeInstance, type Look } from './maps/theme';
 import { THEMES } from './maps';
 import { RangeTargetsFx } from './rangeTargets';
 import { shotHitsTarget } from '../sim/rangeTargets';
+/** Ricochet sightline: the most dots drawn, and the gap between them (meters). */
+const BOUNCE_DOTS_MAX = 120;
+const BOUNCE_DOT_STEP = 0.35;
 
 /**
  * The renderer only reads game state and sim events. It never changes the
@@ -41,6 +44,7 @@ interface PlayerView {
   char: Character; // body, rifle and animation
   laserOuter: THREE.Mesh;
   laserCore: THREE.Mesh;
+  bounceDots: THREE.InstancedMesh; // Ricochet: the dotted line a shot takes after it bounces off the wall
   ring: THREE.Mesh;
   alive: boolean; // last frame's state, to catch the moment of death
   hitDir: { x: number; z: number }; // direction of the last shot that hit, to throw the debris
@@ -107,6 +111,7 @@ export class GameRenderer {
   private aimBodies: AimBody[] = [];
   /** Practice: each player's real hit circle at rifle height, drawn when the sandbox asks. */
   private hitDiscs: THREE.Group[] = [];
+  private bounceMatrix = new THREE.Matrix4();
   /** Interpolated player positions from the last render, for overlays. */
   positions: { x: number; z: number }[] = [];
   private arenaKey = ''; // the map the floor, cover and walls were built for (rebuilt when it changes)
@@ -391,6 +396,12 @@ export class GameRenderer {
     const laserCore = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false }));
     laserOuter.visible = laserCore.visible = false;
     this.scene.add(laserOuter, laserCore);
+    // Ricochet: green dots along the bounced leg while Aiming (a sightline, so dimmer than the laser).
+    const bounceDots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6),
+      new THREE.MeshBasicMaterial({ color: 0x2dff5a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), BOUNCE_DOTS_MAX);
+    bounceDots.frustumCulled = false;
+    bounceDots.visible = false;
+    this.scene.add(bounceDots);
 
     // Ground ring: bolt cycle (grey) and charge (player color)
     const ring = new THREE.Mesh(this.ringGeoms[0], new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
@@ -422,7 +433,7 @@ export class GameRenderer {
     this.scene.add(root);
     for (const gh of char.ghosts) this.scene.add(gh.root); // Phase afterimages live in world space
     this.scene.add(char.fx); // and the Phase slide sparks and skid marks
-    return { char, laserOuter, laserCore, ring, glow, alive: true, hitDir: { x: 1, z: 0 }, color: PLAYER_COLORS[i], shell, shellAmt: 0, hide: 0, bodyMats: null };
+    return { char, laserOuter, laserCore, bounceDots, ring, glow, alive: true, hitDir: { x: 1, z: 0 }, color: PLAYER_COLORS[i], shell, shellAmt: 0, hide: 0, bodyMats: null };
   }
 
   /** React to sim events with one-off effects. */
@@ -700,7 +711,7 @@ export class GameRenderer {
     });
     for (let i = state.players.length; i < this.views.length; i++) {
       const v = this.views[i];
-      v.char.root.visible = v.laserOuter.visible = v.laserCore.visible = false;
+      v.char.root.visible = v.laserOuter.visible = v.laserCore.visible = v.bounceDots.visible = false;
     }
     this.time += dt;
 
@@ -727,7 +738,7 @@ export class GameRenderer {
     (this.scene.fog as THREE.Fog).color.copy(this.firstPerson ? this.fpsBg : this.sceneBg);
     if (me && this.firstPerson) {
       const v = this.views[me.id];
-      v.char.root.visible = v.laserOuter.visible = v.laserCore.visible = v.shell.visible = false;
+      v.char.root.visible = v.laserOuter.visible = v.laserCore.visible = v.bounceDots.visible = v.shell.visible = false;
     }
     if (me && scoped) {
       const o = shotOrigin(positions[me.id].x, positions[me.id].z, me.aim);
@@ -807,6 +818,7 @@ export class GameRenderer {
     const mods = shotMods(p);
     const showLaser = alive && p.ads && state.phase !== 'countdown' && !mods.grenade && !hidden; // the launcher shows its landing marker instead
     v.laserOuter.visible = v.laserCore.visible = showLaser;
+    v.bounceDots.visible = false;
     if (showLaser) {
       // The exact line a shot takes (the sim's), so whatever the laser stops on is what a shot hits,
       // including cover right in front of you. It's drawn from the rifle's tip.
@@ -845,6 +857,8 @@ export class GameRenderer {
       // Gold while a charged Rail Shot is super, green while shots ricochet, violet while the next one strings a tripwire.
       if (winding) (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.4 * wind;
       (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
+      // Ricochet: where the shot goes after the wall, as a dotted line (the sim's own bounce, so it's exact).
+      if (mods.ricochet && !state.eight && !state.pool) this.drawBounce(state, p, v, o0.x, o0.z, fwdX, fwdZ, beamR, pierces, superShot);
     }
 
     // Ground ring: charge progress in ADS (reload shows only on your own crosshair, render/cursor.ts).
@@ -860,6 +874,35 @@ export class GameRenderer {
     }
     v.ring.geometry = this.ringGeoms[Math.round(frac * 32)];
     v.ring.visible = alive && frac > 0 && !this.hiddenInBrush[p.id];
+  }
+
+  /**
+   * Ricochet while Aiming: dots along the leg after the bounce, from the wall to wherever that leg
+   * stops (a wall, cover or a player). Nothing when the shot would stop on a player first.
+   */
+  private drawBounce(state: GameState, p: PlayerState, v: PlayerView, ox: number, oz: number, dx: number, dz: number,
+    beamR: number, pierces: boolean, superShot: boolean) {
+    const path = shotPath(state, p.id, ox, oz, dx, dz, beamR, config, pierces, superShot, true);
+    if (!path.bounce) return;
+    const bx = path.bounce.x, bz = path.bounce.z;
+    const len = Math.hypot(path.end.x - bx, path.end.z - bz);
+    const n = Math.min(BOUNCE_DOTS_MAX, Math.floor(len / BOUNCE_DOT_STEP));
+    if (n <= 0) return;
+    const ux = (path.end.x - bx) / len, uz = (path.end.z - bz) / len;
+    // The dots march outward slowly, so the line reads as live.
+    const drift = (this.time * 1.5) % BOUNCE_DOT_STEP;
+    const m = this.bounceMatrix;
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const t = BOUNCE_DOT_STEP * 0.5 + i * BOUNCE_DOT_STEP + drift;
+      if (t > len) break;
+      const r = 0.06 * (1 - 0.35 * (t / len)); // a little smaller toward the far end
+      m.makeScale(r, r, r).setPosition(bx + ux * t, AIM_HEIGHT, bz + uz * t);
+      v.bounceDots.setMatrixAt(k++, m);
+    }
+    v.bounceDots.count = k;
+    v.bounceDots.instanceMatrix.needsUpdate = true;
+    v.bounceDots.visible = k > 0;
   }
 
   /**

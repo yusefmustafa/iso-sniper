@@ -368,7 +368,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (p.sprintBlockTicks > 0) p.sprintBlockTicks--;
   if (p.boltTicks > 0) {
     p.boltTicks--;
-    if (p.boltTicks === 0) state.events.push({ type: 'boltReady', player: p.id });
+    if (p.boltTicks === 0 && p.boltTotalTicks > 1) state.events.push({ type: 'boltReady', player: p.id }); // no reload click after a 1-tick bolt (the launcher)
   }
   if (p.stance !== 'roll') p.sinceRollTicks++;
   if (p.invulnTicks > 0) p.invulnTicks--;

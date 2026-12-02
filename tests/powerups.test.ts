@@ -7,7 +7,7 @@ beforeAll(() => { config.railWindupTime = 0; });
 afterAll(() => { config.railWindupTime = windup; });
 import { aimThrough, createGame, fpsScoped, secToTicks, step } from '../src/sim/sim';
 import { createSandbox, resetSandbox } from '../src/sim/sandbox';
-import { grant, MATCH_SPAWN_KINDS, phaseTarget, PRACTICE_PADS } from '../src/sim/powerups';
+import { grant, MATCH_SPAWN_KINDS, phaseTarget, pickSpawnKind, PRACTICE_PADS } from '../src/sim/powerups';
 import { cloneState, hashState } from '../src/net/snapshot';
 import { emptyCommand, type Command, type GameState, type SimEvent } from '../src/sim/types';
 
@@ -578,5 +578,18 @@ describe('death', () => {
     expect(o.hp).toBe(0);
     expect([o.phaseCharges, o.railshotShots, o.grenadeShots, o.ricochetShots, o.tripwireShots, o.shield]).toEqual([0, 0, 0, 0, 0, 0]);
     expect(o.rollPhased).toBe(false);
+  });
+});
+
+describe('spawn rates', () => {
+  it('spawns every power-up equally often, except the Shield at half', () => {
+    const counts = new Map<string, number>();
+    const N = 60000;
+    for (let i = 0; i < N; i++) { const k = pickSpawnKind((i + 0.5) / N); counts.set(k, (counts.get(k) ?? 0) + 1); }
+    const others = MATCH_SPAWN_KINDS.filter((k) => k !== 'shield');
+    const each = counts.get(others[0])!;
+    for (const k of others) expect(Math.abs(counts.get(k)! - each)).toBeLessThanOrEqual(2);
+    expect(Math.abs(counts.get('shield')! - each / 2)).toBeLessThanOrEqual(2);
+    expect(counts.has('fpsrail')).toBe(false);
   });
 });
