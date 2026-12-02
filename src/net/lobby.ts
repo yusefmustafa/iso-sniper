@@ -4,7 +4,7 @@ import { PROTOCOL_VERSION, type BotLevelName, type NetMessage, type StartSlot, t
 import type { Mesh } from './mesh';
 import { cleanName, nameError, sameName } from './names';
 import { freeColor, isColor } from '../colors';
-import { balanceTeams } from '../sim/teams';
+import { balanceTeams, TEAM_DEAL } from '../sim/teams';
 
 export interface MatchSetup {
   seed: number;
@@ -128,7 +128,7 @@ export class MatchLobby {
     if (!this.isHost || this.started) return;
     const before = this.state.rules.teams ?? 0;
     this.state.rules = cleanRules({ ...rules, team: undefined });
-    // A new number of teams deals everyone out again, alternating by seat.
+    // Turning Teams on deals everyone out, alternating Red and Blue by seat; then they pick.
     if ((this.state.rules.teams ?? 0) !== before) this.dealTeams(true);
     this.broadcast();
   }
@@ -138,8 +138,8 @@ export class MatchLobby {
     const count = this.state.rules.teams ?? 0;
     const seats = this.state.slots;
     if (!count) { seats.forEach((s) => { if (s) delete s.team; }); return; }
-    const wanted = seats.filter(Boolean).map((s, k) => (fresh ? k % count : s!.team));
-    const teams = balanceTeams(wanted, count);
+    const wanted = seats.filter(Boolean).map((s, k) => (fresh ? k % TEAM_DEAL : s!.team));
+    const teams = balanceTeams(wanted, count, TEAM_DEAL);
     let k = 0;
     seats.forEach((s) => { if (s) s.team = teams[k++]; });
   }

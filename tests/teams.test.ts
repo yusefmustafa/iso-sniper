@@ -79,12 +79,14 @@ describe('teams', () => {
     expect(cleanRules({ mode: 'blitz', teams: 2, team: [0, 1, 1, 0] }).team).toEqual([0, 1, 1, 0]);
     expect(cleanRules({ mode: 'hp', teams: 3, team: [0, 1, 2, 7] }).team).toEqual([0, 1, 2, 0]);
     expect(cleanRules({ mode: 'pool', teams: 2, team: [0, 1] }).teams).toBeUndefined();
-    expect(cleanRules({ mode: 'blitz', teams: 5 }).teams).toBeUndefined();
+    expect(cleanRules({ mode: 'blitz', teams: 1 }).teams).toBe(3); // Teams on: pick from Red, Blue, Green
+    expect(cleanRules({ mode: 'blitz', teams: 0 }).teams).toBeUndefined();
   });
 
   it('balances seats into the smallest team, keeping picks', () => {
     expect(balanceTeams([null, null, null, null], 2)).toEqual([0, 1, 0, 1]);
     expect(balanceTeams([1, 1, null, null, null, null], 3)).toEqual([1, 1, 0, 2, 0, 2]);
+    expect(balanceTeams([2, null, null, null], 3, 2)).toEqual([2, 0, 1, 0]); // new seats go Red or Blue; a Green pick stays
   });
 
   it('shots pass through teammates and hit the enemy behind them', () => {

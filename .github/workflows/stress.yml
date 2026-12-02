@@ -20,8 +20,8 @@ on:
         description: 'Players (2 to 6)'
         default: '6'
       teams:
-        description: 'Teams (0 = free-for-all, 2 or 3)'
-        default: '2'
+        description: 'Teams (0 = off, 1 = on)'
+        default: '1'
   push:
     branches: ['claude/**']
 
