@@ -114,7 +114,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', bloom: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'ready', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', bloom: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotKills: '2-3-5', hotLook: 'surge',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1 };
 
@@ -211,8 +211,8 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'idleStance', label: 'Idle stance', dev: true,
-    hint: 'Look only. Ready: standing still, a confident soldier stance: feet staggered (left foot forward), weight sunk onto the back leg with soft knees, hips bladed while the shoulders stay square to the aim, chest a little forward, and a slow breath in the shoulders and rifle. Old: standing up straight.',
-    options: [{ value: 'ready', label: 'Ready' }, { value: 'old', label: 'Old' }],
+    hint: 'Look only. Old (default): standing up straight. Ready (still being iterated, dev only): standing still, a confident soldier stance: feet staggered (left foot forward), weight sunk onto the back leg with soft knees, hips bladed while the shoulders stay square to the aim, chest a little forward, and a slow breath in the shoulders and rifle.',
+    options: [{ value: 'old', label: 'Old' }, { value: 'ready', label: 'Ready (in progress)' }],
   },
   {
     key: 'phaseLand', label: 'Phase landing', dev: true,
