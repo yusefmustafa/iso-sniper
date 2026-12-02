@@ -7,13 +7,17 @@ import * as THREE from 'three';
  * (the shape jitters, like real lightning flickering), and fade. Points are kept relative to the
  * player so the bolts ride along as they move. Look only.
  */
-const MAX_SEGS = 900;
-const DEPTH = 5; // 2^5 = 32 segments on a main bolt
+const MAX_SEGS = 5000; // ribbon segments (each drawn twice: glow + core)
+const DEPTH = 5; // 2^5 = 32 segments on a main bolt (sky bolts go deeper)
 const BRANCH_DEPTH = 3;
+
+export interface StrikeOpts { depth?: number; forks?: number; subForks?: boolean; rough?: number }
 
 interface Bolt {
   main: number[][]; // [x, y, z] relative to the player
   forks: number[][][];
+  thick: number[]; // per-point width noise along the main channel (real bolts pinch and swell)
+  opts: StrikeOpts;
   life: number;
   max: number;
   width: number;
@@ -22,21 +26,28 @@ interface Bolt {
 }
 
 const VERT = /* glsl */ `
-  attribute float aSide; attribute float aA;
-  varying float vSide; varying float vA;
+  attribute float aSide; attribute float aA; attribute float aK;
+  varying float vSide; varying float vA; varying float vK;
   void main() {
-    vSide = aSide; vA = aA;
+    vSide = aSide; vA = aA; vK = aK;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 const FRAG = /* glsl */ `
   uniform vec3 uColor;
-  varying float vSide; varying float vA;
+  varying float vSide; varying float vA; varying float vK;
   void main() {
     float x = abs(vSide);
-    float core = 1.0 - smoothstep(0.06, 0.16, x);
-    float glow = pow(1.0 - x, 2.5);
-    vec3 col = mix(uColor, vec3(1.0), 0.25 + 0.75 * core);
-    float a = (core * 1.8 + glow * 0.9) * vA;
+    if (vK > 0.5) {
+      // The halo: a wide soft glow in the bolt's colour.
+      float g = pow(1.0 - x, 2.2);
+      gl_FragColor = vec4(uColor * g * 0.3 * vA, 1.0);
+      return;
+    }
+    // The channel: a white-hot core with a hard bright edge falling into colour.
+    float core = 1.0 - smoothstep(0.18, 0.42, x);
+    float edge = 1.0 - smoothstep(0.42, 1.0, x);
+    vec3 col = mix(uColor, vec3(1.0), 0.35 + 0.65 * core);
+    float a = (core * 1.9 + edge * 0.6) * vA;
     gl_FragColor = vec4(col * a, 1.0);
   }`;
 
@@ -46,6 +57,7 @@ export class LightningField {
   private pos = new Float32Array(MAX_SEGS * 6 * 3);
   private side = new Float32Array(MAX_SEGS * 6);
   private alpha = new Float32Array(MAX_SEGS * 6);
+  private kind = new Float32Array(MAX_SEGS * 6);
   private bolts: Bolt[] = [];
   private seed = 7;
 
@@ -54,6 +66,7 @@ export class LightningField {
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aSide', new THREE.BufferAttribute(this.side, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aA', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('aK', new THREE.BufferAttribute(this.kind, 1).setUsage(THREE.DynamicDrawUsage));
     g.setDrawRange(0, 0);
     this.mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, uniforms: { uColor: { value: new THREE.Color() } },
@@ -100,26 +113,41 @@ export class LightningField {
     return pts;
   }
 
+  private fork(from: number[], dirTo: number[], reach: number, depth: number) {
+    const dir = [dirTo[0] - from[0], dirTo[1] - from[1], dirTo[2] - from[2]];
+    const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+    const side = this.perp([dir[0] / len, dir[1] / len, dir[2] / len]);
+    const k = reach / len;
+    const end = [from[0] + dir[0] * 0.7 * k + side[0] * reach * 0.6, Math.max(0.02, from[1] + dir[1] * 0.7 * k + side[1] * reach * 0.6), from[2] + dir[2] * 0.7 * k + side[2] * reach * 0.6];
+    return this.jag(from, end, depth, 0.28);
+  }
+
   private shape(bolt: Bolt) {
-    bolt.main = this.jag(bolt.a, bolt.b, DEPTH, 0.22);
+    const o = bolt.opts;
+    const depth = o.depth ?? DEPTH;
+    bolt.main = this.jag(bolt.a, bolt.b, depth, o.rough ?? 0.22);
+    bolt.thick = bolt.main.map(() => 0.65 + 0.7 * this.rnd());
+    for (let i = 1; i < bolt.thick.length - 1; i++) bolt.thick[i] = (bolt.thick[i - 1] + bolt.thick[i] + bolt.thick[i + 1]) / 3;
     bolt.forks = [];
-    const n = 1 + Math.floor(this.rnd() * 3);
+    const total = Math.hypot(bolt.b[0] - bolt.a[0], bolt.b[1] - bolt.a[1], bolt.b[2] - bolt.a[2]);
+    const n = o.forks ?? 1 + Math.floor(this.rnd() * 3);
+    const step = Math.max(2, bolt.main.length >> 4);
     for (let i = 0; i < n; i++) {
       const at = 4 + Math.floor(this.rnd() * (bolt.main.length - 10));
-      const s = bolt.main[at], t = bolt.main[Math.min(bolt.main.length - 1, at + 4)];
-      const dir = [t[0] - s[0], t[1] - s[1], t[2] - s[2]];
-      const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
-      const side = this.perp([dir[0] / len, dir[1] / len, dir[2] / len]);
-      const reach = (0.25 + 0.35 * this.rnd()) * Math.hypot(bolt.b[0] - bolt.a[0], bolt.b[1] - bolt.a[1], bolt.b[2] - bolt.a[2]);
-      const k = reach / len;
-      const end = [s[0] + (dir[0] * 0.7 * k) + side[0] * reach * 0.6, Math.max(0.02, s[1] + dir[1] * 0.7 * k + side[1] * reach * 0.6), s[2] + dir[2] * 0.7 * k + side[2] * reach * 0.6];
-      bolt.forks.push(this.jag(s, end, BRANCH_DEPTH, 0.25));
+      const reach = (0.18 + 0.35 * this.rnd()) * total;
+      const fk = this.fork(bolt.main[at], bolt.main[Math.min(bolt.main.length - 1, at + step)], reach, Math.max(BRANCH_DEPTH, depth - 2));
+      bolt.forks.push(fk);
+      // Big bolts: the forks fork again.
+      if (o.subForks && fk.length > 8 && this.rnd() < 0.4) {
+        const j = 2 + Math.floor(this.rnd() * (fk.length - 6));
+        bolt.forks.push(this.fork(fk[j], fk[Math.min(fk.length - 1, j + 2)], reach * (0.3 + 0.3 * this.rnd()), BRANCH_DEPTH));
+      }
     }
   }
 
   /** Strike a bolt from a to b (relative to the player). */
-  strike(a: number[], b: number[], width: number, life: number) {
-    const bolt: Bolt = { main: [], forks: [], life, max: life, width, restrikes: this.rnd() < 0.6 ? 1 + Math.floor(this.rnd() * 2) : 0, a, b };
+  strike(a: number[], b: number[], width: number, life: number, opts: StrikeOpts = {}) {
+    const bolt: Bolt = { main: [], forks: [], thick: [], opts, life, max: life, width, restrikes: this.rnd() < 0.6 ? 1 + Math.floor(this.rnd() * 2) : 0, a, b };
     this.shape(bolt);
     this.bolts.push(bolt);
   }
@@ -127,13 +155,19 @@ export class LightningField {
   update(px: number, pz: number, view: THREE.Vector3, color: THREE.Color, amt: number, dt: number) {
     this.mat.uniforms.uColor.value.copy(color);
     let v = 0;
+    let kind = 0;
     const out = (x: number, y: number, z: number, s: number, a: number) => {
       const o = v * 3;
       this.pos[o] = x; this.pos[o + 1] = y; this.pos[o + 2] = z;
-      this.side[v] = s; this.alpha[v] = a;
+      this.side[v] = s; this.alpha[v] = a; this.kind[v] = kind;
       v++;
     };
-    const strip = (pts: number[][], w0: number, a: number) => {
+    const strip = (pts: number[][], w0: number, a: number, thick?: number[]) => {
+      // Twice: a wide soft halo, then the channel over it.
+      kind = 1; ribbon(pts, w0 * 2.4, a, thick);
+      kind = 0; ribbon(pts, w0, a, thick);
+    };
+    const ribbon = (pts: number[][], w0: number, a: number, thick?: number[]) => {
       const n = pts.length;
       if ((v / 6) + n > MAX_SEGS) return;
       // Offsets across the line at each point, facing the camera.
@@ -144,7 +178,7 @@ export class LightningField {
         let c = [t[1] * view.z - t[2] * view.y, t[2] * view.x - t[0] * view.z, t[0] * view.y - t[1] * view.x];
         const l = Math.hypot(c[0], c[1], c[2]);
         c = l > 1e-6 ? [c[0] / l, c[1] / l, c[2] / l] : [1, 0, 0];
-        const w = w0 * (1 - 0.55 * (i / (n - 1))); // tapers toward the tip
+        const w = w0 * (1 - 0.55 * (i / (n - 1))) * (thick ? thick[i] : 1); // tapers toward the tip
         off.push([c[0] * w, c[1] * w, c[2] * w]);
       }
       for (let i = 0; i < n - 1; i++) {
@@ -163,13 +197,15 @@ export class LightningField {
       // A re-strike: the bolt flashes back to full in a slightly different shape.
       if (b.restrikes > 0 && was > 0.5 && f <= 0.5) { b.restrikes--; b.life = b.max * 0.8; this.shape(b); }
       const flick = 0.65 + 0.35 * this.rnd();
-      const a = Math.sqrt(Math.max(0, f)) * flick * amt;
-      strip(b.main, b.width, a);
-      for (const fk of b.forks) strip(fk, b.width * 0.55, a * 0.8);
+      // The return stroke: the first instant of each (re)strike burns brighter and fatter.
+      const hot = f > 0.8 ? 1 + 1.5 * (f - 0.8) / 0.2 : 1;
+      const a = Math.sqrt(Math.max(0, f)) * flick * amt * hot;
+      strip(b.main, b.width * (0.85 + 0.25 * hot), a, b.thick);
+      for (const fk of b.forks) strip(fk, b.width * 0.45, a * 0.75);
     }
     const g = this.mesh.geometry;
     g.setDrawRange(0, v);
-    for (const n of ['position', 'aSide', 'aA']) {
+    for (const n of ['position', 'aSide', 'aA', 'aK']) {
       const at = g.attributes[n] as THREE.BufferAttribute;
       at.clearUpdateRanges();
       at.addUpdateRange(0, v * at.itemSize);
