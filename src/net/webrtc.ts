@@ -23,7 +23,12 @@ import { MAX_PLAYERS } from '../sim/types';
 
 const APP_ID = 'snipefight.v1';
 const FAST_CHANNEL_ID = 7;
-// Trystero turns away anyone past this ("room-full"). Was 4: the first six-machine stress test (2026-12-02) never started.
+/**
+ * Seats per room. The lobby (net/lobby.ts) turns away a seventh player itself. Trystero isn't given
+ * a maxUsers any more: at 4 it turned the 5th and 6th away, and with one set its admission holds a
+ * slot for every half-made connection and defers the handshake (2026-12-02 stress tests: with
+ * maxUsers 6 the host sat alone while the guests linked up with each other).
+ */
 export const MAX_ROOM = MAX_PLAYERS;
 
 /** After a failed connection, how long to keep trying before telling the player nobody can be reached. */
@@ -48,7 +53,6 @@ export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void,
   const start = (turnConfig: Awaited<ReturnType<typeof getTurnServers>>) => {
     room = joinRoom({
       appId: APP_ID,
-      maxUsers: MAX_ROOM,
       ...(relayUrls ? { relayConfig: { urls: relayUrls } } : {}),
       ...(turnConfig.length ? { turnConfig } : {}),
       // `?forcerelay` tests the TURN relay: only relayed candidates are used.
