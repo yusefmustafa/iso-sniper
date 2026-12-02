@@ -949,3 +949,20 @@ body.touchscreen .scope-hint { display: none; }
   68% { transform: translate(-2px, 1px); } 80%, 100% { transform: none; } }
 
 @media (prefers-reduced-motion: reduce) { .sf-logo, .sf-logo * { animation: none !important; } }
+
+/* The menu background (render/attract.ts): pre-rendered clips of bots playing, dim and blur baked in (public/reel/).
+   The poster (the first clip's first frame) shows at once; the clips crossfade over it. A vignette keeps the eye on the menu. */
+.attract-bg { position: fixed; inset: 0; display: none; pointer-events: none; background: var(--bg) center / cover no-repeat; }
+body.attract:not(.playing) .attract-bg { display: block; }
+.attract-bg video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.7s ease; }
+.attract-bg video.on { opacity: 1; }
+.attract-veil { position: absolute; inset: 0; z-index: 1000; background:
+  radial-gradient(ellipse 75% 70% at 50% 50%, transparent 35%, rgba(5,5,6, 0.72) 100%),
+  linear-gradient(rgba(8,8,9, 0.14), rgba(8,8,9, 0.14)); }
+.attract-caption { position: absolute; z-index: 1001; left: 20px; bottom: 16px;
+  font: 700 12px/1 var(--tac-font); letter-spacing: 0.22em; text-transform: uppercase; color: rgba(244,244,244, 0.42);
+  opacity: 0; transition: opacity 0.8s ease 0.4s; }
+.attract-caption::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%;
+  background: var(--red); vertical-align: 1px; box-shadow: 0 0 6px var(--red); }
+.attract-caption.on { opacity: 1; }
+@media (max-width: 900px), (max-height: 500px) { .attract-caption { display: none; } }

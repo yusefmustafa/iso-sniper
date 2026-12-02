@@ -152,7 +152,9 @@ export class BotBrain {
     const p = state.players[me];
     const o = this.pickTarget(state, p, dt);
     c.aimActive = true;
-    if (!o || p.hp <= 0) { c.aim = this.aim; this.reset(); return c; }
+    if (!o && p.hp > 0 && state.phase === 'playing') return this.roam(state, p, cfg, dt, c); // nobody to fight right now
+    if (!o || p.hp <= 0) { c.aim = this.aim; this.reset(); this.roamTo = null; return c; }
+    this.roamTo = null;
     const dx = o.x - p.x, dz = o.z - p.z;
     const dist = Math.hypot(dx, dz);
     const toward = Math.atan2(dz, dx);
@@ -749,6 +751,55 @@ export class BotBrain {
     }
     this.plan = plan;
     this.planT = 0;
+  }
+
+  private roamTo: { x: number; z: number } | null = null;
+  private roamT = 0;
+  private roamSprint = false;
+
+  /**
+   * Nobody alive to fight (just got the kill, waiting for the respawn): don't stand there like a statue.
+   * Move like a player would between fights: grab a power-up if one is up, else reposition somewhere new,
+   * now and then sprinting or throwing in a roll, looking where it's going (yusef 2026-12-01).
+   */
+  private roam(state: GameState, p: PlayerState, cfg: Config, dt: number, c: Command): Command {
+    this.fireTicks = 0; this.plan = 'reposition'; this.planT = 0;
+    this.updateNav(state, p, cfg, dt);
+    this.roamT -= dt;
+    const arrived = this.roamTo && Math.hypot(this.roamTo.x - p.x, this.roamTo.z - p.z) < 1.2;
+    if (!this.roamTo || arrived || this.roamT <= 0) {
+      const up = state.pickups.filter((k) => !k.pad && k.cooldown === 0);
+      const near = up.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+      if (near && Math.random() < 0.8) this.roamTo = { x: near.x, z: near.z };
+      else {
+        // Somewhere new, a few meters off, inside the arena.
+        const hx = state.arena.width / 2 - 3, hz = state.arena.depth / 2 - 3;
+        const a = Math.random() * Math.PI * 2, r = rand(4, 9);
+        this.roamTo = { x: Math.max(-hx, Math.min(hx, p.x + Math.cos(a) * r)), z: Math.max(-hz, Math.min(hz, p.z + Math.sin(a) * r)) };
+      }
+      this.roamT = rand(1.2, 2.6);
+      this.roamSprint = Math.random() < 0.4;
+    }
+    let { x: mx, z: mz } = this.goTo(p, this.roamTo.x, this.roamTo.z);
+    for (const d of this.vehicleDangers(state, p, cfg)) {
+      const side = (p.x - d.x) * -d.hz + (p.z - d.z) * d.hx >= 0 ? 1 : -1;
+      mx += -d.hz * side * 3; mz += d.hx * side * 3;
+    }
+    const ml = Math.hypot(mx, mz);
+    if (ml > 1) { mx /= ml; mz /= ml; }
+    c.moveX = mx; c.moveZ = mz;
+    c.sprint = this.roamSprint && p.stance !== 'roll';
+    // Look where it's going, unhurried.
+    if (ml > 0.2) {
+      const delta = wrap(Math.atan2(mz, mx) - this.aim), maxTurn = this.skill.turnRate * 0.45 * dt;
+      this.aim = wrap(this.aim + Math.max(-maxTurn, Math.min(maxTurn, delta)));
+    }
+    c.aim = this.aim;
+    // A roll for the fun of it, about once every few seconds.
+    if (this.rollTicks === 0 && ml > 0.5 && p.rollCooldownTicks === 0 && p.stance !== 'roll' && Math.random() < 0.3 * dt
+      && this.safeRoll(state, p, mx, mz, this.lethalLines(state, p), cfg)) this.startRoll(mx, mz, 2);
+    if (this.rollTicks > 0) { this.rollTicks--; c.roll = true; c.moveX = this.rollDir.x; c.moveZ = this.rollDir.z; }
+    return c;
   }
 
   private reset() {
