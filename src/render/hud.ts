@@ -20,7 +20,7 @@ let logoIntroPlayed = (() => {
 })();
 const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${logoSvg(false)}</span>`;
 let introPlaying = false;
-/** True while the one-time logo intro plays (the attract reel waits for it, so the intro never stutters). */
+/** True while the one-time logo intro plays (the menu music waits for it). */
 export const logoIntroBusy = () => introPlaying;
 function startLogoIntro(wrap: HTMLElement | null) {
   if (!wrap) return;
