@@ -352,7 +352,7 @@ export function cleanRules(r: unknown): MatchRules {
  * The plain Arena ('yard') isn't one: it's the Practice map only (yusef 2026-11-30).
  */
 export const PRACTICE_MAP = 'yard';
-export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'skyjack', 'pool'];
+export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'pool'];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {
