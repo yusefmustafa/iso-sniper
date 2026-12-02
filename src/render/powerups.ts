@@ -29,9 +29,14 @@ interface BubbleView {
   kind: PowerupKind | null; look: string; id: number; spawnedAt: number;
 }
 interface Fading { mesh: THREE.Mesh | THREE.Sprite; life: number; max: number; peak: number; grow: number; squash?: boolean; vel?: THREE.Vector3 }
-/** A tripwire: a glowing line, a spike at each end and a bright head while it is still growing. */
-interface WireView { group: THREE.Group; glow: THREE.Mesh; core: THREE.Mesh; spikeA: THREE.Group; spikeB: THREE.Group; head: THREE.Mesh; done: boolean; seen: number }
+/**
+ * A tripwire, in its owner's player colour so it reads on any floor: a solid core inside a dark
+ * outline (bright maps), a pulsing glow around it (dark maps), a dark stripe on the floor under it,
+ * a spike at each end and a bright head while it is still growing.
+ */
+interface WireView { group: THREE.Group; glow: THREE.Mesh; outline: THREE.Mesh; core: THREE.Mesh; shadow: THREE.Mesh; spikeA: THREE.Group; spikeB: THREE.Group; head: THREE.Mesh; color: number; done: boolean; seen: number }
 const WIRE_Y = 0.32; // shin height
+const WHITE = new THREE.Color(0xffffff);
 interface Dropped { group: THREE.Group; accent: THREE.MeshStandardMaterial; vel: THREE.Vector3; spin: THREE.Vector3; life: number; landed: boolean }
 
 export class PowerupFx {
@@ -48,9 +53,10 @@ export class PowerupFx {
   private wireGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).rotateZ(-Math.PI / 2).translate(0.5, 0, 0); // unit length along +X, from 0
   private spikeGeo = new THREE.ConeGeometry(0.07, 0.45, 8).rotateX(Math.PI).translate(0, 0.2, 0);
   private capGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.07, 10);
+  private stripeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0); // flat on the floor, unit length along +X
   private time = 0;
 
-  constructor(private scene: THREE.Scene) {
+  constructor(private scene: THREE.Scene, private playerColors: number[] = []) {
     const tex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
     const each = (f: (k: PowerupKind) => HTMLCanvasElement) => Object.fromEntries(POWERUP_KINDS.map((k) => [k, tex(f(k))])) as unknown as Record<PowerupKind, THREE.Texture>;
     this.icons = each(bubbleIconCanvas);
@@ -243,7 +249,7 @@ export class PowerupFx {
   /** Someone walked into a wire: it snaps at (x, z) and both halves whip back and fade. */
   snap(id: number, x: number, z: number) {
     const v = this.wires.get(id);
-    this.flatRing(x, z, POWERUP_COLORS.tripwire, 0.3, 0.3, 1, 8);
+    this.flatRing(x, z, v?.color ?? POWERUP_COLORS.tripwire, 0.3, 0.3, 1, 8);
     if (!v) return;
     this.wires.delete(id);
     this.scene.remove(v.group);
@@ -254,7 +260,7 @@ export class PowerupFx {
     // Each half recoils toward its spike: a piece that shrinks and fades.
     for (const [from, l] of [[a, along], [b, len - along]] as const) {
       if (l < 0.05) continue;
-      const m = new THREE.Mesh(this.wireGeo.clone(), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const m = new THREE.Mesh(this.wireGeo.clone(), new THREE.MeshBasicMaterial({ color: v.color, transparent: true, opacity: 1, depthWrite: false }));
       m.position.set(from.x, WIRE_Y, from.z);
       m.rotation.y = from === a ? yaw : yaw + Math.PI;
       m.scale.set(l, 0.025, 0.025);
@@ -263,7 +269,7 @@ export class PowerupFx {
     }
     // Spikes fade out where they stand.
     for (const s of [v.spikeA, v.spikeB]) {
-      const m = new THREE.Mesh(this.spikeGeo.clone(), new THREE.MeshBasicMaterial({ color: POWERUP_COLORS.tripwire, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const m = new THREE.Mesh(this.spikeGeo.clone(), new THREE.MeshBasicMaterial({ color: v.color, transparent: true, opacity: 0.9, depthWrite: false }));
       m.position.copy(s.position);
       this.scene.add(m);
       this.fades.push({ mesh: m, life: 0.4, max: 0.4, peak: 0.9, grow: 0 });
@@ -271,25 +277,34 @@ export class PowerupFx {
     this.disposeWire(v);
   }
 
-  private newWire(): WireView {
-    const c = POWERUP_COLORS.tripwire;
-    const add = () => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+  private wireColor(owner: number) { return this.playerColors[owner] ?? POWERUP_COLORS.tripwire; }
+
+  private newWire(owner: number): WireView {
+    const c = this.wireColor(owner);
     const group = new THREE.Group();
-    const glow = new THREE.Mesh(this.wireGeo, add());
-    const core = new THREE.Mesh(this.wireGeo, new THREE.MeshBasicMaterial({ color: 0xf3e2ff, transparent: true, opacity: 0.95, depthWrite: false }));
+    const glow = new THREE.Mesh(this.wireGeo, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    // Dark sleeve: what makes the wire stand out on white and sunlit floors, where additive glow vanishes.
+    const outline = new THREE.Mesh(this.wireGeo, new THREE.MeshBasicMaterial({ color: 0x07070a, transparent: true, opacity: 0.9, depthWrite: false }));
+    const core = new THREE.Mesh(this.wireGeo, new THREE.MeshBasicMaterial({ color: c, toneMapped: false }));
+    // A soft dark stripe on the floor right under the wire ties it to the ground in the iso view.
+    const shadow = new THREE.Mesh(this.stripeGeo, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
+    outline.renderOrder = 1; core.renderOrder = 2; glow.renderOrder = 3;
     const spike = () => {
       const s = new THREE.Group();
-      s.add(new THREE.Mesh(this.spikeGeo, new THREE.MeshStandardMaterial({ color: 0xc9ced8, roughness: 0.4, metalness: 0.8 })));
+      s.add(new THREE.Mesh(this.spikeGeo, new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.4, metalness: 0.8 })));
+      const rim = new THREE.Mesh(this.capGeo, new THREE.MeshBasicMaterial({ color: 0x07070a }));
+      rim.position.y = WIRE_Y;
+      rim.scale.set(1.45, 1.6, 1.45);
       const cap = new THREE.Mesh(this.capGeo, new THREE.MeshBasicMaterial({ color: c }));
       cap.position.y = WIRE_Y;
-      s.add(cap);
+      s.add(rim, cap);
       return s;
     };
     const spikeA = spike(), spikeB = spike();
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
-    group.add(glow, core, spikeA, spikeB, head);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshBasicMaterial({ color: c }));
+    group.add(shadow, glow, outline, core, spikeA, spikeB, head);
     this.scene.add(group);
-    return { group, glow, core, spikeA, spikeB, head, done: false, seen: 0 };
+    return { group, glow, outline, core, shadow, spikeA, spikeB, head, color: c, done: false, seen: 0 };
   }
 
   private disposeWire(v: WireView) {
@@ -307,17 +322,22 @@ export class PowerupFx {
     for (const w of state.wires) {
       live.add(w.id);
       let v = this.wires.get(w.id);
-      if (!v) { v = this.newWire(); this.wires.set(w.id, v); }
+      if (!v) { v = this.newWire(w.owner); this.wires.set(w.id, v); }
       const ux = (w.bx - w.ax) / w.len, uz = (w.bz - w.az) / w.len;
       const yaw = -Math.atan2(uz, ux);
       const g = Math.max(0.01, w.grown);
-      for (const [m, r] of [[v.glow, 0.085], [v.core, 0.02]] as const) {
+      // A slow pulse (glow swells, core brightens) so a finished wire reads as live, on any floor.
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 6 + w.id);
+      for (const [m, r] of [[v.glow, 0.1 + 0.04 * pulse], [v.outline, 0.058], [v.core, 0.034]] as const) {
         m.position.set(w.ax, WIRE_Y, w.az);
         m.rotation.y = yaw;
         m.scale.set(g, r, r);
       }
-      // A faint shimmer runs along a finished wire so it reads as live.
-      (v.glow.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.2 * Math.sin(this.time * 9 + w.id);
+      v.shadow.position.set(w.ax, 0.02, w.az);
+      v.shadow.rotation.y = yaw;
+      v.shadow.scale.set(g, 1, 0.22);
+      (v.glow.material as THREE.MeshBasicMaterial).opacity = 0.3 + 0.3 * pulse;
+      (v.core.material as THREE.MeshBasicMaterial).color.setHex(v.color).lerp(WHITE, 0.15 + 0.3 * pulse);
       v.spikeA.position.set(w.ax, 0, w.az);
       v.spikeB.position.set(w.bx, 0, w.bz);
       const growing = w.grown < w.len;
@@ -327,7 +347,7 @@ export class PowerupFx {
       if (!growing && !v.done) {
         // The wire reaches the far wall: the second spike clamps on with a flash.
         v.done = true;
-        this.flatRing(w.bx, w.bz, POWERUP_COLORS.tripwire, 0.25, 0.25, 1, 7);
+        this.flatRing(w.bx, w.bz, v.color, 0.25, 0.25, 1, 7);
       }
       const ending = w.life > 0 && w.life < 2 * config.tickRate;
       v.group.visible = !ending || Math.floor(this.time * 8) % 2 === 0;
