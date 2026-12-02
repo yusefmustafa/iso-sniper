@@ -1,13 +1,81 @@
 import * as THREE from 'three';
 import type { Box } from '../../sim/types';
-import { canvasTex, css, floorMesh, glowSprite, Kit, rng, speckle, tickWind, windMat } from './kit';
+import { HIGHRISE_CRANE } from '../../sim/maps';
+import { canvasTex, css, glowSprite, Kit, rng, speckle, tickWind, windMat } from './kit';
 import type { ThemeFn } from './theme';
 
 /**
  * Highrise: the roof of a skyscraper on a clear, windy day. A helipad in the middle, a
  * stairwell, a water tower, humming air-con units. Around it, the city drops away: towers,
- * clouds sliding by below, a tower crane swinging its load, a helicopter circling.
+ * clouds sliding by below, a helicopter circling. A tower crane stands in a bay cut into the
+ * far edge, its jib out over the drop at roof height: you can walk out along it, and the next
+ * power-up always goes to its tip (yusef 2026-12-02).
  */
+
+const CRANE_YELLOW = 0xe8b830, CRANE_DARK = 0x3a3e44;
+
+/**
+ * The tower crane. Its jib is a grated steel deck between two low handrails, from the roof edge
+ * (z0) out to the tip (z1), exactly the walkable strip; the lattice mast rises out of the bay
+ * below it, the A-frame and cab stand off to the side and above, and the hook hangs past the tip.
+ */
+function towerCrane(k: Kit, J: number, z0: number, z1: number, s: number) {
+  const len = z0 - z1, mz = z0 - 1.6 * s; // mast just out from the roof edge
+  // Deck: a grating (dark slats on a yellow frame), toe boards along the edges.
+  k.box(0, -0.12, (z0 + z1) / 2, J * 2, 0.12, len, CRANE_DARK, { mat: 'metal' });
+  for (let z = z1 + 0.15; z < z0; z += 0.3) k.box(0, -0.005, z, J * 2 - 0.1, 0.01, 0.12, 0x5a5e64, { mat: 'metal', shadow: false });
+  for (const sx of [-1, 1]) {
+    k.box(sx * (J + 0.04), -0.5, (z0 + z1) / 2, 0.12, 0.6, len, CRANE_YELLOW, { mat: 'satin' }); // chord
+    k.box(sx * (J + 0.04), 0, (z0 + z1) / 2, 0.1, 0.12, len, CRANE_YELLOW, { mat: 'satin' }); // toe board
+    // Handrail: thin posts and a pipe at hip height (a rail, not cover).
+    for (let z = z1 + 0.1; z <= z0 + 0.01; z += 1.0 * s) k.box(sx * (J + 0.04), 0, z, 0.06, 1.0, 0.06, CRANE_YELLOW, { mat: 'satin' });
+    k.box(sx * (J + 0.04), 0.98, (z0 + z1) / 2, 0.07, 0.07, len, CRANE_YELLOW, { mat: 'satin' });
+    k.box(sx * (J + 0.04), 0.5, (z0 + z1) / 2, 0.04, 0.04, len, CRANE_YELLOW, { mat: 'satin' });
+  }
+  // The lower jib truss under the deck: a bottom chord and zig-zag lacing.
+  k.box(0, -1.5, (z0 + z1) / 2, 0.16, 0.16, len, CRANE_YELLOW, { mat: 'satin' });
+  for (let z = z1; z < z0 - 0.2; z += 0.9) for (const sx of [-1, 1]) k.atR(sx * J * 0.5, -0.8, z + 0.45, 0, 0, sx * 0.55, () => k.box(0, -0.7, 0, 0.08, 1.4, 0.08, CRANE_YELLOW, { mat: 'satin' }));
+  // Tip: an end cap, a buffer, a hazard light.
+  k.box(0, -0.6, z1 - 0.05, J * 2 + 0.2, 0.7, 0.1, CRANE_YELLOW, { mat: 'satin' });
+  k.box(0, 0, z1 - 0.08, J * 2 + 0.2, 0.18, 0.08, 0x1a1a1a, { mat: 'rough' });
+  for (let i = 0; i < 6; i++) k.box(-J + (i + 0.5) * (J * 2 / 6), 0, z1 - 0.13, J * 2 / 12, 0.18, 0.02, 0xf2c020, { mat: 'satin', shadow: false });
+  // The mast: a square lattice tower down into the bay.
+  const m = 1.0;
+  for (let y = -2; y > -60; y -= 2) {
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.box(sx * m, y - 2, mz + sz * m, 0.14, 2, 0.14, CRANE_YELLOW, { mat: 'satin', shadow: y > -8 });
+    for (const sx of [-1, 1]) k.atR(sx * m, y - 1, mz, 0.8, 0, 0, () => k.box(0, -1.2, 0, 0.07, 2.4, 0.07, CRANE_YELLOW, { mat: 'satin', shadow: false }));
+    k.atR(0, y - 1, mz + m, 0, 0, 0.8, () => k.box(0, -1.2, 0, 0.07, 2.4, 0.07, CRANE_YELLOW, { mat: 'satin', shadow: false }));
+  }
+  // Slewing ring under the deck.
+  k.cyl(0, -2.0, mz, 1.3, 0.5, 0x5a5e64, { seg: 20, mat: 'metal' });
+  // The A-frame over the mast, its legs outside the rails, and the pendant ties to the tip and back
+  // down to a counterweight hung on the far side of the mast.
+  const apex = 6.4 * s;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const bx = sx * (J + 0.3), bz = mz + sz * 0.9;
+    const dx = -bx, dz = mz - bz, dy = apex, L = Math.hypot(dx, dy, dz);
+    const g = new THREE.CylinderGeometry(0.07, 0.09, L, 6);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, dy, dz).normalize()));
+    k.part(g, CRANE_YELLOW, bx + dx / 2, dy / 2, bz + dz / 2, { mat: 'satin' });
+  }
+  const tie = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, r = 0.025) => {
+    const d = new THREE.Vector3(bx - ax, by - ay, bz - az), L = d.length();
+    const g = new THREE.CylinderGeometry(r, r, L, 4);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+    k.part(g, 0x2a2a2a, (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, { mat: 'metal', shadow: false });
+  };
+  for (const sx of [-1, 1]) tie(0, apex, mz, sx * (J + 0.04), 1.0, z1 + 0.3);
+  // Counter-jib: short, high and off the roof (it hangs out over the street beside the bay).
+  // The operator's cab rides on the side of the slewing ring, facing out along the jib.
+  k.box(J + 1.0, -0.2, mz, 1.3, 1.9, 1.5, 0xf0f0ec, { mat: 'satin' });
+  k.box(J + 1.0, 0.7, mz - 0.76, 1.1, 0.8, 0.02, 0x2a4a6a, { mat: 'glossy' });
+  k.box(J + 1.66, 0.7, mz, 0.02, 0.8, 1.1, 0x2a4a6a, { mat: 'glossy' });
+  k.box(J + 1.0, 1.7, mz, 1.4, 0.08, 1.6, CRANE_YELLOW, { mat: 'satin' });
+  // Counterweight slabs hung on the outer face of the mast, under the roof line.
+  for (let i = 0; i < 3; i++) k.box(0, -4.6 - i * 0.9, mz - m - 0.5, 1.8, 0.8, 0.8, 0x9a968c, { mat: 'rough' });
+  tie(0, apex, mz, 0, -4.2, mz - m - 0.5, 0.03);
+}
+
 
 function stairHouse(k: Kit, b: Box) {
   k.box(b.x, 0, b.z, b.w, b.h, b.d, 0xa89c8a, { mat: 'rough' });
@@ -104,7 +172,20 @@ export const highrise: ThemeFn = (ctx) => {
     const u = (0.5 / W) * w;
     g.fillRect(cx - 5 * u, cy - 4 * u, 2 * u, 8 * u); g.fillRect(cx + 3 * u, cy - 4 * u, 2 * u, 8 * u); g.fillRect(cx - 3 * u, cy - u, 6 * u, 2 * u);
   });
-  group.add(floorMesh(W, D, tex));
+  // The roof outline: the full rectangle less the crane bay in the middle of the far edge.
+  const s = W / 40, C = HIGHRISE_CRANE, B = C.bayHalf * s, J = C.jibHalf * s, bayZ = C.bayZ * s, tipZ = C.tipZ * s;
+  {
+    const sh = new THREE.Shape();
+    // Shape space is (x, -z) so it lies flat after turning -90 degrees about x.
+    sh.moveTo(-hx, -hz); sh.lineTo(hx, -hz); sh.lineTo(hx, hz); sh.lineTo(B, hz); sh.lineTo(B, -bayZ); sh.lineTo(-B, -bayZ); sh.lineTo(-B, hz); sh.lineTo(-hx, hz); sh.closePath();
+    const g = new THREE.ShapeGeometry(sh);
+    const p = g.attributes.position as THREE.BufferAttribute, uv = g.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + hx) / W, (p.getY(i) + hz) / D);
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0 }));
+    m.rotation.x = -Math.PI / 2;
+    m.receiveShadow = true;
+    group.add(m);
+  }
 
   // The building: its walls drop away below the roof, glass bands catching the sky.
   const facade = canvasTex(256, 256, (g, w, h) => {
@@ -114,7 +195,10 @@ export const highrise: ThemeFn = (ctx) => {
   });
   facade.wrapS = facade.wrapT = THREE.RepeatWrapping;
   const depthDown = 90;
-  for (const [w, x, z, ry] of [[W + 1.2, 0, hz + 0.6, 0], [W + 1.2, 0, -hz - 0.6, Math.PI], [D + 1.2, hx + 0.6, 0, Math.PI / 2], [D + 1.2, -hx - 0.6, 0, -Math.PI / 2]] as const) {
+  const farW = hx + 0.6 - B, bayD = bayZ + hz;
+  for (const [w, x, z, ry] of [[W + 1.2, 0, hz + 0.6, 0], [farW, -B - farW / 2, -hz - 0.6, Math.PI], [farW, B + farW / 2, -hz - 0.6, Math.PI], [D + 1.2, hx + 0.6, 0, Math.PI / 2], [D + 1.2, -hx - 0.6, 0, -Math.PI / 2],
+    // The crane bay's three walls.
+    [bayD + 0.6, -B, (bayZ - hz - 0.6) / 2, Math.PI / 2], [bayD + 0.6, B, (bayZ - hz - 0.6) / 2, -Math.PI / 2], [B * 2, 0, bayZ, Math.PI]] as const) {
     const t = facade.clone(); t.needsUpdate = true; t.repeat.set(w / 4, depthDown / 4);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, depthDown), new THREE.MeshStandardMaterial({ map: t, roughness: 0.35, metalness: 0.3 }));
     m.position.set(x, -depthDown / 2, z);
@@ -122,17 +206,34 @@ export const highrise: ThemeFn = (ctx) => {
     group.add(m);
   }
   // Parapet: a low wall, a coping and a glass rail (low on the near sides so it never hides you).
-  for (const [x, z, w, d] of [[0, -hz - 0.3, W + 1.2, 0.6], [0, hz + 0.3, W + 1.2, 0.6], [-hx - 0.3, 0, 0.6, D], [hx + 0.3, 0, 0.6, D]] as const) {
+  for (const [x, z, w, d] of [[-B - farW / 2, -hz - 0.3, farW, 0.6], [B + farW / 2, -hz - 0.3, farW, 0.6], [0, hz + 0.3, W + 1.2, 0.6], [-hx - 0.3, 0, 0.6, D], [hx + 0.3, 0, 0.6, D]] as const) {
     kit.box(x, 0, z, w, 0.55, d, 0x8e8a82, { mat: 'rough' });
     kit.box(x, 0.55, z, w + 0.05, 0.08, d + 0.05, 0xb4b0a8, { mat: 'satin' });
   }
   const glass = new THREE.MeshStandardMaterial({ color: 0xbfe0f0, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.28, depthWrite: false });
-  for (const [x, z, w, d] of [[0, -hz - 0.3, W + 1.2, 0.04], [-hx - 0.3, 0, 0.04, D]] as const) {
+  for (const [x, z, w, d] of [[-B - farW / 2, -hz - 0.3, farW, 0.04], [B + farW / 2, -hz - 0.3, farW, 0.04], [-hx - 0.3, 0, 0.04, D]] as const) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, d), glass);
     m.position.set(x, 0.63 + 0.45, z);
     group.add(m);
     kit.box(x, 1.53, z, w + (w > 1 ? 0 : 0.06), 0.06, d + (d > 1 ? 0 : 0.06), 0xc8ccd0, { mat: 'metal' });
   }
+
+  // The bay's edge: only a low curb in hazard stripes (open air: shots fly across, feet can't),
+  // with the parapet's ends capped where it meets the bay.
+  const curb = (x: number, z: number, w: number, d: number) => {
+    kit.box(x, 0, z, w, 0.14, d, 0xf2c020, { mat: 'satin' });
+    const n = Math.max(1, Math.round(Math.max(w, d) / 0.5));
+    for (let i = 0; i < n; i += 2) {
+      const t = -0.5 + (i + 0.5) / n;
+      kit.box(x + (w > d ? t * w : 0), 0.001, z + (w > d ? 0 : t * d), w > d ? w / n : w + 0.01, 0.141, w > d ? d + 0.01 : d / n, 0x1a1a1a, { mat: 'satin', shadow: false });
+    }
+  };
+  curb(-B - 0.07, (bayZ - hz) / 2, 0.14, bayD);
+  curb(B + 0.07, (bayZ - hz) / 2, 0.14, bayD);
+  curb(-(B + J) / 2, bayZ + 0.07, B - J, 0.14);
+  curb((B + J) / 2, bayZ + 0.07, B - J, 0.14);
+  for (const sx of [-1, 1]) kit.box(sx * (B + 0.3), 0, -hz - 0.3, 0.6, 1.6, 0.6, 0x8e8a82, { mat: 'rough' });
+  { const c = ctx.sub(); towerCrane(c.kit, J, bayZ, tipZ, s); c.kit.flush(); }
 
   // Cover.
   for (const b of ctx.boxes('stairhouse')) { const s = ctx.sub(); stairHouse(s.kit, b); s.kit.flush(); ctx.occluder(s.obj, b, b.h + 1); }
@@ -207,40 +308,18 @@ export const highrise: ThemeFn = (ctx) => {
     return { s, v: 1.2 + r() * 1.5 };
   });
 
-  // A tower crane on the next building up the back, its load swinging.
-  const crane = new THREE.Group();
+  // The crane's hook, hanging from its trolley just short of the tip and swinging in the wind.
+  const hook = new THREE.Group();
   {
-    const k = new Kit(crane);
-    for (let y = 0; y < 48; y += 2) {
-      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.box(sx * 0.8, y - 40, sz * 0.8, 0.12, 2, 0.12, 0xe8b830, { mat: 'satin', shadow: false });
-      k.box(0, y - 40, 0.8, 1.6, 0.08, 0.08, 0xe8b830, { mat: 'satin', shadow: false, rx: 0.9 });
-    }
+    const k = new Kit(hook);
+    k.box(0, -6, 0, 0.04, 6, 0.04, 0x2a2a2a, { shadow: false });
+    k.box(0, -6.6, 0, 0.5, 0.6, 0.3, 0xc04a2a, { mat: 'satin', shadow: false });
+    k.cyl(0, -7.0, 0, 0.14, 0.4, 0x3a3e44, { seg: 8, mat: 'metal', shadow: false });
     k.flush();
-    crane.position.set(-hx - 16, 0, -hz - 14);
-    group.add(crane);
+    hook.position.set(J + 0.9, -1.6, tipZ + 0.8);
+    group.add(hook);
   }
-  const jib = new THREE.Group();
-  {
-    const k = new Kit(jib);
-    k.box(10, 0, 0, 26, 0.9, 0.9, 0xe8b830, { mat: 'satin', shadow: false });
-    k.box(-5, 0, 0, 8, 0.7, 0.8, 0xe8b830, { mat: 'satin', shadow: false });
-    k.box(-7.5, -1.6, 0, 2.4, 1.6, 1.6, 0x8a8e94, { mat: 'rough', shadow: false });
-    k.box(0, 0.9, 0, 1.6, 2.4, 1.6, 0xe8b830, { mat: 'satin', shadow: false });
-    k.box(0.6, 0.2, 0.9, 1.2, 1, 0.05, 0x2a3a4a, { mat: 'glossy', shadow: false });
-    k.flush();
-    jib.position.set(0, 8, 0);
-    crane.add(jib);
-  }
-  const cable = new THREE.Group();
-  {
-    const k = new Kit(cable);
-    k.box(0, -9, 0, 0.06, 9, 0.06, 0x2a2a2a, { shadow: false });
-    k.box(0, -9.8, 0, 3.4, 0.8, 1.2, 0xc04a2a, { mat: 'satin', shadow: false }); // a bundle of steel beams
-    k.flush();
-    cable.position.set(17, 0, 0);
-    jib.add(cable);
-  }
-  const craneLight = glowSprite(-hx - 16, 11.5, -hz - 14, 1.6, 0xff3030, 1);
+  const craneLight = glowSprite(0, 6.4 * s + 0.4, bayZ - 1.6 * s, 1.2, 0xff3030, 1);
   group.add(craneLight);
 
   // A helicopter circling out past the far corner.
@@ -281,9 +360,8 @@ export const highrise: ThemeFn = (ctx) => {
       tickWind(f.time);
       for (const fan of fans) fan.rotation.y = f.time * 9;
       for (const c of clouds) { c.s.position.x += c.v * f.dt; if (c.s.position.x > 100) c.s.position.x = -100; }
-      jib.rotation.y = Math.sin(f.time * 0.08) * 0.9 + 0.4;
-      cable.rotation.z = Math.sin(f.time * 0.9) * 0.08;
-      cable.rotation.x = Math.sin(f.time * 0.7 + 1) * 0.06;
+      hook.rotation.z = Math.sin(f.time * 0.9) * 0.05;
+      hook.rotation.x = Math.sin(f.time * 0.7 + 1) * 0.04;
       const on = Math.sin(f.time * 3) > 0.6;
       (craneLight.material as THREE.SpriteMaterial).opacity = on ? 1 : 0.1;
       for (const s of blink) (s.material as THREE.SpriteMaterial).opacity = on ? 0.95 : 0.1;
