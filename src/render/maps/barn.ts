@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import type { Box, MoverDef } from '../../sim/types';
+import { TRACTOR_ROUTE } from '../../sim/maps';
 import { clearSpot } from '../../sim/powerups';
-import { canvasTex, css, floorMesh, Kit, rng, speckle, tickWind, windMat } from './kit';
+import { canvasTex, css, floorMesh, glowSprite, Kit, rng, speckle, tickWind, windMat } from './kit';
 import { fence, shade, tree } from './props';
 import type { ThemeFn } from './theme';
 
 /**
  * Barn: a farmyard in late afternoon sun. A red barn you can run through (its roof lifts away
- * when you're inside or behind it), hay, a tractor, a coop with chickens pecking about, corn
+ * when you're inside or behind it), hay, tractors (one driven back and forth in a zigzag), a coop with chickens, corn
  * fields and a windmill turning in the distance.
  */
 
@@ -54,16 +55,16 @@ function roundBale(k: Kit, b: Box, seed: number) {
   });
 }
 
-function tractor(k: Kit, b: Box) {
-  const G = 0x3a7a3a, Y = 0xe8b830;
+/** A tractor; the farmer's moving one is red, so it never reads as a parked (cover) one. */
+function tractor(k: Kit, b: Box, G = 0x3a7a3a, Y = 0xe8b830, cab = true) {
   k.at(b.x, 0, b.z, 0, () => {
     const L = b.w, W = b.d;
     k.box(L * 0.12, 0.55, 0, L * 0.55, 0.65, W * 0.42, G, { mat: 'glossy' }); // hood
     k.box(L * 0.36, 1.05, 0.18, 0.09, 0.6, 0.09, 0x2a2a2a, { mat: 'metal' }); // exhaust
     k.box(-L * 0.18, 0.5, 0, L * 0.36, 0.5, W * 0.62, G, { mat: 'glossy' }); // body
     k.box(-L * 0.2, 1.0, 0, L * 0.3, 0.06, W * 0.6, 0x2a2a2a, { mat: 'satin' }); // floor
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(-L * 0.2 + sx * L * 0.14, 1.05, sz * W * 0.27, 0.06, 0.95, 0.06, 0x222222, { mat: 'metal' }); // cab posts
-    k.box(-L * 0.2, 1.98, 0, L * 0.36, 0.1, W * 0.66, G, { mat: 'glossy' }); // roof
+    if (cab) for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(-L * 0.2 + sx * L * 0.14, 1.05, sz * W * 0.27, 0.06, 0.95, 0.06, 0x222222, { mat: 'metal' }); // cab posts
+    if (cab) k.box(-L * 0.2, 1.98, 0, L * 0.36, 0.1, W * 0.66, G, { mat: 'glossy' }); // roof
     k.box(-L * 0.24, 1.05, 0, 0.36, 0.36, 0.42, 0x333333, { mat: 'satin' }); // seat
     // Big rear wheels and small front ones (yellow hubs).
     for (const sz of [-1, 1]) {
@@ -93,39 +94,56 @@ function trough(k: Kit, b: Box) {
   for (const s of [-1, 1]) k.box(b.x + s * (b.w / 2 - 0.2), 0, b.z, 0.12, 0.12, b.d + 0.1, 0x5a5f64, { mat: 'metal' });
 }
 
-const HORSE_COATS = [0x7a4a2a, 0x3a2a22, 0xc8b8a0, 0x9a6a3a];
-
-/** A horse facing +x, legs as separate pivots so it can walk. */
-function horse(m: MoverDef): { obj: THREE.Group; legs: THREE.Object3D[]; head: THREE.Object3D } {
+/** The farmer at the wheel of his tractor (yusef 2026-12-02), facing +x: the tractor, and him on it. */
+function farmerTractor(): { obj: THREE.Group; body: THREE.Group; head: THREE.Group; arms: THREE.Object3D[]; wheels: THREE.Object3D[]; puff: THREE.Vector3 } {
   const obj = new THREE.Group();
-  const coat = HORSE_COATS[(m.variant ?? 0) % HORSE_COATS.length], dark = shade(coat, 0.55);
-  const k = new Kit(obj);
-  k.sphere(0, 1.2, 0, 0.5, coat, { seg: 12, sy: 0.75 });
-  k.part(new THREE.CylinderGeometry(0.42, 0.42, 1.1, 12), coat, 0, 1.2, 0, { rz: Math.PI / 2, mat: 'satin' });
-  k.sphere(-0.55, 1.22, 0, 0.44, coat, { seg: 12, sy: 0.85, mat: 'satin' });
-  k.sphere(0.55, 1.2, 0, 0.42, coat, { seg: 12, sy: 0.85, mat: 'satin' });
-  k.box(-0.95, 0.75, 0, 0.12, 0.6, 0.14, dark, { rz: -0.35, mat: 'rough' }); // tail
+  const body = new THREE.Group();
+  obj.add(body);
+  const L = 3.2, W = 1.8;
+  const k = new Kit(body);
+  tractor(k, { x: 0, z: 0, w: L, d: W, h: 2.2 } as Box, 0xb8302a, 0xe8e0d0, false); // open top, so you see him
   k.flush();
-  const head = new THREE.Group();
-  head.position.set(0.8, 1.45, 0);
-  const hk = new Kit(head);
-  hk.box(0.15, 0, 0, 0.3, 0.75, 0.28, coat, { rz: -0.55, mat: 'satin' }); // neck
-  hk.box(0.12, 0.05, 0, 0.12, 0.7, 0.06, dark, { rz: -0.55, mat: 'rough' }); // mane
-  hk.box(0.55, 0.42, 0, 0.55, 0.24, 0.22, coat, { rz: 0.5, mat: 'satin' }); // head
-  hk.box(0.3, 0.68, 0.06, 0.05, 0.14, 0.04, dark); hk.box(0.3, 0.68, -0.06, 0.05, 0.14, 0.04, dark); // ears
-  hk.flush();
-  obj.add(head);
-  const legs: THREE.Object3D[] = [];
-  for (const [x, z] of [[0.55, 0.18], [0.55, -0.18], [-0.55, 0.18], [-0.55, -0.18]] as const) {
-    const leg = new THREE.Group();
-    leg.position.set(x, 0.95, z);
-    const lk = new Kit(leg);
-    lk.box(0, -0.95, 0, 0.13, 0.95, 0.13, coat, { mat: 'satin' });
-    lk.box(0, -0.95, 0, 0.15, 0.12, 0.15, 0x2a2420, { mat: 'rough' }); // hoof
-    lk.flush();
-    obj.add(leg); legs.push(leg);
+  // Wheels that turn: tread blocks round each tyre.
+  const wheels: THREE.Object3D[] = [];
+  for (const [x, y, r, w] of [[-L * 0.24, 0.78, 0.8, 0.44], [L * 0.3, 0.4, 0.42, 0.3]] as const) for (const sz of [-1, 1]) {
+    const g = new THREE.Group(); g.position.set(x, y, sz * (W / 2 - (r > 0.5 ? 0.21 : 0.3)));
+    const wk = new Kit(g);
+    for (let i = 0; i < (r > 0.5 ? 14 : 9); i++) { const a = (i / (r > 0.5 ? 14 : 9)) * Math.PI * 2; wk.box(Math.cos(a) * r, Math.sin(a) * r - 0.05, 0, 0.12, 0.1, w + 0.02, 0x141414, { mat: 'rough', rz: a }); }
+    wk.box(0, -0.04, 0, r * 0.5, 0.08, w + 0.04, 0xc89a20, { mat: 'satin' }); // a hub spoke, so the turning shows
+    wk.flush();
+    obj.add(g); wheels.push(g);
   }
-  return { obj, legs, head };
+  // Him: overalls, a plaid shirt, a straw hat, a big beard.
+  const seat = new THREE.Vector3(-L * 0.24, 1.42, 0);
+  const fk = new Kit(body);
+  fk.box(seat.x, seat.y - 0.05, 0, 0.36, 0.25, 0.46, 0x2a4a7a, { mat: 'rough' }); // his lap
+  for (const sz of [-1, 1]) fk.box(seat.x + 0.28, seat.y - 0.45, sz * 0.12, 0.14, 0.5, 0.14, 0x2a4a7a, { mat: 'rough' }); // shins
+  fk.box(seat.x, seat.y + 0.15, 0, 0.3, 0.5, 0.44, 0xa83a2a, { mat: 'rough' }); // the shirt
+  fk.box(seat.x + 0.151, seat.y + 0.15, 0, 0.01, 0.46, 0.3, 0x2a4a7a, { mat: 'rough' }); // the bib
+  for (const sz of [-1, 1]) fk.box(seat.x + 0.155, seat.y + 0.2, sz * 0.12, 0.01, 0.42, 0.05, 0x2a4a7a); // straps
+  fk.cyl(seat.x + 0.42, seat.y + 0.2, 0, 0.2, 0.04, 0x1a1a1a, { rz: -1.1, mat: 'satin' }); // the steering wheel
+  fk.flush();
+  const head = new THREE.Group();
+  head.position.set(seat.x, seat.y + 0.55, 0);
+  const hk = new Kit(head);
+  hk.sphere(0, 0.08, 0, 0.14, 0xe0b090, { seg: 10 });
+  hk.box(0.06, -0.06, 0, 0.12, 0.18, 0.2, 0xd8d0c0, { mat: 'rough' }); // beard
+  hk.cyl(0, 0.16, 0, 0.32, 0.03, 0xd8b860, { seg: 16, mat: 'rough' }); // hat brim
+  hk.cyl(0, 0.18, 0, 0.15, 0.14, 0xd8b860, { seg: 12, mat: 'rough', r2: 0.13 });
+  hk.box(0, 0.19, 0, 0.31, 0.03, 0.31, 0x7a2a1a); // hat band (inside the crown)
+  hk.flush();
+  body.add(head);
+  const arms: THREE.Object3D[] = [];
+  for (const sz of [-1, 1]) {
+    const a = new THREE.Group(); a.position.set(seat.x, seat.y + 0.32, sz * 0.24);
+    const ak = new Kit(a);
+    ak.box(0.2, -0.05, 0, 0.42, 0.11, 0.11, 0xa83a2a, { mat: 'rough', rz: -0.5 });
+    ak.sphere(0.4, -0.18, 0, 0.06, 0xe0b090, { seg: 8 });
+    ak.flush();
+    body.add(a); arms.push(a);
+  }
+  obj.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true; });
+  return { obj, body, head, arms, wheels, puff: new THREE.Vector3(L * 0.36, 1.7, 0.18) };
 }
 
 /** A chicken (a few ellipsoids), facing +x. Its own little kit so it can walk. */
@@ -155,9 +173,13 @@ export const barn: ThemeFn = (ctx) => {
       g.strokeStyle = css(0x8a7048, 0.85); g.lineWidth = (wd / W) * w;
       g.beginPath(); g.moveTo(px(a), pz(b)); g.lineTo(px(c), pz(d)); g.stroke();
     }
-    // The paddocks: trampled dirt where the horses walk their rounds.
-    g.fillStyle = css(0x8a7048, 0.6);
-    for (const sx of [-1, 1]) { const x0 = px(sx < 0 ? -16.2 : 5.4), x1 = px(sx < 0 ? -5.4 : 16.2); g.fillRect(x0, pz(7.8), x1 - x0, pz(11.6) - pz(7.8)); }
+    // The tractor's run: a churned dirt zigzag with tyre ruts in it.
+    const zig = TRACTOR_ROUTE.slice(0, 7);
+    g.lineJoin = 'round';
+    for (const [c, wd, a] of [[0x8a7048, 2.8, 0.75], [0x6a5434, 0.35, 0.8]] as const) for (const off of c === 0x6a5434 ? [-0.62, 0.62] : [0]) {
+      g.strokeStyle = css(c, a); g.lineWidth = (wd / W) * w;
+      g.beginPath(); zig.forEach((p, i) => (i ? g.lineTo(px(p.x), pz(p.z + off)) : g.moveTo(px(p.x), pz(p.z + off)))); g.stroke();
+    }
     const r = rng(9);
     for (let i = 0; i < 900; i++) { g.fillStyle = css(r() < 0.5 ? 0x6a5434 : 0xa08860, 0.5); g.fillRect(r() * w, r() * h, 2 + r() * 3, 2 + r() * 2); }
     // The hideout's floor: straw-strewn boards.
@@ -308,12 +330,16 @@ export const barn: ThemeFn = (ctx) => {
     return { g, home, x: home.x, z: home.z, tx: home.x, tz: home.z, wait: i * 0.7, seed: rng(100 + ci * 3 + i) };
   }));
 
-  const herd: { legs: THREE.Object3D[]; head: THREE.Object3D; ph: number }[] = [];
-  const mover = (m: MoverDef, i: number) => {
-    const h = horse(m);
-    herd.push({ legs: h.legs, head: h.head, ph: i * 1.7 });
-    return h.obj;
+  const rigs: (ReturnType<typeof farmerTractor> & { last: THREE.Vector3; roll: number })[] = [];
+  const mover = (m: MoverDef) => {
+    void m;
+    const t = farmerTractor();
+    rigs.push({ ...t, last: new THREE.Vector3(NaN, 0, 0), roll: 0 });
+    return t.obj;
   };
+  // Exhaust: grey puffs from the stack, drifting up and fading.
+  const smoke = Array.from({ length: 14 }, () => { const s = glowSprite(0, -10, 0, 0.5, 0x6a6a6a, 0); s.material.blending = THREE.NormalBlending; group.add(s); return { s, t: 1 }; });
+  let nextPuff = 0, puffAt = 0;
 
   return {
     mover,
@@ -321,11 +347,32 @@ export const barn: ThemeFn = (ctx) => {
     update: (f) => {
       tickWind(f.time);
       wheel.rotation.x = f.time * 1.3;
-      // The horses' walk: legs swing in diagonal pairs, the head nods with each step.
-      for (const h of herd) {
-        const t = f.time * 5.2 + h.ph;
-        h.legs.forEach((l, j) => { l.rotation.z = Math.sin(t + (j === 0 || j === 3 ? 0 : Math.PI)) * 0.35; });
-        h.head.rotation.z = Math.sin(t * 2) * 0.05;
+      // The tractor: wheels turn with the ground it covers, it bounces over the ruts, the farmer
+      // steers into each turn and looks about; the stack puffs smoke.
+      for (const rg of rigs) {
+        const p = rg.obj.position;
+        const moved = Number.isNaN(rg.last.x) ? 0 : Math.hypot(p.x - rg.last.x, p.z - rg.last.z);
+        rg.last.copy(p);
+        rg.roll += moved;
+        rg.wheels.forEach((w, i) => { w.rotation.z = -rg.roll / (i < 2 ? 0.8 : 0.42); });
+        rg.body.position.y = Math.abs(Math.sin(f.time * 9)) * 0.03;
+        rg.body.rotation.x = Math.sin(f.time * 6.3) * 0.015;
+        rg.head.rotation.y = Math.sin(f.time * 0.7) * 0.6;
+        rg.arms.forEach((a, i) => { a.rotation.x = Math.sin(f.time * 1.3) * 0.15 * (i ? 1 : -1); });
+        nextPuff -= f.dt;
+        if (nextPuff <= 0) {
+          nextPuff = 0.18;
+          const sp = smoke[puffAt++ % smoke.length];
+          const w = rg.puff.clone(); rg.obj.localToWorld(w);
+          sp.s.position.copy(w); sp.t = 0;
+        }
+      }
+      for (const sp of smoke) {
+        if (sp.t >= 1) continue;
+        sp.t = Math.min(1, sp.t + f.dt / 1.4);
+        sp.s.position.y += f.dt * 0.9; sp.s.position.x += f.dt * 0.3;
+        sp.s.scale.setScalar(0.35 + sp.t * 1.1);
+        sp.s.material.opacity = 0.45 * (1 - sp.t);
       }
       for (const h of hens) {
         const dx = h.tx - h.x, dz = h.tz - h.z, d = Math.hypot(dx, dz);
