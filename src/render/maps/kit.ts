@@ -244,11 +244,12 @@ const windMats = new Map<string, THREE.MeshStandardMaterial>();
  * A vertex-colored material that sways in the wind: the higher a vertex (world y, since kit
  * geometry is baked in place), the more it moves. For foliage, corn, laundry, flags.
  */
-export function windMat(kind: MatKind = 'matte', strength = 0.05, speed = 1.6): THREE.MeshStandardMaterial {
-  const key = `${kind}:${strength}:${speed}`;
+export function windMat(kind: MatKind = 'matte', strength = 0.05, speed = 1.6, cutout?: THREE.Texture): THREE.MeshStandardMaterial {
+  const key = `${kind}:${strength}:${speed}:${cutout?.uuid ?? ''}`;
   let m = windMats.get(key);
   if (m) return m;
-  m = new THREE.MeshStandardMaterial({ ...MAT_PARAMS[kind], vertexColors: true });
+  // `cutout`: an alpha-tested texture (blossom or leaf cards).
+  m = new THREE.MeshStandardMaterial({ ...MAT_PARAMS[kind], vertexColors: true, ...(cutout ? { map: cutout, alphaTest: 0.5 } : {}) });
   m.side = THREE.DoubleSide;
   m.userData.shared = true;
   m.userData.wind = true;
