@@ -4,65 +4,209 @@ import { onAudioPrefs, sfxGain } from '../audioPrefs';
 const SFX_MASTER = 0.5; // full volume on the Sound effects slider
 
 /**
+ * Where the sounds are heard from, built fresh each frame by main.ts. With it, sounds are placed:
+ * panned by where they are on screen and quieter the further they are from you, so an enemy
+ * shooting off to the left sounds off to the left. Without it everything plays centred.
+ */
+export interface AudioView {
+  /** Your slot (-1 when nobody is yours: a watch tab). */
+  me: number;
+  /** Where player i is, if they're in the match. */
+  pos(i: number): { x: number; z: number } | null;
+  /** Where a spot on the ground sits for the ear: pan -1..1 and 0..1 loudness. */
+  place(x: number, z: number): Placement;
+  /** On your side (yourself or a teammate). */
+  mine(i: number): boolean;
+  /** The Blitz is over with this win (the whole series, not just one game). */
+  seriesDone: boolean;
+}
+export interface Placement { pan: number; near: number; offscreen: boolean }
+
+/** Full volume within this many metres of you... */
+export const NEAR_M = 5;
+/** ...then half as loud every this many metres more (an arena is about 40 m across). */
+export const FALLOFF_M = 15;
+/** The quietest a far sound gets (it still has to be heard). */
+export const FAR_FLOOR = 0.3;
+
+/**
+ * The ear's view of a spot: `ndcX`/`ndcY` are its screen position (-1..1 is on screen), `dist`
+ * its distance from you in metres (null: nobody to measure from, so no falloff).
+ */
+export function placement(ndcX: number, ndcY: number, dist: number | null): Placement {
+  const offscreen = Math.abs(ndcX) > 1.02 || Math.abs(ndcY) > 1.02;
+  const pan = Math.max(-1, Math.min(1, ndcX)) * 0.8;
+  let near = dist === null ? 1 : 1 / (1 + Math.max(0, dist - NEAR_M) / FALLOFF_M);
+  if (offscreen) near *= 0.75;
+  return { pan, near: Math.max(FAR_FLOOR, Math.min(1, near)), offscreen };
+}
+
+/** The safety clipper's curve: straight up to KNEE, then easing into CEIL. */
+export function softClip(n = 2049, knee = 0.8, ceil = 0.98): Float32Array<ArrayBuffer> {
+  const c = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x);
+    c[i] = Math.sign(x) * (a <= knee ? a : knee + (ceil - knee) * Math.tanh((a - knee) / (ceil - knee)));
+  }
+  return c;
+}
+
+/** One sound's mix: where it is, how loud, and whether it's someone else's (a little darker). */
+interface Spot { pan: number; gain: number; theirs: boolean; offscreen: boolean }
+const CENTRE: Spot = { pan: 0, gain: 1, theirs: false, offscreen: false };
+
+/** At most this many of one kind of sound starting inside VOICE_WINDOW seconds (a 6-player volley stays readable). */
+const VOICE_CAP = 4;
+const VOICE_WINDOW = 0.09;
+
+/** Sounds that are about the match, not a place in it: always centred, never capped. */
+const UI_SOUNDS = new Set<SimEvent['type']>(['countdown', 'clock', 'overtime', 'matchWon', 'roundWon', 'roundStart', 'eightTurn', 'eightGroups', 'eightWin', 'eightLive']);
+
+/**
  * Placeholder sounds synthesized with WebAudio, so every action has audio
  * from day one. Swap for recorded samples later without touching the sim.
+ *
+ * Routing: every sound gets its own little bus (gain, a touch of low-pass for other players'
+ * sounds, a stereo pan) into the master (the Sound effects slider), then a "hurt" low-pass that
+ * dips when you get hit, then a limiter so a busy 6-player fight never clips.
  */
 export class Sfx {
-  private ctx: AudioContext | null = null;
+  private ctx: BaseAudioContext | null = null;
   private master: GainNode | null = null;
+  private hurtTone: BiquadFilterNode | null = null;
   private noise: AudioBuffer | null = null;
+  /** The bus the sound being built goes into, and its pitch wobble. */
+  private out: AudioNode | null = null;
+  private rate = 1;
+  private recent = new Map<string, number[]>();
 
   constructor() {
     onAudioPrefs(() => { if (this.ctx && this.master) this.master.gain.setTargetAtTime(SFX_MASTER * sfxGain(), this.ctx.currentTime, 0.03); });
   }
 
   /** The AudioContext once a gesture has unlocked audio (the music shares it). */
-  get context() { return this.ctx; }
+  get context() { return this.ctx instanceof AudioContext ? this.ctx : null; }
 
   /** Browsers only allow audio after a user gesture. */
   unlock() {
-    if (this.ctx) { void this.ctx.resume(); return; }
-    this.ctx = new AudioContext();
-    this.master = this.ctx.createGain();
+    if (this.ctx) { if (this.ctx instanceof AudioContext) void this.ctx.resume(); return; }
+    this.attach(new AudioContext());
+  }
+
+  /** Build the mix on a context (an OfflineAudioContext in tools/measure-sfx). */
+  attach(ctx: BaseAudioContext) {
+    this.ctx = ctx;
+    this.master = ctx.createGain();
     this.master.gain.value = SFX_MASTER * sfxGain();
-    this.master.connect(this.ctx.destination);
-    const len = this.ctx.sampleRate;
-    this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    this.hurtTone = ctx.createBiquadFilter();
+    this.hurtTone.type = 'lowpass';
+    this.hurtTone.frequency.value = 20000;
+    this.hurtTone.Q.value = 0.5;
+    // A brickwall-ish limiter: anything over -4 dBFS is squashed hard and fast, so stacked sounds never clip.
+    const lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = -4;
+    lim.knee.value = 0;
+    lim.ratio.value = 20;
+    lim.attack.value = 0.002;
+    lim.release.value = 0.15;
+    // A last soft clip for the few milliseconds a sharp crack gets past the limiter: clean below
+    // 0.8, then rounded off just short of full scale, so nothing ever hard-clips.
+    const clip = ctx.createWaveShaper();
+    clip.curve = softClip();
+    clip.oversample = '2x';
+    this.master.connect(this.hurtTone).connect(lim).connect(clip).connect(ctx.destination);
+    const len = ctx.sampleRate;
+    this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
   }
 
+  /** A bus for one sound, placed in the mix. */
+  private bus(spot: Spot, level: number) {
+    const { ctx, master } = this;
+    if (!ctx || !master) return null;
+    const g = ctx.createGain();
+    g.gain.value = level * spot.gain;
+    let tail: AudioNode = g;
+    if (spot.theirs || spot.offscreen) {
+      // Other players' sounds sit a little behind yours; off-screen ones are muffled.
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = spot.offscreen ? 3500 : 7000;
+      lp.Q.value = 0.5;
+      tail = tail.connect(lp);
+    }
+    if (spot.pan !== 0) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = spot.pan;
+      tail = tail.connect(p);
+    }
+    tail.connect(master);
+    return g;
+  }
+
+  /** Too many of the same sound at once? (Skipped ones would only add mud and clipping.) */
+  private capped(key: string) {
+    if (!this.ctx) return true;
+    const now = this.ctx.currentTime;
+    const list = (this.recent.get(key) ?? []).filter((t) => now - t < VOICE_WINDOW);
+    if (list.length >= VOICE_CAP) { this.recent.set(key, list); return true; }
+    list.push(now);
+    this.recent.set(key, list);
+    return false;
+  }
+
   private burst(opts: { dur: number; gain: number; freq: number; q?: number; type?: BiquadFilterType; delay?: number }) {
-    const { ctx, master, noise } = this;
-    if (!ctx || !master || !noise) return;
+    const { ctx, noise } = this;
+    const out = this.out ?? this.master;
+    if (!ctx || !out || !noise) return;
     const t = ctx.currentTime + (opts.delay ?? 0);
     const src = ctx.createBufferSource();
     src.buffer = noise;
     const f = ctx.createBiquadFilter();
     f.type = opts.type ?? 'bandpass';
-    f.frequency.value = opts.freq;
+    f.frequency.value = opts.freq * this.rate;
     f.Q.value = opts.q ?? 1;
     const g = ctx.createGain();
     g.gain.setValueAtTime(opts.gain, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + opts.dur);
-    src.connect(f).connect(g).connect(master);
+    src.connect(f).connect(g).connect(out);
     src.start(t, Math.random() * 0.5, opts.dur + 0.05);
   }
 
   private tone(opts: { freq: number; to?: number; dur: number; gain: number; type?: OscillatorType; delay?: number }) {
-    const { ctx, master } = this;
-    if (!ctx || !master) return;
+    const { ctx } = this;
+    const out = this.out ?? this.master;
+    if (!ctx || !out) return;
     const t = ctx.currentTime + (opts.delay ?? 0);
     const o = ctx.createOscillator();
     o.type = opts.type ?? 'sine';
-    o.frequency.setValueAtTime(opts.freq, t);
-    if (opts.to) o.frequency.exponentialRampToValueAtTime(opts.to, t + opts.dur);
+    o.frequency.setValueAtTime(opts.freq * this.rate, t);
+    if (opts.to) o.frequency.exponentialRampToValueAtTime(opts.to * this.rate, t + opts.dur);
     const g = ctx.createGain();
     g.gain.setValueAtTime(opts.gain, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + opts.dur);
-    o.connect(g).connect(master);
+    o.connect(g).connect(out);
     o.start(t);
     o.stop(t + opts.dur + 0.05);
+  }
+
+  /** Notes of a short sting, one after another (frequencies in Hz). */
+  private notes(freqs: number[], step: number, dur: number, gain: number, type: OscillatorType = 'triangle', delay = 0) {
+    freqs.forEach((f, i) => {
+      this.tone({ freq: f, dur, gain, type, delay: delay + i * step });
+      this.tone({ freq: f * 2, dur: dur * 0.7, gain: gain * 0.3, type: 'sine', delay: delay + i * step });
+    });
+  }
+
+  /** You got hit: the whole mix goes muffled for a moment, like your ears are ringing. */
+  private muffle() {
+    const { ctx, hurtTone } = this;
+    if (!ctx || !hurtTone) return;
+    const t = ctx.currentTime;
+    hurtTone.frequency.cancelScheduledValues(t);
+    hurtTone.frequency.setValueAtTime(700, t);
+    hurtTone.frequency.setTargetAtTime(20000, t + 0.08, 0.22);
   }
 
   /**
@@ -84,9 +228,63 @@ export class Sfx {
     }
   }
 
-  play(events: SimEvent[]) {
-    if (sfxGain() === 0) return; // muted: don't build the nodes
+  /** Where an event happens, for placing it (null: it's about the match, play it centred). */
+  private static where(e: SimEvent, view: AudioView): { x: number; z: number } | null {
+    if (UI_SOUNDS.has(e.type)) return null;
+    if (e.type === 'shot' || e.type === 'grenade' || e.type === 'phase') return { x: e.fromX, z: e.fromZ };
+    if (e.type === 'tripwire') return { x: e.ax, z: e.az };
+    if ('x' in e && 'z' in e) return { x: e.x, z: e.z };
+    if ('player' in e) return view.pos(e.player);
+    return null;
+  }
+
+  /** Who made the sound (-1: the map, or nobody). */
+  private static who(e: SimEvent): number {
+    if (e.type === 'stormMark' || e.type === 'stormStrike') return e.owner;
+    if (e.type === 'hit') return e.by;
+    return 'player' in e ? e.player : -1;
+  }
+
+  play(events: SimEvent[], view?: AudioView) {
+    if (sfxGain() === 0 || !this.ctx) return; // muted: don't build the nodes
+    // Your kills this tick: the killing hit gets the kill sound, not the plain hit tick.
+    const me = view?.me ?? 0;
+    const killed = new Set<number>();
+    for (const e of events) if (e.type === 'eliminated' && e.by === me && e.player !== me) killed.add(e.player);
     for (const e of events) {
+      // Place it: panned to where it is on screen, quieter further away, other players' a bit darker.
+      let spot = CENTRE;
+      const at = view ? Sfx.where(e, view) : null;
+      if (view && at) {
+        const pl = view.place(at.x, at.z);
+        const who = Sfx.who(e);
+        spot = { pan: pl.pan, gain: pl.near, theirs: who !== me, offscreen: pl.offscreen };
+      }
+      if (!UI_SOUNDS.has(e.type) && this.capped(e.type)) continue;
+      // A little variety: ±5% pitch and ±1.5 dB, so repeated shots aren't machine-identical.
+      this.rate = 1 + (Math.random() - 0.5) * 0.1;
+      const vary = Math.pow(10, (Math.random() * 3 - 1.5) / 20);
+      this.out = this.bus(spot, UI_SOUNDS.has(e.type) ? 1 : vary);
+      try {
+        this.event(e, me, killed, view);
+      } finally {
+        this.out = null;
+        this.rate = 1;
+      }
+    }
+  }
+
+  /** Centred and steady, for sounds about you (hit confirms, hurt, stings) layered on a placed one. */
+  private centred(fn: () => void) {
+    const placed = this.out, rate = this.rate;
+    this.out = this.bus(CENTRE, 1);
+    this.rate = 1;
+    fn();
+    this.out = placed;
+    this.rate = rate;
+  }
+
+  private event(e: SimEvent, me: number, killed: Set<number>, view?: AudioView) {
       switch (e.type) {
         case 'shot':
           if (e.railshot) {
@@ -96,8 +294,10 @@ export class Sfx {
             this.burst({ dur: 0.9, gain: 0.45, freq: 500, q: 0.4, type: 'lowpass', delay: 0.02 });
           }
           // Crack + body + echo tail
-          this.burst({ dur: 0.08, gain: 0.9, freq: 3200, q: 0.7, type: 'highpass' });
-          this.tone({ freq: e.charged ? 120 : 180, to: 40, dur: e.charged ? 0.35 : 0.22, gain: 0.7, type: 'triangle' });
+          // (Less crack, more body than before: it was all transient and clipped.)
+          this.burst({ dur: 0.08, gain: 0.6, freq: 3200, q: 0.7, type: 'highpass' });
+          this.tone({ freq: e.charged ? 120 : 180, to: 40, dur: e.charged ? 0.35 : 0.22, gain: 0.85, type: 'triangle' });
+          this.burst({ dur: 0.12, gain: 0.35, freq: 700, q: 0.8, type: 'lowpass' });
           this.burst({ dur: 0.6, gain: 0.12, freq: 900, q: 0.5, delay: 0.06 });
           if (e.hit === null) this.burst({ dur: 0.05, gain: 0.25, freq: 2500, q: 4, delay: 0.03 }); // wall impact
           break;
@@ -107,8 +307,50 @@ export class Sfx {
           this.tone({ freq: 2500, dur: 0.12, gain: 0.06, type: 'sine' });
           break;
         case 'hit':
-          this.tone({ freq: e.damage > 1 ? 70 : 110, to: 35, dur: e.damage > 1 ? 0.5 : 0.3, gain: 0.9, type: 'sine' });
-          this.burst({ dur: 0.12, gain: 0.5, freq: 600, q: 1 });
+          if (e.player === me) {
+            // You got hit: a heavy, muffled body blow, a faint ring, and the whole mix dips for a moment.
+            this.centred(() => {
+              this.tone({ freq: 85, to: 30, dur: 0.45, gain: 0.95, type: 'sine' });
+              this.burst({ dur: 0.22, gain: 0.7, freq: 320, q: 0.7, type: 'lowpass' });
+              this.tone({ freq: 160, to: 70, dur: 0.18, gain: 0.35, type: 'square' });
+              this.tone({ freq: 3150, dur: 0.75, gain: 0.03, type: 'sine', delay: 0.06 });
+            });
+            this.muffle();
+          } else {
+            // The impact where it landed (quieter than before: the confirm carries it).
+            this.tone({ freq: e.damage > 1 ? 70 : 110, to: 35, dur: e.damage > 1 ? 0.5 : 0.3, gain: 0.55, type: 'sine' });
+            this.burst({ dur: 0.12, gain: 0.35, freq: 600, q: 1 });
+            // You hit them: a crisp bright tick (the kill sound replaces it on a killing shot).
+            if (e.by === me && !killed.has(e.player)) {
+              this.centred(() => {
+                this.tone({ freq: 2100, to: 1850, dur: 0.07, gain: 0.4, type: 'triangle' });
+                this.tone({ freq: 4200, dur: 0.05, gain: 0.12, type: 'sine' });
+                this.burst({ dur: 0.03, gain: 0.25, freq: 6000, q: 2, type: 'bandpass' });
+              });
+            }
+          }
+          break;
+        case 'eliminated':
+          // The explode + smoke: a crack, a deep boom, and the smoke hissing out, where they fell.
+          this.burst({ dur: 0.06, gain: 0.75, freq: 2200, q: 0.6, type: 'highpass' });
+          this.tone({ freq: 95, to: 30, dur: 0.65, gain: 0.9, type: 'sine' });
+          this.burst({ dur: 0.55, gain: 0.5, freq: 520, q: 0.5, type: 'lowpass', delay: 0.01 });
+          this.burst({ dur: 0.9, gain: 0.07, freq: 2600, q: 0.6, type: 'bandpass', delay: 0.12 });
+          if (e.player === me) {
+            // You died: a falling three-note sting under the boom.
+            this.centred(() => {
+              this.notes([523, 415, 311], 0.13, 0.32, 0.16, 'triangle', 0.08);
+              this.tone({ freq: 98, to: 73, dur: 0.7, gain: 0.12, type: 'square', delay: 0.08 });
+            });
+          } else if (e.by === me) {
+            // Your kill: a heavier confirm than a hit, two bright notes up and a punch underneath.
+            this.centred(() => {
+              this.tone({ freq: 1500, dur: 0.09, gain: 0.38, type: 'triangle' });
+              this.tone({ freq: 2250, dur: 0.22, gain: 0.38, type: 'triangle', delay: 0.07 });
+              this.tone({ freq: 4500, dur: 0.14, gain: 0.08, type: 'sine', delay: 0.07 });
+              this.tone({ freq: 110, to: 45, dur: 0.25, gain: 0.5, type: 'sine' });
+            });
+          }
           break;
         case 'ballHit':
           // Pool Brawl: a ball slams into someone.
@@ -159,12 +401,21 @@ export class Sfx {
           this.tone({ freq: 1320, dur: 0.18, gain: 0.18, type: 'sine' });
           this.tone({ freq: 1980, dur: 0.12, gain: 0.08, type: 'sine', delay: 0.04 });
           break;
-        case 'boltReady':
-          this.burst({ dur: 0.04, gain: 0.3, freq: 4200, q: 6 });
-          this.burst({ dur: 0.05, gain: 0.25, freq: 2600, q: 6, delay: 0.09 });
+        case 'boltReady': {
+          // Reloaded: the bolt racks back and slams home. Clear for you, a quiet tell for theirs.
+          const k = e.player === me ? 1 : 0.45;
+          this.burst({ dur: 0.045, gain: 0.9 * k, freq: 3200, q: 2.5 });
+          this.tone({ freq: 1400, to: 900, dur: 0.035, gain: 0.25 * k, type: 'triangle' });
+          this.burst({ dur: 0.06, gain: 1 * k, freq: 1900, q: 2.5, delay: 0.09 });
+          this.tone({ freq: 240, to: 120, dur: 0.07, gain: 0.45 * k, type: 'triangle', delay: 0.09 });
           break;
+        }
         case 'roll':
-          this.burst({ dur: 0.25, gain: 0.25, freq: 500, q: 0.6, type: 'lowpass' });
+          // A fast cloth-and-gear whoosh, then the thump of landing out of it.
+          this.burst({ dur: 0.3, gain: 0.8, freq: 900, q: 0.7, type: 'bandpass' });
+          this.burst({ dur: 0.2, gain: 0.3, freq: 2600, q: 1, type: 'bandpass', delay: 0.04 });
+          this.tone({ freq: 140, to: 60, dur: 0.12, gain: 0.5, type: 'sine', delay: 0.24 });
+          this.burst({ dur: 0.1, gain: 0.45, freq: 300, q: 0.8, type: 'lowpass', delay: 0.24 });
           break;
         case 'hot':
           // Heating up: a lightning crash, bigger each tier (Zeus gets the full thunder).
@@ -181,8 +432,9 @@ export class Sfx {
           this.lightning(1);
           break;
         case 'pickup':
-          this.tone({ freq: 660, to: 1320, dur: 0.14, gain: 0.16, type: 'sine' });
-          this.tone({ freq: 990, to: 1980, dur: 0.18, gain: 0.1, type: 'sine', delay: 0.06 });
+          this.tone({ freq: 660, to: 1320, dur: 0.14, gain: 0.45, type: 'sine' });
+          this.tone({ freq: 990, to: 1980, dur: 0.18, gain: 0.3, type: 'sine', delay: 0.06 });
+          this.tone({ freq: 1320, to: 2640, dur: 0.16, gain: 0.12, type: 'triangle', delay: 0.06 });
           break;
         case 'phase':
           // A quick electric zip.
@@ -291,9 +543,24 @@ export class Sfx {
         case 'respawn':
           this.tone({ freq: 330, to: 660, dur: 0.2, gain: 0.1, type: 'sine' });
           break;
-        case 'matchWon':
+        case 'matchWon': {
           if (e.timeUp) this.tone({ freq: 880, dur: 0.5, gain: 0.2, type: 'square' });
+          const d = e.timeUp ? 0.45 : 0.15;
+          const won = view ? view.mine(e.player) : e.player === me;
+          if (won && view?.seriesDone) {
+            // You took the whole Blitz: a full fanfare up to a held chord.
+            this.notes([392, 523, 659, 784], 0.11, 0.3, 0.2, 'triangle', d);
+            [523, 659, 784, 1047].forEach((f) => this.tone({ freq: f, dur: 1.4, gain: 0.1, type: 'triangle', delay: d + 0.5 }));
+            this.tone({ freq: 131, dur: 1.4, gain: 0.2, type: 'sine', delay: d + 0.5 });
+          } else if (won) {
+            // You won the game: a quick rising sting.
+            this.notes([523, 659, 784, 1047], 0.09, 0.28, 0.2, 'triangle', d);
+          } else if (me >= 0) {
+            // You lost it: a short falling sting.
+            this.notes([392, 330, 262], 0.14, 0.35, 0.14, 'triangle', d);
+          }
           break;
+        }
         case 'roundWon':
           this.tone({ freq: 523, dur: 0.2, gain: 0.15, type: 'triangle', delay: 0.3 });
           this.tone({ freq: 784, dur: 0.35, gain: 0.15, type: 'triangle', delay: 0.45 });
@@ -301,6 +568,5 @@ export class Sfx {
         default:
           break;
       }
-    }
   }
 }

@@ -1,4 +1,5 @@
 import { config } from '../config';
+import { settings } from '../settings';
 import type { LobbySlot } from '../net/lobby';
 import { MAPS } from '../sim/arena';
 import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, SERIES_WINS, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
@@ -22,6 +23,7 @@ const teamLabel = (t: number) => `${(TEAM_NAMES[t] ?? 'Team').toUpperCase()} TEA
  * the menu from other screens. Then the static SVG logo shows.
  */
 let logoIntroPlayed = (() => {
+  if (settings.reduceMotion === 'on') return true; // Settings > Accessibility
   try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 })();
 const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${logoSvg(false)}</span>`;
@@ -303,7 +305,7 @@ export class Hud {
       <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
       <p class="name-error"></p>${btn(action, label, true)}`;
     // Front screen and invite: your character with its color button under it; photo (tap to change) and name beside it.
-    const profileBox = (name: string, action: string, label: string, color: number, photo: string | null) => `
+    const profileBox = (name: string, action: string, color: number, photo: string | null) => `
       <div class="profile">
         <div class="model"><div class="stage" style="--c:${hex(PALETTE[color]?.hex ?? 0xffffff)}"></div>${colorButton(color)}</div>
         <div class="who">
@@ -314,19 +316,19 @@ export class Hud {
             <span class="photo-hint" data-id="pickphoto" role="button" tabindex="0">${photo ? 'Change photo' : 'Add a photo<br><small>optional</small>'}</span></div>
         </div>
       </div>
-      <p class="name-error"></p>${btn(action, label, true)}`;
+      <p class="name-error"></p>`;
     const footer = `<div class="foot"><button data-id="controls" class="linkish">Controls</button><button data-id="stats" class="linkish">Stats</button><button data-id="settings" class="linkish">Settings</button></div>`;
     let body = '';
     if (view.kind === 'menu') {
       body = `<p class="tag">Fast-paced arena shooter. Snipe your friends.</p>
-        ${profileBox(view.name, 'create', 'Create online match', view.color, view.photo)}
-        <div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Practice')}</div>
+        ${profileBox(view.name, 'create', view.color, view.photo)}
+        <div class="acts">${btn('create', 'Create online match', true)}<div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Practice')}</div></div>
         ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
         ${modeAllowed('eight') ? `<button data-id="eightpractice" class="linkish pool-practice">New: practice 8-Ball vs a bot</button>` : ''}
         <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
     } else if (view.kind === 'invite') {
-      body = `<p class="tag invite">You've been invited to a match.</p>${profileBox(view.name, 'join', 'Join match', view.color, view.photo)}${btn('cancel', 'Back')}
+      body = `<p class="tag invite">You've been invited to a match.</p>${profileBox(view.name, 'join', view.color, view.photo)}<div class="acts">${btn('join', 'Join match', true)}${btn('cancel', 'Back')}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
     } else if (view.kind === 'connecting') {
       body = `<p class="status"><span class="wait">${escapeHtml(view.status)}</span></p>${btn('cancel', 'Back')}`;
@@ -396,6 +398,7 @@ export class Hud {
     // Keep the logo node across re-renders, so its one-time intro isn't restarted or cut off.
     const logo = this.join.querySelector('h1');
     const intro = !logo && !logoIntroPlayed;
+    this.join.classList.toggle('front', view.kind === 'menu' || view.kind === 'invite');
     this.join.innerHTML = `<h1>${logo ? '' : logoHtml(intro)}</h1>${body}`;
     if (logo) this.join.querySelector('h1')!.replaceWith(logo);
     if (intro) startLogoIntro(this.join.querySelector<HTMLElement>('h1 .sf-logo-wrap'), this.lobbyWrap);

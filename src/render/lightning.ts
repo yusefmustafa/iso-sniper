@@ -11,6 +11,13 @@ const MAX_SEGS = 5000; // ribbon segments (each drawn twice: glow + core)
 const DEPTH = 5; // 2^5 = 32 segments on a main bolt (sky bolts go deeper)
 const BRANCH_DEPTH = 3;
 
+/** How dramatic a field's bolts are: halo width and strength, the return-stroke flare, thickness noise. */
+export interface BoltStyle { halo: number; haloA: number; stroke: number; thick: number }
+/** Zeus's sky bolts: heavy. */
+export const HEAVY: BoltStyle = { halo: 2.4, haloA: 0.3, stroke: 1.5, thick: 0.7 };
+/** Lightning crawling over a hot player (yusef: the heavy look was too hectic there): a slim halo, a light flare. */
+export const CALM: BoltStyle = { halo: 1.7, haloA: 0.2, stroke: 0.45, thick: 0.35 };
+
 export interface StrikeOpts { depth?: number; forks?: number; subForks?: boolean; rough?: number }
 
 interface Bolt {
@@ -33,14 +40,14 @@ const VERT = /* glsl */ `
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }`;
 const FRAG = /* glsl */ `
-  uniform vec3 uColor;
+  uniform vec3 uColor; uniform float uHalo;
   varying float vSide; varying float vA; varying float vK;
   void main() {
     float x = abs(vSide);
     if (vK > 0.5) {
       // The halo: a wide soft glow in the bolt's colour.
       float g = pow(1.0 - x, 2.2);
-      gl_FragColor = vec4(uColor * g * 0.3 * vA, 1.0);
+      gl_FragColor = vec4(uColor * g * uHalo * vA, 1.0);
       return;
     }
     // The channel: a white-hot core with a hard bright edge falling into colour.
@@ -61,7 +68,7 @@ export class LightningField {
   private bolts: Bolt[] = [];
   private seed = 7;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, private style: BoltStyle = HEAVY) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aSide', new THREE.BufferAttribute(this.side, 1).setUsage(THREE.DynamicDrawUsage));
@@ -69,7 +76,7 @@ export class LightningField {
     g.setAttribute('aK', new THREE.BufferAttribute(this.kind, 1).setUsage(THREE.DynamicDrawUsage));
     g.setDrawRange(0, 0);
     this.mat = new THREE.ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG, uniforms: { uColor: { value: new THREE.Color() } },
+      vertexShader: VERT, fragmentShader: FRAG, uniforms: { uColor: { value: new THREE.Color() }, uHalo: { value: style.haloA } },
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
     this.mesh = new THREE.Mesh(g, this.mat);
@@ -126,7 +133,7 @@ export class LightningField {
     const o = bolt.opts;
     const depth = o.depth ?? DEPTH;
     bolt.main = this.jag(bolt.a, bolt.b, depth, o.rough ?? 0.22);
-    bolt.thick = bolt.main.map(() => 0.65 + 0.7 * this.rnd());
+    bolt.thick = bolt.main.map(() => 1 - this.style.thick / 2 + this.style.thick * this.rnd());
     for (let i = 1; i < bolt.thick.length - 1; i++) bolt.thick[i] = (bolt.thick[i - 1] + bolt.thick[i] + bolt.thick[i + 1]) / 3;
     bolt.forks = [];
     const total = Math.hypot(bolt.b[0] - bolt.a[0], bolt.b[1] - bolt.a[1], bolt.b[2] - bolt.a[2]);
@@ -164,7 +171,7 @@ export class LightningField {
     };
     const strip = (pts: number[][], w0: number, a: number, thick?: number[]) => {
       // Twice: a wide soft halo, then the channel over it.
-      kind = 1; ribbon(pts, w0 * 2.4, a, thick);
+      kind = 1; ribbon(pts, w0 * this.style.halo, a, thick);
       kind = 0; ribbon(pts, w0, a, thick);
     };
     const ribbon = (pts: number[][], w0: number, a: number, thick?: number[]) => {
@@ -198,9 +205,9 @@ export class LightningField {
       if (b.restrikes > 0 && was > 0.5 && f <= 0.5) { b.restrikes--; b.life = b.max * 0.8; this.shape(b); }
       const flick = 0.65 + 0.35 * this.rnd();
       // The return stroke: the first instant of each (re)strike burns brighter and fatter.
-      const hot = f > 0.8 ? 1 + 1.5 * (f - 0.8) / 0.2 : 1;
+      const hot = f > 0.8 ? 1 + this.style.stroke * (f - 0.8) / 0.2 : 1;
       const a = Math.sqrt(Math.max(0, f)) * flick * amt * hot;
-      strip(b.main, b.width * (0.85 + 0.25 * hot), a, b.thick);
+      strip(b.main, b.width * (1 + 0.17 * (hot - 1)), a, b.thick);
       for (const fk of b.forks) strip(fk, b.width * 0.45, a * 0.75);
     }
     const g = this.mesh.geometry;

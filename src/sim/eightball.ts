@@ -383,7 +383,7 @@ export function cuePath(eight: EightState, t: EightTable, dx: number, dz: number
   if (ball >= 0 && best <= wall) {
     const gx = cue.x + dx * best, gz = cue.z + dz * best;
     const b = eight.balls[ball];
-    const ox = b.x - gx, oz = b.z - gz, ol = Math.hypot(ox, oz) || 1;
+    const ox = b.x - gx, oz = b.z - gz, ol = dhypot(ox, oz) || 1;
     return { ball, x: gx, z: gz, objDx: ox / ol, objDz: oz / ol, cut: Math.abs(dx * (ox / ol) + dz * (oz / ol)) };
   }
   const wx = cue.x + dx * Math.max(0, wall), wz = cue.z + dz * Math.max(0, wall);
