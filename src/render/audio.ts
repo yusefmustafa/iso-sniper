@@ -153,6 +153,16 @@ export class Sfx {
           this.tone({ freq: 90, to: 200 + 60 * e.tier, dur: 0.35, gain: 0.25, type: 'sawtooth' });
           this.burst({ dur: 0.5, gain: 0.08 + 0.03 * e.tier, freq: 2400, q: 0.7, type: 'highpass', delay: 0.05 });
           break;
+        case 'stormMark':
+          // Zeus takes aim: a rising electric whine under the mark.
+          this.tone({ freq: 220, to: 900, dur: 0.55, gain: 0.05, type: 'sawtooth' });
+          break;
+        case 'stormStrike':
+          // The crack of the bolt, then thunder rolling after it.
+          this.burst({ dur: 0.12, gain: 0.4, freq: 3000, q: 0.6, type: 'highpass' });
+          this.burst({ dur: 1.4, gain: 0.35, freq: 160, q: 0.4, type: 'lowpass', delay: 0.05 });
+          this.burst({ dur: 0.9, gain: 0.18, freq: 90, q: 0.4, type: 'lowpass', delay: 0.4 });
+          break;
         case 'pickup':
           this.tone({ freq: 660, to: 1320, dur: 0.14, gain: 0.16, type: 'sine' });
           this.tone({ freq: 990, to: 1980, dur: 0.18, gain: 0.1, type: 'sine', delay: 0.06 });

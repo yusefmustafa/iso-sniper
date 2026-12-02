@@ -83,7 +83,9 @@ export interface Settings {
   /** Game rule (host's pick online): how much a hot streak speeds you up (run, roll, reload), or off. */
   hotStreak: 'off' | 'mild' | 'normal' | 'strong';
   /** Game rule: kills in a row for the three hot tiers. */
-  hotKills: '2-3-5' | '3-4-6' | '1-2-3';
+  hotTiers: '3-4-5' | '2-3-4' | '1-2-3';
+  /** Game rule: tier 3 (Zeus) calls the lightning storm that stuns enemies. */
+  hotStorm: 'on' | 'off';
   /** Look only: the aura on a hot player. Gold energy (default), the player's colour, the first fire look, or none. */
   hotLook: 'surge' | 'energy' | 'color' | 'fire' | 'off';
   tripwireSnap: 'snap' | 'stay';
@@ -115,7 +117,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotKills: '2-3-5', hotLook: 'surge',
+  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotTiers: '3-4-5', hotStorm: 'on', hotLook: 'surge',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1 };
 
 function load(): Settings {
@@ -344,13 +346,18 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hotStreak', label: 'Hot streak', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). Kills in a row without dying make you hot: three tiers, each one faster to run, roll and reload. Dying ends it, and every Blitz game starts cold. Normal per tier: run +5%, roll +8% (same distance, shorter cooldown), reload +10% (0.9 s down to 0.69 s at tier 3). Mild is half that, Strong 1.5x.',
+    hint: 'Game rule (the host\'s pick applies online). Kills in a row without dying make you hot. Tier 1: lightning and +20% run speed. Tier 2: your rolls become Phase dashes (a roll\'s distance and cooldown). Tier 3: Zeus, a storm whose strikes stun your enemies. Roll and reload also get a little quicker each tier (8% and 10%). Dying ends it, and every Blitz game starts cold. Mild is half the boosts, Strong 1.5x.',
     options: [{ value: 'off', label: 'Off' }, { value: 'mild', label: 'Mild' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
   },
   {
-    key: 'hotKills', label: 'Hot streak kills', dev: true,
-    hint: 'Game rule. Kills in a row for each tier: Hot, On fire, Blazing.',
-    options: [{ value: '1-2-3', label: '1 / 2 / 3' }, { value: '2-3-5', label: '2 / 3 / 5' }, { value: '3-4-6', label: '3 / 4 / 6' }],
+    key: 'hotTiers', label: 'Hot streak kills', dev: true,
+    hint: 'Game rule. Kills in a row for each tier: lightning + speed, Phase dash, Zeus. 1 / 2 / 3 is for testing.',
+    options: [{ value: '1-2-3', label: '1 / 2 / 3' }, { value: '2-3-4', label: '2 / 3 / 4' }, { value: '3-4-5', label: '3 / 4 / 5' }],
+  },
+  {
+    key: 'hotStorm', label: 'Zeus storm', dev: true,
+    hint: 'Game rule. On: at tier 3 lightning strikes the floor near your enemies every 1.1 to 2 s. Each strike is marked on the floor 0.65 s before it hits, and stuns anyone inside it (not you or your team) for 0.7 s, with no damage. The sky darkens and the rain comes in either way.',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'hotLook', label: 'Hot streak look', dev: true,
