@@ -300,6 +300,12 @@ export const BULL: MoverDef = {
   offset: 2 * BULL_EVERY - BULL_FIRST,
   from: BULL_EVERY,
 };
+/**
+ * His tag partner, The Surge (yusef 2026-12-02: "add more wrestlers"): the same two lanes, half a
+ * beat behind, so someone comes through the ropes every 5 s. The order runs Bull, Surge on one
+ * lane, then Bull, Surge back along the other. He waits out of sight until his first run.
+ */
+export const SURGE: MoverDef = { ...BULL, variant: 1, offset: BULL.offset - BULL_EVERY / 2, from: BULL_EVERY + BULL_EVERY / 2 };
 
 const RING: MapDef = {
   id: 'ring', name: 'Wrestling Ring', big: 1.35, width: 36, depth: 24,
@@ -313,7 +319,7 @@ const RING: MapDef = {
     { x: -2.8, z: -8.6, w: 3, d: 0.9, h: 1.6, kind: 'announce' },
     { x: -15.6, z: 6.8, w: 1.0, d: 1.0, h: 1.6, kind: 'chairs' },
   ]),
-  movers: [BULL],
+  movers: [BULL, SURGE],
   duel: duelAt(14.8),
   corners: [{ x: -16.5, z: -6.5 }, { x: 16.5, z: 6.5 }, { x: -1.5, z: -10.5 }, { x: 1.5, z: 10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -14.8, z: 0 }, { x: -14.6, z: -8.6 }, { x: -14.6, z: 8.6 }, { x: -6.4, z: -10 }, { x: -7.4, z: 0 }, { x: 0, z: -4.4 }, { x: -12.6, z: 9.8 }]),
