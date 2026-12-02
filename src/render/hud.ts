@@ -1,4 +1,5 @@
 import { config } from '../config';
+import { settings } from '../settings';
 import type { LobbySlot } from '../net/lobby';
 import { MAPS } from '../sim/arena';
 import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, SERIES_WINS, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
@@ -22,6 +23,7 @@ const teamLabel = (t: number) => `${(TEAM_NAMES[t] ?? 'Team').toUpperCase()} TEA
  * the menu from other screens. Then the static SVG logo shows.
  */
 let logoIntroPlayed = (() => {
+  if (settings.reduceMotion === 'on') return true; // Settings > Accessibility
   try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 })();
 const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${logoSvg(false)}</span>`;
@@ -201,6 +203,8 @@ export class Hud {
   private pauseKey: string | null = null; // null = nothing rendered yet (a note of '' is a real value)
   private results: HTMLElement;
   private resultsKey = '';
+  /** The highlights / share / career panel (render/postMatch.ts), put on the final results card. */
+  resultsExtra: { root: HTMLElement; attached(): void } | null = null;
   private lobbyKey = '';
   private scheme: ControlScheme = 'kbm';
   private schemePicked = false; // a tab click wins over following the last-used device
@@ -313,7 +317,7 @@ export class Hud {
         </div>
       </div>
       <p class="name-error"></p>`;
-    const footer = `<div class="foot"><button data-id="controls" class="linkish">Controls</button><button data-id="settings" class="linkish">Settings</button></div>`;
+    const footer = `<div class="foot"><button data-id="controls" class="linkish">Controls</button><button data-id="stats" class="linkish">Stats</button><button data-id="settings" class="linkish">Settings</button></div>`;
     let body = '';
     if (view.kind === 'menu') {
       body = `<p class="tag">Fast-paced arena shooter. Snipe your friends.</p>
@@ -635,8 +639,18 @@ export class Hud {
       ${table}</div>
       <div class="card-foot"><div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>
       ${r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : ''}</div></div>`;
+    this.placeExtra();
     const on = r.on;
     this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => on(b.dataset.id!)));
+  }
+
+  /** The final results card shows the highlights panel under the headline and score. */
+  private placeExtra() {
+    const x = this.resultsExtra;
+    if (!x) return;
+    const at = this.results.querySelector('.card-body table, .card-body .games');
+    if (at) at.before(x.root); else this.results.querySelector('.card-body')?.append(x.root);
+    x.attached();
   }
 
   private shownCount = -1;
@@ -754,6 +768,7 @@ export class Hud {
       ${done ? (r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : '') : '<p class="next-count">Next map starting in <b></b></p>'}</div></div>`;
     this.shownCount = -1;
     this.setNextCount(count);
+    if (done) this.placeExtra();
     // The map list sits at the end of the scrolling body, just above the buttons: bring it into view.
     if (this.mapMenu) this.results.querySelector('.map-menu')?.scrollIntoView({ block: 'nearest' });
     const on = r.on;

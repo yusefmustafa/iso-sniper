@@ -9,6 +9,7 @@ import { isTouchDevice, TouchControls } from './input/touch';
 import { touchAssist } from './input/assist';
 import { FpsAim } from './input/fpsAim';
 import { Gamepad } from './input/gamepad';
+import { MenuNav, type Layer } from './input/menuNav';
 import { FpsTouch, ScopeHud } from './render/scope';
 import { BRUSH_SEE, concealed, PRACTICE_MAPS, MAPS, rayToWorld } from './sim/arena';
 import { lockHook, type LockTarget } from './input/lockOn';
@@ -43,6 +44,9 @@ import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
 import { GameRenderer } from './render/scene';
 import { warnIfSoftwareRendering } from './render/hwaccel';
+import { MatchRecorder, type MatchRecording } from './replay/recorder';
+import { CareerScreen, PostMatchPanel } from './render/postMatch';
+import { recordMatch, summarizeMatch } from './career';
 import { aimThrough, createGame, fpsScoped, hipSpreadDeg, killPlayer, secToTicks, shotOrigin, step, traceShot } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
@@ -193,6 +197,12 @@ if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { 
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
 let session: RollbackSession | null = null;
+/** Follows the match on confirmed inputs for the highlight reel (replay/recorder.ts). */
+let recorder: MatchRecorder | null = null;
+/** The match the results card's highlights panel is showing. */
+let postMatchFor: MatchRecording | null = null;
+const postMatch = new PostMatchPanel();
+const careerScreen = new CareerScreen(document.body);
 let matchSeed = 0;
 let mesh: Mesh | null = null;
 // Anonymous stats (analytics.ts): when things started, so events can say how long they took.
@@ -251,6 +261,8 @@ function onLobby(id: string, value?: string) {
     goOnline(r, false);
   } else if (id === 'settings') {
     settingsUi.show();
+  } else if (id === 'stats') {
+    careerScreen.show(() => ({ name: myName || 'Player', color: PALETTE[myColor]?.hex ?? PALETTE[0].hex, photo: myPhoto }));
   } else if (id === 'practice') {
     if (value !== undefined && !nameError(value)) saveName(value);
     startPractice();
@@ -435,6 +447,9 @@ function leaveOnline() {
   mesh?.close(); mesh = null;
   session = null;
   setup = null;
+  recorder = null;
+  postMatchFor = null;
+  postMatch.reset();
   gone.clear();
   if (savedConfig) { Object.assign(config, savedConfig); savedConfig = null; }
 }
@@ -711,7 +726,10 @@ function startOnline(s: MatchSetup, resume?: { state: GameState; takeovers: Take
   const delay = FIXED_DELAY === null ? { inputDelay: 2, maxInputDelay: 4, maxSelfDelay: 7 } : { inputDelay: FIXED_DELAY, maxInputDelay: FIXED_DELAY, maxSelfDelay: FIXED_DELAY };
   session = new RollbackSession(state, { self: s.self, host: s.host, owners: s.slots.map((x) => x.owner), local: s.local, bots: s.slots.map((x) => !!x.bot) }, mesh, config,
     { ...delay, dropLaggers: humans >= 3, ...(resume ? { resume: { takeovers: resume.takeovers } } : {}) });
-  if (params.has('debug')) session.history = new Map();
+  // The highlight recorder reads each frame's inputs once every player's are in (and drops them, unless ?debug).
+  session.history = new Map();
+  // A rejoin records from the state it came back into.
+  recorder = BOT ? null : new MatchRecorder(s.seed, s.slots.length, s.rules, config, resume?.state);
   brains = new Map(s.slots.map((x, i) => [i, x] as const).filter(([, x]) => x.bot && x.owner === s.self).map(([i, x]) => [i, new BotBrain(x.bot!)]));
   if (BOT) brains.set(s.local, new BotBrain(levelOf(params.get('bot'))));
   const sess = session;
@@ -1086,6 +1104,31 @@ function botCommand(slot: number, s: GameState): Command {
   return b.think(s, slot, config);
 }
 
+/** Give the highlight recorder every frame that can't change any more (all inputs confirmed). */
+function feedRecorder(sess: RollbackSession) {
+  const h = sess.history;
+  if (!h) return;
+  if (!recorder) { if (!params.has('debug')) h.clear(); return; }
+  const to = sess.settledFrame;
+  while (recorder.nextFrame < to) {
+    const f = recorder.nextFrame;
+    const cmds = h.get(f);
+    if (!cmds) break;
+    recorder.feed(cmds);
+    if (!params.has('debug')) h.delete(f);
+  }
+}
+
+/** The final results are up: add the match to your career and start the highlight reel. */
+function startPostMatch(rec: MatchRecording) {
+  if (!session || !setup) return;
+  const me = session.local;
+  const bots = setup.slots.map((x) => !!x.bot);
+  const summary = summarizeMatch(state, me, names, bots, rec.kills);
+  const career = recordMatch(summary);
+  postMatch.start({ rec, me, names: [...names], light: TOUCH, summary, career, who: { name: names[me] ?? myName, color: PLAYER_COLORS[me], photo: myPhoto } });
+}
+
 /** Watch for players the host replaced with a bot, and for being replaced ourselves. */
 function checkDrops() {
   if (!session) return;
@@ -1142,6 +1185,53 @@ document.addEventListener('pointerlockchange', () => {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && mode !== 'lobby' && !kbm.locked && !settingsUi.open) menuOpen = !menuOpen;
 });
+// ---------------------------------------------------------------- controller in the menus
+/** The menu on top, for controller navigation (input/menuNav.ts); null while playing. */
+function menuLayer(): Layer | null {
+  const click = (sel: string, root: ParentNode = document) => () => root.querySelector<HTMLElement>(sel)?.click();
+  if (loading || document.querySelector('.loading-screen.on')) return null;
+  if (settingsUi.open) {
+    return { root: document.querySelector<HTMLElement>('.settings-panel')!, back: click('.settings-x'), tabs: (by) => settingsUi.cycleTab(by) };
+  }
+  const colors = document.querySelector<HTMLElement>('.color-panel');
+  if (colors && !colors.hidden) return { root: colors, back: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) };
+  const wrap = document.querySelector<HTMLElement>('.lobby-wrap');
+  if (wrap?.classList.contains('show-controls')) return { root: wrap.querySelector<HTMLElement>('.controls')!, back: click('.sheet-close', wrap) };
+  const results = document.querySelector<HTMLElement>('.results');
+  if (results && results.style.display !== 'none' && results.firstElementChild) {
+    return { root: results, back: () => { const c = results.querySelector<HTMLElement>('.choose-map[aria-expanded="true"]'); c?.click(); } };
+  }
+  const pause = document.querySelector<HTMLElement>('.hud > .pause');
+  if (pause && pause.style.display !== 'none' && pause.firstElementChild) return { root: pause, back: click('[data-id="resume"]', pause) };
+  if (mode === 'lobby' && wrap && wrap.style.display !== 'none' && !wrap.classList.contains('intro-hold')) {
+    return {
+      root: wrap,
+      back: () => {
+        const code = wrap.querySelector<HTMLElement>('.code-entry');
+        if (code && !code.hidden) { wrap.querySelector<HTMLElement>('[data-id="showcode"]')?.click(); return; }
+        // Back out of an invite or a connection attempt; a room needs its Leave button pressed on purpose.
+        if (lobby.kind === 'invite' || lobby.kind === 'connecting') wrap.querySelector<HTMLElement>('[data-id="cancel"]')?.click();
+      },
+    };
+  }
+  return null;
+}
+/** Start on a controller: opens and closes the in-match menu (and closes Settings over it). */
+function padStart() {
+  if (mode === 'lobby' || BOT) return;
+  if (state.phase === 'matchEnd') return; // the results card: Start is the rematch (through the sim)
+  if (settingsUi.open) { document.querySelector<HTMLElement>('.settings-x')?.click(); return; }
+  menuOpen = !menuOpen;
+  if (menuOpen && kbm.locked) { sandboxFreeing = true; document.exitPointerLock?.(); }
+}
+const menuNav = BOT ? null : new MenuNav({ layer: menuLayer, onStart: padStart });
+/** While a menu is up in a match, a controller drives the menu, not the player. */
+function padInMenu(cmd: Command) {
+  if (mode === 'lobby' || !(menuOpen || settingsUi.open) || input.active === kbm || input.active === touch) return;
+  const e = emptyCommand();
+  cmd.moveX = e.moveX; cmd.moveZ = e.moveZ; cmd.fire = e.fire; cmd.ads = e.ads; cmd.roll = e.roll; cmd.sprint = e.sprint;
+}
+
 function onResults(id: string) {
   if (id === 'leave') { leaveMatch(); return; }
   if (id === 'next') nextPick = 1;
@@ -1183,6 +1273,7 @@ function tick() {
     kbm.aimAtFloor = me.grenadeShots > 0;
     // While the tab is hidden the player can't see or steer: stand still (keys and pads can stick when focus leaves).
     const cmd = BOT ? botCommand(session.local, session.state) : document.hidden ? { ...emptyCommand(), aim: me.aim } : input.command(me);
+    if (!BOT) padInMenu(cmd);
     if (!BOT) cmd.aimDist = aimDistance(me, cmd, session.state);
     if (!BOT) cmd.wait = holdForTurn(session.state);
     if (playAgain) { cmd.start = true; playAgain = false; }
@@ -1197,6 +1288,7 @@ function tick() {
     const sess = session;
     const events = session.tick(cmd, (slot) => botCommand(slot, sess.state));
     state = session.state;
+    feedRecorder(session);
     // A rollback can move a player between two rendered frames. Keep them
     // visually where they were and let the offset blend out.
     if (session.stats.rollbacks !== rollbacksBefore) {
@@ -1213,6 +1305,7 @@ function tick() {
     const me = state.players[0];
     kbm.aimAtFloor = me.grenadeShots > 0;
     const cmd = input.command(me);
+    padInMenu(cmd);
     cmd.aimDist = aimDistance(me, cmd, state);
     fpsCommand(cmd, me);
     cmd.wait = holdForTurn(state);
@@ -1261,7 +1354,7 @@ function updateNetHud() {
   else if (s.desyncFrame !== null) hud.setNet('Out of sync · repairing…', true);
   else if (s.lastHeardMs > 1500) hud.setNet('Connection lost… waiting', true);
   else if (s.stalled) hud.setNet(`${Math.round(s.rttMs)} ms · waiting for ${s.waitingFor !== null ? names[s.waitingFor] : 'the others'}`, true);
-  else hud.setNet(`${Math.round(s.rttMs)} ms`, s.rttMs > 150);
+  else hud.setNet(settings.showPing === 'off' ? '' : `Ping ${Math.round(s.rttMs)} ms`, s.rttMs > 150);
   if (s.lastHeardMs > 10000) endOnline('Lost connection to the other players.');
 }
 
@@ -1327,6 +1420,11 @@ function frame(now: number) {
     kbm.lockEnabled = !over && mode !== 'lobby';
     if (over && kbm.locked) { sandboxFreeing = true; document.exitPointerLock?.(); }
   }
+  // The final results (not the standings between Blitz games): career, share card and highlight reel.
+  const final = over && mode === 'online' && (!state.series || state.series.done);
+  if (final && recorder?.finished && postMatchFor !== recorder.finished) { postMatchFor = recorder.finished; startPostMatch(postMatchFor); }
+  else if (!final && postMatchFor) { postMatchFor = null; postMatch.reset(); }
+  hud.resultsExtra = final ? postMatch : null;
   hud.setResults(over ? {
     names, photos: slotPhotos, state, on: onResults,
     rematch: input.active === touch ? '' : mode === 'online' ? 'Or anyone presses Enter or Start.' : 'Or press Enter or Start.',
@@ -1345,6 +1443,7 @@ function frame(now: number) {
   applyPowerupSettings();
   hud.setControlScheme(input.active === kbm ? 'kbm' : input.active === touch ? 'touch' : 'pad');
   updateNetHud();
+  menuNav?.update(now);
   requestAnimationFrame(frame);
 }
 
@@ -1504,7 +1603,7 @@ requestAnimationFrame(frame);
 
 // Handle for automated smoke tests and debugging in the console.
 (window as unknown as { __iso: unknown }).__iso = {
-  bot: BOT, touch, music, get input() { return input; }, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
+  bot: BOT, touch, music, get recorder() { return recorder; }, get input() { return input; }, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
   /** Replay a session's recorded inputs offline and hash the state at `frame` (desync debugging). */
   replayState(frame: number) {
     if (!session?.history) return null;
