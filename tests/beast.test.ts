@@ -193,3 +193,46 @@ describe('the Lab creature can be killed (yusef 2026-12-02 night)', () => {
     b.act = 0; staggerBeast(g, config, false, 0, 0, 0); expect(b.hp).toBe(hp - 5); expect(b.act).toBe(0);
   });
 });
+
+describe('the Lab creature has to swipe you (yusef 2026-12-02 night)', () => {
+  const loose = () => {
+    const g = blitzLab(1.25);
+    step(g, idle(g));
+    g.beast!.t = 1e6;
+    run(g, 4 * config.tickRate);
+    return g;
+  };
+  it('running into it shoves you off instead of killing you', () => {
+    const g = loose(), b = g.beast!, p = g.players[0], q = g.players[1];
+    b.x = 6; b.z = 3; b.act = 6; b.actTicks = 30; // staggered: not attacking
+    p.x = 6.3; p.z = 3; p.invulnTicks = 0;
+    q.x = 17; q.z = 11.5; q.invulnTicks = 30;
+    step(g, idle(g));
+    expect(p.hp).toBeGreaterThan(0);
+    expect(Math.hypot(p.x - b.x, p.z - b.z)).toBeGreaterThanOrEqual(BEAST.body + config.playerRadius - 0.05);
+  });
+  it('up close it raises its claw first, then the swipe lands and kills', () => {
+    const g = loose(), b = g.beast!, p = g.players[0], q = g.players[1];
+    b.act = 0; b.chargeCd = 1e6; b.spitCd = 1e6;
+    let clawAt = -1, deadAt = -1;
+    for (let i = 0; i < 3 * config.tickRate && deadAt < 0; i++) {
+      b.x = 6; b.z = 3;
+      p.x = 7.8; p.z = 3; p.invulnTicks = 0; // within reach, in front once it turns
+      q.x = 17; q.z = 11.5; q.invulnTicks = 30;
+      step(g, idle(g));
+      if (clawAt < 0 && g.events.some((e) => e.type === 'beast' && e.what === 'claw')) clawAt = i;
+      if (g.events.some((e) => e.type === 'eliminated' && e.player === 0)) deadAt = i;
+    }
+    expect(clawAt).toBeGreaterThanOrEqual(0);
+    expect(deadAt - clawAt).toBeGreaterThanOrEqual(Math.round(BEAST.swipeWindup * config.tickRate) - 1);
+  });
+  it('a swipe misses someone behind it', () => {
+    const g = loose(), b = g.beast!, p = g.players[0], q = g.players[1];
+    b.x = 6; b.z = 3; b.facing = 0; b.act = 8; b.actTicks = 1; // the claw comes down now, facing +x
+    p.x = 4; p.z = 3; p.invulnTicks = 0; // right behind
+    q.x = 17; q.z = 11.5; q.invulnTicks = 30;
+    b.target = 1; b.retarget = 1e6;
+    step(g, idle(g));
+    expect(p.hp).toBeGreaterThan(0);
+  });
+});
