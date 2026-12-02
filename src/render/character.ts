@@ -9,6 +9,15 @@ import { buildSoldier, type SoldierVariant } from './soldier';
 import { buildSuit, buildHeavyRifle, type SuitVariant } from './suit';
 import { buildNinja, type NinjaVariant } from './ninja';
 
+type LookBones = Parameters<typeof buildMech>[2];
+/** The armored looks (over the Tactical body) and the human soldier looks (on their own), by F2 'Body' id. */
+const LOOKS: Record<string, { overTac: boolean; build: (color: number, b: LookBones) => MechLook }> = {
+  ...Object.fromEntries((['heavy', 'mech', 'exo'] as MechVariant[]).map((v) => [v, { overTac: true, build: (c: number, b: LookBones) => buildMech(v, c, b) }])),
+  ...Object.fromEntries((['vanguard', 'ranger', 'cyborg'] as SoldierVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildSoldier(v, c, b) }])),
+  ...Object.fromEntries((['ronin', 'shade'] as NinjaVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildNinja(v, c, b) }])),
+  ...Object.fromEntries((['specter', 'warden', 'titan'] as SuitVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildSuit(v, c, b) }])),
+};
+
 /**
  * A procedural robot rifleman (segmented limbs and joints, in the spirit of a
  * Mixamo test robot) plus its animation. Render only: it reads player state
@@ -53,6 +62,8 @@ export class Character {
   /** Heavy armored looks over the Tactical body (F2 'Body': Heavy, Mech, Exo). */
   /** Armored looks (over the Tactical body) and human soldier looks (on their own). */
   private mechs: { variant: string; look: MechLook; overTac: boolean }[] = [];
+  private lookBones!: LookBones;
+  private env: THREE.Texture | null = null;
   /** The Tactical head, hidden under the armored looks' helmets. */
   private tacHead: THREE.Object3D[] = [];
   private cyberRifle: string | null = null;
@@ -319,17 +330,15 @@ export class Character {
       upperArm: UPPER_ARM, foreArm: FOREARM, hipY: HIP_Y, thigh: THIGH, shin: SHIN, shoulderY: SHOULDER_HEIGHT,
     });
     this.materials.push(...this.cyber.flash);
-    const lookBones = {
+    this.lookBones = {
       model: m, upper: u, head: this.head, neckY: NECK_Y, legs: this.legs,
       upperArm: UPPER_ARM, foreArm: FOREARM, hipY: HIP_Y, thigh: THIGH, shin: SHIN, shoulderY: SHOULDER_HEIGHT,
     };
-    for (const variant of ['heavy', 'mech', 'exo'] as MechVariant[]) this.mechs.push({ variant, look: buildMech(variant, color, lookBones), overTac: true });
-    for (const variant of ['vanguard', 'ranger', 'cyborg'] as SoldierVariant[]) this.mechs.push({ variant, look: buildSoldier(variant, color, lookBones), overTac: false });
-    for (const variant of ['ronin', 'shade'] as NinjaVariant[]) this.mechs.push({ variant, look: buildNinja(variant, color, lookBones), overTac: false });
-    for (const variant of ['specter', 'warden', 'titan'] as SuitVariant[]) this.mechs.push({ variant, look: buildSuit(variant, color, lookBones), overTac: false });
+    // Only the body you wear is built (the rest of the F2 'Body' looks are built the first time you pick
+    // one): building all eighteen made each player cost a big stall when a match started.
+    this.buildLook(settings.bodyStyle, false);
     this.heavyRifle = buildHeavyRifle(color, g);
     this.materials.push(...this.heavyRifle.flash);
-    for (const mk of this.mechs) this.materials.push(...mk.look.flash);
     this.tailState = this.cyber.tails.map((chain) => chain.map(() => [0, 0, 0, 0]));
 
     // ---- arms: solved each frame from shoulder to the hand holds on the rifle (two-bone IK)
@@ -359,14 +368,8 @@ export class Character {
     // Phase afterimages: the whole body cloned (geometry shared) in one flat glowing material.
     for (let i = 0; i < GHOSTS; i++) {
       const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-      const body = this.body.clone(true);
-      const sprites: THREE.Object3D[] = [];
-      body.traverse((o) => {
-        if (o instanceof THREE.Mesh) { o.material = mat; o.castShadow = false; }
-        if (o instanceof THREE.Sprite) sprites.push(o);
-      });
-      for (const o of sprites) o.removeFromParent();
       const root = new THREE.Group();
+      const body = this.ghostBody(mat);
       root.add(body);
       root.visible = false;
       this.ghosts.push({ root, parts: flatten(body), mat, life: 0, max: 1, peak: 0 });
@@ -644,6 +647,7 @@ export class Character {
     const look = settings.bodyStyle;
     if (look !== this.look) {
       this.look = look;
+      this.buildLook(look);
       for (const o of this.robotParts) o.visible = look === 'robot';
       const armored = this.mechs.some((mk) => mk.variant === look && mk.overTac);
       for (const o of this.tacParts) o.visible = look === 'tactical' || armored;
@@ -933,7 +937,39 @@ export class Character {
   }
 
   /** Image-based reflections for the cyber look's metal and glass (made by the renderer that draws this character). */
-  setEnvironment(tex: THREE.Texture | null) { this.cyber.setEnvironment(tex); for (const mk of this.mechs) mk.look.setEnvironment(tex); this.heavyRifle.setEnvironment(tex); }
+  setEnvironment(tex: THREE.Texture | null) { this.env = tex; this.cyber.setEnvironment(tex); for (const mk of this.mechs) mk.look.setEnvironment(tex); this.heavyRifle.setEnvironment(tex); }
+
+  /** Build an armored or soldier look (F2 'Body') the first time it's worn. `later`: the arms and Phase afterimages already exist. */
+  private buildLook(look: string, later = true) {
+    const def = LOOKS[look];
+    if (!def || this.mechs.some((mk) => mk.variant === look)) return;
+    const mk = { variant: look, look: def.build(this.color, this.lookBones), overTac: def.overTac };
+    for (const o of mk.look.parts) o.visible = false;
+    mk.look.setEnvironment(this.env);
+    this.mechs.push(mk);
+    this.materials.push(...mk.look.flash);
+    if (!later) return;
+    this.arms.forEach((a, i) => a.mech.push(mk.look.arms[i]));
+    // The afterimages copy the body part for part: copy it again with the new look in it.
+    for (const gh of this.ghosts) {
+      gh.root.clear();
+      const body = this.ghostBody(gh.mat);
+      gh.root.add(body);
+      gh.parts = flatten(body);
+    }
+  }
+
+  /** The whole body cloned (geometry shared) in one flat glowing material, for a Phase afterimage. */
+  private ghostBody(mat: THREE.Material) {
+    const body = this.body.clone(true);
+    const sprites: THREE.Object3D[] = [];
+    body.traverse((o) => {
+      if (o instanceof THREE.Mesh) { o.material = mat; o.castShadow = false; }
+      if (o instanceof THREE.Sprite) sprites.push(o);
+    });
+    for (const o of sprites) o.removeFromParent();
+    return body;
+  }
 
   /**
    * Cloth tails: each segment springs toward hanging straight down (against the body's lean and hunch),
