@@ -25,6 +25,7 @@ import { PhotoShare } from './net/photos';
 import { loadPhoto, savePhoto } from './profile';
 import { Sfx } from './render/audio';
 import { Music, type MusicScene } from './render/music';
+import { VolumeWidget } from './render/volumeWidget';
 import { readOnlyAudioPrefs } from './audioPrefs';
 import { AimCursor } from './render/cursor';
 import { stickDistance } from './render/stickAim';
@@ -107,6 +108,7 @@ const attract = BOT || params.get('attract') === 'off' ? null : new AttractReel(
 const WATCH = BOT && params.has('watch');
 // Music (not in a bot tab, which plays nothing). Audio waits for the first click, tap or key: browsers require one.
 const music = BOT ? null : new Music();
+const volumeUi = BOT ? null : new VolumeWidget(document.body); // bottom-left music volume on the menus
 if (BOT) readOnlyAudioPrefs();
 for (const ev of ['keydown', 'mousedown', 'touchstart', 'pointerdown'] as const) window.addEventListener(ev, () => { sfx.unlock(); music?.unlock(sfx.context); });
 /** The match music: which track, and the sim tick it started on (the same on every client, so everyone hears the same bar). */
@@ -1043,6 +1045,7 @@ function frame(now: number) {
   const paused = mode !== 'lobby' && menuOpen && !kbm.locked && !settingsUi.open;
   hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', skip: DEV_TOOLS && !!state.series && state.phase === 'playing', on: onPause } : null);
   settingsUi.setAvailable(false); // Settings is in the front screen's footer and the in-match menu
+  if (volumeUi) volumeUi.visible = (mode === 'lobby' || over || paused) && !settingsUi.open;
   sandboxPanel.set(sandboxView());
   if (touch) touch.visible = mode !== 'lobby' && !over && !paused && !settingsUi.open && !renderer.firstPerson;
   updateScope();
