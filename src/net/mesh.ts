@@ -1,4 +1,5 @@
 import type { NetMessage } from './channel';
+import { decodeIn, encodeIn } from './wire';
 
 /**
  * Everyone in a match room, addressed by peer id. The match runs as a full
@@ -76,7 +77,8 @@ export function loopbackMesh(n: number, opts: LinkOpts & { random?: () => number
         if (t < 0 || dead.has(self)) return;
         const l = linkOf(self, t);
         if (l.loss && rnd() < l.loss) return;
-        queue.push({ at: now + delay(self, t), from: self, to: t, msg: JSON.parse(JSON.stringify(msg)) });
+        // Inputs go through the same binary encoding as online (wire.ts), so every rollback test exercises it.
+        queue.push({ at: now + delay(self, t), from: self, to: t, msg: msg.t === 'in' ? decodeIn(encodeIn(msg))! : JSON.parse(JSON.stringify(msg)) });
       },
       onMessage: (cb) => h.onMessage(cb),
       onPeerJoin: (cb) => { h.join.push(cb); },
