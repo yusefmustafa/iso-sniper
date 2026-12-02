@@ -101,7 +101,7 @@ describe('the Haunted Manor', () => {
 
 describe('Haunted Manor power-ups', () => {
   it('never spawn on their own: they only drop from killed zombies', async () => {
-    const { DROP_DRY } = await import('../src/sim/zombies');
+    const DROP_DRY = config.zombieDropDry;
     const g = blitz();
     run(g, 40 * config.tickRate, () => { park(g); g.players.forEach((p) => { p.invulnTicks = 30; }); });
     // Zombies are up by now; none of the floor's power-ups came from a spawn.
