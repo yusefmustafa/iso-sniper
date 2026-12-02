@@ -94,7 +94,7 @@ export class GameRenderer {
   private time = 0;
   private glintTexture: THREE.Texture | null = null;
   private deaths = new DeathFx(this.scene);
-  private powerups = new PowerupFx(this.scene);
+  private powerups = new PowerupFx(this.scene, PLAYER_COLORS);
   private rangeTargets = new RangeTargetsFx(this.scene);
   private grenades = new GrenadeFx(this.scene);
   private rail = new RailFx(this.scene, typeof document !== 'undefined' ? document.body : null);
