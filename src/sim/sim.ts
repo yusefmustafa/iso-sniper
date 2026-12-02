@@ -1261,6 +1261,7 @@ function beastHooks(state: GameState, cfg: Config): BeastHooks {
       state.grenades.push({ id: state.nextPickupId++, owner: -1, ox, oz, tx, tz, ticks, total: ticks });
     },
     hitRadius: (o) => hitRadius(o, cfg),
+    settle: (o) => resolveCircle(state.arena, o, cfg.playerRadius),
   };
 }
 
