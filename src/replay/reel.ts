@@ -39,7 +39,7 @@ export const reelSupported = () => typeof VideoEncoder !== 'undefined' && typeof
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function pickVideoCodec(w: number, h: number): Promise<{ config: VideoEncoderConfig; muxer: 'avc' | 'vp9' } | null> {
-  const base = { width: w, height: h, framerate: FPS, bitrate: w >= 1280 ? 5_000_000 : 2_500_000 };
+  const base = { width: w, height: h, framerate: FPS, bitrate: w >= 1280 ? 2_800_000 : 1_600_000 }; // about 8 MB at most: under Discord's 10 MB upload limit
   const tries: [string, 'avc' | 'vp9'][] = [['avc1.4d401f', 'avc'], ['avc1.42001f', 'avc'], ['vp09.00.31.08', 'vp9']];
   for (const [codec, muxer] of tries) {
     const config: VideoEncoderConfig = { ...base, codec, ...(muxer === 'avc' ? { avc: { format: 'avc' } } : {}) } as VideoEncoderConfig;
@@ -349,7 +349,7 @@ async function encodeAudio(muxer: Muxer<ArrayBufferTarget>, config: AudioEncoder
   const d = noise.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const fx = off.createGain();
-  fx.gain.value = 0.5;
+  fx.gain.value = 0.4;
   fx.connect(mix);
   Object.assign(sfx as unknown as Record<string, unknown>, { ctx: ctxProxy, master: fx, noise });
   for (const s of sounds) { now = s.t; try { sfx.play(s.events); } catch { /* skip that one */ } }
