@@ -179,6 +179,31 @@ describe('maps', () => {
     }
   });
 
+  // yusef 2026-12-02: running around the Airplane felt wonky (the wings' stair-stepped edges snagged).
+  it('Airplane: you slide along a swept wing edge smoothly, and never off the plane', () => {
+    for (const players of [2, 6]) {
+      const a = defaultArena(players, 'skyjack');
+      a.boxes = [];
+      const s = a.width / 44;
+      const p = { x: 4 * s, z: 3.2 * s };
+      let min = Infinity;
+      for (let i = 0; i < 200; i++) {
+        const ox = p.x, oz = p.z;
+        p.x += 0.06; p.z += 0.08; // into the leading edge and out along the wing
+        resolveCircle(a, p, R);
+        if (i > 10) min = Math.min(min, Math.sqrt((p.x - ox) ** 2 + (p.z - oz) ** 2));
+      }
+      expect(min).toBeGreaterThan(0.03); // no snags: every step makes headway along the edge
+      expect(p.z).toBeGreaterThan(3.2 * s + 5);
+      // Running off any edge, in any direction, leaves you on the plane.
+      for (let k = 0; k < 16; k++) {
+        const q = { x: 0, z: 0 }, ang = (k / 16) * Math.PI * 2;
+        for (let i = 0; i < 600; i++) { q.x += Math.cos(ang) * 0.12; q.z += Math.sin(ang) * 0.12; resolveCircle(a, q, R); }
+        expect(a.holes!.some((h) => Math.abs(q.x - h.x) < h.w / 2 - R && Math.abs(q.z - h.z) < h.d / 2 - R), `ran off at ${q.x},${q.z}`).toBe(false);
+      }
+    }
+  });
+
   it('moving cover is a pure function of the tick, so rollback replays it exactly', () => {
     for (const id of ['highway', 'airport']) {
       const g = createGame({ seed: 7, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: id } });
