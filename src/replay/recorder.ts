@@ -55,11 +55,12 @@ export class MatchRecorder {
   finished: MatchRecording | null = null;
   private lastDamage = new Map<number, Damage>();
 
-  /** `cfg`: the live config the match's session runs on (a finished match keeps a copy of it). */
-  constructor(seed: number, players: number, rules: MatchRules, cfg: Config) {
+  /** `cfg`: the live config the match's session runs on (a finished match keeps a copy of it). `from`: a rejoin's starting state. */
+  constructor(seed: number, players: number, rules: MatchRules, cfg: Config, from?: GameState) {
     this.cfg = cfg;
-    this.state = createGame({ seed, players, rules }, this.cfg);
-    this.cur = new Building(this.state, 0);
+    this.state = from ? cloneState(from) : createGame({ seed, players, rules }, this.cfg);
+    this.frame = from?.tick ?? 0;
+    this.cur = new Building(this.state, this.frame);
   }
 
   /** The next frame's inputs, in order from frame 0. */
