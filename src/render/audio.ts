@@ -208,6 +208,12 @@ export class Sfx {
           } else if (e.what === 'spit') {
             this.burst({ dur: 0.2, gain: 0.45, freq: 900, q: 2, type: 'bandpass' }); // a wet hork
             this.tone({ freq: 300, to: 120, dur: 0.18, gain: 0.2, type: 'triangle' });
+          } else if (e.what === 'boom') {
+            // It bursts: a wet crack, a huge low boom and a long rumbling splatter.
+            this.burst({ dur: 0.08, gain: 1, freq: 2200, q: 0.5, type: 'highpass' });
+            this.tone({ freq: 70, to: 22, dur: 1.2, gain: 1, type: 'sine' });
+            this.tone({ freq: 150, to: 40, dur: 0.8, gain: 0.5, type: 'sawtooth', delay: 0.02 });
+            this.burst({ dur: 1.4, gain: 0.7, freq: 380, q: 0.4, type: 'lowpass', delay: 0.02 });
           } else if (e.what === 'slam') {
             this.tone({ freq: 70, to: 30, dur: 0.4, gain: 0.8, type: 'sine' });
             this.burst({ dur: 0.25, gain: 0.5, freq: 400, q: 0.6, type: 'lowpass' });
