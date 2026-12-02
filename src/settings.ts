@@ -99,6 +99,12 @@ export interface Settings {
    * Everything starts at 1 (phones and tablets started at 0.85 until 2026-12-01).
    */
   aimSensitivity: number;
+  /** Video: the ping readout in online matches (warnings always show). */
+  showPing: 'on' | 'off';
+  /** Accessibility: how much the camera shakes. */
+  screenShake: 'full' | 'reduced' | 'off';
+  /** Accessibility: no screen shake and no logo intro. */
+  reduceMotion: 'on' | 'off';
   /** 2: the phone default moved from 85% to 100% (a saved 85%, the old default, is moved up once). */
   sensV?: number;
 }
@@ -119,7 +125,7 @@ const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotTiers: '3-4-5', hotStorm: 'on', hotLook: 'surge',
-  powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1 };
+  powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
   try {
@@ -241,6 +247,18 @@ const choices: Choice<keyof Settings>[] = [
     key: 'botLevel', label: 'Bot difficulty',
     hint: 'For a bot you add to an online match. Practice has its own setting in the sandbox panel.',
     options: [{ value: 'easy', label: 'Easy' }, { value: 'normal', label: 'Normal' }, { value: 'hard', label: 'Hard' }],
+  },
+  {
+    key: 'showPing', label: 'Show ping', hint: '',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'screenShake', label: 'Screen shake', hint: '',
+    options: [{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'reduceMotion', label: 'Reduce motion', hint: '',
+    options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
   },
   {
     key: 'lockOn', label: 'Lock-on (touch, controller)',
@@ -413,10 +431,35 @@ const choices: Choice<keyof Settings>[] = [
 // Production: the dev (F2 feel testing) picks always use the shipped defaults, whatever the dev build saved.
 if (!DEV_TOOLS) for (const k of devKeys()) (settings as unknown as Record<string, unknown>)[k] = defaults[k];
 
-/** A Settings button (shown while the mouse is free) and its panel. */
+type Tab = 'audio' | 'controls' | 'video' | 'gameplay' | 'access' | 'dev';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'audio', label: 'Audio' }, { id: 'controls', label: 'Controls' }, { id: 'video', label: 'Video' },
+  { id: 'gameplay', label: 'Gameplay' }, { id: 'access', label: 'Accessibility' },
+];
+
+/** Player settings by tab (the rest of `choices` are dev rows), with one short line each. Rows with `touch` show on touch screens only. */
+const PLAYER_ROWS: { tab: Tab; key: keyof Settings; label: string; hint: string; touch?: boolean }[] = [
+  { tab: 'controls', key: 'lockOn', label: 'Lock-on', hint: 'Controller and touch: your aim sticks to the player you point at.' },
+  { tab: 'controls', key: 'laserAssist', label: 'Aim laser help', hint: 'The laser leans toward a player it nearly covers.', touch: true },
+  { tab: 'video', key: 'showPing', label: 'Show ping', hint: 'Your connection speed in the corner during online matches.' },
+  { tab: 'gameplay', key: 'botLevel', label: 'Bot difficulty', hint: 'For bots you add to an online match.' },
+  { tab: 'access', key: 'screenShake', label: 'Screen shake', hint: 'How much the camera shakes on shots, hits and explosions.' },
+  { tab: 'access', key: 'reduceMotion', label: 'Reduce motion', hint: 'No screen shake and no logo intro.' },
+];
+
+/** Full screen works on desktops and Android; iPhones don't allow it. */
+const canFullscreen = () => typeof document !== 'undefined' && !!document.fullscreenEnabled && !!document.documentElement.requestFullscreen;
+
+/**
+ * Settings: a dialog over a dark backdrop, with tabs (Audio, Controls, Video, Gameplay, Accessibility, and Dev in the
+ * dev build), a close button at the top and Done pinned at the bottom (UX review 2026-12-02).
+ */
 export class SettingsUi {
   private button: HTMLButtonElement;
+  /** The backdrop; the dialog is inside it. */
   private panel: HTMLDivElement;
+  private tab: Tab = 'audio';
+  private returnFocus: HTMLElement | null = null;
 
   constructor(parent: HTMLElement) {
     this.button = document.createElement('button');
@@ -424,18 +467,29 @@ export class SettingsUi {
     this.button.textContent = 'Settings';
     this.button.addEventListener('click', () => this.toggle(true));
     this.panel = document.createElement('div');
-    this.panel.className = 'settings-panel';
+    this.panel.className = 'settings-scrim';
     this.panel.hidden = true;
+    // A click on the backdrop (not the dialog) closes it.
+    this.panel.addEventListener('click', (e) => { if (e.target === this.panel) this.toggle(false); });
     parent.append(this.button, this.panel);
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape') this.toggle(false);
-      // F2 opens the panel any time, even mid-match (it frees the mouse).
+      if (e.code === 'Escape' && this.open) { e.preventDefault(); this.toggle(false); }
+      // F2 opens the panel any time, even mid-match (it frees the mouse), on the Dev tab.
       if (e.code === 'F2' && DEV_TOOLS) {
         e.preventDefault();
-        if (this.panel.hidden) document.exitPointerLock?.();
+        if (this.panel.hidden) { document.exitPointerLock?.(); this.tab = 'dev'; }
         this.toggle(this.panel.hidden);
       }
+      // Tab key: focus stays inside the dialog.
+      if (e.key === 'Tab' && this.open) {
+        const f = [...this.panel.querySelectorAll<HTMLElement>('button, input')].filter((x) => !x.hidden && x.offsetParent !== null);
+        if (!f.length) return;
+        const i = f.indexOf(document.activeElement as HTMLElement);
+        if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+        else if (!e.shiftKey && (i === -1 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+      }
     });
+    document.addEventListener('fullscreenchange', () => { if (this.open && this.tab === 'video') this.render(); });
     this.render();
   }
 
@@ -443,85 +497,152 @@ export class SettingsUi {
 
   show() { this.toggle(true); }
 
-    /** The corner button shows on the front screen; during a match Settings is in the Esc menu. */
+  /** The corner button shows on the front screen; during a match Settings is in the Esc menu. */
   setAvailable(on: boolean) {
     this.button.style.display = on && this.panel.hidden ? 'block' : 'none';
   }
 
   private toggle(open: boolean) {
+    if (open === this.open) return;
     this.panel.hidden = !open;
-    if (open) this.render();
+    document.body.classList.toggle('settings-open', open);
+    if (open) {
+      this.returnFocus = document.activeElement as HTMLElement | null;
+      this.render();
+      this.panel.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+    } else if (this.returnFocus?.isConnected) this.returnFocus.focus({ preventScroll: true });
+  }
+
+  private setTab(t: Tab) {
+    this.tab = t;
+    this.render();
+    this.panel.querySelector<HTMLElement>(`[role="tab"][data-tab="${t}"]`)?.focus({ preventScroll: true });
   }
 
   private render() {
-    const row = (c: Choice<keyof Settings>) => `
-      <div class="row"><div class="label">${c.label}<small>${c.hint}</small></div>
-        <div class="seg">${c.options.map((o) => `<button data-key="${c.key}" data-value="${o.value}" class="${settings[c.key] === o.value ? 'on' : ''}">${o.label}</button>`).join('')}</div>
-      </div>`;
-    const rows = (dev: boolean) => choices.filter((c) => !!c.dev === dev).map(row).join('');
+    const touch = isTouchDevice();
+    const seg = (key: keyof Settings, options: { value: string; label: string }[], label: string) =>
+      `<div class="seg" role="radiogroup" aria-label="${label}">${options.map((o) => `<button data-key="${key}" data-value="${o.value}" role="radio" aria-checked="${settings[key] === o.value}" class="${settings[key] === o.value ? 'on' : ''}">${o.label}</button>`).join('')}</div>`;
+    const row = (label: string, hint: string, control: string, cls = '') =>
+      `<div class="row${cls}"><div class="label">${label}<small>${hint}</small></div>${control}</div>`;
+    const optionsOf = (key: keyof Settings) => {
+      const c = choices.find((x) => x.key === key);
+      return (c?.options ?? []).map((o) => ({ value: String(o.value), label: o.label }));
+    };
     const pct = (v: number) => `${Math.round(v * 100)}%`;
-    const sens = `
-      <div class="row"><div class="label">Aim sensitivity<small>How far your aim turns when you turn the aim stick (touch or controller) or move the mouse, for hip fire and Aim. Lower is steadier for small corrections.</small></div>
-        <div class="slider"><input type="range" data-sens min="${SENS_MIN * 100}" max="${SENS_MAX * 100}" step="5" value="${Math.round(settings.aimSensitivity * 100)}"><output>${pct(settings.aimSensitivity)}</output>
-          <button data-sens-reset${settings.aimSensitivity === defaults.aimSensitivity ? ' hidden' : ''}>Reset</button></div>
-      </div>`;
     const vol = (key: 'music' | 'sfx', label: string, hint: string) => {
       const muted = audioPrefs[`${key}Muted`];
-      return `
-      <div class="row"><div class="label">${label}<small>${hint}</small></div>
-        <div class="slider${muted ? ' muted' : ''}" data-vol-row="${key}"><input type="range" data-vol="${key}" min="0" max="100" step="5" value="${Math.round(audioPrefs[key] * 100)}" aria-label="${label} volume"><output>${pct(audioPrefs[key])}</output>
-          <button data-mute="${key}" class="${muted ? 'on' : ''}" aria-pressed="${muted}">${muted ? 'Muted' : 'Mute'}</button></div>
-      </div>`;
+      return row(label, hint, `<div class="slider${muted ? ' muted' : ''}" data-vol-row="${key}"><input type="range" data-vol="${key}" min="0" max="100" step="5" value="${Math.round(audioPrefs[key] * 100)}" aria-label="${label} volume"><output>${pct(audioPrefs[key])}</output>
+          <button data-mute="${key}" class="${muted ? 'on' : ''}" aria-pressed="${muted}">${muted ? 'Muted' : 'Mute'}</button></div>`, ' wide');
     };
-    const audio = vol('music', 'Music', `Lofi on the menu and in matches. Saved on this device. ${MUSIC_CREDIT}.`)
-      + vol('sfx', 'Sound effects', 'Shots, hits, power-ups and the countdown. Saved on this device.');
-    const stats = `
-      <div class="row"><div class="label">Anonymous stats<small>Counts plays, maps and connection problems so we can fix them. No cookies, names or IP addresses. Saved on this device.</small></div>
-        <div class="seg">${[['on', 'On'], ['off', 'Off']].map(([v, l]) => `<button data-stats="${v}" class="${(statsAllowed() ? 'on' : 'off') === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-      </div>`;
-    this.panel.innerHTML = `<h2>Settings</h2>${audio}${sens}${rows(false)}${stats}
-      ${DEV_TOOLS ? `<h3>Dev: feel testing<small>Changes apply instantly. F2 opens this mid-match. For the numbers, press \` for the tuning panel.</small></h3>${rows(true)}` : ''}
-      <button class="done">Done</button>`;
-    this.panel.querySelectorAll<HTMLButtonElement>('button[data-key]').forEach((b) => b.addEventListener('click', () => {
+    const sens = row('Aim sensitivity', 'How far your aim turns for a move of the mouse, stick or thumb.',
+      `<div class="slider sens"><input type="range" data-sens min="${SENS_MIN * 100}" max="${SENS_MAX * 100}" step="5" value="${Math.round(settings.aimSensitivity * 100)}" aria-label="Aim sensitivity"><output data-sens-out>${pct(settings.aimSensitivity)}</output>
+          <button data-sens-reset${settings.aimSensitivity === defaults.aimSensitivity ? ' hidden' : ''}>Reset</button></div>`, ' wide');
+    const rowsOf = (t: Tab) => PLAYER_ROWS.filter((r) => r.tab === t && (!r.touch || touch)).map((r) => row(r.label, r.hint, seg(r.key, optionsOf(r.key), r.label))).join('');
+    let body = '';
+    if (this.tab === 'audio') body = vol('music', 'Music', 'Menu and match music.') + vol('sfx', 'Sound effects', 'Shots, hits, power-ups and the countdown.') + `<p class="credit">${MUSIC_CREDIT}.</p>`;
+    else if (this.tab === 'controls') body = sens + rowsOf('controls');
+    else if (this.tab === 'video') {
+      const fs = canFullscreen()
+        ? row('Full screen', 'Hide the browser bars.', `<div class="seg" role="radiogroup" aria-label="Full screen"><button data-fullscreen="on" role="radio" aria-checked="${!!document.fullscreenElement}" class="${document.fullscreenElement ? 'on' : ''}">On</button><button data-fullscreen="off" role="radio" aria-checked="${!document.fullscreenElement}" class="${document.fullscreenElement ? '' : 'on'}">Off</button></div>`)
+        : '';
+      body = fs + rowsOf('video');
+    } else if (this.tab === 'dev') {
+      const devRow = (c: Choice<keyof Settings>) => row(c.label, c.hint, seg(c.key, c.options.map((o) => ({ value: String(o.value), label: o.label })), c.label), ' dev');
+      body = `<p class="dev-note">Feel testing. Changes apply instantly. F2 opens this mid-match; \` opens the tuning panel.</p>${choices.filter((c) => c.dev).map(devRow).join('')}`;
+    } else if (this.tab === 'gameplay') {
+      const stats = row('Anonymous stats', 'Counts plays and connection problems so we can fix them. No names or IPs.',
+        `<div class="seg" role="radiogroup" aria-label="Anonymous stats">${[['on', 'On'], ['off', 'Off']].map(([v, l]) => { const on = (statsAllowed() ? 'on' : 'off') === v; return `<button data-stats="${v}" role="radio" aria-checked="${on}" class="${on ? 'on' : ''}">${l}</button>`; }).join('')}</div>`);
+      body = rowsOf('gameplay') + stats;
+    } else body = rowsOf(this.tab);
+    const tabs = [...TABS, ...(DEV_TOOLS ? [{ id: 'dev' as Tab, label: 'Dev' }] : [])];
+    this.panel.innerHTML = `<div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="settings-head"><h2 id="settings-title">Settings</h2><button class="settings-x" data-pad-back aria-label="Close settings">✕</button></div>
+      <div class="settings-tabs" role="tablist" aria-label="Settings sections">${tabs.map((t) => `<button role="tab" data-tab="${t.id}" aria-selected="${t.id === this.tab}" tabindex="${t.id === this.tab ? 0 : -1}">${t.label}</button>`).join('')}</div>
+      <div class="settings-body" role="tabpanel">${body}</div>
+      <div class="settings-foot"><button class="done primary">Done</button></div></div>`;
+    this.wire();
+  }
+
+  private wire() {
+    const pct = (v: number) => `${Math.round(v * 100)}%`;
+    const p = this.panel;
+    p.querySelectorAll<HTMLButtonElement>('[role="tab"]').forEach((b) => {
+      b.addEventListener('click', () => this.setTab(b.dataset.tab as Tab));
+      b.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        this.cycleTab(e.key === 'ArrowRight' ? 1 : -1);
+      });
+    });
+    p.querySelectorAll<HTMLButtonElement>('button[data-key]').forEach((b) => b.addEventListener('click', () => {
       (settings as unknown as Record<string, string>)[b.dataset.key!] = b.dataset.value!;
       save();
       track('settings_changed', { key: b.dataset.key, value: b.dataset.value });
-      this.render();
+      this.rerenderKeepingFocus(`button[data-key="${b.dataset.key}"][data-value="${b.dataset.value}"]`);
     }));
-    this.panel.querySelectorAll<HTMLInputElement>('input[data-vol]').forEach((input) => input.addEventListener('input', () => {
+    p.querySelectorAll<HTMLButtonElement>('button[data-fullscreen]').forEach((b) => b.addEventListener('click', () => {
+      const on = b.dataset.fullscreen === 'on';
+      if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => { /* refused */ });
+      if (!on && document.fullscreenElement) document.exitFullscreen?.().catch(() => { /* already out */ });
+    }));
+    p.querySelectorAll<HTMLInputElement>('input[data-vol]').forEach((input) => input.addEventListener('input', () => {
       const key = input.dataset.vol as 'music' | 'sfx';
       // Moving the slider turns the sound back on.
       setAudioPrefs({ [key]: Number(input.value) / 100, [`${key}Muted`]: false });
-      const row = this.panel.querySelector<HTMLElement>(`[data-vol-row="${key}"]`)!;
-      row.classList.remove('muted');
-      row.querySelector('output')!.textContent = pct(audioPrefs[key]);
-      const b = row.querySelector<HTMLButtonElement>('button[data-mute]')!;
+      const r = p.querySelector<HTMLElement>(`[data-vol-row="${key}"]`)!;
+      r.classList.remove('muted');
+      r.querySelector('output')!.textContent = pct(audioPrefs[key]);
+      const b = r.querySelector<HTMLButtonElement>('button[data-mute]')!;
       b.classList.remove('on'); b.textContent = 'Mute'; b.setAttribute('aria-pressed', 'false');
     }));
-    this.panel.querySelectorAll<HTMLButtonElement>('button[data-mute]').forEach((b) => b.addEventListener('click', () => {
+    p.querySelectorAll<HTMLButtonElement>('button[data-mute]').forEach((b) => b.addEventListener('click', () => {
       const key = b.dataset.mute as 'music' | 'sfx';
       setAudioPrefs({ [`${key}Muted`]: !audioPrefs[`${key}Muted`] });
       track('settings_changed', { key: `${key}Muted`, value: String(audioPrefs[`${key}Muted`]) });
-      this.render();
+      this.rerenderKeepingFocus(`button[data-mute="${key}"]`);
     }));
-    this.panel.querySelectorAll<HTMLButtonElement>('button[data-stats]').forEach((b) => b.addEventListener('click', () => {
+    p.querySelectorAll<HTMLButtonElement>('button[data-stats]').forEach((b) => b.addEventListener('click', () => {
       const on = b.dataset.stats === 'on';
       if (!on) analytics.disable(); // stops now; turning it back on counts from the next visit
       setStatsAllowed(on);
-      this.render();
+      this.rerenderKeepingFocus(`button[data-stats="${b.dataset.stats}"]`);
     }));
-    const slider = this.panel.querySelector<HTMLInputElement>('input[data-sens]')!;
-    const setSens = (v: number, redraw: boolean) => {
-      settings.aimSensitivity = aimSens.value = clampSens(v);
-      save();
-      if (redraw) this.render();
-      else {
-        this.panel.querySelector('.slider output')!.textContent = pct(settings.aimSensitivity);
-        this.panel.querySelector<HTMLButtonElement>('[data-sens-reset]')!.hidden = settings.aimSensitivity === defaults.aimSensitivity;
-      }
-    };
-    slider.addEventListener('input', () => setSens(Number(slider.value) / 100, false));
-    this.panel.querySelector('[data-sens-reset]')!.addEventListener('click', () => setSens(defaults.aimSensitivity, true));
-    this.panel.querySelector('.done')!.addEventListener('click', () => this.toggle(false));
+    const slider = p.querySelector<HTMLInputElement>('input[data-sens]');
+    if (slider) {
+      const setSens = (v: number, redraw: boolean) => {
+        settings.aimSensitivity = aimSens.value = clampSens(v);
+        save();
+        if (redraw) this.rerenderKeepingFocus('input[data-sens]');
+        else {
+          p.querySelector('[data-sens-out]')!.textContent = pct(settings.aimSensitivity);
+          p.querySelector<HTMLButtonElement>('[data-sens-reset]')!.hidden = settings.aimSensitivity === defaults.aimSensitivity;
+        }
+      };
+      slider.addEventListener('input', () => setSens(Number(slider.value) / 100, false));
+      p.querySelector('[data-sens-reset]')!.addEventListener('click', () => setSens(defaults.aimSensitivity, true));
+    }
+    p.querySelector('.settings-x')!.addEventListener('click', () => this.toggle(false));
+    p.querySelector('.done')!.addEventListener('click', () => this.toggle(false));
+  }
+
+  /** Next or previous tab (arrow keys on the tabs, LB / RB on a controller). */
+  cycleTab(by: number) {
+    const ids = [...TABS.map((t) => t.id), ...(DEV_TOOLS ? ['dev' as Tab] : [])];
+    this.setTab(ids[(ids.indexOf(this.tab) + by + ids.length) % ids.length]);
+  }
+
+  /** Redraw after a change without losing the keyboard / controller focus or the scroll. */
+  private rerenderKeepingFocus(selector: string) {
+    const body = this.panel.querySelector('.settings-body');
+    const top = body?.scrollTop ?? 0;
+    const hadFocus = this.panel.contains(document.activeElement);
+    this.render();
+    const nb = this.panel.querySelector('.settings-body');
+    if (nb) nb.scrollTop = top;
+    if (hadFocus) this.panel.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
   }
 }
+
+/** How strong camera shake is (Settings > Accessibility): 1 full, 0.4 reduced, 0 off. */
+export const shakeScale = () => (settings.reduceMotion === 'on' || settings.screenShake === 'off' ? 0 : settings.screenShake === 'reduced' ? 0.4 : 1);
