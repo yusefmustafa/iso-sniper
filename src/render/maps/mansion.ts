@@ -7,7 +7,7 @@ import { shade } from './props';
 import type { FrameCtx, ThemeFn } from './theme';
 
 /**
- * The Haunted Mansion (yusef 2026-12-02): a great hall at night. Peeling damask wallpaper over
+ * The Haunted Manor (yusef 2026-12-02): a great hall at night. Peeling damask wallpaper over
  * dark wood panelling, a worn rug, dust and old blood on the parquet, candles guttering, cobwebs.
  * Moonlight leaks round the boards nailed over the windows, and now and then lightning whites
  * the whole room out. The zombies (sim/zombies.ts) tear a board off and climb in over the sill,
@@ -177,10 +177,10 @@ function sideboard(k: Kit, b: Box) {
 interface Limb { root: THREE.Group; low: THREE.Group }
 interface Zombie { g: THREE.Group; hips: THREE.Group; torso: THREE.Group; head: THREE.Group; jaw: THREE.Group; arms: Limb[]; legs: Limb[] }
 
-/** An original shambler: gaunt, grey-green and rotten, in the rags of what it wore to its funeral. */
+/** An original shambler: gaunt, dark green and rotten, in the rags of what it wore to its funeral. */
 function zombie(seed: number): Zombie {
   const r = rng(seed);
-  const skin = shade([0x9aae84, 0xaaaa94, 0x8a9c84, 0xb4ac9c][Math.floor(r() * 4)], 0.9 + r() * 0.2);
+  const skin = shade([0x3e5c30, 0x4a6634, 0x36522c, 0x52683a][Math.floor(r() * 4)], 0.9 + r() * 0.2); // dark green (yusef 2026-12-02)
   const rot = shade(skin, 0.55), wound = 0x4a0e12;
   const outfit = Math.floor(r() * 4);
   const top = [0x3a3a44, 0xd8d0c0, 0x6a4a32, 0x5a7088][outfit], bottom = [0x2a2a30, 0xc8c0b0, 0x4a3424, 0x3a4a5a][outfit];
