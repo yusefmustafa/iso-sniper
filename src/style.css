@@ -1060,3 +1060,52 @@ body.attract:not(.playing) .attract-bg { display: block; }
   .join .slot.teamed .ready, .join .slot.teamed .notready { font-size: 11px; }
   .join .slot.teamed .x { margin-left: 4px; }
 }
+
+/* ---- Phones on their side (UX review 2026-12-02): the whole front screen fits without scrolling ----
+   Logo and tagline smaller, the character and its color dot side by side, and Create / Join with code / Practice in
+   one row, so Settings and Controls are on screen too (an iPhone 13 in Safari has about 340 px of height). */
+.join .acts > .row2 { margin: 0; }
+@media (max-height: 520px) and (orientation: landscape) {
+  .lobby-wrap { align-content: safe center; }
+  .join.front { width: min(660px, 100%); padding: 10px 16px 6px; }
+  .join.front h1 .sf-logo-wrap { max-width: 190px; }
+  .join.front .tag { margin: 2px 0 8px; font-size: 12px; }
+  .join.front .profile { gap: 14px; }
+  .join.front .profile .model { width: auto; flex-direction: row; align-items: flex-end; gap: 8px; }
+  .join.front .profile .stage { width: 78px; height: 96px; }
+  .join.front .profile .model .color-btn { margin: 0; }
+  .join.front .profile .who { gap: 6px; }
+  .join.front .acts { display: flex; gap: 8px; margin-top: 8px; }
+  .join.front .acts > button { flex: 1.2; margin: 0; }
+  .join.front .acts > .row2 { flex: 2; gap: 8px; }
+  .join.front .acts > .row2 button { margin: 0; }
+  .join.front .foot { margin-top: 2px; gap: 8px; }
+  .join.front .name-error { margin: 4px 0 0; }
+  /* The room: Start (or Ready) stays in reach at the bottom while the seats scroll. */
+  .join:not(.front) button.start, .join:not(.front) button[data-id='ready'] { position: sticky; bottom: 4px; z-index: 2; box-shadow: 0 -8px 20px rgba(10,10,11,0.9); }
+}
+
+/* ---- Touch targets: at least 44 x 44 px on touch screens (Apple's minimum). Small-looking controls get a bigger
+   invisible hit area instead of growing. */
+@media (pointer: coarse) {
+  .join button, .join input.name, .join .code-entry input { min-height: 44px; }
+  .join button.linkish { min-height: 44px; padding: 0 12px; }
+  .join button.color-btn.dot { width: 44px; height: 44px; }
+  .join .profile .avatar.big { width: 44px; height: 44px; }
+  .join .profile .photo-hint { min-height: 44px; display: inline-flex; flex-direction: column; justify-content: center; }
+  .join .profile .unphoto, .join .slot .x, .join .slot .team-chip, .join .lineup .color-btn { position: relative; }
+  .join .profile .unphoto::after, .join .slot .x::after, .join .slot button.team-chip::after { content: ''; position: absolute; inset: -12px; }
+  .join .slot .x { min-height: 32px; min-width: 32px; }
+  .join .addbot { min-height: 44px; }
+  .join .seg button, .join .stepper button { min-height: 44px; }
+  .lobby-wrap.show-controls .controls .sheet-close { width: 44px; height: 44px; top: 6px; right: 6px; }
+  .controls .tabs button { min-height: 44px; }
+  .results button, .pause button { min-height: 44px; }
+  .results button.choose-map { padding: 0 14px; }
+  .vol-widget .vol-mute { min-width: 44px; min-height: 44px; }
+  .color-panel button[data-color] { min-width: 44px; min-height: 44px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.front { width: min(640px, calc(100vw - 130px)); }
+  .join.front button.pool-practice { display: inline-block; margin: 6px 10px 0; min-height: 30px; font-size: 12px; }
+}
