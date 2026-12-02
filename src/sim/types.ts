@@ -420,6 +420,7 @@ export interface BeastState {
   dirX: number; dirZ: number; // a charge's heading (the leap: where it started)
   aimX: number; aimZ: number; // where the acid goes (the leap: where it lands)
   chargeCd: number; spitCd: number;
+  volley: number; // globs left in this run of spitting
   wx: number; wz: number; nav: number; // its waypoint around cover, and ticks to the next one
 }
 

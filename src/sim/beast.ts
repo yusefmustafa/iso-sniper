@@ -21,14 +21,15 @@ import type { BeastState, GameState, PlayerState } from './types';
  */
 
 export const BEAST = {
-  radius: 0.6, // against cover and walls (it squeezes through any walkway)
-  body: 0.85, // what touches players and stops shots
-  speed: 5.0, // m/s: walk 4.7, sprint 9.5 (was 6; yusef 2026-12-02: a bit overpowered)
+  radius: 0.7, // against cover and walls (it squeezes through any walkway)
+  body: 1.1, // what touches players and stops shots (30% bigger, yusef 2026-12-02 evening)
+  speed: 4.5, // m/s: walk 4.7, sprint 9.5 (was 6, then 5; yusef 2026-12-02: a bit overpowered, then 10% slower)
   crackTime: 2.5, // the glass going, before it gets out
   leapTime: 0.45, // out over the tank's rim
   retarget: 1, // seconds between picks of who to hunt
-  chargeRange: 7, chargeWindup: 0.5, chargeTime: 0.5, chargeSpeed: 11, chargeRecover: 0.6, chargeCooldown: 3,
-  spitMin: 5, spitMax: 14, spitWindup: 0.6, spitCooldown: 4, spitSlow: 1.4, // acid flies 1.4x as long as a grenade over the same distance
+  chargeRange: 5, chargeWindup: 0.5, chargeTime: 0.5, chargeSpeed: 10, chargeRecover: 0.6, chargeCooldown: 6,
+  // It spends more time throwing up than running (yusef 2026-12-02): volleys of globs, a short breather between.
+  spitMin: 3, spitMax: 16, spitWindup: 0.6, spitVolley: 3, spitGap: 0.45, spitCooldown: 1.6, spitSlow: 1.4, // acid flies 1.4x as long as a grenade over the same distance
   stagger: 0.35, railStagger: 1.2, feed: 0.8, // after a kill it stops a moment over the body
   /** When the tank breaks: half the Blitz clock, 25 s into an HP round, 12 s into practice. */
   breakAt: (s: GameState, cfg: Config) => Math.round(
@@ -40,7 +41,7 @@ export const Act = { None: 0, Leap: 1, ChargeWind: 2, Charge: 3, Recover: 4, Spi
 
 export const newBeast = (x: number, z: number): BeastState => ({
   phase: 0, t: 0, x, z, facing: Math.PI / 2, target: -1, retarget: 0, act: Act.None, actTicks: 0,
-  dirX: 1, dirZ: 0, aimX: 0, aimZ: 0, chargeCd: 0, spitCd: 0, wx: x, wz: z, nav: 0,
+  dirX: 1, dirZ: 0, aimX: 0, aimZ: 0, chargeCd: 0, spitCd: 0, volley: 0, wx: x, wz: z, nav: 0,
 });
 
 export const beastLoose = (s: GameState) => !!s.beast && s.beast.phase === 2;
@@ -124,7 +125,11 @@ export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boo
 
   switch (b.act) {
     case Act.Stagger: case Act.Feed: case Act.Recover:
-      if (--b.actTicks <= 0) b.act = Act.None;
+      if (--b.actTicks <= 0) {
+        b.act = Act.None;
+        // Mid-volley: heave again straight away, wherever they are now.
+        if (b.volley > 0 && tgt) { b.act = Act.SpitWind; b.actTicks = T(BEAST.spitGap); b.aimX = tgt.x; b.aimZ = tgt.z; state.events.push({ type: 'beast', what: 'heave', x: b.x, z: b.z }); }
+      }
       break;
     case Act.ChargeWind:
       // Rearing up: it turns to follow you until the moment it goes.
@@ -148,24 +153,26 @@ export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boo
     case Act.SpitWind:
       if (tgt) { b.facing = turn(b.facing, datan2(tgt.z - b.z, tgt.x - b.x), 0.15); b.aimX = tgt.x; b.aimZ = tgt.z; }
       if (--b.actTicks <= 0) {
-        const ox = b.x + dcos(b.facing) * 0.9, oz = b.z + dsin(b.facing) * 0.9;
+        const ox = b.x + dcos(b.facing) * 1.2, oz = b.z + dsin(b.facing) * 1.2;
         hooks.spit(ox, oz, b.aimX, b.aimZ);
         state.events.push({ type: 'beast', what: 'spit', x: ox, z: oz });
-        b.act = Act.Recover; b.actTicks = T(0.3); b.spitCd = T(BEAST.spitCooldown);
+        b.act = Act.Recover; b.actTicks = T(0.3);
+        if (--b.volley <= 0) { b.volley = 0; b.spitCd = T(BEAST.spitCooldown); }
       }
       break;
     default: {
       if (!tgt) break;
       const dx = tgt.x - b.x, dz = tgt.z - b.z, d = dhypot(dx, dz);
       const seen = d < 1e-6 || rayToWorld(state.arena, b.x, b.z, dx / d, dz / d, d) >= d - 0.05;
+      // Acid first; it only charges when you're right on it and it can't spit yet.
+      if (d > BEAST.spitMin && d < BEAST.spitMax && b.spitCd <= 0) {
+        b.act = Act.SpitWind; b.actTicks = T(BEAST.spitWindup); b.aimX = tgt.x; b.aimZ = tgt.z; b.volley = BEAST.spitVolley;
+        state.events.push({ type: 'beast', what: 'heave', x: b.x, z: b.z });
+        break;
+      }
       if (seen && d < BEAST.chargeRange && b.chargeCd <= 0) {
         b.act = Act.ChargeWind; b.actTicks = T(BEAST.chargeWindup);
         state.events.push({ type: 'beast', what: 'rear', x: b.x, z: b.z });
-        break;
-      }
-      if (d > BEAST.spitMin && d < BEAST.spitMax && b.spitCd <= 0) {
-        b.act = Act.SpitWind; b.actTicks = T(BEAST.spitWindup); b.aimX = tgt.x; b.aimZ = tgt.z;
-        state.events.push({ type: 'beast', what: 'heave', x: b.x, z: b.z });
         break;
       }
       // Run at them: straight when nothing is in the way, else along the nav grid around the cover.

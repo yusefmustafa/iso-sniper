@@ -46,7 +46,7 @@ export function hashState(s: GameState): number {
   nums.push(s.grenades.length);
   for (const g of s.grenades) nums.push(g.id, g.owner, g.ox, g.oz, g.tx, g.tz, g.ticks, g.total);
   const b = s.beast;
-  if (b) nums.push(b.phase, b.t, b.x, b.z, b.facing, b.target, b.retarget, b.act, b.actTicks, b.dirX, b.dirZ, b.aimX, b.aimZ, b.chargeCd, b.spitCd, b.wx, b.wz, b.nav);
+  if (b) nums.push(b.phase, b.t, b.x, b.z, b.facing, b.target, b.retarget, b.act, b.actTicks, b.dirX, b.dirZ, b.aimX, b.aimZ, b.chargeCd, b.spitCd, b.volley, b.wx, b.wz, b.nav);
   for (const p of s.players) {
     nums.push(p.x, p.z, p.vx, p.vz, p.aim, p.hp, STANCES.indexOf(p.stance), +p.ads, p.adsTicks, p.boltTicks, p.boltTotalTicks, p.gunRaiseTicks,
       p.rollTicks, p.rollDirX, p.rollDirZ, p.rollCooldownTicks, p.sinceRollTicks, p.fireBuffer, p.rollBuffer,
