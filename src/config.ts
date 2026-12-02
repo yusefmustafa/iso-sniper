@@ -36,14 +36,16 @@ export const config = {
   kneelWindow: 0.25, // unused since the default Rail Shot was removed (2026-11-30)
 
   // Shooting
-  hipSpreadDeg: 12, // (was 8 until 2026-11-29) full spread width of a hip shot (the cone or crosshair shows it). With hipBloom, the width while walking
-  hipBloom: 0, // 1 = hip spread depends on speed: hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting
-  hipSpreadStillDeg: 5, // hipBloom: spread when standing still
-  hipSpreadSprintDeg: 16, // hipBloom: spread at full sprint speed
+  hipSpreadDeg: 12.9, // full spread width of a hip shot (the cone or crosshair shows it). Was 8 until 2026-11-29, 12 until 2026-12-02 (yusef: 7.5% less accurate). With hipBloom, the width while walking
+  hipBloom: 0, // 1 = movement bloom (tried on by default 2026-12-02, yusef found it annoying, now off): hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting/rolling
+  hipSpreadStillDeg: 12, // hipBloom: spread when standing still (yusef 2026-12-02: never tighter than the old fixed 12)
+  hipSpreadSprintDeg: 20, // hipBloom: spread at full sprint speed, while sprinting and while rolling
+  hipBloomRecover: 20, // hipBloom: degrees per second the spread shrinks back after you slow down (it grows instantly)
   boltTime: 0.9, // reload between shots (2026-12-01: was 1.2)
   kneelChargeTime: 0.75, // Rail Gun: Aim kneels and charges this long before it can fire
   railWindupTime: 0.25, // Rail Gun: the shot goes off this long after the press (a wind-up; 0 = instant). Added 2026-12-01
   railWindupLockAim: 1, // 1 = the aim freezes during the Rail Gun wind-up (the beam goes where the laser froze)
+  aimShotRadius: 0.02, // an aimed (Aim) shot hits anyone within this many meters of its line: bodies are 0.4 m, so 5% wider (2026-12-02)
   chargedBeamRadius: 0.25, // the empowered shot is a thick beam: it hits anyone within this many meters of its line
   chargedPierce: 1, // 1 = the empowered shot goes through every player on its line (walls still stop it)
   chargedBoltTime: 0.6, // reload after an empowered shot (a normal shot reloads in boltTime)
@@ -85,7 +87,7 @@ export const config = {
   grenadeRange: 13, // the farthest it can land
   grenadeFlightTime: 0.5, // seconds in the air at point blank...
   grenadeFlightPerMeter: 0.02, // ...plus this per meter (13 m: 0.76 s). The marker shows the whole time
-  grenadeBoltTime: 0.9, // reload between grenades
+  grenadeBoltTime: 0, // reload between grenades: none, fire them as fast as you click (yusef, 2026-12-02; was 0.9 s)
   grenadeKnockback: 2.2, // meters of push away from the blast
   ricochetShots: 3, // Ricochet: this many rifle shots bounce off the first wall they hit (angle in = angle out)
   tripwireShots: 1, // Tripwire: this many rifle shots string a wire
@@ -128,6 +130,17 @@ export const config = {
   eightShotClock: 30, // seconds to take your shot, then it's a foul
   eightCornerPocket: 0.72, // capture radius of a corner pocket, m
   eightSidePocket: 0.6, // and of a side pocket
+
+  // Hot streak (sim/hot.ts; yusef 2026-12-02). Kills in a row without dying make you "hot": you
+  // run, roll and reload faster and burn with a flaming aura. Three tiers; it all ends when you die
+  // (and at the start of each Blitz game). Online, the host's numbers are used.
+  hotStreak: 1, // 1 = on
+  hotKills1: 2, // kills in a row for tier 1 (Hot)
+  hotKills2: 3, // tier 2 (On fire)
+  hotKills3: 5, // tier 3 (Blazing)
+  hotSpeed: 0.05, // walk and sprint speed +5% per tier (+15% at tier 3)
+  hotRoll: 0.08, // the roll (same distance) and its cooldown are 8% quicker per tier
+  hotReload: 0.1, // reload is 10% quicker per tier (0.9 s -> 0.82, 0.75, 0.69)
 
   // Round flow
   countdownTime: 3,

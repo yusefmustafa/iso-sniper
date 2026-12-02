@@ -4,7 +4,7 @@ import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
 import { settings } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
-import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
+import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, shotPath, spawnIndex, traceShot } from '../sim/sim';
 import { BRUSH_SEE, concealed, defaultArena, rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
@@ -23,7 +23,12 @@ import { CAM_DIST, camTune, OLD_PITCH, pitchRad } from './camTune';
 import { DEFAULT_LOOK, ThemeInstance, type Look } from './maps/theme';
 import { THEMES } from './maps';
 import { RangeTargetsFx } from './rangeTargets';
+import { HotAuraFx } from './hotAura';
+import { hotTier } from '../sim/hot';
 import { shotHitsTarget } from '../sim/rangeTargets';
+/** Ricochet sightline: the most dots drawn, and the gap between them (meters). */
+const BOUNCE_DOTS_MAX = 120;
+const BOUNCE_DOT_STEP = 0.35;
 
 /**
  * The renderer only reads game state and sim events. It never changes the
@@ -41,6 +46,7 @@ interface PlayerView {
   char: Character; // body, rifle and animation
   laserOuter: THREE.Mesh;
   laserCore: THREE.Mesh;
+  bounceDots: THREE.InstancedMesh; // Ricochet: the dotted line a shot takes after it bounces off the wall
   ring: THREE.Mesh;
   alive: boolean; // last frame's state, to catch the moment of death
   hitDir: { x: number; z: number }; // direction of the last shot that hit, to throw the debris
@@ -75,6 +81,8 @@ const MUZZLE_REACH = 1.68; // muzzle distance in front of the character, for the
 interface Tracer { mesh: THREE.Mesh; life: number; max: number; peak: number }
 interface Spark { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
 
+const ALARM_RED = new THREE.Color(0xff2a1a);
+
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -99,6 +107,7 @@ export class GameRenderer {
   private grenades = new GrenadeFx(this.scene);
   private rail = new RailFx(this.scene, typeof document !== 'undefined' ? document.body : null);
   private eight = new EightFx(this.scene);
+  private hot = new HotAuraFx(this.scene, PLAYER_COLORS);
   private yaw = Math.PI / 4;
   private pitch = (OLD_PITCH * Math.PI) / 180; // CAM_OFFSET starts at the original camera
   /** How much screen-up shrinks ground distance at this pitch (0.78 live), for framing. */
@@ -107,6 +116,7 @@ export class GameRenderer {
   private aimBodies: AimBody[] = [];
   /** Practice: each player's real hit circle at rifle height, drawn when the sandbox asks. */
   private hitDiscs: THREE.Group[] = [];
+  private bounceMatrix = new THREE.Matrix4();
   /** Interpolated player positions from the last render, for overlays. */
   positions: { x: number; z: number }[] = [];
   private arenaKey = ''; // the map the floor, cover and walls were built for (rebuilt when it changes)
@@ -391,6 +401,12 @@ export class GameRenderer {
     const laserCore = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false }));
     laserOuter.visible = laserCore.visible = false;
     this.scene.add(laserOuter, laserCore);
+    // Ricochet: green dots along the bounced leg while Aiming (a sightline, so dimmer than the laser).
+    const bounceDots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6),
+      new THREE.MeshBasicMaterial({ color: 0x2dff5a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), BOUNCE_DOTS_MAX);
+    bounceDots.frustumCulled = false;
+    bounceDots.visible = false;
+    this.scene.add(bounceDots);
 
     // Ground ring: bolt cycle (grey) and charge (player color)
     const ring = new THREE.Mesh(this.ringGeoms[0], new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
@@ -422,7 +438,7 @@ export class GameRenderer {
     this.scene.add(root);
     for (const gh of char.ghosts) this.scene.add(gh.root); // Phase afterimages live in world space
     this.scene.add(char.fx); // and the Phase slide sparks and skid marks
-    return { char, laserOuter, laserCore, ring, glow, alive: true, hitDir: { x: 1, z: 0 }, color: PLAYER_COLORS[i], shell, shellAmt: 0, hide: 0, bodyMats: null };
+    return { char, laserOuter, laserCore, bounceDots, ring, glow, alive: true, hitDir: { x: 1, z: 0 }, color: PLAYER_COLORS[i], shell, shellAmt: 0, hide: 0, bodyMats: null };
   }
 
   /** React to sim events with one-off effects. */
@@ -442,8 +458,8 @@ export class GameRenderer {
         this.spawnSparks(e.fromX, e.fromZ, 0xffd08a, 5);
         this.addTrauma(0.12);
       } else if (e.type === 'blast') {
-        this.grenades.blast(e.x, e.z, state.arena);
-        this.spawnSparks(e.x, e.z, 0xffb04a, 22);
+        this.grenades.blast(e.x, e.z, state.arena, e.player < 0);
+        this.spawnSparks(e.x, e.z, e.player < 0 ? 0x9aff3a : 0xffb04a, 22);
         for (const id of e.hits) {
           const o = state.players[id];
           if (o) this.spawnSparks(o.x, o.z, o.invulnTicks > 0 ? 0xffffff : PLAYER_COLORS[id], 14);
@@ -483,6 +499,14 @@ export class GameRenderer {
         } else {
           this.spawnSparks(e.toX, e.toZ, e.blocked ? 0xffffff : e.hit !== null ? PLAYER_COLORS[e.hit] : 0xffe2b0, e.hit !== null ? 14 : 8);
         }
+      } else if (e.type === 'beast') {
+        // The Lab's creature: the map draws it; the camera feels it.
+        this.theme?.beastEvent(e);
+        const kick = { crack: 0.35, loose: 0.7, slam: 0.5, maul: 0.45, charge: 0.15, spit: 0.1, boom: 1 } as Record<string, number>;
+        if (kick[e.what]) this.addTrauma(kick[e.what]);
+        if (e.what === 'hit') this.spawnSparks(e.x, e.z, 0x9aff3a, 10);
+        if (e.what === 'spit') this.spawnSparks(e.x, e.z, 0x9aff3a, 8);
+        if (e.what === 'boom') { this.spawnSparks(e.x, e.z, 0x9aff3a, 40); this.spawnSparks(e.x, e.z, 0xff3a4a, 30); }
       } else if (e.type === 'bumped') {
         this.theme?.bump(e.x, e.z, e.kind);
         this.spawnSparks(e.x, e.z, 0xffe2b0, 8);
@@ -517,6 +541,12 @@ export class GameRenderer {
       } else if (e.type === 'pocket') {
         this.spawnSparks(e.x, e.z, e.ball === 0 ? 0xff5050 : 0xfff1c0, 10);
         this.addTrauma(0.12);
+      } else if (e.type === 'hot') {
+        // A kill streak reached a new tier: the flames flare up around them.
+        this.hot.flareUp(e.player);
+        const o = state.players[e.player];
+        if (o) this.spawnSparks(o.x, o.z, 0xffffff, 10 + 6 * e.tier);
+        this.addTrauma(0.12 + 0.06 * e.tier);
       } else if (e.type === 'charged') {
         this.views[e.player].char.glintBurst = 1;
       } else if (e.type === 'railWindup') {
@@ -532,6 +562,7 @@ export class GameRenderer {
         this.powerups.clear();
         this.rail.clear();
         this.grenades.clear();
+        this.hot.clear();
       }
     }
     this.eight.onEvents(events);
@@ -700,7 +731,7 @@ export class GameRenderer {
     });
     for (let i = state.players.length; i < this.views.length; i++) {
       const v = this.views[i];
-      v.char.root.visible = v.laserOuter.visible = v.laserCore.visible = false;
+      v.char.root.visible = v.laserOuter.visible = v.laserCore.visible = v.bounceDots.visible = false;
     }
     this.time += dt;
 
@@ -714,8 +745,17 @@ export class GameRenderer {
       top: p.stance === 'kneel' ? BODY_TOP.kneel : p.stance === 'roll' ? BODY_TOP.roll : BODY_TOP.stand,
     }));
     this.updateHitDiscs(state, positions);
-    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })));
+    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })), state.beast);
     if (this.theme) this.trauma = Math.max(this.trauma, this.theme.rumble());
+    const lit = this.theme?.lighting();
+    if (lit && this.theme) {
+      // The map dims or reddens its own lights (the Lab's alarm).
+      const l = this.theme.look;
+      this.hemi.intensity = l.hemi[2] * lit.k;
+      this.sun.intensity = l.sun[1] * lit.k;
+      this.hemi.color.setHex(l.hemi[0]).lerp(ALARM_RED, lit.red);
+      this.sun.color.setHex(l.sun[0]).lerp(ALARM_RED, lit.red);
+    }
     state.players.forEach((p, i) => this.updatePlayerView(state, p, this.views[i], positions[i], dt, frozen));
     this.updateCamera(state, positions, dt);
     // FPS Railgun: once scoped, this player looks out from the scope (their own body hidden).
@@ -727,7 +767,7 @@ export class GameRenderer {
     (this.scene.fog as THREE.Fog).color.copy(this.firstPerson ? this.fpsBg : this.sceneBg);
     if (me && this.firstPerson) {
       const v = this.views[me.id];
-      v.char.root.visible = v.laserOuter.visible = v.laserCore.visible = v.shell.visible = false;
+      v.char.root.visible = v.laserOuter.visible = v.laserCore.visible = v.bounceDots.visible = v.shell.visible = false;
     }
     if (me && scoped) {
       const o = shotOrigin(positions[me.id].x, positions[me.id].z, me.aim);
@@ -744,6 +784,7 @@ export class GameRenderer {
     this.grenades.update(state, alpha, dt);
     this.pool.update(state, alpha, dt);
     this.eight.update(state, alpha, dt);
+    this.hot.update(state, positions, this.hiddenInBrush, this.camera, this.renderer.domElement.height, dt);
     this.renderer.render(this.scene, this.firstPerson ? this.fpsCamera : this.camera);
   }
 
@@ -773,6 +814,8 @@ export class GameRenderer {
     if (v.alive && !alive) this.deaths.spawn(pos.x, pos.z, PLAYER_COLORS[p.id], v.hitDir.x, v.hitDir.z);
     v.alive = alive;
     v.char.root.visible = alive;
+    v.char.hot = alive && !this.hiddenInBrush[p.id] ? hotTier(p, config) : 0;
+    v.char.hotSurge = HotAuraFx.surgeOn();
     v.char.update(p, dt, frozen, this.time);
     const fwdX = Math.cos(p.aim), fwdZ = Math.sin(p.aim);
 
@@ -807,6 +850,7 @@ export class GameRenderer {
     const mods = shotMods(p);
     const showLaser = alive && p.ads && state.phase !== 'countdown' && !mods.grenade && !hidden; // the launcher shows its landing marker instead
     v.laserOuter.visible = v.laserCore.visible = showLaser;
+    v.bounceDots.visible = false;
     if (showLaser) {
       // The exact line a shot takes (the sim's), so whatever the laser stops on is what a shot hits,
       // including cover right in front of you. It's drawn from the rifle's tip.
@@ -845,6 +889,8 @@ export class GameRenderer {
       // Gold while a charged Rail Shot is super, green while shots ricochet, violet while the next one strings a tripwire.
       if (winding) (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.4 * wind;
       (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
+      // Ricochet: where the shot goes after the wall, as a dotted line (the sim's own bounce, so it's exact).
+      if (mods.ricochet && !state.eight && !state.pool) this.drawBounce(state, p, v, o0.x, o0.z, fwdX, fwdZ, beamR, pierces, superShot);
     }
 
     // Ground ring: charge progress in ADS (reload shows only on your own crosshair, render/cursor.ts).
@@ -860,6 +906,35 @@ export class GameRenderer {
     }
     v.ring.geometry = this.ringGeoms[Math.round(frac * 32)];
     v.ring.visible = alive && frac > 0 && !this.hiddenInBrush[p.id];
+  }
+
+  /**
+   * Ricochet while Aiming: dots along the leg after the bounce, from the wall to wherever that leg
+   * stops (a wall, cover or a player). Nothing when the shot would stop on a player first.
+   */
+  private drawBounce(state: GameState, p: PlayerState, v: PlayerView, ox: number, oz: number, dx: number, dz: number,
+    beamR: number, pierces: boolean, superShot: boolean) {
+    const path = shotPath(state, p.id, ox, oz, dx, dz, beamR, config, pierces, superShot, true);
+    if (!path.bounce) return;
+    const bx = path.bounce.x, bz = path.bounce.z;
+    const len = Math.hypot(path.end.x - bx, path.end.z - bz);
+    const n = Math.min(BOUNCE_DOTS_MAX, Math.floor(len / BOUNCE_DOT_STEP));
+    if (n <= 0) return;
+    const ux = (path.end.x - bx) / len, uz = (path.end.z - bz) / len;
+    // The dots march outward slowly, so the line reads as live.
+    const drift = (this.time * 1.5) % BOUNCE_DOT_STEP;
+    const m = this.bounceMatrix;
+    let k = 0;
+    for (let i = 0; i < n; i++) {
+      const t = BOUNCE_DOT_STEP * 0.5 + i * BOUNCE_DOT_STEP + drift;
+      if (t > len) break;
+      const r = 0.06 * (1 - 0.35 * (t / len)); // a little smaller toward the far end
+      m.makeScale(r, r, r).setPosition(bx + ux * t, AIM_HEIGHT, bz + uz * t);
+      v.bounceDots.setMatrixAt(k++, m);
+    }
+    v.bounceDots.count = k;
+    v.bounceDots.instanceMatrix.needsUpdate = true;
+    v.bounceDots.visible = k > 0;
   }
 
   /**

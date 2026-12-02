@@ -47,6 +47,7 @@ export interface PlayerState {
   boltTotalTicks: number; // length of the current bolt cycle (empowered shots reload faster)
   gunRaiseTicks: number; // >0 while the gun comes up after a sprint
   rollTicks: number; // ticks left in the current roll
+  rollTotalTicks: number; // length of the current roll (a hot streak makes it shorter)
   rollDirX: number;
   rollDirZ: number;
   rollCooldownTicks: number;
@@ -75,6 +76,8 @@ export interface PlayerState {
   shield: number; // Shield: hits a bubble shield will still absorb (it breaks on the first)
   fpsrailShots: number; // FPS Railgun (practice test): a Rail Gun whose charged shot is aimed in first person
   railWindTicks: number; // Rail Gun: >0 while the shot winds up after the press (it goes off when this reaches 0)
+  bloom: number; // hip spread right now in degrees (hipBloom): jumps up with speed, recovers over time
+  streak: number; // kills in a row since this player last died (sim/hot.ts: 'hot' tiers)
 }
 
 /** The power-ups. Order matters: it is the index the RNG picks and the hash stores. */
@@ -218,6 +221,14 @@ export interface Arena {
   brush?: Box[];
   /** Where power-ups appear on this map (random clear spots when missing). */
   powerSpots?: { x: number; z: number }[];
+  /**
+   * Floor outside the rectangle (the Highrise crane's jib), each overlapping the rectangle where it
+   * joins it. Bodies can stand on it; shots pass the rectangle's edge where a deck crosses it, and
+   * out over the drop there is no wall at all.
+   */
+  decks?: Box[];
+  /** A spot that gets each new power-up whenever it is free (see MapDef.powerFirst). */
+  powerFirst?: { x: number; z: number };
 }
 
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
@@ -235,6 +246,7 @@ export type SimEvent =
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last grenade is spent (or the launcher was swapped for another gun power-up)
   | { type: 'grenade'; grenade: number; player: number; fromX: number; fromZ: number; toX: number; toZ: number; ticks: number } // a grenade is lobbed
+  | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'charge' | 'slam' | 'heave' | 'spit' | 'hit' | 'maul' | 'boom'; x: number; z: number; fromX?: number; fromZ?: number } // the Lab's creature (sim/beast.ts)
   | { type: 'blast'; grenade: number; player: number; x: number; z: number; hits: number[] } // it landed and went off (hits: everyone in the blast)
   | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
   | { type: 'targetHit'; player: number; target: number; x: number; z: number } // Practice Range: a pop-up target knocked down
@@ -243,6 +255,7 @@ export type SimEvent =
   | { type: 'railWindup'; player: number } // a Rail Gun press: the shot goes off railWindupTime later
   | { type: 'boltReady'; player: number }
   | { type: 'roll'; player: number }
+  | { type: 'hot'; player: number; tier: number; streak: number } // a kill streak reached a new hot tier (1..3)
   | { type: 'kneel'; player: number }
   | { type: 'roundStart'; round: number }
   | { type: 'countdown'; secondsLeft: number }
@@ -304,7 +317,8 @@ export interface MatchStats {
   pickups: number[]; // power-ups collected
 }
 
-export const MAX_PLAYERS = 4;
+/** Up to six players in a room (yusef, 2026-12-02; was four). */
+export const MAX_PLAYERS = 6;
 
 const zeros = (n: number) => Array.from({ length: n }, () => 0);
 export const emptyStats = (n = 2): MatchStats => ({ shots: zeros(n), hits: zeros(n), charged: zeros(n), longest: zeros(n), kills: zeros(n), deaths: zeros(n), pickups: zeros(n) });
@@ -324,6 +338,10 @@ export interface MatchRules {
   hp: number; // HP mode: health per player (1, 3 or 5)
   minutes: number; // Blitz: length of each game, in 15 second steps (1 to 10 minutes)
   map?: string; // Blitz and HP: a map id from MAP_ORDER, or 'random' (picked from the match seed)
+  /** Blitz and HP: 0 (or missing) every player for themselves, else how many teams (2 or 3). See sim/teams.ts. */
+  teams?: number;
+  /** Each player slot's team (0-based), set by the host when the match starts. */
+  team?: number[];
 }
 export const HP_CHOICES = [1, 3, 5];
 export const MINUTES_MIN = 1;
@@ -343,7 +361,14 @@ export function cleanRules(r: unknown): MatchRules {
   const m = Math.round(Number(o.minutes) / MINUTES_STEP) * MINUTES_STEP;
   const minutes = Number.isFinite(m) ? Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) : DEFAULT_RULES.minutes;
   const map = typeof o.map === 'string' && (o.map === 'random' || MAP_IDS.includes(o.map)) ? o.map : DEFAULT_RULES.map;
-  return { mode, hp, minutes, map };
+  const out: MatchRules = { mode, hp, minutes, map };
+  // Teams: Blitz and HP only.
+  const teams = Number(o.teams);
+  if ((mode === 'blitz' || mode === 'hp') && (teams === 2 || teams === 3)) {
+    out.teams = teams;
+    if (Array.isArray(o.team)) out.team = o.team.slice(0, MAX_PLAYERS).map((t) => (Number.isInteger(t) && t >= 0 && t < teams ? t : 0));
+  }
+  return out;
 }
 
 /**
@@ -352,7 +377,7 @@ export function cleanRules(r: unknown): MatchRules {
  * The plain Arena ('yard') isn't one: it's the Practice map only (yusef 2026-11-30).
  */
 export const PRACTICE_MAP = 'yard';
-export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'pool'];
+export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'west', 'lab', 'pool'];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {
@@ -383,6 +408,24 @@ export interface SeriesState {
   done: boolean; // someone has SERIES_WINS games: the final results
 }
 
+/** The Lab's creature (sim/beast.ts). */
+export interface BeastState {
+  phase: number; // 0 in its tank, 1 the glass is cracking, 2 loose, 3 dead (it blew up)
+  t: number; // ticks in this phase (in the tank: ticks played so far)
+  x: number; z: number;
+  facing: number;
+  target: number; // player slot it's hunting, -1 none
+  retarget: number; // ticks to its next pick
+  act: number; // what it's doing (Act in sim/beast.ts)
+  actTicks: number;
+  dirX: number; dirZ: number; // a charge's heading (the leap: where it started)
+  aimX: number; aimZ: number; // where the acid goes (the leap: where it lands)
+  chargeCd: number; spitCd: number;
+  volley: number; // globs left in this run of spitting
+  hp: number; hpMax: number; // its health once out (set when it gets out, from the time left)
+  wx: number; wz: number; nav: number; // its waypoint around cover, and ticks to the next one
+}
+
 export interface GameState {
   tick: number;
   seed: number; // RNG state, advanced deterministically
@@ -406,7 +449,8 @@ export interface GameState {
   nextPickupId: number;
   wires: Tripwire[]; // tripwires strung across the map
   rails: RailTrail[]; // Rail Gun trails still burning
-  grenades: Grenade[]; // grenades in the air
+  grenades: Grenade[]; // grenades in the air (owner -1: the Lab creature's acid)
+  beast?: BeastState; // the Lab's creature (sim/beast.ts), on that map only
   waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;

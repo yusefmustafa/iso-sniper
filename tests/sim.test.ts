@@ -494,20 +494,43 @@ describe('blitz', () => {
 });
 
 describe('hip spread bloom', () => {
-  it('is fixed when off and follows speed when on', async () => {
-    const { hipSpreadDeg } = await import('../src/sim/sim');
+  it('is off by default: one constant hip spread', () => {
+    expect(config.hipBloom).toBe(0);
+    expect(config.hipSpreadDeg).toBeCloseTo(12.9);
+  });
+
+  it('is fixed when off and follows movement when on', async () => {
+    const { bloomTarget, hipSpreadDeg } = await import('../src/sim/sim');
     const { config } = await import('../src/config');
-    const cfg = { ...config };
-    const p = { vx: 0, vz: 0 } as Parameters<typeof hipSpreadDeg>[0];
+    const cfg = { ...config, hipBloom: 0 };
+    const p = { vx: 0, vz: 0 } as Parameters<typeof bloomTarget>[0];
     expect(hipSpreadDeg(p, cfg)).toBe(cfg.hipSpreadDeg);
     cfg.hipBloom = 1;
     expect(hipSpreadDeg(p, cfg)).toBeCloseTo(cfg.hipSpreadStillDeg);
     p.vx = cfg.walkSpeed;
-    expect(hipSpreadDeg(p, cfg)).toBeCloseTo(cfg.hipSpreadDeg);
+    expect(bloomTarget(p, cfg)).toBeCloseTo(cfg.hipSpreadDeg);
     p.vx = cfg.sprintSpeed;
-    expect(hipSpreadDeg(p, cfg)).toBeCloseTo(cfg.hipSpreadSprintDeg);
+    expect(bloomTarget(p, cfg)).toBeCloseTo(cfg.hipSpreadSprintDeg);
     p.vx = cfg.sprintSpeed * 3; // knockback etc. never goes past the sprint spread
-    expect(hipSpreadDeg(p, cfg)).toBeCloseTo(cfg.hipSpreadSprintDeg);
+    expect(bloomTarget(p, cfg)).toBeCloseTo(cfg.hipSpreadSprintDeg);
+    expect(bloomTarget({ vx: 0, vz: 0, stance: 'roll' }, cfg)).toBe(cfg.hipSpreadSprintDeg);
+    expect(cfg.hipSpreadStillDeg).toBeLessThan(cfg.hipSpreadDeg);
+    expect(cfg.hipSpreadDeg).toBeLessThan(cfg.hipSpreadSprintDeg);
+  });
+
+  it('jumps up when sprinting and recovers over time in the sim', () => {
+    const was = config.hipBloom;
+    config.hipBloom = 1;
+    const g = playing();
+    const p = g.players[0];
+    expect(p.bloom).toBeCloseTo(config.hipSpreadStillDeg);
+    run(g, T(0.5), () => cmd({ moveZ: 1, sprint: true, aim: 0 }));
+    expect(p.bloom).toBeCloseTo(config.hipSpreadSprintDeg);
+    run(g, 2, () => cmd({ aim: 0 })); // let go: speed drops at once, the spread does not
+    expect(p.bloom).toBeGreaterThan(config.hipSpreadSprintDeg - 3);
+    run(g, T(1), () => cmd({ aim: 0 }));
+    expect(p.bloom).toBeCloseTo(config.hipSpreadStillDeg);
+    config.hipBloom = was;
   });
 });
 

@@ -16,7 +16,7 @@ export interface Settings {
    */
   aimStyle: 'cone' | 'crosshair' | 'crosshairLine';
   /** Game rule: hip spread follows speed (tight standing still, wide sprinting). Online, the host's pick. */
-  hipBloom: 'off' | 'on';
+  spreadBloom: 'off' | 'light' | 'normal' | 'strong';
   /** 'cursor': the hip-fire cone ends at the cursor. 'full': it runs on to the first wall, as the bullet does. */
   coneLength: 'cursor' | 'full';
   /** With the full cone (which always runs to the arena edge): grey out the part behind cover, or color all of it. */
@@ -34,12 +34,13 @@ export interface Settings {
   /** Look only. Streaks of wind rushing past while sprinting. */
   sprintWind: 'off' | 'subtle' | 'strong';
   /** Look only. Tactical: a faceted mannequin with a plate carrier in a muted take on your color. Robot: the first white robot. */
-  bodyStyle: 'tactical' | 'vigil' | 'hawk' | 'raptor' | 'ronin' | 'shade' | 'specter' | 'warden' | 'titan' | 'vanguard' | 'ranger' | 'cyborg' | 'heavy' | 'mech' | 'exo' | 'cyber' | 'robot';
+  bodyStyle: 'tactical' | 'vigil' | 'hawk' | 'raptor' | 'wraith' | 'marshal' | 'lancer' | 'ronin' | 'shade' | 'specter' | 'warden' | 'titan' | 'vanguard' | 'ranger' | 'cyborg' | 'heavy' | 'mech' | 'exo' | 'cyber' | 'robot';
   rifleStyle: 'cyber' | 'classic' | 'heavy';
   /** Look only. Tactical: a low, bent-knee walk with a steady rifle and the hips doing the work. Old: the first, bouncier walk. */
   walkStyle: 'tactical' | 'old';
   /** Look only. Eye: the rifle rides lower at the hip and comes up to the eye, head down on the scope, while aiming. Old: one shouldered pose. */
   aimPose: 'eye' | 'old';
+  idleStance: 'ready' | 'old';
   /** Look only. Recover: a slight settle out of a Phase blink. Slide: a long, low slide to a stop (sparks, skid marks, a held beat). Old: the quick skid. Renamed from phaseLanding so the old saved pick doesn't stick. */
   phaseLand: 'skate' | 'recover' | 'slide' | 'old';
   /**
@@ -79,6 +80,12 @@ export interface Settings {
   /** Game rule: how long a Rail Gun's line stays lethal after the blast. */
   railTrail: 'off' | '0.25' | '0.5' | '0.8';
   railWindup: 'lock' | 'track' | 'off';
+  /** Game rule (host's pick online): how much a hot streak speeds you up (run, roll, reload), or off. */
+  hotStreak: 'off' | 'mild' | 'normal' | 'strong';
+  /** Game rule: kills in a row for the three hot tiers. */
+  hotKills: '2-3-5' | '3-4-6' | '1-2-3';
+  /** Look only: the aura on a hot player. Gold energy (default), the player's colour, the first fire look, or none. */
+  hotLook: 'surge' | 'energy' | 'color' | 'fire' | 'off';
   tripwireSnap: 'snap' | 'stay';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
@@ -107,8 +114,8 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotKills: '2-3-5', hotLook: 'surge',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1 };
 
 function load(): Settings {
@@ -184,8 +191,8 @@ interface Choice<K extends keyof Settings> { key: K; label: string; hint: string
 const choices: Choice<keyof Settings>[] = [
   {
     key: 'bodyStyle', label: 'Body', dev: true,
-    hint: 'Look only. Raptor (default), Vigil and Hawk: an armored super-soldier in heavy powered armor with a big helmet. Raptor: the Kestrel helmet (a V visor split by a beak into two eyes with glowing rangefinder slits), the Wing (swept armor lames on the left shoulder with duel tallies), a talon emblem and a brace gauntlet. Vigil: wide gold visor, vented mouth guard. Hawk: dark visor with a targeting optic. Ronin and Shade: a slim cyber ninja sniper (glossy black suit, thin steel plates, glowing seams, high collar). Ronin: one mirror-black faceplate over the whole face. Shade: a solid steel face with no visor, just two glowing eye slits. Specter, Warden and Titan: fully armored power suits with a full helmet (no face or hair). Specter: a sleek muscle suit with team-color muscle plates over a ribbed undersuit and a wraparound visor. Warden: a response trooper with layered chest and belly plates, stacked shoulder plates, a respirator helmet with a visor slit, a load belt and thigh rigs. Titan: a heavy frame with big shoulder blocks, chunky gauntlets and knee guards, skirt plates and a visor-band helmet. Vanguard, Ranger and Cyborg: a human cyber soldier (team-color field jacket, plate carrier, cargo pants, boots) with light augments. Vanguard: mask and glowing visor band, cyber forearm. Ranger: respirator and glowing goggles. Cyborg: metal jaw, one cyber eye, cyber arm. Heavy, Mech and Exo: armored sniper looks over the Tactical body (helmets, hard plates, no cloth). Heavy: thick chest and big boxy shoulders, wide visor slit. Mech: stepped shoulder blocks, pistons, one big glowing sniper lens. Exo: the plate carrier with an exoskeleton frame and a wraparound visor. Cyber: the hooded cyber sniper (layered armor in your color over a dark suit, hooded helmet with a glowing visor, a rangefinder that flips down when you aim, cloth tails, a glowing power cell). Tactical: the faceted mannequin with a plate carrier. Robot: the first white robot with color trim.',
-    options: [{ value: 'raptor', label: 'Raptor' }, { value: 'vigil', label: 'Vigil' }, { value: 'hawk', label: 'Hawk' }, { value: 'ronin', label: 'Ronin' }, { value: 'tactical', label: 'Tactical' }, { value: 'shade', label: 'Shade' }, { value: 'specter', label: 'Specter' }, { value: 'warden', label: 'Warden' }, { value: 'titan', label: 'Titan' }, { value: 'vanguard', label: 'Vanguard' }, { value: 'ranger', label: 'Ranger' }, { value: 'cyborg', label: 'Cyborg' }, { value: 'heavy', label: 'Heavy' }, { value: 'mech', label: 'Mech' }, { value: 'exo', label: 'Exo' }, { value: 'cyber', label: 'Cyber (hooded)' }, { value: 'robot', label: 'Robot' }],
+    hint: 'Look only. Vigil, Hawk and Raptor: an armored super-soldier in heavy powered armor (thick chest plate, big layered pauldrons, gauntlets, tassets, armored legs and boots over a dark ribbed undersuit) with a big helmet. Vigil: wide gold visor, heavy brow, vented mouth guard. Hawk: the sniper, a dark visor with a targeting optic built into the right side and a glowing ranging slit. Raptor: angular helmet, V-shaped chrome visor, center keel, swept cheek guards. Wraith, Marshal and Lancer: a lean marksman with a field soldier\'s kit and a full helmet whose dark visor covers the whole face (smooth helmet sides, no ear discs). Wraith: player-color suit under a slim plate carrier, belt and thigh holster, rounded helmet with a wraparound visor. Marshal: player-color field jacket with a high collar and pushed-up sleeves, pale chest plate and one big left pauldron, dark cargo pants; helmet with a brow brim, jaw guard and cheek plates. Lancer: the leanest, a glossy one-piece suit with black side panels, long gauntlets and knee-high boots; swept-back helmet with a crest and a tall visor. Ronin and Shade: a slim cyber ninja sniper (glossy black suit, thin steel plates, glowing seams, high collar). Ronin: one mirror-black faceplate over the whole face. Shade: a solid steel face with no visor, just two glowing eye slits. Specter, Warden and Titan: fully armored power suits with a full helmet (no face or hair). Specter: a sleek muscle suit with team-color muscle plates over a ribbed undersuit and a wraparound visor. Warden: a response trooper with layered chest and belly plates, stacked shoulder plates, a respirator helmet with a visor slit, a load belt and thigh rigs. Titan: a heavy frame with big shoulder blocks, chunky gauntlets and knee guards, skirt plates and a visor-band helmet. Vanguard, Ranger and Cyborg: a human cyber soldier (team-color field jacket, plate carrier, cargo pants, boots) with light augments. Vanguard: mask and glowing visor band, cyber forearm. Ranger: respirator and glowing goggles. Cyborg: metal jaw, one cyber eye, cyber arm. Heavy, Mech and Exo: armored sniper looks over the Tactical body (helmets, hard plates, no cloth). Heavy: thick chest and big boxy shoulders, wide visor slit. Mech: stepped shoulder blocks, pistons, one big glowing sniper lens. Exo: the plate carrier with an exoskeleton frame and a wraparound visor. Cyber: the hooded cyber sniper (layered armor in your color over a dark suit, hooded helmet with a glowing visor, a rangefinder that flips down when you aim, cloth tails, a glowing power cell). Tactical: the faceted mannequin with a plate carrier. Robot: the first white robot with color trim.',
+    options: [{ value: 'ronin', label: 'Ronin' }, { value: 'vigil', label: 'Vigil' }, { value: 'hawk', label: 'Hawk' }, { value: 'raptor', label: 'Raptor' }, { value: 'wraith', label: 'Wraith' }, { value: 'marshal', label: 'Marshal' }, { value: 'lancer', label: 'Lancer' }, { value: 'tactical', label: 'Tactical' }, { value: 'shade', label: 'Shade' }, { value: 'specter', label: 'Specter' }, { value: 'warden', label: 'Warden' }, { value: 'titan', label: 'Titan' }, { value: 'vanguard', label: 'Vanguard' }, { value: 'ranger', label: 'Ranger' }, { value: 'cyborg', label: 'Cyborg' }, { value: 'heavy', label: 'Heavy' }, { value: 'mech', label: 'Mech' }, { value: 'exo', label: 'Exo' }, { value: 'cyber', label: 'Cyber (hooded)' }, { value: 'robot', label: 'Robot' }],
   },
   {
     key: 'rifleStyle', label: 'Rifle model', dev: true,
@@ -203,6 +210,11 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'eye', label: 'To the eye' }, { value: 'old', label: 'Old' }],
   },
   {
+    key: 'idleStance', label: 'Idle stance', dev: true,
+    hint: 'Look only. Old (default): standing up straight. Ready (still being iterated, dev only): standing still, a confident soldier stance: feet staggered (left foot forward), weight sunk onto the back leg with soft knees, hips bladed while the shoulders stay square to the aim, chest a little forward, and a slow breath in the shoulders and rifle.',
+    options: [{ value: 'old', label: 'Old' }, { value: 'ready', label: 'Ready (in progress)' }],
+  },
+  {
     key: 'phaseLand', label: 'Phase landing', dev: true,
     hint: 'Look only. Skate: you land turning side-on and slide to a stop on both feet, knees bent, like stopping a skateboard, then turn back to your aim. Recover: a slight dip out of the blink and a quick settle, with a few flecks off the heel. Big slide: low slide to a stop, back knee and free hand dragging sparks and skid marks (best with a Long slide). Old: the first quick skid.',
     options: [{ value: 'skate', label: 'Skate stop' }, { value: 'recover', label: 'Recover' }, { value: 'slide', label: 'Big slide' }, { value: 'old', label: 'Old' }],
@@ -213,9 +225,9 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'cone', label: 'Cone' }, { value: 'crosshair', label: 'Crosshair' }, { value: 'crosshairLine', label: 'Crosshair + line' }],
   },
   {
-    key: 'hipBloom', label: 'Spread grows with speed', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). On: hip spread is 5° standing still, 12° walking, 16° sprinting, and the crosshair or cone grows and shrinks with it. Off: always 12°.',
-    options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
+    key: 'spreadBloom', label: 'Spread grows with speed', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). The faster you move, the wider the hip spread, like CoD; the crosshair shows the exact spread. It jumps up the moment you speed up and shrinks back over a moment after you slow down. Standing still is always the old 12°. Light: 12° still, 14° walking, 17° sprinting/rolling, fast recovery. Normal: 12° / 15° / 20°, recovers in about 0.4 s. Strong: 12° / 17° / 24°, slow recovery. Off (default since yusef found it annoying, 2026-12-02): always 12.9°. Aim (the laser) is never affected. Fine-tune in the ` panel (Shooting).',
+    options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
   },
   {
     key: 'coneLength', label: 'Hip-fire cone', dev: true,
@@ -329,6 +341,21 @@ const choices: Choice<keyof Settings>[] = [
     key: 'tripwireSnap', label: 'Tripwire after a catch', dev: true,
     hint: 'Game rule. Snaps: the wire breaks once it catches someone. Stays: it stays up and can catch others (each player once).',
     options: [{ value: 'snap', label: 'Snaps' }, { value: 'stay', label: 'Stays' }],
+  },
+  {
+    key: 'hotStreak', label: 'Hot streak', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). Kills in a row without dying make you hot: three tiers, each one faster to run, roll and reload. Dying ends it, and every Blitz game starts cold. Normal per tier: run +5%, roll +8% (same distance, shorter cooldown), reload +10% (0.9 s down to 0.69 s at tier 3). Mild is half that, Strong 1.5x.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'mild', label: 'Mild' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
+  },
+  {
+    key: 'hotKills', label: 'Hot streak kills', dev: true,
+    hint: 'Game rule. Kills in a row for each tier: Hot, On fire, Blazing.',
+    options: [{ value: '1-2-3', label: '1 / 2 / 3' }, { value: '2-3-5', label: '2 / 3 / 5' }, { value: '3-4-6', label: '3 / 4 / 6' }],
+  },
+  {
+    key: 'hotLook', label: 'Hot streak look', dev: true,
+    hint: 'Look only. Surge (default): lightning. Electric veins crawl over the body, your colour parts pulse, bolts crackle over you, leap off into the air and strike the floor with sparks (3, 5, then 9 at once by tier), and a buff ring turns at your feet. A new tier sets every bolt off at once with a shockwave. Gold energy / Player colour: a super-saiyan aura around the body. Fire: the first look. Off: nothing (the speed boost still applies).',
+    options: [{ value: 'surge', label: 'Surge' }, { value: 'energy', label: 'Gold energy' }, { value: 'color', label: 'Player colour' }, { value: 'fire', label: 'Fire' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'powerupLook', label: 'Power-up look', dev: true,

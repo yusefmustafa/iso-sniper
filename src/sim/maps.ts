@@ -220,6 +220,15 @@ const HIGHWAY: MapDef = {
 
 // ---------------------------------------------------------------- Highrise (rooftop)
 
+/**
+ * The crane (yusef 2026-12-02, "I'm talking MW2 high rise crane!"): a tower crane stands in the
+ * street against the far side of the tower, and its long jib runs out from a gap in the parapet,
+ * at roof height, far out over the drop. You can walk the whole way out along it (MapDef.decks:
+ * floor outside the roof); the next power-up always goes to its tip when nobody is near and none is
+ * there (MapDef.powerFirst). Centred on x = 0, so it is the same walk from either duel start.
+ */
+export const HIGHRISE_CRANE = { jibHalf: 1.2, root: -11.6, tipZ: -27, tip: { x: 0, z: -25.6 } };
+
 const HIGHRISE: MapDef = {
   id: 'highrise', name: 'Highrise', width: 40, depth: 26,
   boxes: sym([
@@ -232,10 +241,12 @@ const HIGHRISE: MapDef = {
     { x: -9.2, z: 0.8, w: 0.9, d: 3.2, h: 1.7, kind: 'ductv' },
     { x: -5.8, z: 10.6, w: 2.4, d: 1.4, h: 1.8, kind: 'ac' },
   ]),
+  decks: [{ x: 0, z: (HIGHRISE_CRANE.root + HIGHRISE_CRANE.tipZ) / 2, w: HIGHRISE_CRANE.jibHalf * 2, d: HIGHRISE_CRANE.root - HIGHRISE_CRANE.tipZ, h: 0, kind: 'jib' }],
   duel: duelAt(16.8),
   corners: [{ x: -18.5, z: -11.5 }, { x: 18.5, z: 11.5 }, { x: -8.5, z: 10.5 }, { x: 8.5, z: -10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -1, z: 8.2 }, { x: -6.4, z: -1.8 }, { x: -12.8, z: 10.6 }]),
   powerSpots: symPts([{ x: 0, z: 0 }, { x: -12.2, z: -1.4 }, { x: -9, z: 9.8 }]),
+  powerFirst: HIGHRISE_CRANE.tip,
   practice: { x: -14, z: 0 },
 };
 
@@ -488,6 +499,69 @@ const TEMPLE: MapDef = {
   practice: { x: -11, z: -1.6 },
 };
 
+// ---------------------------------------------------------------- Wild West
+
+/**
+ * A frontier main street at high noon (yusef 2026-12-02: "dust balls, the whole shebang"). A
+ * stagecoach broken down in the middle of the street, water troughs, barrels, crates off the
+ * freight wagon, hay, a well, saguaros. The storefronts (saloon, bank, sheriff, general store)
+ * line the far sides; the near sides are a low rail fence and open desert. Tumbleweeds roll
+ * across the street but they're harmless (render only).
+ */
+const WEST: MapDef = {
+  id: 'west', name: 'Wild West', big: 1.2, width: 40, depth: 26,
+  boxes: sym([
+    { x: 0, z: 0, w: 3.6, d: 1.6, h: 2.4, kind: 'stagecoach' },
+    { x: -6.2, z: -4.4, w: 1.4, d: 1.4, h: 1.6, kind: 'barrels' },
+    { x: -10.6, z: 4.2, w: 1, d: 3, h: 1.6, kind: 'crates' },
+    { x: -4.4, z: 6.6, w: 1.6, d: 1.6, h: 1.6, kind: 'well' },
+    { x: -7.6, z: -9.4, w: 2.6, d: 1.2, h: 1.6, kind: 'hay' },
+    { x: -14.4, z: -3.6, w: 0.8, d: 0.8, h: 2.6, kind: 'cactus' },
+    { x: -16.4, z: 8.8, w: 0.8, d: 0.8, h: 2.6, kind: 'cactus' },
+    { x: -3, z: 11.6, w: 2.4, d: 0.8, h: 1.6, kind: 'lumber' },
+    { x: -12.4, z: -8.6, w: 1.2, d: 1.2, h: 1.6, kind: 'crate' },
+    { x: -16, z: 3.4, w: 1.2, d: 1.2, h: 1.6, kind: 'barrel' },
+  ]),
+  duel: duelAt(16.8),
+  corners: [{ x: -17.5, z: -11.5 }, { x: 17.5, z: 11.5 }, { x: -8, z: 11.5 }, { x: 8, z: -11.5 }],
+  respawns: symPts([{ x: -16.8, z: 0 }, { x: -18, z: -11 }, { x: -18, z: 11 }, { x: -10.4, z: -11.2 }, { x: -7.4, z: 9.6 }, { x: -2.2, z: -3.6 }, { x: -12.4, z: 0.6 }]),
+  powerSpots: symPts([{ x: 0, z: -2.2 }, { x: -10.4, z: -5.4 }, { x: -11.2, z: 10.6 }]),
+  practice: { x: -13, z: 0.6 },
+};
+
+// ---------------------------------------------------------------- Lab
+
+/**
+ * A secret bio lab (yusef 2026-12-02): something grotesque floats in the containment tank in the
+ * middle. Halfway through the game the glass gives, the emergency lights go red and the thing gets
+ * out and hunts (sim/beast.ts). Benches, consoles, cryo pods, chemical drums and server racks for
+ * cover. The shattered tank's base stays standing in the middle.
+ */
+// The tank stands off the middle, toward the back wall (screen right; yusef 2026-12-02: "I don't want
+// the tube in the middle"). It's on the line between the two duel spawns, so neither is nearer it.
+export const LAB_TANK = { x: 0, z: -9, r: 1.3 };
+const LAB: MapDef = {
+  id: 'lab', name: 'Lab', big: 1.2, width: 38, depth: 26,
+  boxes: sym([
+    { x: LAB_TANK.x, z: LAB_TANK.z, w: 1.8, d: 1.8, h: 3.6, kind: 'tank' }, // its partner across the room is a sample freezer
+    { x: 0, z: 0, w: 2.6, d: 1, h: 1.5, kind: 'bench' }, // the middle: a lab bench
+    { x: -4.2, z: -8.8, w: 3.2, d: 1, h: 1.5, kind: 'console' },
+    { x: -7.4, z: -3.6, w: 3, d: 1, h: 1.5, kind: 'bench' },
+    { x: -10.6, z: 4.2, w: 1, d: 3, h: 1.5, kind: 'bench' },
+    { x: -15.2, z: -6.6, w: 1, d: 2.4, h: 2.2, kind: 'rack' },
+    { x: -13.6, z: 10, w: 1.4, d: 1.4, h: 2.4, kind: 'pod' },
+    { x: -4, z: 6.8, w: 1.4, d: 1.4, h: 1.5, kind: 'drums' },
+    { x: -16.4, z: 3.2, w: 1.6, d: 1.6, h: 1.6, kind: 'crate' },
+    { x: -9.6, z: -10.4, w: 1, d: 1, h: 3, kind: 'pillar' },
+    { x: -3, z: 11.6, w: 2.4, d: 0.8, h: 1.6, kind: 'cabinet' },
+  ]).map((b) => (b.kind === 'tank' && b.z > 0 ? { ...b, kind: 'freezer' } : b)),
+  duel: duelAt(16.4),
+  corners: [{ x: -17, z: -11.5 }, { x: 17, z: 11.5 }, { x: -8, z: 11.5 }, { x: 8, z: -11.5 }],
+  respawns: symPts([{ x: -16.4, z: 0 }, { x: -17.4, z: -11.2 }, { x: -17.4, z: 11.2 }, { x: -12, z: -11.2 }, { x: -7.4, z: 9.6 }, { x: -7.4, z: -1.6 }, { x: -12.8, z: 0.4 }]),
+  powerSpots: symPts([{ x: -3, z: -3 }, { x: -12.4, z: -3.6 }, { x: -10.6, z: 10.8 }]),
+  practice: { x: -13, z: 0.4 },
+};
+
 // ---------------------------------------------------------------- Firing Range
 
 /**
@@ -649,4 +723,4 @@ const POOL: MapDef = {
   practice: { x: -14, z: 3 },
 };
 
-export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, POOL];
+export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL];

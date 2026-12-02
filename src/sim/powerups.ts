@@ -1,5 +1,6 @@
 import type { Config } from '../config';
 import { nextRandom } from './rng';
+import { onFloor } from './arena';
 import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type Box, type GameState, type Pickup, type PlayerState, type PowerupKind } from './types';
 
 /**
@@ -32,7 +33,7 @@ const secToTicks = (s: number, cfg: Config) => Math.round(s * cfg.tickRate);
 
 /** True when a circle of radius r at (x, z) is inside the arena and touches no cover. */
 export function clearSpot(arena: Arena, x: number, z: number, r: number): boolean {
-  if (Math.abs(x) > arena.width / 2 - r || Math.abs(z) > arena.depth / 2 - r) return false;
+  if (!onFloor(arena, x, z, r)) return false;
   return clearOf(arena.boxes, x, z, r) && (!arena.holes || clearOf(arena.holes, x, z, r));
 }
 
@@ -193,16 +194,35 @@ export function tickPickups(state: GameState, cfg: Config) {
 export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS.filter((k) => k !== 'fpsrail');
 
 /**
+ * How often each kind spawns, relative to the others (yusef, 2026-12-02): every power-up equally
+ * often, except the Shield, which shows up half as often.
+ */
+export const SPAWN_WEIGHTS: Partial<Record<PowerupKind, number>> = { shield: 0.5 };
+const spawnWeight = (k: PowerupKind) => SPAWN_WEIGHTS[k] ?? 1;
+
+/** The kind a match spawn is, from one random number in [0, 1). */
+export function pickSpawnKind(r: number): PowerupKind {
+  const total = MATCH_SPAWN_KINDS.reduce((sum, k) => sum + spawnWeight(k), 0);
+  let x = r * total;
+  for (const k of MATCH_SPAWN_KINDS) {
+    x -= spawnWeight(k);
+    if (x < 0) return k;
+  }
+  return MATCH_SPAWN_KINDS[MATCH_SPAWN_KINDS.length - 1];
+}
+
+/**
  * A new bubble at a random open spot: clear of cover, a few meters from every living player
  * and from the other bubbles. Uses the match RNG, so every peer picks the same spot.
  */
 function spawnRandom(state: GameState, cfg: Config) {
-  const kind = MATCH_SPAWN_KINDS[Math.min(MATCH_SPAWN_KINDS.length - 1, Math.floor(nextRandom(state) * MATCH_SPAWN_KINDS.length))];
+  const kind = pickSpawnKind(nextRandom(state));
   const a = state.arena;
   const spots = a.powerSpots;
   for (let tries = 0; tries < 16; tries++) {
-    // A map with power-up spots uses those; otherwise anywhere open.
-    const spot = spots?.length ? spots[Math.min(spots.length - 1, Math.floor(nextRandom(state) * spots.length))] : null;
+    // The map's favored spot first (the Highrise crane tip), whenever it is free; then the map's
+    // power-up spots; otherwise anywhere open.
+    const spot = tries === 0 && a.powerFirst ? a.powerFirst : spots?.length ? spots[Math.min(spots.length - 1, Math.floor(nextRandom(state) * spots.length))] : null;
     const x = spot ? spot.x : (nextRandom(state) * 2 - 1) * (a.width / 2 - 2);
     const z = spot ? spot.z : (nextRandom(state) * 2 - 1) * (a.depth / 2 - 2);
     if (!clearSpot(a, x, z, 1)) continue;

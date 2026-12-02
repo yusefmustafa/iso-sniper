@@ -8,6 +8,7 @@ import { buildMech, type MechLook, type MechVariant } from './mech';
 import { buildSoldier, type SoldierVariant } from './soldier';
 import { buildSuit, buildHeavyRifle, type SuitVariant } from './suit';
 import { buildNinja, type NinjaVariant } from './ninja';
+import { buildOperator, type OperatorVariant } from './operator';
 import { buildSpartan, type SpartanVariant } from './spartan';
 
 type LookBones = Parameters<typeof buildMech>[2];
@@ -16,6 +17,7 @@ const LOOKS: Record<string, { overTac: boolean; build: (color: number, b: LookBo
   ...Object.fromEntries((['heavy', 'mech', 'exo'] as MechVariant[]).map((v) => [v, { overTac: true, build: (c: number, b: LookBones) => buildMech(v, c, b) }])),
   ...Object.fromEntries((['vanguard', 'ranger', 'cyborg'] as SoldierVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildSoldier(v, c, b) }])),
   ...Object.fromEntries((['vigil', 'hawk', 'raptor'] as SpartanVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildSpartan(v, c, b) }])),
+  ...Object.fromEntries((['wraith', 'marshal', 'lancer'] as OperatorVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildOperator(v, c, b) }])),
   ...Object.fromEntries((['ronin', 'shade'] as NinjaVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildNinja(v, c, b) }])),
   ...Object.fromEntries((['specter', 'warden', 'titan'] as SuitVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildSuit(v, c, b) }])),
 };
@@ -93,6 +95,18 @@ export class Character {
   private shieldPop = 0; // 1 -> 0 after it breaks
 
   flash = 0; // seconds of white hit flash left
+  /** Hot streak tier (0..3), set by the renderer each frame. With the Surge look: electricity crawls over the body and the colour parts pulse. */
+  hot = 0;
+  hotSurge = false;
+  private hotSkin: THREE.Group | null = null; // a copy of the body drawn over it in the electric shader
+  private hotSkinParts: THREE.Object3D[] = [];
+  private hotAmt = 0;
+  private hotMat = new THREE.ShaderMaterial({
+    vertexShader: HOT_SKIN_VERT, fragmentShader: HOT_SKIN_FRAG,
+    uniforms: { uTime: { value: 0 }, uAmt: { value: 0 }, uTier: { value: 1 }, uColor: { value: new THREE.Color() } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
   phaseFlash = 0; // 0..1, the body glows as it comes out of a Phase blink
   private pendingTrail: { fromX: number; fromZ: number; toX: number; toZ: number } | null = null;
   private skid = 0; // 0..1, the low skid pose right after a blink
@@ -114,6 +128,7 @@ export class Character {
   private kneel = 0;
   private gunDown = 0;
   private walk = 0;
+  private idleAmt = 0;
   private stepDir = new THREE.Vector2(1, 0);
   private head = new THREE.Group(); // head + visor, pivots at the neck (drops onto the scope while aiming)
   private aimAmt = 0; // 0..1 smoothed: rifle up at the eye (aimPose 'eye')
@@ -696,7 +711,7 @@ export class Character {
     const rise = sa > SLIDE_HOLD && sa < SLIDE_END ? W * Math.sin(Math.PI * (sa - SLIDE_HOLD) / (SLIDE_END - SLIDE_HOLD)) : 0;
 
     // ---- roll phase, 0..1, straight from the sim's roll timer so it lines up with the movement.
-    const total = secToTicks(config.rollTime);
+    const total = p.rollTotalTicks > 1 ? p.rollTotalTicks : secToTicks(config.rollTime);
     const t = rolling ? Math.min(1, 1 - p.rollTicks / total) : 1;
 
     // ---- facing. The aim (cone, laser) always tracks the cursor; only the body turns:
@@ -791,24 +806,28 @@ export class Character {
       ? (0.5 - 0.5 * Math.cos(this.bob * 2)) * (0.014 + G.bob * this.sprintAmt) * this.walk * (1 - this.tuck) - 0.07 * this.walk * (1 - this.sprintAmt)
       : Math.abs(Math.sin(this.bob)) * (0.05 + 0.04 * this.sprintAmt) * this.walk * (1 - this.tuck);
     const low = Math.max(this.kneel, 0.6 * this.skid);
+    // Idle 'ready' stance: only while standing still (fades out as soon as you move, aim, roll or kneel).
+    if (!frozen) this.idleAmt += ((settings.idleStance === 'ready' && !rolling && !sprinting && p.stance !== 'kneel' && speed < 0.3 ? 1 : 0) - this.idleAmt) * k(speed < 0.3 ? 5 : 14);
+    const idle = this.idleAmt * (1 - this.tuck) * (1 - low) * (1 - this.slideAmt) * (1 - 0.6 * this.aimAmt);
+    const breath = Math.sin(time * 1.9); // about 18 breaths a minute
     const sprintLow = G.crouch * this.sprintAmt * this.walk * (1 - this.tuck);
     // Sprint: feet locked to the floor while planted, so the body rides the legs (and floats a little between steps).
     const runW = tactical ? this.sprintAmt * this.walk * (1 - low) * (1 - this.tuck) * (1 - sl) * (1 - sk) : 0;
     const runY = runW > 0 ? this.runHeight(speed) : 0;
-    this.body.position.y = (bobY - sprintLow) * (1 - runW) + runY * runW - low * THIGH - (PIVOT_Y - BALL_HEIGHT) * this.tuck - 0.36 * sl + 0.05 * rise - 0.2 * sk;
+    this.body.position.y = (bobY - sprintLow) * (1 - runW) + runY * runW - low * THIGH - (PIVOT_Y - BALL_HEIGHT) * this.tuck - 0.36 * sl + 0.05 * rise - 0.2 * sk - (0.035 - 0.004 * breath) * idle;
     // Tactical: the hips shift over the planted foot.
-    this.body.position.z = tactical ? Math.sin(this.bob) * 0.025 * this.walk * (1 - this.sprintAmt) : 0;
+    this.body.position.z = (tactical ? Math.sin(this.bob) * 0.025 * this.walk * (1 - this.sprintAmt) : 0) + 0.035 * idle; // weight over the back (right) leg
     // Long stride: lean from the hips, not the floor, so the body stays over its feet.
     this.body.position.x = settings.sprintGait === 'stride' || settings.sprintGait === 'sprint' ? -HIP_Y * Math.sin(this.lean.x) * runW : 0;
     // Hit stun: rock back from the impact, easing out as the stun ends.
     const stun = Math.min(1, p.stunTicks / Math.max(1, secToTicks(config.hitStunTime)));
     // (Skate leans away from the slide, toward the trailing right side.)
-    this.body.rotation.set(this.lean.y + 0.2 * sk, 0, -this.lean.x + 0.35 * stun * stun + 0.32 * this.skid + 0.42 * sl - 0.12 * rise);
+    this.body.rotation.set(this.lean.y + 0.2 * sk - 0.05 * idle, 0, -this.lean.x + 0.35 * stun * stun + 0.32 * this.skid + 0.42 * sl - 0.12 * rise);
     // Tactical: the pelvis turns with the stride and the chest turns back against it, so the rifle stays on the aim.
     // (Sprinting with planted feet, the pelvis stays square (the shoulders still turn): a hip turn swings the locked feet out sideways, like skating.)
     const twist = tactical ? Math.sin(this.bob) * (0.2 + G.twist * this.sprintAmt) * this.walk * (1 - this.tuck) * (1 - low) * (1 - runW) : 0;
-    this.model.rotation.y = twist;
-    const hunch = (tactical ? 0.1 * this.walk * (1 - this.sprintAmt) : 0) + G.hunch * this.sprintAmt * (1 - this.tuck) + 0.08 * this.aimAmt + 0.5 * sl + 0.1 * sk;
+    this.model.rotation.y = twist + 0.32 * idle; // hips bladed (left side toward the aim)
+    const hunch = (tactical ? 0.1 * this.walk * (1 - this.sprintAmt) : 0) + G.hunch * this.sprintAmt * (1 - this.tuck) + 0.08 * this.aimAmt + 0.5 * sl + 0.1 * sk + (0.09 + 0.012 * breath) * idle;
     // Sprint sway: the chest and arms swing the rifle across the body with each stride
     // (a beat behind the step, so it reads as the rifle's weight being carried, not a twitch).
     // Torso-led gaits (graceful): the shoulders turn against the hips with each stride and carry the rifle with them,
@@ -816,10 +835,10 @@ export class Character {
     const torsoLed = G.torso > 0;
     const swayPhase = torsoLed ? -Math.sin(this.bob - 0.25) : Math.sin(this.bob - 0.5);
     const sway = swayAmt * this.sprintAmt * this.gunDown * this.walk * (1 - this.tuck) * (1 - sl) * (1 - sk);
-    this.spine.rotation.set(0.25 * sway * swayPhase, -twist + (torsoLed ? G.torso : 0.55) * sway * swayPhase + Math.sin(this.bob) * (tactical ? G.sway : 0.14) * this.sprintAmt * (1 - this.tuck), -this.curl - 0.06 * this.sprintAmt - hunch);
+    this.spine.rotation.set(0.25 * sway * swayPhase + 0.05 * idle, -twist - 0.32 * idle + (torsoLed ? G.torso : 0.55) * sway * swayPhase + Math.sin(this.bob) * (tactical ? G.sway : 0.14) * this.sprintAmt * (1 - this.tuck), -this.curl - 0.06 * this.sprintAmt - hunch);
     // Head: drops onto the scope while aiming (cheek on the stock, tilted toward the rifle); looks up out of a slide.
     this.head.position.set(0.06 * this.aimAmt, NECK_Y - 0.05 * this.aimAmt, 0.035 * this.aimAmt);
-    this.head.rotation.set(0.18 * this.aimAmt, 0, -0.32 * this.aimAmt + 0.35 * sl);
+    this.head.rotation.set(0.18 * this.aimAmt - 0.05 * idle, 0, -0.32 * this.aimAmt + 0.35 * sl + 0.07 * idle); // ready: chin up toward the aim
     // Landing squash, then a stretch as you spring up.
     const squash = sa < SLIDE_DONE ? 0.16 * W * (1 - ramp(sa, 0, 0.12)) * ramp(sa, 0, 0.02) : 0;
     this.pivot.scale.set(1 - 0.1 * this.tuck + squash, 1 - 0.1 * this.tuck - squash + 0.06 * rise, 1 - 0.1 * this.tuck);
@@ -850,6 +869,9 @@ export class Character {
       else { hipPitch += -0.55 * sl; kneeBend += -1.75 * sl; }
       // Skate: feet planted wide along the slide, knees bent in a low athletic stance.
       hipPitch += 0.55 * sk; kneeBend += -1.0 * sk;
+      // Ready stance: left foot forward, right foot back and out, knees soft.
+      if (i === 0) { hipPitch += 0.3 * idle; kneeBend += -0.28 * idle; }
+      else { hipPitch += -0.16 * idle; kneeBend += -0.26 * idle; }
       let hipZ = swing * dir.x + hipPitch;
       let ankleZ = -(hipPitch + kneeBend + swing * dir.x) * 0.85 + (i === 0 ? 0.55 : -0.4) * sl;
       if (runW > 0) {
@@ -858,7 +880,7 @@ export class Character {
         kneeBend += (-r.knee - kneeBend) * runW;
         ankleZ += (r.ankle - ankleZ) * runW;
       }
-      leg.hip.rotation.set(-swing * dir.y * (1 - runW) + (i === 0 ? -0.12 : 0.18) * sl + (i === 0 ? 0.42 : -0.42) * sk, 0, hipZ);
+      leg.hip.rotation.set(-swing * dir.y * (1 - runW) + (i === 0 ? -0.12 : 0.18) * sl + (i === 0 ? 0.42 : -0.42) * sk + (i === 0 ? 0.04 : -0.1) * idle, 0, hipZ);
       leg.knee.rotation.z = kneeBend;
       // Keep the boot roughly flat (in a slide the front toe points up, the back one trails).
       leg.ankle.rotation.z = ankleZ;
@@ -883,7 +905,7 @@ export class Character {
     // the muzzle also dips at each footfall.
     const swayDip = sway * (0.5 - 0.5 * Math.cos(this.bob * 2));
     this.gun.position.set(pose(0, 'pos') - kick * 0.1, pose(1, 'pos') + bounce + (p.ads && !eyeAim ? 0.02 : 0) - 0.06 * swayDip, pose(2, 'pos') - (torsoLed ? 0.03 : 0.12) * sway * swayPhase);
-    this.gun.rotation.set(pose(0, 'rot') + (torsoLed ? 0.3 : 0.6) * sway * swayPhase, pose(1, 'rot') + (torsoLed ? 0.15 : 0.9) * sway * swayPhase, pose(2, 'rot') + kick * 0.22 - 0.35 * swayDip);
+    this.gun.rotation.set(pose(0, 'rot') + (torsoLed ? 0.3 : 0.6) * sway * swayPhase, pose(1, 'rot') + (torsoLed ? 0.15 : 0.9) * sway * swayPhase, pose(2, 'rot') + kick * 0.22 - 0.35 * swayDip + (0.09 + 0.012 * breath - 0.05) * idle);
     this.gun.updateMatrix();
     // One-hand carry frees the left arm to swing with the stride.
     // In a slide the left hand lets go and drags on the floor out to the side.
@@ -921,7 +943,8 @@ export class Character {
       const glow = !white && this.phaseFlash > 0;
       mat.emissive.setHex(white ? 0xffffff : this.color);
       const rest = base + shimmer * sh + (mat === this.cyber.glow || this.mechs.some((mk) => mk.look.glow === mat) ? 1.6 * charge : 0);
-      mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? Math.max(rest, 0.6 + 2.4 * this.phaseFlash) : rest;
+      const hotGlow = this.hot > 0 && this.hotSurge ? sh * (0.5 + 0.3 * this.hot) * (0.75 + 0.25 * Math.sin(time * 7)) : 0;
+      mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? Math.max(rest, 0.6 + 2.4 * this.phaseFlash) : rest + hotGlow;
     });
     if (look === 'cyber') this.updateCloth(dt, frozen, localFwd, localSide);
     // Rangefinder flips down over the right eye while aiming.
@@ -936,6 +959,36 @@ export class Character {
       this.placeTrail(this.pendingTrail);
       this.pendingTrail = null;
     }
+    this.updateHotSkin(frozen ? 0 : dt, time);
+  }
+
+  /**
+   * Hot streak (Surge): electric veins crawl over the body's surface, white-hot in your colour,
+   * thicker and busier each tier. Drawn by a copy of the body (built the first time) that takes
+   * the body's pose every frame.
+   */
+  private updateHotSkin(dt: number, time: number) {
+    const want = this.hot > 0 && this.hotSurge && this.root.visible ? 1 : 0;
+    this.hotAmt += (want - this.hotAmt) * Math.min(1, dt * (want ? 10 : 6));
+    if (this.hotAmt < 0.01 && !want) { this.hotAmt = 0; if (this.hotSkin) this.hotSkin.visible = false; return; }
+    if (!this.hotSkin) {
+      this.hotSkin = this.ghostBody(this.hotMat);
+      this.hotSkin.traverse((o) => { if (o instanceof THREE.Mesh) o.renderOrder = 4; });
+      this.hotSkinParts = flatten(this.hotSkin);
+      this.root.add(this.hotSkin);
+    }
+    const src = flatten(this.body);
+    this.hotSkinParts.forEach((o, j) => {
+      const q = src[j];
+      if (!q) return;
+      o.position.copy(q.position); o.quaternion.copy(q.quaternion); o.scale.copy(q.scale); o.visible = q.visible;
+    });
+    this.hotSkin.visible = true;
+    const u = this.hotMat.uniforms;
+    u.uTime.value = time;
+    u.uAmt.value = this.hotAmt;
+    if (this.hot > 0) u.uTier.value = this.hot;
+    (u.uColor.value as THREE.Color).setHex(this.color);
   }
 
   /** Image-based reflections for the cyber look's metal and glass (made by the renderer that draws this character). */
@@ -952,6 +1005,8 @@ export class Character {
     this.materials.push(...mk.look.flash);
     if (!later) return;
     this.arms.forEach((a, i) => a.mech.push(mk.look.arms[i]));
+    // The hot-streak skin copies the body too: rebuilt the next time it shows.
+    if (this.hotSkin) { this.hotSkin.removeFromParent(); this.hotSkin = null; }
     // The afterimages copy the body part for part: copy it again with the new look in it.
     for (const gh of this.ghosts) {
       gh.root.clear();
@@ -1120,6 +1175,42 @@ const SLIDE_HOLD_SKATE = 0.11, SLIDE_DONE_SKATE = 0.35;
 const SKATE_TURN = 1.35;
 const SLIDE_DONE = SLIDE_DONE_BIG; // the longest, for "not sliding" 
 const GHOSTS = 7;
+
+/** Hot streak skin: electric veins in world space (so they crawl as you move), plus a bright rim. */
+const HOT_SKIN_VERT = /* glsl */ `
+  varying vec3 vWorld; varying vec3 vN;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorld = wp.xyz;
+    vN = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }`;
+const HOT_SKIN_FRAG = /* glsl */ `
+  uniform float uTime; uniform float uAmt; uniform float uTier; uniform vec3 uColor;
+  varying vec3 vWorld; varying vec3 vN;
+  float hash(vec3 p) { return fract(sin(dot(p, vec3(17.1, 113.7, 51.3))) * 43758.5453); }
+  float noise(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    vec3 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), u.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), u.x), u.y),
+               mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), u.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), u.x), u.y), u.z);
+  }
+  void main() {
+    // The current jumps: the vein pattern snaps to a new shape several times a second.
+    float jump = floor(uTime * (9.0 + 3.0 * uTier));
+    vec3 off = vec3(hash(vec3(jump, 1.0, 2.0)), hash(vec3(jump, 3.0, 4.0)), hash(vec3(jump, 5.0, 6.0))) * 40.0;
+    float n1 = noise(vWorld * 6.5 + off + vec3(0.0, -uTime * 2.0, 0.0));
+    float n2 = noise(vWorld * 12.0 + off.zxy);
+    float w = 0.07 + 0.025 * uTier;
+    float vein = 1.0 - smoothstep(0.0, w, abs(n1 - 0.5));
+    float fine = uTier >= 1.5 ? 1.0 - smoothstep(0.0, w * 0.6, abs(n2 - 0.5)) : 0.0;
+    vec3 view = normalize(cameraPosition - vWorld);
+    float rim = pow(1.0 - abs(dot(normalize(vN), view)), 2.5);
+    float flick = 0.7 + 0.3 * hash(vec3(floor(uTime * 30.0), 7.0, 9.0));
+    float a = (vein + 0.6 * fine) * flick + rim * (0.25 + 0.1 * uTier);
+    vec3 col = mix(uColor, vec3(1.0), 0.45 + 0.5 * vein);
+    gl_FragColor = vec4(col * a * uAmt * (0.9 + 0.25 * uTier), 1.0);
+  }`;
 const _white = new THREE.Color(0xffffff);
 
 /** Every object under root, in a fixed order (a clone lists its parts in the same order). */
