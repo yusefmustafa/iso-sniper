@@ -1,7 +1,10 @@
 import { musicGain, onAudioPrefs } from '../audioPrefs';
+import menuRooftops from '../assets/music/menu-rooftops.mp3';
+import matchNightShift from '../assets/music/match-night-shift.mp3';
+import matchStatic from '../assets/music/match-static.mp3';
 
 /**
- * Background music: original lofi loops (public/music, made by tools/lofi.py from scratch, no samples).
+ * Background music: original lofi loops (src/assets/music, made by tools/lofi.py from scratch, no samples).
  *
  * The menu loop plays on the front screens and the results card. A match track starts on the match's "FIGHT" tick and
  * plays from where the sim clock says it should be, so everyone in the match hears the same bar at the same time with
@@ -10,8 +13,9 @@ import { musicGain, onAudioPrefs } from '../audioPrefs';
  *
  * Nothing plays before the first click or key (browsers forbid it) or while the logo intro is on.
  */
-export const MENU_TRACK = 'music/menu-rooftops.mp3';
-export const MATCH_TRACKS = ['music/match-night-shift.mp3', 'music/match-static.mp3'];
+// Imported, so each build gives the files content-hashed names: a regenerated track is never served stale from a cache.
+export const MENU_TRACK = menuRooftops;
+export const MATCH_TRACKS = [matchNightShift, matchStatic];
 
 /** Where the music should be. `match`: the track and the sim tick it started on. */
 export type MusicScene =
