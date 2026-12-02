@@ -2,7 +2,7 @@
 """
 Snipefight's music: original lofi loops, synthesized from scratch (no samples, no outside recordings).
 
-Every sound here is made by this script (FM piano, FM bell, a plucked string, a saw string pad, sine bass,
+Every sound here is made by this script (FM piano, a mellow electric-piano lead, a plucked string, a saw string pad, sine bass,
 synthesized drums, vinyl hiss and crackle, tape wobble), from fixed seeds, so the tracks are ours and the same on every run.
 
   pip install numpy scipy        (and ffmpeg with libmp3lame on the PATH)
@@ -159,14 +159,21 @@ def piano(f, dur, vel, rng):
     return (body + part) * a * (0.4 + 0.6 * vel) + hammer
 
 
-def bell(f, dur, vel):
-    """A glassy FM bell / music box for the lead and arpeggios."""
-    n = int((dur + 1.2) * SR)
+def soft_lead(f, dur, vel):
+    """The lead: a mellow, warm electric piano (almost no FM bite, no tine), rounded off so it sits back."""
+    n = int((dur + 1.0) * SR)
     t = np.arange(n) / SR
-    idx = 2.2 * np.exp(-t / 0.25) + 0.2
-    x = np.sin(2 * np.pi * f * t + idx * np.sin(2 * np.pi * f * 3.5 * t))
-    x += 0.25 * np.sin(2 * np.pi * f * 2 * t) * np.exp(-t / 0.3)
-    return x * env(n, 0.002, 0.9, 0.25, dur) * vel
+    idx = 0.45 * vel * np.exp(-t / 0.12) + 0.06
+    x = np.sin(2 * np.pi * f * t + idx * np.sin(2 * np.pi * f * t))
+    x += 0.12 * np.sin(2 * np.pi * f * 0.5 * t)  # a little warmth an octave under
+    x *= 1 + 0.08 * np.sin(2 * np.pi * 4.5 * t)  # gentle tremolo
+    return lowpass(x * env(n, 0.008, 1.0, 0.2, dur) * vel, 2000)
+
+
+def muted_pluck(f, dur, vel, rng):
+    """A palm-muted pluck: short, dark, no ring."""
+    x = pluck(f, min(dur, 0.18), vel, rng, bright=0.2)
+    return lowpass(x, 1600)
 
 
 def pad(freqs, dur, rng):
@@ -295,7 +302,7 @@ def vinyl(n, rng, level):
 def render(spec):
     """
     Anime-style punchy lofi (yusef, 2026-12-02): bright major-key chord moves (the "royal road" IV-V-iii-vi and friends),
-    a catchy bell lead with a doubled pluck, a music-box arpeggio, string pad swells, and a hard kick, clap-snare and
+    a mellow electric-piano lead doubled by a muted pluck, a soft pluck arpeggio, string pad swells, and a hard kick, clap-snare and
     sidechain pump under it all. Light tape and vinyl, so it's lofi but not muddy.
     """
     rng = np.random.default_rng(spec['seed'])
@@ -376,13 +383,13 @@ def render(spec):
             # pad: string swells under the B sections and the break
             if name in ('B', 'B2', 'break', 'intro'):
                 pads.add(pad([hz(m) for m in notes[:3]], bar * 0.95, rng), b * bar, 0.16)
-            # music-box arpeggio up the chord in the B sections (and soft in the intro)
+            # a soft muted-pluck arpeggio up the chord in the B sections (and soft in the intro)
             if name in ('B', 'B2', 'intro'):
                 arp_notes = [m + 12 for m in notes]
                 pattern = spec.get('arp', [0, 1, 2, 3, 2, 1, 2, 3])
                 for j, idx in enumerate(pattern):
                     at = humanize(step_time(b, j * 2), 3)
-                    arp.add(bell(hz(arp_notes[idx % len(arp_notes)]), beat * 0.4, 0.5 if name != 'intro' else 0.35), at, 0.1, pan=0.35 * (1 if j % 2 else -1))
+                    arp.add(muted_pluck(hz(arp_notes[idx % len(arp_notes)]), beat * 0.4, 0.6 if name != 'intro' else 0.45, rng), at, 0.12, pan=0.35 * (1 if j % 2 else -1))
             # bass: a punchy, short sub line
             if full:
                 for s, interval, d16, v in spec['bass']:
@@ -429,15 +436,15 @@ def render(spec):
                     drums.add(hat(0.3, rng), humanize(step_time(b, s), 4), 0.3, pan=0.25)
                 if last_bar:
                     drums.add(riser(bar, rng), b * bar, 0.7)
-            # the lead: a bell melody doubled an octave down by a pluck, call (A) and answer (B), an octave up in B2
+            # the lead: a mellow electric piano doubled by a muted pluck, call (A) and answer (B), sitting back in the mix
             if full or name == 'break':
                 which = 0 if name == 'A' else 1
                 if name == 'break':
                     which = 0
                 motif = motifs[which]
                 half = bi % 2
-                shift = 12 if name == 'B2' else 0
-                gain = 0.26 if name == 'break' else 0.4
+                shift = 0
+                gain = 0.18 if name == 'break' else 0.26  # (yusef 2026-12-02: the old bell lead was too loud and piercing)
                 for s, deg, ln in motif:
                     if (s >= 16) != bool(half):
                         continue
@@ -446,10 +453,11 @@ def render(spec):
                     at = humanize(step_time(b, sd), 5)
                     dur = ln * beat / 4 * 0.9
                     v = rng.uniform(0.75, 0.95)
-                    lead.add(bell(hz(m), dur, v), at, gain, pan=0.1)
+                    x = soft_lead(hz(m), dur, v)
+                    lead.add(x, at, gain, pan=0.1)
                     if name != 'break':
-                        lead.add(pluck(hz(m - 12), dur, v * 0.8, rng, bright=0.6), at, gain * 0.8, pan=-0.15)
-                    fx_send.add(bell(hz(m), dur, v), at, 0.08)
+                        lead.add(muted_pluck(hz(m), dur, v * 0.7, rng), at, gain * 0.5, pan=-0.15)
+                    fx_send.add(x, at, 0.12)
         b0 += length
 
     # the pump: keys, pad, arp and bass duck under the kick
@@ -484,7 +492,7 @@ TRACKS = [
         'sections': [('intro', 2), ('A', 8), ('B', 8), ('break', 4), ('B2', 8)],
         'bass': [(0, 'r', 3, 1.0), (6, 'r', 2, 0.7), (10, 'o', 2, 0.7), (14, 'a', 2, 0.6)],
         'kick': [[(0, 1.0), (10, 0.85)], [(0, 1.0), (7, 0.6), (10, 0.85)]],
-        'scale': [0, 2, 4, 5, 7, 9, 11], 'mel_root': NOTE['D'] + 72, 'density': 8, 'pump': 0.4,
+        'scale': [0, 2, 4, 5, 7, 9, 11], 'mel_root': NOTE['D'] + 60, 'density': 8, 'pump': 0.4,
     },
     {
         # Match 1: "Night Shift", Eb major / C minor, driving: IV-V-iii-vi into a ii-V.
@@ -493,7 +501,7 @@ TRACKS = [
         'sections': [('A', 8), ('B', 8), ('A', 8), ('break', 4), ('B2', 8)],
         'bass': [(0, 'r', 2, 1.0), (3, 'r', 1, 0.6), (6, 'o', 2, 0.7), (10, 'r', 2, 0.9), (12, '5', 2, 0.7), (14, 'a', 2, 0.6)],
         'kick': [[(0, 1.0), (3, 0.6), (10, 0.9)], [(0, 1.0), (8, 0.7), (10, 0.9), (15, 0.5)]],
-        'scale': [0, 2, 4, 5, 7, 9, 11], 'mel_root': NOTE['Eb'] + 72, 'density': 10, 'arp': [0, 2, 1, 3, 0, 2, 1, 3],
+        'scale': [0, 2, 4, 5, 7, 9, 11], 'mel_root': NOTE['Eb'] + 60, 'density': 10, 'arp': [0, 2, 1, 3, 0, 2, 1, 3],
     },
     {
         # Match 2: "Static", F major, the "two of us" turn (IV-III7-vi), bright and bouncy.
@@ -502,7 +510,7 @@ TRACKS = [
         'sections': [('A', 8), ('B', 8), ('break', 4), ('A', 8), ('B2', 8)],
         'bass': [(0, 'r', 3, 1.0), (6, 'r', 2, 0.7), (8, 'o', 2, 0.7), (11, '5', 2, 0.7), (14, 'a', 2, 0.6)],
         'kick': [[(0, 1.0), (7, 0.6), (10, 0.9)], [(0, 1.0), (10, 0.9), (13, 0.5)]],
-        'scale': [0, 2, 4, 5, 7, 9, 11], 'mel_root': NOTE['F'] + 72, 'density': 10, 'arp': [0, 1, 2, 3, 3, 2, 1, 0],
+        'scale': [0, 2, 4, 5, 7, 9, 11], 'mel_root': NOTE['F'] + 60, 'density': 10, 'arp': [0, 1, 2, 3, 3, 2, 1, 0],
     },
 ]
 
