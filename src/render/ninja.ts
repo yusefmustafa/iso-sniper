@@ -26,7 +26,7 @@ const NY = [0.96, 1.04, 1.12, 1.2, 1.28, 1.36, 1.44, 1.5, 1.55, 1.59, 1.625];
 const NR = [0.132, 0.1, 0.102, 0.122, 0.16, 0.196, 0.218, 0.222, 0.2, 0.138, 0.062]; // half width
 const NF = [0.1, 0.082, 0.085, 0.104, 0.134, 0.158, 0.162, 0.15, 0.12, 0.086, 0.058]; // front depth
 const NB = [0.098, 0.078, 0.082, 0.1, 0.124, 0.138, 0.142, 0.135, 0.112, 0.082, 0.056]; // back depth
-function curve(ys: number[], vs: number[], y: number) {
+export function curve(ys: number[], vs: number[], y: number) {
   if (y <= ys[0]) return vs[0];
   const n = ys.length - 1;
   if (y >= ys[n]) return vs[n];
