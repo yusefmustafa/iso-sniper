@@ -1079,7 +1079,7 @@ function tickGrenades(state: GameState, cfg: Config) {
       landed = true;
     });
     if (landed && owner) state.stats.hits[g.owner]++;
-    if (state.beast && beastLoose(state) && dhypot(state.beast.x - g.tx, state.beast.z - g.tz) < cfg.grenadeRadius + BEAST.body) staggerBeast(state, cfg, false, g.tx, g.tz);
+    if (state.beast && beastLoose(state) && dhypot(state.beast.x - g.tx, state.beast.z - g.tz) < cfg.grenadeRadius + BEAST.body) staggerBeast(state, cfg, false, g.tx, g.tz, g.owner >= 0 ? 2 : 0); // its own acid doesn't hurt it
     if (!owner && g.owner >= 0) continue;
     for (const { o } of hits) {
       if (o.invulnTicks > 0 || o.hp <= 0) continue;
