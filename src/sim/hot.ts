@@ -46,12 +46,13 @@ export function countKill(state: GameState, p: PlayerState, o: PlayerState, cfg:
 const ticks = (s: number, cfg: Config) => Math.round(s * cfg.tickRate);
 
 /**
- * Tier 3 (Zeus): a storm follows the player. Every stormInterval (+ jitter) it calls a strike
- * near one of their enemies; the mark shows on the floor for stormWarn, then lightning hits it and
- * stuns anyone inside stormRadius (no damage). The caller and their team are never stunned.
- * All from the seeded RNG, so every peer sees the same storm.
+ * Tier 3 (Zeus): a storm follows the player. At irregular times (stormInterval + a random share of
+ * stormJitter, sometimes two at once) it calls a strike near one of their enemies; the mark shows on
+ * the floor for about stormWarn, then lightning hits it and kills anyone inside stormRadius (the
+ * caller's kill). The caller and their team are never hit. All from the seeded RNG, so every peer
+ * sees the same storm. `kill` lands a lethal hit (sim's applyHit); true when it ended the round.
  */
-export function tickStorms(state: GameState, cfg: Config) {
+export function tickStorms(state: GameState, cfg: Config, kill: (owner: PlayerState, q: PlayerState, dx: number, dz: number) => boolean) {
   const list = (state.strikes ??= []);
   for (let i = list.length - 1; i >= 0; i--) {
     const s = list[i];
@@ -63,32 +64,40 @@ export function tickStorms(state: GameState, cfg: Config) {
       const dx = q.x - s.x, dz = q.z - s.z, d = dhypot(dx, dz);
       if (d > cfg.stormRadius + cfg.playerRadius) continue;
       hits.push(q.id);
-      q.stunTicks = Math.max(q.stunTicks, ticks(cfg.stormStun, cfg));
-      const nx = d > 1e-6 ? dx / d : 1, nz = d > 1e-6 ? dz / d : 0;
-      q.knockX = nx * cfg.stormKnock / cfg.knockbackTime;
-      q.knockZ = nz * cfg.stormKnock / cfg.knockbackTime;
-      q.knockTicks = ticks(cfg.knockbackTime, cfg);
-      q.ads = false; q.adsTicks = 0; q.adsLock = true; q.railWindTicks = 0;
-      if (q.stance === 'kneel') q.stance = 'normal';
     }
     state.events.push({ type: 'stormStrike', strike: s.id, owner: s.owner, x: s.x, z: s.z, hits });
+    // Zeus kills (yusef 2026-12-02: "they instakill enemies"). The kill is the caller's.
+    const owner = state.players[s.owner];
+    for (const id of hits) {
+      const q = state.players[id];
+      const dx = q.x - s.x, dz = q.z - s.z, d = dhypot(dx, dz);
+      if (kill(owner ?? q, q, d > 1e-6 ? dx / d : 1, d > 1e-6 ? dz / d : 0)) return; // the round or match just ended
+    }
   }
   if (cfg.hotStorm < 0.5) return;
   for (const p of state.players) {
     if (hotTier(p, cfg) < 3) { p.stormTicks = 0; continue; }
     if (p.stormTicks === 0) { p.stormTicks = Math.max(1, ticks(cfg.stormFirst, cfg)); continue; }
     if (--p.stormTicks > 0) continue;
-    p.stormTicks = Math.max(1, ticks(cfg.stormInterval + nextRandom(state) * cfg.stormJitter, cfg));
-    // Called on a random enemy (alive), landing near them; with nobody around, near the caller.
-    const foes = state.players.filter((q) => q.hp > 0 && q.id !== p.id && !allies(state, p.id, q.id));
-    const at = foes.length ? foes[Math.floor(nextRandom(state) * foes.length) % foes.length] : p;
-    const a = nextRandom(state) * Math.PI * 2;
-    const r = foes.length ? nextRandom(state) * cfg.stormSpread : 3 + nextRandom(state) * 4;
-    const hw = state.arena.width / 2 - 0.8, hd = state.arena.depth / 2 - 0.8;
-    const x = Math.max(-hw, Math.min(hw, at.x + dcos(a) * r)), z = Math.max(-hd, Math.min(hd, at.z + dsin(a) * r));
-    const warn = Math.max(1, ticks(cfg.stormWarn, cfg));
-    const id = state.nextPickupId++;
-    list.push({ id, owner: p.id, x, z, ticks: warn, total: warn });
-    state.events.push({ type: 'stormMark', strike: id, owner: p.id, x, z, ticks: warn });
+    // Irregular, not a metronome: mostly quick, now and then a long lull (r squared leans short).
+    const r = nextRandom(state);
+    p.stormTicks = Math.max(1, ticks(cfg.stormInterval + r * r * cfg.stormJitter, cfg));
+    const calls = nextRandom(state) < cfg.stormDouble ? 2 : 1; // sometimes two at once
+    for (let c = 0; c < calls; c++) callStrike(state, p, cfg);
   }
+}
+
+function callStrike(state: GameState, p: PlayerState, cfg: Config) {
+  const list = (state.strikes ??= []);
+  // Called on a random enemy (alive), landing near them; with nobody around, near the caller.
+  const foes = state.players.filter((q) => q.hp > 0 && q.id !== p.id && !allies(state, p.id, q.id));
+  const at = foes.length ? foes[Math.floor(nextRandom(state) * foes.length) % foes.length] : p;
+  const a = nextRandom(state) * Math.PI * 2;
+  const r = foes.length ? nextRandom(state) * cfg.stormSpread : 3 + nextRandom(state) * 4;
+  const hw = state.arena.width / 2 - 0.8, hd = state.arena.depth / 2 - 0.8;
+  const x = Math.max(-hw, Math.min(hw, at.x + dcos(a) * r)), z = Math.max(-hd, Math.min(hd, at.z + dsin(a) * r));
+  const warn = Math.max(1, ticks(cfg.stormWarn * (0.75 + 0.6 * nextRandom(state)), cfg));
+  const id = state.nextPickupId++;
+  list.push({ id, owner: p.id, x, z, ticks: warn, total: warn });
+  state.events.push({ type: 'stormMark', strike: id, owner: p.id, x, z, ticks: warn });
 }

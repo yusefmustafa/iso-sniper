@@ -243,7 +243,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   if (state.phase === 'playing') tickRails(state, cfg);
   if (state.phase === 'playing') tickWires(state, cfg);
   if (state.phase === 'playing') tickGrenades(state, cfg);
-  if (state.phase === 'playing') tickStorms(state, cfg); // hot streak tier 3: Zeus
+  if (state.phase === 'playing') tickStorms(state, cfg, (owner, q, dx, dz) => applyHit(state, owner, q, false, dx, dz, cfg, cfg.stormKnock, q.hp)); // hot streak tier 3: Zeus
   if (state.phase === 'playing' && state.arena.map === 'lab') {
     state.beast ??= labBeast(state);
     if (tickBeast(state, cfg, beastHooks(state, cfg))) return;

@@ -65,6 +65,25 @@ export class Sfx {
     o.stop(t + opts.dur + 0.05);
   }
 
+  /**
+   * A lightning crash: a ragged crack (a few snaps a hair apart), an electric sizzle, then the boom
+   * and, the bigger it is, a long thunder roll behind it. `big` 0..1.
+   */
+  private lightning(big: number, delay = 0) {
+    const snaps = 4 + Math.round(big * 4);
+    for (let i = 0; i < snaps; i++) {
+      this.burst({ dur: 0.03 + Math.random() * 0.05, gain: (0.35 + 0.35 * big) * (1 - i / (snaps + 2)), freq: 2500 + Math.random() * 3500, q: 0.8, type: 'highpass', delay: delay + i * (0.012 + Math.random() * 0.03) });
+    }
+    this.burst({ dur: 0.35 + 0.3 * big, gain: 0.12 + 0.1 * big, freq: 5200, q: 2.5, type: 'bandpass', delay: delay + 0.01 });
+    this.tone({ freq: 1600, to: 180, dur: 0.18, gain: 0.08 + 0.06 * big, type: 'sawtooth', delay });
+    this.tone({ freq: 70, to: 28, dur: 0.6 + 0.6 * big, gain: 0.35 + 0.45 * big, type: 'sine', delay: delay + 0.02 });
+    this.burst({ dur: 0.7 + 0.9 * big, gain: 0.3 + 0.35 * big, freq: 220, q: 0.5, type: 'lowpass', delay: delay + 0.03 });
+    if (big > 0.4) {
+      // The thunder rolls on: a few lower rumbles trailing off.
+      for (let i = 0; i < 3; i++) this.burst({ dur: 1.1 + 0.4 * i, gain: (0.2 - 0.05 * i) * big, freq: 140 - 25 * i, q: 0.4, type: 'lowpass', delay: delay + 0.35 + i * (0.3 + Math.random() * 0.25) });
+    }
+  }
+
   play(events: SimEvent[]) {
     if (sfxGain() === 0) return; // muted: don't build the nodes
     for (const e of events) {
@@ -148,20 +167,18 @@ export class Sfx {
           this.burst({ dur: 0.25, gain: 0.25, freq: 500, q: 0.6, type: 'lowpass' });
           break;
         case 'hot':
-          // Catching fire: a deep whoomph as the flames flare up, bigger each tier.
-          this.burst({ dur: 0.45 + 0.1 * e.tier, gain: 0.3 + 0.1 * e.tier, freq: 380, q: 0.5, type: 'lowpass' });
-          this.tone({ freq: 90, to: 200 + 60 * e.tier, dur: 0.35, gain: 0.25, type: 'sawtooth' });
-          this.burst({ dur: 0.5, gain: 0.08 + 0.03 * e.tier, freq: 2400, q: 0.7, type: 'highpass', delay: 0.05 });
+          // Heating up: a lightning crash, bigger each tier (Zeus gets the full thunder).
+          this.lightning(0.25 + 0.25 * e.tier);
+          this.tone({ freq: 90, to: 200 + 60 * e.tier, dur: 0.35, gain: 0.18, type: 'sawtooth' });
           break;
         case 'stormMark':
           // Zeus takes aim: a rising electric whine under the mark.
           this.tone({ freq: 220, to: 900, dur: 0.55, gain: 0.05, type: 'sawtooth' });
+          this.burst({ dur: 0.5, gain: 0.05, freq: 4500, q: 3, type: 'bandpass' }); // static building
           break;
         case 'stormStrike':
-          // The crack of the bolt, then thunder rolling after it.
-          this.burst({ dur: 0.12, gain: 0.4, freq: 3000, q: 0.6, type: 'highpass' });
-          this.burst({ dur: 1.4, gain: 0.35, freq: 160, q: 0.4, type: 'lowpass', delay: 0.05 });
-          this.burst({ dur: 0.9, gain: 0.18, freq: 90, q: 0.4, type: 'lowpass', delay: 0.4 });
+          // Zeus strikes: the full crash and thunder.
+          this.lightning(1);
           break;
         case 'pickup':
           this.tone({ freq: 660, to: 1320, dur: 0.14, gain: 0.16, type: 'sine' });
