@@ -158,3 +158,19 @@ describe('lock-on edge cases', () => {
   });
 });
 
+
+describe('lock-on onto the Lab mutant (an entry past the players, yusef 2026-12-02)', () => {
+  it('touch hip fire locks onto the mutant when it is the nearest thing, and drops it when it dies', () => {
+    const me = P(0, 0), them = P(14, 0), l = new LockOn();
+    const list = (alive: boolean) => [me, them, { x: 0, z: 6, alive }];
+    expect(l.update(0, me, null, list(true), true)).toBeCloseTo(aimThrough(0, 0, 0, 6));
+    expect(l.target).toBe(2);
+    expect(l.pos).toEqual({ x: 0, z: 6 });
+    // It blows up: the lock moves to the player.
+    expect(l.update(0, me, null, list(false), true)).toBeCloseTo(aimThrough(0, 0, 14, 0));
+  });
+  it('a stick pointed at it locks on', () => {
+    const me = P(0, 0), l = new LockOn();
+    expect(l.update(0, me, 88 * DEG, [me, P(14, 0), { x: 0, z: 8, alive: true }])).toBeCloseTo(aimThrough(0, 0, 0, 8));
+  });
+});
