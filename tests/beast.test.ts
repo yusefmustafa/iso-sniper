@@ -129,3 +129,26 @@ describe('the Lab creature, tuned (yusef 2026-12-02)', () => {
     expect(BEAST.speed).toBeLessThanOrEqual(5);
   });
 });
+
+describe('the Lab creature, bigger and pukier (yusef 2026-12-02 evening)', () => {
+  it('is 30% bigger and 10% slower than before', () => {
+    expect(BEAST.body).toBeCloseTo(0.85 * 1.3, 1);
+    expect(BEAST.speed).toBeCloseTo(4.5, 5);
+  });
+  it('spends more time spitting acid than running', () => {
+    const g = createSandbox(3, config, true, 'lab');
+    g.sandbox!.youTakeDamage = false; g.sandbox!.targetsTakeDamage = false;
+    step(g, idle(g));
+    g.beast!.t = 1e6;
+    run(g, 4 * config.tickRate); // out of the tank
+    let spitting = 0, running = 0;
+    for (let i = 0; i < 20 * config.tickRate; i++) {
+      g.players.forEach((p, k) => { p.x = k ? 17 : 4; p.z = k ? 11.5 + k : 0; p.invulnTicks = 0; });
+      g.beast!.x = -6; g.beast!.z = 0; // held in place, 10 m off, in the open
+      step(g, idle(g));
+      const a = g.beast!.act;
+      if (a === 5 || a === 4) spitting++; else if (a === 0) running++;
+    }
+    expect(spitting).toBeGreaterThan(running);
+  });
+});
