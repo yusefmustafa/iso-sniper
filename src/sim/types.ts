@@ -196,6 +196,9 @@ export interface MoverDef {
   hits?: { t: number; speed: number; cue: boolean }[];
 }
 
+/** A convex piece of floor: its corners in order, and which edges are open air (air[i]: pts[i] to pts[i + 1]). */
+export interface WalkPoly { pts: { x: number; z: number }[]; air: boolean[] }
+
 export interface Arena {
   width: number; // along X
   depth: number; // along Z
@@ -211,6 +214,11 @@ export interface Arena {
   map?: string;
   /** Drops: open air (off a train roof, a wing). Players can't walk into them; shots fly over. */
   holes?: Box[];
+  /**
+   * Floor made of convex pieces (the Airplane): where set, players keep to it instead of being
+   * pushed out of `holes` (which bots and power-up spots still use). Smooth along slanted edges.
+   */
+  walk?: WalkPoly[];
   /** Moving cover. Their boxes are arena.boxes[moverBase + i]. */
   movers?: MoverDef[];
   moverBase?: number;
