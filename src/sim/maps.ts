@@ -638,10 +638,10 @@ const poolMovers: MoverDef[] = POOL_BALLS.map((b) => {
 const POCKET_C = 1.7, POCKET_S = { w: 2.6, d: 1.1 };
 const POOL: MapDef = {
   id: 'pool', name: '8 Ball', width: POOL_HALL.width, depth: POOL_HALL.depth,
-  // Giant bar clutter left on the felt: a chalk cube and a whisky tumbler on each side.
+  // Giant bar clutter left on the felt: a chalk cube and a stack of quarters on each side.
   boxes: sym([
     { x: -11, z: -1.5, w: 1.6, d: 1.6, h: 1.6, kind: 'chalk' },
-    { x: -15.5, z: -4.5, w: 1.8, d: 1.8, h: 2.4, kind: 'tumbler' },
+    { x: -15.5, z: -4.5, w: 1.8, d: 1.8, h: 2.0, kind: 'coins' },
   ]),
   holes: sym([
     { x: -20 + POCKET_C / 2, z: -11 + POCKET_C / 2, w: POCKET_C, d: POCKET_C, h: 0, kind: 'pocket' },
