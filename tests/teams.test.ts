@@ -142,3 +142,17 @@ describe('teams', () => {
     expect(g.score).toEqual([1, 1, 0, 0]);
   });
 });
+
+describe('team overtime', () => {
+  it('the kill that puts a team ahead in overtime wins the game', () => {
+    const g = createGame({ seed: 2, players: 4, rules: teamRules([0, 0, 1, 1]) });
+    play(g);
+    lineUp(g);
+    g.blitz!.clock = 1;
+    step(g, none(4));
+    expect(g.blitz!.overtime).toBe(true);
+    shoot(g, 1, 2);
+    expect(g.phase).toBe('matchEnd');
+    expect(g.series!.wins).toEqual([1, 1, 0, 0]);
+  });
+});
