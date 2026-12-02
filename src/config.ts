@@ -17,7 +17,7 @@ export const config = {
   // Movement
   walkSpeed: 4.725, // movement speeds were +5% on 2026-11-28 (from 4.5 / 7.5 / 1.5, roll 5 m)
   sprintSpeed: 9.5, // +12% on 2026-12-01 (from 8.465; +7.5% on 2026-11-30 from 7.875)
-  adsSpeed: 1.575,
+  adsSpeed: 2.3625, // half of walkSpeed (2026-12-02, was 1.575 = a third)
   accelTime: 0.08, // time to reach full speed from rest
   stopTime: 0.06, // time to stop from full speed
   sprintRampTime: 0.15,
