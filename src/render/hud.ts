@@ -30,6 +30,14 @@ function centreIntroLogo(lobbyWrap: HTMLElement) {
   const join = lobbyWrap.querySelector<HTMLElement>('.join'); const h1 = join?.querySelector<HTMLElement>('h1');
   if (!join || !h1) return;
   h1.style.setProperty('--intro-dy', `${join.clientHeight / 2 - (h1.offsetTop + h1.offsetHeight / 2)}px`);
+  // Side by side with the Controls panel (desktop), the box sits left of centre: hold it in the middle of the screen,
+  // and on reveal it slides back left while Controls slides in from the right by the same distance.
+  const controls = lobbyWrap.querySelector<HTMLElement>(':scope > .controls');
+  const sideBySide = !!controls && getComputedStyle(controls).position !== 'fixed' && controls.getBoundingClientRect().left >= join.getBoundingClientRect().right - 1;
+  const r = join.getBoundingClientRect();
+  const dx = sideBySide ? Math.round(innerWidth / 2 - (r.left + r.width / 2 - (parseFloat(lobbyWrap.style.getPropertyValue('--intro-dx')) || 0))) : 0;
+  lobbyWrap.style.setProperty('--intro-dx', `${dx}px`);
+  lobbyWrap.style.setProperty('--intro-cdx', `${-dx}px`);
 }
 function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
   if (!wrap) return;
