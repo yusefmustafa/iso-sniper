@@ -8,7 +8,7 @@ import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
 import { blastZombies, hurtZombie, newHorde, rayToZombies, tickHorde, ZOMBIE, type HordeHooks } from './zombies';
 import { BEAST, beastLoose, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
-import { countKill, hotReload, hotRoll, hotRun } from './hot';
+import { countKill, hotDashes, hotReload, hotRoll, hotRun, tickStorms } from './hot';
 import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
 import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
 
@@ -65,7 +65,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
     phaseCharges: 0, rollPhased: false, railshotShots: 0, grenadeShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0,
-    railWindTicks: 0, aimDist: 8, streak: 0, bloom: cfg.hipSpreadStillDeg,
+    railWindTicks: 0, aimDist: 8, streak: 0, stormTicks: 0, bloom: cfg.hipSpreadStillDeg,
   };
 }
 
@@ -243,6 +243,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   if (state.phase === 'playing') tickRails(state, cfg);
   if (state.phase === 'playing') tickWires(state, cfg);
   if (state.phase === 'playing') tickGrenades(state, cfg);
+  if (state.phase === 'playing') tickStorms(state, cfg); // hot streak tier 3: Zeus
   if (state.phase === 'playing' && state.arena.map === 'lab') {
     state.beast ??= labBeast(state);
     if (tickBeast(state, cfg, beastHooks(state, cfg))) return;
@@ -439,12 +440,14 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     p.stance = 'roll';
     p.ads = false; p.adsTicks = 0;
     p.gunRaiseTicks = 0;
-    if (p.phaseCharges > 0) {
+    const hotDash = p.phaseCharges === 0 && hotDashes(p, cfg);
+    if (p.phaseCharges > 0 || hotDash) {
       // Phase: the roll becomes a blink. Most of the distance is instant (over cover if there's
       // room on the far side), the rest a quick skid that still counts as a roll (so roll into
-      // focus still kneels). Uses one charge.
-      p.phaseCharges--;
-      const jump = Math.max(0, cfg.phaseDistance - cfg.phaseSlide);
+      // focus still kneels). Uses one charge. A hot streak's Phase dash (tier 2) is nerfed: it
+      // covers a roll's distance and keeps the roll's cooldown, and needs no charges.
+      if (!hotDash) p.phaseCharges--;
+      const jump = Math.max(0, (hotDash ? cfg.rollDistance : cfg.phaseDistance) - cfg.phaseSlide);
       const to = phaseTarget(state.arena, p.x, p.z, p.rollDirX, p.rollDirZ, jump, cfg.playerRadius);
       state.events.push({ type: 'phase', player: p.id, fromX: p.x, fromZ: p.z, toX: to.x, toZ: to.z });
       p.x = to.x; p.z = to.z;
@@ -461,7 +464,8 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (p.stance === 'roll' && p.rollTicks === 0) {
     p.stance = 'normal';
     p.sinceRollTicks = 0;
-    p.rollCooldownTicks = secToTicks(p.rollPhased ? cfg.phaseCooldown : cfg.rollCooldown / hotRoll(p, cfg), cfg);
+    const dashed = p.rollPhased && p.phaseCharges === 0 && hotDashes(p, cfg); // a hot dash keeps the roll's cooldown
+    p.rollCooldownTicks = secToTicks(p.rollPhased && !dashed ? cfg.phaseCooldown : cfg.rollCooldown / hotRoll(p, cfg), cfg);
     p.rollPhased = false;
   }
   // Rail Gun: Aim drops you into the kneel (planted, charging). Letting go of Aim, or the shot

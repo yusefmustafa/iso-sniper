@@ -79,6 +79,16 @@ export interface PlayerState {
   railWindTicks: number; // Rail Gun: >0 while the shot winds up after the press (it goes off when this reaches 0)
   bloom: number; // hip spread right now in degrees (hipBloom): jumps up with speed, recovers over time
   streak: number; // kills in a row since this player last died (sim/hot.ts: 'hot' tiers)
+  stormTicks: number; // tier 3 (Zeus): ticks until the storm calls its next strike (0 = not started)
+}
+
+/** A lightning strike the Zeus storm has called: it shows its mark on the floor, then hits when `ticks` reaches 0. */
+export interface Strike {
+  id: number;
+  owner: number; // whose storm (they and their team are never stunned)
+  x: number; z: number;
+  ticks: number; // until it hits
+  total: number; // the warning it started with
 }
 
 /** The power-ups. Order matters: it is the index the RNG picks and the hash stores. */
@@ -258,6 +268,8 @@ export type SimEvent =
   | { type: 'boltReady'; player: number }
   | { type: 'roll'; player: number }
   | { type: 'hot'; player: number; tier: number; streak: number } // a kill streak reached a new hot tier (1..3)
+  | { type: 'stormMark'; strike: number; owner: number; x: number; z: number; ticks: number } // Zeus called a strike here
+  | { type: 'stormStrike'; strike: number; owner: number; x: number; z: number; hits: number[] } // it hit (hits: everyone stunned)
   | { type: 'kneel'; player: number }
   | { type: 'roundStart'; round: number }
   | { type: 'countdown'; secondsLeft: number }
@@ -468,6 +480,7 @@ export interface GameState {
   wires: Tripwire[]; // tripwires strung across the map
   rails: RailTrail[]; // Rail Gun trails still burning
   grenades: Grenade[]; // grenades in the air (owner -1: the Lab creature's acid)
+  strikes?: Strike[]; // Zeus storm strikes called and waiting to hit (hot streak tier 3)
   beast?: BeastState; // the Lab's creature (sim/beast.ts), on that map only
   horde?: HordeState; // the Haunted Mansion's zombies (sim/zombies.ts), on that map only
   waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
