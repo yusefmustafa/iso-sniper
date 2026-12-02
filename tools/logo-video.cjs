@@ -15,7 +15,7 @@ const p=await b.newPage({viewport:{width:2400,height:700},deviceScaleFactor:2});
 await p.setContent(`<base href="http://localhost:5199/"><style>${logoCss} .sf-logo.intro{--d:0s !important}</style><body style="margin:0;background:transparent"><div id=w style="position:absolute;left:600px;top:150px;width:${W}px">${svg}</div></body>`);
 await p.evaluate(()=>{for(const a of document.getAnimations()){a.pause(); a.currentTime=0;}}); await p.waitForTimeout(1500);
 const k=W/VW, clip={x:600+R[0]*k, y:150+R[1]*k, width:(R[2]-R[0])*k, height:(R[3]-R[1])*k};
-const N=106; // 1.77 s: the intro (slowed 1.2x, no start delay) until the exit dash is gone; the menu takes over right then
+const N=138; // 2.3 s: the intro (slowed 1.2x, no start delay) until the exit dash is gone; the menu takes over right then
 for(let f=0;f<N;f++){ const t=f*1000/60;
   await p.evaluate(t=>{for(const a of document.getAnimations()){a.pause(); a.currentTime=t;}},t);
   await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
