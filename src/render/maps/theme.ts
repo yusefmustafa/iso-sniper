@@ -42,6 +42,8 @@ export interface FrameCtx {
   players: { x: number; z: number; alive: boolean }[];
   beast?: BeastState; // the Lab's creature (the sim's, this tick)
   horde?: HordeState; // the Mansion's zombies (the sim's, this tick)
+  /** The arena's movers as the sim has them now (a once-a-round mover is re-timed each round). */
+  movers?: MoverDef[];
 }
 
 export interface ThemeBuild {
@@ -73,7 +75,7 @@ interface Occluder { obj: THREE.Object3D; mats: THREE.Material[]; depth: THREE.M
  */
 const DEPTH_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true });
 DEPTH_ONLY.userData.shared = true;
-interface MoverView { m: MoverDef; obj: THREE.Object3D; heading: number }
+interface MoverView { m: MoverDef; obj: THREE.Object3D; heading: number; i: number }
 
 /**
  * A built themed map, owned by the renderer. Rebuilt whenever the map changes.
@@ -131,16 +133,17 @@ export class ThemeInstance {
       const obj = this.build.mover?.(m, i);
       if (!obj) return;
       this.group.add(obj);
-      this.movers.push({ m, obj, heading: 0 });
+      this.movers.push({ m, obj, heading: 0, i });
     });
   }
 
   /** How hard the map is shaking the camera right now (0 to 1). */
   rumble(): number { return this.build.rumble?.() ?? 0; }
 
-  update(dt: number, tick: number, players: FrameCtx['players'], beast?: BeastState, horde?: HordeState) {
+  update(dt: number, tick: number, players: FrameCtx['players'], beast?: BeastState, horde?: HordeState, movers?: MoverDef[]) {
     this.time += dt;
     // Vehicles: where the sim has them, turned smoothly through corners.
+    for (const v of this.movers) { const now = movers?.[v.i]; if (now?.kind === v.m.kind) v.m = now; }
     for (const v of this.movers) {
       const at = moverAt(v.m, tick);
       const ahead = moverAt(v.m, tick + 14), behind = moverAt(v.m, tick - 14);
@@ -179,7 +182,7 @@ export class ThemeInstance {
       }
       for (const d of o.depth) d.visible = faded;
     }
-    this.build.update?.({ time: this.time, dt, tick, players, beast, horde });
+    this.build.update?.({ time: this.time, dt, tick, players, beast, horde, movers });
   }
 
   bump(x: number, z: number, kind: string) { this.build.onBump?.(x, z, kind); }

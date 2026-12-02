@@ -222,13 +222,26 @@ const HIGHWAY: MapDef = {
 // ---------------------------------------------------------------- Highrise (rooftop)
 
 /**
- * The crane (yusef 2026-12-02, "I'm talking MW2 high rise crane!"): a tower crane stands in the
- * street against the far side of the tower, and its long jib runs out from a gap in the parapet,
- * at roof height, far out over the drop. You can walk the whole way out along it (MapDef.decks:
- * floor outside the roof); the next power-up always goes to its tip when nobody is near and none is
- * there (MapDef.powerFirst). Centred on x = 0, so it is the same walk from either duel start.
+ * The helicopter crash (yusef 2026-12-02, replacing the crane): the helicopter circling the tower
+ * loses its tail rotor, spirals in and crash-lands on the helipad in the middle, HELI.crash ticks
+ * into each round (the 3 s countdown and 20 s of play). The wreck skids to a stop on the pad and
+ * stays there as round cover for the rest of the round. Landing on you kills you; the pad flashes
+ * red for HELI.warn ticks before (render/maps/highrise.ts). A keyed mover that plays once a round
+ * (MoverDef.once): off the map until the crash, then a short skid, then at rest (plain cover).
  */
-export const HIGHRISE_CRANE = { jibHalf: 1.2, root: -11.6, tipZ: -27, tip: { x: 0, z: -25.6 } };
+export const HELI = { crash: 180 + 20 * 60, skid: 24, warn: 3 * 60, size: 3.6, from: { x: -1.2, z: 0 }, period: 6 * 60 * 60 * 60 };
+const HELI_OFF = { x: 0, z: -80 }; // out past the far side, off the roof: where its box waits
+export const HELI_WRECK: MoverDef = {
+  kind: 'heli', len: HELI.size, wid: HELI.size, h: 2.4, closed: false, path: [], variant: 0, bump: 1.3, once: true,
+  period: HELI.period, offset: 0,
+  keys: [
+    { t: 0, ...HELI_OFF },
+    { t: HELI.crash - 1, ...HELI_OFF },
+    { t: HELI.crash, ...HELI.from }, // it hits the pad,
+    { t: HELI.crash + HELI.skid, x: 0, z: 0 }, // skids to the middle,
+    { t: HELI.period - 1, x: 0, z: 0 }, // and lies there for the rest of the round
+  ],
+};
 
 const HIGHRISE: MapDef = {
   id: 'highrise', name: 'Highrise', width: 40, depth: 26,
@@ -242,12 +255,11 @@ const HIGHRISE: MapDef = {
     { x: -9.2, z: 0.8, w: 0.9, d: 3.2, h: 1.7, kind: 'ductv' },
     { x: -5.8, z: 10.6, w: 2.4, d: 1.4, h: 1.8, kind: 'ac' },
   ]),
-  decks: [{ x: 0, z: (HIGHRISE_CRANE.root + HIGHRISE_CRANE.tipZ) / 2, w: HIGHRISE_CRANE.jibHalf * 2, d: HIGHRISE_CRANE.root - HIGHRISE_CRANE.tipZ, h: 0, kind: 'jib' }],
+  movers: [HELI_WRECK],
   duel: duelAt(16.8),
   corners: [{ x: -18.5, z: -11.5 }, { x: 18.5, z: 11.5 }, { x: -8.5, z: 10.5 }, { x: 8.5, z: -10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -1, z: 8.2 }, { x: -6.4, z: -1.8 }, { x: -12.8, z: 10.6 }]),
-  powerSpots: symPts([{ x: 0, z: 0 }, { x: -12.2, z: -1.4 }, { x: -9, z: 9.8 }]),
-  powerFirst: HIGHRISE_CRANE.tip,
+  powerSpots: symPts([{ x: 0, z: 4.6 }, { x: -12.2, z: -1.4 }, { x: -9, z: 9.8 }]), // (0, 0) is under the wreck
   practice: { x: -14, z: 0 },
 };
 
