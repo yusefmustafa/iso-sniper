@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Box } from '../../sim/types';
 import { canvasTex, css, floorMesh, glowSprite, Kit, rng, speckle, tickWind, windMat } from './kit';
 import { shade } from './props';
@@ -17,7 +16,6 @@ import type { ThemeFn } from './theme';
  */
 
 const VERMILION = 0xc8402a, DARKWOOD = 0x4a3428, WOOD = 0x8a6440, STONE = 0x9a968c, ROOF = 0x3a3e44, PLASTER = 0xece4d4;
-const BLOSSOM = [0xf6c6d4, 0xf2b4c8, 0xfadce4, 0xeea6bc];
 
 /** A gabled tile roof over a footprint w x d, eaves at y, ridge along x. */
 function roof(k: Kit, x: number, y: number, z: number, w: number, d: number, rise: number, color = ROOF) {
@@ -42,207 +40,137 @@ function lantern(k: Kit, b: Box) {
   k.sphere(b.x, 1.76, b.z, 0.09, shade(STONE, 0.9), { seg: 8, mat: 'rough' });
 }
 
-const BARK = 0x3a2620, BARK_HI = 0x5a3c30;
+const BARK = 0x3b2c27;
 
 /**
- * A lumpy blob of blossom: an icosphere pushed in and out by a little noise so the silhouette
- * breaks up into florets instead of reading as a smooth ball. Vertices are welded first so the
- * blob stays smooth-shaded and closed.
+ * Cherry tree, after an Akebono cherry (yusef's reference photo, 2026-12-02): one slender dark
+ * trunk, then thin dark branches fanning up and out into a wide umbrella much wider than it is
+ * tall, carrying airy clouds of pale, nearly white blossom with gaps the ground shows through.
+ * The blossom is alpha-cut cards of many tiny flowers strung along the outer twigs, never solid
+ * balls; the branches stay visible inside it.
  */
-function bloomBlob(r: number, seed: number, detail = 1): THREE.BufferGeometry {
-  const g = mergeVertices(new THREE.IcosahedronGeometry(r, detail));
-  const p = g.attributes.position as THREE.BufferAttribute, v = new THREE.Vector3();
-  const k = seed * 1.7;
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const n = Math.sin(v.x * 7.1 + k) * Math.sin(v.y * 6.3 + k * 1.3) * Math.sin(v.z * 7.7 + k * 0.7);
-    v.multiplyScalar(1 + 0.15 * n + 0.05 * Math.sin((v.x + v.z) * 13 + k));
-    p.setXYZ(i, v.x, v.y, v.z);
-  }
-  g.computeVertexNormals();
-  return g;
-}
 
-/** Point on a quadratic bend from a to b, bowed by `lift` (branches arc up, then droop out). */
-function bend(a: THREE.Vector3, b: THREE.Vector3, lift: number, t: number) {
-  const m = a.clone().lerp(b, 0.5); m.y += lift;
-  const u = 1 - t;
-  return new THREE.Vector3(u * u * a.x + 2 * u * t * m.x + t * t * b.x, u * u * a.y + 2 * u * t * m.y + t * t * b.y, u * u * a.z + 2 * u * t * m.z + t * t * b.z);
-}
-
-/** A tapering limb from a to b along a gentle arc, in short segments with knuckles at the joints. */
-function limb(k: Kit, a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, lift: number, segs = 4) {
-  const up = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < segs; i++) {
-    const p = bend(a, b, lift, i / segs), q = bend(a, b, lift, (i + 1) / segs);
-    const ra = r0 + (r1 - r0) * (i / segs), rb = r0 + (r1 - r0) * ((i + 1) / segs);
-    const d = q.clone().sub(p), len = d.length();
-    const geo = new THREE.CylinderGeometry(rb, ra, len * 1.04, 7);
-    geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize()));
-    k.part(geo, i % 2 ? BARK : shade(BARK, 1.08), (p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, { mat: 'rough' });
-    if (i > 0) k.sphere(p.x, p.y, p.z, ra * 1.12, BARK, { seg: 6, mat: 'rough' });
-  }
-}
-
-/**
- * A cherry tree: a gnarled trunk (round, wholly around its square box: the circle holds its
- * corners) that splits into spreading limbs, and returns the limb tips the blossom hangs from.
- */
-function sakuraTree(base: Kit, k: Kit, x: number, z: number, R: number, seed: number, size = 1): THREE.Vector3[] {
-  const r = rng(seed);
-  const H = 1.9 * size;
-  // The trunk: a flared root, a solid lower bole, then a leaning upper bole.
-  base.cyl(x, -0.02, z, R * 1.45, 0.28, shade(BARK, 0.9), { seg: 9, r2: R, mat: 'rough' });
-  base.cyl(x, 0, z, R, H, BARK, { seg: 9, r2: R * 0.88, mat: 'rough' });
-  for (let i = 0; i < 5; i++) { // bark ridges
-    const a = (i / 5) * Math.PI * 2 + r();
-    base.cyl(x + Math.cos(a) * R * 0.86, 0, z + Math.sin(a) * R * 0.86, R * 0.22, H * (0.4 + r() * 0.4), shade(BARK_HI, 0.8 + r() * 0.3), { seg: 5, r2: R * 0.08, mat: 'rough' });
-  }
-  const lean = r() * Math.PI * 2;
-  const top = new THREE.Vector3(x + Math.cos(lean) * 0.25 * size, H + 0.5 * size, z + Math.sin(lean) * 0.25 * size);
-  limb(k, new THREE.Vector3(x, H - 0.1, z), top, R * 0.86, R * 0.7, 0, 2);
-  // Main limbs fanning out and up, each forking once; sakura spread wide rather than tall.
-  const tips: THREE.Vector3[] = [];
-  const n = 4 + (r() < 0.5 ? 1 : 0);
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + r() * 0.7;
-    const reach = (1.3 + r() * 0.5) * size, rise = (1.0 + r() * 0.5) * size;
-    const mid = new THREE.Vector3(top.x + Math.cos(a) * reach, top.y + rise, top.z + Math.sin(a) * reach);
-    limb(k, top, mid, R * 0.55, R * 0.3, 0.25 * size, 3);
-    for (const f of [-0.55, 0.5]) {
-      const b2 = a + f + (r() - 0.5) * 0.3, l2 = (0.8 + r() * 0.6) * size;
-      const tip = new THREE.Vector3(mid.x + Math.cos(b2) * l2, mid.y + (0.15 + r() * 0.45) * size, mid.z + Math.sin(b2) * l2);
-      limb(k, mid, tip, R * 0.3, 0.035, 0.2 * size, 2);
-      tips.push(tip);
-    }
-  }
-  return tips;
-}
-
-/**
- * A card of cherry flowers (alpha cut): five-petal blooms with notched tips and a deep pink eye,
- * a few buds. Laid over the canopy and along its edge so up close it reads as flowers.
- */
-let blossomCards: THREE.Texture | null = null;
+/** Four variants of a cluster of small pale flowers, in a 2x2 atlas (alpha cut). */
+let blossomAtlas: THREE.Texture | null = null;
 function blossomTex(): THREE.Texture {
-  if (blossomCards) return blossomCards;
+  if (blossomAtlas) return blossomAtlas;
   const r = rng(77);
-  blossomCards = canvasTex(256, 256, (g, w) => {
+  blossomAtlas = canvasTex(512, 512, (g, w) => {
     g.clearRect(0, 0, w, w);
     const flower = (cx: number, cy: number, R: number, rot: number, tone: string) => {
       g.fillStyle = tone;
       for (let i = 0; i < 5; i++) {
         const a = rot + (i / 5) * Math.PI * 2;
-        g.save(); g.translate(cx, cy); g.rotate(a);
-        g.beginPath();
-        g.moveTo(0, 0);
-        g.bezierCurveTo(R * 0.55, -R * 0.2, R * 0.75, -R * 0.5, R * 0.98, -R * 0.14);
-        g.lineTo(R * 0.84, 0); g.lineTo(R * 0.98, R * 0.14); // the notch
-        g.bezierCurveTo(R * 0.75, R * 0.5, R * 0.55, R * 0.2, 0, 0);
-        g.fill(); g.restore();
+        g.beginPath(); g.ellipse(cx + Math.cos(a) * R * 0.5, cy + Math.sin(a) * R * 0.5, R * 0.5, R * 0.38, a, 0, Math.PI * 2); g.fill();
       }
-      g.fillStyle = 'rgba(214,96,132,0.9)'; g.beginPath(); g.arc(cx, cy, R * 0.26, 0, Math.PI * 2); g.fill();
-      g.fillStyle = 'rgba(250,236,170,0.95)';
-      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + rot; g.beginPath(); g.arc(cx + Math.cos(a) * R * 0.3, cy + Math.sin(a) * R * 0.3, R * 0.05, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = 'rgba(226,128,160,0.85)'; g.beginPath(); g.arc(cx, cy, R * 0.22, 0, Math.PI * 2); g.fill();
     };
-    const tones = ['#ffffff', '#fff2f6', '#fde4ec', '#f9d2e0'];
-    for (let i = 0; i < 9; i++) {
-      const R = 34 + r() * 20;
-      flower(R + r() * (w - 2 * R), R + r() * (w - 2 * R), R, r() * 6, tones[i % tones.length]);
-    }
-    g.fillStyle = '#ec9ab6';
-    for (let i = 0; i < 8; i++) { g.beginPath(); g.ellipse(20 + r() * (w - 40), 20 + r() * (w - 40), 8, 11, r() * 3, 0, Math.PI * 2); g.fill(); }
-  });
-  blossomCards.colorSpace = THREE.SRGBColorSpace;
-  return blossomCards;
-}
-
-/**
- * A small flat card of flowers at p, tipped a little off level, lit as if it were the canopy's
- * skin there (normal `n`) so no card shows a dark edge-on face.
- */
-function card(k: Kit, x: number, y: number, z: number, sz: number, mat: THREE.Material, color: number, r: () => number, n = new THREE.Vector3(0, 1, 0)) {
-  const g = new THREE.PlaneGeometry(sz, sz);
-  g.rotateX(-Math.PI / 2 + (r() - 0.5) * 1.1);
-  g.rotateZ((r() - 0.5) * 1.1);
-  g.rotateY(r() * Math.PI * 2);
-  const nn = n.clone().setY(Math.max(0.35, n.y)).normalize();
-  const na = g.attributes.normal as THREE.BufferAttribute;
-  for (let i = 0; i < na.count; i++) na.setXYZ(i, nn.x, nn.y, nn.z);
-  k.part(g, color, x, y, z, { mat, shadow: false });
-}
-
-/** Hash of a lattice cell, 0..1 (for the floret speckle). */
-function cellHash(x: number, y: number, z: number) {
-  const h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
-  return h - Math.floor(h);
-}
-const FLORET_PALE = new THREE.Color(0xfff6f8), FLORET_DEEP = new THREE.Color(0xd8789a), FLORET_SHADE = new THREE.Color(0xb86a88);
-
-/**
- * Speckle the bloom into florets: each small cell of the canopy surface is a single blossom,
- * some near-white, some deep pink, and the underside sinks into a cooler shade so the canopy
- * reads as a mass of flowers with depth rather than a pink plastic ball.
- */
-function floretPaint(lo: number, hi: number) {
-  return (x: number, y: number, z: number, c: THREE.Color) => {
-    const q = 0.16, h = cellHash(Math.floor(x / q), Math.floor(y / q), Math.floor(z / q));
-    if (h < 0.22) c.lerp(FLORET_PALE, 0.75);
-    else if (h > 0.86) c.lerp(FLORET_DEEP, 0.55);
-    const t = Math.min(1, Math.max(0, (y - lo) / Math.max(0.1, hi - lo)));
-    c.lerp(FLORET_SHADE, (1 - t) * 0.45);
-    c.lerp(FLORET_PALE, t * t * 0.25);
-  };
-}
-
-/**
- * The blossom: overlapping clusters of lumpy, speckled florets around every limb tip that close
- * into one wide, soft canopy, with sprigs breaking the outline and twigs poking through.
- * `fine` adds the close-up detail (in-arena trees on normal quality).
- */
-function sakuraBloom(k: Kit, tips: THREE.Vector3[], seed: number, mat: THREE.Material, cards: THREE.Material, size = 1, fine = true) {
-  const r = rng(seed);
-  let lo = Infinity, hi = -Infinity;
-  for (const t of tips) { lo = Math.min(lo, t.y); hi = Math.max(hi, t.y); }
-  const paint = floretPaint(lo - 0.7 * size, hi + 0.7 * size);
-  const detail = 1;
-  tips.forEach((t, ti) => {
-    const blobs = fine ? 5 : 2;
-    for (let i = 0; i < blobs; i++) {
-      const rr = (i === 0 ? 0.85 : 0.5 + r() * 0.3) * size;
-      const a = r() * Math.PI * 2, d = i === 0 ? 0 : (0.45 + r() * 0.4) * size;
-      const y = t.y + (i === 0 ? 0 : (r() - 0.4) * 0.5 * size);
-      const g = bloomBlob(rr, seed * 31 + ti * 7 + i, detail);
-      g.scale(1.1, 0.74, 1.1);
-      const cx = t.x + Math.cos(a) * d, cz = t.z + Math.sin(a) * d;
-      k.part(g, BLOSSOM[Math.floor(r() * BLOSSOM.length)], cx, y, cz, { mat, paint });
-      // Flower cards scattered over the blob's skin, mostly its top and sides.
-      const n = fine ? 14 : 5;
-      for (let j = 0; j < n; j++) {
-        const u = r() * Math.PI * 2, v = Math.acos(1 - r() * 1.6); // upper part, a little underneath
-        const sr = rr * (1.0 + r() * 0.15);
-        const nx = Math.sin(v) * Math.cos(u), ny = Math.cos(v), nz = Math.sin(v) * Math.sin(u);
-        card(k, cx + nx * sr * 1.1, y + ny * sr * 0.74, cz + nz * sr * 1.1, (0.55 + r() * 0.25) * size, cards, 0xffffff, r, new THREE.Vector3(nx, ny, nz));
+    const tones = ['#fff8fa', '#fdeef3', '#fbe2ec', '#f7d2e1', '#f2c0d4'];
+    for (let v = 0; v < 4; v++) {
+      const ox = (v % 2) * 256, oy = Math.floor(v / 2) * 256;
+      // A loose cloud of puffs, each a tight bunch of blossoms; lower bunches a touch pinker.
+      const puffs = 5 + Math.floor(r() * 3);
+      for (let p = 0; p < puffs; p++) {
+        const pa = r() * Math.PI * 2, pd = r() * 62;
+        const px = ox + 128 + Math.cos(pa) * pd, py = oy + 128 + Math.sin(pa) * pd * 0.8;
+        const n = 34 + Math.floor(r() * 14);
+        for (let i = 0; i < n; i++) {
+          const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 40;
+          const y = py + Math.sin(a) * d;
+          const tone = tones[Math.min(tones.length - 1, Math.floor(r() * 3 + (y - oy) / 110))];
+          flower(px + Math.cos(a) * d, y, 8 + r() * 6, r() * 6, tone);
+        }
       }
     }
-    if (!fine) return;
-    // Sprigs: little bunches on the outside edge so the outline is ragged, some hanging down.
-    for (let i = 0; i < 6; i++) {
-      const a = r() * Math.PI * 2, d = (0.95 + r() * 0.35) * size;
-      const y = t.y + (r() - 0.65) * 0.8 * size;
-      for (let j = 0; j < 3; j++) card(k, t.x + Math.cos(a) * d, y + (r() - 0.5) * 0.15, t.z + Math.sin(a) * d, (0.36 + r() * 0.16) * size, cards, 0xffffff, r, new THREE.Vector3(Math.cos(a), 0.6, Math.sin(a)));
-    }
-    const a = r() * Math.PI * 2;
-    limb(k, t, new THREE.Vector3(t.x + Math.cos(a) * 1.15 * size, t.y + 0.2 * size, t.z + Math.sin(a) * 1.15 * size), 0.045, 0.012, 0.05, 1);
   });
+  blossomAtlas.colorSpace = THREE.SRGBColorSpace;
+  return blossomAtlas;
+}
+
+/** A blossom card centred at (x, y, z): mostly level (the camera looks down on it), lit as canopy skin. */
+function card(k: Kit, x: number, y: number, z: number, sz: number, mat: THREE.Material, color: THREE.Color, r: () => number, nx: number, ny: number, nz: number, shadow: boolean) {
+  const g = new THREE.PlaneGeometry(sz, sz * (0.75 + r() * 0.3));
+  const v = Math.floor(r() * 4), uv = g.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) + (v % 2)) / 2, (uv.getY(i) + Math.floor(v / 2)) / 2);
+  g.rotateX(-Math.PI / 2 + (r() - 0.5) * 1.6);
+  g.rotateY(r() * Math.PI * 2);
+  const n = new THREE.Vector3(nx, Math.max(0.25, ny), nz).normalize(), na = g.attributes.normal as THREE.BufferAttribute;
+  for (let i = 0; i < na.count; i++) na.setXYZ(i, n.x, n.y, n.z);
+  k.part(g, color, x, y, z, { mat, shadow });
+}
+
+/** A tapering branch from a to b, bowed upward by `lift`, in a few short segments. */
+function branch(k: Kit, a: THREE.Vector3, b: THREE.Vector3, r0: number, r1: number, lift: number, segs = 3) {
+  const up = new THREE.Vector3(0, 1, 0), m = a.clone().lerp(b, 0.5); m.y += lift;
+  const at = (t: number) => { const u = 1 - t; return new THREE.Vector3(u * u * a.x + 2 * u * t * m.x + t * t * b.x, u * u * a.y + 2 * u * t * m.y + t * t * b.y, u * u * a.z + 2 * u * t * m.z + t * t * b.z); };
+  for (let i = 0; i < segs; i++) {
+    const p = at(i / segs), q = at((i + 1) / segs), d = q.clone().sub(p), len = d.length();
+    const geo = new THREE.CylinderGeometry(r0 + (r1 - r0) * ((i + 1) / segs), r0 + (r1 - r0) * (i / segs), len * 1.05, 6);
+    geo.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, d.normalize()));
+    k.part(geo, BARK, (p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, { mat: 'rough' });
+  }
+}
+
+/**
+ * A whole cherry tree. The trunk (radius R, solid round around its box) goes in `base`, the
+ * always-solid cover; the branches and blossom go in `k`, which fades when a player is behind it.
+ * `size` scales it, `fine` is the full blossom count (in-arena trees on normal quality).
+ */
+function sakura(base: Kit, k: Kit, x: number, z: number, R: number, seed: number, cards: THREE.Material, size = 1, fine = true) {
+  const r = rng(seed);
+  const H = 2.1 * size;
+  base.cyl(x, -0.02, z, R * 1.3, 0.22, shade(BARK, 0.9), { seg: 8, r2: R, mat: 'rough' });
+  base.cyl(x, 0, z, R, H, BARK, { seg: 8, r2: R * 0.8, mat: 'rough' });
+  const top = new THREE.Vector3(x + (r() - 0.5) * 0.2, H, z + (r() - 0.5) * 0.2);
+  // Scaffold limbs fanning out like a vase, each forking into ever thinner twigs that reach
+  // into the blossom cloud.
+  const limbs = 5 + Math.floor(r() * 2);
+  for (let i = 0; i < limbs; i++) {
+    const a = (i / limbs) * Math.PI * 2 + (r() - 0.5) * 0.6;
+    const out = (1.2 + r() * 0.4) * size, rise = (1.0 + r() * 0.5) * size;
+    const p1 = new THREE.Vector3(top.x + Math.cos(a) * out, top.y + rise, top.z + Math.sin(a) * out);
+    branch(k, top.clone().setY(top.y - 0.15), p1, Math.min(R * 0.42, 0.16 * size), 0.09 * size, 0.1 * size);
+    const forks = 2 + (r() < 0.5 ? 1 : 0);
+    for (let f = 0; f < forks; f++) {
+      const b = a + (f - (forks - 1) / 2) * 0.6 + (r() - 0.5) * 0.3;
+      const l = (1.0 + r() * 0.5) * size;
+      const p2 = new THREE.Vector3(p1.x + Math.cos(b) * l, p1.y + (0.3 + r() * 0.5) * size, p1.z + Math.sin(b) * l);
+      branch(k, p1, p2, 0.08 * size, 0.035 * size, 0.12 * size, 2);
+      for (let g = 0; g < 2; g++) {
+        const c = b + (g ? 0.5 : -0.5) + (r() - 0.5) * 0.4, l2 = (0.45 + r() * 0.4) * size;
+        const p3 = new THREE.Vector3(p2.x + Math.cos(c) * l2, p2.y + (r() - 0.4) * 0.6 * size, p2.z + Math.sin(c) * l2);
+        branch(k, p2, p3, 0.035 * size, 0.012, 0.05 * size, 1);
+      }
+    }
+  }
+  // The blossom cloud: an umbrella (wide, shallow, a flatter underside) filled mostly near its
+  // skin, so it reads as one airy mass with the branches and gaps showing through. Cards are lit
+  // by the cloud's own surface normal: bright on top, softer pink on the sides and underneath.
+  const cy = H + 1.7 * size, RX = 3.3 * size, RY = 1.35 * size;
+  const pale = new THREE.Color(0xffffff), under = new THREE.Color(0xf0c0d0);
+  const n = fine ? 430 : 120;
+  for (let i = 0; i < n; i++) {
+    const u = r() * Math.PI * 2, v = Math.acos(1 - r() * 1.75); // top cap down past the equator
+    const sh = 0.6 + Math.pow(r(), 0.5) * 0.45; // biased to the skin
+    const lobe = 1 + 0.12 * Math.sin(u * 3 + seed) + 0.08 * Math.sin(u * 7 + seed * 2); // scalloped rim
+    let nx = Math.sin(v) * Math.cos(u), ny = Math.cos(v), nz = Math.sin(v) * Math.sin(u);
+    const px = x + nx * RX * sh * lobe, pz = z + nz * RX * sh * lobe;
+    let py = cy + ny * RY * sh * (ny < 0 ? 0.55 : 1);
+    py += (r() - 0.5) * 0.25 * size;
+    const lift = Math.min(1, Math.max(0, (ny + 0.4) / 1.4));
+    const len = Math.hypot(nx / RX, ny / RY, nz / RX); nx /= RX * len; ny /= RY * len; nz /= RX * len;
+    card(k, px, py, pz, (0.8 + r() * 0.6) * size, cards, under.clone().lerp(pale, 0.25 + lift * 0.75 * sh), r, nx, ny, nz, true);
+  }
 }
 
 export const temple: ThemeFn = (ctx) => {
   const { arena, kit, group, low } = ctx;
   const W = arena.width, D = arena.depth, hx = W / 2, hz = D / 2, s = W / 46;
   const LANE = 2.6 * s;
-  const blossomMat = windMat('matte', 0.004, 0.9);
   const cardMat = windMat('matte', 0.004, 0.9, blossomTex());
+  cardMat.emissive.setHex(0x4a3036); // blossom glows a little in the soft light, never grey
+  // Blossom casts dappled shade but doesn't shade itself (self-shadowed petals go muddy grey).
+  const noSelfShade = (ms: THREE.Mesh[]) => { for (const m of ms) if (m.material === cardMat) m.receiveShadow = false; };
   const ponds = (arena.holes ?? []).filter((h) => h.kind === 'pond');
 
   // The ground: raked white gravel with combed lines, the stone approach down the middle, moss.
@@ -326,10 +254,9 @@ export const temple: ThemeFn = (ctx) => {
     const c = ctx.sub();
     // The trunk is cover (in the always-solid kit); limbs and bloom fade with the crown.
     const R = Math.max(b.w, b.d) * 0.72;
-    const tips = sakuraTree(kit, c.kit, b.x, b.z, R, 200 + i);
-    sakuraBloom(c.kit, tips, 220 + i, blossomMat, cardMat, 1, !low);
-    c.kit.flush();
-    ctx.occluder(c.obj, { x: b.x, z: b.z, w: 5, d: 5 }, 5);
+    sakura(kit, c.kit, b.x, b.z, R, 200 + i, cardMat, 1, !low);
+    noSelfShade(c.kit.flush());
+    ctx.occluder(c.obj, { x: b.x, z: b.z, w: 6, d: 6 }, 5);
   });
   for (const b of uniq(ctx.boxes('chozuya'))) {
     // The purification fountain: a stone basin under a little roof, walled in lattice (solid).
@@ -457,10 +384,9 @@ export const temple: ThemeFn = (ctx) => {
       if (Math.abs(x - hallX) < 7 && Math.abs(z) < 12) continue;
       if (Math.hypot(x - px, z - pz) < 5) continue;
       const sz = 0.8 + r() * 0.5;
-      const tips = sakuraTree(k, crowns.kit, x, z, 0.3 * sz, 400 + i, sz);
-      sakuraBloom(crowns.kit, tips, 450 + i, blossomMat, cardMat, sz, false);
+      sakura(k, crowns.kit, x, z, 0.28 * sz, 400 + i, cardMat, sz, false);
     }
-    crowns.kit.flush();
+    noSelfShade(crowns.kit.flush());
   }
 
   // Petals drifting down across the courtyard.
