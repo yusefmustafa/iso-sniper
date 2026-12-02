@@ -27,6 +27,8 @@ export interface MapDef {
   brush?: Box[];
   /** Where power-ups appear (random clear spots when missing). Symmetric, like the respawns. */
   powerSpots?: { x: number; z: number }[];
+  /** A spot a new power-up goes to whenever it is free (the Highrise crane tip); otherwise powerSpots. */
+  powerFirst?: { x: number; z: number };
   /** Practice: where you stand. The power-up pads run in a row from here (see practicePads). */
   practice?: { x: number; z: number };
   /** How the two halves match up: turned 180 degrees (default), or mirrored across x = 0 or z = 0. */
@@ -58,6 +60,7 @@ export function mapForPlayers(map: MapDef, players: number): MapDef {
     ...(map.holes ? { holes: map.holes.map(box) } : {}),
     ...(map.brush ? { brush: map.brush.map(box) } : {}),
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map(pt) } : {}),
+    ...(map.powerFirst ? { powerFirst: pt(map.powerFirst) } : {}),
     ...(map.practice ? { practice: pt(map.practice) } : {}),
     // Vehicles drive the longer path at the same speed.
     ...(map.movers ? { movers: map.movers.map((v) => v.keys
@@ -188,6 +191,7 @@ export function defaultArena(players = 2, mapId = DEFAULT_MAP): Arena {
     ...(map.holes ? { holes: map.holes.map((k) => ({ ...k })) } : {}),
     ...(map.brush ? { brush: map.brush.map((k) => ({ ...k })) } : {}),
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map((k) => ({ ...k })) } : {}),
+    ...(map.powerFirst ? { powerFirst: { ...map.powerFirst } } : {}),
   };
   if (map.movers?.length) {
     arena.movers = map.movers;

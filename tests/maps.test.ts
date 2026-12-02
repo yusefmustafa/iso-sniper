@@ -3,7 +3,7 @@ import { blocksShots, concealed, defaultArena, MAP_ORDER, MAPS, PRACTICE_MAPS, r
 import { createGame, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
-import { CREEK, POOL_HALL } from '../src/sim/maps';
+import { CREEK, HIGHRISE_CRANE, POOL_HALL } from '../src/sim/maps';
 import { cellIndex, flowTo, navGrid } from '../src/bot/nav';
 import { hashState, cloneState } from '../src/net/snapshot';
 import { emptyCommand, MAP_IDS, cleanRules, type Arena } from '../src/sim/types';
@@ -146,6 +146,36 @@ describe('maps', () => {
     expect(concealed(a, { ...p, boltTicks: 10 })).toBe(false); // the shot gives them away
     expect(concealed(a, { ...p, x: b.x + b.w })).toBe(false);
     expect(concealed(defaultArena(2, 'barn'), p)).toBe(false);
+  });
+
+  it('Highrise crane: walk out along the jib, not off it; power-ups go to its tip first', () => {
+    for (const players of [2, 6]) {
+      const arena = defaultArena(players, 'highrise');
+      const s = arena.width / 40, C = HIGHRISE_CRANE;
+      // Out at the tip you stay put; step off the side of the jib and you're back on it.
+      const tip = { x: C.tip.x * s, z: C.tip.z * s };
+      expect(arena.powerFirst).toEqual(tip);
+      expect(clearSpot(arena, tip.x, tip.z, 1)).toBe(true);
+      const q = { ...tip }; resolveCircle(arena, q, R); expect(q).toEqual(tip);
+      const off = { x: (C.jibHalf + 1.5) * s, z: -10 * s }; resolveCircle(arena, off, R);
+      expect(Math.abs(off.x) <= (C.jibHalf * s - R + 1e-6) || off.z >= C.bayZ * s + R - 1e-6).toBe(true);
+      // Shots fly across the bay.
+      expect(rayToWorld(arena, -5 * s, -8.5 * s, 1, 0, 10 * s)).toBeGreaterThan(9.9 * s);
+      // Bots (and so players) can walk from either start out to the tip.
+      const g = navGrid(arena);
+      const flow = flowTo(g, null, tip.x, tip.z);
+      for (const sp of arena.spawns.slice(0, 2)) expect(Number.isFinite(flow[cellIndex(g, sp.x, sp.z)])).toBe(true);
+      // Nothing (cover, spawns, respawns, other power-up spots) is in the bay or on the jib.
+      const bay = (x: number, z: number, m: number) => Math.abs(x) < C.bayHalf * s + m && z < C.bayZ * s + m;
+      for (const b of arena.boxes) expect(bay(b.x, b.z, Math.max(b.w, b.d) / 2), `${b.kind} ${b.x},${b.z}`).toBe(false);
+      for (const p of [...arena.spawns, ...arena.respawns, ...(arena.powerSpots ?? [])]) expect(bay(p.x, p.z, R), `${p.x},${p.z}`).toBe(false);
+    }
+    // In a match the first power-up appears at the tip.
+    const g = createGame({ seed: 3, rules: { mode: 'hp', hp: 3, minutes: 1, map: 'highrise' } });
+    expect(g.arena.map).toBe('highrise');
+    let first: { x: number; z: number } | undefined;
+    for (let i = 0; i < 60 * 30 && !first; i++) { step(g, [emptyCommand(), emptyCommand()]); first = g.pickups[0]; }
+    expect(first).toMatchObject(HIGHRISE_CRANE.tip);
   });
 
   it('Forest creek: no wading, the log bridges are the only way over, and bots can path across them', () => {
