@@ -1,3 +1,4 @@
+import { DEV_TOOLS } from '../devTools';
 /**
  * Plain-data simulation types. Everything here is serializable so the same
  * state can later be sent over the network, snapshotted, or rolled back.
@@ -78,6 +79,16 @@ export interface PlayerState {
   railWindTicks: number; // Rail Gun: >0 while the shot winds up after the press (it goes off when this reaches 0)
   bloom: number; // hip spread right now in degrees (hipBloom): jumps up with speed, recovers over time
   streak: number; // kills in a row since this player last died (sim/hot.ts: 'hot' tiers)
+  stormTicks: number; // tier 3 (Zeus): ticks until the storm calls its next strike (0 = not started)
+}
+
+/** A lightning strike the Zeus storm has called: it shows its mark on the floor, then hits when `ticks` reaches 0. */
+export interface Strike {
+  id: number;
+  owner: number; // whose storm (they and their team are never stunned)
+  x: number; z: number;
+  ticks: number; // until it hits
+  total: number; // the warning it started with
 }
 
 /** The power-ups. Order matters: it is the index the RNG picks and the hash stores. */
@@ -195,6 +206,11 @@ export interface MoverDef {
    * runs into players while it rolls (KEYED_ROLL), so a ball at rest is plain cover.
    */
   keys?: { t: number; x: number; z: number }[];
+  /**
+   * A keyed mover that plays once a round (the Highrise helicopter crash): its period counts from
+   * the start of the round (resetRound re-times it), and is long enough to never come round again.
+   */
+  once?: boolean;
   /** Keyed movers: ticks of the period it's struck (a clack) or comes off a cushion, for the sound. */
   hits?: { t: number; speed: number; cue: boolean }[];
 }
@@ -229,6 +245,8 @@ export interface Arena {
   decks?: Box[];
   /** A spot that gets each new power-up whenever it is free (see MapDef.powerFirst). */
   powerFirst?: { x: number; z: number };
+  /** Power-ups only drop from killed zombies, never spawn (see MapDef.powerDrops). */
+  powerDrops?: boolean;
 }
 
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
@@ -236,7 +254,8 @@ export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
 export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
       railshot?: boolean; // a Rail Gun: a huge lethal beam that went through cover
-      bounce?: { x: number; z: number }; // a ricochet: the shot went from -> bounce -> to
+      bounce?: { x: number; z: number }; // a ricochet: the first wall it bounced off
+      bounces?: { x: number; z: number }[]; // ...and every bounce in order: from -> bounces... -> to
     }
   | { type: 'tripwire'; wire: number; player: number; ax: number; az: number; bx: number; bz: number } // a wire is strung (it then grows from a to b)
   | { type: 'railBurn'; player: number; owner: number; x: number; z: number } // someone ran into a Rail Gun's lingering trail
@@ -246,7 +265,8 @@ export type SimEvent =
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last grenade is spent (or the launcher was swapped for another gun power-up)
   | { type: 'grenade'; grenade: number; player: number; fromX: number; fromZ: number; toX: number; toZ: number; ticks: number } // a grenade is lobbed
-  | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'charge' | 'slam' | 'heave' | 'spit' | 'hit' | 'maul' | 'boom'; x: number; z: number; fromX?: number; fromZ?: number } // the Lab's creature (sim/beast.ts)
+  | { type: 'zombie'; what: 'climb' | 'in' | 'claw' | 'swipe' | 'maul' | 'hit' | 'die'; i: number; x: number; z: number; fromX?: number; fromZ?: number } // the Haunted Manor's zombies (sim/zombies.ts)
+  | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'charge' | 'slam' | 'heave' | 'spit' | 'hit' | 'maul' | 'boom' | 'claw' | 'swipe'; x: number; z: number; fromX?: number; fromZ?: number } // the Lab's creature (sim/beast.ts)
   | { type: 'blast'; grenade: number; player: number; x: number; z: number; hits: number[] } // it landed and went off (hits: everyone in the blast)
   | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
   | { type: 'targetHit'; player: number; target: number; x: number; z: number } // Practice Range: a pop-up target knocked down
@@ -256,6 +276,8 @@ export type SimEvent =
   | { type: 'boltReady'; player: number }
   | { type: 'roll'; player: number }
   | { type: 'hot'; player: number; tier: number; streak: number } // a kill streak reached a new hot tier (1..3)
+  | { type: 'stormMark'; strike: number; owner: number; x: number; z: number; ticks: number } // Zeus called a strike here
+  | { type: 'stormStrike'; strike: number; owner: number; x: number; z: number; hits: number[] } // it hit (hits: everyone stunned)
   | { type: 'kneel'; player: number }
   | { type: 'roundStart'; round: number }
   | { type: 'countdown'; secondsLeft: number }
@@ -377,7 +399,9 @@ export function cleanRules(r: unknown): MatchRules {
  * The plain Arena ('yard') isn't one: it's the Practice map only (yusef 2026-11-30).
  */
 export const PRACTICE_MAP = 'yard';
-export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'west', 'lab', 'pool'];
+/** Maps only the dev build offers until yusef okays them (the same list on every peer of a build). */
+export const DEV_ONLY_MAPS: readonly string[] = []; // Haunted Manor went live 2026-12-02 (yusef)
+export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', ...(DEV_TOOLS ? DEV_ONLY_MAPS : [])];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {
@@ -426,6 +450,20 @@ export interface BeastState {
   wx: number; wz: number; nav: number; // its waypoint around cover, and ticks to the next one
 }
 
+/** One of the Haunted Manor's zombies (sim/zombies.ts): a fixed slot, `on` while it's up. */
+export interface ZombieState {
+  on: number; // 1 while up
+  phase: number; // 0 climbing in through its window, 1 in the room
+  t: number; // ticks in this phase
+  x: number; z: number; facing: number;
+  win: number; // the window it came in by (MANSION_WINDOWS)
+  target: number; retarget: number;
+  act: number; actTicks: number; // ZAct
+  hp: number;
+  wx: number; wz: number; nav: number; // its waypoint round cover, ticks to the next
+}
+export interface HordeState { next: number; n: number; z: ZombieState[]; dry: number /* kills since the last power-up drop */ }
+
 export interface GameState {
   tick: number;
   seed: number; // RNG state, advanced deterministically
@@ -450,7 +488,9 @@ export interface GameState {
   wires: Tripwire[]; // tripwires strung across the map
   rails: RailTrail[]; // Rail Gun trails still burning
   grenades: Grenade[]; // grenades in the air (owner -1: the Lab creature's acid)
+  strikes?: Strike[]; // Zeus storm strikes called and waiting to hit (hot streak tier 3)
   beast?: BeastState; // the Lab's creature (sim/beast.ts), on that map only
+  horde?: HordeState; // the Haunted Manor's zombies (sim/zombies.ts), on that map only
   waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;

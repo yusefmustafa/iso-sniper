@@ -63,10 +63,13 @@ export const config = {
 
   // Power-ups (sim/powerups.ts). Online, the host's numbers are used.
   powerups: 1, // 1 = power-ups spawn in online matches (practice always has its power-up pads)
-  pickupFirstDelay: 6, // first spawn this long into a match or round
-  pickupInterval: 10, // then one more every this many seconds
+  // Power-ups made ~30% rarer (yusef 2026-12-02, "nerf power drop rate in general"): were 6 s / 10 s.
+  pickupFirstDelay: 9, // first spawn this long into a match or round
+  pickupInterval: 14, // then one more every this many seconds
   pickupMax: 2, // at most this many on the floor at once
   pickupLifetime: 25, // an untaken power-up pops after this long
+  zombieDropChance: 0.25, // Haunted Manor: chance a zombie kill drops a power-up (was 0.35)
+  zombieDropDry: 4, // ...and never more than this many kills in a row drop nothing (was 3)
   pickupRadius: 0.55, // bubble radius; touching it with your body takes it
   pickupPadRespawn: 2, // practice: a taken pad refills after this long
   phaseCharges: 3, // Phase: your next this-many rolls are blinks (was 5 until 2026-11-29)
@@ -89,7 +92,8 @@ export const config = {
   grenadeFlightPerMeter: 0.02, // ...plus this per meter (13 m: 0.76 s). The marker shows the whole time
   grenadeBoltTime: 0, // reload between grenades: none, fire them as fast as you click (yusef, 2026-12-02; was 0.9 s)
   grenadeKnockback: 2.2, // meters of push away from the blast
-  ricochetShots: 3, // Ricochet: this many rifle shots bounce off the first wall they hit (angle in = angle out)
+  ricochetShots: 3, // Ricochet: this many rifle shots bounce off walls and cover (angle in = angle out)...
+  ricochetBounces: 2, // ...each up to this many times (1 until 2026-12-02, yusef)
   tripwireShots: 1, // Tripwire: this many rifle shots string a wire
   shieldHits: 1, // Shield: the bubble absorbs this many hits, then breaks
   shieldKnockback: 0.9, // meters a shot that breaks the shield still pushes you
@@ -131,14 +135,27 @@ export const config = {
   eightCornerPocket: 0.72, // capture radius of a corner pocket, m
   eightSidePocket: 0.6, // and of a side pocket
 
-  // Hot streak (sim/hot.ts; yusef 2026-12-02). Kills in a row without dying make you "hot": you
-  // run, roll and reload faster and burn with a flaming aura. Three tiers; it all ends when you die
-  // (and at the start of each Blitz game). Online, the host's numbers are used.
+  // Hot streak (sim/hot.ts; yusef 2026-12-02). Kills in a row without dying make you "hot". Three
+  // tiers (yusef's redesign, 2026-12-02 evening): 3 kills: lightning crackles over you and you run
+  // 20% faster. 4 kills: your rolls become Phase dashes (a roll's distance and cooldown; Phase is no
+  // longer a pickup). 5 kills: Zeus. A storm follows you and lightning strikes the ground near your
+  // enemies at irregular times, killing whoever it catches (the kill is yours; never you or your team). Dying ends it all,
+  // and each Blitz game starts cold. Online, the host's numbers are used.
   hotStreak: 1, // 1 = on
-  hotKills1: 2, // kills in a row for tier 1 (Hot)
-  hotKills2: 3, // tier 2 (On fire)
-  hotKills3: 5, // tier 3 (Blazing)
-  hotSpeed: 0.05, // walk and sprint speed +5% per tier (+15% at tier 3)
+  hotKills1: 3, // kills in a row for tier 1 (lightning, faster)
+  hotKills2: 4, // tier 2 (Phase dash)
+  hotKills3: 5, // tier 3 (Zeus: the storm)
+  hotSpeed: 0.2, // walk and sprint speed +20% once hot (every tier)
+  hotDash: 1, // 1 = from tier 2 your rolls are Phase dashes (rollDistance, rollCooldown)
+  hotStorm: 1, // 1 = tier 3 calls the storm
+  stormFirst: 0.6, // seconds from reaching tier 3 to the first strike being called
+  stormInterval: 0.45, // then the next strike is called after at least this many seconds...
+  stormJitter: 2.6, // ...plus up to this much more, at random (leaning short, the odd long lull)
+  stormDouble: 0.25, // chance a call brings two strikes at once
+  stormWarn: 0.7, // a called strike shows its mark on the floor about this long (x0.75-1.35) before it hits (time to dodge)
+  stormSpread: 1.4, // it lands up to this far from the enemy it was called on
+  stormRadius: 1.5, // anyone (but the caller and their team) within this of the strike dies
+  stormKnock: 1.2, // meters of push away from the strike
   hotRoll: 0.08, // the roll (same distance) and its cooldown are 8% quicker per tier
   hotReload: 0.1, // reload is 10% quicker per tier (0.9 s -> 0.82, 0.75, 0.69)
 

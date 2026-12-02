@@ -67,7 +67,6 @@ export function phaseTarget(arena: Arena, x: number, z: number, dx: number, dz: 
  * toward the top of the screen, laid out left to right as the camera sees it.
  */
 export const PRACTICE_PADS: { kind: PowerupKind; x: number; z: number }[] = [
-  { kind: 'phase', x: -18.6, z: -1 },
   { kind: 'railshot', x: -16.8, z: -2.8 },
   { kind: 'grenade', x: -15, z: -4.6 },
   { kind: 'ricochet', x: -13.2, z: -6.4 },
@@ -124,6 +123,7 @@ export function resetPickups(state: GameState, cfg: Config) {
   state.wires = [];
   state.rails = [];
   state.grenades = [];
+  state.strikes = [];
   if (state.sandbox) {
     for (const k of state.pickups) k.cooldown = 0;
     return;
@@ -157,10 +157,12 @@ export function grant(p: PlayerState, kind: PowerupKind, cfg: Config): PowerupKi
 export function tickPickups(state: GameState, cfg: Config) {
   if (state.sandbox) {
     for (const k of state.pickups) if (k.cooldown > 0) k.cooldown--;
+    state.pickups = state.pickups.filter((k) => k.pad || k.life <= 0 || --k.life > 0); // zombie drops
   } else if (cfg.powerups >= 0.5) {
     // Untaken bubbles pop after a while, so the map keeps changing.
     state.pickups = state.pickups.filter((k) => k.life <= 0 || --k.life > 0);
-    if (--state.pickupClock <= 0) {
+    // The Haunted Manor has no spawns: its power-ups drop from zombies (dropPickup).
+    if (--state.pickupClock <= 0 && !state.arena.powerDrops) {
       state.pickupClock = Math.max(1, secToTicks(cfg.pickupInterval, cfg));
       if (state.pickups.length < cfg.pickupMax) spawnRandom(state, cfg);
     }
@@ -184,14 +186,15 @@ export function tickPickups(state: GameState, cfg: Config) {
       break;
     }
   }
-  if (!state.sandbox) state.pickups = state.pickups.filter((k) => k.life >= 0);
+  state.pickups = state.pickups.filter((k) => k.pad || k.life >= 0);
 }
 
 /**
  * The kinds that spawn in online matches. (FMJ was left out; the Rail Gun that replaced it spawns, 2026-11-29.)
  * The FPS Railgun is a practice-only test (2026-11-30): it only has a practice pad.
  */
-export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS.filter((k) => k !== 'fpsrail');
+// Phase is no longer a pickup (yusef, 2026-12-02): a hot streak's tier 2 gives a Phase dash instead.
+export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS.filter((k) => k !== 'fpsrail' && k !== 'phase');
 
 /**
  * How often each kind spawns, relative to the others (yusef, 2026-12-02): every power-up equally
@@ -209,6 +212,18 @@ export function pickSpawnKind(r: number): PowerupKind {
     if (x < 0) return k;
   }
   return MATCH_SPAWN_KINDS[MATCH_SPAWN_KINDS.length - 1];
+}
+
+/**
+ * A power-up dropped where a zombie fell (the Haunted Manor). Returns false when none can drop:
+ * power-ups are off for the match, or the floor already has the most it can hold.
+ */
+export function dropPickup(state: GameState, cfg: Config, x: number, z: number): boolean {
+  if (!state.sandbox && cfg.powerups < 0.5) return false;
+  if (state.pickups.filter((k) => !k.pad).length >= cfg.pickupMax) return false;
+  const q = (v: number) => Math.round(v * 20) / 20 || 0;
+  state.pickups.push({ id: state.nextPickupId++, kind: pickSpawnKind(nextRandom(state)), x: q(x), z: q(z), life: Math.max(1, secToTicks(cfg.pickupLifetime, cfg)), pad: false, cooldown: 0 });
+  return true;
 }
 
 /**

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { moverAt } from '../../sim/arena';
-import type { Arena, BeastState, Box, MoverDef, SimEvent } from '../../sim/types';
+import type { Arena, BeastState, Box, HordeState, MoverDef, SimEvent } from '../../sim/types';
 import { Kit } from './kit';
 
 /**
@@ -41,6 +41,9 @@ export interface FrameCtx {
   tick: number; // sim tick (fractional between ticks), for anything that must line up with the sim
   players: { x: number; z: number; alive: boolean }[];
   beast?: BeastState; // the Lab's creature (the sim's, this tick)
+  horde?: HordeState; // the Mansion's zombies (the sim's, this tick)
+  /** The arena's movers as the sim has them now (a once-a-round mover is re-timed each round). */
+  movers?: MoverDef[];
 }
 
 export interface ThemeBuild {
@@ -57,6 +60,8 @@ export interface ThemeBuild {
   lighting?(): { k: number; red: number };
   /** The Lab's creature did something (sim/beast.ts): cracked its tank, charged, spat. */
   onBeast?(e: Extract<SimEvent, { type: 'beast' }>): void;
+  /** One of the Mansion's zombies did something (sim/zombies.ts): climbed in, swiped, went down. */
+  onZombie?(e: Extract<SimEvent, { type: 'zombie' }>): void;
 }
 
 export type ThemeFn = (ctx: BuildCtx) => ThemeBuild;
@@ -70,7 +75,7 @@ interface Occluder { obj: THREE.Object3D; mats: THREE.Material[]; depth: THREE.M
  */
 const DEPTH_ONLY = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, transparent: true });
 DEPTH_ONLY.userData.shared = true;
-interface MoverView { m: MoverDef; obj: THREE.Object3D; heading: number }
+interface MoverView { m: MoverDef; obj: THREE.Object3D; heading: number; i: number }
 
 /**
  * A built themed map, owned by the renderer. Rebuilt whenever the map changes.
@@ -128,16 +133,17 @@ export class ThemeInstance {
       const obj = this.build.mover?.(m, i);
       if (!obj) return;
       this.group.add(obj);
-      this.movers.push({ m, obj, heading: 0 });
+      this.movers.push({ m, obj, heading: 0, i });
     });
   }
 
   /** How hard the map is shaking the camera right now (0 to 1). */
   rumble(): number { return this.build.rumble?.() ?? 0; }
 
-  update(dt: number, tick: number, players: FrameCtx['players'], beast?: BeastState) {
+  update(dt: number, tick: number, players: FrameCtx['players'], beast?: BeastState, horde?: HordeState, movers?: MoverDef[]) {
     this.time += dt;
     // Vehicles: where the sim has them, turned smoothly through corners.
+    for (const v of this.movers) { const now = movers?.[v.i]; if (now?.kind === v.m.kind) v.m = now; }
     for (const v of this.movers) {
       const at = moverAt(v.m, tick);
       const ahead = moverAt(v.m, tick + 14), behind = moverAt(v.m, tick - 14);
@@ -176,11 +182,12 @@ export class ThemeInstance {
       }
       for (const d of o.depth) d.visible = faded;
     }
-    this.build.update?.({ time: this.time, dt, tick, players, beast });
+    this.build.update?.({ time: this.time, dt, tick, players, beast, horde, movers });
   }
 
   bump(x: number, z: number, kind: string) { this.build.onBump?.(x, z, kind); }
   beastEvent(e: Extract<SimEvent, { type: 'beast' }>) { this.build.onBeast?.(e); }
+  zombieEvent(e: Extract<SimEvent, { type: 'zombie' }>) { this.build.onZombie?.(e); }
   lighting() { return this.build.lighting?.(); }
 
   dispose() {

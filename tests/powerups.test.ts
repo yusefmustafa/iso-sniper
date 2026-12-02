@@ -174,7 +174,7 @@ describe('FPS Railgun (practice test)', () => {
     // Production practice has no test pads, even after a reset.
     const prod = createSandbox(1, undefined, false);
     expect(prod.pickups.some((k) => k.kind === 'fpsrail')).toBe(false);
-    expect(prod.pickups.length).toBe(6);
+    expect(prod.pickups.length).toBe(5); // no Phase pad since 2026-12-02 (a hot streak gives the dash)
     resetSandbox(prod);
     expect(prod.pickups.some((k) => k.kind === 'fpsrail')).toBe(false);
   });
@@ -314,10 +314,15 @@ describe('pickups', () => {
     expect(hashState(copy)).toBe(hashState(g));
   });
 
+  it('Phase is no longer a pickup: never spawns in a match, no practice pad', () => {
+    expect(MATCH_SPAWN_KINDS).not.toContain('phase');
+    expect(PRACTICE_PADS.some((k) => k.kind === 'phase')).toBe(false);
+  });
+
   it('practice has a pad for every power-up, which refills after being taken', () => {
     const g = createSandbox(1);
-    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fpsrail', 'grenade', 'phase', 'railshot', 'ricochet', 'shield', 'tripwire']);
-    const pad = g.pickups.find((q) => q.kind === PRACTICE_PADS[2].kind)!;
+    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fpsrail', 'grenade', 'railshot', 'ricochet', 'shield', 'tripwire']);
+    const pad = g.pickups.find((q) => q.kind === 'grenade')!;
     g.players[0].x = pad.x; g.players[0].z = pad.z;
     step(g, [emptyCommand(), emptyCommand()]);
     expect(g.players[0].grenadeShots).toBe(config.grenadeShots);
@@ -360,6 +365,18 @@ describe('ricochet', () => {
     expect(shot.hit).toBe(1);
     expect(g.players[1].hp).toBe(2);
     expect(g.players[0].ricochetShots).toBe(2);
+  });
+
+  it('bounces a second time when the first bounce finds nobody', () => {
+    const g = duel();
+    g.players[0].ricochetShots = 3;
+    g.players[1].x = -20; g.players[1].z = 10; // out of the way
+    const shot = shotIn(bankShot(g))!;
+    expect(shot.bounces).toHaveLength(config.ricochetBounces);
+    expect(config.ricochetBounces).toBe(2);
+    expect(shot.bounces![0].z).toBeCloseTo(-12.5, 3);
+    expect(shot.bounces![1].z).toBeCloseTo(12.5, 3); // off the top wall, then the bottom one
+    expect(shot.bounces![1].x).toBeCloseTo(10, 0); // ~10 (the shot leaves from the muzzle, not the body)
   });
 
   it('without it, the same shot just hits the wall', () => {
@@ -459,8 +476,9 @@ describe('tripwire', () => {
     const shot = shotIn(ev)!;
     const w = g.wires[0];
     expect(shot.bounce).toBeDefined();
-    expect(w.bx).toBeCloseTo(shot.bounce!.x, 1); // anchored at the end of leg 2, back to the wall it bounced off
-    expect(w.bz).toBeCloseTo(shot.bounce!.z, 1);
+    const last = shot.bounces![shot.bounces!.length - 1];
+    expect(w.bx).toBeCloseTo(last.x, 1); // anchored at the end of the last leg, back to the wall it last bounced off
+    expect(w.bz).toBeCloseTo(last.z, 1);
   });
 
   it('a snapshot copy simulates identically (rollback)', () => {

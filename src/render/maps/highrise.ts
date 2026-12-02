@@ -1,76 +1,212 @@
 import * as THREE from 'three';
 import type { Box } from '../../sim/types';
-import { HIGHRISE_CRANE } from '../../sim/maps';
-import { canvasTex, css, floorMesh, glowSprite, Kit, rng, speckle, tickWind, windMat } from './kit';
+import { moverAt, moverPhase } from '../../sim/arena';
+import { HELI } from '../../sim/maps';
+import { canvasTex, css, floorMesh, glowSprite, Kit, rng, softGlow, speckle, tickWind, windMat } from './kit';
 import type { ThemeFn } from './theme';
 
 /**
  * Highrise: the roof of a skyscraper on a clear, windy day. A helipad in the middle, a
  * stairwell, a water tower, humming air-con units. Around it, the city drops away: towers,
- * clouds sliding by below, a helicopter circling. A tower crane stands in the street against the
- * far side, its long jib running out from a gap in the parapet at roof height, far over the drop:
- * you can walk all the way out, and the next power-up always goes to its tip (yusef 2026-12-02).
+ * clouds sliding by below, a helicopter circling. Twenty seconds into each round it loses its tail
+ * rotor, spirals in smoking and crash-lands on the helipad; the burning wreck is cover in the
+ * middle for the rest of the round (yusef 2026-12-02, replacing the tower crane).
  */
 
-const CRANE_YELLOW = 0xe8b830, CRANE_DARK = 0x3a3e44;
+// An original light twin-engine utility helicopter: navy over white, a gold cheat line.
+const NAVY = 0x1c2a44, WHITE = 0xe9ebee, GOLD = 0xd8a830, GLASS = 0x2a4256, DARK = 0x22262c, STEEL = 0x8a9098, BLADE = 0x2a2c30;
 
-/** A thin straight member from a to b. */
-function strut(k: Kit, ax: number, ay: number, az: number, bx: number, by: number, bz: number, r: number, color: number, mat: 'satin' | 'metal' = 'satin', shadow = true) {
-  const d = new THREE.Vector3(bx - ax, by - ay, bz - az), L = d.length();
-  const g = new THREE.CylinderGeometry(r, r, L, 5);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
-  k.part(g, color, (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, { mat, shadow });
+/**
+ * A smooth body lofted through cross-sections along x: each a rounded rectangle (a superellipse,
+ * `p` the squareness) `hw` half wide and `hh` half high around height `y`. Capped at both ends.
+ */
+function loft(sec: { x: number; hw: number; hh: number; y: number }[], n = 22, p = 2.8): THREE.BufferGeometry {
+  const pos: number[] = [], idx: number[] = [];
+  const e = 2 / p;
+  for (const s of sec) {
+    for (let i = 0; i < n; i++) {
+      const t = (i / n) * Math.PI * 2, c = Math.cos(t), sn = Math.sin(t);
+      pos.push(s.x, s.y + Math.sign(sn) * Math.abs(sn) ** e * s.hh, Math.sign(c) * Math.abs(c) ** e * s.hw);
+    }
+  }
+  for (let j = 0; j < sec.length - 1; j++) for (let i = 0; i < n; i++) {
+    const a = j * n + i, b = j * n + ((i + 1) % n), c = a + n, d = b + n;
+    idx.push(a, c, b, b, c, d);
+  }
+  // Caps: a fan round each end's middle.
+  for (const [j, flip] of [[0, false], [sec.length - 1, true]] as const) {
+    const s = sec[j], m = pos.length / 3;
+    pos.push(s.x, s.y, 0);
+    for (let i = 0; i < n; i++) { const a = j * n + i, b = j * n + ((i + 1) % n); if (flip) idx.push(m, a, b); else idx.push(m, b, a); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// The fuselage's sections, nose (+x) to tail; CABIN_END is where the cabin pod meets the boom.
+const NOSE = [
+  { x: 3.05, hw: 0.06, hh: 0.06, y: 0.12 }, { x: 2.95, hw: 0.36, hh: 0.36, y: 0.1 }, { x: 2.7, hw: 0.62, hh: 0.62, y: 0.12 },
+  { x: 2.3, hw: 0.82, hh: 0.84, y: 0.18 }, { x: 1.6, hw: 0.94, hh: 0.98, y: 0.26 }, { x: 0.6, hw: 0.98, hh: 1.04, y: 0.3 },
+  { x: -0.6, hw: 0.97, hh: 1.03, y: 0.32 }, { x: -1.3, hw: 0.86, hh: 0.92, y: 0.38 }, { x: -1.9, hw: 0.56, hh: 0.62, y: 0.56 },
+];
+const CABIN_END = -2.3;
+const BOOM = [{ x: CABIN_END, hw: 0.3, hh: 0.33, y: 0.74 }, { x: -3.6, hw: 0.24, hh: 0.26, y: 0.82 }, { x: -5.3, hw: 0.17, hh: 0.2, y: 0.88 }, { x: -5.75, hw: 0.12, hh: 0.16, y: 0.9 }];
+
+/** The cabin pod: fuselage to the boom root, glazing, doors, windows, panel lines, engines on top. `burnt` sooty for the wreck. */
+function heliCabin(k: Kit, burnt = false) {
+  const body = burnt ? 0x2e3e62 : NAVY, white = burnt ? 0xb8b6b0 : WHITE;
+  k.part(loft([...NOSE, { x: CABIN_END, hw: 0.32, hh: 0.36, y: 0.72 }], 24, 3.0), body, 0, 0, 0, { mat: 'glossy' });
+  // The white belly: a slightly fuller loft cut off by the navy above (it shows below the cheat line).
+  k.part(loft(NOSE.slice(1, 8).map((s) => ({ x: s.x, hw: s.hw + 0.012, hh: s.hh * 0.55, y: s.y - s.hh * 0.47 })), 24, 3.0), white, 0, 0, 0, { mat: 'satin' });
+  // Gold cheat line along each side.
+  for (const sz of [-1, 1]) k.box(0.3, 0.02, sz * 0.985, 4.4, 0.07, 0.03, GOLD, { mat: 'metal', shadow: false });
+  // The canopy: a big wraparound windscreen and roof windows, framed.
+  if (!burnt) {
+    const glass = new THREE.SphereGeometry(1, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    glass.scale(1.05, 0.82, 0.9);
+    k.part(glass, GLASS, 1.95, 0.42, 0, { mat: 'glossy', rz: -1.05, shadow: false });
+    for (const a of [-0.55, 0, 0.55]) k.atR(2.05, 0.62, 0, a, 0, -0.95, () => k.box(0, 0, 0, 0.04, 1.05, 0.04, DARK, { mat: 'satin', shadow: false })); // frame bars
+  } else {
+    // Shattered: the frame left, jagged shards of glass.
+    for (const a of [-0.55, 0, 0.55]) k.atR(2.05, 0.62, 0, a, 0, -0.95, () => k.box(0, 0, 0, 0.05, 0.9, 0.05, DARK, { mat: 'satin' }));
+    for (let i = 0; i < 6; i++) k.atR(2.2 + (i % 3) * 0.2, 0.3 + (i % 2) * 0.4, -0.5 + i * 0.2, i * 0.7, i, 0.4, () => k.part(new THREE.ConeGeometry(0.16, 0.42, 3), GLASS, 0, 0, 0, { mat: 'glossy' }));
+  }
+  for (const sz of [-1, 1]) {
+    const z = sz * 0.975;
+    // Cockpit door (with its window) and the sliding cabin door behind, outlined in panel lines.
+    k.box(1.15, -0.1, z, 0.95, 1.0, 0.035, burnt ? 0x2a2e34 : GLASS, { mat: 'glossy', shadow: false });
+    k.box(-0.35, 0.05, z, 1.25, 0.62, 0.035, burnt ? 0x2a2e34 : GLASS, { mat: 'glossy', shadow: false });
+    for (const [x, w] of [[1.66, 0.03], [0.62, 0.03], [0.32, 0.03], [-1.02, 0.03]] as const) k.box(x, -0.62, z, w, 1.45, 0.04, DARK, { shadow: false });
+    k.box(-0.35, 0.72, z, 1.36, 0.03, 0.04, DARK, { shadow: false }); // the sliding door's rail
+    k.box(0.9, -0.05, sz * 0.99, 0.12, 0.04, 0.03, STEEL, { mat: 'metal', shadow: false }); // handle
+    k.box(0.4, -0.92, sz * 0.8, 0.5, 0.05, 0.22, STEEL, { mat: 'metal' }); // step
+    // Registration-style lettering (made up): little white blocks.
+    for (let i = 0; i < 5; i++) k.box(-1.5 + i * 0.13, 0.52, sz * 0.9, 0.09, 0.14, 0.02, burnt ? 0x3a3a3a : WHITE, { shadow: false, ry: 0 });
+  }
+  // The roof: twin engine cowling, intakes, exhausts, the mast fairing.
+  k.part(loft([{ x: 1.0, hw: 0.2, hh: 0.12, y: 1.3 }, { x: 0.6, hw: 0.58, hh: 0.3, y: 1.42 }, { x: -1.0, hw: 0.6, hh: 0.32, y: 1.42 }, { x: -1.7, hw: 0.36, hh: 0.2, y: 1.3 }], 18, 3.2), body, 0, 0, 0, { mat: 'glossy' });
+  for (const sz of [-1, 1]) {
+    k.box(0.45, 1.3, sz * 0.58, 0.32, 0.2, 0.06, 0x111316, { shadow: false }); // intake grille
+    k.rod(-1.65, 1.4, sz * 0.32, 0.11, 0.5, burnt ? 0x1a1a1a : 0x4a4e54, { mat: 'metal', rz: 0.25 }); // exhaust
+    k.box(-0.3, 1.55, sz * 0.61, 1.2, 0.025, 0.02, DARK, { shadow: false }); // cowling seam
+  }
+  k.cyl(0, 1.7, 0, 0.16, 0.38, STEEL, { mat: 'metal', seg: 12 }); // the mast
+  k.cyl(0, 1.72, 0, 0.32, 0.08, 0x5a5e64, { mat: 'metal', seg: 16 }); // swashplate
+  // Pitot tube and antennas.
+  k.rod(2.95, 0.55, 0.32, 0.02, 0.5, STEEL, { mat: 'metal' });
+  k.box(-1.0, -0.98, 0, 0.04, 0.3, 0.2, DARK, { shadow: false });
+  k.box(-1.2, 1.74, 0, 0.3, 0.02, 0.02, DARK, { shadow: false, rz: 0.4 });
+}
+
+/** The tail boom and its tail: stabilizer with end plates, the fin, the tail-rotor shroud. Boom root at x = 0. */
+function heliTail(k: Kit, burnt = false) {
+  const body = burnt ? 0x2e3e62 : NAVY;
+  k.part(loft(BOOM.map((s) => ({ ...s, x: s.x - CABIN_END })), 16, 2.4), body, 0, 0, 0, { mat: 'glossy' });
+  const L = -5.75 - CABIN_END; // boom end, from its root
+  k.box(-1.9, 0.86, 0, 0.5, 0.05, 1.9, body, { mat: 'glossy' }); // horizontal stabilizer
+  for (const sz of [-1, 1]) k.box(-1.95, 0.6, sz * 0.95, 0.45, 0.55, 0.04, body, { mat: 'glossy' }); // end plates
+  for (const sz of [-1, 1]) k.box(-1.66, 0.9, sz * 0.94, 0.1, 0.06, 0.03, WHITE, { mat: 'glow', emissive: sz < 0 ? 0xff3020 : 0x30ff60, shadow: false }); // nav lights
+  // The fin, swept back, with the shrouded tail rotor at its foot.
+  const fin = new THREE.Shape();
+  fin.moveTo(0, 0); fin.lineTo(0.9, 0); fin.lineTo(0.35, 1.5); fin.lineTo(-0.15, 1.5); fin.lineTo(0, 0);
+  const fg = new THREE.ExtrudeGeometry(fin, { depth: 0.08, bevelEnabled: false });
+  fg.translate(0, 0, -0.04);
+  k.part(fg, body, L - 0.25, 1.0, 0, { mat: 'glossy', ry: Math.PI });
+  k.part(new THREE.TorusGeometry(0.42, 0.09, 8, 22), body, L + 0.05, 0.98, 0, { mat: 'glossy' }); // the shroud
+  k.box(L + 0.05, 1.45, 0, 0.14, 0.06, 0.12, WHITE, { mat: 'glow', emissive: 0xffffff, shadow: false }); // tail strobe
+  for (const sz of [-1, 1]) k.box(L - 0.4, 0.95, sz * 0.13, 0.7, 0.12, 0.02, GOLD, { mat: 'metal', shadow: false }); // tail stripe
+  k.box(L - 0.1, 0.5, 0, 0.5, 0.05, 0.05, STEEL, { mat: 'metal', rz: 0.5 }); // tail skid
+}
+
+/** Landing skids: two long tubes upturned at the front, on curved cross tubes. */
+function heliSkids(k: Kit, bent = 0) {
+  for (const sz of [-1, 1]) {
+    const tw = sz > 0 ? bent : 0;
+    k.atR(0, 0, 0, tw, 0, 0, () => {
+      k.rod(-0.1, -1.0, sz * 1.0, 0.055, 3.0, STEEL, { mat: 'metal' });
+      k.rod(1.55, -0.88, sz * 1.0, 0.055, 0.45, STEEL, { mat: 'metal', rz: 0.55 });
+      k.rod(-1.65, -0.97, sz * 1.0, 0.055, 0.12, STEEL, { mat: 'metal', rz: -0.4 });
+    });
+  }
+  for (const x of [0.75, -0.85]) {
+    const arc = new THREE.TorusGeometry(1.0, 0.05, 6, 16, Math.PI);
+    arc.scale(1, 0.62, 1);
+    k.part(arc, STEEL, x, -1.0, 0, { mat: 'metal', ry: Math.PI / 2 });
+  }
+}
+
+/** One main rotor blade along +x from the hub: tapered, a slight droop, a white tip. */
+function heliBlade(k: Kit, len: number, droop = 0.03) {
+  k.atR(0, 0, 0, 0, 0, -droop, () => {
+    k.box(0.45 + (len - 0.7) / 2, -0.025, 0, len - 0.7, 0.05, 0.3, BLADE, { mat: 'satin', shadow: false });
+    k.box(len - 0.12, -0.026, 0, 0.24, 0.052, 0.3, WHITE, { mat: 'satin', shadow: false });
+    k.box(0.3, -0.04, 0, 0.32, 0.08, 0.18, STEEL, { mat: 'metal', shadow: false }); // the grip
+  });
+}
+
+/** The helicopter in the air, nose along +x: about 8.8 m long, a 10 m rotor. */
+function helicopter(): { obj: THREE.Group; rotor: THREE.Group; tail: THREE.Group; blur: THREE.Mesh } {
+  const obj = new THREE.Group();
+  const k = new Kit(obj);
+  heliCabin(k);
+  k.at(CABIN_END, 0, 0, 0, () => heliTail(k));
+  heliSkids(k);
+  k.flush();
+  obj.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = false; });
+  const rotor = new THREE.Group();
+  const rk = new Kit(rotor);
+  rk.cyl(0, -0.08, 0, 0.22, 0.16, STEEL, { mat: 'metal', seg: 14 });
+  rk.cone(0, 0.08, 0, 0.16, 0.14, 0x5a5e64, { mat: 'metal', seg: 12 });
+  for (let i = 0; i < 4; i++) rk.at(0, 0, 0, (i * Math.PI) / 2, () => heliBlade(rk, 5.0));
+  rk.flush();
+  rotor.position.set(0, 2.2, 0);
+  obj.add(rotor);
+  // The blur of the spinning disc, so it reads as turning fast.
+  const blur = new THREE.Mesh(new THREE.CircleGeometry(5.0, 40), new THREE.MeshBasicMaterial({ color: 0x1a1c20, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
+  blur.rotation.x = -Math.PI / 2; blur.position.set(0, 2.17, 0);
+  obj.add(blur);
+  const tail = new THREE.Group();
+  const tk = new Kit(tail);
+  for (let i = 0; i < 6; i++) tk.atR(0, 0, 0, 0, 0, (i * Math.PI) / 3, () => tk.box(0, 0.17, 0, 0.07, 0.34, 0.02, BLADE, { shadow: false }));
+  tk.flush();
+  tail.position.set(-5.7, 0.98, 0);
+  obj.add(tail);
+  obj.add(glowSprite(-0.5, 1.82, 0, 0.7, 0xff2020, 0.9)); // the beacon
+  obj.add(glowSprite(2.9, -0.35, 0, 0.9, 0xfff4d8, 0.8)); // landing light
+  return { obj, rotor, tail, blur };
 }
 
 /**
- * The tower crane. Its jib is a grated steel deck between low handrails from the parapet (z0) out
- * to the tip (z1): exactly the walkable deck. Under it a deep triangular lattice; the mast climbs
- * out of the street just past the building, with the cab, the A-frame and its ties above.
+ * The wreck: the cabin pod rolled onto its side across the pad, the canopy smashed in, soot
+ * everywhere; the tail boom torn off and lying beside it; rotor blades snapped and bent down to
+ * the ground; a skid wrenched up; a cowling panel thrown clear. All inside the HELI.size square
+ * that blocks you (and shots), so what looks solid is solid.
  */
-function towerCrane(k: Kit, J: number, z0: number, z1: number, s: number) {
-  const len = z0 - z1, mid = (z0 + z1) / 2, mz = z0 - 2.4 * s;
-  // Deck: a dark grating with slats, yellow toe boards.
-  k.box(0, -0.12, mid, J * 2, 0.12, len, CRANE_DARK, { mat: 'metal' });
-  for (let z = z1 + 0.15; z < z0; z += 0.3) k.box(0, -0.005, z, J * 2 - 0.1, 0.01, 0.12, 0x5a5e64, { mat: 'metal', shadow: false });
-  const depth = 2.2; // the lattice under the deck
-  for (const sx of [-1, 1]) {
-    const x = sx * (J + 0.04);
-    k.box(x, -0.3, mid, 0.14, 0.3, len, CRANE_YELLOW, { mat: 'satin' }); // top chord
-    k.box(x, 0, mid, 0.1, 0.12, len, CRANE_YELLOW, { mat: 'satin' }); // toe board
-    // Handrail: thin posts and a pipe at hip height (a rail, not cover).
-    for (let z = z1 + 0.1; z <= z0 + 0.01; z += 1.2) k.box(x, 0, z, 0.06, 1.0, 0.06, CRANE_YELLOW, { mat: 'satin' });
-    k.box(x, 0.98, mid, 0.07, 0.07, len, CRANE_YELLOW, { mat: 'satin' });
-    k.box(x, 0.5, mid, 0.04, 0.04, len, CRANE_YELLOW, { mat: 'satin' });
-    // Side lacing down to the bottom chord: a zig-zag.
-    for (let z = z1, i = 0; z < z0 - 0.5; z += 1.2, i++) strut(k, x, -0.3, z, 0, -depth, z + 1.2, 0.05, CRANE_YELLOW, 'satin', false);
-  }
-  k.box(0, -depth - 0.08, mid, 0.18, 0.18, len, CRANE_YELLOW, { mat: 'satin' }); // bottom chord
-  // The trolley under the jib near the tip.
-  k.box(0, -depth - 0.4, z1 + 2.2, 1.1, 0.35, 1.4, 0x2a2e34, { mat: 'metal' });
-  // Tip: an end cap with a hazard band.
-  k.box(0, -0.6, z1 - 0.05, J * 2 + 0.2, 0.7, 0.1, CRANE_YELLOW, { mat: 'satin' });
-  for (let i = 0; i < 6; i++) k.box(-J + (i + 0.5) * (J * 2 / 6), -0.5, z1 - 0.11, J * 2 / 12, 0.5, 0.02, 0x1a1a1a, { mat: 'satin', shadow: false });
-  // The mast: a square lattice tower out of the street, up to the slewing ring under the deck.
-  const m = 1.1;
-  for (let y = -depth - 0.6; y > -70; y -= 2.2) {
-    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) k.box(sx * m, y - 2.2, mz + sz * m, 0.16, 2.2, 0.16, CRANE_YELLOW, { mat: 'satin', shadow: y > -10 });
-    for (const sx of [-1, 1]) strut(k, sx * m, y, mz - m, sx * m, y - 2.2, mz + m, 0.06, CRANE_YELLOW, 'satin', false);
-    for (const sz of [-1, 1]) strut(k, -m, y, mz + sz * m, m, y - 2.2, mz + sz * m, 0.06, CRANE_YELLOW, 'satin', false);
-  }
-  k.cyl(0, -depth - 0.6, mz, 1.5, 0.5, 0x5a5e64, { seg: 20, mat: 'metal' }); // slewing ring
-  // The cab, slung off the side under the deck line, looking out along the jib.
-  k.box(J + 1.2, -1.4, mz, 1.5, 2.0, 1.7, 0xf0f0ec, { mat: 'satin' });
-  k.box(J + 1.2, -0.6, mz - 0.86, 1.3, 0.9, 0.02, 0x2a4a6a, { mat: 'glossy' });
-  k.box(J + 1.96, -0.6, mz, 0.02, 0.9, 1.3, 0x2a4a6a, { mat: 'glossy' });
-  k.box(J + 1.2, 0.6, mz, 1.6, 0.08, 1.8, CRANE_YELLOW, { mat: 'satin' });
-  // The A-frame over the mast (its legs outside the rails) and the ties out to the jib.
-  const apex = 7.5 * s;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) strut(k, sx * (J + 0.3), 0, mz + sz * 1.0, 0, apex, mz, 0.09, CRANE_YELLOW);
-  for (const sx of [-1, 1]) for (const f of [0.45, 1]) strut(k, 0, apex, mz, sx * (J + 0.04), 1.0, mz - (mz - z1) * f + 0.3, 0.03, 0x2a2a2a, 'metal', false);
-  // Ballast: concrete slabs slung under the slewing ring on the street side of the mast.
-  for (let i = 0; i < 3; i++) k.box(0, -depth - 2.2 - i * 1.0, mz - m - 0.6, 2.0, 0.9, 0.9, 0x9a968c, { mat: 'rough' });
+function heliWreck(k: Kit) {
+  const S = HELI.size / 2;
+  k.at(0, 0, 0, Math.PI / 4, () => {
+    // The pod came down hard on its belly: skids splayed flat, leaning over, nose dug in.
+    k.atR(0.1, 0.7, 0, 0.22, 0, -0.1, () => { k.at(0, 0, 0, 0, () => {
+      heliCabin(k, true); heliSkids(k, -0.9);
+      // Scorch on the skin round the engines and the smashed nose.
+      for (const [x, y, z, r] of [[-0.6, 1.25, 0.45, 0.5], [2.35, 0.55, 0.35, 0.4], [0.1, 1.35, -0.4, 0.45]] as const) k.sphere(x, y, z, r, 0x0e0e10, { seg: 8, sy: 0.35, mat: 'rough' });
+      // The rotor head still on its mast, the blades snapped short and bent down to the pad.
+      k.at(0, 2.2, 0, 0, () => {
+        k.cyl(0, -0.08, 0, 0.22, 0.16, STEEL, { mat: 'metal', seg: 14 });
+        for (let i = 0; i < 4; i++) k.at(0, 0, 0, (i * Math.PI) / 2 + 0.5, () => heliBlade(k, [2.3, 1.7, 2.1, 1.3][i], [0.75, 0.95, 0.6, 0.85][i]));
+      });
+    }, 0.86); });
+    // The boom, torn off at the root and lying behind it, its fin up.
+    k.atR(-2.15, 0.22, 0.55, 0.2, 0.35, 0.04, () => k.at(0, -0.8, 0, 0, () => heliTail(k, true), 0.5));
+  });
+  // Bits thrown clear on the pad: a cowling panel, a door, a snapped blade end.
+  k.box(-S + 0.5, 0, S - 0.6, 0.9, 0.06, 0.55, NAVY, { mat: 'glossy', ry: 0.6 });
+  k.box(S - 0.6, 0, -S + 0.7, 0.7, 0.05, 0.9, 0x141a26, { mat: 'glossy', ry: -0.4 });
+  k.box(S - 0.5, 0, S - 0.9, 1.1, 0.05, 0.26, BLADE, { mat: 'satin', ry: 1.1 });
 }
-
 
 function stairHouse(k: Kit, b: Box) {
   k.box(b.x, 0, b.z, b.w, b.h, b.d, 0xa89c8a, { mat: 'rough' });
@@ -184,29 +320,18 @@ export const highrise: ThemeFn = (ctx) => {
     m.rotation.y = ry;
     group.add(m);
   }
-  // The crane's jib leaves through a gap in the far parapet.
-  const s = W / 40, C = HIGHRISE_CRANE, J = C.jibHalf * s, tipZ = C.tipZ * s;
-  const farW = hx + 0.6 - J;
   // Parapet: a low wall, a coping and a glass rail (low on the near sides so it never hides you).
-  for (const [x, z, w, d] of [[-J - farW / 2, -hz - 0.3, farW, 0.6], [J + farW / 2, -hz - 0.3, farW, 0.6], [0, hz + 0.3, W + 1.2, 0.6], [-hx - 0.3, 0, 0.6, D], [hx + 0.3, 0, 0.6, D]] as const) {
+  for (const [x, z, w, d] of [[0, -hz - 0.3, W + 1.2, 0.6], [0, hz + 0.3, W + 1.2, 0.6], [-hx - 0.3, 0, 0.6, D], [hx + 0.3, 0, 0.6, D]] as const) {
     kit.box(x, 0, z, w, 0.55, d, 0x8e8a82, { mat: 'rough' });
     kit.box(x, 0.55, z, w + 0.05, 0.08, d + 0.05, 0xb4b0a8, { mat: 'satin' });
   }
   const glass = new THREE.MeshStandardMaterial({ color: 0xbfe0f0, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.28, depthWrite: false });
-  for (const [x, z, w, d] of [[-J - farW / 2, -hz - 0.3, farW, 0.04], [J + farW / 2, -hz - 0.3, farW, 0.04], [-hx - 0.3, 0, 0.04, D]] as const) {
+  for (const [x, z, w, d] of [[0, -hz - 0.3, W + 1.2, 0.04], [-hx - 0.3, 0, 0.04, D]] as const) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, d), glass);
     m.position.set(x, 0.63 + 0.45, z);
     group.add(m);
     kit.box(x, 1.53, z, w + (w > 1 ? 0 : 0.06), 0.06, d + (d > 1 ? 0 : 0.06), 0xc8ccd0, { mat: 'metal' });
   }
-
-  // Steel plate bridging the parapet gap onto the jib, hazard-striped posts either side.
-  kit.box(0, 0, -hz - 0.3, J * 2, 0.04, 0.7, 0x5a5e64, { mat: 'metal' });
-  for (const sx of [-1, 1]) {
-    kit.box(sx * (J + 0.12), 0, -hz - 0.3, 0.24, 1.6, 0.6, 0xf2c020, { mat: 'satin' });
-    for (let y = 0.2; y < 1.6; y += 0.4) kit.box(sx * (J + 0.12), y, -hz - 0.3, 0.25, 0.2, 0.61, 0x1a1a1a, { mat: 'satin', shadow: false });
-  }
-  { const c = ctx.sub(); towerCrane(c.kit, J, -hz - 0.6, tipZ, s); c.kit.flush(); }
 
   // Cover.
   for (const b of ctx.boxes('stairhouse')) { const s = ctx.sub(); stairHouse(s.kit, b); s.kit.flush(); ctx.occluder(s.obj, b, b.h + 1); }
@@ -281,42 +406,74 @@ export const highrise: ThemeFn = (ctx) => {
     return { s, v: 1.2 + r() * 1.5 };
   });
 
-  // The crane's hook, hanging from the trolley near the tip and swinging in the wind.
-  const hook = new THREE.Group();
-  {
-    const k = new Kit(hook);
-    k.box(0, -9, 0, 0.04, 9, 0.04, 0x2a2a2a, { shadow: false });
-    k.box(0, -9.8, 0, 3.4, 0.8, 1.2, 0xc04a2a, { mat: 'satin', shadow: false }); // a bundle of steel beams
-    k.cyl(0, -9.0, 0, 0.18, 0.5, 0x3a3e44, { seg: 8, mat: 'metal', shadow: false });
-    k.flush();
-    hook.position.set(0, -2.6, tipZ + 2.2);
-    group.add(hook);
-  }
-  const craneLight = glowSprite(0, 7.5 * s + 0.4, -hz - 0.6 - 2.4 * s, 1.4, 0xff3030, 1);
-  group.add(craneLight);
-  const tipLight = glowSprite(0, 0.4, tipZ - 0.2, 0.9, 0xff3030, 1);
-  group.add(tipLight);
+  // The helicopter: circling out past the far corner until it comes down (HELI.crash).
+  const heli = helicopter();
+  group.add(heli.obj);
+  // The wreck, in the middle of the pad once it's down; see-through when you're behind it.
+  const wk = ctx.sub();
+  heliWreck(wk.kit);
+  wk.kit.flush();
+  const wreck = wk.obj;
+  ctx.occluder(wreck, { x: 0, z: 0, w: HELI.size, d: HELI.size }, 2.4);
+  wreck.visible = false;
+  const scorch = new THREE.Mesh(new THREE.CircleGeometry(3.4, 28), new THREE.MeshBasicMaterial({ map: softGlow(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
+  scorch.rotation.x = -Math.PI / 2; scorch.position.y = 0.02;
+  group.add(scorch);
+  const fires = [[0.3, 0.9, 0.2, 2.6], [-1.0, 0.5, 0.5, 2.0], [0.7, 1.7, -0.5, 1.8]].map(([x, y, z, sz]) => { const f = glowSprite(x, y, z, sz, 0xff7a20, 0); group.add(f); return { f, x, y, z, sz }; });
+  // Flames licking up off it: solid tongues of fire, so they read on the bright roof.
+  // Flames licking up off it: billboards of a flame shape (white-hot root, orange tongue), so they
+  // read as fire on the bright roof, each flickering and stretching on its own.
+  const flameTex = canvasTex(64, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    const tongue = (c0: string, c1: string, sx: number, top: number) => {
+      const gr = g.createLinearGradient(0, h, 0, top);
+      gr.addColorStop(0, c0); gr.addColorStop(0.55, c1); gr.addColorStop(1, 'rgba(255,60,0,0)');
+      g.fillStyle = gr;
+      g.beginPath(); g.moveTo(w / 2, top);
+      g.bezierCurveTo(w / 2 + sx * 0.2, h * 0.45, w / 2 + sx, h * 0.7, w / 2 + sx * 0.6, h * 0.92);
+      g.quadraticCurveTo(w / 2, h * 1.02, w / 2 - sx * 0.6, h * 0.92);
+      g.bezierCurveTo(w / 2 - sx, h * 0.7, w / 2 - sx * 0.2, h * 0.45, w / 2, top);
+      g.fill();
+    };
+    tongue('rgba(255,120,20,0.95)', 'rgba(255,70,10,0.8)', 30, 4);
+    tongue('rgba(255,250,200,1)', 'rgba(255,190,60,0.9)', 15, h * 0.4);
+  });
+  const flames = [[0.3, 1.5, 0.2, 1.7], [-0.9, 0.9, 0.6, 1.3], [0.8, 1.9, -0.5, 1.2], [-0.3, 1.7, -0.7, 1.0], [1.0, 0.7, 0.9, 1.0], [-1.3, 0.5, -0.2, 0.9]].map(([x, y, z, sz], i) => {
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, transparent: true, depthWrite: false, toneMapped: false }));
+    m.center.set(0.5, 0.05);
+    m.visible = false; m.renderOrder = 22; group.add(m);
+    return { m, x, y: y - 0.4, z, sz, ph: i * 1.7 };
+  });
+  // The warning: the pad's ring flashes red, and its shadow grows as it falls.
+  const warnRing = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.3, 40), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+  warnRing.rotation.x = -Math.PI / 2; warnRing.position.y = 0.03; warnRing.renderOrder = 3;
+  group.add(warnRing);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(2.2, 24), new THREE.MeshBasicMaterial({ map: softGlow(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.025;
+  group.add(shadow);
+  // Smoke: a trail behind it on the way down, then a column off the wreck.
+  const smokeMat = () => new THREE.SpriteMaterial({ map: softGlow(), color: 0x5a5856, transparent: true, opacity: 0, depthWrite: false });
+  const smoke = Array.from({ length: low ? 30 : 60 }, () => { const sp = new THREE.Sprite(smokeMat()); sp.visible = false; group.add(sp); return { s: sp, life: -1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, big: 1 }; });
+  let smokeI = 0, smokeT = 0;
+  const puff = (x: number, y: number, z: number, big: number, vy: number) => {
+    const p = smoke[smokeI++ % smoke.length];
+    Object.assign(p, { life: 0, x, y, z, vx: (r() - 0.5) * 0.8 + 0.6, vy, vz: (r() - 0.5) * 0.8, big });
+  };
+  // Debris thrown out on impact.
+  const debris = Array.from({ length: 14 }, () => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.25 + r() * 0.3, 0.06, 0.15 + r() * 0.2), new THREE.MeshStandardMaterial({ color: r() < 0.5 ? NAVY : 0x1a1a1a, roughness: 0.6 }));
+    m.visible = false; group.add(m);
+    return { m, a: r() * Math.PI * 2, v: 4 + r() * 6, vy: 3 + r() * 5, spin: (r() - 0.5) * 20 };
+  });
+  const flash = glowSprite(0, 1.2, 0, 9, 0xffb060, 0);
+  group.add(flash);
+  let rumbleNow = 0, landedFor = -1;
+  const FLY = 6 * 60; // ticks it spends coming down
+  const circle = (p: number) => {
+    const a = (p / 60) * 0.12;
+    return { x: -hx - 18 + Math.cos(a) * 26, y: 14, z: -hz - 16 + Math.sin(a) * 18, yaw: -a - Math.PI / 2 };
+  };
 
-  // A helicopter circling out past the far corner.
-  const heli = new THREE.Group();
-  const rotor = new THREE.Group();
-  {
-    const k = new Kit(heli);
-    k.sphere(0, 0, 0, 1.2, 0x2a3a5a, { seg: 12, sy: 0.8, mat: 'glossy', shadow: false });
-    k.box(-2.4, 0, 0, 3.2, 0.35, 0.3, 0x2a3a5a, { mat: 'glossy', shadow: false });
-    k.box(-3.9, 0.3, 0, 0.5, 0.9, 0.08, 0x2a3a5a, { mat: 'glossy', shadow: false });
-    k.sphere(0.7, 0.15, 0, 0.75, 0x9ac8e8, { seg: 10, sy: 0.7, mat: 'glossy', shadow: false });
-    for (const s of [-1, 1]) k.box(0, -1.05, s * 0.7, 2.4, 0.08, 0.08, 0x3a3e44, { mat: 'metal', shadow: false });
-    k.flush();
-    const rk = new Kit(rotor);
-    rk.box(0, 0, 0, 7, 0.04, 0.25, 0x1a1a1a, { shadow: false });
-    rk.box(0, 0, 0, 0.25, 0.04, 7, 0x1a1a1a, { shadow: false });
-    rk.flush();
-    rotor.position.y = 1.0;
-    heli.add(rotor);
-    heli.add(glowSprite(-3.9, 0.9, 0, 0.8, 0xff3030, 0.9));
-    group.add(heli);
-  }
   // A flag on the stairwell roof.
   const flagMat = windMat('satin', 0.25, 4);
   {
@@ -330,23 +487,99 @@ export const highrise: ThemeFn = (ctx) => {
   }
 
   return {
+    mover: () => new THREE.Group(), // the wreck is drawn here (it isn't there until the crash)
+    rumble: () => rumbleNow,
     look: { bg: 0x9cc6e8, fog: [0xa8cce8, 60, 150], hemi: [0xe8f4ff, 0x5a6470, 1.3], sun: [0xfff4e4, 2.8], sunPos: [-12, 30, 10], exposure: 1.02, fpsBg: 0x9cc6e8 },
     update: (f) => {
       tickWind(f.time);
       for (const fan of fans) fan.rotation.y = f.time * 9;
       for (const c of clouds) { c.s.position.x += c.v * f.dt; if (c.s.position.x > 100) c.s.position.x = -100; }
-      hook.rotation.z = Math.sin(f.time * 0.9) * 0.04;
-      hook.rotation.x = Math.sin(f.time * 0.7 + 1) * 0.03;
       const on = Math.sin(f.time * 3) > 0.6;
-      (craneLight.material as THREE.SpriteMaterial).opacity = on ? 1 : 0.1;
-      (tipLight.material as THREE.SpriteMaterial).opacity = on ? 0.9 : 0.15;
       for (const s of blink) (s.material as THREE.SpriteMaterial).opacity = on ? 0.95 : 0.1;
       padLights.forEach((s, i) => { (s.material as THREE.SpriteMaterial).opacity = 0.35 + 0.5 * Math.max(0, Math.sin(f.time * 3 - i * 0.52)); });
-      const a = f.time * 0.12;
-      heli.position.set(-hx - 18 + Math.cos(a) * 26, 14 + Math.sin(f.time * 0.5) * 1.5, -hz - 16 + Math.sin(a) * 18);
-      heli.rotation.y = -a - Math.PI / 2;
-      heli.rotation.z = 0.12;
-      rotor.rotation.y = f.time * 30;
+      // The helicopter: where this round has it (it starts over each round).
+      const m = f.movers?.find((k) => k.kind === 'heli');
+      const p = m ? moverPhase(m, f.tick) : 0;
+      const crash = HELI.crash, u = m ? Math.max(0, Math.min(1, (p - (crash - FLY)) / FLY)) : 0;
+      const down = !!m && p >= crash;
+      heli.obj.visible = !down;
+      if (!down) {
+        const c0 = circle(Math.min(p, crash - FLY));
+        if (u <= 0) {
+          heli.obj.position.set(c0.x, c0.y + Math.sin(f.time * 0.5) * 1.5, c0.z);
+          heli.obj.rotation.set(0, c0.yaw, 0.12);
+        } else {
+          // Spiralling in: the spiral tightens and the drop steepens as it comes down, spinning faster and faster.
+          const e = u * u * (3 - 2 * u), rad = 5 * (1 - u), w = u * 9;
+          heli.obj.position.set(c0.x + (0 - c0.x) * e + Math.cos(w) * rad, 14 * (1 - u * u) + 1.1 * u * u, c0.z + (0 - c0.z) * e + Math.sin(w) * rad);
+          heli.obj.rotation.set(Math.sin(u * 20) * 0.15, c0.yaw + u * u * 30, 0.25 + u * 0.2);
+          smokeT -= f.dt;
+          while (smokeT <= 0) { smokeT += 0.04; puff(heli.obj.position.x - 2, heli.obj.position.y + 0.5, heli.obj.position.z, 1 + u, 0.4); }
+        }
+        heli.rotor.rotation.y = f.time * (30 - u * 10);
+        heli.blur.rotation.z = heli.rotor.rotation.y;
+        heli.tail.rotation.z = u > 0 ? 0 : f.time * 40; // the tail rotor's gone: that's why it spins
+      }
+      // The pad warns you before it lands.
+      const warn = m && !down && p >= crash - HELI.warn ? (p - (crash - HELI.warn)) / HELI.warn : 0;
+      (warnRing.material as THREE.MeshBasicMaterial).opacity = warn > 0 ? 0.35 + 0.45 * Math.max(0, Math.sin(f.time * (8 + warn * 16))) : 0;
+      (shadow.material as THREE.MeshBasicMaterial).opacity = warn * 0.5;
+      shadow.scale.setScalar(0.6 + warn * 0.9);
+      // Down: the wreck where its box is (it skids to a stop), burning.
+      wreck.visible = down;
+      (scorch.material as THREE.MeshBasicMaterial).opacity = down ? 0.32 : 0;
+      if (down && m) {
+        const at = moverAt(m, f.tick);
+        wreck.position.set(at.x, 0, at.z);
+        if (landedFor < 0 || landedFor > (p - crash) / 60 + 0.5) {
+          // Just hit (or a new round): the flash, the debris, the shake.
+          landedFor = 0;
+          rumbleNow = 1;
+          for (const d of debris) { d.m.visible = true; d.m.position.set(0, 0.8, 0); }
+        }
+        landedFor += f.dt;
+        for (const fl of flames) {
+          fl.m.visible = true;
+          const fl2 = 0.85 + 0.25 * Math.sin(f.time * 17 + fl.ph) * Math.sin(f.time * 7 + fl.ph * 2);
+          fl.m.position.set(at.x + fl.x, fl.y, at.z + fl.z);
+          fl.m.scale.set(fl.sz * 0.55 * (1.1 - fl2 * 0.2), fl.sz * fl2, 1);
+          fl.m.material.rotation = Math.sin(f.time * 6 + fl.ph) * 0.1;
+        }
+        fires.forEach((fl, i) => {
+          fl.f.position.set(at.x + fl.x, fl.y + Math.sin(f.time * 9 + i) * 0.08, at.z + fl.z);
+          (fl.f.material as THREE.SpriteMaterial).opacity = 0.55 + 0.35 * Math.sin(f.time * (13 + i * 3)) * Math.sin(f.time * 7 + i);
+          fl.f.scale.setScalar(fl.sz * (0.9 + 0.2 * Math.sin(f.time * 11 + i * 2)));
+        });
+        smokeT -= f.dt;
+        while (smokeT <= 0) { smokeT += low ? 0.18 : 0.1; puff(at.x + (r() - 0.5) * 1.2, 2.6, at.z + (r() - 0.5) * 1.2, 1.4, 1.8); }
+        const k = landedFor;
+        (flash.material as THREE.SpriteMaterial).opacity = Math.max(0, 1 - k / 0.35);
+        for (const d of debris) {
+          if (k > 1.6) { d.m.visible = false; continue; }
+          const t = Math.min(k, 0.9);
+          const y = Math.max(0.03, 0.8 + d.vy * t - 4.9 * t * t);
+          d.m.position.set(Math.cos(d.a) * d.v * t, y, Math.sin(d.a) * d.v * t);
+          d.m.rotation.set(d.spin * t, d.spin * 0.7 * t, 0);
+        }
+      } else {
+        landedFor = -1;
+        for (const fl of fires) (fl.f.material as THREE.SpriteMaterial).opacity = 0;
+        for (const fl of flames) fl.m.visible = false;
+        (flash.material as THREE.SpriteMaterial).opacity = 0;
+        for (const d of debris) d.m.visible = false;
+      }
+      for (const sp of smoke) {
+        if (sp.life < 0) continue;
+        sp.life += f.dt;
+        const k = sp.life / 2.4;
+        if (k >= 1) { sp.life = -1; sp.s.visible = false; continue; }
+        sp.s.visible = true;
+        sp.s.position.set(sp.x + sp.vx * sp.life, sp.y + sp.vy * sp.life, sp.z + sp.vz * sp.life);
+        sp.s.scale.setScalar(sp.big * (0.8 + k * 2.4));
+        (sp.s.material as THREE.SpriteMaterial).opacity = 0.42 * (1 - k) * Math.min(1, sp.life * 4);
+      }
+      // The ground shakes as it comes in low, and hard when it hits.
+      rumbleNow = Math.max(down ? 0 : u > 0.75 ? (u - 0.75) * 1.6 : 0, rumbleNow - f.dt * 1.8);
     },
   };
 };

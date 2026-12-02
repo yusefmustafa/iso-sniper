@@ -13,7 +13,9 @@ import type { BeastState, GameState, PlayerState } from './types';
  *   - Close and in sight, it rears up and charges in a straight line (the rear-up is the tell).
  *   - Further out, it heaves and spits a glob of acid that lands like a grenade (same marker, same
  *     blast, its own green look): the grenade logic with nobody as the owner.
- *   - Touching it kills, as the map (an environment death: no kill, -1 in Blitz).
+ *   - Touching it doesn't hurt (yusef 2026-12-02): it shoves you off. It has to hit you: up close it
+ *     raises its claw (the tell) and swipes in front of it; a charge that runs into you hits too. A hit
+ *     kills, as the map (an environment death: no kill, -1 in Blitz).
  *   - It can be killed (yusef 2026-12-02): shots stop on it, hurt it and stagger it. Its health is set
  *     when it gets out, from the time left and the number of players. When it dies it blows up and
  *     everyone inside BEAST.blast dies on the spot (as the map: -1 in Blitz each).
@@ -35,6 +37,9 @@ export const BEAST = {
   // Health: a bullet 1, a grenade 2, a Rail Gun beam 3. About one hit per second from every player
   // over a quarter of the time left, so a lobby that turns on it gets it down with time to spare.
   hpPerPlayerSecond: 1 / 4, hpMin: 8, hpMax: 40, blast: 4.5, // the death blast (a medium radius: 2.5x a grenade's)
+  // The swipe: starts when you're this close past its body, lands after the wind-up on everyone in
+  // front of it (within reach past its body, inside the arc).
+  swipeStart: 0.9, swipeReach: 1.5, swipeArc: (70 * Math.PI) / 180, swipeWindup: 0.4, swipeRecover: 0.45,
   stagger: 0.35, railStagger: 1.2, feed: 0.8, // after a kill it stops a moment over the body
   /** When the tank breaks: half the Blitz clock, 25 s into an HP round, 12 s into practice. */
   breakAt: (s: GameState, cfg: Config) => Math.round(
@@ -42,7 +47,7 @@ export const BEAST = {
 };
 
 /** What it's doing. */
-export const Act = { None: 0, Leap: 1, ChargeWind: 2, Charge: 3, Recover: 4, SpitWind: 5, Stagger: 6, Feed: 7 } as const;
+export const Act = { None: 0, Leap: 1, ChargeWind: 2, Charge: 3, Recover: 4, SpitWind: 5, Stagger: 6, Feed: 7, SwipeWind: 8 } as const;
 
 export const newBeast = (x: number, z: number): BeastState => ({
   phase: 0, t: 0, x, z, facing: Math.PI / 2, target: -1, retarget: 0, act: Act.None, actTicks: 0,
@@ -58,11 +63,13 @@ export interface BeastHooks {
   /** Spit acid from (ox, oz) to land on (tx, tz). */
   spit(ox: number, oz: number, tx: number, tz: number): void;
   hitRadius(o: PlayerState): number;
+  /** Put `o` back out of any cover it was shoved into. */
+  settle(o: PlayerState): void;
 }
 
 // Flow fields toward a cell, shared across ticks and rollbacks (they only depend on the map).
 const flows = new WeakMap<NavGrid, Map<number, Float32Array>>();
-function flowFor(g: NavGrid, x: number, z: number): Float32Array {
+export function flowFor(g: NavGrid, x: number, z: number): Float32Array {
   let m = flows.get(g);
   if (!m) { m = new Map(); flows.set(g, m); }
   const i = Math.max(0, Math.min(g.nx - 1, Math.round((x - g.x0) / g.cell)));
@@ -77,7 +84,7 @@ function flowFor(g: NavGrid, x: number, z: number): Float32Array {
   return f;
 }
 
-const huntable = (o: PlayerState) => o.hp > 0 && o.invulnTicks === 0;
+export const huntable = (o: PlayerState) => o.hp > 0 && o.invulnTicks === 0;
 
 /** One tick of the creature. True when it ended the round or match (a kill). */
 export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boolean {
@@ -158,6 +165,26 @@ export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boo
       if (--b.actTicks <= 0 || blocked) { b.act = Act.Recover; b.actTicks = T(BEAST.chargeRecover); b.chargeCd = T(BEAST.chargeCooldown); }
       break;
     }
+    case Act.SwipeWind:
+      // Claw up: it tracks you a little, then brings it down across its front.
+      if (tgt) b.facing = turn(b.facing, datan2(tgt.z - b.z, tgt.x - b.x), 0.08);
+      if (--b.actTicks <= 0) {
+        state.events.push({ type: 'beast', what: 'swipe', x: b.x + dcos(b.facing) * BEAST.body, z: b.z + dsin(b.facing) * BEAST.body });
+        b.act = Act.Recover; b.actTicks = T(BEAST.swipeRecover);
+        for (const o of state.players) {
+          if (!huntable(o)) continue;
+          const dx = o.x - b.x, dz = o.z - b.z, d = dhypot(dx, dz);
+          if (d >= BEAST.body + BEAST.swipeReach + hooks.hitRadius(o)) continue;
+          let off = datan2(dz, dx) - b.facing;
+          while (off > Math.PI) off -= 2 * Math.PI;
+          while (off < -Math.PI) off += 2 * Math.PI;
+          if (d > BEAST.body && Math.abs(off) > BEAST.swipeArc) continue; // beside or behind it (pressed right up against it always counts)
+          state.events.push({ type: 'beast', what: 'maul', x: o.x, z: o.z });
+          b.act = Act.Feed; b.actTicks = T(BEAST.feed); b.retarget = 0;
+          if (hooks.kill(o)) return true;
+        }
+      }
+      break;
     case Act.SpitWind:
       if (tgt) { b.facing = turn(b.facing, datan2(tgt.z - b.z, tgt.x - b.x), 0.15); b.aimX = tgt.x; b.aimZ = tgt.z; }
       if (--b.actTicks <= 0) {
@@ -172,7 +199,12 @@ export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boo
       if (!tgt) break;
       const dx = tgt.x - b.x, dz = tgt.z - b.z, d = dhypot(dx, dz);
       const seen = d < 1e-6 || rayToWorld(state.arena, b.x, b.z, dx / d, dz / d, d) >= d - 0.05;
-      // Acid first; it only charges when you're right on it and it can't spit yet.
+      // Close enough to claw: swipe. Else acid first; it only charges when you're near and it can't spit yet.
+      if (d < BEAST.body + BEAST.swipeStart + hooks.hitRadius(tgt)) {
+        b.act = Act.SwipeWind; b.actTicks = T(BEAST.swipeWindup); b.volley = 0;
+        state.events.push({ type: 'beast', what: 'claw', x: b.x, z: b.z });
+        break;
+      }
       if (d > BEAST.spitMin && d < BEAST.spitMax && b.spitCd <= 0) {
         b.act = Act.SpitWind; b.actTicks = T(BEAST.spitWindup); b.aimX = tgt.x; b.aimZ = tgt.z; b.volley = BEAST.spitVolley;
         state.events.push({ type: 'beast', what: 'heave', x: b.x, z: b.z });
@@ -204,14 +236,20 @@ export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boo
     }
   }
 
-  // Anyone it touches dies (the leap and a stagger included: it's still a monster).
+  // Touching it doesn't hurt: you're shoved out of its body. Only a charge running into you hits.
   for (const o of state.players) {
-    if (!huntable(o)) continue;
-    if (dhypot(o.x - b.x, o.z - b.z) >= BEAST.body + hooks.hitRadius(o)) continue;
-    state.events.push({ type: 'beast', what: 'maul', x: o.x, z: o.z });
-    if (b.act !== Act.Charge) { b.act = Act.Feed; b.actTicks = T(BEAST.feed); }
-    b.retarget = 0;
-    if (hooks.kill(o)) return true;
+    if (o.hp <= 0) continue;
+    const dx = o.x - b.x, dz = o.z - b.z, d = dhypot(dx, dz), min = BEAST.body + hooks.hitRadius(o);
+    if (d >= min) continue;
+    if (b.act === Act.Charge && huntable(o)) {
+      state.events.push({ type: 'beast', what: 'maul', x: o.x, z: o.z });
+      b.retarget = 0;
+      if (hooks.kill(o)) return true;
+      continue;
+    }
+    const ux = d > 1e-6 ? dx / d : dcos(b.facing + Math.PI / 2), uz = d > 1e-6 ? dz / d : dsin(b.facing + Math.PI / 2);
+    o.x = b.x + ux * min; o.z = b.z + uz * min;
+    hooks.settle(o);
   }
   return false;
 }
@@ -228,7 +266,7 @@ function nearest(state: GameState, x: number, z: number): PlayerState | undefine
 }
 
 /** Turn `a` toward `to` by at most `max` radians. */
-function turn(a: number, to: number, max: number): number {
+export function turn(a: number, to: number, max: number): number {
   let d = to - a;
   while (d > Math.PI) d -= 2 * Math.PI;
   while (d < -Math.PI) d += 2 * Math.PI;

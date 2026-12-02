@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { blocksShots, concealed, defaultArena, MAP_ORDER, MAPS, PRACTICE_MAPS, rayToWorld, TALL_COVER, moverAt, moverMoving, pickMap, resolveCircle, updateMovers } from '../src/sim/arena';
-import { createGame, step } from '../src/sim/sim';
+import { createGame, resetRound, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
-import { CREEK, HIGHRISE_CRANE, POOL_HALL } from '../src/sim/maps';
+import { CREEK, HELI, POOL_HALL } from '../src/sim/maps';
 import { cellIndex, flowTo, navGrid } from '../src/bot/nav';
 import { hashState, cloneState } from '../src/net/snapshot';
 import { emptyCommand, MAP_IDS, cleanRules, type Arena } from '../src/sim/types';
@@ -80,7 +80,7 @@ describe('maps', () => {
         const a = defaultArena(4, map.id);
         if (!a.movers) return;
         const fixed = a.boxes.slice(0, a.moverBase);
-        const until = Math.max(1400, ...a.movers.map((m) => m.period));
+        const until = Math.max(1400, ...a.movers.map((m) => (m.once ? 3000 : m.period))); // a once-a-round mover is at rest long before its period ends
         for (let t = 0; t < until; t += 3) {
           updateMovers(a, t);
           for (const b of a.boxes.slice(a.moverBase)) {
@@ -148,36 +148,33 @@ describe('maps', () => {
     expect(concealed(defaultArena(2, 'barn'), p)).toBe(false);
   });
 
-  it('Highrise crane: walk all the way out along the jib past the roof, not off it; power-ups go to its tip first', () => {
-    for (const players of [2, 6]) {
-      const arena = defaultArena(players, 'highrise');
-      const s = arena.width / 40, C = HIGHRISE_CRANE, hz = arena.depth / 2;
-      // Out at the tip (well past the roof edge) you stay put; off the side of the jib you're back on it.
-      const tip = { x: C.tip.x * s, z: C.tip.z * s };
-      expect(tip.z).toBeLessThan(-hz - 10);
-      expect(arena.powerFirst).toEqual(tip);
-      expect(clearSpot(arena, tip.x, tip.z, 1)).toBe(true);
-      const q = { ...tip }; resolveCircle(arena, q, R); expect(q).toEqual(tip);
-      const off = { x: 3 * s, z: -20 * s }; resolveCircle(arena, off, R);
-      expect(off).toEqual({ x: C.jibHalf * s - R, z: -20 * s });
-      // Along the parapet (beside the gap) you can't step off the roof.
-      const edge = { x: 6 * s, z: -hz - 1 }; resolveCircle(arena, edge, R); expect(edge.z).toBeCloseTo(-hz + R);
-      // A shot from the roof out along the jib reaches the tip; one into the parapet stops there.
-      expect(rayToWorld(arena, 0, -10.5 * s, 0, -1, 30 * s)).toBeGreaterThan((25.6 - 10.5) * s);
-      expect(rayToWorld(arena, 10 * s, -11.5 * s, 0, -1, 30 * s)).toBeCloseTo(hz - 11.5 * s);
-      // ...and a shot from the tip back at the roof comes in through the gap.
-      expect(rayToWorld(arena, tip.x, tip.z, 0, 1, 20 * s)).toBeGreaterThan(-tip.z - hz + 1);
-      // Bots (and so players) can walk from either start out to the tip.
-      const g = navGrid(arena);
-      const flow = flowTo(g, null, tip.x, tip.z);
-      for (const sp of arena.spawns.slice(0, 2)) expect(Number.isFinite(flow[cellIndex(g, sp.x, sp.z)])).toBe(true);
-    }
-    // In a match the first power-up appears at the tip.
+  it('Highrise: no crane; the helicopter crashes on the pad each round, and its wreck is cover', () => {
+    const arena = defaultArena(2, 'highrise');
+    expect(arena.decks).toBeUndefined();
+    expect(arena.powerFirst).toBeUndefined();
     const g = createGame({ seed: 3, rules: { mode: 'hp', hp: 3, minutes: 1, map: 'highrise' } });
-    expect(g.arena.map).toBe('highrise');
-    let first: { x: number; z: number } | undefined;
-    for (let i = 0; i < 60 * 30 && !first; i++) { step(g, [emptyCommand(), emptyCommand()]); first = g.pickups[0]; }
-    expect(first).toMatchObject(HIGHRISE_CRANE.tip);
+    const idle = () => g.players.map(() => emptyCommand());
+    const park = () => { g.players[0].x = -14; g.players[0].z = 0; g.players[1].x = 0; g.players[1].z = 0.4; g.players[1].invulnTicks = 0; };
+    // Until the crash a shot crosses the middle.
+    while (g.tick < HELI.crash - 2) { park(); step(g, idle()); }
+    expect(rayToWorld(g.arena, -6, 0, 1, 0, 12)).toBe(12);
+    expect(g.players[1].hp).toBe(3);
+    // It lands on whoever is on the pad,
+    while (g.tick < HELI.crash + 2) { if (g.tick < HELI.crash - 1) park(); step(g, idle()); }
+    expect(g.players[1].hp).toBeLessThan(3);
+    // skids to a stop in the middle, and stays: a shot through the middle now stops on it.
+    while (g.tick < HELI.crash + HELI.skid + 120) step(g, idle());
+    const w = g.arena.boxes[g.arena.moverBase!];
+    expect([w.x, w.z]).toEqual([0, 0]);
+    expect(rayToWorld(g.arena, -6, 0, 1, 0, 12)).toBeCloseTo(6 - HELI.size / 2);
+    expect(moverMoving(g.arena.movers![0], g.tick)).toBe(false);
+    // A new round starts with a clear pad, and it comes down again HELI.crash ticks in.
+    resetRound(g);
+    const t0 = g.tick;
+    step(g, idle());
+    expect(rayToWorld(g.arena, -6, 0, 1, 0, 12)).toBe(12);
+    while (g.tick < t0 + HELI.crash + HELI.skid + 5) step(g, idle());
+    expect(rayToWorld(g.arena, -6, 0, 1, 0, 12)).toBeCloseTo(6 - HELI.size / 2);
   });
 
   it('Forest creek: no wading, the log bridges are the only way over, and bots can path across them', () => {
@@ -379,5 +376,22 @@ describe('maps', () => {
     const q = { x: 5, z: 0.3 }; // the gap between the trains, no plank
     resolveCircle(a, q, R);
     expect(clearSpot(a, q.x, q.z, R - 0.01)).toBe(true);
+  });
+});
+
+describe('Wrestling Ring tag team', () => {
+  it('The Bull and The Surge take turns: never on the mat together, nobody on it before the Bull', async () => {
+    const { BULL, SURGE, BULL_FIRST } = await import('../src/sim/maps');
+    const { moverAt } = await import('../src/sim/arena');
+    const onMat = (m: typeof BULL, t: number) => Math.abs(moverAt(m, t).x) < 19;
+    let entries = 0, prev = false;
+    for (let t = 0; t < BULL_FIRST + 20 * 60; t++) {
+      const b = onMat(BULL, t), s = onMat(SURGE, t);
+      expect(b && s).toBe(false);
+      if (t < BULL_FIRST) { expect(b).toBe(false); expect(s).toBe(false); }
+      if ((b || s) && !prev) entries++;
+      prev = b || s;
+    }
+    expect(entries).toBe(4); // one every 5 s
   });
 });

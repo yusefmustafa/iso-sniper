@@ -70,17 +70,18 @@ const duelAt = (x: number, z = 0) => [{ x: -x, z: -z, aim: 0 }, { x, z, aim: Mat
 // ---------------------------------------------------------------- Barn
 
 /**
- * Farmyard (yusef, 2026-11-30): tractors, hay and horses out in the open. The barn is a small
+ * Farmyard (yusef, 2026-11-30): tractors and hay out in the open, a farmer zigzagging his tractor across the front. The barn is a small
  * hideout on the far edge with one door, to slip into and camp. Mirrored left to right, so the
  * barn sits once, in the middle of the back edge.
  */
-const PADDOCK: P[] = [{ x: -15.2, z: 8.6 }, { x: -6.4, z: 8.6 }, { x: -6.4, z: 10.8 }, { x: -15.2, z: 10.8 }];
-const PADDOCK_LEN = 2 * 8.8 + 2 * 2.2;
-const HORSE_PERIOD = Math.round((PADDOCK_LEN / 1.3) * 60); // a slow walk, 1.3 m/s
-// One horse a paddock (was two; yusef 2026-11-30: fewer, now that they kill). The right-hand paddock
-// is the left one mirrored, so the two horses are always each other's mirror image.
-const HORSE = { kind: 'horse', len: 2.2, wid: 0.8, h: 1.7, closed: true, period: HORSE_PERIOD, offset: 0, variant: 0, bump: 0.6 };
-const horses: MoverDef[] = [{ ...HORSE, path: PADDOCK }, { ...HORSE, variant: 2, path: PADDOCK.map(flipX) }];
+// The horses are gone (yusef 2026-12-02): a farmer drives his tractor back and forth across the
+// front of the yard in a zigzag instead, and it kills you if it runs you down. The zigzag is its own
+// mirror image, so the way back is the way out mirrored: over a run both halves of the yard see it the same.
+const ZIG: P[] = [-15, -10, -5, 0, 5, 10, 15].map((x, i) => ({ x, z: i % 2 ? 11.4 : 8.2 }));
+export const TRACTOR_ROUTE: P[] = [...ZIG, ...ZIG.slice(1, -1).reverse()];
+const TRACTOR_LEN = TRACTOR_ROUTE.reduce((s, p, i) => { const q = TRACTOR_ROUTE[(i + 1) % TRACTOR_ROUTE.length]; return s + Math.hypot(q.x - p.x, q.z - p.z); }, 0);
+export const TRACTOR_SPEED = 3.6; // m/s: a walk is 4.7, so you can step out of its way
+const tractors: MoverDef[] = [{ kind: 'farmer', len: 3.2, wid: 1.8, h: 2.2, closed: true, period: Math.round((TRACTOR_LEN / TRACTOR_SPEED) * 60), offset: 0, variant: 0, bump: 1, path: TRACTOR_ROUTE }];
 
 const BARN: MapDef = {
   id: 'barn', name: 'Barn', big: 1.2, width: 42, depth: 26, symmetry: 'mirrorX',
@@ -101,11 +102,11 @@ const BARN: MapDef = {
     { x: -3.8, z: -3.6, w: 1.2, d: 1.2, h: 1.6, kind: 'hay' },
     { x: -10.8, z: -11.2, w: 2.4, d: 1.8, h: 1.8, kind: 'coop' },
   ], flipX),
-  movers: horses,
+  movers: tractors,
   duel: [{ x: -17.6, z: -1.2, aim: 0 }, { x: 17.6, z: -1.2, aim: Math.PI }],
   corners: [{ x: -17.5, z: 5.5 }, { x: 17.5, z: 5.5 }, { x: -13.5, z: -11.5 }, { x: 13.5, z: -11.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -17.6, z: -1.2 }, { x: -17.6, z: -10.6 }, { x: -17.6, z: 6.2 }, { x: -7.2, z: -8.8 }, { x: -7.6, z: 1.2 }, { x: -1.8, z: 3.4 }, { x: -12.8, z: 6.4 }, { x: 0, z: -10.6 }], flipX),
-  powerSpots: symPts([{ x: 0, z: -11.4 }, { x: 0, z: 3.2 }, { x: -13.2, z: -3.6 }, { x: -3, z: 11.4 }], flipX),
+  powerSpots: symPts([{ x: 0, z: -11.4 }, { x: 0, z: 3.2 }, { x: -13.2, z: -3.6 }, { x: -2.4, z: 5.4 }], flipX), // the last was on the tractor's run
   practice: { x: -14, z: -1.2 },
 };
 
@@ -221,13 +222,26 @@ const HIGHWAY: MapDef = {
 // ---------------------------------------------------------------- Highrise (rooftop)
 
 /**
- * The crane (yusef 2026-12-02, "I'm talking MW2 high rise crane!"): a tower crane stands in the
- * street against the far side of the tower, and its long jib runs out from a gap in the parapet,
- * at roof height, far out over the drop. You can walk the whole way out along it (MapDef.decks:
- * floor outside the roof); the next power-up always goes to its tip when nobody is near and none is
- * there (MapDef.powerFirst). Centred on x = 0, so it is the same walk from either duel start.
+ * The helicopter crash (yusef 2026-12-02, replacing the crane): the helicopter circling the tower
+ * loses its tail rotor, spirals in and crash-lands on the helipad in the middle, HELI.crash ticks
+ * into each round (the 3 s countdown and 20 s of play). The wreck skids to a stop on the pad and
+ * stays there as round cover for the rest of the round. Landing on you kills you; the pad flashes
+ * red for HELI.warn ticks before (render/maps/highrise.ts). A keyed mover that plays once a round
+ * (MoverDef.once): off the map until the crash, then a short skid, then at rest (plain cover).
  */
-export const HIGHRISE_CRANE = { jibHalf: 1.2, root: -11.6, tipZ: -27, tip: { x: 0, z: -25.6 } };
+export const HELI = { crash: 180 + 20 * 60, skid: 24, warn: 3 * 60, size: 4.2, from: { x: -1.2, z: 0 }, period: 6 * 60 * 60 * 60 };
+const HELI_OFF = { x: 0, z: -80 }; // out past the far side, off the roof: where its box waits
+export const HELI_WRECK: MoverDef = {
+  kind: 'heli', len: HELI.size, wid: HELI.size, h: 2.4, closed: false, path: [], variant: 0, bump: 1.3, once: true,
+  period: HELI.period, offset: 0,
+  keys: [
+    { t: 0, ...HELI_OFF },
+    { t: HELI.crash - 1, ...HELI_OFF },
+    { t: HELI.crash, ...HELI.from }, // it hits the pad,
+    { t: HELI.crash + HELI.skid, x: 0, z: 0 }, // skids to the middle,
+    { t: HELI.period - 1, x: 0, z: 0 }, // and lies there for the rest of the round
+  ],
+};
 
 const HIGHRISE: MapDef = {
   id: 'highrise', name: 'Highrise', width: 40, depth: 26,
@@ -241,12 +255,11 @@ const HIGHRISE: MapDef = {
     { x: -9.2, z: 0.8, w: 0.9, d: 3.2, h: 1.7, kind: 'ductv' },
     { x: -5.8, z: 10.6, w: 2.4, d: 1.4, h: 1.8, kind: 'ac' },
   ]),
-  decks: [{ x: 0, z: (HIGHRISE_CRANE.root + HIGHRISE_CRANE.tipZ) / 2, w: HIGHRISE_CRANE.jibHalf * 2, d: HIGHRISE_CRANE.root - HIGHRISE_CRANE.tipZ, h: 0, kind: 'jib' }],
+  movers: [HELI_WRECK],
   duel: duelAt(16.8),
   corners: [{ x: -18.5, z: -11.5 }, { x: 18.5, z: 11.5 }, { x: -8.5, z: 10.5 }, { x: 8.5, z: -10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -1, z: 8.2 }, { x: -6.4, z: -1.8 }, { x: -12.8, z: 10.6 }]),
-  powerSpots: symPts([{ x: 0, z: 0 }, { x: -12.2, z: -1.4 }, { x: -9, z: 9.8 }]),
-  powerFirst: HIGHRISE_CRANE.tip,
+  powerSpots: symPts([{ x: 0, z: 4.6 }, { x: -12.2, z: -1.4 }, { x: -9, z: 9.8 }]), // (0, 0) is under the wreck
   practice: { x: -14, z: 0 },
 };
 
@@ -299,6 +312,12 @@ export const BULL: MoverDef = {
   offset: 2 * BULL_EVERY - BULL_FIRST,
   from: BULL_EVERY,
 };
+/**
+ * His tag partner, The Surge (yusef 2026-12-02: "add more wrestlers"): the same two lanes, half a
+ * beat behind, so someone comes through the ropes every 5 s. The order runs Bull, Surge on one
+ * lane, then Bull, Surge back along the other. He waits out of sight until his first run.
+ */
+export const SURGE: MoverDef = { ...BULL, variant: 1, offset: BULL.offset - BULL_EVERY / 2, from: BULL_EVERY + BULL_EVERY / 2 };
 
 const RING: MapDef = {
   id: 'ring', name: 'Wrestling Ring', big: 1.35, width: 36, depth: 24,
@@ -312,7 +331,7 @@ const RING: MapDef = {
     { x: -2.8, z: -8.6, w: 3, d: 0.9, h: 1.6, kind: 'announce' },
     { x: -15.6, z: 6.8, w: 1.0, d: 1.0, h: 1.6, kind: 'chairs' },
   ]),
-  movers: [BULL],
+  movers: [BULL, SURGE],
   duel: duelAt(14.8),
   corners: [{ x: -16.5, z: -6.5 }, { x: 16.5, z: 6.5 }, { x: -1.5, z: -10.5 }, { x: 1.5, z: 10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -14.8, z: 0 }, { x: -14.6, z: -8.6 }, { x: -14.6, z: 8.6 }, { x: -6.4, z: -10 }, { x: -7.4, z: 0 }, { x: 0, z: -4.4 }, { x: -12.6, z: 9.8 }]),
@@ -723,4 +742,43 @@ const POOL: MapDef = {
   practice: { x: -14, z: 3 },
 };
 
-export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL];
+// ---------------------------------------------------------------- Haunted Manor
+
+/**
+ * A haunted mansion's great hall at night (yusef 2026-12-02): moonlight through boarded-up windows,
+ * candles, lightning. Zombies keep climbing in through the boarded windows all round the hall and
+ * shamble at whoever is nearest (sim/zombies.ts). Cover: a coffin on its trestles in the middle,
+ * barricades of piled-up furniture, a grand piano, steamer trunks, stone columns; bookcases, a
+ * grandfather clock and a china cabinet against the far walls.
+ */
+const MANSION_W = 40, MANSION_D = 26;
+/** Where the zombies come in: a window in an outer wall (x, z on the wall line) and the way into the room. */
+export const MANSION_WINDOWS: { x: number; z: number; nx: number; nz: number }[] = (() => {
+  const back = [-12, -1, 10].map((x) => ({ x, z: -MANSION_D / 2, nx: 0, nz: 1 }));
+  const left = [-5.5, 6].map((z) => ({ x: -MANSION_W / 2, z, nx: 1, nz: 0 }));
+  const half = [...back, ...left];
+  return [...half, ...half.map((w) => ({ x: -w.x || 0, z: -w.z || 0, nx: -w.nx || 0, nz: -w.nz || 0 }))];
+})();
+const MANSION: MapDef = {
+  id: 'mansion', name: 'Haunted Manor', powerDrops: true, width: MANSION_W, depth: MANSION_D,
+  boxes: sym([
+    { x: 0, z: 0, w: 2.6, d: 1.1, h: 1.5, kind: 'coffin' }, // the middle: a coffin on trestles, candles round it
+    { x: -6.6, z: -4.2, w: 2.6, d: 1.6, h: 1.5, kind: 'piano' },
+    { x: -9.4, z: 4.6, w: 1.2, d: 3, h: 1.6, kind: 'barricade' },
+    { x: -3.6, z: 7.4, w: 3, d: 1.1, h: 1.6, kind: 'barricade' },
+    { x: -14.6, z: -1.6, w: 1.4, d: 1.4, h: 1.5, kind: 'trunk' },
+    { x: -4.6, z: -9.6, w: 0.9, d: 0.9, h: 3.2, kind: 'column' },
+    { x: -12.6, z: -8.4, w: 0.9, d: 0.9, h: 3.2, kind: 'column' },
+    { x: -16.8, z: -11.9, w: 3, d: 0.8, h: 3, kind: 'bookcase' }, // the far corner (tall things only on the far sides)
+    { x: -19.2, z: -9.4, w: 0.8, d: 0.8, h: 2.6, kind: 'clock' },
+    { x: 5, z: -11.9, w: 2.4, d: 0.8, h: 2.4, kind: 'cabinet' },
+    { x: -14, z: 9.2, w: 2.4, d: 1.1, h: 1.5, kind: 'trunk' },
+  ]).map((b) => (b.kind === 'bookcase' && b.z > 0 ? { ...b, kind: 'sideboard', h: 1.5 } : b.kind === 'clock' && b.x > 0 ? { ...b, kind: 'barricade', h: 1.6 } : b)),
+  duel: duelAt(16.8),
+  corners: [{ x: -18.4, z: -6 }, { x: 18.4, z: 6 }, { x: -7.5, z: 8 }, { x: 7.5, z: -8 }],
+  respawns: symPts([{ x: -17, z: 1.4 }, { x: -17.6, z: -7 }, { x: -11.8, z: 11 }, { x: -8.4, z: -11 }, { x: -6.4, z: 10.6 }, { x: -2.6, z: -4.6 }, { x: -12, z: 1.6 }]),
+  powerSpots: symPts([{ x: 0, z: -3.2 }, { x: -11.6, z: -4.2 }, { x: -10.8, z: 10.4 }]),
+  practice: { x: -12.6, z: 1.6 },
+};
+
+export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL, MANSION];

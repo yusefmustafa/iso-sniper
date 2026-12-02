@@ -3,6 +3,7 @@ import { config } from '../config';
 import { hotTier } from '../sim/hot';
 import type { GameState } from '../sim/types';
 import { settings } from '../settings';
+import { LightningField } from './lightning';
 
 /**
  * Hot streak aura (yusef, 2026-12-02: "almost super saiyan like"). Look only: it reads the sim's
@@ -18,9 +19,7 @@ const MAX_PARTS = 180;
 const SHELL_H = 2.25;
 
 type Look = 'surge' | 'energy' | 'color' | 'fire';
-const ARCS = 9;
-const ARC_PTS = 34;
-const ARCS_PER_TIER = [0, 3, 5, 9]; // live at once
+const BOLTS_PER_TIER = [0, 3, 5, 9]; // live at once
 
 interface Palette { core: THREE.Color; mid: THREE.Color; edge: THREE.Color }
 const GOLD: Palette = { core: new THREE.Color(1.0, 0.98, 0.88), mid: new THREE.Color(1.0, 0.86, 0.32), edge: new THREE.Color(1.0, 0.62, 0.08) };
@@ -47,13 +46,8 @@ interface Flame {
   ringT: number; // shockwave, 0..1 (1 = done)
   // Surge look: a buff ring at the feet and crackling arcs on the body.
   buff: THREE.Mesh;
-  arcs: THREE.Points;
-  arcMat: THREE.ShaderMaterial;
-  arcLocal: Float32Array; // xyz per point, relative to the player
-  arcPos: Float32Array;
-  arcAlpha: Float32Array;
-  arcLife: number[]; // seconds left per arc
-  arcClock: number;
+  bolts: LightningField;
+  boltClock: number;
 }
 
 const PART_VERT = /* glsl */ `
@@ -191,28 +185,6 @@ const BUFF_FRAG = /* glsl */ `
     vec3 col = mix(uColor, vec3(1.0), 0.35 + 0.4 * (ring + ticks));
     gl_FragColor = vec4(col * a * uAmt * 1.3, 1.0);
   }`;
-const ARC_VERT = /* glsl */ `
-  attribute float aAlpha;
-  uniform float uScale;
-  varying float vAlpha;
-  void main() {
-    vAlpha = aAlpha;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = aAlpha > 0.0 ? 0.2 * uScale : 0.0;
-  }`;
-const ARC_FRAG = /* glsl */ `
-  uniform vec3 uColor;
-  varying float vAlpha;
-  void main() {
-    // A hot white core with a soft glow in your colour around it.
-    float d = length(gl_PointCoord * 2.0 - 1.0);
-    float core = smoothstep(0.4, 0.1, d);
-    float glow = smoothstep(1.0, 0.0, d);
-    float a = (core * 1.4 + glow * glow * 0.18) * vAlpha;
-    if (a <= 0.01) discard;
-    gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.3 + 0.7 * core) * a, 1.0);
-  }`;
-
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const;
 
 export class HotAuraFx {
@@ -225,6 +197,7 @@ export class HotAuraFx {
   private buffGeo = new THREE.PlaneGeometry(2.1, 2.1);
   private time = 0;
   private rand = 1;
+  private view = new THREE.Vector3();
 
   constructor(private scene: THREE.Scene, private playerColors: number[] = []) {}
 
@@ -265,21 +238,13 @@ export class HotAuraFx {
     ring.geometry = this.ringGeo;
     const buff = flat(BUFF_FRAG, { uAmt: { value: 0 }, uTime: { value: 0 }, uTier: { value: 1 }, uColor: { value: new THREE.Color() } });
     buff.geometry = this.buffGeo;
-    const arcGeo = new THREE.BufferGeometry();
-    const n = ARCS * ARC_PTS;
-    const arcPos = new Float32Array(n * 3), arcAlpha = new Float32Array(n);
-    arcGeo.setAttribute('position', new THREE.BufferAttribute(arcPos, 3).setUsage(THREE.DynamicDrawUsage));
-    arcGeo.setAttribute('aAlpha', new THREE.BufferAttribute(arcAlpha, 1).setUsage(THREE.DynamicDrawUsage));
-    const arcMat = new THREE.ShaderMaterial({ vertexShader: ARC_VERT, fragmentShader: ARC_FRAG, ...additive, uniforms: { uScale: { value: 40 }, uColor: { value: new THREE.Color() } } });
-    const arcs = new THREE.Points(arcGeo, arcMat);
-    arcs.frustumCulled = false;
-    arcs.renderOrder = 7;
-    shell.visible = glow.visible = ring.visible = buff.visible = arcs.visible = false;
-    this.scene.add(pts, shell, glow, ring, buff, arcs);
+    const bolts = new LightningField(this.scene);
+    shell.visible = glow.visible = ring.visible = buff.visible = false;
+    this.scene.add(pts, shell, glow, ring, buff);
     return {
       pts, mat, pos, vel: new Float32Array(MAX_PARTS * 3), age, life: new Float32Array(MAX_PARTS).fill(1), size, seed, kind, next: 0, carry: 0,
       shell, glow, ring, amt: 0, tier: 0, flare: 0, ringT: 1,
-      buff, arcs, arcMat, arcLocal: new Float32Array(n * 3), arcPos, arcAlpha, arcLife: Array(ARCS).fill(0), arcClock: 0,
+      buff, bolts, boltClock: 0,
     };
   }
 
@@ -292,38 +257,26 @@ export class HotAuraFx {
 
   /** Remove every aura (a new round). */
   clear() {
-    for (const f of this.flames) { f.age.fill(1); f.amt = 0; f.tier = 0; f.flare = 0; f.ringT = 1; }
+    for (const f of this.flames) { f.age.fill(1); f.amt = 0; f.tier = 0; f.flare = 0; f.ringT = 1; f.bolts.clear(); }
   }
 
   /**
-   * A jagged bolt of electricity (positions relative to the player). Three kinds: crawling over
-   * the body, leaping out into the air, and striking the floor (which throws sparks).
+   * Strike one bolt (positions relative to the player). Three kinds: crawling over the body,
+   * leaping out into the air, and striking the floor (which throws sparks). Bigger each tier.
    */
-  private newArc(f: Flame, k: number, tier: number, x: number, z: number) {
+  private strikeBolt(f: Flame, tier: number, x: number, z: number, big = false) {
     const kindRoll = this.rnd();
-    const kind = kindRoll < 0.45 ? 'body' : kindRoll < 0.75 + 0.05 * tier ? 'leap' : 'ground';
+    const kind = big ? (kindRoll < 0.5 ? 'leap' : 'ground') : kindRoll < 0.45 ? 'body' : kindRoll < 0.75 + 0.05 * tier ? 'leap' : 'ground';
     const a0 = this.rnd() * Math.PI * 2;
-    const r0 = 0.28 + 0.06 * tier;
+    const r0 = 0.24 + 0.05 * tier;
     const y0 = 0.3 + 1.35 * this.rnd();
-    let a1 = a0 + (this.rnd() - 0.5) * 2, r1 = r0, y1 = Math.max(0.1, Math.min(1.9, y0 + (this.rnd() - 0.5) * 1.2));
-    if (kind === 'leap') { a1 = a0 + (this.rnd() - 0.5) * 0.9; r1 = 0.75 + 0.25 * tier * this.rnd(); y1 = y0 + (this.rnd() - 0.3) * 0.8; }
-    if (kind === 'ground') { a1 = a0 + (this.rnd() - 0.5) * 0.7; r1 = 0.65 + 0.3 * this.rnd() + 0.1 * tier; y1 = 0.02; }
-    const ax = Math.cos(a0) * r0, az = Math.sin(a0) * r0, bx = Math.cos(a1) * r1, bz = Math.sin(a1) * r1;
-    const legs = 6;
-    const kinks: number[][] = [[ax, y0, az]];
-    const jag = kind === 'body' ? 0.1 : 0.16;
-    for (let j = 1; j < legs; j++) {
-      const t = j / legs;
-      kinks.push([ax + (bx - ax) * t + (this.rnd() - 0.5) * jag * 2, y0 + (y1 - y0) * t + (this.rnd() - 0.5) * jag * 2, az + (bz - az) * t + (this.rnd() - 0.5) * jag * 2]);
-    }
-    kinks.push([bx, y1, bz]);
-    for (let i = 0; i < ARC_PTS; i++) {
-      const u = (i / (ARC_PTS - 1)) * legs, seg = Math.min(legs - 1, Math.floor(u)), t = u - seg;
-      const p = kinks[seg], q = kinks[seg + 1], o = (k * ARC_PTS + i) * 3;
-      f.arcLocal[o] = p[0] + (q[0] - p[0]) * t; f.arcLocal[o + 1] = p[1] + (q[1] - p[1]) * t; f.arcLocal[o + 2] = p[2] + (q[2] - p[2]) * t;
-    }
-    f.arcLife[k] = 0.05 + 0.08 * this.rnd();
-    if (kind === 'ground') for (let n = 0; n < 4; n++) this.spark(f, x + bx, 0.05, z + bz);
+    let a1 = a0 + (this.rnd() - 0.5) * 2.2, r1 = r0 + 0.05, y1 = Math.max(0.1, Math.min(1.9, y0 + (this.rnd() - 0.5) * 1.3));
+    if (kind === 'leap') { a1 = a0 + (this.rnd() - 0.5) * 0.9; r1 = 0.8 + (0.25 * tier + (big ? 0.6 : 0)) * this.rnd(); y1 = y0 + (this.rnd() - 0.3) * 0.9; }
+    if (kind === 'ground') { a1 = a0 + (this.rnd() - 0.5) * 0.7; r1 = 0.7 + 0.35 * this.rnd() + 0.12 * tier + (big ? 0.4 : 0); y1 = 0.02; }
+    const a = [Math.cos(a0) * r0, y0, Math.sin(a0) * r0], b = [Math.cos(a1) * r1, y1, Math.sin(a1) * r1];
+    const width = (kind === 'body' ? 0.16 : 0.23) + 0.03 * tier + (big ? 0.08 : 0);
+    f.bolts.strike(a, b, width, 0.1 + 0.1 * this.rnd() + (big ? 0.1 : 0), kind === 'body' ? {} : { depth: 6, forks: 2 + Math.floor(this.rnd() * 2), subForks: big });
+    if (kind === 'ground') for (let n = 0; n < 5; n++) this.spark(f, x + b[0], 0.05, z + b[2]);
   }
 
   /** A spark thrown off where a bolt strikes. */
@@ -435,7 +388,6 @@ export class HotAuraFx {
       // Surge: the buff ring at the feet and arcs crackling over the body (more of them each tier).
       const surgeOn = surge && f.amt > 0 && !!pos && on;
       f.buff.visible = surgeOn;
-      f.arcs.visible = surgeOn;
       if (surgeOn && pos) {
         f.buff.position.set(pos.x, 0.035, pos.z);
         f.buff.scale.setScalar(1 + 0.35 * f.flare * f.flare);
@@ -444,24 +396,14 @@ export class HotAuraFx {
         bm.uniforms.uTime.value = this.time + id * 1.3;
         bm.uniforms.uTier.value = f.tier;
         (bm.uniforms.uColor.value as THREE.Color).copy(pal.edge);
-        f.arcMat.uniforms.uScale.value = scale;
-        (f.arcMat.uniforms.uColor.value as THREE.Color).copy(pal.edge);
-        f.arcClock -= dt;
-        for (let k = 0; k < ARCS; k++) {
-          f.arcLife[k] -= dt;
-          const want = k < (ARCS_PER_TIER[tier] ?? ARCS); // more bolts each tier
-          if (f.arcLife[k] <= 0 && (want || f.flare > 0.6) && (f.arcClock <= 0 || f.flare > 0.6) && (f.flare > 0.6 || this.rnd() < 0.5)) { // a new tier: every bolt at once
-            this.newArc(f, k, tier, pos.x, pos.z); f.arcClock = 0.012; }
-          const on1 = f.arcLife[k] > 0;
-          for (let i = 0; i < ARC_PTS; i++) {
-            const o = (k * ARC_PTS + i) * 3;
-            f.arcPos[o] = pos.x + f.arcLocal[o]; f.arcPos[o + 1] = f.arcLocal[o + 1]; f.arcPos[o + 2] = pos.z + f.arcLocal[o + 2];
-            f.arcAlpha[k * ARC_PTS + i] = on1 ? 0.7 + 0.3 * this.rnd() : 0;
-          }
-        }
-        (f.arcs.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
-        (f.arcs.geometry.attributes.aAlpha as THREE.BufferAttribute).needsUpdate = true;
+        // Keep this tier's number of bolts alive; a new tier sets off a big burst of them at once.
+        f.boltClock -= dt;
+        if (f.flare > 0.85) { for (let k = 0; k < 10; k++) this.strikeBolt(f, tier, pos.x, pos.z, true); f.flare = 0.84; }
+        const want = BOLTS_PER_TIER[tier] ?? 9;
+        while (tier > 0 && f.bolts.count < want && f.boltClock <= 0) { this.strikeBolt(f, tier, pos.x, pos.z); f.boltClock = 0.015 + 0.03 * this.rnd(); }
       }
+      if (pos) f.bolts.update(pos.x, pos.z, this.view.copy(camera.getWorldDirection(this.view)), pal.edge, surgeOn ? f.amt : 0, dt);
+      else f.bolts.mesh.visible = false;
 
       const show = f.amt > 0 && !!pos && on && !surge;
       f.shell.visible = f.glow.visible = show;

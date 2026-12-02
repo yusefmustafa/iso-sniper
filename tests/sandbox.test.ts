@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from '../src/sim/sandbox';
-import { SANDBOX_RESPAWN_TIME, secToTicks, step } from '../src/sim/sim';
+import { killPlayer, SANDBOX_RESPAWN_TIME, secToTicks, step } from '../src/sim/sim';
 import { emptyCommand, type Command, type GameState } from '../src/sim/types';
 
 const cmd = (over: Partial<Command> = {}): Command => ({ ...emptyCommand(), aimActive: true, ...over });
@@ -90,5 +90,17 @@ describe('practice sandbox', () => {
     resetSandbox(g);
     expect(g.players[1].hp).toBe(config.maxHp);
     expect(g.stats.shots[0]).toBe(0);
+  });
+
+  it('Kill me: you die on the spot (even with damage off), lose your streak, and respawn', () => {
+    const g = createSandbox(3, config);
+    g.sandbox!.youTakeDamage = false;
+    g.players[0].streak = 4; g.players[0].shield = 1;
+    killPlayer(g, 0, config);
+    expect(g.players[0].hp).toBe(0);
+    expect(g.players[0].streak).toBe(0);
+    expect(g.sandbox!.youTakeDamage).toBe(false);
+    for (let i = 0; i < secToTicks(SANDBOX_RESPAWN_TIME + 0.5, config); i++) step(g, [emptyCommand()]);
+    expect(g.players[0].hp).toBeGreaterThan(0);
   });
 });

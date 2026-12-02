@@ -39,7 +39,7 @@ import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
 import { GameRenderer } from './render/scene';
 import { warnIfSoftwareRendering } from './render/hwaccel';
-import { aimThrough, createGame, fpsScoped, hipSpreadDeg, secToTicks, shotOrigin, step, traceShot } from './sim/sim';
+import { aimThrough, createGame, fpsScoped, hipSpreadDeg, killPlayer, secToTicks, shotOrigin, step, traceShot } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
@@ -392,6 +392,8 @@ lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   for (const t of state.sandbox?.targets ?? []) players.push({ x: targetX(t, state.tick), z: t.z, alive: t.down === 0, minor: true });
   // The Lab's mutant, once it's out: a full target (it can be shot down, and it's the biggest threat around).
   if (state.beast) players.push({ x: state.beast.x, z: state.beast.z, alive: state.beast.phase === 2 });
+  // The Mansion's zombies (fixed slots): full targets too, like the mutant (yusef 2026-12-02).
+  for (const z of state.horde?.z ?? []) players.push({ x: z.x, z: z.z, alive: !!z.on });
   return lockHook.lock.update(me, pos, stickAim, players, always);
 };
 
@@ -782,6 +784,7 @@ function sandboxAction(a: string) {
     sb.botLevel = arg as BotLevel;
     for (const i of brains.keys()) brains.set(i, new BotBrain(sb.botLevel));
   } else if (what === 'speed') sb.speed = SPEEDS[(SPEEDS.indexOf(sb.speed) + 1) % SPEEDS.length] ?? 1;
+  else if (what === 'killMe') killPlayer(state, 0, config);
   else if (what === 'reset') { resetSandbox(state); prev = state.players.map((p) => ({ x: p.x, z: p.z })); }
   else if (what === 'collapse') sb.collapsed = !sb.collapsed;
   applySandboxRules();
@@ -832,7 +835,7 @@ function sandboxView(): SandboxView | null {
   };
 }
 
-const SANDBOX_KEYS: Record<string, string> = { Digit1: 'dummy', Digit2: 'bot', Digit3: 'removeLast', KeyH: 'collapse', ...(DEV_TOOLS ? { Digit4: 'youDmg', Digit5: 'targetDmg', Digit6: 'speed', Digit0: 'reset' } : {}) };
+const SANDBOX_KEYS: Record<string, string> = { Digit1: 'dummy', Digit2: 'bot', Digit3: 'removeLast', KeyH: 'collapse', ...(DEV_TOOLS ? { Digit4: 'youDmg', Digit5: 'targetDmg', Digit6: 'speed', Digit9: 'killMe', Digit0: 'reset' } : {}) };
 window.addEventListener('keydown', (e) => {
   if (mode !== 'practice' || !state.sandbox || menuOpen || settingsUi.open || e.repeat) return;
   const t = e.target as HTMLElement | null;
@@ -1173,7 +1176,7 @@ const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotKills}`;
+  const key = `${settings.spreadBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotTiers}|${settings.hotStorm}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
@@ -1182,8 +1185,12 @@ function applyPowerupSettings() {
   if (bloom) [config.hipSpreadStillDeg, config.hipSpreadDeg, config.hipSpreadSprintDeg, config.hipBloomRecover] = bloom;
   else config.hipSpreadDeg = HIP_SPREAD;
   config.powerups = settings.powerups === 'on' ? 1 : 0;
-  config.pickupInterval = { few: 15, normal: 10, lots: 6 }[settings.pickupRate];
-  config.pickupMax = { few: 1, normal: 2, lots: 3 }[settings.pickupRate];
+  // Power-ups ~30% rarer since 2026-12-02 (yusef); 'old' keeps the earlier rate to compare.
+  config.pickupInterval = { few: 20, normal: 14, lots: 9, old: 10 }[settings.pickupRate];
+  config.pickupFirstDelay = settings.pickupRate === 'old' ? 6 : 9;
+  config.pickupMax = { few: 1, normal: 2, lots: 3, old: 2 }[settings.pickupRate];
+  config.zombieDropChance = { few: 0.18, normal: 0.25, lots: 0.35, old: 0.35 }[settings.pickupRate];
+  config.zombieDropDry = settings.pickupRate === 'old' || settings.pickupRate === 'lots' ? 3 : 4;
   config.phaseDistance = { short: 6, normal: 7, long: 8.5 }[settings.phaseDistance];
   config.phaseSlide = { slight: 0.5, short: 1.1, medium: 1.2, long: 2.2 }[settings.phaseSlideLen];
   config.phaseTime = { slight: 0.12, short: 0.16, medium: 0.21, long: 0.34 }[settings.phaseSlideLen];
@@ -1194,8 +1201,9 @@ function applyPowerupSettings() {
   config.railWindupLockAim = settings.railWindup === 'lock' ? 1 : 0;
   const hot = { off: 0, mild: 0.5, normal: 1, strong: 1.5 }[settings.hotStreak];
   config.hotStreak = hot > 0 ? 1 : 0;
-  config.hotSpeed = 0.05 * hot; config.hotRoll = 0.08 * hot; config.hotReload = 0.1 * hot;
-  [config.hotKills1, config.hotKills2, config.hotKills3] = settings.hotKills.split('-').map(Number);
+  config.hotSpeed = 0.2 * hot; config.hotRoll = 0.08 * hot; config.hotReload = 0.1 * hot;
+  [config.hotKills1, config.hotKills2, config.hotKills3] = settings.hotTiers.split('-').map(Number);
+  config.hotStorm = settings.hotStorm === 'on' ? 1 : 0;
 }
 
 // ---------------------------------------------------------------- bot tab
