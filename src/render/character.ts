@@ -699,7 +699,7 @@ export class Character {
     const rise = sa > SLIDE_HOLD && sa < SLIDE_END ? W * Math.sin(Math.PI * (sa - SLIDE_HOLD) / (SLIDE_END - SLIDE_HOLD)) : 0;
 
     // ---- roll phase, 0..1, straight from the sim's roll timer so it lines up with the movement.
-    const total = secToTicks(config.rollTime);
+    const total = p.rollTotalTicks > 1 ? p.rollTotalTicks : secToTicks(config.rollTime);
     const t = rolling ? Math.min(1, 1 - p.rollTicks / total) : 1;
 
     // ---- facing. The aim (cone, laser) always tracks the cursor; only the body turns:

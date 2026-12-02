@@ -80,6 +80,12 @@ export interface Settings {
   /** Game rule: how long a Rail Gun's line stays lethal after the blast. */
   railTrail: 'off' | '0.25' | '0.5' | '0.8';
   railWindup: 'lock' | 'track' | 'off';
+  /** Game rule (host's pick online): how much a hot streak speeds you up (run, roll, reload), or off. */
+  hotStreak: 'off' | 'mild' | 'normal' | 'strong';
+  /** Game rule: kills in a row for the three hot tiers. */
+  hotKills: '2-3-5' | '3-4-6' | '1-2-3';
+  /** Look only: the flaming aura on a hot player. */
+  hotAura: 'blaze' | 'subtle' | 'off';
   tripwireSnap: 'snap' | 'stay';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
@@ -109,7 +115,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'ready', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock',
+  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotKills: '2-3-5', hotAura: 'blaze',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1 };
 
 function load(): Settings {
@@ -335,6 +341,21 @@ const choices: Choice<keyof Settings>[] = [
     key: 'tripwireSnap', label: 'Tripwire after a catch', dev: true,
     hint: 'Game rule. Snaps: the wire breaks once it catches someone. Stays: it stays up and can catch others (each player once).',
     options: [{ value: 'snap', label: 'Snaps' }, { value: 'stay', label: 'Stays' }],
+  },
+  {
+    key: 'hotStreak', label: 'Hot streak', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). Kills in a row without dying make you hot: three tiers, each one faster to run, roll and reload. Dying ends it, and every Blitz game starts cold. Normal per tier: run +5%, roll +8% (same distance, shorter cooldown), reload +10% (0.9 s down to 0.69 s at tier 3). Mild is half that, Strong 1.5x.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'mild', label: 'Mild' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
+  },
+  {
+    key: 'hotKills', label: 'Hot streak kills', dev: true,
+    hint: 'Game rule. Kills in a row for each tier: Hot, On fire, Blazing.',
+    options: [{ value: '1-2-3', label: '1 / 2 / 3' }, { value: '2-3-5', label: '2 / 3 / 5' }, { value: '3-4-6', label: '3 / 4 / 6' }],
+  },
+  {
+    key: 'hotAura', label: 'Hot streak flames', dev: true,
+    hint: 'Look only. Blaze: flames lick up the whole body and grow with each tier, with a glow on the floor and a burst when you reach a new tier. Subtle: smaller flames. Off: no flames (the speed boost still applies).',
+    options: [{ value: 'blaze', label: 'Blaze' }, { value: 'subtle', label: 'Subtle' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'powerupLook', label: 'Power-up look', dev: true,

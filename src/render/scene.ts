@@ -23,6 +23,7 @@ import { CAM_DIST, camTune, OLD_PITCH, pitchRad } from './camTune';
 import { DEFAULT_LOOK, ThemeInstance, type Look } from './maps/theme';
 import { THEMES } from './maps';
 import { RangeTargetsFx } from './rangeTargets';
+import { HotAuraFx } from './hotAura';
 import { shotHitsTarget } from '../sim/rangeTargets';
 /** Ricochet sightline: the most dots drawn, and the gap between them (meters). */
 const BOUNCE_DOTS_MAX = 120;
@@ -103,6 +104,7 @@ export class GameRenderer {
   private grenades = new GrenadeFx(this.scene);
   private rail = new RailFx(this.scene, typeof document !== 'undefined' ? document.body : null);
   private eight = new EightFx(this.scene);
+  private hot = new HotAuraFx(this.scene);
   private yaw = Math.PI / 4;
   private pitch = (OLD_PITCH * Math.PI) / 180; // CAM_OFFSET starts at the original camera
   /** How much screen-up shrinks ground distance at this pitch (0.78 live), for framing. */
@@ -528,6 +530,12 @@ export class GameRenderer {
       } else if (e.type === 'pocket') {
         this.spawnSparks(e.x, e.z, e.ball === 0 ? 0xff5050 : 0xfff1c0, 10);
         this.addTrauma(0.12);
+      } else if (e.type === 'hot') {
+        // A kill streak reached a new tier: the flames flare up around them.
+        this.hot.flareUp(e.player);
+        const o = state.players[e.player];
+        if (o) this.spawnSparks(o.x, o.z, 0xff7a1a, 10 + 6 * e.tier);
+        this.addTrauma(0.12 + 0.06 * e.tier);
       } else if (e.type === 'charged') {
         this.views[e.player].char.glintBurst = 1;
       } else if (e.type === 'railWindup') {
@@ -543,6 +551,7 @@ export class GameRenderer {
         this.powerups.clear();
         this.rail.clear();
         this.grenades.clear();
+        this.hot.clear();
       }
     }
     this.eight.onEvents(events);
@@ -755,6 +764,7 @@ export class GameRenderer {
     this.grenades.update(state, alpha, dt);
     this.pool.update(state, alpha, dt);
     this.eight.update(state, alpha, dt);
+    this.hot.update(state, positions, this.hiddenInBrush, this.camera, this.renderer.domElement.height, dt);
     this.renderer.render(this.scene, this.firstPerson ? this.fpsCamera : this.camera);
   }
 
