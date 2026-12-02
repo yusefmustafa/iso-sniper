@@ -381,3 +381,20 @@ describe('maps', () => {
     expect(clearSpot(a, q.x, q.z, R - 0.01)).toBe(true);
   });
 });
+
+describe('Wrestling Ring tag team', () => {
+  it('The Bull and The Surge take turns: never on the mat together, nobody on it before the Bull', async () => {
+    const { BULL, SURGE, BULL_FIRST } = await import('../src/sim/maps');
+    const { moverAt } = await import('../src/sim/arena');
+    const onMat = (m: typeof BULL, t: number) => Math.abs(moverAt(m, t).x) < 19;
+    let entries = 0, prev = false;
+    for (let t = 0; t < BULL_FIRST + 20 * 60; t++) {
+      const b = onMat(BULL, t), s = onMat(SURGE, t);
+      expect(b && s).toBe(false);
+      if (t < BULL_FIRST) { expect(b).toBe(false); expect(s).toBe(false); }
+      if ((b || s) && !prev) entries++;
+      prev = b || s;
+    }
+    expect(entries).toBe(4); // one every 5 s
+  });
+});
