@@ -5,7 +5,7 @@ import { createSandbox } from '../src/sim/sandbox';
 import { hurtZombie, ZAct, ZOMBIE } from '../src/sim/zombies';
 import { MANSION_WINDOWS } from '../src/sim/maps';
 import { cloneState, hashState } from '../src/net/snapshot';
-import { emptyCommand, MAP_IDS, type GameState } from '../src/sim/types';
+import { DEV_ONLY_MAPS, emptyCommand, MAP_IDS, type GameState } from '../src/sim/types';
 
 const blitz = (players = 2) => {
   const g = createGame({ seed: 9, players, rules: { mode: 'blitz', hp: 3, minutes: 1.25, map: 'mansion' } });
@@ -17,8 +17,9 @@ const run = (g: GameState, ticks: number, each?: () => void) => { for (let i = 0
 const park = (g: GameState) => g.players.forEach((p, k) => { p.x = k ? 17 : -17; p.z = k ? 5 : -5; });
 
 describe('the Haunted Manor', () => {
-  it('is a dev build map', () => {
+  it('is a map in every build', () => {
     expect(MAP_IDS).toContain('mansion');
+    expect(DEV_ONLY_MAPS).not.toContain('mansion');
     expect(MANSION_WINDOWS.length).toBe(10);
   });
 
