@@ -354,7 +354,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hotLook', label: 'Hot streak look', dev: true,
-    hint: 'Look only. Surge (default): no aura around the body. Moving fast leaves afterimages behind you, your colour parts glow and pulse, electric arcs crackle over the body, and a buff ring turns at your feet (more of each tier), plus a burst of light and a shockwave on each new tier. Gold energy / Player colour: a super-saiyan aura around the body. Fire: the first look. Off: nothing (the speed boost still applies).',
+    hint: 'Look only. Surge (default): lightning. Electric veins crawl over the body, your colour parts pulse, bolts crackle over you, leap off into the air and strike the floor with sparks (3, 5, then 9 at once by tier), and a buff ring turns at your feet. A new tier sets every bolt off at once with a shockwave. Gold energy / Player colour: a super-saiyan aura around the body. Fire: the first look. Off: nothing (the speed boost still applies).',
     options: [{ value: 'surge', label: 'Surge' }, { value: 'energy', label: 'Gold energy' }, { value: 'color', label: 'Player colour' }, { value: 'fire', label: 'Fire' }, { value: 'off', label: 'Off' }],
   },
   {

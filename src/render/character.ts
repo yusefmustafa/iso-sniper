@@ -95,10 +95,18 @@ export class Character {
   private shieldPop = 0; // 1 -> 0 after it breaks
 
   flash = 0; // seconds of white hit flash left
-  /** Hot streak tier (0..3), set by the renderer each frame. With the Surge look: speed afterimages and a pulsing glow. */
+  /** Hot streak tier (0..3), set by the renderer each frame. With the Surge look: electricity crawls over the body and the colour parts pulse. */
   hot = 0;
-  hotEchoes = false;
-  private echoClock = 0;
+  hotSurge = false;
+  private hotSkin: THREE.Group | null = null; // a copy of the body drawn over it in the electric shader
+  private hotSkinParts: THREE.Object3D[] = [];
+  private hotAmt = 0;
+  private hotMat = new THREE.ShaderMaterial({
+    vertexShader: HOT_SKIN_VERT, fragmentShader: HOT_SKIN_FRAG,
+    uniforms: { uTime: { value: 0 }, uAmt: { value: 0 }, uTier: { value: 1 }, uColor: { value: new THREE.Color() } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
   phaseFlash = 0; // 0..1, the body glows as it comes out of a Phase blink
   private pendingTrail: { fromX: number; fromZ: number; toX: number; toZ: number } | null = null;
   private skid = 0; // 0..1, the low skid pose right after a blink
@@ -935,7 +943,7 @@ export class Character {
       const glow = !white && this.phaseFlash > 0;
       mat.emissive.setHex(white ? 0xffffff : this.color);
       const rest = base + shimmer * sh + (mat === this.cyber.glow || this.mechs.some((mk) => mk.look.glow === mat) ? 1.6 * charge : 0);
-      const hotGlow = this.hot > 0 && this.hotEchoes ? sh * (0.5 + 0.3 * this.hot) * (0.75 + 0.25 * Math.sin(time * 7)) : 0;
+      const hotGlow = this.hot > 0 && this.hotSurge ? sh * (0.5 + 0.3 * this.hot) * (0.75 + 0.25 * Math.sin(time * 7)) : 0;
       mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? Math.max(rest, 0.6 + 2.4 * this.phaseFlash) : rest + hotGlow;
     });
     if (look === 'cyber') this.updateCloth(dt, frozen, localFwd, localSide);
@@ -951,30 +959,36 @@ export class Character {
       this.placeTrail(this.pendingTrail);
       this.pendingTrail = null;
     }
-    // Hot streak: moving fast leaves a trail of afterimages, closer together each tier.
-    if (!frozen && this.hot > 0 && this.hotEchoes && this.root.visible && (speed > 2.5 || rolling)) {
-      this.echoClock -= dt;
-      if (this.echoClock <= 0) { this.echoClock = [0.1, 0.075, 0.055][this.hot - 1] ?? 0.055; this.placeEcho(); }
-    } else this.echoClock = 0;
+    this.updateHotSkin(frozen ? 0 : dt, time);
   }
 
-  /** One hot-streak afterimage: the body as it is now, left behind and fading fast. */
-  private placeEcho() {
-    let gh = this.ghosts[0];
-    for (const g of this.ghosts) if (!g.root.visible || g.life < gh.life) { gh = g; if (!g.root.visible) break; }
+  /**
+   * Hot streak (Surge): electric veins crawl over the body's surface, white-hot in your colour,
+   * thicker and busier each tier. Drawn by a copy of the body (built the first time) that takes
+   * the body's pose every frame.
+   */
+  private updateHotSkin(dt: number, time: number) {
+    const want = this.hot > 0 && this.hotSurge && this.root.visible ? 1 : 0;
+    this.hotAmt += (want - this.hotAmt) * Math.min(1, dt * (want ? 10 : 6));
+    if (this.hotAmt < 0.01 && !want) { this.hotAmt = 0; if (this.hotSkin) this.hotSkin.visible = false; return; }
+    if (!this.hotSkin) {
+      this.hotSkin = this.ghostBody(this.hotMat);
+      this.hotSkin.traverse((o) => { if (o instanceof THREE.Mesh) o.renderOrder = 4; });
+      this.hotSkinParts = flatten(this.hotSkin);
+      this.root.add(this.hotSkin);
+    }
     const src = flatten(this.body);
-    gh.parts.forEach((o, j) => {
-      const s = src[j];
-      if (!s) return;
-      o.position.copy(s.position); o.quaternion.copy(s.quaternion); o.scale.copy(s.scale); o.visible = s.visible;
+    this.hotSkinParts.forEach((o, j) => {
+      const q = src[j];
+      if (!q) return;
+      o.position.copy(q.position); o.quaternion.copy(q.quaternion); o.scale.copy(q.scale); o.visible = q.visible;
     });
-    gh.root.position.copy(this.root.position);
-    gh.root.rotation.y = this.root.rotation.y;
-    gh.root.scale.set(1, 1, 1);
-    gh.mat.color.setHex(this.color).lerp(_white, 0.12);
-    gh.max = gh.life = 0.2 + 0.04 * this.hot;
-    gh.peak = 0.22 + 0.06 * this.hot;
-    gh.root.visible = true;
+    this.hotSkin.visible = true;
+    const u = this.hotMat.uniforms;
+    u.uTime.value = time;
+    u.uAmt.value = this.hotAmt;
+    if (this.hot > 0) u.uTier.value = this.hot;
+    (u.uColor.value as THREE.Color).setHex(this.color);
   }
 
   /** Image-based reflections for the cyber look's metal and glass (made by the renderer that draws this character). */
@@ -991,6 +1005,8 @@ export class Character {
     this.materials.push(...mk.look.flash);
     if (!later) return;
     this.arms.forEach((a, i) => a.mech.push(mk.look.arms[i]));
+    // The hot-streak skin copies the body too: rebuilt the next time it shows.
+    if (this.hotSkin) { this.hotSkin.removeFromParent(); this.hotSkin = null; }
     // The afterimages copy the body part for part: copy it again with the new look in it.
     for (const gh of this.ghosts) {
       gh.root.clear();
@@ -1159,6 +1175,42 @@ const SLIDE_HOLD_SKATE = 0.11, SLIDE_DONE_SKATE = 0.35;
 const SKATE_TURN = 1.35;
 const SLIDE_DONE = SLIDE_DONE_BIG; // the longest, for "not sliding" 
 const GHOSTS = 7;
+
+/** Hot streak skin: electric veins in world space (so they crawl as you move), plus a bright rim. */
+const HOT_SKIN_VERT = /* glsl */ `
+  varying vec3 vWorld; varying vec3 vN;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorld = wp.xyz;
+    vN = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }`;
+const HOT_SKIN_FRAG = /* glsl */ `
+  uniform float uTime; uniform float uAmt; uniform float uTier; uniform vec3 uColor;
+  varying vec3 vWorld; varying vec3 vN;
+  float hash(vec3 p) { return fract(sin(dot(p, vec3(17.1, 113.7, 51.3))) * 43758.5453); }
+  float noise(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    vec3 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash(i), hash(i + vec3(1, 0, 0)), u.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), u.x), u.y),
+               mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), u.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), u.x), u.y), u.z);
+  }
+  void main() {
+    // The current jumps: the vein pattern snaps to a new shape several times a second.
+    float jump = floor(uTime * (9.0 + 3.0 * uTier));
+    vec3 off = vec3(hash(vec3(jump, 1.0, 2.0)), hash(vec3(jump, 3.0, 4.0)), hash(vec3(jump, 5.0, 6.0))) * 40.0;
+    float n1 = noise(vWorld * 6.5 + off + vec3(0.0, -uTime * 2.0, 0.0));
+    float n2 = noise(vWorld * 12.0 + off.zxy);
+    float w = 0.07 + 0.025 * uTier;
+    float vein = 1.0 - smoothstep(0.0, w, abs(n1 - 0.5));
+    float fine = uTier >= 1.5 ? 1.0 - smoothstep(0.0, w * 0.6, abs(n2 - 0.5)) : 0.0;
+    vec3 view = normalize(cameraPosition - vWorld);
+    float rim = pow(1.0 - abs(dot(normalize(vN), view)), 2.5);
+    float flick = 0.7 + 0.3 * hash(vec3(floor(uTime * 30.0), 7.0, 9.0));
+    float a = (vein + 0.6 * fine) * flick + rim * (0.25 + 0.1 * uTier);
+    vec3 col = mix(uColor, vec3(1.0), 0.45 + 0.5 * vein);
+    gl_FragColor = vec4(col * a * uAmt * (0.9 + 0.25 * uTier), 1.0);
+  }`;
 const _white = new THREE.Color(0xffffff);
 
 /** Every object under root, in a fixed order (a clone lists its parts in the same order). */
