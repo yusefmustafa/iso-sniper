@@ -50,7 +50,8 @@ const url = `${base}?${q.toString().replace(/=(?=&|$)/g, '')}#${room}`;
   const read = () => page.evaluate(() => {
     const g = window.__iso, s = g.session;
     return {
-      mode: g.mode, lobby: g.lobby.kind, message: g.lobby.message ?? null, names: g.names, score: g.state.score, round: g.state.round,
+      mode: g.mode, lobby: g.lobby.kind, message: g.lobby.message ?? null, peers: g.mesh?.peers().length ?? 0,
+      seats: g.lobby.kind === 'room' ? g.lobby.slots.filter(Boolean).map((x) => `${x.name || '?'}${x.linked ? '' : ' (linking)'}${x.ready ? '' : ' (not ready)'}`) : null, names: g.names, score: g.state.score, round: g.state.round,
       net: s ? { frame: s.frame, local: s.local, owners: s.owners, ...s.stats, peers: s.peerStats() } : null,
     };
   }).catch(() => null);
@@ -69,7 +70,7 @@ const url = `${base}?${q.toString().replace(/=(?=&|$)/g, '')}#${room}`;
       samples.push({ t: Math.round((Date.now() - matchStart) / 1000), ...s.net, score: s.score, round: s.round });
       const n = s.net;
       console.log(`${String(samples.at(-1).t).padStart(4)}s frame ${n.frame} delay ${n.inputDelay} rollbacks ${n.rollbacks} (${n.rollbacksPerSec}/s) waited ${n.stalls} drops ${n.drops} desync ${n.desyncFrame} | ${n.peers.map((p) => `${Math.round(p.rttMs)}ms`).join(' ')} | score ${s.score.join('-')}`);
-    } else if (!matchStart) console.log('lobby:', s.lobby, s.message ?? '');
+    } else if (!matchStart) console.log('lobby:', s.lobby, s.message ?? '', `| ${s.peers} peers`, s.seats ? `| seats: ${s.seats.join(', ')}` : '');
     if (matchStart && s.mode !== 'online') { console.log('match ended:', s.message); break; }
     if (matchStart && Date.now() - matchStart > minutes * 60_000) break;
   }
