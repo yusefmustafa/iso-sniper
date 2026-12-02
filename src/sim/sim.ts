@@ -34,8 +34,8 @@ export function shotOrigin(x: number, z: number, aim: number) {
 /** The aim angle whose shot line (see shotOrigin) passes through the point (px, pz). */
 export function aimThrough(x: number, z: number, px: number, pz: number): number {
   const dx = px - x, dz = pz - z;
-  const d = Math.hypot(dx, dz);
-  const toward = Math.atan2(dz, dx);
+  const d = dhypot(dx, dz);
+  const toward = datan2(dz, dx);
   // The line runs MUZZLE_SIDE to the right of center, so turn a little left to put it on the point.
   return d > MUZZLE_SIDE * 2 ? toward - Math.asin(MUZZLE_SIDE / d) : toward;
 }

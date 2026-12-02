@@ -1005,7 +1005,8 @@ function tick() {
   if (mode === 'online' && session) {
     const me = session.state.players[session.local];
     kbm.aimAtFloor = me.grenadeShots > 0;
-    const cmd = BOT ? botCommand(session.local, session.state) : input.command(me);
+    // While the tab is hidden the player can't see or steer: stand still (keys and pads can stick when focus leaves).
+    const cmd = BOT ? botCommand(session.local, session.state) : document.hidden ? { ...emptyCommand(), aim: me.aim } : input.command(me);
     if (!BOT) cmd.aimDist = aimDistance(me, cmd, session.state);
     if (!BOT) cmd.wait = holdForTurn(session.state);
     if (playAgain) { cmd.start = true; playAgain = false; }
@@ -1269,13 +1270,34 @@ function botLobby(now: number) {
   }
 }
 
-if (BOT) {
-  // Hidden or minimized windows pause requestAnimationFrame. A worker's timer keeps the bot
-  // ticking so it doesn't freeze the match when its window is behind the game.
-  const src = 'setInterval(() => postMessage(0), 8);';
-  const ticker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
-  ticker.onmessage = () => { if (document.hidden) { if (WATCH) { advance(performance.now()); botLobby(performance.now()); } else botFrame(performance.now()); } };
+/**
+ * Hidden or minimized tabs pause requestAnimationFrame, and the main thread's own timers get
+ * throttled to once a second or less. An online match must keep ticking anyway: everyone else's
+ * game waits on our inputs, and after 10 s of silence they'd see "Lost connection". A worker's
+ * timer isn't throttled like that, so while the tab is hidden it drives the sim instead
+ * (alt-tab, a notification, switching apps on a phone that keeps the page alive).
+ * The bot tab has always relied on this; now every online player does.
+ */
+function startHiddenTicker() {
+  const src = 'let t = null; onmessage = (e) => { clearInterval(t); t = e.data ? setInterval(() => postMessage(0), 8) : null; };';
+  let ticker: Worker;
+  try { ticker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' }))); } catch { return; } // a strict CSP: rAF only
+  const wanted = () => document.hidden && (BOT || mode === 'online');
+  let on = false;
+  const sync = () => { const w = wanted(); if (w !== on) { on = w; ticker.postMessage(w); } };
+  ticker.onmessage = () => {
+    sync();
+    if (!document.hidden) return;
+    const now = performance.now();
+    if (BOT && !WATCH) botFrame(now);
+    else if (mode === 'online' || WATCH) { advance(now); if (WATCH) botLobby(now); }
+  };
+  document.addEventListener('visibilitychange', sync);
+  // The match can start (or end) while the tab is hidden: look again now and then.
+  setInterval(sync, 1000);
+  sync();
 }
+startHiddenTicker();
 
 // Opening a match link asks for a name first, then joins.
 const showInvite = () => { lobby = { kind: 'invite', name: myName, color: myColor, photo: myPhoto, on: onLobby }; };
