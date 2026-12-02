@@ -968,10 +968,27 @@ body.attract:not(.playing) .attract-bg { display: block; }
 .attract-veil { position: absolute; inset: 0; z-index: 1000; background:
   radial-gradient(ellipse 75% 70% at 50% 50%, transparent 35%, rgba(5,5,6, 0.72) 100%),
   linear-gradient(rgba(8,8,9, 0.14), rgba(8,8,9, 0.14)); }
-.attract-caption { position: absolute; z-index: 1001; left: 20px; bottom: 16px;
+.attract-caption { position: absolute; z-index: 1001; right: 20px; bottom: 16px; /* bottom-left is the volume control */
   font: 700 12px/1 var(--tac-font); letter-spacing: 0.22em; text-transform: uppercase; color: rgba(244,244,244, 0.42);
   opacity: 0; transition: opacity 0.8s ease 0.4s; }
 .attract-caption::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%;
   background: var(--red); vertical-align: 1px; box-shadow: 0 0 6px var(--red); }
 .attract-caption.on { opacity: 1; }
 @media (max-width: 900px), (max-height: 500px) { .attract-caption { display: none; } }
+
+/* Music volume: bottom-left corner of the menus and the results card (not during play). */
+.vol-widget { position: fixed; left: 14px; bottom: 14px; z-index: 1002; display: none; align-items: center; gap: 6px;
+  padding: 5px 10px 5px 5px; border-radius: 999px; background: rgba(10,10,11, 0.62); border: 1px solid rgba(255,255,255,0.14);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.vol-widget.on { display: flex; }
+.vol-widget .vol-mute { width: 30px; height: 30px; padding: 5px; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
+.vol-widget .vol-mute:hover { background: rgba(255,255,255,0.1); }
+.vol-widget .vol-mute svg { width: 100%; height: 100%; display: block; }
+.vol-widget input { width: 96px; accent-color: var(--red); cursor: pointer; }
+.vol-widget.muted .vol-mute { color: var(--red); }
+.vol-widget.muted input { opacity: 0.4; }
+/* Phones (and short screens): just the mute button, so it never covers the menu card. */
+@media (max-height: 500px), (max-width: 600px) {
+  .vol-widget { left: 10px; bottom: 10px; padding: 3px; }
+  .vol-widget input { display: none; }
+}
