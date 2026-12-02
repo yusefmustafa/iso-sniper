@@ -1,4 +1,5 @@
 import './style.css';
+import { allies, sideOf, TEAM_COLOR, TEAM_NAMES, teamsOn } from './sim/teams';
 import { config, type Config } from './config';
 import { BotBrain, type BotLevel } from './bot/brain';
 import { DEV_TOOLS, modeAllowed } from './devTools';
@@ -130,12 +131,12 @@ const COLOR_KEY = 'snipefight:color';
 let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ?? 0); return isColor(c) ? c : 0; } catch { return 0; } })();
 const saveColor = (c: number) => { myColor = c; if (BOT) return; try { localStorage.setItem(COLOR_KEY, String(c)); } catch { /* not saved */ } };
 const saveName = (n: string) => { myName = cleanName(n); if (BOT) return; try { localStorage.setItem(NAME_KEY, myName); } catch { /* not saved */ } };
-// The rules this browser last picked as host. A hosting bot tab can be told `&mode=hp`.
+// The rules this browser last picked as host. A hosting bot tab can be told `&mode=hp` (and `&teams=2`).
 const RULES_KEY = 'snipefight:rules3'; // 3: Blitz games 1:15 (2: five games on the Firing Range first (2026-11-30): old saved picks start over
 // Prod never hosts a dev-only mode, even if the dev build (same storage) saved one.
 const hostRules = (r: unknown): MatchRules => { const c = cleanRules(r); return modeAllowed(c.mode) ? c : { ...c, mode: DEFAULT_RULES.mode }; };
 let myRules: MatchRules = BOT
-  ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || DEFAULT_RULES.minutes, map: params.get('map') ?? undefined })
+  ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || DEFAULT_RULES.minutes, map: params.get('map') ?? undefined, teams: Number(params.get('teams')) || undefined })
   : (() => { try { return hostRules(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES); } catch { return { ...DEFAULT_RULES }; } })();
 const saveRules = (r: MatchRules) => { myRules = hostRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
 // The bot tab shares the player's storage too: it plays without a photo.
@@ -187,8 +188,8 @@ const offsets = Array.from({ length: MAX_PLAYERS }, () => ({ x: 0, z: 0 }));
 
 const roomFromHash = () => (/^#([a-z0-9]{4,32})$/.exec(location.hash)?.[1] ?? null);
 const linkFor = (room: string) => `${location.origin}${location.pathname}${location.search}#${room}`;
-/** The link to send: snipefight.com/N/#room, where N is how many are in the room now (1..3). Link previews
- *  never see the #room part, so the path picks the card ("N/4 players joined"); public/N/ goes straight on to the game. */
+/** The link to send: snipefight.com/N/#room, where N is how many are in the room now (1..5). Link previews
+ *  never see the #room part, so the path picks the card ("N/6 players joined"); public/N/ goes straight on to the game. */
 const shareLinkFor = (room: string, joined: number) => {
   const n = Math.max(1, Math.min(MAX_PLAYERS - 1, joined));
   return `${location.origin}${location.pathname.replace(/[^/]*$/, '')}${n}/${location.search}#${room}`;
@@ -248,6 +249,10 @@ function onLobby(id: string, value?: string) {
     room.addBot(settings.botLevel);
   } else if (id === 'removebot' && room && value !== undefined) {
     room.removeBot(Number(value));
+  } else if (id === 'team' && room && value !== undefined) {
+    // "slot:team": the host moves anyone, a guest only themselves.
+    const [slot, team] = value.split(':').map(Number);
+    room.setTeam(slot, team);
   } else if (id === 'copy' && lobby.kind === 'room' && roomId) {
     const joined = room ? room.state.slots.filter(Boolean).length : 1;
     const url = shareLinkFor(roomId, joined);
@@ -379,7 +384,7 @@ lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   }
   // No lock-on onto someone hidden in the brush (unless they're close).
   const hidden = (o: PlayerState) => Math.hypot(o.x - pos.x, o.z - pos.z) > BRUSH_SEE && concealed(state.arena, o);
-  const players: LockTarget[] = state.players.map((o) => ({ x: o.x, z: o.z, alive: o.hp > 0 && !hidden(o) }));
+  const players: LockTarget[] = state.players.map((o) => ({ x: o.x, z: o.z, alive: o.hp > 0 && !hidden(o) && !allies(state, me, o.id) })); // no lock on a teammate
   // Touch hip fire is always locked onto someone (F2 "Touch hip lock"). In the Practice Range the
   // pop-up targets are lockable too, for touch and controllers alike.
   const always = touchHip && settings.touchLock === 'always';
@@ -596,7 +601,8 @@ function startOnline(s: MatchSetup) {
   savedConfig = { ...config };
   Object.assign(config, s.config);
   names = s.slots.map((x) => x.name);
-  setPlayerColors(s.slots.map((x) => PALETTE[x.color]?.hex ?? PALETTE[0].hex));
+  // A team match dresses each team in its color (Red, Blue, Green) so you can tell friend from foe.
+  setPlayerColors(s.slots.map((x, i) => PALETTE[teamsOn(s.rules) ? TEAM_COLOR[s.rules.team![i]] ?? x.color : x.color]?.hex ?? PALETTE[0].hex));
   matchSeed = s.seed;
   state = createGame({ seed: s.seed, players: s.slots.length, rules: s.rules });
   // With three or more people, one bad connection shouldn't hold everyone up: the host swaps them for a bot.
@@ -875,11 +881,14 @@ function handleEvents(events: SimEvent[]) {
     }
     if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? (state.eight ? 'BREAK' : 'FIGHT') : String(e.secondsLeft), '', e.secondsLeft === 0 ? 0.6 : 0.9);
     // Practice names the colors ("ORANGE WINS"); online uses the players' names.
-    const winner = names[('player' in e ? e.player : 0) as number]?.toUpperCase();
+    // A team match names the team ("RED TEAM WINS").
+    const teams = teamsOn(state.rules);
+    const who = ('player' in e ? e.player : 0) as number;
+    const winner = teams && (e.type === 'roundWon' || e.type === 'matchWon') ? `${TEAM_NAMES[sideOf(state, who)]?.toUpperCase()} TEAM` : names[who]?.toUpperCase();
     if (e.type === 'bumped') lastBumpedBy[e.player] = e.kind;
     if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(e.by === e.player ? `${tag(e.player)} ${ENV_DEATH[lastBumpedBy[e.player] ?? ''] ?? 'got run over'}${blitz ? ' (−1)' : ''}` : `${tag(e.by)} eliminated ${tag(e.player)}`);
     if (e.type === 'overtime') hud.flash('OVERTIME', pool ? 'TIED ON POINTS · NEXT POINT WINS' : 'TIED ON KILLS · NEXT KILL THAT BREAKS THE TIE WINS', 2.2);
-    if (e.type === 'roundWon') hud.flash(`${winner} WINS`, ffa ? 'LAST ONE STANDING' : `${e.score[0]} - ${e.score[1]}`, 2);
+    if (e.type === 'roundWon') hud.flash(`${winner} WINS`, teams ? 'LAST TEAM STANDING' : ffa ? 'LAST ONE STANDING' : `${e.score[0]} - ${e.score[1]}`, 2);
     if (e.type === 'matchWon' && state.eight) hud.flash(`${winner} WINS THE RACK`, '', 2.8);
     else if (e.type === 'matchWon' && state.series) hud.flash(`${winner} WINS GAME ${state.series.game + 1}`, e.timeUp ? 'TIME\'S UP' : 'OVERTIME KILL', 2.4); // the standings follow
     else if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, e.timeUp ? 'TIME\'S UP' : pool && !state.blitz?.overtime ? 'SANK THE 8' : '', 2.8); // the results card follows

@@ -304,7 +304,8 @@ export interface MatchStats {
   pickups: number[]; // power-ups collected
 }
 
-export const MAX_PLAYERS = 4;
+/** Up to six players in a room (yusef, 2026-12-02; was four). */
+export const MAX_PLAYERS = 6;
 
 const zeros = (n: number) => Array.from({ length: n }, () => 0);
 export const emptyStats = (n = 2): MatchStats => ({ shots: zeros(n), hits: zeros(n), charged: zeros(n), longest: zeros(n), kills: zeros(n), deaths: zeros(n), pickups: zeros(n) });
@@ -324,6 +325,10 @@ export interface MatchRules {
   hp: number; // HP mode: health per player (1, 3 or 5)
   minutes: number; // Blitz: length of each game, in 15 second steps (1 to 10 minutes)
   map?: string; // Blitz and HP: a map id from MAP_ORDER, or 'random' (picked from the match seed)
+  /** Blitz and HP: 0 (or missing) every player for themselves, else how many teams (2 or 3). See sim/teams.ts. */
+  teams?: number;
+  /** Each player slot's team (0-based), set by the host when the match starts. */
+  team?: number[];
 }
 export const HP_CHOICES = [1, 3, 5];
 export const MINUTES_MIN = 1;
@@ -343,7 +348,14 @@ export function cleanRules(r: unknown): MatchRules {
   const m = Math.round(Number(o.minutes) / MINUTES_STEP) * MINUTES_STEP;
   const minutes = Number.isFinite(m) ? Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) : DEFAULT_RULES.minutes;
   const map = typeof o.map === 'string' && (o.map === 'random' || MAP_IDS.includes(o.map)) ? o.map : DEFAULT_RULES.map;
-  return { mode, hp, minutes, map };
+  const out: MatchRules = { mode, hp, minutes, map };
+  // Teams: Blitz and HP only.
+  const teams = Number(o.teams);
+  if ((mode === 'blitz' || mode === 'hp') && (teams === 2 || teams === 3)) {
+    out.teams = teams;
+    if (Array.isArray(o.team)) out.team = o.team.slice(0, MAX_PLAYERS).map((t) => (Number.isInteger(t) && t >= 0 && t < teams ? t : 0));
+  }
+  return out;
 }
 
 /**
