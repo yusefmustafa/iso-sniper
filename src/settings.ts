@@ -16,7 +16,7 @@ export interface Settings {
    */
   aimStyle: 'cone' | 'crosshair' | 'crosshairLine';
   /** Game rule: hip spread follows speed (tight standing still, wide sprinting). Online, the host's pick. */
-  hipBloom: 'off' | 'on';
+  bloom: 'off' | 'light' | 'normal' | 'strong';
   /** 'cursor': the hip-fire cone ends at the cursor. 'full': it runs on to the first wall, as the bullet does. */
   coneLength: 'cursor' | 'full';
   /** With the full cone (which always runs to the arena edge): grey out the part behind cover, or color all of it. */
@@ -114,7 +114,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'ready', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', bloom: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'ready', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotKills: '2-3-5', hotLook: 'surge',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1 };
 
@@ -225,9 +225,9 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'cone', label: 'Cone' }, { value: 'crosshair', label: 'Crosshair' }, { value: 'crosshairLine', label: 'Crosshair + line' }],
   },
   {
-    key: 'hipBloom', label: 'Spread grows with speed', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). On: hip spread is 5° standing still, 12° walking, 16° sprinting, and the crosshair or cone grows and shrinks with it. Off: always 12°.',
-    options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
+    key: 'bloom', label: 'Spread grows with speed', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). The faster you move, the wider the hip spread, like CoD; the crosshair shows the exact spread. It jumps up the moment you speed up and shrinks back over a moment after you slow down. Light: 5° still, 12° walking, 16° sprinting/rolling, fast recovery. Normal: 4° / 12° / 22°, recovers in about half a second. Strong: 3° / 14° / 28°, slow recovery. Off: always 12°. Aim (the laser) is never affected. Fine-tune in the ` panel (Shooting).',
+    options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
   },
   {
     key: 'coneLength', label: 'Hip-fire cone', dev: true,

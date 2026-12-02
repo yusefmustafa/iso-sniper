@@ -51,7 +51,7 @@ export function hashState(s: GameState): number {
     nums.push(p.x, p.z, p.vx, p.vz, p.aim, p.hp, STANCES.indexOf(p.stance), +p.ads, p.adsTicks, p.boltTicks, p.boltTotalTicks, p.gunRaiseTicks,
       p.rollTicks, p.rollDirX, p.rollDirZ, p.rollCooldownTicks, p.sinceRollTicks, p.fireBuffer, p.rollBuffer,
       p.knockX, p.knockZ, p.knockTicks, p.stunTicks, p.invulnTicks, +p.adsLock, p.sprintRamp, p.sprintBlockTicks, +p.prevFire, +p.prevRoll,
-      p.phaseCharges, +p.rollPhased, p.railshotShots, p.grenadeShots, p.ricochetShots, p.tripwireShots, p.shield, p.fpsrailShots, p.railWindTicks, p.aimDist, p.rollTotalTicks, p.streak);
+      p.phaseCharges, +p.rollPhased, p.railshotShots, p.grenadeShots, p.ricochetShots, p.tripwireShots, p.shield, p.fpsrailShots, p.railWindTicks, p.aimDist, p.rollTotalTicks, p.streak, p.bloom);
   }
   const bytes = new Uint8Array(new Float64Array(nums).buffer);
   let h = 0x811c9dc5;
