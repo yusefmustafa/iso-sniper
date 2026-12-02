@@ -5,10 +5,12 @@ import { jet, shade } from './props';
 import type { ThemeFn } from './theme';
 
 /**
- * Airport: inside the terminal on a bright morning. A security checkpoint across the middle
+ * Airport: inside the terminal at sunset (yusef 2026-12-02: the bright morning was too bright). A security checkpoint across the middle
  * (x-ray belts with bags riding through), rows of gate seating, check-in desks, a duty free
- * shop, big columns. A wall of glass on the far side looks out on jets at their gates; the
- * departures board flips; electric carts beep their way round the concourse.
+ * shop, big columns. A wall of glass on the far side looks out on jets at their gates and, past
+ * them, jets climbing out and coming in low over the gates (visual only; the camera only sees
+ * a strip past the glass, so they pass close). The departures
+ * board flips; electric carts beep their way round the concourse.
  */
 
 const STEEL = 0xb8c0c8, DARKSTEEL = 0x4a5058, BLUE = 0x2a6ab8, SEAT = 0x2a3a5a;
@@ -158,7 +160,7 @@ export const airport: ThemeFn = (ctx) => {
   kit.box(0, 0, -hz - 0.15, W + 0.4, 0.3, 0.3, DARKSTEEL, { mat: 'metal' });
   kit.box(0, H, -hz - 0.15, W + 0.4, 0.3, 0.3, DARKSTEEL, { mat: 'metal' });
   kit.box(0, 2.6, -hz - 0.15, W + 0.4, 0.08, 0.16, DARKSTEEL, { mat: 'metal' });
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ color: 0xbfe0f8, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.18, depthWrite: false }));
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ color: 0xf8c8a0, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.16, depthWrite: false }));
   glass.position.set(0, H / 2, -hz - 0.16);
   group.add(glass);
   // Outside: the apron, jets nosed in at their gates, jet bridges, a tug.
@@ -232,8 +234,27 @@ export const airport: ThemeFn = (ctx) => {
     group.add(g);
     riders.push({ m: g, b, t: i / 3 });
   }
-  // Sunlight through the glass: long bright patches on the floor.
-  for (let x = -hx + 1.5; x < hx; x += 6) group.add(lightPool(x + 2, -hz + 3.5, 3.2, 0xfff4e0, 0.12));
+  // Low sun through the glass: long warm patches on the floor, and the sun itself on the horizon.
+  for (let x = -hx + 1.5; x < hx; x += 6) group.add(lightPool(x + 2, -hz + 4.5, 3.6, 0xffa860, 0.14));
+  group.add(glowSprite(-70, 6, -hz - 130, 70, 0xffa050, 0.75));
+  group.add(glowSprite(-70, 6, -hz - 130, 22, 0xfff0c0, 0.9));
+
+  // Jets climbing out and coming in, low over the gates (visual only): one every 10 s, alternating.
+  // Each crosses in 9 s, just over the jet bridges; the camera barely sees past the glass, but the
+  // low sun throws their long shadows in across the terminal floor.
+  const FLY_Z = -hz - 12, PER = 20, CROSS = 9;
+  const jets = [0x2a5ab8, 0xe8a020].map((liv, i) => {
+    const g = new THREE.Group();
+    const k = new Kit(g);
+    jet(k, 22, liv);
+    k.flush();
+    g.add(glowSprite(22 * 0.46, 1.9, 0, 3, 0xfff0d0, 0.9)); // landing light
+    const strobe = glowSprite(-22 * 0.02, 1.9, 22 * 0.44, 1.4, 0xffffff, 0);
+    g.add(strobe);
+    group.add(g);
+    g.visible = false;
+    return { g, strobe, dep: i === 0, off: i * 10 };
+  });
   void low;
 
   const mover = (m: MoverDef) => {
@@ -251,10 +272,26 @@ export const airport: ThemeFn = (ctx) => {
 
   let boardT = 0;
   return {
-    look: { bg: 0xb8bcc2, fog: [0xc8ccd2, 70, 170], hemi: [0xffffff, 0x8a8e94, 1.35], sun: [0xfff4e4, 2.5], sunPos: [-10, 26, -14], exposure: 1.0 },
+    // Sunset: a low warm sun from the far side, through the glass; a dusky fill.
+    look: { bg: 0xd8875e, fog: [0xc8805e, 70, 180], hemi: [0xffe2cc, 0x4a4250, 1.15], sun: [0xffb070, 2.3], sunPos: [-18, 12, -26], exposure: 1.0 },
     mover,
     update: (f) => {
       tickWind(f.time);
+      for (const fl of jets) {
+        const u = (((f.time - 1 - fl.off) % PER) + PER) % PER / CROSS; // 0..1 while crossing
+        fl.g.visible = u < 1;
+        if (!fl.g.visible) continue;
+        if (fl.dep) { // climbing out to the right
+          const x = -60 + 130 * u;
+          fl.g.position.set(x, 6 + 6 * u, FLY_Z);
+          fl.g.rotation.set(0, 0, 0.16);
+        } else { // coming in from the right, nose a touch up
+          const x = 70 - 130 * u;
+          fl.g.position.set(x, 12 - 5 * u, FLY_Z - 2);
+          fl.g.rotation.set(0, Math.PI, 0.06);
+        }
+        (fl.strobe.material as THREE.SpriteMaterial).opacity = (f.time * 1.3 + fl.off) % 1 < 0.08 ? 1 : 0;
+      }
       for (const r of riders) {
         r.t = (r.t + f.dt * 0.12) % 1;
         r.m.position.set(r.b.x - r.b.w / 2 + 0.25 + r.t * (r.b.w - 0.5), 0.73, r.b.z);
