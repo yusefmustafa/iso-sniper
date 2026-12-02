@@ -4,6 +4,7 @@ import type { NetMessage } from './channel';
 import { Handlers, type Mesh } from './mesh';
 import { packFast, unpackFast } from './wire';
 import { MAX_PLAYERS } from '../sim/types';
+import { track } from '../analytics';
 
 /**
  * Online transport: direct WebRTC connections between every pair of browsers
@@ -48,10 +49,17 @@ export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void,
   let failTimer: ReturnType<typeof setTimeout> | null = null;
   let room: ReturnType<typeof joinRoom> | null = null;
   let send: ((msg: Wire, tid: string) => Promise<unknown>) | null = null;
+  // Connection numbers for the anonymous stats (analytics.ts): the reason they exist is to learn
+  // how many players connect directly, how many need the TURN relay, and how many can't connect.
+  let joinedAt = 0;
+  let hasTurn = false;
+  let connectedOnce = false;
 
   const sendTo = (tid: string, msg: Wire) => { void send?.(msg, tid).catch(() => {}); };
 
   const start = (turnConfig: Awaited<ReturnType<typeof getTurnServers>>) => {
+    joinedAt = performance.now();
+    hasTurn = turnConfig.length > 0;
     room = joinRoom({
       appId: APP_ID,
       ...(relayUrls ? { relayConfig: { urls: relayUrls } } : {}),
@@ -79,6 +87,8 @@ export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void,
           } catch { fast = null; } // fall back to the reliable channel
         }
         byId.set(m.id, { tid: ctx.peerId, fast });
+        if (pc) reportPath(pc, Math.round(performance.now() - joinedAt), !connectedOnce, hasTurn, byId.size);
+        connectedOnce = true;
         h.join.forEach((c) => c(m.id));
         return;
       }
@@ -101,7 +111,8 @@ export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void,
       // One peer we can't reach isn't the end: with six in a room, others may still be connecting
       // (2026-12-02 stress test: the host quit on one early failure while four guests were linking up).
       // Give up only if we still reach nobody a while later.
-      else if (e.code === 'peer-connect-failed' && !failTimer) {
+      if (e.code === 'peer-connect-failed') track('peer_failed', { turn: e.turnConfigured, peers: byId.size, ms: Math.round(performance.now() - joinedAt) });
+      if (e.code === 'peer-connect-failed' && !failTimer) {
         failTimer = setTimeout(() => { failTimer = null; if (!closed && byId.size === 0) onStatus('failed'); }, FAIL_GRACE_MS);
       }
     });
@@ -125,4 +136,27 @@ export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void,
     onPeerLeave: (cb) => { h.leave.push(cb); },
     close: () => { closed = true; if (failTimer) clearTimeout(failTimer); void room?.leave(); },
   };
+}
+
+/**
+ * Which way a new link goes, read from WebRTC's own stats: 'direct' (host or STUN candidates) or
+ * 'relay' (through TURN). Reported once per peer as `peer_connected`.
+ */
+function reportPath(pc: RTCPeerConnection, ms: number, first: boolean, turn: boolean, peers: number, tries = 0) {
+  void pc.getStats().then((stats) => {
+    let pair: RTCIceCandidatePairStats | undefined;
+    stats.forEach((r) => {
+      if (r.type === 'transport' && r.selectedCandidatePairId) pair = stats.get(r.selectedCandidatePairId) as RTCIceCandidatePairStats;
+    });
+    // Firefox has no transport stats: its chosen pair is the one marked selected (or nominated and succeeded).
+    if (!pair) stats.forEach((r) => { if (r.type === 'candidate-pair' && ((r as { selected?: boolean }).selected || (r.nominated && r.state === 'succeeded'))) pair ??= r as RTCIceCandidatePairStats; });
+    if (!pair && tries < 3) { setTimeout(() => reportPath(pc, ms, first, turn, peers, tries + 1), 1000); return; }
+    const local = pair ? stats.get(pair.localCandidateId) as { candidateType?: string; protocol?: string; relayProtocol?: string } | undefined : undefined;
+    const remote = pair ? stats.get(pair.remoteCandidateId) as { candidateType?: string } | undefined : undefined;
+    const l = local?.candidateType ?? 'unknown', r = remote?.candidateType ?? 'unknown';
+    track('peer_connected', {
+      path: !pair ? 'unknown' : l === 'relay' || r === 'relay' ? 'relay' : 'direct',
+      local: l, remote: r, protocol: local?.relayProtocol ?? local?.protocol ?? '', ms, first, turn, peers,
+    });
+  }, () => track('peer_connected', { path: 'unknown', ms, first, turn, peers }));
 }

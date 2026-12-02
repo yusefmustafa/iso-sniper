@@ -1,3 +1,4 @@
+import { analytics, setStatsAllowed, statsAllowed, track } from './analytics';
 import { isTouchDevice } from './input/touch';
 import { aimSens, SENS_MAX, SENS_MIN } from './input/sensitivity';
 import { DEV_TOOLS } from './devTools';
@@ -474,12 +475,17 @@ export class SettingsUi {
     };
     const audio = vol('music', 'Music', `Lofi on the menu and in matches. Saved on this device. ${MUSIC_CREDIT}.`)
       + vol('sfx', 'Sound effects', 'Shots, hits, power-ups and the countdown. Saved on this device.');
-    this.panel.innerHTML = `<h2>Settings</h2>${audio}${sens}${rows(false)}
+    const stats = `
+      <div class="row"><div class="label">Anonymous stats<small>Counts plays, maps and connection problems so we can fix them. No cookies, names or IP addresses. Saved on this device.</small></div>
+        <div class="seg">${[['on', 'On'], ['off', 'Off']].map(([v, l]) => `<button data-stats="${v}" class="${(statsAllowed() ? 'on' : 'off') === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+      </div>`;
+    this.panel.innerHTML = `<h2>Settings</h2>${audio}${sens}${rows(false)}${stats}
       ${DEV_TOOLS ? `<h3>Dev: feel testing<small>Changes apply instantly. F2 opens this mid-match. For the numbers, press \` for the tuning panel.</small></h3>${rows(true)}` : ''}
       <button class="done">Done</button>`;
     this.panel.querySelectorAll<HTMLButtonElement>('button[data-key]').forEach((b) => b.addEventListener('click', () => {
       (settings as unknown as Record<string, string>)[b.dataset.key!] = b.dataset.value!;
       save();
+      track('settings_changed', { key: b.dataset.key, value: b.dataset.value });
       this.render();
     }));
     this.panel.querySelectorAll<HTMLInputElement>('input[data-vol]').forEach((input) => input.addEventListener('input', () => {
@@ -495,6 +501,13 @@ export class SettingsUi {
     this.panel.querySelectorAll<HTMLButtonElement>('button[data-mute]').forEach((b) => b.addEventListener('click', () => {
       const key = b.dataset.mute as 'music' | 'sfx';
       setAudioPrefs({ [`${key}Muted`]: !audioPrefs[`${key}Muted`] });
+      track('settings_changed', { key: `${key}Muted`, value: String(audioPrefs[`${key}Muted`]) });
+      this.render();
+    }));
+    this.panel.querySelectorAll<HTMLButtonElement>('button[data-stats]').forEach((b) => b.addEventListener('click', () => {
+      const on = b.dataset.stats === 'on';
+      if (!on) analytics.disable(); // stops now; turning it back on counts from the next visit
+      setStatsAllowed(on);
       this.render();
     }));
     const slider = this.panel.querySelector<HTMLInputElement>('input[data-sens]')!;

@@ -91,6 +91,11 @@ No key or token ever needs to be pasted into chat or into the repo.
 
 ---
 
+### Anonymous stats
+
+Web Analytics and the events Worker (`/api/e`, stats page at `/dev/stats`) have their own guide:
+[analytics.md](analytics.md).
+
 ### Notes
 
 - Free TURN usage is generous (1,000 GB/month on Cloudflare's free tier); only players who can't
