@@ -81,7 +81,7 @@ function encode(map, dir) {
     for (let f = 0; f < lead / per; f++) await page.evaluate((k) => window.__reel.frame(k), per);
     for (let f = 0; f < CLIP * FPS; f++) {
       await page.evaluate((k) => window.__reel.frame(k), per);
-      await page.screenshot({ path: path.join(dir, `${String(f).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 95 });
+      await page.screenshot({ path: path.join(dir, `${String(f).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 95, timeout: 180000 });
     }
     encode(map, dir);
   }

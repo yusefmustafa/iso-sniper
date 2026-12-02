@@ -47,7 +47,7 @@ const only = process.argv.slice(2);
   const cursor = { x: 640, y: 360 };
   const moveTo = async (x, y) => { cursor.x = x; cursor.y = y; await mouse.move(x, y); };
 
-  await page.goto('http://localhost:5179/');
+  await page.goto(process.env.URL || 'http://localhost:5179/');
   await W(1500);
   await page.click('[data-id=practice]'); await W(500);
   await page.evaluate(() => window.__snipe.practiceMap('range')); await W(2500);
