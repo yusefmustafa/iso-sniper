@@ -206,6 +206,11 @@ export interface MoverDef {
    * runs into players while it rolls (KEYED_ROLL), so a ball at rest is plain cover.
    */
   keys?: { t: number; x: number; z: number }[];
+  /**
+   * A keyed mover that plays once a round (the Highrise helicopter crash): its period counts from
+   * the start of the round (resetRound re-times it), and is long enough to never come round again.
+   */
+  once?: boolean;
   /** Keyed movers: ticks of the period it's struck (a clack) or comes off a cushion, for the sound. */
   hits?: { t: number; speed: number; cue: boolean }[];
 }

@@ -111,6 +111,10 @@ export function resetRound(state: GameState, cfg: Config = defaultConfig) {
   resetPickups(state, cfg); // HP mode: every round starts with a clean floor
   state.beast = undefined; // the Lab's creature is back in its tank (a new one is made on the first tick played)
   state.horde = undefined; // the Mansion's zombies: a fresh night
+  // Movers that play once a round (the Highrise crash) start over. A new arena object, not an
+  // edit, so a snapshot from before the reset keeps the old timing (rollback).
+  const ms = state.arena.movers;
+  if (ms?.some((m) => m.once)) state.arena = { ...state.arena, movers: ms.map((m) => (m.once ? { ...m, offset: -state.tick } : m)) };
   state.phase = 'countdown';
   state.phaseTicks = secToTicks(cfg.countdownTime, cfg);
   state.events.push({ type: 'roundStart', round: state.round });
