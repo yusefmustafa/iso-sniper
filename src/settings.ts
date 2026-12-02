@@ -94,7 +94,8 @@ export interface Settings {
   sensV?: number;
 }
 
-const KEY = 'snipefight:settings:v15'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail, v12 long-stride sprint, v13 full sprint, v14 faster roll cooldown, v15 faster touch Aim)
+const KEY = 'snipefight:settings:v16'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail, v12 long-stride sprint, v13 full sprint, v14 faster roll cooldown, v15 faster touch Aim, v16 Raptor armor body)
+const V15_KEY = 'snipefight:settings:v15'; // carried over, minus the body look (every older key drops it too)
 const V14_KEY = 'snipefight:settings:v14'; // carried over, minus the touch Aim speed
 const V13_KEY = 'snipefight:settings:v13'; // carried over, minus the roll cooldown
 const V12_KEY = 'snipefight:settings:v12'; // carried over, minus the sprint body
@@ -107,7 +108,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'ready', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'ready', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1 };
 
@@ -115,6 +116,16 @@ function load(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) return { ...defaults, ...JSON.parse(raw) };
+    const old = loadOld();
+    if (old) { old.bodyStyle = defaults.bodyStyle; return old; }
+  } catch { /* storage unavailable: use defaults */ }
+  return { ...defaults };
+}
+/** Settings saved under an older key (each path drops what changed since). */
+function loadOld(): Settings | null {
+  try {
+    const v15 = localStorage.getItem(V15_KEY);
+    if (v15) return { ...defaults, ...JSON.parse(v15) };
     const v14 = localStorage.getItem(V14_KEY);
     if (v14) { const saved = JSON.parse(v14); delete saved.touchAimSpeed; return { ...defaults, ...saved }; }
     const v13 = localStorage.getItem(V13_KEY);
@@ -138,7 +149,7 @@ function load(): Settings {
       return { ...defaults, ...saved };
     }
   } catch { /* storage unavailable: use defaults */ }
-  return { ...defaults };
+  return null;
 }
 
 export const settings: Settings = load();
