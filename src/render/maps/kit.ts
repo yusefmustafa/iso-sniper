@@ -22,11 +22,9 @@ export interface PartOpts {
   shadow?: boolean; // casts a shadow (default true)
   rx?: number; ry?: number; rz?: number;
   emissive?: number; // only with mat 'glow': the glow color (defaults to the color)
-  /** Per-vertex tint: called with each vertex's baked position; may change the color in place. */
-  paint?: (x: number, y: number, z: number, c: THREE.Color) => void;
 }
 
-type Entry = { geo: THREE.BufferGeometry; color: THREE.Color; mat: MatKind | THREE.Material; shadow: boolean; emissive?: THREE.Color; paint?: PartOpts['paint'] };
+type Entry = { geo: THREE.BufferGeometry; color: THREE.Color; mat: MatKind | THREE.Material; shadow: boolean; emissive?: THREE.Color };
 
 /** Seeded random numbers (render only, so every viewer sees the same set dressing). */
 export function rng(seed: number) {
@@ -89,7 +87,7 @@ export class Kit {
     g.applyMatrix4(this.top.clone().multiply(m));
     geo.dispose();
     const c = new THREE.Color(color);
-    this.entries.push({ geo: g, color: c, mat: o.mat ?? 'matte', shadow: o.shadow ?? true, emissive: o.emissive !== undefined ? new THREE.Color(o.emissive) : undefined, paint: o.paint });
+    this.entries.push({ geo: g, color: c, mat: o.mat ?? 'matte', shadow: o.shadow ?? true, emissive: o.emissive !== undefined ? new THREE.Color(o.emissive) : undefined });
   }
 
   /** A box whose BOTTOM sits at y. */
@@ -126,10 +124,7 @@ export class Kit {
       const n = e.geo.attributes.position.count;
       const cols = new Float32Array(n * 3);
       const c = e.emissive ?? e.color;
-      if (e.paint) {
-        const pos = e.geo.attributes.position, t = new THREE.Color();
-        for (let i = 0; i < n; i++) { t.copy(c); e.paint(pos.getX(i), pos.getY(i), pos.getZ(i), t); cols[i * 3] = t.r; cols[i * 3 + 1] = t.g; cols[i * 3 + 2] = t.b; }
-      } else for (let i = 0; i < n; i++) { cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b; }
+      for (let i = 0; i < n; i++) { cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b; }
       e.geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
       const mat = typeof e.mat === 'string' ? Kit.material(e.mat) : e.mat;
       const key = `${mat.uuid}:${e.shadow}`;
