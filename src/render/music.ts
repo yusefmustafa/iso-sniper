@@ -1,9 +1,10 @@
 import { musicGain, onAudioPrefs } from '../audioPrefs';
 import menuFamilies from '../assets/music/menu-families.mp3';
+import matchBreath from '../assets/music/match-breath.mp3';
 
 /**
- * Background music: CC0 lofi by HoliznaCC0 (src/assets/music, credits in CREDITS.md). The menu plays "Families",
- * yusef's pick (2026-12-02). In-game tracks are still being picked, so with none listed matches play no music.
+ * Background music: CC0 lofi by HoliznaCC0 (src/assets/music, credits in CREDITS.md). The menu plays "Families" and
+ * matches play "Breath", yusef's picks (2026-12-02). With MATCH_TRACKS empty, matches would play no music.
  *
  * The menu loop plays on the front screens and the results card. A match track starts on the match's "FIGHT" tick and
  * plays from where the sim clock says it should be, so everyone in the match hears the same bar at the same time with
@@ -14,7 +15,7 @@ import menuFamilies from '../assets/music/menu-families.mp3';
  */
 // Imported, so each build gives the files content-hashed names: a regenerated track is never served stale from a cache.
 export const MENU_TRACK = menuFamilies;
-export const MATCH_TRACKS: string[] = [];
+export const MATCH_TRACKS: string[] = [matchBreath]; // every match, from FIGHT (yusef's pick, 2026-12-02)
 
 /** Where the music should be. `match`: the track and the sim tick it started on. */
 export type MusicScene =
