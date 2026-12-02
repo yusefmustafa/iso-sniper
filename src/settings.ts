@@ -1,6 +1,7 @@
 import { isTouchDevice } from './input/touch';
 import { aimSens, SENS_MAX, SENS_MIN } from './input/sensitivity';
 import { DEV_TOOLS } from './devTools';
+import { audioPrefs, setAudioPrefs } from './audioPrefs';
 
 /**
  * Player preferences (display only, never sent to the sim or the other player).
@@ -84,9 +85,11 @@ export interface Settings {
   powerupNames: 'on' | 'off';
   /**
    * How far the aim turns for a turn of the aim stick (touch, controller) or a mouse move, 0.5..1.5.
-   * Phones and tablets start at 0.85 (the first feel minus 15%), everything else at 1.
+   * Everything starts at 1 (phones and tablets started at 0.85 until 2026-12-01).
    */
   aimSensitivity: number;
+  /** 2: the phone default moved from 85% to 100% (a saved 85%, the old default, is moved up once). */
+  sensV?: number;
 }
 
 const KEY = 'snipefight:settings:v15'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail, v12 long-stride sprint, v13 full sprint, v14 faster roll cooldown, v15 faster touch Aim)
@@ -104,7 +107,7 @@ const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', hipBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'ronin', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock',
-  powerupLook: 'badge', powerupNames: 'on', aimSensitivity: isTouchDevice() ? 0.85 : 1 };
+  powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1 };
 
 function load(): Settings {
   try {
@@ -139,6 +142,12 @@ function load(): Settings {
 export const settings: Settings = load();
 const clampSens = (v: unknown) => (typeof v === 'number' && isFinite(v) ? Math.min(SENS_MAX, Math.max(SENS_MIN, v)) : defaults.aimSensitivity);
 settings.aimSensitivity = clampSens(settings.aimSensitivity);
+// 2026-12-01 (yusef): phones default to 100% like everything else. A phone still on the old 85%
+// default moves up once; a sensitivity someone picked themselves stays.
+if (settings.sensV !== 2) {
+  if (isTouchDevice() && Math.abs(settings.aimSensitivity - 0.85) < 1e-6) settings.aimSensitivity = 1;
+  settings.sensV = 2;
+}
 aimSens.value = settings.aimSensitivity;
 
 function save() {
@@ -405,16 +414,41 @@ export class SettingsUi {
     const rows = (dev: boolean) => choices.filter((c) => !!c.dev === dev).map(row).join('');
     const pct = (v: number) => `${Math.round(v * 100)}%`;
     const sens = `
-      <div class="row"><div class="label">Aim sensitivity<small>How far your aim turns when you turn the aim stick (touch or controller) or move the mouse, for hip fire and Aim. Lower is steadier for small corrections. Phones start at 85%.</small></div>
+      <div class="row"><div class="label">Aim sensitivity<small>How far your aim turns when you turn the aim stick (touch or controller) or move the mouse, for hip fire and Aim. Lower is steadier for small corrections.</small></div>
         <div class="slider"><input type="range" data-sens min="${SENS_MIN * 100}" max="${SENS_MAX * 100}" step="5" value="${Math.round(settings.aimSensitivity * 100)}"><output>${pct(settings.aimSensitivity)}</output>
           <button data-sens-reset${settings.aimSensitivity === defaults.aimSensitivity ? ' hidden' : ''}>Reset</button></div>
       </div>`;
-    this.panel.innerHTML = `<h2>Settings</h2>${sens}${rows(false)}
+    const vol = (key: 'music' | 'sfx', label: string, hint: string) => {
+      const muted = audioPrefs[`${key}Muted`];
+      return `
+      <div class="row"><div class="label">${label}<small>${hint}</small></div>
+        <div class="slider${muted ? ' muted' : ''}" data-vol-row="${key}"><input type="range" data-vol="${key}" min="0" max="100" step="5" value="${Math.round(audioPrefs[key] * 100)}" aria-label="${label} volume"><output>${pct(audioPrefs[key])}</output>
+          <button data-mute="${key}" class="${muted ? 'on' : ''}" aria-pressed="${muted}">${muted ? 'Muted' : 'Mute'}</button></div>
+      </div>`;
+    };
+    const audio = vol('music', 'Music', 'Lofi on the menu and in matches. Saved on this device.')
+      + vol('sfx', 'Sound effects', 'Shots, hits, power-ups and the countdown. Saved on this device.');
+    this.panel.innerHTML = `<h2>Settings</h2>${audio}${sens}${rows(false)}
       ${DEV_TOOLS ? `<h3>Dev: feel testing<small>Changes apply instantly. F2 opens this mid-match. For the numbers, press \` for the tuning panel.</small></h3>${rows(true)}` : ''}
       <button class="done">Done</button>`;
     this.panel.querySelectorAll<HTMLButtonElement>('button[data-key]').forEach((b) => b.addEventListener('click', () => {
       (settings as unknown as Record<string, string>)[b.dataset.key!] = b.dataset.value!;
       save();
+      this.render();
+    }));
+    this.panel.querySelectorAll<HTMLInputElement>('input[data-vol]').forEach((input) => input.addEventListener('input', () => {
+      const key = input.dataset.vol as 'music' | 'sfx';
+      // Moving the slider turns the sound back on.
+      setAudioPrefs({ [key]: Number(input.value) / 100, [`${key}Muted`]: false });
+      const row = this.panel.querySelector<HTMLElement>(`[data-vol-row="${key}"]`)!;
+      row.classList.remove('muted');
+      row.querySelector('output')!.textContent = pct(audioPrefs[key]);
+      const b = row.querySelector<HTMLButtonElement>('button[data-mute]')!;
+      b.classList.remove('on'); b.textContent = 'Mute'; b.setAttribute('aria-pressed', 'false');
+    }));
+    this.panel.querySelectorAll<HTMLButtonElement>('button[data-mute]').forEach((b) => b.addEventListener('click', () => {
+      const key = b.dataset.mute as 'music' | 'sfx';
+      setAudioPrefs({ [`${key}Muted`]: !audioPrefs[`${key}Muted`] });
       this.render();
     }));
     const slider = this.panel.querySelector<HTMLInputElement>('input[data-sens]')!;
