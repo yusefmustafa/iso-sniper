@@ -135,7 +135,7 @@ export const config = {
   // tiers (yusef's redesign, 2026-12-02 evening): 3 kills: lightning crackles over you and you run
   // 20% faster. 4 kills: your rolls become Phase dashes (a roll's distance and cooldown; Phase is no
   // longer a pickup). 5 kills: Zeus. A storm follows you and lightning strikes the ground near your
-  // enemies, stunning whoever it catches (no damage; never you or your team). Dying ends it all,
+  // enemies at irregular times, killing whoever it catches (the kill is yours; never you or your team). Dying ends it all,
   // and each Blitz game starts cold. Online, the host's numbers are used.
   hotStreak: 1, // 1 = on
   hotKills1: 3, // kills in a row for tier 1 (lightning, faster)
@@ -145,12 +145,12 @@ export const config = {
   hotDash: 1, // 1 = from tier 2 your rolls are Phase dashes (rollDistance, rollCooldown)
   hotStorm: 1, // 1 = tier 3 calls the storm
   stormFirst: 0.6, // seconds from reaching tier 3 to the first strike being called
-  stormInterval: 1.1, // then a strike is called every this many seconds...
-  stormJitter: 0.9, // ...plus up to this much more, at random
-  stormWarn: 0.65, // a called strike shows its mark on the floor this long before it hits (time to dodge)
+  stormInterval: 0.45, // then the next strike is called after at least this many seconds...
+  stormJitter: 2.6, // ...plus up to this much more, at random (leaning short, the odd long lull)
+  stormDouble: 0.25, // chance a call brings two strikes at once
+  stormWarn: 0.7, // a called strike shows its mark on the floor about this long (x0.75-1.35) before it hits (time to dodge)
   stormSpread: 1.4, // it lands up to this far from the enemy it was called on
-  stormRadius: 1.5, // anyone (but the caller and their team) within this of the strike is stunned
-  stormStun: 0.7, // seconds of stun: no move, shoot or roll, and it breaks Aim
+  stormRadius: 1.5, // anyone (but the caller and their team) within this of the strike dies
   stormKnock: 1.2, // meters of push away from the strike
   hotRoll: 0.08, // the roll (same distance) and its cooldown are 8% quicker per tier
   hotReload: 0.1, // reload is 10% quicker per tier (0.9 s -> 0.82, 0.75, 0.69)

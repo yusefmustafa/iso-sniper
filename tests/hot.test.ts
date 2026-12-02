@@ -92,7 +92,7 @@ describe('hot streak', () => {
     expect(g.players[0].rollCooldownTicks).toBe(T(config.rollCooldown / (1 + 2 * config.hotRoll)));
   });
 
-  it('tier 3: Zeus calls marked strikes that stun enemies, never the caller or a teammate, no damage', () => {
+  it('tier 3: Zeus calls marked strikes that kill enemies (the caller\'s kills), never the caller or a teammate', () => {
     const g = createGame({ seed: 9, players: 4, rules: blitz(4, { teams: 2, team: [0, 1, 0, 1] }) });
     play(g); lineUp(g);
     // The caller far away; an enemy with a teammate of the caller standing right beside them.
@@ -106,15 +106,21 @@ describe('hot streak', () => {
       for (const q of g.players) q.invulnTicks = 0;
       step(g, none(4));
       for (const e of g.events) {
-        if (e.type === 'stormMark') { marks.push(e.strike); expect(e.owner).toBe(0); }
+        if (e.type === 'stormMark') { marks.push(g.tick); expect(e.owner).toBe(0); }
         if (e.type === 'stormStrike') for (const h of e.hits) hit.add(h);
       }
     }
     expect(marks.length).toBeGreaterThanOrEqual(3);
+    const gaps = new Set(marks.slice(1).map((m, i) => m - marks[i]));
+    expect(gaps.size).toBeGreaterThan(1); // not a metronome
     expect(hit.has(0)).toBe(false);
     expect(hit.has(2)).toBe(false); // the caller's teammate
     expect(hit.has(1) || hit.has(3)).toBe(true);
-    for (const q of g.players) expect(q.hp).toBeGreaterThan(0);
+    expect(g.players[0].hp).toBeGreaterThan(0);
+    expect(g.players[2].hp).toBeGreaterThan(0);
+    expect(g.stats.kills[0]).toBeGreaterThan(0);
+    expect(g.stats.deaths[0] + g.stats.deaths[2]).toBe(0);
+    expect(g.players[0].streak).toBeGreaterThan(5); // Zeus kills keep the streak going
   });
 
   it('the storm replays exactly (it is in the sync hash)', () => {
