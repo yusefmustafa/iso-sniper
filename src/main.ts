@@ -387,9 +387,11 @@ lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   const hidden = (o: PlayerState) => Math.hypot(o.x - pos.x, o.z - pos.z) > BRUSH_SEE && concealed(state.arena, o);
   const players: LockTarget[] = state.players.map((o) => ({ x: o.x, z: o.z, alive: o.hp > 0 && !hidden(o) && !allies(state, me, o.id) })); // no lock on a teammate
   // Touch hip fire is always locked onto someone (F2 "Touch hip lock"). In the Practice Range the
-  // pop-up targets are lockable too, for touch and controllers alike.
+  // pop-up targets are lockable too, for touch and controllers alike, and so is the Lab's mutant.
   const always = touchHip && settings.touchLock === 'always';
   for (const t of state.sandbox?.targets ?? []) players.push({ x: targetX(t, state.tick), z: t.z, alive: t.down === 0, minor: true });
+  // The Lab's mutant, once it's out: a full target (it can be shot down, and it's the biggest threat around).
+  if (state.beast) players.push({ x: state.beast.x, z: state.beast.z, alive: state.beast.phase === 2 });
   return lockHook.lock.update(me, pos, stickAim, players, always);
 };
 
