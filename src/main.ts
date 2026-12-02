@@ -41,6 +41,9 @@ import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
 import { GameRenderer } from './render/scene';
 import { warnIfSoftwareRendering } from './render/hwaccel';
+import { MatchRecorder, type MatchRecording } from './replay/recorder';
+import { CareerScreen, PostMatchPanel } from './render/postMatch';
+import { recordMatch, summarizeMatch } from './career';
 import { aimThrough, createGame, fpsScoped, hipSpreadDeg, killPlayer, secToTicks, shotOrigin, step, traceShot } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
@@ -187,6 +190,12 @@ if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { 
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
 let session: RollbackSession | null = null;
+/** Follows the match on confirmed inputs for the highlight reel (replay/recorder.ts). */
+let recorder: MatchRecorder | null = null;
+/** The match the results card's highlights panel is showing. */
+let postMatchFor: MatchRecording | null = null;
+const postMatch = new PostMatchPanel();
+const careerScreen = new CareerScreen(document.body);
 let matchSeed = 0;
 let mesh: Mesh | null = null;
 // Anonymous stats (analytics.ts): when things started, so events can say how long they took.
@@ -245,6 +254,8 @@ function onLobby(id: string, value?: string) {
     goOnline(r, false);
   } else if (id === 'settings') {
     settingsUi.show();
+  } else if (id === 'stats') {
+    careerScreen.show(() => ({ name: myName || 'Player', color: PALETTE[myColor]?.hex ?? PALETTE[0].hex, photo: myPhoto }));
   } else if (id === 'practice') {
     if (value !== undefined && !nameError(value)) saveName(value);
     startPractice();
@@ -387,6 +398,9 @@ function leaveOnline() {
   mesh?.close(); mesh = null;
   session = null;
   setup = null;
+  recorder = null;
+  postMatchFor = null;
+  postMatch.reset();
   gone.clear();
   if (savedConfig) { Object.assign(config, savedConfig); savedConfig = null; }
 }
@@ -661,7 +675,9 @@ function startOnline(s: MatchSetup) {
   const humans = new Set(s.slots.filter((x) => !x.bot).map((x) => x.owner)).size;
   const delay = FIXED_DELAY === null ? { inputDelay: 2, maxInputDelay: 4, maxSelfDelay: 7 } : { inputDelay: FIXED_DELAY, maxInputDelay: FIXED_DELAY, maxSelfDelay: FIXED_DELAY };
   session = new RollbackSession(state, { self: s.self, host: s.host, owners: s.slots.map((x) => x.owner), local: s.local }, mesh, config, { ...delay, dropLaggers: humans >= 3 });
-  if (params.has('debug')) session.history = new Map();
+  // The highlight recorder reads each frame's inputs once every player's are in (and drops them, unless ?debug).
+  session.history = new Map();
+  recorder = BOT ? null : new MatchRecorder(s.seed, s.slots.length, s.rules, config);
   brains = new Map(s.slots.map((x, i) => [i, x] as const).filter(([, x]) => x.bot && x.owner === s.self).map(([i, x]) => [i, new BotBrain(x.bot!)]));
   if (BOT) brains.set(s.local, new BotBrain(levelOf(params.get('bot'))));
   dropsSeen = 0;
@@ -1033,6 +1049,31 @@ function botCommand(slot: number, s: GameState): Command {
   return b.think(s, slot, config);
 }
 
+/** Give the highlight recorder every frame that can't change any more (all inputs confirmed). */
+function feedRecorder(sess: RollbackSession) {
+  const h = sess.history;
+  if (!h) return;
+  if (!recorder) { if (!params.has('debug')) h.clear(); return; }
+  const to = sess.settledFrame;
+  while (recorder.nextFrame < to) {
+    const f = recorder.nextFrame;
+    const cmds = h.get(f);
+    if (!cmds) break;
+    recorder.feed(cmds);
+    if (!params.has('debug')) h.delete(f);
+  }
+}
+
+/** The final results are up: add the match to your career and start the highlight reel. */
+function startPostMatch(rec: MatchRecording) {
+  if (!session || !setup) return;
+  const me = session.local;
+  const bots = setup.slots.map((x) => !!x.bot);
+  const summary = summarizeMatch(state, me, names, bots, rec.kills);
+  const career = recordMatch(summary);
+  postMatch.start({ rec, me, names: [...names], light: TOUCH, summary, career, who: { name: names[me] ?? myName, color: PLAYER_COLORS[me], photo: myPhoto } });
+}
+
 /** Watch for players the host replaced with a bot, and for being replaced ourselves. */
 function checkDrops() {
   if (!session) return;
@@ -1132,6 +1173,7 @@ function tick() {
     const sess = session;
     const events = session.tick(cmd, (slot) => botCommand(slot, sess.state));
     state = session.state;
+    feedRecorder(session);
     // A rollback can move a player between two rendered frames. Keep them
     // visually where they were and let the offset blend out.
     if (session.stats.rollbacks !== rollbacksBefore) {
@@ -1261,6 +1303,11 @@ function frame(now: number) {
     kbm.lockEnabled = !over && mode !== 'lobby';
     if (over && kbm.locked) { sandboxFreeing = true; document.exitPointerLock?.(); }
   }
+  // The final results (not the standings between Blitz games): career, share card and highlight reel.
+  const final = over && mode === 'online' && (!state.series || state.series.done);
+  if (final && recorder?.finished && postMatchFor !== recorder.finished) { postMatchFor = recorder.finished; startPostMatch(postMatchFor); }
+  else if (!final && postMatchFor) { postMatchFor = null; postMatch.reset(); }
+  hud.resultsExtra = final ? postMatch : null;
   hud.setResults(over ? {
     names, photos: slotPhotos, state, on: onResults,
     rematch: input.active === touch ? '' : mode === 'online' ? 'Or anyone presses Enter or Start.' : 'Or press Enter or Start.',
@@ -1438,7 +1485,7 @@ requestAnimationFrame(frame);
 
 // Handle for automated smoke tests and debugging in the console.
 (window as unknown as { __iso: unknown }).__iso = {
-  bot: BOT, touch, music, get input() { return input; }, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
+  bot: BOT, touch, music, get recorder() { return recorder; }, get input() { return input; }, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
   /** Replay a session's recorded inputs offline and hash the state at `frame` (desync debugging). */
   replayState(frame: number) {
     if (!session?.history) return null;

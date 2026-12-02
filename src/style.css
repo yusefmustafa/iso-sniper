@@ -1037,6 +1037,59 @@ body.attract:not(.playing) .attract-bg { display: block; }
   .join .slot.teamed .x { margin-left: 4px; }
 }
 
+/* Final results: the highlight reel, share buttons and career line (render/postMatch.ts). */
+.results .pm { display: flex; gap: 14px; align-items: stretch; margin: 6px 0 14px; padding: 10px; text-align: left;
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; }
+.results .pm:empty { display: none; }
+.results .pm-reel { flex: 0 0 52%; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; display: flex; }
+.results .pm-reel video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.results .pm-making { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 10px;
+  color: var(--quiet); font-size: 12px; text-align: center; }
+.results .pm-making span { animation: none; }
+.results .pm-bar { width: 80%; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.1); overflow: hidden; }
+.results .pm-bar i { display: block; height: 100%; background: var(--red); transition: width 0.25s; }
+.results .pm-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.results .pm-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.results .pm-btns button, .results .pm-making button { flex: 1 1 auto; min-height: 44px; padding: 8px 12px; border-radius: 9px; font: inherit; font-size: 13px; font-weight: 700;
+  color: var(--ink); cursor: pointer; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); }
+.results .pm-btns button:hover { background: rgba(255,255,255,0.12); }
+.results .pm-btns button.primary { background: var(--red); border-color: var(--red); color: #fff; }
+.results .pm-btns button.linkish, .results .pm-making button.linkish { flex: 0 0 auto; background: none; border: 0; color: var(--quiet); text-decoration: underline; }
+.results .pm-hint { margin: 0; font-size: 12px; color: var(--ink); }
+.results .pm-career { margin: auto 0 0; font-size: 12px; color: var(--quiet); }
+@media (max-width: 560px) {
+  .results .pm { flex-direction: column; }
+  .results .pm-reel { flex: none; width: 100%; }
+}
+
+/* The Stats page from the front screen. */
+.career-screen { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(0,0,0,0.7); font-family: inherit; color: var(--ink); }
+.career-screen[hidden] { display: none; }
+.career-screen .cs-card { width: min(520px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; background: #111113; border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 16px; padding: 22px; }
+.career-screen .cs-head { display: flex; align-items: center; justify-content: space-between; }
+.career-screen .eyebrow { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.2em; color: var(--quiet); text-transform: uppercase; }
+.career-screen .x { width: 44px; height: 44px; border-radius: 10px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: var(--ink); cursor: pointer; font-size: 16px; }
+.career-screen .cs-record { margin: 6px 0 14px; font-size: 44px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.career-screen .cs-record small { display: block; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; color: var(--quiet); }
+.career-screen .cs-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 18px; }
+.career-screen .cs-stat { padding: 10px 12px; background: rgba(255,255,255,0.05); border-left: 3px solid var(--red); border-radius: 6px; }
+.career-screen .cs-stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.career-screen .cs-stat span { font-size: 12px; color: var(--quiet); }
+.career-screen .cs-rivals { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-variant-numeric: tabular-nums; font-size: 14px; }
+.career-screen .cs-rivals td, .career-screen .cs-rivals th { padding: 7px 4px; border-top: 1px solid rgba(255,255,255,0.07); text-align: right; }
+.career-screen .cs-rivals th { font-size: 12px; color: var(--quiet); font-weight: 600; border-top: 0; }
+.career-screen .cs-rivals td:first-child { text-align: left; font-weight: 700; max-width: 0; width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.career-screen .cs-actions { display: flex; gap: 8px; }
+.career-screen .cs-actions button { flex: 1; min-height: 44px; border-radius: 10px; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); }
+.career-screen .cs-actions button.primary { background: var(--red); border-color: var(--red); color: #fff; }
+.career-screen .pm-hint { margin: 10px 0 0; font-size: 12px; }
+.career-screen .cs-empty { color: var(--quiet); margin: 18px 0; }
+.career-screen .cs-note { margin: 14px 0 0; font-size: 11px; color: var(--quiet); }
+.results .card:has(.pm:not(:empty)) { width: min(640px, 100%); }
+
 /* ---- Phones on their side (UX review 2026-12-02): the whole front screen fits without scrolling ----
    Logo and tagline smaller, the character and its color dot side by side, and Create / Join with code / Practice in
    one row, so Settings and Controls are on screen too (an iPhone 13 in Safari has about 340 px of height). */
