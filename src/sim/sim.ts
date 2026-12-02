@@ -785,12 +785,12 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
     type: 'shot', player: p.id, fromX: ox, fromZ: oz,
     toX: end.x, toZ: end.z, charged, aimed, hit, hits: hits.map((h) => h.id),
     blocked: !pierce && hit !== null && state.players[hit].invulnTicks > 0, railshot,
-    ...(path.bounce ? { bounce: path.bounce } : {}),
+    ...(path.bounce ? { bounce: path.bounce, bounces: path.bounces } : {}),
   });
   if (tripwire) stringWire(state, p, end.x, end.z, end.dx, end.dz, false, cfg);
   if (state.beast) beastStruck(state, cfg, ox, oz, path, railshot);
   if (state.horde) zombiesStruck(state, cfg, ox, oz, path, railshot);
-  if (railshot) leaveRailTrail(state, p, ox, oz, path.bounce, end, cfg);
+  if (railshot) leaveRailTrail(state, p, pathLegs(ox, oz, path), cfg);
 
   p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks((charged ? cfg.chargedBoltTime : cfg.boltTime) / hotReload(p, cfg), cfg));
   p.adsTicks = 0; // the next charge starts over
@@ -909,39 +909,48 @@ function firePool(state: GameState, p: PlayerState, cfg: Config) {
  */
 export function shotPath(state: GameState, shooter: number, ox: number, oz: number, dx: number, dz: number, beam: number, cfg: Config,
   pierce: boolean, railshot: boolean, ricochet: boolean) {
-  const leg1 = traceShot(state, shooter, ox, oz, dx, dz, beam, cfg, pierce, { throughCover: railshot });
-  const hits = leg1.hits.map((id, i) => ({ id, t: leg1.hitDists[i], dx, dz }));
-  let end = { x: ox + dx * leg1.dist, z: oz + dz * leg1.dist, dx, dz };
-  let bounce: { x: number; z: number } | undefined;
-  const stoppedOnPlayer = !pierce && leg1.hit !== null;
-  const stoppedOnBeast = !railshot && ((!!state.beast && rayToBeast(state, ox, oz, dx, dz) <= leg1.dist + 1e-6) || (!!state.horde && rayToZombies(state, ox, oz, dx, dz).t <= leg1.dist + 1e-6));
-  if (ricochet && !stoppedOnPlayer && !stoppedOnBeast) {
+  // Ricochet: up to cfg.ricochetBounces bounces (2 since 2026-12-02, yusef: "can bounce one more time").
+  const maxBounces = ricochet ? Math.max(0, Math.round(cfg.ricochetBounces)) : 0;
+  const hits: { id: number; t: number; dx: number; dz: number }[] = [];
+  const bounces: { x: number; z: number }[] = [];
+  let x = ox, z = oz, ddx = dx, ddz = dz, start = 0;
+  let end = { x: ox, z: oz, dx, dz };
+  for (;;) {
+    const range = cfg.shotRange - start;
+    const leg = traceShot(state, shooter, x, z, ddx, ddz, beam, cfg, pierce, { throughCover: railshot, range });
+    leg.hits.forEach((id, i) => { if (!hits.some((h) => h.id === id)) hits.push({ id, t: start + leg.hitDists[i], dx: ddx, dz: ddz }); });
+    end = { x: x + ddx * leg.dist, z: z + ddz * leg.dist, dx: ddx, dz: ddz };
+    if (bounces.length >= maxBounces) break;
+    // A shot that stops on a player, the creature or a zombie doesn't bounce on.
+    if (!pierce && leg.hit !== null) break;
+    if (!railshot && ((!!state.beast && rayToBeast(state, x, z, ddx, ddz) <= leg.dist + 1e-6) || (!!state.horde && rayToZombies(state, x, z, ddx, ddz).t <= leg.dist + 1e-6))) break;
     const arena = railshot ? openArena(state.arena) : state.arena;
-    const w = rayHitWorld(arena, ox, oz, dx, dz, cfg.shotRange);
-    const left = cfg.shotRange - w.dist;
-    if ((w.nx !== 0 || w.nz !== 0) && left > 0.05) {
-      // Reflect: d' = d - 2 (d . n) n. Start a hair off the wall so the new line doesn't hit it again.
-      const k = 2 * (dx * w.nx + dz * w.nz);
-      const rx = dx - k * w.nx, rz = dz - k * w.nz;
-      const bx = ox + dx * w.dist, bz = oz + dz * w.dist;
-      const sx = bx + w.nx * 0.01, sz = bz + w.nz * 0.01;
-      const leg2 = traceShot(state, shooter, sx, sz, rx, rz, beam, cfg, pierce, { throughCover: railshot, range: left });
-      leg2.hits.forEach((id, i) => { if (!hits.some((h) => h.id === id)) hits.push({ id, t: w.dist + leg2.hitDists[i], dx: rx, dz: rz }); });
-      bounce = { x: bx, z: bz };
-      end = { x: sx + rx * leg2.dist, z: sz + rz * leg2.dist, dx: rx, dz: rz };
-    }
+    const w = rayHitWorld(arena, x, z, ddx, ddz, range);
+    const left = range - w.dist;
+    if ((w.nx === 0 && w.nz === 0) || left <= 0.05) break;
+    // Reflect: d' = d - 2 (d . n) n. Start a hair off the wall so the new line doesn't hit it again.
+    const k = 2 * (ddx * w.nx + ddz * w.nz);
+    const rx = ddx - k * w.nx, rz = ddz - k * w.nz;
+    const bx = x + ddx * w.dist, bz = z + ddz * w.dist;
+    bounces.push({ x: bx, z: bz });
+    start += w.dist;
+    x = bx + w.nx * 0.01; z = bz + w.nz * 0.01; ddx = rx; ddz = rz;
   }
-  return { hits, end, bounce };
+  return { hits, end, bounce: bounces[0] as { x: number; z: number } | undefined, bounces };
+}
+
+/** The straight pieces of a shot's path: muzzle -> each bounce -> where it stopped. */
+export function pathLegs(ox: number, oz: number, path: { bounces: { x: number; z: number }[]; end: { x: number; z: number } }) {
+  const pts = [{ x: ox, z: oz }, ...path.bounces, path.end];
+  return pts.slice(1).map((b, i) => [pts[i].x, pts[i].z, b.x, b.z] as [number, number, number, number]);
 }
 
 // ---------------------------------------------------------------- Rail Shot trail
 
 /** A Rail Gun's line stays lethal for railTrailTime seconds (one trail per leg of a ricochet). */
-function leaveRailTrail(state: GameState, p: PlayerState, ox: number, oz: number, bounce: { x: number; z: number } | undefined,
-  end: { x: number; z: number }, cfg: Config) {
+function leaveRailTrail(state: GameState, p: PlayerState, legs: [number, number, number, number][], cfg: Config) {
   if (!(cfg.railTrailTime > 0)) return;
   const life = Math.max(1, secToTicks(cfg.railTrailTime, cfg));
-  const legs = bounce ? [[ox, oz, bounce.x, bounce.z], [bounce.x, bounce.z, end.x, end.z]] : [[ox, oz, end.x, end.z]];
   for (const [ax, az, bx, bz] of legs) {
     state.rails.push({ id: state.nextPickupId++, owner: p.id, ax, az, bx, bz, life, total: life, caught: 0 });
   }
@@ -1307,7 +1316,7 @@ function hordeHooks(state: GameState, cfg: Config): HordeHooks {
 
 /** A shot's line ran into the Mansion's zombies: a bullet hurts the first it meets, a Rail Gun beam every one on its line. */
 function zombiesStruck(state: GameState, cfg: Config, ox: number, oz: number, path: ReturnType<typeof shotPath>, rail: boolean) {
-  const legs = path.bounce ? [[ox, oz, path.bounce.x, path.bounce.z], [path.bounce.x, path.bounce.z, path.end.x, path.end.z]] : [[ox, oz, path.end.x, path.end.z]];
+  const legs = pathLegs(ox, oz, path);
   for (const [ax, az, bx, bz] of legs) {
     const l = dhypot(bx - ax, bz - az);
     if (l < 1e-6) continue;
@@ -1323,7 +1332,7 @@ function zombiesStruck(state: GameState, cfg: Config, ox: number, oz: number, pa
 
 /** A shot's line ran into the creature (either leg of a ricochet; a Rail Gun beam goes through it). */
 function beastStruck(state: GameState, cfg: Config, ox: number, oz: number, path: ReturnType<typeof shotPath>, rail: boolean) {
-  const legs = path.bounce ? [[ox, oz, path.bounce.x, path.bounce.z], [path.bounce.x, path.bounce.z, path.end.x, path.end.z]] : [[ox, oz, path.end.x, path.end.z]];
+  const legs = pathLegs(ox, oz, path);
   for (const [ax, az, bx, bz] of legs) {
     const l = dhypot(bx - ax, bz - az);
     if (l < 1e-6) continue;
