@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import type { Box } from '../../sim/types';
 import { SKY_TAIL, SKY_WING, type Swept } from '../../sim/maps';
-import { canvasTex, glowSprite, Kit, rng } from './kit';
+import { canvasTex, glowSprite, Kit, lightPool, rng } from './kit';
 import type { ThemeFn } from './theme';
 
 /**
- * Airplane: fighting on top of a jet in flight, high over a sea of cloud. The fuselage is the
- * long lane, the swept wings the flanks, the tail fin the big cover at the back. Clouds rush
- * by below, contrails stream off the engines, nav lights and strobes blink at the tips.
- * The plane stays put in the sim: the sky moves.
+ * Airplane: fighting on top of a jet in flight, at night (yusef 2026-12-02), high over a moonlit
+ * sea of cloud. The fuselage is the long lane, the swept wings the flanks, the tail fin the big
+ * cover at the back. Clouds rush by below with lightning deep inside them, contrails stream off
+ * the engines, the cabin windows glow, nav lights and strobes blink at the tips.
+ * The plane stays put in the sim: the sky moves. With five or six players the sim's plane is
+ * bigger (MapDef big), so the airframe is drawn scaled to match.
  */
 
 const HULL = 0xeef0f2, LIVERY = 0xc8302a, LIVERY2 = 0x1e2a4a;
@@ -75,7 +77,11 @@ function cargoCase(k: Kit, b: Box, seed: number) {
 }
 
 export const skyjack: ThemeFn = (ctx) => {
-  const { kit, group, low } = ctx;
+  const { group, low } = ctx;
+  const sc = ctx.arena.width / 44; // the sim's plane grows for five or six players
+  const frame = ctx.sub();
+  frame.obj.scale.setScalar(sc);
+  const kit = frame.kit; // the airframe, drawn at four-player size and scaled
 
   // The airframe.
   kit.part(loft(fuselageSections()), HULL, 0, 0, 0, { mat: 'satin' });
@@ -98,8 +104,8 @@ export const skyjack: ThemeFn = (ctx) => {
   for (const s of [-1, 1]) {
     kit.box(-2, -1.5, s * 3.06, 36, 0.32, 0.04, LIVERY, { mat: 'satin', shadow: false });
     kit.box(-2, -1.12, s * 3.06, 36, 0.08, 0.04, LIVERY2, { mat: 'satin', shadow: false });
-    for (let x = -18; x < 14.5; x += 0.9) if (Math.abs(x - 2) > 4.2) kit.box(x, -0.9, s * 3.0, 0.2, 0.3, 0.1, 0x3a4a5c, { mat: 'glossy', shadow: false });
-    kit.box(19.4, -0.72, s * 1.56, 1.2, 0.42, 0.08, 0x1a2430, { mat: 'glossy', shadow: false, ry: s * 0.42 });
+    for (let x = -18; x < 14.5; x += 0.9) if (Math.abs(x - 2) > 4.2) kit.box(x, -0.9, s * 3.0, 0.2, 0.3, 0.1, 0xffd890, { mat: 'glow', shadow: false }); // lit cabin windows
+    kit.box(19.4, -0.72, s * 1.56, 1.2, 0.42, 0.08, 0x6ab8ff, { mat: 'glow', shadow: false, ry: s * 0.42 }); // the cockpit's instrument glow
     kit.box(2.4, -2.6, s * 3.06, 1.0, 1.7, 0.05, 0xd0d2d4, { mat: 'satin', shadow: false }); // a door outline
   }
   // Panel lines and hatches on the crown, and the anti-slip walkway down the spine.
@@ -107,8 +113,10 @@ export const skyjack: ThemeFn = (ctx) => {
   kit.box(-1.8, 0.004, 0, 34, 0.006, 1.1, 0xd4d6d8, { mat: 'rough', shadow: false });
   kit.box(-12.4, 0.006, 1.4, 1.2, 0.008, 0.8, 0x6a6e74, { mat: 'metal', shadow: false });
   kit.box(-12.4, 0.006, -1.4, 1.2, 0.008, 0.8, 0x6a6e74, { mat: 'metal', shadow: false });
+  frame.kit.flush();
 
-  // Cover.
+  // Cover (the sim's boxes, already at this map's size).
+  const ck = ctx.kit;
   const seen = new Set<string>();
   const uniq = (bs: Box[]) => bs.filter((b) => { const k = `${b.kind}:${b.x}:${b.z}`; if (seen.has(k)) return false; seen.add(k); return true; });
   const beacons: THREE.Sprite[] = [];
@@ -116,20 +124,30 @@ export const skyjack: ThemeFn = (ctx) => {
     const s = ctx.sub();
     const fin = new THREE.Shape([new THREE.Vector2(-16.4, 0), new THREE.Vector2(-20.6, 0), new THREE.Vector2(-23.8, 6.4), new THREE.Vector2(-21.4, 6.4)]);
     const g = new THREE.ExtrudeGeometry(fin, { depth: b.d, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 2 });
-    g.translate(0, 0, -b.d / 2);
+    const d = b.d / sc;
+    g.translate(0, 0, -d / 2);
     s.kit.part(g, LIVERY2, 0, 0, 0, { mat: 'satin' });
-    // A big swoosh logo across the fin, the rudder hinge line.
-    s.kit.at(-20.9, 2.8, 0, 0, () => { for (const sz of [-1, 1]) s.kit.box(0, 0, sz * (b.d / 2 + 0.09), 3.0, 0.5, 0.02, LIVERY, { mat: 'satin', shadow: false, rz: 1.0 }); });
+    // A big swoosh logo across the fin, the rudder hinge line, and the floodlight on the logo.
+    s.kit.at(-20.9, 2.8, 0, 0, () => { for (const sz of [-1, 1]) s.kit.box(0, 0, sz * (d / 2 + 0.09), 3.0, 0.5, 0.02, LIVERY, { mat: 'satin', shadow: false, rz: 1.0 }); });
     s.kit.flush();
-    ctx.occluder(s.obj, b, 6.4);
-    const bc = glowSprite(-22.6, 6.6, 0, 1.0, 0xffffff, 0); group.add(bc); beacons.push(bc);
+    s.obj.scale.setScalar(sc);
+    ctx.occluder(s.obj, b, 6.4 * sc);
+    const bc = glowSprite(-22.6 * sc, 6.6 * sc, 0, 1.0, 0xffffff, 0); group.add(bc); beacons.push(bc);
+    for (const sz of [-1, 1]) group.add(glowSprite(-20.6 * sc, 2.6 * sc, sz * 0.6, 3.2, 0x8ab0ff, 0.22));
   }
   for (const b of uniq(ctx.boxes('dome'))) {
-    kit.sphere(b.x, 0, b.z, b.w / 2, 0xd8dadc, { seg: 18, sy: (b.h / (b.w / 2)), mat: 'satin' });
-    kit.cyl(b.x, -0.02, b.z, b.w / 2 + 0.06, 0.06, 0xa8acb0, { seg: 18, mat: 'metal' });
+    // A satcom fairing: a long rounded hump that fills its whole footprint (a round dome left
+    // invisible corners you bumped into).
+    const body = b.h * 0.62, k = (b.h - body) / (b.d / 2);
+    ck.box(b.x, 0, b.z, b.w, body, b.d, 0xd8dadc, { mat: 'satin' });
+    const g = new THREE.CylinderGeometry(b.d / 2, b.d / 2, b.w, 20, 1, false, 0, Math.PI); g.scale(k, 1, 1); // half round, x up after the turn
+    ck.part(g, 0xd8dadc, b.x, body, b.z, { rz: Math.PI / 2, mat: 'satin' });
+    ck.box(b.x, -0.02, b.z, b.w + 0.12, 0.06, b.d + 0.12, 0xa8acb0, { mat: 'metal' });
+    ck.box(b.x, body * 0.5, b.z, b.w + 0.01, 0.05, b.d + 0.01, 0xa8acb0, { mat: 'metal', shadow: false });
   }
   for (const b of uniq(ctx.boxes('engine'))) {
     // An over-wing engine: pylon and nacelle, fan face forward.
+    const kit = ck;
     kit.box(b.x - 0.2, 0, b.z, b.w * 0.6, 0.5, 0.3, 0xc8cacc, { mat: 'metal' });
     kit.rod(b.x, b.h * 0.6, b.z, b.d / 2, b.w, 0xe8eaec, { seg: 20, mat: 'metal' });
     kit.part(new THREE.CylinderGeometry(b.d / 2 - 0.06, b.d / 2 - 0.06, 0.04, 20), 0x1a1a1e, b.x + b.w / 2 + 0.01, b.h * 0.6, b.z, { rz: Math.PI / 2 });
@@ -138,28 +156,34 @@ export const skyjack: ThemeFn = (ctx) => {
     kit.box(b.x, b.h * 0.6 + b.d / 2 - 0.02, b.z, b.w * 0.5, 0.04, 0.3, LIVERY, { mat: 'satin', shadow: false });
   }
   for (const b of uniq(ctx.boxes('antenna'))) {
-    kit.box(b.x, 0, b.z, b.w, 0.12, b.d, 0xa8acb0, { mat: 'metal' });
-    kit.box(b.x, 0.12, b.z, 0.5, b.h - 0.12, 0.12, 0x3a3e44, { mat: 'metal', rz: 0.18 });
-    kit.box(b.x - 0.3, 0.12, b.z, 0.12, 0.25, 0.4, 0xc8302a, { mat: 'satin' });
-    const bc = glowSprite(b.x - 0.15, b.h + 0.1, b.z, 0.9, 0xff2a1a, 0); group.add(bc); beacons.push(bc);
+    // An avionics cabinet with the antenna mast on top: solid to the edge of its footprint (a
+    // thin mast on a plate used to block a whole square you couldn't see).
+    const hc = b.h - 0.15;
+    ck.box(b.x, 0, b.z, b.w, hc, b.d, 0x8a9098, { mat: 'metal' });
+    for (const y of [0.35, 0.75, 1.1]) ck.box(b.x, y, b.z, b.w + 0.01, 0.03, b.d + 0.01, 0x4a5058, { mat: 'metal', shadow: false });
+    ck.box(b.x + b.w / 2 + 0.005, hc * 0.55, b.z, 0.01, 0.18, 0.5, 0x5aff8a, { mat: 'glow', shadow: false });
+    ck.box(b.x, hc, b.z, 0.08, 0.7, 0.08, 0x3a3e44, { mat: 'metal' });
+    const bc = glowSprite(b.x, hc + 0.75, b.z, 0.9, 0xff2a1a, 0); group.add(bc); beacons.push(bc);
   }
-  ctx.boxes('crate').forEach((b, i) => cargoCase(kit, b, 60 + i));
+  ctx.boxes('crate').forEach((b, i) => cargoCase(ck, b, 60 + i));
 
   // Nav lights at the wingtips (red on the left, green on the right), white strobes, a tail light.
-  const nav = [glowSprite(-1.1, -0.2, -14.4, 1.2, 0xff2a1a), glowSprite(-1.1, -0.2, 14.4, 1.2, 0x2aff6a)];
+  const nav = [glowSprite(-1.1 * sc, -0.2, -14.4 * sc, 1.8, 0xff2a1a), glowSprite(-1.1 * sc, -0.2, 14.4 * sc, 1.8, 0x2aff6a)];
   nav.forEach((n) => group.add(n));
-  const strobes = [glowSprite(-7.7, -0.2, -14.4, 1.6, 0xffffff, 0), glowSprite(-7.7, -0.2, 14.4, 1.6, 0xffffff, 0), glowSprite(-25.3, -0.4, 0, 1.2, 0xffffff, 0)];
+  const strobes = [glowSprite(-7.7 * sc, -0.2, -14.4 * sc, 2.4, 0xffffff, 0), glowSprite(-7.7 * sc, -0.2, 14.4 * sc, 2.4, 0xffffff, 0), glowSprite(-25.3 * sc, -0.4, 0, 1.8, 0xffffff, 0)];
   strobes.forEach((s) => group.add(s));
+  // Wing and crown floodlights: soft pools so nobody fights in the dark.
+  for (const [x, z, r] of [[-6, 0, 7], [8, 0, 6], [-16, 0, 4], [-1.5, -8.6, 5], [-1.5, 8.6, 5]] as const) group.add(lightPool(x * sc, z * sc, r * sc, 0xc8d8ff, 0.1));
 
   // The cloud sea below, rushing by: a soft layer and puffy cloud heads standing out of it.
   const cloudTex = canvasTex(512, 512, (g, w, h) => {
-    g.fillStyle = '#7ea4d4'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#0b1222'; g.fillRect(0, 0, w, h);
     const r = rng(17);
     for (let i = 0; i < 320; i++) {
       const x = r() * w, y = r() * h, rad = 14 + r() * 60;
       for (const [ox, oy] of [[0, 0], [w, 0], [-w, 0], [0, h], [0, -h]]) {
         const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rad);
-        gr.addColorStop(0, `rgba(255,255,255,${0.35 + r() * 0.3})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        gr.addColorStop(0, `rgba(100,120,170,${0.18 + r() * 0.22})`); gr.addColorStop(1, 'rgba(150,170,215,0)');
         g.fillStyle = gr; g.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
       }
     }
@@ -172,7 +196,7 @@ export const skyjack: ThemeFn = (ctx) => {
 
   const world = new THREE.Group(); // tilts gently: the plane banking through the air
   group.add(world);
-  const puffMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0x8a9ab0, emissiveIntensity: 0.3 });
+  const puffMat = new THREE.MeshStandardMaterial({ color: 0x3e4c6c, roughness: 1, emissive: 0x0c1222, emissiveIntensity: 0.5 });
   const puffs: { m: THREE.Object3D; v: number; span: number }[] = [];
   {
     const r = rng(23);
@@ -209,12 +233,17 @@ export const skyjack: ThemeFn = (ctx) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(len, wd), new THREE.MeshBasicMaterial({ map: trailTex.clone(), transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.9 }));
     (m.material as THREE.MeshBasicMaterial).map!.needsUpdate = true;
     m.rotation.x = -Math.PI / 2;
-    m.position.set(x - len / 2, y, z);
+    m.position.set(x * sc - len / 2, y, z * sc);
     group.add(m); trails.push(m);
   }
   // A heat shimmer of exhaust right behind the engine nozzles.
   const exhaust: THREE.Sprite[] = [];
-  for (const z of [-9, 9]) { const s = glowSprite(-0.4, -2.2, z, 1.6, 0xffd8a0, 0.25); group.add(s); exhaust.push(s); }
+  for (const z of [-9, 9]) { const s = glowSprite(-0.4 * sc, -2.2, z * sc, 1.6, 0xffb070, 0.45); group.add(s); exhaust.push(s); }
+  // The moon's glow on the cloud tops, and lightning flickering deep in the clouds.
+  const moon = glowSprite(-60, -44, -70, 120, 0xa8c0ff, 0.35); group.add(moon);
+  const bolts = [glowSprite(-50, -40, 40, 40, 0xc8d8ff, 0), glowSprite(70, -42, -30, 46, 0xc8d8ff, 0)];
+  bolts.forEach((b) => group.add(b));
+  const boltAt = [3.2, 7.9];
 
   // Wind streaks whipping over the skin.
   const streaks: { m: THREE.Mesh; mat: THREE.MeshBasicMaterial; x: number; y: number; z: number; v: number }[] = [];
@@ -227,7 +256,8 @@ export const skyjack: ThemeFn = (ctx) => {
 
   let scroll = 0;
   return {
-    look: { bg: 0x5a8ed8, fog: [0x86b2e6, 80, 230], hemi: [0xe8f2ff, 0x8aa0c0, 1.35], sun: [0xfff6e8, 2.9], sunPos: [-14, 32, 10], exposure: 1.0 },
+    // Night: moonlight from high on the left, a cool sky fill. Bright enough to read every player.
+    look: { bg: 0x080d1c, fog: [0x0c1428, 70, 220], hemi: [0x8ea6e0, 0x283044, 1.0], sun: [0xc8d8ff, 1.75], sunPos: [-14, 32, 10], exposure: 1.05 },
     update: (f) => {
       const t = f.time;
       scroll += f.dt * SPEED;
@@ -242,9 +272,14 @@ export const skyjack: ThemeFn = (ctx) => {
         s.x -= s.v * f.dt;
         if (s.x < -34) s.x = 30 + Math.random() * 8;
         s.m.position.set(s.x, s.y, s.z);
-        s.mat.opacity = 0.35 * Math.min(1, Math.max(0, (30 - s.x) / 8)) * Math.min(1, Math.max(0, (s.x + 34) / 8));
+        s.mat.opacity = 0.18 * Math.min(1, Math.max(0, (30 - s.x) / 8)) * Math.min(1, Math.max(0, (s.x + 34) / 8));
       }
-      trails.forEach((m, i) => { m.position.y += Math.sin(t * 3 + i) * 0.002; (m.material as THREE.MeshBasicMaterial).opacity = 0.75 + Math.sin(t * 5.3 + i * 2) * 0.15; });
+      trails.forEach((m, i) => { m.position.y += Math.sin(t * 3 + i) * 0.002; (m.material as THREE.MeshBasicMaterial).opacity = 0.32 + Math.sin(t * 5.3 + i * 2) * 0.08; });
+      bolts.forEach((b, i) => {
+        if (t > boltAt[i]) boltAt[i] = t + 4 + ((Math.sin(t * 12.9898 + i * 78.233) * 43758.5453) % 1 + 1) % 1 * 7;
+        const u = boltAt[i] - t; // a double flicker just before each new wait
+        (b.material as THREE.SpriteMaterial).opacity = u > 3.85 ? 0.8 : u > 3.75 ? 0.1 : u > 3.62 ? 0.6 : 0;
+      });
       for (const e of exhaust) e.scale.setScalar(1.4 + Math.sin(t * 31) * 0.15);
       const ph = t % 1.4;
       const flash = ph < 0.06 || (ph > 0.16 && ph < 0.22) ? 1 : 0;
