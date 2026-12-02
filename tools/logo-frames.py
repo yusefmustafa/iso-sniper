@@ -23,8 +23,8 @@ seq = []
 seq += [(f, 0.10 + (f - 9) * 0.08 / 15) for f in range(9, 24)]         # sprint in
 seq += [(f, 0.18 + (f - 25) / 120) for f in range(25, 71)]             # blink lands, skate stop, and straight from the
                                                                        # skid it turns through the camera into the kneel
-seq += [(f, 0.565 + k * 0.012) for k, f in enumerate(range(72, 167, 4))]  # kneel, charging (the scope glints)
-seq += [(f, 0.85 + (f - 168) * 0.27 / 30) for f in range(168, 198)]    # the shot, held in the kneel; it blinks out from it
+seq += [(f, 0.565 + k * (1.3 - 0.565) / 32) for k, f in enumerate(range(72, 167, 3))]  # kneel, a long charge (the scope glints)
+seq += [(f, 1.3 + (f - 168) * 0.27 / 30) for f in range(168, 198)]    # the shot, held in the kneel; it blinks out from it
 PRE = 23
 frames = sorted({f for f, _ in seq})
 rows = (len(frames) + COLS - 1) // COLS
