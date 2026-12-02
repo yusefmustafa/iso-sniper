@@ -14,11 +14,16 @@ import { MAPS } from '../sim/arena';
  * `?attract=off` turns it off (main.ts), `?attract=still` shows only the poster.
  */
 const CLIPS = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'west', 'lab', 'pool', 'mansion'];
-/** Desktops and big screens get the sharp 1080p set; phones (and Data Saver) the light 540p one. */
+type Connection = { saveData?: boolean; effectiveType?: string; downlink?: number };
+/**
+ * Desktops and big screens get the sharp 1080p set (~2.2 Mbps); phones, Data Saver and slow
+ * connections the light 540p one (~0.7 Mbps). Chrome and Edge report the connection; others are assumed fast.
+ */
 const DIR = (() => {
-  const saveData = !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  const c = (navigator as Navigator & { connection?: Connection }).connection;
+  const slow = !!c && ((c.effectiveType !== undefined && c.effectiveType !== '4g') || (c.downlink !== undefined && c.downlink > 0 && c.downlink < 5));
   const big = Math.max(screen.width, screen.height) * (window.devicePixelRatio || 1) > 1400;
-  return !isTouchDevice() && big && !saveData ? 'reel/hd/' : 'reel/';
+  return !isTouchDevice() && big && !c?.saveData && !slow ? 'reel/hd/' : 'reel/';
 })();
 const XFADE = 0.7; // seconds the next clip fades in over the end of the last one
 
@@ -49,6 +54,12 @@ export class AttractReel {
   private nextMap = '';
   private z = 1;
   private active = false;
+  /**
+   * Clips started so far. After one pass through every map, the reel keeps alternating the two clips
+   * it already has instead of downloading more: someone idling on the menu for an hour costs one pass
+   * (~35 MB in HD, ~11 MB on phones), not a steady stream.
+   */
+  private shown = 0;
 
   constructor() {
     this.root.className = 'attract-bg';
@@ -70,6 +81,13 @@ export class AttractReel {
     }
     this.root.append(veil, this.caption);
     document.querySelector('#game')!.after(this.root);
+    // A hidden tab neither plays nor buffers the reel.
+    document.addEventListener('visibilitychange', () => {
+      const v = this.videos[this.cur];
+      if (!v || !this.active) return;
+      if (document.hidden) v.pause();
+      else void v.play().catch(() => { /* the poster stays */ });
+    });
   }
 
   /** Called every frame while a menu screen is up. */
@@ -106,11 +124,13 @@ export class AttractReel {
       v.classList.add('on');
       this.caption.classList.add('on');
       // Load the next clip meanwhile on the other video, so the crossfade never waits on the network.
+      // After a full pass, replay the clip the other video already holds (no download).
       const o = this.videos[1 - i];
-      this.nextMap = this.take();
+      const held = o.src ? o.src.slice(o.src.lastIndexOf('/') + 1).replace(/\.mp4$/, '') : '';
+      this.nextMap = ++this.shown >= CLIPS.length && held ? held : this.take();
       setTimeout(() => {
         o.classList.remove('on'); o.pause();
-        o.src = `${DIR}${this.nextMap}.mp4`; o.load();
+        if (!o.src.endsWith(`${DIR}${this.nextMap}.mp4`)) { o.src = `${DIR}${this.nextMap}.mp4`; o.load(); }
       }, XFADE * 1000 + 50);
     };
     v.addEventListener('playing', start, { once: true });
