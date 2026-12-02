@@ -134,7 +134,10 @@ describe('teams', () => {
     const teams = (s: LobbyState | null) => s!.slots.filter(Boolean).map((x) => x!.team);
     expect(teams(st[0])).toEqual([0, 1, 0]);
     expect(teams(st[2])).toEqual([0, 1, 0]); // guests see the teams
-    lobbies[2].setTeam(2, 1); // Bo asks for Blue
+    lobbies[2].setTeam(2, 2); // Bo scrolls to Green
+    run();
+    expect(teams(st[0])).toEqual([0, 1, 2]);
+    lobbies[2].setTeam(2, 1); // then Blue
     run();
     expect(teams(st[1])).toEqual([0, 1, 1]);
     lobbies[1].setTeam(2, 0); // Ann can't move Bo
@@ -147,7 +150,7 @@ describe('teams', () => {
     run();
     lobbies[0].start();
     run();
-    expect(started[1]!.rules.teams).toBe(2);
+    expect(started[1]!.rules.teams).toBe(3); // Teams on
     expect(started[1]!.rules.team).toEqual([0, 1, 1, 0]);
     lobbies[0].close();
   });
