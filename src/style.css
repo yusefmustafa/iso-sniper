@@ -934,21 +934,19 @@ body.touchscreen .scope-hint { display: none; }
 
 @media (prefers-reduced-motion: reduce) { .sf-logo, .sf-logo * { animation: none !important; } }
 
-/* The attract reel behind the menu screens (render/attract.ts): dimmed, lightly blurred, vignetted,
-   so it sells the game without pulling the eye off the menu. Phones skip the blur (it costs a full-screen pass). */
-.attract-veil, .attract-fade { position: fixed; inset: 0; pointer-events: none; display: none; }
-body.attract:not(.playing) .attract-veil, body.attract:not(.playing) .attract-fade { display: block; }
-body.attract:not(.playing) #game { filter: blur(1.3px) brightness(0.8) saturate(0.92); transform: scale(1.02); }
-body.attract.attract-phone:not(.playing) #game { filter: brightness(0.72) saturate(0.92); transform: none; }
-.attract-veil { background:
+/* The menu background (render/attract.ts): pre-rendered clips of bots playing, dim and blur baked in (public/reel/).
+   The poster (the first clip's first frame) shows at once; the clips crossfade over it. A vignette keeps the eye on the menu. */
+.attract-bg { position: fixed; inset: 0; display: none; pointer-events: none; background: var(--bg) center / cover no-repeat; }
+body.attract:not(.playing) .attract-bg { display: block; }
+.attract-bg video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.7s ease; }
+.attract-bg video.on { opacity: 1; }
+.attract-veil { position: absolute; inset: 0; z-index: 1000; background:
   radial-gradient(ellipse 75% 70% at 50% 50%, transparent 35%, rgba(5,5,6, 0.72) 100%),
-  linear-gradient(rgba(8,8,9, 0.18), rgba(8,8,9, 0.18)); }
-.attract-fade { background: var(--bg); opacity: 1; }
-.attract-caption { position: fixed; left: 20px; bottom: 16px; display: none; pointer-events: none;
+  linear-gradient(rgba(8,8,9, 0.14), rgba(8,8,9, 0.14)); }
+.attract-caption { position: absolute; z-index: 1001; left: 20px; bottom: 16px;
   font: 700 12px/1 var(--tac-font); letter-spacing: 0.22em; text-transform: uppercase; color: rgba(244,244,244, 0.42);
   opacity: 0; transition: opacity 0.8s ease 0.4s; }
 .attract-caption::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%;
   background: var(--red); vertical-align: 1px; box-shadow: 0 0 6px var(--red); }
-body.attract:not(.playing) .attract-caption { display: block; }
 .attract-caption.on { opacity: 1; }
-@media (max-width: 900px), (max-height: 500px) { .attract-caption { display: none !important; } }
+@media (max-width: 900px), (max-height: 500px) { .attract-caption { display: none; } }

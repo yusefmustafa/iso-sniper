@@ -172,26 +172,10 @@ export class GameRenderer {
 
   private light: boolean;
   private pixelRatio: number;
-  /** A lower ceiling on the pixel ratio (the menu's attract reel); null for none. */
-  private pixelCap: number | null = null;
-  /** The menu's attract reel is drawing (render/attract.ts): a slow, steady broadcast camera. */
+  /** Drawing the menu background clips (dev/reel.ts, tools/record-menu-reel.cjs): a slow, steady broadcast camera. */
   attract = false;
   private camSnap = false;
 
-  setPixelCap(cap: number | null) {
-    if (cap === this.pixelCap) return;
-    this.pixelCap = cap;
-    this.resize();
-  }
-
-  /** The GPU's name, where the browser tells it (for spotting software WebGL). */
-  gpuName(): string {
-    try {
-      const gl = this.renderer.getContext();
-      const ext = gl.getExtension('WEBGL_debug_renderer_info');
-      return String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
-    } catch { return ''; }
-  }
   private slowFrames = 0;
   private sampledFrames = 0;
 
@@ -213,8 +197,7 @@ export class GameRenderer {
 
   private resize() {
     const w = window.innerWidth, h = window.innerHeight;
-    const ratio = Math.min(this.pixelRatio, this.pixelCap ?? Infinity);
-    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+    if (this.renderer.getPixelRatio() !== this.pixelRatio) this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
@@ -915,7 +898,7 @@ export class GameRenderer {
     const want = table
       ? Math.max(state.arena.depth * 0.65 + 2.5, (state.arena.width + 0.5) / aspect)
       : viewHeight(sw, sh, aspect, maxZoom, settings.cameraView, CAMERA_ZOOM[settings.cameraZoom]);
-    const zoomTo = this.attract ? want * 0.84 + 1 * Math.sin(this.time * 0.11) : want; // closer, so a duel's two players sit out at the sides of the menu, breathing slowly
+    const zoomTo = this.attract ? Math.max(want, 19) + Math.sin(this.time * 0.11) : want; // never a close-up behind the menu, breathing slowly
     if (this.attract && this.camSnap) {
       // A new map in the reel: start framed, not gliding in from the last one.
       this.camSnap = false;
