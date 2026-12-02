@@ -22,13 +22,27 @@ const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playi
 let introPlaying = false;
 /** True while the one-time logo intro plays (the menu music waits for it). */
 export const logoIntroBusy = () => introPlaying;
-function startLogoIntro(wrap: HTMLElement | null) {
+/**
+ * While the intro plays, the menu shows only the logo, centred in the menu box (.intro-hold on the lobby wrap; the rest
+ * keeps its layout but is hidden). When it ends the logo glides up to its place and the rest of the menu fades in.
+ */
+function centreIntroLogo(lobbyWrap: HTMLElement) {
+  const join = lobbyWrap.querySelector<HTMLElement>('.join'); const h1 = join?.querySelector<HTMLElement>('h1');
+  if (!join || !h1) return;
+  h1.style.setProperty('--intro-dy', `${join.clientHeight / 2 - (h1.offsetTop + h1.offsetHeight / 2)}px`);
+}
+function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
   if (!wrap) return;
   introPlaying = true;
+  lobbyWrap.classList.add('intro-hold');
+  centreIntroLogo(lobbyWrap);
   playLogoIntro(wrap, () => {
     introPlaying = false;
     wrap.querySelector('svg.sf-logo')!.outerHTML = logoSvg(false);
     wrap.classList.remove('playing');
+    lobbyWrap.classList.add('intro-reveal');
+    lobbyWrap.classList.remove('intro-hold');
+    setTimeout(() => lobbyWrap.classList.remove('intro-reveal'), 1000);
   });
 }
 import { formatCode } from '../net/roomCode';
@@ -352,9 +366,10 @@ export class Hud {
     const logo = this.join.querySelector('h1');
     const intro = !logo && !logoIntroPlayed;
     this.join.innerHTML = `<h1>${logo ? '' : logoHtml(intro)}</h1>${body}`;
-    if (intro) startLogoIntro(this.join.querySelector<HTMLElement>('h1 .sf-logo-wrap'));
-    logoIntroPlayed = true;
     if (logo) this.join.querySelector('h1')!.replaceWith(logo);
+    if (intro) startLogoIntro(this.join.querySelector<HTMLElement>('h1 .sf-logo-wrap'), this.lobbyWrap);
+    else if (introPlaying) centreIntroLogo(this.lobbyWrap); // the menu re-rendered under the intro: re-centre the logo
+    logoIntroPlayed = true;
     this.setupStage(view);
     const codeInput = this.join.querySelector<HTMLInputElement>('input.code');
     if (codeInput && typedCode) codeInput.value = typedCode;
