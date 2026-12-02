@@ -2,10 +2,11 @@ import { joinRoom } from 'trystero';
 import { getTurnServers } from './turn';
 import type { NetMessage } from './channel';
 import { Handlers, type Mesh } from './mesh';
+import { MAX_PLAYERS } from '../sim/types';
 
 /**
  * Online transport: direct WebRTC connections between every pair of browsers
- * in a room (a full mesh, up to four).
+ * in a room (a full mesh, up to six).
  *
  * Trystero finds the other players through public Nostr relays (free, no
  * server of our own) and sets up each RTCPeerConnection. Its own data channel
@@ -22,7 +23,8 @@ import { Handlers, type Mesh } from './mesh';
 
 const APP_ID = 'snipefight.v1';
 const FAST_CHANNEL_ID = 7;
-export const MAX_ROOM = 4;
+// Trystero turns away anyone past this ("room-full"). Was 4: the first six-machine stress test (2026-12-02) never started.
+export const MAX_ROOM = MAX_PLAYERS;
 
 export type OnlineStatus = 'searching' | 'full' | 'failed';
 
