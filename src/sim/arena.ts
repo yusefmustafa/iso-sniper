@@ -27,6 +27,10 @@ export interface MapDef {
   brush?: Box[];
   /** Where power-ups appear (random clear spots when missing). Symmetric, like the respawns. */
   powerSpots?: { x: number; z: number }[];
+  /** Floor outside the arena's rectangle (the Highrise crane's jib), joined to it. See Arena.decks. */
+  decks?: Box[];
+  /** A spot a new power-up goes to whenever it is free (the Highrise crane tip); otherwise powerSpots. */
+  powerFirst?: { x: number; z: number };
   /** Practice: where you stand. The power-up pads run in a row from here (see practicePads). */
   practice?: { x: number; z: number };
   /** How the two halves match up: turned 180 degrees (default), or mirrored across x = 0 or z = 0. */
@@ -58,6 +62,8 @@ export function mapForPlayers(map: MapDef, players: number): MapDef {
     ...(map.holes ? { holes: map.holes.map(box) } : {}),
     ...(map.brush ? { brush: map.brush.map(box) } : {}),
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map(pt) } : {}),
+    ...(map.powerFirst ? { powerFirst: pt(map.powerFirst) } : {}),
+    ...(map.decks ? { decks: map.decks.map(box) } : {}),
     ...(map.practice ? { practice: pt(map.practice) } : {}),
     // Vehicles drive the longer path at the same speed.
     ...(map.movers ? { movers: map.movers.map((v) => v.keys
@@ -247,6 +253,8 @@ export function defaultArena(players = 2, mapId = DEFAULT_MAP, team?: number[]):
     ...(map.holes ? { holes: map.holes.map((k) => ({ ...k })) } : {}),
     ...(map.brush ? { brush: map.brush.map((k) => ({ ...k })) } : {}),
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map((k) => ({ ...k })) } : {}),
+    ...(map.powerFirst ? { powerFirst: { ...map.powerFirst } } : {}),
+    ...(map.decks ? { decks: map.decks.map((k) => ({ ...k })) } : {}),
   };
   if (map.movers?.length) {
     arena.movers = map.movers;
@@ -342,8 +350,6 @@ export function updateMovers(arena: Arena, tick: number): void {
 
 /** Push a circle out of every box and keep it inside the arena. Mutates p. */
 export function resolveCircle(arena: Arena, p: { x: number; z: number }, r: number): void {
-  const hx = arena.width / 2 - r;
-  const hz = arena.depth / 2 - r;
   pushOut(arena.boxes, p, r);
   if (arena.holes) { pushOut(arena.holes, p, r); pushOut(arena.holes, p, r); } // twice: out of one drop can be into the one next to it
   // Eight-ball: the table blocks players (shots fly over it). Pushed out the nearest side.
@@ -355,8 +361,30 @@ export function resolveCircle(arena: Arena, p: { x: number; z: number }, r: numb
       else p.z = p.z < 0 ? -ez : ez;
     }
   }
-  p.x = Math.max(-hx, Math.min(hx, p.x));
-  p.z = Math.max(-hz, Math.min(hz, p.z));
+  keepOnFloor(arena, p, r);
+}
+
+/** Whether a body of radius r at (x, z) stands on the floor: inside the arena's rectangle or on a deck. */
+export function onFloor(arena: Arena, x: number, z: number, r: number): boolean {
+  if (Math.abs(x) <= arena.width / 2 - r && Math.abs(z) <= arena.depth / 2 - r) return true;
+  for (const d of arena.decks ?? []) if (Math.abs(x - d.x) <= d.w / 2 - r && Math.abs(z - d.z) <= d.d / 2 - r) return true;
+  return false;
+}
+
+/** Back onto the floor (the rectangle, or a deck if that's nearer). Mutates p. */
+function keepOnFloor(arena: Arena, p: { x: number; z: number }, r: number) {
+  const hx = arena.width / 2 - r, hz = arena.depth / 2 - r;
+  let bx = Math.max(-hx, Math.min(hx, p.x)), bz = Math.max(-hz, Math.min(hz, p.z));
+  if (arena.decks && (bx !== p.x || bz !== p.z)) {
+    let bd = (bx - p.x) * (bx - p.x) + (bz - p.z) * (bz - p.z);
+    for (const d of arena.decks) {
+      const ex = d.w / 2 - r, ez = d.d / 2 - r;
+      const x = Math.max(d.x - ex, Math.min(d.x + ex, p.x)), z = Math.max(d.z - ez, Math.min(d.z + ez, p.z));
+      const dd = (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z);
+      if (dd < bd) { bd = dd; bx = x; bz = z; }
+    }
+  }
+  p.x = bx; p.z = bz;
 }
 
 function pushOut(boxes: Box[], p: { x: number; z: number }, r: number): void {
@@ -437,10 +465,26 @@ export function rayHitWorld(arena: Arena, ox: number, oz: number, dx: number, dz
   // Arena walls: distance to leaving the inner rectangle.
   const hx = arena.width / 2, hz = arena.depth / 2;
   const wall = (t: number, wx: number, wz: number) => { if (t < best) { best = t; nx = wx; nz = wz; } };
-  if (dx > 1e-9) wall((hx - ox) / dx, -1, 0);
-  if (dx < -1e-9) wall((-hx - ox) / dx, 1, 0);
-  if (dz > 1e-9) wall((hz - oz) / dz, 0, -1);
-  if (dz < -1e-9) wall((-hz - oz) / dz, 0, 1);
+  if (!arena.decks) {
+    if (dx > 1e-9) wall((hx - ox) / dx, -1, 0);
+    if (dx < -1e-9) wall((-hx - ox) / dx, 1, 0);
+    if (dz > 1e-9) wall((hz - oz) / dz, 0, -1);
+    if (dz < -1e-9) wall((-hz - oz) / dz, 0, 1);
+  } else {
+    // With decks the shot may start out on one: each edge of the rectangle is a wall (the
+    // parapet) where it's crossed, except across a deck's gap; out over the drop nothing stops it.
+    const gap = (x: number, z: number, alongX: boolean, line: number) => arena.decks!.some((d) => alongX
+      ? Math.abs(x - d.x) < d.w / 2 && Math.abs(line - d.z) < d.d / 2
+      : Math.abs(z - d.z) < d.d / 2 && Math.abs(line - d.x) < d.w / 2);
+    if (Math.abs(dx) > 1e-9) for (const lx of [-hx, hx]) {
+      const t = (lx - ox) / dx, z = oz + dz * t;
+      if (t > 1e-9 && Math.abs(z) <= hz && !gap(lx, z, false, lx)) wall(t, dx > 0 ? -1 : 1, 0);
+    }
+    if (Math.abs(dz) > 1e-9) for (const lz of [-hz, hz]) {
+      const t = (lz - oz) / dz, x = ox + dx * t;
+      if (t > 1e-9 && Math.abs(x) <= hx && !gap(x, lz, true, lz)) wall(t, 0, dz > 0 ? -1 : 1);
+    }
+  }
   return { dist: Math.max(0, best), nx, nz };
 }
 

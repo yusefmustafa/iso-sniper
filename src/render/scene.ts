@@ -23,6 +23,7 @@ import { CAM_DIST, camTune, OLD_PITCH, pitchRad } from './camTune';
 import { DEFAULT_LOOK, ThemeInstance, type Look } from './maps/theme';
 import { THEMES } from './maps';
 import { RangeTargetsFx } from './rangeTargets';
+import { HotAuraFx } from './hotAura';
 import { shotHitsTarget } from '../sim/rangeTargets';
 /** Ricochet sightline: the most dots drawn, and the gap between them (meters). */
 const BOUNCE_DOTS_MAX = 120;
@@ -79,6 +80,8 @@ const MUZZLE_REACH = 1.68; // muzzle distance in front of the character, for the
 interface Tracer { mesh: THREE.Mesh; life: number; max: number; peak: number }
 interface Spark { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }
 
+const ALARM_RED = new THREE.Color(0xff2a1a);
+
 export class GameRenderer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -103,6 +106,7 @@ export class GameRenderer {
   private grenades = new GrenadeFx(this.scene);
   private rail = new RailFx(this.scene, typeof document !== 'undefined' ? document.body : null);
   private eight = new EightFx(this.scene);
+  private hot = new HotAuraFx(this.scene);
   private yaw = Math.PI / 4;
   private pitch = (OLD_PITCH * Math.PI) / 180; // CAM_OFFSET starts at the original camera
   /** How much screen-up shrinks ground distance at this pitch (0.78 live), for framing. */
@@ -453,8 +457,8 @@ export class GameRenderer {
         this.spawnSparks(e.fromX, e.fromZ, 0xffd08a, 5);
         this.addTrauma(0.12);
       } else if (e.type === 'blast') {
-        this.grenades.blast(e.x, e.z, state.arena);
-        this.spawnSparks(e.x, e.z, 0xffb04a, 22);
+        this.grenades.blast(e.x, e.z, state.arena, e.player < 0);
+        this.spawnSparks(e.x, e.z, e.player < 0 ? 0x9aff3a : 0xffb04a, 22);
         for (const id of e.hits) {
           const o = state.players[id];
           if (o) this.spawnSparks(o.x, o.z, o.invulnTicks > 0 ? 0xffffff : PLAYER_COLORS[id], 14);
@@ -494,6 +498,13 @@ export class GameRenderer {
         } else {
           this.spawnSparks(e.toX, e.toZ, e.blocked ? 0xffffff : e.hit !== null ? PLAYER_COLORS[e.hit] : 0xffe2b0, e.hit !== null ? 14 : 8);
         }
+      } else if (e.type === 'beast') {
+        // The Lab's creature: the map draws it; the camera feels it.
+        this.theme?.beastEvent(e);
+        const kick = { crack: 0.35, loose: 0.7, slam: 0.5, maul: 0.45, charge: 0.15, spit: 0.1 } as Record<string, number>;
+        if (kick[e.what]) this.addTrauma(kick[e.what]);
+        if (e.what === 'hit') this.spawnSparks(e.x, e.z, 0x9aff3a, 10);
+        if (e.what === 'spit') this.spawnSparks(e.x, e.z, 0x9aff3a, 8);
       } else if (e.type === 'bumped') {
         this.theme?.bump(e.x, e.z, e.kind);
         this.spawnSparks(e.x, e.z, 0xffe2b0, 8);
@@ -528,6 +539,12 @@ export class GameRenderer {
       } else if (e.type === 'pocket') {
         this.spawnSparks(e.x, e.z, e.ball === 0 ? 0xff5050 : 0xfff1c0, 10);
         this.addTrauma(0.12);
+      } else if (e.type === 'hot') {
+        // A kill streak reached a new tier: the flames flare up around them.
+        this.hot.flareUp(e.player);
+        const o = state.players[e.player];
+        if (o) this.spawnSparks(o.x, o.z, 0xff7a1a, 10 + 6 * e.tier);
+        this.addTrauma(0.12 + 0.06 * e.tier);
       } else if (e.type === 'charged') {
         this.views[e.player].char.glintBurst = 1;
       } else if (e.type === 'railWindup') {
@@ -543,6 +560,7 @@ export class GameRenderer {
         this.powerups.clear();
         this.rail.clear();
         this.grenades.clear();
+        this.hot.clear();
       }
     }
     this.eight.onEvents(events);
@@ -725,8 +743,17 @@ export class GameRenderer {
       top: p.stance === 'kneel' ? BODY_TOP.kneel : p.stance === 'roll' ? BODY_TOP.roll : BODY_TOP.stand,
     }));
     this.updateHitDiscs(state, positions);
-    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })));
+    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })), state.beast);
     if (this.theme) this.trauma = Math.max(this.trauma, this.theme.rumble());
+    const lit = this.theme?.lighting();
+    if (lit && this.theme) {
+      // The map dims or reddens its own lights (the Lab's alarm).
+      const l = this.theme.look;
+      this.hemi.intensity = l.hemi[2] * lit.k;
+      this.sun.intensity = l.sun[1] * lit.k;
+      this.hemi.color.setHex(l.hemi[0]).lerp(ALARM_RED, lit.red);
+      this.sun.color.setHex(l.sun[0]).lerp(ALARM_RED, lit.red);
+    }
     state.players.forEach((p, i) => this.updatePlayerView(state, p, this.views[i], positions[i], dt, frozen));
     this.updateCamera(state, positions, dt);
     // FPS Railgun: once scoped, this player looks out from the scope (their own body hidden).
@@ -755,6 +782,7 @@ export class GameRenderer {
     this.grenades.update(state, alpha, dt);
     this.pool.update(state, alpha, dt);
     this.eight.update(state, alpha, dt);
+    this.hot.update(state, positions, this.hiddenInBrush, this.camera, this.renderer.domElement.height, dt);
     this.renderer.render(this.scene, this.firstPerson ? this.fpsCamera : this.camera);
   }
 

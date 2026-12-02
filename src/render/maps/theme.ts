@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { moverAt } from '../../sim/arena';
-import type { Arena, Box, MoverDef } from '../../sim/types';
+import type { Arena, BeastState, Box, MoverDef, SimEvent } from '../../sim/types';
 import { Kit } from './kit';
 
 /**
@@ -40,6 +40,7 @@ export interface FrameCtx {
   dt: number;
   tick: number; // sim tick (fractional between ticks), for anything that must line up with the sim
   players: { x: number; z: number; alive: boolean }[];
+  beast?: BeastState; // the Lab's creature (the sim's, this tick)
 }
 
 export interface ThemeBuild {
@@ -52,6 +53,10 @@ export interface ThemeBuild {
   rumble?(): number;
   /** An event from the sim on this map (a car shoving someone): horn, sparks. */
   onBump?(x: number, z: number, kind: string): void;
+  /** The map's own lighting right now: `k` scales the sky light and sun, `red` (0 to 1) turns them alarm red. */
+  lighting?(): { k: number; red: number };
+  /** The Lab's creature did something (sim/beast.ts): cracked its tank, charged, spat. */
+  onBeast?(e: Extract<SimEvent, { type: 'beast' }>): void;
 }
 
 export type ThemeFn = (ctx: BuildCtx) => ThemeBuild;
@@ -130,7 +135,7 @@ export class ThemeInstance {
   /** How hard the map is shaking the camera right now (0 to 1). */
   rumble(): number { return this.build.rumble?.() ?? 0; }
 
-  update(dt: number, tick: number, players: FrameCtx['players']) {
+  update(dt: number, tick: number, players: FrameCtx['players'], beast?: BeastState) {
     this.time += dt;
     // Vehicles: where the sim has them, turned smoothly through corners.
     for (const v of this.movers) {
@@ -171,10 +176,12 @@ export class ThemeInstance {
       }
       for (const d of o.depth) d.visible = faded;
     }
-    this.build.update?.({ time: this.time, dt, tick, players });
+    this.build.update?.({ time: this.time, dt, tick, players, beast });
   }
 
   bump(x: number, z: number, kind: string) { this.build.onBump?.(x, z, kind); }
+  beastEvent(e: Extract<SimEvent, { type: 'beast' }>) { this.build.onBeast?.(e); }
+  lighting() { return this.build.lighting?.(); }
 
   dispose() {
     this.group.traverse((o) => {

@@ -3,7 +3,7 @@ import { blocksShots, concealed, defaultArena, MAP_ORDER, MAPS, PRACTICE_MAPS, r
 import { createGame, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
-import { CREEK, POOL_HALL } from '../src/sim/maps';
+import { CREEK, HIGHRISE_CRANE, POOL_HALL } from '../src/sim/maps';
 import { cellIndex, flowTo, navGrid } from '../src/bot/nav';
 import { hashState, cloneState } from '../src/net/snapshot';
 import { emptyCommand, MAP_IDS, cleanRules, type Arena } from '../src/sim/types';
@@ -146,6 +146,38 @@ describe('maps', () => {
     expect(concealed(a, { ...p, boltTicks: 10 })).toBe(false); // the shot gives them away
     expect(concealed(a, { ...p, x: b.x + b.w })).toBe(false);
     expect(concealed(defaultArena(2, 'barn'), p)).toBe(false);
+  });
+
+  it('Highrise crane: walk all the way out along the jib past the roof, not off it; power-ups go to its tip first', () => {
+    for (const players of [2, 6]) {
+      const arena = defaultArena(players, 'highrise');
+      const s = arena.width / 40, C = HIGHRISE_CRANE, hz = arena.depth / 2;
+      // Out at the tip (well past the roof edge) you stay put; off the side of the jib you're back on it.
+      const tip = { x: C.tip.x * s, z: C.tip.z * s };
+      expect(tip.z).toBeLessThan(-hz - 10);
+      expect(arena.powerFirst).toEqual(tip);
+      expect(clearSpot(arena, tip.x, tip.z, 1)).toBe(true);
+      const q = { ...tip }; resolveCircle(arena, q, R); expect(q).toEqual(tip);
+      const off = { x: 3 * s, z: -20 * s }; resolveCircle(arena, off, R);
+      expect(off).toEqual({ x: C.jibHalf * s - R, z: -20 * s });
+      // Along the parapet (beside the gap) you can't step off the roof.
+      const edge = { x: 6 * s, z: -hz - 1 }; resolveCircle(arena, edge, R); expect(edge.z).toBeCloseTo(-hz + R);
+      // A shot from the roof out along the jib reaches the tip; one into the parapet stops there.
+      expect(rayToWorld(arena, 0, -10.5 * s, 0, -1, 30 * s)).toBeGreaterThan((25.6 - 10.5) * s);
+      expect(rayToWorld(arena, 10 * s, -11.5 * s, 0, -1, 30 * s)).toBeCloseTo(hz - 11.5 * s);
+      // ...and a shot from the tip back at the roof comes in through the gap.
+      expect(rayToWorld(arena, tip.x, tip.z, 0, 1, 20 * s)).toBeGreaterThan(-tip.z - hz + 1);
+      // Bots (and so players) can walk from either start out to the tip.
+      const g = navGrid(arena);
+      const flow = flowTo(g, null, tip.x, tip.z);
+      for (const sp of arena.spawns.slice(0, 2)) expect(Number.isFinite(flow[cellIndex(g, sp.x, sp.z)])).toBe(true);
+    }
+    // In a match the first power-up appears at the tip.
+    const g = createGame({ seed: 3, rules: { mode: 'hp', hp: 3, minutes: 1, map: 'highrise' } });
+    expect(g.arena.map).toBe('highrise');
+    let first: { x: number; z: number } | undefined;
+    for (let i = 0; i < 60 * 30 && !first; i++) { step(g, [emptyCommand(), emptyCommand()]); first = g.pickups[0]; }
+    expect(first).toMatchObject(HIGHRISE_CRANE.tip);
   });
 
   it('Forest creek: no wading, the log bridges are the only way over, and bots can path across them', () => {

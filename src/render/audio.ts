@@ -147,6 +147,12 @@ export class Sfx {
         case 'roll':
           this.burst({ dur: 0.25, gain: 0.25, freq: 500, q: 0.6, type: 'lowpass' });
           break;
+        case 'hot':
+          // Catching fire: a deep whoomph as the flames flare up, bigger each tier.
+          this.burst({ dur: 0.45 + 0.1 * e.tier, gain: 0.3 + 0.1 * e.tier, freq: 380, q: 0.5, type: 'lowpass' });
+          this.tone({ freq: 90, to: 200 + 60 * e.tier, dur: 0.35, gain: 0.25, type: 'sawtooth' });
+          this.burst({ dur: 0.5, gain: 0.08 + 0.03 * e.tier, freq: 2400, q: 0.7, type: 'highpass', delay: 0.05 });
+          break;
         case 'pickup':
           this.tone({ freq: 660, to: 1320, dur: 0.14, gain: 0.16, type: 'sine' });
           this.tone({ freq: 990, to: 1980, dur: 0.18, gain: 0.1, type: 'sine', delay: 0.06 });
@@ -182,6 +188,35 @@ export class Sfx {
           this.burst({ dur: 0.06, gain: 0.9, freq: 2600, q: 0.6, type: 'highpass' });
           this.tone({ freq: 85, to: 28, dur: 0.55, gain: 1, type: 'sine' });
           this.burst({ dur: 0.7, gain: 0.55, freq: 420, q: 0.4, type: 'lowpass', delay: 0.01 });
+          break;
+        case 'beast':
+          // The Lab's creature. Low, wet, ugly sounds; the alarm when its tank goes.
+          if (e.what === 'crack') {
+            this.burst({ dur: 0.12, gain: 0.6, freq: 5200, q: 2, type: 'highpass' }); // glass
+            this.burst({ dur: 0.08, gain: 0.4, freq: 3800, q: 3, delay: 0.5 });
+            for (let i = 0; i < 4; i++) this.tone({ freq: 620, to: 880, dur: 0.45, gain: 0.12, type: 'square', delay: 0.2 + i * 0.6 }); // klaxon
+          } else if (e.what === 'loose') {
+            this.burst({ dur: 0.3, gain: 0.8, freq: 4600, q: 0.7, type: 'highpass' }); // the glass gives
+            this.tone({ freq: 130, to: 55, dur: 1.1, gain: 0.55, type: 'sawtooth', delay: 0.05 }); // a roar
+            this.tone({ freq: 180, to: 70, dur: 0.9, gain: 0.3, type: 'square', delay: 0.1 });
+            this.burst({ dur: 1, gain: 0.35, freq: 300, q: 0.6, type: 'lowpass', delay: 0.05 });
+          } else if (e.what === 'rear' || e.what === 'heave') {
+            this.tone({ freq: e.what === 'rear' ? 95 : 160, to: e.what === 'rear' ? 140 : 80, dur: 0.45, gain: 0.35, type: 'sawtooth' });
+            this.burst({ dur: 0.4, gain: 0.25, freq: 600, q: 1.5, type: 'bandpass' });
+          } else if (e.what === 'charge') {
+            this.tone({ freq: 160, to: 60, dur: 0.5, gain: 0.45, type: 'sawtooth' });
+          } else if (e.what === 'spit') {
+            this.burst({ dur: 0.2, gain: 0.45, freq: 900, q: 2, type: 'bandpass' }); // a wet hork
+            this.tone({ freq: 300, to: 120, dur: 0.18, gain: 0.2, type: 'triangle' });
+          } else if (e.what === 'slam') {
+            this.tone({ freq: 70, to: 30, dur: 0.4, gain: 0.8, type: 'sine' });
+            this.burst({ dur: 0.25, gain: 0.5, freq: 400, q: 0.6, type: 'lowpass' });
+          } else if (e.what === 'maul') {
+            this.burst({ dur: 0.25, gain: 0.6, freq: 700, q: 0.8, type: 'lowpass' });
+            this.tone({ freq: 110, to: 50, dur: 0.5, gain: 0.45, type: 'sawtooth', delay: 0.05 });
+          } else if (e.what === 'hit') {
+            this.tone({ freq: 240, to: 150, dur: 0.2, gain: 0.2, type: 'sawtooth' }); // a pained snarl
+          }
           break;
         case 'gunDrop':
           this.burst({ dur: 0.06, gain: 0.3, freq: 2200, q: 6, delay: 0.35 });
