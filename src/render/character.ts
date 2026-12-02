@@ -9,6 +9,7 @@ import { buildSoldier, type SoldierVariant } from './soldier';
 import { buildSuit, buildHeavyRifle, type SuitVariant } from './suit';
 import { buildNinja, type NinjaVariant } from './ninja';
 import { buildOperator, type OperatorVariant } from './operator';
+import { buildSpartan, type SpartanVariant } from './spartan';
 
 /**
  * A procedural robot rifleman (segmented limbs and joints, in the spirit of a
@@ -327,6 +328,7 @@ export class Character {
     };
     for (const variant of ['heavy', 'mech', 'exo'] as MechVariant[]) this.mechs.push({ variant, look: buildMech(variant, color, lookBones), overTac: true });
     for (const variant of ['vanguard', 'ranger', 'cyborg'] as SoldierVariant[]) this.mechs.push({ variant, look: buildSoldier(variant, color, lookBones), overTac: false });
+    for (const variant of ['vigil', 'hawk', 'raptor'] as SpartanVariant[]) this.mechs.push({ variant, look: buildSpartan(variant, color, lookBones), overTac: false });
     for (const variant of ['wraith', 'marshal', 'lancer'] as OperatorVariant[]) this.mechs.push({ variant, look: buildOperator(variant, color, lookBones), overTac: false });
     for (const variant of ['ronin', 'shade'] as NinjaVariant[]) this.mechs.push({ variant, look: buildNinja(variant, color, lookBones), overTac: false });
     for (const variant of ['specter', 'warden', 'titan'] as SuitVariant[]) this.mechs.push({ variant, look: buildSuit(variant, color, lookBones), overTac: false });
