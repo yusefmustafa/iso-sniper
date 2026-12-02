@@ -64,7 +64,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
     phaseCharges: 0, rollPhased: false, railshotShots: 0, grenadeShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0,
-    railWindTicks: 0, aimDist: 8, streak: 0,
+    railWindTicks: 0, aimDist: 8, streak: 0, bloom: cfg.hipSpreadStillDeg,
   };
 }
 
@@ -383,6 +383,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     if (p.boltTicks === 0 && p.boltTotalTicks > 1) state.events.push({ type: 'boltReady', player: p.id }); // no reload click after a 1-tick bolt (the launcher)
   }
   if (p.stance !== 'roll') p.sinceRollTicks++;
+  updateBloom(p, cfg);
   if (p.invulnTicks > 0) p.invulnTicks--;
 
   // A hit cancels focus until the button is let go (checked on the raw input, before the stun hides it).
@@ -705,15 +706,32 @@ export const shotMods = (p: PlayerState) => {
 };
 
 /**
- * Full width, in degrees, of this player's hip-fire spread right now. With hipBloom it follows
- * speed: tight standing still, normal walking, wide sprinting (the crosshair grows and shrinks with it).
+ * The hip spread a player's movement asks for right now: tight standing still, hipSpreadDeg at walking
+ * speed, hipSpreadSprintDeg at sprint speed and while sprinting or rolling (CoD-style movement bloom).
  */
-export function hipSpreadDeg(p: PlayerState, cfg: Config = defaultConfig): number {
-  if (cfg.hipBloom < 0.5) return cfg.hipSpreadDeg;
+export function bloomTarget(p: Pick<PlayerState, 'vx' | 'vz'> & { stance?: PlayerState['stance'] }, cfg: Config = defaultConfig): number {
+  if (p.stance === 'sprint' || p.stance === 'roll') return cfg.hipSpreadSprintDeg;
   const v = dhypot(p.vx, p.vz);
   if (v <= cfg.walkSpeed) return cfg.hipSpreadStillDeg + (cfg.hipSpreadDeg - cfg.hipSpreadStillDeg) * (v / cfg.walkSpeed);
   const t = Math.min(1, (v - cfg.walkSpeed) / Math.max(1e-6, cfg.sprintSpeed - cfg.walkSpeed));
   return cfg.hipSpreadDeg + (cfg.hipSpreadSprintDeg - cfg.hipSpreadDeg) * t;
+}
+
+/** Once a tick: the spread jumps up to what movement asks for and shrinks back at hipBloomRecover deg/s. */
+function updateBloom(p: PlayerState, cfg: Config) {
+  if (cfg.hipBloom < 0.5) { p.bloom = cfg.hipSpreadDeg; return; }
+  const want = bloomTarget(p, cfg);
+  const down = cfg.hipBloomRecover / cfg.tickRate;
+  p.bloom = want >= p.bloom ? want : Math.max(want, p.bloom - down);
+}
+
+/**
+ * Full width, in degrees, of this player's hip-fire spread right now. With hipBloom it follows
+ * movement (see updateBloom); the crosshair and cone draw exactly this, so what you see is what you get.
+ */
+export function hipSpreadDeg(p: Pick<PlayerState, 'vx' | 'vz'> & { bloom?: number; stance?: PlayerState['stance'] }, cfg: Config = defaultConfig): number {
+  if (cfg.hipBloom < 0.5) return cfg.hipSpreadDeg;
+  return typeof p.bloom === 'number' ? p.bloom : bloomTarget(p, cfg);
 }
 
 function fire(state: GameState, p: PlayerState, cfg: Config) {

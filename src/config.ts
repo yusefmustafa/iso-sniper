@@ -37,9 +37,10 @@ export const config = {
 
   // Shooting
   hipSpreadDeg: 12, // (was 8 until 2026-11-29) full spread width of a hip shot (the cone or crosshair shows it). With hipBloom, the width while walking
-  hipBloom: 0, // 1 = hip spread depends on speed: hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting
-  hipSpreadStillDeg: 5, // hipBloom: spread when standing still
-  hipSpreadSprintDeg: 16, // hipBloom: spread at full sprint speed
+  hipBloom: 1, // 1 = movement bloom (on by default since 2026-12-02, yusef "same as CoD"): hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting/rolling
+  hipSpreadStillDeg: 4, // hipBloom: spread when standing still
+  hipSpreadSprintDeg: 22, // hipBloom: spread at full sprint speed, while sprinting and while rolling
+  hipBloomRecover: 30, // hipBloom: degrees per second the spread shrinks back after you slow down (it grows instantly)
   boltTime: 0.9, // reload between shots (2026-12-01: was 1.2)
   kneelChargeTime: 0.75, // Rail Gun: Aim kneels and charges this long before it can fire
   railWindupTime: 0.25, // Rail Gun: the shot goes off this long after the press (a wind-up; 0 = instant). Added 2026-12-01

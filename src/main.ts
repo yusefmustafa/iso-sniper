@@ -1163,14 +1163,21 @@ function applyEmpoweredShot() {
 
 // Power-up F2 picks are game rules: practice uses them, and the host's copy of the config
 // (sent at match start) carries them to everyone. Set once per change so the ` panel can fine-tune.
+/** F2 "Spread grows with speed": still / walking / sprinting-rolling spread (degrees) and recovery (deg/s). */
+const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
+  off: null, light: [5, 12, 16, 60], normal: [4, 12, 22, 30], strong: [3, 14, 28, 20],
+};
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.hipBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotKills}`;
+  const key = `${settings.bloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotKills}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
-  config.hipBloom = settings.hipBloom === 'on' ? 1 : 0;
+  const bloom = BLOOM_PRESETS[settings.bloom] ?? BLOOM_PRESETS.normal;
+  config.hipBloom = bloom ? 1 : 0;
+  if (bloom) [config.hipSpreadStillDeg, config.hipSpreadDeg, config.hipSpreadSprintDeg, config.hipBloomRecover] = bloom;
+  else config.hipSpreadDeg = 12;
   config.powerups = settings.powerups === 'on' ? 1 : 0;
   config.pickupInterval = { few: 15, normal: 10, lots: 6 }[settings.pickupRate];
   config.pickupMax = { few: 1, normal: 2, lots: 3 }[settings.pickupRate];
