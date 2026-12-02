@@ -2,6 +2,7 @@ import { joinRoom } from 'trystero';
 import { getTurnServers } from './turn';
 import type { NetMessage } from './channel';
 import { Handlers, type Mesh } from './mesh';
+import { packFast, unpackFast } from './wire';
 import { MAX_PLAYERS } from '../sim/types';
 
 /**
@@ -73,7 +74,8 @@ export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void,
           try {
             // Both sides create the same pre-negotiated channel; no extra signaling needed.
             fast = pc.createDataChannel('fast', { negotiated: true, id: FAST_CHANNEL_ID, ordered: false, maxRetransmits: 0 });
-            fast.onmessage = (e) => h.deliver(m.id, JSON.parse(e.data as string) as NetMessage);
+            fast.binaryType = 'arraybuffer'; // inputs arrive as compact binary (wire.ts)
+            fast.onmessage = (e) => { const msg = unpackFast(e.data); if (msg) h.deliver(m.id, msg); };
           } catch { fast = null; } // fall back to the reliable channel
         }
         byId.set(m.id, { tid: ctx.peerId, fast });
@@ -115,7 +117,7 @@ export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void,
     sendFast: (to, msg) => {
       const p = byId.get(to);
       if (!p) return;
-      if (p.fast?.readyState === 'open') p.fast.send(JSON.stringify(msg));
+      if (p.fast?.readyState === 'open') { const d = packFast(msg); if (typeof d === 'string') p.fast.send(d); else p.fast.send(d); }
       else sendTo(p.tid, msg);
     },
     onMessage: (cb) => h.onMessage(cb),
