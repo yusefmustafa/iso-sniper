@@ -27,17 +27,18 @@ export const logoIntroBusy = () => introPlaying;
  * keeps its layout but is hidden). When it ends the logo glides up to its place and the rest of the menu fades in.
  */
 function centreIntroLogo(lobbyWrap: HTMLElement) {
-  const join = lobbyWrap.querySelector<HTMLElement>('.join'); const h1 = join?.querySelector<HTMLElement>('h1');
-  if (!join || !h1) return;
-  h1.style.setProperty('--intro-dy', `${join.clientHeight / 2 - (h1.offsetTop + h1.offsetHeight / 2)}px`);
-  // Side by side with the Controls panel (desktop), the box sits left of centre: hold it in the middle of the screen,
-  // and on reveal it slides back left while Controls slides in from the right by the same distance.
-  const controls = lobbyWrap.querySelector<HTMLElement>(':scope > .controls');
-  const sideBySide = !!controls && getComputedStyle(controls).position !== 'fixed' && controls.getBoundingClientRect().left >= join.getBoundingClientRect().right - 1;
-  const r = join.getBoundingClientRect();
-  const dx = sideBySide ? Math.round(innerWidth / 2 - (r.left + r.width / 2 - (parseFloat(lobbyWrap.style.getPropertyValue('--intro-dx')) || 0))) : 0;
-  lobbyWrap.style.setProperty('--intro-dx', `${dx}px`);
-  lobbyWrap.style.setProperty('--intro-cdx', `${-dx}px`);
+  const h1 = lobbyWrap.querySelector<HTMLElement>('.join h1');
+  if (!h1) return;
+  // Measure the logo where it sits in the card (without the hold transform), then blow it up to fill the screen:
+  // its centre on the screen's centre, 80% of the screen wide (the Ronin's run-in and exit go past the edges).
+  const holding = lobbyWrap.classList.contains('intro-hold');
+  lobbyWrap.classList.remove('intro-hold');
+  const r = h1.getBoundingClientRect();
+  if (holding) lobbyWrap.classList.add('intro-hold');
+  if (!r.width) return;
+  const k = Math.min(innerWidth * 0.8, 1800) / r.width;
+  const dx = innerWidth / 2 - (r.left + r.width / 2), dy = innerHeight / 2 - (r.top + r.height / 2);
+  h1.style.setProperty('--intro-tf', `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${k.toFixed(3)})`);
 }
 function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
   if (!wrap) return;
@@ -50,7 +51,7 @@ function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
     wrap.classList.remove('playing');
     lobbyWrap.classList.add('intro-reveal');
     lobbyWrap.classList.remove('intro-hold');
-    setTimeout(() => lobbyWrap.classList.remove('intro-reveal'), 700);
+    setTimeout(() => lobbyWrap.classList.remove('intro-reveal'), 1000);
   });
 }
 import { formatCode } from '../net/roomCode';
