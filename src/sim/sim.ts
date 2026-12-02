@@ -1114,6 +1114,17 @@ function tickGrenades(state: GameState, cfg: Config) {
 }
 
 /** One player is struck by p's shot. Returns true when that ended the round or match. */
+/** Practice dev tool ("Kill me"): this player dies on the spot, as a map death would (shield and damage toggles ignored). */
+export function killPlayer(state: GameState, id: number, cfg: Config = defaultConfig) {
+  const o = state.players[id];
+  if (!o || o.hp <= 0) return;
+  const sb = state.sandbox, keep = sb ? [sb.youTakeDamage, sb.targetsTakeDamage] as const : null;
+  if (sb) sb.youTakeDamage = sb.targetsTakeDamage = true;
+  o.shield = 0; o.invulnTicks = 0;
+  applyHit(state, o, o, false, 0, 0, cfg, 0, o.hp);
+  if (sb && keep) [sb.youTakeDamage, sb.targetsTakeDamage] = keep;
+}
+
 function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boolean, dx: number, dz: number, cfg: Config, knockback = cfg.knockback,
   damage = charged ? cfg.chargedDamage : 1): boolean {
   // Shield: the bubble takes the hit instead (any hit, empowered shots and tripwires too) and
