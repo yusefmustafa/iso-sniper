@@ -271,6 +271,12 @@ export class BotBrain {
       const ex = p.x - bst.x, ez = p.z - bst.z, ed = Math.hypot(ex, ez);
       if (ed < 9 && ed > 1e-3) { const w = (9 - ed) * (bst.target === p.id ? 0.9 : 0.4); mx += (ex / ed) * w; mz += (ez / ed) * w; }
     }
+    // The Mansion's zombies: slow, so just keep out of arm's reach.
+    for (const z of state.horde?.z ?? []) {
+      if (!z.on) continue;
+      const ex = p.x - z.x, ez = p.z - z.z, ed = Math.hypot(ex, ez);
+      if (ed < 4 && ed > 1e-3) { const w = (4 - ed) * (z.target === p.id ? 1.2 : 0.5); mx += (ex / ed) * w; mz += (ez / ed) * w; }
+    }
 
     // ---------------------------------------------------------------- what could kill us that isn't a bullet
     const lines = this.lethalLines(state, p);

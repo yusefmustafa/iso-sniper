@@ -392,6 +392,8 @@ lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   for (const t of state.sandbox?.targets ?? []) players.push({ x: targetX(t, state.tick), z: t.z, alive: t.down === 0, minor: true });
   // The Lab's mutant, once it's out: a full target (it can be shot down, and it's the biggest threat around).
   if (state.beast) players.push({ x: state.beast.x, z: state.beast.z, alive: state.beast.phase === 2 });
+  // The Mansion's zombies (fixed slots): full targets too, like the mutant (yusef 2026-12-02).
+  for (const z of state.horde?.z ?? []) players.push({ x: z.x, z: z.z, alive: !!z.on });
   return lockHook.lock.update(me, pos, stickAim, players, always);
 };
 

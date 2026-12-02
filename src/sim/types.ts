@@ -1,3 +1,4 @@
+import { DEV_TOOLS } from '../devTools';
 /**
  * Plain-data simulation types. Everything here is serializable so the same
  * state can later be sent over the network, snapshotted, or rolled back.
@@ -246,6 +247,7 @@ export type SimEvent =
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last grenade is spent (or the launcher was swapped for another gun power-up)
   | { type: 'grenade'; grenade: number; player: number; fromX: number; fromZ: number; toX: number; toZ: number; ticks: number } // a grenade is lobbed
+  | { type: 'zombie'; what: 'climb' | 'in' | 'claw' | 'swipe' | 'maul' | 'hit' | 'die'; i: number; x: number; z: number; fromX?: number; fromZ?: number } // the Haunted Mansion's zombies (sim/zombies.ts)
   | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'charge' | 'slam' | 'heave' | 'spit' | 'hit' | 'maul' | 'boom' | 'claw' | 'swipe'; x: number; z: number; fromX?: number; fromZ?: number } // the Lab's creature (sim/beast.ts)
   | { type: 'blast'; grenade: number; player: number; x: number; z: number; hits: number[] } // it landed and went off (hits: everyone in the blast)
   | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
@@ -377,7 +379,9 @@ export function cleanRules(r: unknown): MatchRules {
  * The plain Arena ('yard') isn't one: it's the Practice map only (yusef 2026-11-30).
  */
 export const PRACTICE_MAP = 'yard';
-export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'west', 'lab', 'pool'];
+/** Maps only the dev build offers until yusef okays them (the same list on every peer of a build). */
+export const DEV_ONLY_MAPS: readonly string[] = ['mansion'];
+export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'west', 'lab', 'pool', ...(DEV_TOOLS ? DEV_ONLY_MAPS : [])];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {
@@ -426,6 +430,20 @@ export interface BeastState {
   wx: number; wz: number; nav: number; // its waypoint around cover, and ticks to the next one
 }
 
+/** One of the Haunted Mansion's zombies (sim/zombies.ts): a fixed slot, `on` while it's up. */
+export interface ZombieState {
+  on: number; // 1 while up
+  phase: number; // 0 climbing in through its window, 1 in the room
+  t: number; // ticks in this phase
+  x: number; z: number; facing: number;
+  win: number; // the window it came in by (MANSION_WINDOWS)
+  target: number; retarget: number;
+  act: number; actTicks: number; // ZAct
+  hp: number;
+  wx: number; wz: number; nav: number; // its waypoint round cover, ticks to the next
+}
+export interface HordeState { next: number; n: number; z: ZombieState[] }
+
 export interface GameState {
   tick: number;
   seed: number; // RNG state, advanced deterministically
@@ -451,6 +469,7 @@ export interface GameState {
   rails: RailTrail[]; // Rail Gun trails still burning
   grenades: Grenade[]; // grenades in the air (owner -1: the Lab creature's acid)
   beast?: BeastState; // the Lab's creature (sim/beast.ts), on that map only
+  horde?: HordeState; // the Haunted Mansion's zombies (sim/zombies.ts), on that map only
   waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;
