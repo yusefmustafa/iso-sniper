@@ -99,7 +99,7 @@ void getTurnServers(); // fetch relay credentials now so joining a room doesn't 
 // link, readies up and plays with scripted AI through the real netcode. It draws no 3D scene.
 const BOT = params.has('bot');
 // Bots playing behind the menu screens (not in a bot tab, and `?attract=off` turns it off for tools).
-const attract = BOT || params.get('attract') === 'off' ? null : new AttractReel(renderer, logoIntroBusy);
+const attract = BOT || params.get('attract') === 'off' ? null : new AttractReel();
 // Test and demo knobs for a bot tab: `&watch` draws the game as a player would see it (for recording),
 // `&host=N` makes it create the room in the link and start once N players are in (`&fill` tops up with
 // bots it plays itself), `&name=` names it. `?netstats` shows per-peer network numbers in any tab.
@@ -985,7 +985,7 @@ function frame(now: number) {
     hud.showLobby(lobby);
     cursor.clear();
     renderer.viewer = renderer.fpsPlayer = null;
-    if (attract) attract.frame(now, dt);
+    if (attract) attract.frame(); // the clips cover the game canvas: nothing to draw under them
     else renderer.render(state, prev, 1, dt, false);
   } else {
     attract?.leave();
