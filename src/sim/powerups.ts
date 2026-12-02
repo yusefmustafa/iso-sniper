@@ -193,11 +193,29 @@ export function tickPickups(state: GameState, cfg: Config) {
 export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS.filter((k) => k !== 'fpsrail');
 
 /**
+ * How often each kind spawns, relative to the others (yusef, 2026-12-02): every power-up equally
+ * often, except the Shield, which shows up half as often.
+ */
+export const SPAWN_WEIGHTS: Partial<Record<PowerupKind, number>> = { shield: 0.5 };
+const spawnWeight = (k: PowerupKind) => SPAWN_WEIGHTS[k] ?? 1;
+
+/** The kind a match spawn is, from one random number in [0, 1). */
+export function pickSpawnKind(r: number): PowerupKind {
+  const total = MATCH_SPAWN_KINDS.reduce((sum, k) => sum + spawnWeight(k), 0);
+  let x = r * total;
+  for (const k of MATCH_SPAWN_KINDS) {
+    x -= spawnWeight(k);
+    if (x < 0) return k;
+  }
+  return MATCH_SPAWN_KINDS[MATCH_SPAWN_KINDS.length - 1];
+}
+
+/**
  * A new bubble at a random open spot: clear of cover, a few meters from every living player
  * and from the other bubbles. Uses the match RNG, so every peer picks the same spot.
  */
 function spawnRandom(state: GameState, cfg: Config) {
-  const kind = MATCH_SPAWN_KINDS[Math.min(MATCH_SPAWN_KINDS.length - 1, Math.floor(nextRandom(state) * MATCH_SPAWN_KINDS.length))];
+  const kind = pickSpawnKind(nextRandom(state));
   const a = state.arena;
   const spots = a.powerSpots;
   for (let tries = 0; tries < 16; tries++) {
