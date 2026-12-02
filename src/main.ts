@@ -1165,7 +1165,7 @@ function applyEmpoweredShot() {
 // (sent at match start) carries them to everyone. Set once per change so the ` panel can fine-tune.
 /** F2 "Spread grows with speed": still / walking / sprinting-rolling spread (degrees) and recovery (deg/s). */
 const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
-  off: null, light: [5, 12, 16, 60], normal: [4, 12, 22, 30], strong: [3, 14, 28, 20],
+  off: null, light: [12, 14, 17, 30], normal: [12, 15, 20, 20], strong: [12, 17, 24, 15],
 };
 let powerupsApplied = '';
 function applyPowerupSettings() {
