@@ -265,6 +265,13 @@ export class BotBrain {
       if (ed < k.r + 3.5 && ed > 1e-3) { mx += (ex / ed) * 2; mz += (ez / ed) * 2; }
     }
 
+    // The Lab's creature, once it's out: keep away from it (it's faster than a walk, slower than a sprint).
+    const bst = state.beast;
+    if (bst && bst.phase === 2) {
+      const ex = p.x - bst.x, ez = p.z - bst.z, ed = Math.hypot(ex, ez);
+      if (ed < 9 && ed > 1e-3) { const w = (9 - ed) * (bst.target === p.id ? 0.9 : 0.4); mx += (ex / ed) * w; mz += (ez / ed) * w; }
+    }
+
     // ---------------------------------------------------------------- what could kill us that isn't a bullet
     const lines = this.lethalLines(state, p);
     const dangers = this.vehicleDangers(state, p, cfg);

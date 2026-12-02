@@ -243,6 +243,7 @@ export type SimEvent =
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last grenade is spent (or the launcher was swapped for another gun power-up)
   | { type: 'grenade'; grenade: number; player: number; fromX: number; fromZ: number; toX: number; toZ: number; ticks: number } // a grenade is lobbed
+  | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'charge' | 'slam' | 'heave' | 'spit' | 'hit' | 'maul'; x: number; z: number; fromX?: number; fromZ?: number } // the Lab's creature (sim/beast.ts)
   | { type: 'blast'; grenade: number; player: number; x: number; z: number; hits: number[] } // it landed and went off (hits: everyone in the blast)
   | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
   | { type: 'targetHit'; player: number; target: number; x: number; z: number } // Practice Range: a pop-up target knocked down
@@ -372,7 +373,7 @@ export function cleanRules(r: unknown): MatchRules {
  * The plain Arena ('yard') isn't one: it's the Practice map only (yusef 2026-11-30).
  */
 export const PRACTICE_MAP = 'yard';
-export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'pool'];
+export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'west', 'lab', 'pool'];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {
@@ -403,6 +404,22 @@ export interface SeriesState {
   done: boolean; // someone has SERIES_WINS games: the final results
 }
 
+/** The Lab's creature (sim/beast.ts). */
+export interface BeastState {
+  phase: number; // 0 in its tank, 1 the glass is cracking, 2 loose
+  t: number; // ticks in this phase (in the tank: ticks played so far)
+  x: number; z: number;
+  facing: number;
+  target: number; // player slot it's hunting, -1 none
+  retarget: number; // ticks to its next pick
+  act: number; // what it's doing (Act in sim/beast.ts)
+  actTicks: number;
+  dirX: number; dirZ: number; // a charge's heading (the leap: where it started)
+  aimX: number; aimZ: number; // where the acid goes (the leap: where it lands)
+  chargeCd: number; spitCd: number;
+  wx: number; wz: number; nav: number; // its waypoint around cover, and ticks to the next one
+}
+
 export interface GameState {
   tick: number;
   seed: number; // RNG state, advanced deterministically
@@ -426,7 +443,8 @@ export interface GameState {
   nextPickupId: number;
   wires: Tripwire[]; // tripwires strung across the map
   rails: RailTrail[]; // Rail Gun trails still burning
-  grenades: Grenade[]; // grenades in the air
+  grenades: Grenade[]; // grenades in the air (owner -1: the Lab creature's acid)
+  beast?: BeastState; // the Lab's creature (sim/beast.ts), on that map only
   waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;
