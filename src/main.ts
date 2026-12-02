@@ -135,9 +135,10 @@ const saveName = (n: string) => { myName = cleanName(n); if (BOT) return; try { 
 const RULES_KEY = 'snipefight:rules3'; // 3: Blitz games 1:15 (2: five games on the Firing Range first (2026-11-30): old saved picks start over
 // Prod never hosts a dev-only mode, even if the dev build (same storage) saved one.
 const hostRules = (r: unknown): MatchRules => { const c = cleanRules(r); return modeAllowed(c.mode) ? c : { ...c, mode: DEFAULT_RULES.mode }; };
+// Every new room starts free for all (yusef 2026-12-02): saved picks never bring Teams back on.
 let myRules: MatchRules = BOT
   ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || DEFAULT_RULES.minutes, map: params.get('map') ?? undefined, teams: Number(params.get('teams')) || undefined })
-  : (() => { try { return hostRules(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES); } catch { return { ...DEFAULT_RULES }; } })();
+  : (() => { try { return hostRules({ ...(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES), teams: 0 }); } catch { return { ...DEFAULT_RULES }; } })();
 const saveRules = (r: MatchRules) => { myRules = hostRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
 // The bot tab shares the player's storage too: it plays without a photo.
 let myPhoto = BOT ? null : loadPhoto();
