@@ -9,6 +9,7 @@ import { isTouchDevice, TouchControls } from './input/touch';
 import { touchAssist } from './input/assist';
 import { FpsAim } from './input/fpsAim';
 import { Gamepad } from './input/gamepad';
+import { MenuNav, type Layer } from './input/menuNav';
 import { FpsTouch, ScopeHud } from './render/scope';
 import { BRUSH_SEE, concealed, PRACTICE_MAPS, MAPS, rayToWorld } from './sim/arena';
 import { lockHook, type LockTarget } from './input/lockOn';
@@ -1118,6 +1119,53 @@ document.addEventListener('pointerlockchange', () => {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && mode !== 'lobby' && !kbm.locked && !settingsUi.open) menuOpen = !menuOpen;
 });
+// ---------------------------------------------------------------- controller in the menus
+/** The menu on top, for controller navigation (input/menuNav.ts); null while playing. */
+function menuLayer(): Layer | null {
+  const click = (sel: string, root: ParentNode = document) => () => root.querySelector<HTMLElement>(sel)?.click();
+  if (loading || document.querySelector('.loading-screen.on')) return null;
+  if (settingsUi.open) {
+    return { root: document.querySelector<HTMLElement>('.settings-panel')!, back: click('.settings-x'), tabs: (by) => settingsUi.cycleTab(by) };
+  }
+  const colors = document.querySelector<HTMLElement>('.color-panel');
+  if (colors && !colors.hidden) return { root: colors, back: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) };
+  const wrap = document.querySelector<HTMLElement>('.lobby-wrap');
+  if (wrap?.classList.contains('show-controls')) return { root: wrap.querySelector<HTMLElement>('.controls')!, back: click('.sheet-close', wrap) };
+  const results = document.querySelector<HTMLElement>('.results');
+  if (results && results.style.display !== 'none' && results.firstElementChild) {
+    return { root: results, back: () => { const c = results.querySelector<HTMLElement>('.choose-map[aria-expanded="true"]'); c?.click(); } };
+  }
+  const pause = document.querySelector<HTMLElement>('.hud > .pause');
+  if (pause && pause.style.display !== 'none' && pause.firstElementChild) return { root: pause, back: click('[data-id="resume"]', pause) };
+  if (mode === 'lobby' && wrap && wrap.style.display !== 'none' && !wrap.classList.contains('intro-hold')) {
+    return {
+      root: wrap,
+      back: () => {
+        const code = wrap.querySelector<HTMLElement>('.code-entry');
+        if (code && !code.hidden) { wrap.querySelector<HTMLElement>('[data-id="showcode"]')?.click(); return; }
+        // Back out of an invite or a connection attempt; a room needs its Leave button pressed on purpose.
+        if (lobby.kind === 'invite' || lobby.kind === 'connecting') wrap.querySelector<HTMLElement>('[data-id="cancel"]')?.click();
+      },
+    };
+  }
+  return null;
+}
+/** Start on a controller: opens and closes the in-match menu (and closes Settings over it). */
+function padStart() {
+  if (mode === 'lobby' || BOT) return;
+  if (state.phase === 'matchEnd') return; // the results card: Start is the rematch (through the sim)
+  if (settingsUi.open) { document.querySelector<HTMLElement>('.settings-x')?.click(); return; }
+  menuOpen = !menuOpen;
+  if (menuOpen && kbm.locked) { sandboxFreeing = true; document.exitPointerLock?.(); }
+}
+const menuNav = BOT ? null : new MenuNav({ layer: menuLayer, onStart: padStart });
+/** While a menu is up in a match, a controller drives the menu, not the player. */
+function padInMenu(cmd: Command) {
+  if (mode === 'lobby' || !(menuOpen || settingsUi.open) || input.active === kbm || input.active === touch) return;
+  const e = emptyCommand();
+  cmd.moveX = e.moveX; cmd.moveZ = e.moveZ; cmd.fire = e.fire; cmd.ads = e.ads; cmd.roll = e.roll; cmd.sprint = e.sprint;
+}
+
 function onResults(id: string) {
   if (id === 'leave') { leaveMatch(); return; }
   if (id === 'next') nextPick = 1;
@@ -1159,6 +1207,7 @@ function tick() {
     kbm.aimAtFloor = me.grenadeShots > 0;
     // While the tab is hidden the player can't see or steer: stand still (keys and pads can stick when focus leaves).
     const cmd = BOT ? botCommand(session.local, session.state) : document.hidden ? { ...emptyCommand(), aim: me.aim } : input.command(me);
+    if (!BOT) padInMenu(cmd);
     if (!BOT) cmd.aimDist = aimDistance(me, cmd, session.state);
     if (!BOT) cmd.wait = holdForTurn(session.state);
     if (playAgain) { cmd.start = true; playAgain = false; }
@@ -1190,6 +1239,7 @@ function tick() {
     const me = state.players[0];
     kbm.aimAtFloor = me.grenadeShots > 0;
     const cmd = input.command(me);
+    padInMenu(cmd);
     cmd.aimDist = aimDistance(me, cmd, state);
     fpsCommand(cmd, me);
     cmd.wait = holdForTurn(state);
@@ -1326,6 +1376,7 @@ function frame(now: number) {
   applyPowerupSettings();
   hud.setControlScheme(input.active === kbm ? 'kbm' : input.active === touch ? 'touch' : 'pad');
   updateNetHud();
+  menuNav?.update(now);
   requestAnimationFrame(frame);
 }
 
