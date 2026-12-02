@@ -119,8 +119,8 @@ const BARN: MapDef = {
  */
 export const CREEK = {
   amp: 5, len: 14,
-  /** Half the water's width; the hole is a touch narrower so you stop with your feet at the edge. */
-  half: 1, holeHalf: 0.85,
+  /** Half the water's width (3.2 m wide since yusef 2026-12-02: wider river); the hole is a touch narrower so you stop with your feet at the edge. */
+  half: 1.6, holeHalf: 1.45,
   /** Log bridges: their middle (x) and half their width. N-S logs, so the hole stops either side. */
   bridges: [-18.6, -7, 3.6, 18.6, 7, -3.6],
   bridgeHalf: 0.9,
@@ -162,8 +162,8 @@ const FOREST: MapDef = {
     { x: -9.8, z: -9.6, w: 1.5, d: 3.6, h: 1.5, kind: 'logv' },
     { x: -15.6, z: -3.4, w: 1.8, d: 1.5, h: 1.6, kind: 'rock' },
     { x: -3.4, z: -9.4, w: 1.7, d: 1.4, h: 1.6, kind: 'rock' },
-    { x: -12.8, z: 2.4, w: 1.0, d: 1.0, h: 1.7, kind: 'snag' },
-    { x: -17.6, z: 7.4, w: 0.9, d: 0.9, h: 1.6, kind: 'snag' },
+    { x: -12.6, z: 3.2, w: 1.0, d: 1.0, h: 1.7, kind: 'snag' },
+    { x: -16, z: 8.2, w: 0.9, d: 0.9, h: 1.6, kind: 'snag' },
   ]),
   // Brush (yusef 2026-12-01): tall grass and ferns that hide you (and your laser) from anyone
   // further than BRUSH_SEE. Blocks nothing.
@@ -177,7 +177,7 @@ const FOREST: MapDef = {
   duel: duelAt(17.6),
   corners: [{ x: -19.5, z: -10 }, { x: 19.5, z: 10 }, { x: -6.5, z: 12 }, { x: 6.5, z: -12 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -17.6, z: 0 }, { x: -17.4, z: -10.6 }, { x: -17.4, z: 10.6 }, { x: -9, z: 7.4 }, { x: -6.4, z: -8 }, { x: 0, z: -11 }, { x: -13.2, z: -4.6 }]),
-  powerSpots: symPts([{ x: 0, z: -4.6 }, { x: -10.6, z: -0.8 }, { x: -9.4, z: 10.6 }]),
+  powerSpots: symPts([{ x: 0, z: -4.6 }, { x: -9.6, z: 3.4 }, { x: -9.4, z: 10.6 }]),
   practice: { x: -14.5, z: 4.6 },
 };
 
@@ -264,14 +264,16 @@ const CONCERT: MapDef = {
 // ---------------------------------------------------------------- Wrestling ring
 
 /**
- * The Bull (yusef 2026-11-30: a stage hazard every 30 s, a big wrestler charging across at full
- * speed, flattening anyone in his path). He storms down one lane, then 30 s later back along the
- * other: the second run is the first one turned 180 degrees, so over a match both sides face the
- * same. Off the mat he loops far out of sight, which is what spaces the runs 30 s apart.
+ * The Bull (yusef 2026-11-30: a stage hazard, a big wrestler charging across at full speed,
+ * flattening anyone in his path; 2026-12-02: every 30 s was too rare, now every 10 s). He storms
+ * down one lane, then 10 s later back along the other: the second run is the first one turned 180
+ * degrees, so over a match both sides face the same. Off the mat he loops far out of sight, which
+ * is what spaces the runs. The lane lights up 2.2 s before each run (render/maps/ring.ts).
  */
 export const BULL_Z = 2.18; // his two lanes, z = +BULL_Z (running +x) and -BULL_Z (running -x)
 export const BULL_SPEED = 17; // m/s: a full charge, across the mat in about 2 s (was 11, read as a jog)
-export const BULL_EVERY = 30 * 60; // ticks between charges
+export const BULL_EVERY = 10 * 60; // ticks between charges
+export const BULL_FIRST = 180 + BULL_EVERY; // the first charge: 10 s after the 3 s countdown
 const BULL_IN = 22; // the lane runs from x = -22 to 22, past the ropes at 18
 const BULL_OUT = 22 + ((2 * BULL_EVERY / 60) * BULL_SPEED - 4 * BULL_IN - 4 * BULL_Z) / 4; // the loop out of sight
 export const BULL: MoverDef = {
@@ -281,9 +283,9 @@ export const BULL: MoverDef = {
     { x: BULL_IN, z: -BULL_Z }, { x: -BULL_IN, z: -BULL_Z }, { x: -BULL_OUT, z: -BULL_Z }, { x: -BULL_OUT, z: BULL_Z },
   ],
   period: 2 * BULL_EVERY,
-  // First charge at tick 1980 (30 s after the 3 s countdown), then every 30 s. Until tick 1800
-  // he waits out of sight (otherwise the run on the same beat would come right at the start).
-  offset: 2 * BULL_EVERY - 1980,
+  // First charge at BULL_FIRST, then every 10 s. Until BULL_EVERY he waits out of sight
+  // (otherwise the run on the other beat would come right as the countdown ends).
+  offset: 2 * BULL_EVERY - BULL_FIRST,
   from: BULL_EVERY,
 };
 
