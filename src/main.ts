@@ -1175,7 +1175,7 @@ const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotKills}`;
+  const key = `${settings.spreadBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotTiers}|${settings.hotStorm}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
@@ -1196,8 +1196,9 @@ function applyPowerupSettings() {
   config.railWindupLockAim = settings.railWindup === 'lock' ? 1 : 0;
   const hot = { off: 0, mild: 0.5, normal: 1, strong: 1.5 }[settings.hotStreak];
   config.hotStreak = hot > 0 ? 1 : 0;
-  config.hotSpeed = 0.05 * hot; config.hotRoll = 0.08 * hot; config.hotReload = 0.1 * hot;
-  [config.hotKills1, config.hotKills2, config.hotKills3] = settings.hotKills.split('-').map(Number);
+  config.hotSpeed = 0.2 * hot; config.hotRoll = 0.08 * hot; config.hotReload = 0.1 * hot;
+  [config.hotKills1, config.hotKills2, config.hotKills3] = settings.hotTiers.split('-').map(Number);
+  config.hotStorm = settings.hotStorm === 'on' ? 1 : 0;
 }
 
 // ---------------------------------------------------------------- bot tab

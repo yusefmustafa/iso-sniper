@@ -174,7 +174,7 @@ describe('FPS Railgun (practice test)', () => {
     // Production practice has no test pads, even after a reset.
     const prod = createSandbox(1, undefined, false);
     expect(prod.pickups.some((k) => k.kind === 'fpsrail')).toBe(false);
-    expect(prod.pickups.length).toBe(6);
+    expect(prod.pickups.length).toBe(5); // no Phase pad since 2026-12-02 (a hot streak gives the dash)
     resetSandbox(prod);
     expect(prod.pickups.some((k) => k.kind === 'fpsrail')).toBe(false);
   });
@@ -314,10 +314,15 @@ describe('pickups', () => {
     expect(hashState(copy)).toBe(hashState(g));
   });
 
+  it('Phase is no longer a pickup: never spawns in a match, no practice pad', () => {
+    expect(MATCH_SPAWN_KINDS).not.toContain('phase');
+    expect(PRACTICE_PADS.some((k) => k.kind === 'phase')).toBe(false);
+  });
+
   it('practice has a pad for every power-up, which refills after being taken', () => {
     const g = createSandbox(1);
-    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fpsrail', 'grenade', 'phase', 'railshot', 'ricochet', 'shield', 'tripwire']);
-    const pad = g.pickups.find((q) => q.kind === PRACTICE_PADS[2].kind)!;
+    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fpsrail', 'grenade', 'railshot', 'ricochet', 'shield', 'tripwire']);
+    const pad = g.pickups.find((q) => q.kind === 'grenade')!;
     g.players[0].x = pad.x; g.players[0].z = pad.z;
     step(g, [emptyCommand(), emptyCommand()]);
     expect(g.players[0].grenadeShots).toBe(config.grenadeShots);

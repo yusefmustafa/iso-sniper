@@ -12,10 +12,10 @@ export function createTuningPanel(locked: () => boolean = () => false) {
     'Power-ups': ['powerups', 'pickupFirstDelay', 'pickupInterval', 'pickupMax', 'pickupLifetime', 'pickupRadius', 'pickupPadRespawn',
       'phaseCharges', 'phaseDistance', 'phaseSlide', 'phaseTime', 'phaseCooldown', 'railshotShots', 'railshotBeamRadius', 'railTrailTime', 'grenadeShots', 'grenadeRadius', 'grenadeMinRange', 'grenadeRange', 'grenadeFlightTime', 'grenadeFlightPerMeter', 'grenadeBoltTime', 'grenadeKnockback',
       'ricochetShots', 'tripwireShots', 'shieldHits', 'shieldKnockback', 'tripwireSpeed', 'tripwireLifetime', 'tripwireSnap', 'tripwireMax'],
-    'Hot streak': ['hotStreak', 'hotKills1', 'hotKills2', 'hotKills3', 'hotSpeed', 'hotRoll', 'hotReload'],
+    'Hot streak': ['hotStreak', 'hotKills1', 'hotKills2', 'hotKills3', 'hotSpeed', 'hotRoll', 'hotReload', 'hotDash', 'hotStorm', 'stormFirst', 'stormInterval', 'stormJitter', 'stormWarn', 'stormSpread', 'stormRadius', 'stormStun', 'stormKnock'],
     Match: ['maxHp', 'chargedDamage', 'roundsToWin', 'respawnTime', 'respawnInvulnTime'],
   };
-  const ints = new Set(['hotStreak', 'hotKills1', 'hotKills2', 'hotKills3', 'hipBloom', 'powerups', 'phaseCharges', 'pickupMax', 'railshotShots', 'grenadeShots', 'ricochetShots', 'tripwireShots', 'shieldHits', 'tripwireSnap', 'tripwireMax', 'rollTowardCursor', 'chargedPierce', 'hitstopFrames', 'chargedHitstopFrames', 'maxHp', 'chargedDamage', 'roundsToWin']);
+  const ints = new Set(['hotDash', 'hotStorm', 'hotStreak', 'hotKills1', 'hotKills2', 'hotKills3', 'hipBloom', 'powerups', 'phaseCharges', 'pickupMax', 'railshotShots', 'grenadeShots', 'ricochetShots', 'tripwireShots', 'shieldHits', 'tripwireSnap', 'tripwireMax', 'rollTowardCursor', 'chargedPierce', 'hitstopFrames', 'chargedHitstopFrames', 'maxHp', 'chargedDamage', 'roundsToWin']);
   for (const [name, keys] of Object.entries(groups)) {
     const f = gui.addFolder(name);
     for (const k of keys) {

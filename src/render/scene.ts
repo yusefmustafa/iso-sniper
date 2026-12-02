@@ -24,6 +24,7 @@ import { DEFAULT_LOOK, ThemeInstance, type Look } from './maps/theme';
 import { THEMES } from './maps';
 import { RangeTargetsFx } from './rangeTargets';
 import { HotAuraFx } from './hotAura';
+import { StormFx } from './storm';
 import { hotTier } from '../sim/hot';
 import { shotHitsTarget } from '../sim/rangeTargets';
 /** Ricochet sightline: the most dots drawn, and the gap between them (meters). */
@@ -108,6 +109,8 @@ export class GameRenderer {
   private rail = new RailFx(this.scene, typeof document !== 'undefined' ? document.body : null);
   private eight = new EightFx(this.scene);
   private hot = new HotAuraFx(this.scene, PLAYER_COLORS);
+  private storm = new StormFx(this.scene);
+  private baseExposure = 1;
   private yaw = Math.PI / 4;
   private pitch = (OLD_PITCH * Math.PI) / 180; // CAM_OFFSET starts at the original camera
   /** How much screen-up shrinks ground distance at this pitch (0.78 live), for framing. */
@@ -283,7 +286,7 @@ export class GameRenderer {
     this.sun.color.setHex(l.sun[0]); this.sun.intensity = l.sun[1];
     const sp = l.sunPos ?? DEFAULT_LOOK.sunPos!;
     this.sun.position.set(sp[0], sp[1], sp[2]);
-    this.renderer.toneMappingExposure = l.exposure ?? 1;
+    this.renderer.toneMappingExposure = this.baseExposure = l.exposure ?? 1;
   }
 
   private buildArena(state: GameState) {
@@ -551,6 +554,13 @@ export class GameRenderer {
         const o = state.players[e.player];
         if (o) this.spawnSparks(o.x, o.z, 0xffffff, 10 + 6 * e.tier);
         this.addTrauma(0.12 + 0.06 * e.tier);
+      } else if (e.type === 'stormMark' || e.type === 'stormStrike') {
+        if (this.storm.onEvent(e) && e.type === 'stormStrike') {
+          // Zeus strikes: a white flash, sparks where it lands, a jolt on everyone it stunned.
+          this.spawnSparks(e.x, e.z, 0xd8e8ff, 26);
+          for (const id of e.hits) { const o = state.players[id]; if (o) this.spawnSparks(o.x, o.z, 0xbcd6ff, 14); }
+          this.addTrauma(e.hits.length ? 0.55 : 0.35);
+        }
       } else if (e.type === 'charged') {
         this.views[e.player].char.glintBurst = 1;
       } else if (e.type === 'railWindup') {
@@ -567,6 +577,7 @@ export class GameRenderer {
         this.rail.clear();
         this.grenades.clear();
         this.hot.clear();
+        this.storm.clear();
       }
     }
     this.eight.onEvents(events);
@@ -769,6 +780,11 @@ export class GameRenderer {
     this.firstPerson = scoped;
     (this.scene.background as THREE.Color).copy(this.firstPerson ? this.fpsBg : this.sceneBg);
     (this.scene.fog as THREE.Fog).color.copy(this.firstPerson ? this.fpsBg : this.sceneBg);
+    // A hot streak darkens the world (and Zeus's strikes flash it).
+    this.storm.update(state, this.camera, this.camTarget, dt);
+    const mood = this.storm.lightScale;
+    this.renderer.toneMappingExposure = this.baseExposure * mood;
+    if (mood < 1) for (const c of [this.scene.background as THREE.Color, (this.scene.fog as THREE.Fog).color]) c.multiplyScalar(mood);
     if (me && this.firstPerson) {
       const v = this.views[me.id];
       v.char.root.visible = v.laserOuter.visible = v.laserCore.visible = v.bounceDots.visible = v.shell.visible = false;
