@@ -1,4 +1,7 @@
 import type { SimEvent } from '../sim/types';
+import { onAudioPrefs, sfxGain } from '../audioPrefs';
+
+const SFX_MASTER = 0.5; // full volume on the Sound effects slider
 
 /**
  * Placeholder sounds synthesized with WebAudio, so every action has audio
@@ -9,12 +12,19 @@ export class Sfx {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
 
+  constructor() {
+    onAudioPrefs(() => { if (this.ctx && this.master) this.master.gain.setTargetAtTime(SFX_MASTER * sfxGain(), this.ctx.currentTime, 0.03); });
+  }
+
+  /** The AudioContext once a gesture has unlocked audio (the music shares it). */
+  get context() { return this.ctx; }
+
   /** Browsers only allow audio after a user gesture. */
   unlock() {
     if (this.ctx) { void this.ctx.resume(); return; }
     this.ctx = new AudioContext();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.5;
+    this.master.gain.value = SFX_MASTER * sfxGain();
     this.master.connect(this.ctx.destination);
     const len = this.ctx.sampleRate;
     this.noise = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -56,6 +66,7 @@ export class Sfx {
   }
 
   play(events: SimEvent[]) {
+    if (sfxGain() === 0) return; // muted: don't build the nodes
     for (const e of events) {
       switch (e.type) {
         case 'shot':

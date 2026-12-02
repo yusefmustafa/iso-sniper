@@ -1,6 +1,7 @@
 import { isTouchDevice } from './input/touch';
 import { aimSens, SENS_MAX, SENS_MIN } from './input/sensitivity';
 import { DEV_TOOLS } from './devTools';
+import { audioPrefs, setAudioPrefs } from './audioPrefs';
 
 /**
  * Player preferences (display only, never sent to the sim or the other player).
@@ -417,12 +418,37 @@ export class SettingsUi {
         <div class="slider"><input type="range" data-sens min="${SENS_MIN * 100}" max="${SENS_MAX * 100}" step="5" value="${Math.round(settings.aimSensitivity * 100)}"><output>${pct(settings.aimSensitivity)}</output>
           <button data-sens-reset${settings.aimSensitivity === defaults.aimSensitivity ? ' hidden' : ''}>Reset</button></div>
       </div>`;
-    this.panel.innerHTML = `<h2>Settings</h2>${sens}${rows(false)}
+    const vol = (key: 'music' | 'sfx', label: string, hint: string) => {
+      const muted = audioPrefs[`${key}Muted`];
+      return `
+      <div class="row"><div class="label">${label}<small>${hint}</small></div>
+        <div class="slider${muted ? ' muted' : ''}" data-vol-row="${key}"><input type="range" data-vol="${key}" min="0" max="100" step="5" value="${Math.round(audioPrefs[key] * 100)}" aria-label="${label} volume"><output>${pct(audioPrefs[key])}</output>
+          <button data-mute="${key}" class="${muted ? 'on' : ''}" aria-pressed="${muted}">${muted ? 'Muted' : 'Mute'}</button></div>
+      </div>`;
+    };
+    const audio = vol('music', 'Music', 'Lofi on the menu and in matches. Saved on this device.')
+      + vol('sfx', 'Sound effects', 'Shots, hits, power-ups and the countdown. Saved on this device.');
+    this.panel.innerHTML = `<h2>Settings</h2>${audio}${sens}${rows(false)}
       ${DEV_TOOLS ? `<h3>Dev: feel testing<small>Changes apply instantly. F2 opens this mid-match. For the numbers, press \` for the tuning panel.</small></h3>${rows(true)}` : ''}
       <button class="done">Done</button>`;
     this.panel.querySelectorAll<HTMLButtonElement>('button[data-key]').forEach((b) => b.addEventListener('click', () => {
       (settings as unknown as Record<string, string>)[b.dataset.key!] = b.dataset.value!;
       save();
+      this.render();
+    }));
+    this.panel.querySelectorAll<HTMLInputElement>('input[data-vol]').forEach((input) => input.addEventListener('input', () => {
+      const key = input.dataset.vol as 'music' | 'sfx';
+      // Moving the slider turns the sound back on.
+      setAudioPrefs({ [key]: Number(input.value) / 100, [`${key}Muted`]: false });
+      const row = this.panel.querySelector<HTMLElement>(`[data-vol-row="${key}"]`)!;
+      row.classList.remove('muted');
+      row.querySelector('output')!.textContent = pct(audioPrefs[key]);
+      const b = row.querySelector<HTMLButtonElement>('button[data-mute]')!;
+      b.classList.remove('on'); b.textContent = 'Mute'; b.setAttribute('aria-pressed', 'false');
+    }));
+    this.panel.querySelectorAll<HTMLButtonElement>('button[data-mute]').forEach((b) => b.addEventListener('click', () => {
+      const key = b.dataset.mute as 'music' | 'sfx';
+      setAudioPrefs({ [`${key}Muted`]: !audioPrefs[`${key}Muted`] });
       this.render();
     }));
     const slider = this.panel.querySelector<HTMLInputElement>('input[data-sens]')!;
