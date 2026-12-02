@@ -709,7 +709,61 @@ export const lab: ThemeFn = (ctx) => {
     }
     flashT = 0.35; gush = 1;
   };
+  // Its health bar: over its head once it's out. A white chip trails the red down after each hit.
+  // Drawn on a canvas (one sprite), so it stays a flat bar facing the camera.
+  const BAR_W = 2.4, BAR_H = 0.3;
+  const barCv = document.createElement('canvas');
+  barCv.width = 256; barCv.height = 32;
+  const barCtx = barCv.getContext('2d')!;
+  const barTex = new THREE.CanvasTexture(barCv);
+  barTex.colorSpace = THREE.SRGBColorSpace;
+  const bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: barTex, transparent: true, depthTest: false, depthWrite: false }));
+  bar.scale.set(BAR_W, BAR_H, 1); bar.renderOrder = 50; bar.visible = false; group.add(bar);
+  let barShown = 1, barChipU = 1, barHitT = 0, barKey = '';
+  const drawBar = (fill: number, chip: number, color: string) => {
+    const key = `${Math.round(fill * 200)}|${Math.round(chip * 200)}|${color}`;
+    if (key === barKey) return;
+    barKey = key;
+    const c = barCtx, W = barCv.width, H = barCv.height;
+    c.clearRect(0, 0, W, H);
+    c.fillStyle = 'rgba(8,2,4,0.9)'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#ffffff'; c.fillRect(4, 4, (W - 8) * chip, H - 8);
+    c.fillStyle = color; c.fillRect(4, 4, (W - 8) * fill, H - 8);
+    c.fillStyle = 'rgba(0,0,0,0.55)';
+    for (let i = 1; i < 10; i++) c.fillRect(4 + ((W - 8) * i) / 10 - 1, 4, 2, H - 8); // notches
+    barTex.needsUpdate = true;
+  };
+
+  // When it dies it bursts: a blinding flash, the blast's reach on the floor for a split second,
+  // chunks of it everywhere and a wide acid splash where it stood.
+  const BOOM_T = 0.3;
+  const boomRing = new THREE.Mesh(new THREE.RingGeometry(BEAST.blast - 0.25, BEAST.blast, 64), new THREE.MeshBasicMaterial({ color: 0xc8ff3a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  const boomDisc = new THREE.Mesh(new THREE.CircleGeometry(BEAST.blast, 64), new THREE.MeshBasicMaterial({ color: 0x9aff3a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  for (const m of [boomRing, boomDisc]) { m.rotation.x = -Math.PI / 2; m.visible = false; group.add(m); }
+  const boomFlash = glowSprite(0, 1.5, 0, 1, 0xf0ffd0, 0);
+  group.add(boomFlash);
+  const splat = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshStandardMaterial({ color: 0x5aa01a, emissive: 0x3a7a0a, emissiveIntensity: 0.8, roughness: 0.1, transparent: true, opacity: 0.8, depthWrite: false }));
+  splat.rotation.x = -Math.PI / 2; splat.visible = false; group.add(splat);
+  const gibMats = [0x7a1a2c, 0x4a2248, 0xb89ca0, 0x9aff3a].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.25, metalness: 0.1, emissive: c === 0x9aff3a ? 0x4a8a1a : 0x1a050c }));
+  const gibGeo = new THREE.IcosahedronGeometry(0.16, 0);
+  let boomT = 0, dead = false;
+  const blowUp = (x: number, z: number) => {
+    dead = true; boomT = BOOM_T;
+    boomRing.position.set(x, 0.05, z); boomDisc.position.set(x, 0.04, z);
+    boomFlash.position.set(x, 1.5, z);
+    splat.position.set(x, 0.03, z); splat.scale.setScalar(0.3); splat.visible = true;
+    for (let i = 0; i < (low ? 24 : 60); i++) {
+      const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 9;
+      const m = new THREE.Mesh(gibGeo, gibMats[i % gibMats.length]);
+      m.position.set(x, 0.8 + Math.random() * 2, z);
+      m.scale.set(0.6 + Math.random() * 1.6, 0.5 + Math.random(), 0.6 + Math.random() * 1.4);
+      group.add(m);
+      shards.push({ m, vx: Math.cos(a) * sp, vy: 3 + Math.random() * 7, vz: Math.sin(a) * sp, sx: (Math.random() - 0.5) * 14, sz: (Math.random() - 0.5) * 14, rest: false });
+    }
+  };
+
   const resetTank = () => {
+    dead = false; boomT = 0; splat.visible = false; barShown = barChipU = 1;
     broke = false; crackU = 0; alarm = 0;
     tankGlass.visible = fluid.visible = cracks.visible = true; remains.visible = false; spill.visible = false; spill.scale.set(0.01, 1, 0.01);
     crackMat.opacity = 0;
@@ -750,6 +804,31 @@ export const lab: ThemeFn = (ctx) => {
     beastPool.position.set(shown.x, 0.025, shown.z);
     (beastPool.material as THREE.MeshBasicMaterial).opacity = caged ? 0 : 0.22 + shown.sac * 0.3;
     beast.eyes.color.setHex(caged && phase === 0 ? 0x8a7a3a : 0xffd23a);
+    if (phase === 3 && !dead) blowUp(tx, tz); // missed the event (a rollback, a late join)
+    beast.root.visible = !dead;
+    beastLight.visible = beastPool.visible = !dead;
+    // Health bar.
+    const showBar = phase === 2 && !!b && b.hpMax > 0;
+    bar.visible = showBar;
+    if (showBar) {
+      const want = b.hp / b.hpMax;
+      barShown += (want - barShown) * Math.min(1, dt * 18);
+      barChipU = barChipU > barShown ? Math.max(barShown, barChipU - dt * 0.6) : barShown;
+      barHitT = Math.max(0, barHitT - dt);
+      bar.position.set(shown.x, 4.1 + (act === Act.ChargeWind ? 0.4 : 0), shown.z);
+      drawBar(barShown, barChipU, barHitT > 0 ? '#ffffff' : want < 0.3 && Math.sin(f.time * 14) > 0 ? '#ff6a2a' : '#e0142a');
+    }
+    // The burst.
+    if (boomT > 0 || splat.visible) {
+      boomT = Math.max(0, boomT - dt);
+      const u = boomT / BOOM_T;
+      boomRing.visible = boomDisc.visible = boomT > 0;
+      (boomRing.material as THREE.MeshBasicMaterial).opacity = u;
+      (boomDisc.material as THREE.MeshBasicMaterial).opacity = 0.45 * u;
+      (boomFlash.material as THREE.SpriteMaterial).opacity = u ** 1.2;
+      boomFlash.scale.setScalar(4 + (1 - u) * 10);
+      splat.scale.setScalar(splat.scale.x + (2.8 - splat.scale.x) * Math.min(1, dt * 6));
+    }
   };
 
   return {
@@ -757,6 +836,8 @@ export const lab: ThemeFn = (ctx) => {
     lighting: () => ({ k: 1 - alarm * 0.62, red: alarm * 0.55 }),
     onBeast: (e) => {
       if (e.what === 'loose' && !broke) { broke = true; const q = nearestTo(e.x, e.z); shatter(q.x, q.z); }
+      if (e.what === 'hit') barHitT = 0.08;
+      if (e.what === 'boom' && !dead) blowUp(e.x, e.z);
     },
     update: (f) => {
       const dt = Math.min(0.05, f.dt);
@@ -769,7 +850,7 @@ export const lab: ThemeFn = (ctx) => {
         crackU = Math.min(1, crackU + dt / BEAST.crackTime);
         crackMat.opacity = 0.25 + crackU * 0.75;
       }
-      if (phase === 2 && !broke) { broke = true; shatter(b ? b.aimX : tankBox.x + 1, b ? b.aimZ : tankBox.z); }
+      if (phase >= 2 && !broke) { broke = true; shatter(b ? b.aimX : tankBox.x + 1, b ? b.aimZ : tankBox.z); }
       if (phase >= 1) {
         alarm = Math.min(1, alarm + dt * 1.5);
         for (const m of [...screens, ...wallScreens]) (m.material as THREE.MeshBasicMaterial).map = alarmTex;
