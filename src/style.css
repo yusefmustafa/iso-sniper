@@ -1154,3 +1154,19 @@ body.attract:not(.playing) .attract-bg { display: block; }
   .settings-x { position: absolute; top: 4px; right: 8px; z-index: 1; }
   .settings-tabs { padding: 2px 60px 0 10px; }
 }
+
+/* ---- Controller in the menus (input/menuNav.ts): a bright focus ring, and a strip saying what the buttons do ---- */
+body.pad-nav :is(button, input, [role='button'], [tabindex='0']):focus { outline: 3px solid #fff !important; outline-offset: 3px;
+  box-shadow: 0 0 0 7px rgba(232,32,42,0.55); position: relative; z-index: 1; }
+body.pad-nav .settings-tabs button:focus { outline-offset: -3px; box-shadow: none; }
+body.pad-nav { cursor: none; }
+.pad-hints { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70; display: none;
+  gap: 16px; padding: 7px 14px; border-radius: 999px; background: rgba(10,10,11,0.88); border: 1px solid rgba(255,255,255,0.12);
+  font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--ink); pointer-events: none; white-space: nowrap; }
+.pad-hints.on { display: flex; }
+.pad-hints span { display: inline-flex; align-items: center; gap: 6px; }
+.pad-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box;
+  border-radius: 999px; font-style: normal; font-size: 11px; font-weight: 800; color: #111; background: #fff; }
+.pad-btn.b { background: var(--red); color: #fff; }
+@media (max-height: 520px) { .pad-hints { bottom: 6px; padding: 4px 10px; } }
+@media (max-height: 520px) { body.pad-nav .settings-scrim { padding-bottom: 36px; } }
