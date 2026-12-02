@@ -106,6 +106,8 @@ export class BotBrain {
   private wantDist = rand(9, 15);
   private lastPos = { x: 0, z: 0 };
   private stuckT = 0;
+  private jitterT = 0;
+  private jitterFrom = { x: 0, z: 0 };
   private detour = 0; // seconds left walking sideways around cover
   target = -1; // player slot it is fighting (the playtest harness reads it)
   private retarget = 0; // seconds until it reconsiders the target
@@ -223,6 +225,7 @@ export class BotBrain {
     if (launcher) keep = Math.min(keep, cfg.grenadeRange * 0.65); // well inside its reach
     else if (p.shield > 0) keep = Math.min(keep, rand(6, 9));
     let mx = 0, mz = 0, sprint = false;
+    let pathing = false; // following a path around cover (it knows where the edges are)
     this.goalT -= dt;
     if (this.goalT <= 0) { this.goalT = rand(0.25, 0.4); this.goal = this.pickPickup(state, p, o, visible, dist, cfg); }
     if (this.goal && !state.pickups.some((k) => k.id === this.goal!.id && k.cooldown === 0)) this.goal = null;
@@ -230,7 +233,7 @@ export class BotBrain {
     if (this.goal && !busyAiming) {
       // Go get it.
       const m = this.goTo(p, this.goal.x, this.goal.z);
-      mx = m.x; mz = m.z;
+      mx = m.x; mz = m.z; pathing = true;
       sprint = Math.hypot(this.goal.x - p.x, this.goal.z - p.z) > 3;
     } else if (visible || this.poolPick) {
       // Keep a comfortable range and circle.
@@ -244,14 +247,17 @@ export class BotBrain {
     } else {
       // Out of sight: find the way around the cover to them.
       const m = this.goTo(p, o.x, o.z);
-      mx = m.x; mz = m.z;
+      mx = m.x; mz = m.z; pathing = true;
       sprint = dist > 10;
     }
     if (this.detour > 0) { this.detour -= dt; mx = -uz * this.strafe; mz = ux * this.strafe; }
-    // Stay away from the arena edges.
+    // Stay away from the arena edges (not while following a path: one that runs along the edge would
+    // have it pushed back and forth on the spot, stuck, as on the Slums and the Train).
     const hx = state.arena.width / 2 - 2.5, hz = state.arena.depth / 2 - 2.5;
-    if (p.x > hx) mx -= 1; if (p.x < -hx) mx += 1;
-    if (p.z > hz) mz -= 1; if (p.z < -hz) mz += 1;
+    if (!pathing || this.detour > 0) {
+      if (p.x > hx) mx -= 1; if (p.x < -hx) mx += 1;
+      if (p.z > hz) mz -= 1; if (p.z < -hz) mz += 1;
+    }
     // Pool Brawl: keep well clear of the pockets.
     for (const k of state.arena.pockets ?? []) {
       const ex = p.x - k.x, ez = p.z - k.z, ed = Math.hypot(ex, ez);
@@ -283,6 +289,13 @@ export class BotBrain {
     this.lastPos = { x: p.x, z: p.z };
     if (Math.hypot(mx, mz) > 0.3 && moved < 0.01 && p.stance !== 'kneel' && p.stunTicks === 0) this.stuckT += dt; else this.stuckT = 0;
     if (this.stuckT > 0.25) { this.stuckT = 0; this.strafe = -this.strafe; this.detour = rand(0.4, 0.8); }
+    // ...and the slower kind: jittering on the spot (pushed back and forth) for a second while trying to go somewhere.
+    if (Math.hypot(mx, mz) > 0.3 && p.stance !== 'kneel' && p.stunTicks === 0 && !p.ads) {
+      if ((this.jitterT += dt) >= 1) {
+        if (Math.hypot(p.x - this.jitterFrom.x, p.z - this.jitterFrom.z) < 0.5 && this.detour <= 0) { this.strafe = -this.strafe; this.detour = rand(0.5, 0.9); }
+        this.jitterT = 0; this.jitterFrom = { x: p.x, z: p.z };
+      }
+    } else { this.jitterT = 0; this.jitterFrom = { x: p.x, z: p.z }; }
     let ml = Math.hypot(mx, mz);
     if (ml > 1) { mx /= ml; mz /= ml; ml = 1; }
     // Never step onto a lethal line: slide along it instead.
