@@ -2,6 +2,7 @@ import { isTouchDevice } from './input/touch';
 import { aimSens, SENS_MAX, SENS_MIN } from './input/sensitivity';
 import { DEV_TOOLS } from './devTools';
 import { audioPrefs, setAudioPrefs } from './audioPrefs';
+import { MUSIC_CREDIT } from './render/volumeWidget';
 
 /**
  * Player preferences (display only, never sent to the sim or the other player).
@@ -432,7 +433,7 @@ export class SettingsUi {
           <button data-mute="${key}" class="${muted ? 'on' : ''}" aria-pressed="${muted}">${muted ? 'Muted' : 'Mute'}</button></div>
       </div>`;
     };
-    const audio = vol('music', 'Music', 'Lofi on the menu and in matches. Saved on this device.')
+    const audio = vol('music', 'Music', `Lofi on the menu and in matches. Saved on this device. ${MUSIC_CREDIT}.`)
       + vol('sfx', 'Sound effects', 'Shots, hits, power-ups and the countdown. Saved on this device.');
     this.panel.innerHTML = `<h2>Settings</h2>${audio}${sens}${rows(false)}
       ${DEV_TOOLS ? `<h3>Dev: feel testing<small>Changes apply instantly. F2 opens this mid-match. For the numbers, press \` for the tuning panel.</small></h3>${rows(true)}` : ''}
