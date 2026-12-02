@@ -70,17 +70,18 @@ const duelAt = (x: number, z = 0) => [{ x: -x, z: -z, aim: 0 }, { x, z, aim: Mat
 // ---------------------------------------------------------------- Barn
 
 /**
- * Farmyard (yusef, 2026-11-30): tractors, hay and horses out in the open. The barn is a small
+ * Farmyard (yusef, 2026-11-30): tractors and hay out in the open, a farmer zigzagging his tractor across the front. The barn is a small
  * hideout on the far edge with one door, to slip into and camp. Mirrored left to right, so the
  * barn sits once, in the middle of the back edge.
  */
-const PADDOCK: P[] = [{ x: -15.2, z: 8.6 }, { x: -6.4, z: 8.6 }, { x: -6.4, z: 10.8 }, { x: -15.2, z: 10.8 }];
-const PADDOCK_LEN = 2 * 8.8 + 2 * 2.2;
-const HORSE_PERIOD = Math.round((PADDOCK_LEN / 1.3) * 60); // a slow walk, 1.3 m/s
-// One horse a paddock (was two; yusef 2026-11-30: fewer, now that they kill). The right-hand paddock
-// is the left one mirrored, so the two horses are always each other's mirror image.
-const HORSE = { kind: 'horse', len: 2.2, wid: 0.8, h: 1.7, closed: true, period: HORSE_PERIOD, offset: 0, variant: 0, bump: 0.6 };
-const horses: MoverDef[] = [{ ...HORSE, path: PADDOCK }, { ...HORSE, variant: 2, path: PADDOCK.map(flipX) }];
+// The horses are gone (yusef 2026-12-02): a farmer drives his tractor back and forth across the
+// front of the yard in a zigzag instead, and it kills you if it runs you down. The zigzag is its own
+// mirror image, so the way back is the way out mirrored: over a run both halves of the yard see it the same.
+const ZIG: P[] = [-15, -10, -5, 0, 5, 10, 15].map((x, i) => ({ x, z: i % 2 ? 11.4 : 8.2 }));
+export const TRACTOR_ROUTE: P[] = [...ZIG, ...ZIG.slice(1, -1).reverse()];
+const TRACTOR_LEN = TRACTOR_ROUTE.reduce((s, p, i) => { const q = TRACTOR_ROUTE[(i + 1) % TRACTOR_ROUTE.length]; return s + Math.hypot(q.x - p.x, q.z - p.z); }, 0);
+export const TRACTOR_SPEED = 3.6; // m/s: a walk is 4.7, so you can step out of its way
+const tractors: MoverDef[] = [{ kind: 'farmer', len: 3.2, wid: 1.8, h: 2.2, closed: true, period: Math.round((TRACTOR_LEN / TRACTOR_SPEED) * 60), offset: 0, variant: 0, bump: 1, path: TRACTOR_ROUTE }];
 
 const BARN: MapDef = {
   id: 'barn', name: 'Barn', big: 1.2, width: 42, depth: 26, symmetry: 'mirrorX',
@@ -101,11 +102,11 @@ const BARN: MapDef = {
     { x: -3.8, z: -3.6, w: 1.2, d: 1.2, h: 1.6, kind: 'hay' },
     { x: -10.8, z: -11.2, w: 2.4, d: 1.8, h: 1.8, kind: 'coop' },
   ], flipX),
-  movers: horses,
+  movers: tractors,
   duel: [{ x: -17.6, z: -1.2, aim: 0 }, { x: 17.6, z: -1.2, aim: Math.PI }],
   corners: [{ x: -17.5, z: 5.5 }, { x: 17.5, z: 5.5 }, { x: -13.5, z: -11.5 }, { x: 13.5, z: -11.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -17.6, z: -1.2 }, { x: -17.6, z: -10.6 }, { x: -17.6, z: 6.2 }, { x: -7.2, z: -8.8 }, { x: -7.6, z: 1.2 }, { x: -1.8, z: 3.4 }, { x: -12.8, z: 6.4 }, { x: 0, z: -10.6 }], flipX),
-  powerSpots: symPts([{ x: 0, z: -11.4 }, { x: 0, z: 3.2 }, { x: -13.2, z: -3.6 }, { x: -3, z: 11.4 }], flipX),
+  powerSpots: symPts([{ x: 0, z: -11.4 }, { x: 0, z: 3.2 }, { x: -13.2, z: -3.6 }, { x: -2.4, z: 5.4 }], flipX), // the last was on the tractor's run
   practice: { x: -14, z: -1.2 },
 };
 
@@ -299,6 +300,12 @@ export const BULL: MoverDef = {
   offset: 2 * BULL_EVERY - BULL_FIRST,
   from: BULL_EVERY,
 };
+/**
+ * His tag partner, The Surge (yusef 2026-12-02: "add more wrestlers"): the same two lanes, half a
+ * beat behind, so someone comes through the ropes every 5 s. The order runs Bull, Surge on one
+ * lane, then Bull, Surge back along the other. He waits out of sight until his first run.
+ */
+export const SURGE: MoverDef = { ...BULL, variant: 1, offset: BULL.offset - BULL_EVERY / 2, from: BULL_EVERY + BULL_EVERY / 2 };
 
 const RING: MapDef = {
   id: 'ring', name: 'Wrestling Ring', big: 1.35, width: 36, depth: 24,
@@ -312,7 +319,7 @@ const RING: MapDef = {
     { x: -2.8, z: -8.6, w: 3, d: 0.9, h: 1.6, kind: 'announce' },
     { x: -15.6, z: 6.8, w: 1.0, d: 1.0, h: 1.6, kind: 'chairs' },
   ]),
-  movers: [BULL],
+  movers: [BULL, SURGE],
   duel: duelAt(14.8),
   corners: [{ x: -16.5, z: -6.5 }, { x: 16.5, z: 6.5 }, { x: -1.5, z: -10.5 }, { x: 1.5, z: 10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -14.8, z: 0 }, { x: -14.6, z: -8.6 }, { x: -14.6, z: 8.6 }, { x: -6.4, z: -10 }, { x: -7.4, z: 0 }, { x: 0, z: -4.4 }, { x: -12.6, z: 9.8 }]),
