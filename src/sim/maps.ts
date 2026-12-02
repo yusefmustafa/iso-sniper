@@ -1,5 +1,5 @@
 import type { MapDef } from './arena';
-import type { Box, MoverDef, WalkPoly } from './types';
+import type { Box, MoverDef } from './types';
 
 /**
  * The themed maps (yusef, 2026-11-30). Each is laid out as one half; `sym` adds the other half
@@ -440,81 +440,52 @@ const TRAIN: MapDef = {
   practice: { x: -12, z: 4.4 },
 };
 
-// ---------------------------------------------------------------- Top of a plane in flight
+// ---------------------------------------------------------------- Temple
 
 /**
- * The top of a big jet in flight: the fuselage nose to tail along x (nose at +x), swept wings,
- * the tail's stabilizers. Mirrored left wing to right (not turned: a plane has a front), so
- * the duel starts wingtip to wingtip, across the fuselage.
+ * Temple (yusef 2026-12-02, replacing the Airplane: "why would there be anything on top of a
+ * plane?"): a Japanese shrine courtyard among cherry trees, on a soft spring day. It keeps what
+ * played well on the plane: a long central lane (the stone approach from the torii gate to the
+ * shrine), two big flank courtyards where the wings were (bigger, as asked), and a back area cut
+ * off from the flanks by koi ponds you can't wade but can shoot across, so the long shots between
+ * the flanks and the back are still there. A stone bridge crosses each pond. No cargo.
+ * Mirrored across the lane (z = 0), so the duel starts flank to flank.
  */
-const SKY_W = 44, SKY_D = 30;
-/**
- * A swept surface between root (z0) and tip (z1): its leading and trailing edges at the root and
- * the tip. The renderer draws exactly this outline, and the walkable part is the same outline cut
- * into thin strips, so the edge you see is the edge you stop at (no stair-step walls on the wings).
- */
-export interface Swept { z0: number; z1: number; lead0: number; lead1: number; trail0: number; trail1: number }
-export const SKY_WING: Swept = { z0: 2.4, z1: 14.2, lead0: 6.4, lead1: -1.2, trail0: -3.8, trail1: -7.6 };
-export const SKY_TAIL: Swept = { z0: 2.4, z1: 7.6, lead0: -14.4, lead1: -17.6, trail0: -19.8, trail1: -20.6 };
-function sweptStrips(w: Swept, side: number, step = 0.3) {
-  const r: { x0: number; x1: number; z0: number; z1: number }[] = [];
-  const at = (a: number, b: number, z: number) => a + (b - a) * ((z - w.z0) / (w.z1 - w.z0));
-  for (let z = w.z0; z < w.z1 - 1e-6; z += step) {
-    const za = z, zb = Math.min(w.z1, z + step);
-    const x0 = Math.max(at(w.trail0, w.trail1, za), at(w.trail0, w.trail1, zb));
-    const x1 = Math.min(at(w.lead0, w.lead1, za), at(w.lead0, w.lead1, zb));
-    const q = (v: number) => Math.round(v * 1000) / 1000;
-    r.push({ x0: q(x0), x1: q(x1), z0: q(Math.min(side * za, side * zb)), z1: q(Math.max(side * za, side * zb)) });
-  }
-  return r;
-}
-const skyWalk = (() => {
-  const r: { x0: number; x1: number; z0: number; z1: number }[] = [
-    { x0: -20, x1: 16.5, z0: -2.6, z1: 2.6 }, // fuselage
-    { x0: 16.5, x1: 19.4, z0: -1.8, z1: 1.8 }, // the nose narrows
-    { x0: 19.4, x1: 21, z0: -0.9, z1: 0.9 },
-  ];
-  for (const s of [-1, 1]) r.push(...sweptStrips(SKY_WING, s), ...sweptStrips(SKY_TAIL, s));
-  return r;
-})();
+export const TEMPLE_POND = { x0: -11.5, x1: -6.5, z0: 4.6, bridge0: 9.4, bridge1: 11 };
+const templePonds: Box[] = [-1, 1].flatMap((s) => {
+  const P = TEMPLE_POND, d = 16;
+  const pond = (z0: number, z1: number): Box => ({ x: (P.x0 + P.x1) / 2, z: s * (z0 + z1) / 2, w: P.x1 - P.x0, d: z1 - z0, h: 0, kind: 'pond' });
+  return [pond(P.z0, P.bridge0), pond(P.bridge1, d)];
+});
 
-/**
- * The same floor as convex pieces for walking (yusef 2026-12-02: running around the plane felt
- * wonky; the strips' stair-stepped edges snagged you). You slide along a swept edge in one smooth
- * line. Each wing piece starts inside the fuselage, so they join without a seam.
- */
-function sweptPiece(w: Swept, side: number, root = 1.8): WalkPoly {
-  const at = (a: number, b: number, z: number) => a + (b - a) * ((z - w.z0) / (w.z1 - w.z0));
-  return {
-    pts: [{ x: at(w.lead0, w.lead1, root), z: side * root }, { x: w.lead1, z: side * w.z1 }, { x: w.trail1, z: side * w.z1 }, { x: at(w.trail0, w.trail1, root), z: side * root }],
-    air: [true, true, true, false],
-  };
-}
-export const SKY_FUSELAGE = [[-20, -2.6], [16.5, -2.6], [19.4, -1.8], [21, -0.9], [21, 0.9], [19.4, 1.8], [16.5, 2.6], [-20, 2.6]] as const;
-const skyFloor: WalkPoly[] = [
-  { pts: SKY_FUSELAGE.map(([x, z]) => ({ x, z })), air: SKY_FUSELAGE.map(() => true) },
-  ...[-1, 1].flatMap((s) => [sweptPiece(SKY_WING, s), sweptPiece(SKY_TAIL, s)]),
-];
-
-const SKYJACK: MapDef = {
-  id: 'skyjack', name: 'Airplane', width: SKY_W, depth: SKY_D, symmetry: 'mirrorZ',
+const TEMPLE: MapDef = {
+  id: 'temple', name: 'Temple', width: 46, depth: 32, symmetry: 'mirrorZ',
   boxes: sym([
-    { x: -18.6, z: 0, w: 3.6, d: 0.7, h: 4.2, kind: 'tailfin' },
-    { x: -7.6, z: 0, w: 2.6, d: 1.8, h: 1.6, kind: 'dome' },
-    { x: 1.2, z: -6.2, w: 3.4, d: 1.5, h: 1.5, kind: 'engine' },
-    { x: 9.6, z: -1.2, w: 1.5, d: 1.5, h: 1.7, kind: 'crate' },
-    { x: 13.6, z: 1.3, w: 1.3, d: 1.3, h: 1.6, kind: 'crate' },
-    { x: -16.8, z: -5, w: 1.2, d: 1.2, h: 1.6, kind: 'crate' },
-    { x: 3.8, z: 0, w: 1.0, d: 1.0, h: 1.6, kind: 'antenna' },
-    { x: -1.4, z: -10.2, w: 1.2, d: 1.2, h: 1.6, kind: 'crate' }, // cover out on the wings (2026-12-02)
+    // The back: the purification fountain's pavilion on the lane, stone lanterns, the bell tower.
+    { x: -17, z: 0, w: 2.6, d: 2.2, h: 2.4, kind: 'chozuya' },
+    { x: -14, z: -3.6, w: 0.9, d: 0.9, h: 1.8, kind: 'lantern' },
+    { x: -19.6, z: -11.4, w: 2.6, d: 2.6, h: 3.2, kind: 'bell' },
+    { x: -15.6, z: -8.2, w: 0.7, d: 0.7, h: 3, kind: 'sakura' },
+    // The flank courtyards (where the wings were): cherry trees, lanterns, a small shrine, a
+    // rack of prayer plaques.
+    { x: 3.4, z: -9.6, w: 0.7, d: 0.7, h: 3, kind: 'sakura' },
+    { x: 7.6, z: -6.2, w: 0.9, d: 0.9, h: 1.8, kind: 'lantern' },
+    { x: -3.4, z: -13.2, w: 0.9, d: 0.9, h: 1.8, kind: 'lantern' },
+    { x: 10, z: -12.6, w: 2.2, d: 1.8, h: 2.2, kind: 'hokora' },
+    { x: -2.2, z: -7.4, w: 2.2, d: 0.5, h: 1.7, kind: 'ema' },
+    // The lane: the offering box before the steps, guardian lion-dogs and the torii at the front.
+    { x: 4, z: 0, w: 2.0, d: 1.1, h: 1.5, kind: 'saisen' },
+    { x: 15.4, z: -4.4, w: 1.1, d: 1.1, h: 1.7, kind: 'komainu' },
+    { x: 20, z: -3.4, w: 0.7, d: 0.7, h: 4.6, kind: 'torii' },
+    { x: 18.4, z: -11.2, w: 0.7, d: 0.7, h: 3, kind: 'sakura' },
+    { x: 13, z: -14.2, w: 0.9, d: 0.9, h: 1.8, kind: 'lantern' },
   ], flipZ),
-  holes: holesFrom(skyWalk, SKY_W, SKY_D), // bots and power-up spots; players use `walk`
-  walk: skyFloor,
-  duel: [{ x: -3.4, z: -12.6, aim: Math.PI / 2 }, { x: -3.4, z: 12.6, aim: -Math.PI / 2 }],
-  corners: [{ x: -18.5, z: -6.5 }, { x: -18.5, z: 6.5 }, { x: 0.5, z: -8.5 }, { x: 0.5, z: 8.5 }], // hidden from each other at the start (2026-12-01)
-  respawns: symPts([{ x: -3.4, z: -12.6 }, { x: 1.4, z: -8 }, { x: -17.4, z: -3.4 }, { x: 18.6, z: 0.9 }, { x: 4, z: -3.8 }, { x: -11.6, z: -1.6 }, { x: 11.6, z: -1.8 }], flipZ),
-  powerSpots: symPts([{ x: 0, z: -1.6 }, { x: -2, z: -8.6 }, { x: 15.2, z: -1 }, { x: -12.8, z: 1.6 }], flipZ),
-  practice: { x: -12, z: 1.2 },
+  holes: templePonds,
+  duel: [{ x: 0, z: -13.6, aim: Math.PI / 2 }, { x: 0, z: 13.6, aim: -Math.PI / 2 }],
+  corners: [{ x: -21, z: -14 }, { x: -21, z: 14 }, { x: 16, z: -14.4 }, { x: 16, z: 14.4 }],
+  respawns: symPts([{ x: 0, z: -13.6 }, { x: -21, z: -6 }, { x: -14.4, z: -13.8 }, { x: 10.6, z: -8.8 }, { x: -3.4, z: -10.2 }, { x: 20.6, z: -8 }, { x: -9, z: -2.4 }, { x: 11.4, z: -2.6 }], flipZ),
+  powerSpots: symPts([{ x: 0, z: -2.6 }, { x: -18, z: -5.4 }, { x: 5.4, z: -13.8 }, { x: 21, z: -1 }], flipZ),
+  practice: { x: -11, z: -1.6 },
 };
 
 // ---------------------------------------------------------------- Firing Range
@@ -678,4 +649,4 @@ const POOL: MapDef = {
   practice: { x: -14, z: 3 },
 };
 
-export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, SKYJACK, POOL];
+export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, POOL];

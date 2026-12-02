@@ -1,6 +1,6 @@
 import { datan2 } from './dmath';
 import { THEMED_MAPS } from './maps';
-import { MAP_IDS, PRACTICE_MAP, type Arena, type Box, type MoverDef, type WalkPoly } from './types';
+import { MAP_IDS, PRACTICE_MAP, type Arena, type Box, type MoverDef } from './types';
 
 /**
  * A map: its size, cover, where players start and where Blitz respawns them.
@@ -21,8 +21,6 @@ export interface MapDef {
   pockets?: { x: number; z: number; r: number }[];
   /** Open air players can't walk into but shots fly over (see Arena.holes). */
   holes?: Box[];
-  /** Floor as convex pieces, for slanted edges (see Arena.walk). */
-  walk?: WalkPoly[];
   /** Moving cover (see MoverDef). */
   movers?: MoverDef[];
   /** Brush that hides players (see Arena.brush). */
@@ -58,7 +56,6 @@ export function mapForPlayers(map: MapDef, players: number): MapDef {
     ...map, width: q(map.width), depth: q(map.depth), boxes: map.boxes.map(box), duel: map.duel.map(pt), corners: map.corners.map(pt),
     respawns: map.respawns.map(pt),
     ...(map.holes ? { holes: map.holes.map(box) } : {}),
-    ...(map.walk ? { walk: map.walk.map((w) => ({ ...w, pts: w.pts.map(pt) })) } : {}),
     ...(map.brush ? { brush: map.brush.map(box) } : {}),
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map(pt) } : {}),
     ...(map.practice ? { practice: pt(map.practice) } : {}),
@@ -189,7 +186,6 @@ export function defaultArena(players = 2, mapId = DEFAULT_MAP): Arena {
     respawns: map.respawns.map((r) => ({ ...r })),
     ...(map.pockets ? { pockets: map.pockets.map((k) => ({ ...k })) } : {}),
     ...(map.holes ? { holes: map.holes.map((k) => ({ ...k })) } : {}),
-    ...(map.walk ? { walk: map.walk } : {}),
     ...(map.brush ? { brush: map.brush.map((k) => ({ ...k })) } : {}),
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map((k) => ({ ...k })) } : {}),
   };
@@ -290,8 +286,7 @@ export function resolveCircle(arena: Arena, p: { x: number; z: number }, r: numb
   const hx = arena.width / 2 - r;
   const hz = arena.depth / 2 - r;
   pushOut(arena.boxes, p, r);
-  if (arena.walk) keepOnFloor(arena.walk, p, r);
-  else if (arena.holes) { pushOut(arena.holes, p, r); pushOut(arena.holes, p, r); } // twice: out of one drop can be into the one next to it
+  if (arena.holes) { pushOut(arena.holes, p, r); pushOut(arena.holes, p, r); } // twice: out of one drop can be into the one next to it
   // Eight-ball: the table blocks players (shots fly over it). Pushed out the nearest side.
   const t = arena.table;
   if (t) {
@@ -303,64 +298,6 @@ export function resolveCircle(arena: Arena, p: { x: number; z: number }, r: numb
   }
   p.x = Math.max(-hx, Math.min(hx, p.x));
   p.z = Math.max(-hz, Math.min(hz, p.z));
-}
-
-type V = { x: number; z: number };
-const insets = new WeakMap<WalkPoly, Map<number, V[]>>();
-/** The piece with its open-air edges moved in by r: where a body of radius r can stand on it. */
-function insetPiece(w: WalkPoly, r: number): V[] {
-  let m = insets.get(w);
-  if (!m) { m = new Map(); insets.set(w, m); }
-  const hit = m.get(r);
-  if (hit) return hit;
-  const n = w.pts.length;
-  const cx = w.pts.reduce((a, q) => a + q.x, 0) / n, cz = w.pts.reduce((a, q) => a + q.z, 0) / n;
-  let poly: V[] = w.pts.map((q) => ({ ...q }));
-  for (let i = 0; i < n && poly.length; i++) {
-    if (!w.air[i]) continue;
-    const a = w.pts[i], b = w.pts[(i + 1) % n];
-    let nx = b.z - a.z, nz = -(b.x - a.x);
-    const l = Math.sqrt(nx * nx + nz * nz) || 1; nx /= l; nz /= l;
-    if (nx * (cx - a.x) + nz * (cz - a.z) > 0) { nx = -nx; nz = -nz; } // outward
-    const c = nx * a.x + nz * a.z - r;
-    const out: V[] = [];
-    for (let j = 0; j < poly.length; j++) {
-      const p = poly[j], q = poly[(j + 1) % poly.length];
-      const dp = nx * p.x + nz * p.z - c, dq = nx * q.x + nz * q.z - c;
-      if (dp <= 0) out.push(p);
-      if ((dp < 0 && dq > 0) || (dp > 0 && dq < 0)) { const t = dp / (dp - dq); out.push({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t }); }
-    }
-    poly = out;
-  }
-  m.set(r, poly);
-  return poly;
-}
-function insideConvex(poly: V[], p: V): boolean {
-  let sign = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length];
-    const c = (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x);
-    if (Math.abs(c) < 1e-9) continue;
-    if (sign === 0) sign = Math.sign(c); else if (Math.sign(c) !== sign) return false;
-  }
-  return true;
-}
-/** Keep a body of radius r on the floor pieces: if it's on none, move it to the nearest spot it can stand. */
-function keepOnFloor(walk: WalkPoly[], p: V, r: number): void {
-  let bx = p.x, bz = p.z, bd = Infinity;
-  for (const w of walk) {
-    const poly = insetPiece(w, r);
-    if (poly.length < 3) continue;
-    if (insideConvex(poly, p)) return;
-    for (let i = 0; i < poly.length; i++) {
-      const a = poly[i], b = poly[(i + 1) % poly.length];
-      const ex = b.x - a.x, ez = b.z - a.z, l2 = ex * ex + ez * ez;
-      const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.z - a.z) * ez) / l2)) : 0;
-      const qx = a.x + ex * t, qz = a.z + ez * t, d = (p.x - qx) ** 2 + (p.z - qz) ** 2;
-      if (d < bd) { bd = d; bx = qx; bz = qz; }
-    }
-  }
-  if (bd < Infinity) { p.x = bx; p.z = bz; }
 }
 
 function pushOut(boxes: Box[], p: { x: number; z: number }, r: number): void {
