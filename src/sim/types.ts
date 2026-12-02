@@ -220,6 +220,12 @@ export interface Arena {
   brush?: Box[];
   /** Where power-ups appear on this map (random clear spots when missing). */
   powerSpots?: { x: number; z: number }[];
+  /**
+   * Floor outside the rectangle (the Highrise crane's jib), each overlapping the rectangle where it
+   * joins it. Bodies can stand on it; shots pass the rectangle's edge where a deck crosses it, and
+   * out over the drop there is no wall at all.
+   */
+  decks?: Box[];
   /** A spot that gets each new power-up whenever it is free (see MapDef.powerFirst). */
   powerFirst?: { x: number; z: number };
 }

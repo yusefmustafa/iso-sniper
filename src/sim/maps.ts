@@ -221,39 +221,30 @@ const HIGHWAY: MapDef = {
 // ---------------------------------------------------------------- Highrise (rooftop)
 
 /**
- * The crane (yusef 2026-12-02): a tower crane stands in a bay cut into the middle of the far edge
- * of the roof, and its jib runs out over the drop at roof height. You can walk out along it; the
- * next power-up always goes to its tip when nobody is near and none is there (MapDef.powerFirst).
- * The bay is open air (holes): shots fly across it, feet can't. Centred on x = 0 so it is the same
- * walk from either duel start.
+ * The crane (yusef 2026-12-02, "I'm talking MW2 high rise crane!"): a tower crane stands in the
+ * street against the far side of the tower, and its long jib runs out from a gap in the parapet,
+ * at roof height, far out over the drop. You can walk the whole way out along it (MapDef.decks:
+ * floor outside the roof); the next power-up always goes to its tip when nobody is near and none is
+ * there (MapDef.powerFirst). Centred on x = 0, so it is the same walk from either duel start.
  */
-export const HIGHRISE_CRANE = { bayHalf: 4.6, bayZ: -7, jibHalf: 1.2, tipZ: -12.3, tip: { x: 0, z: -11.2 } };
-const craneBay: Box[] = (() => {
-  const C = HIGHRISE_CRANE, back = -13;
-  const sideW = C.bayHalf - C.jibHalf, sideD = C.bayZ - back;
-  return [
-    { x: -(C.jibHalf + sideW / 2), z: (C.bayZ + back) / 2, w: sideW, d: sideD, h: 0, kind: 'drop' },
-    { x: C.jibHalf + sideW / 2, z: (C.bayZ + back) / 2, w: sideW, d: sideD, h: 0, kind: 'drop' },
-    { x: 0, z: (C.tipZ + back) / 2, w: C.jibHalf * 2, d: C.tipZ - back, h: 0, kind: 'drop' },
-  ];
-})();
+export const HIGHRISE_CRANE = { jibHalf: 1.2, root: -11.6, tipZ: -27, tip: { x: 0, z: -25.6 } };
 
 const HIGHRISE: MapDef = {
   id: 'highrise', name: 'Highrise', width: 40, depth: 26,
-  // (The duct run along the far edge, and its twin on the near side, gave way to the crane bay.)
   boxes: sym([
     { x: -8.4, z: -6.4, w: 3.4, d: 3, h: 2.8, kind: 'stairhouse' },
     { x: -4.2, z: 5.6, w: 2.2, d: 1.6, h: 1.8, kind: 'ac' },
     { x: -12.6, z: 3.4, w: 1.6, d: 2.2, h: 1.8, kind: 'ac' },
+    { x: -1.6, z: -9.6, w: 6, d: 0.9, h: 1.7, kind: 'duct' },
     { x: -15.6, z: -8.6, w: 2.6, d: 2.6, h: 2.0, kind: 'watertower' },
     { x: -17.4, z: 9.4, w: 1.4, d: 1.4, h: 1.6, kind: 'dish' },
     { x: -9.2, z: 0.8, w: 0.9, d: 3.2, h: 1.7, kind: 'ductv' },
-    { x: -6.4, z: 10.6, w: 2.4, d: 1.4, h: 1.8, kind: 'ac' }, // clear of the crane bay's edge
+    { x: -5.8, z: 10.6, w: 2.4, d: 1.4, h: 1.8, kind: 'ac' },
   ]),
-  holes: craneBay,
+  decks: [{ x: 0, z: (HIGHRISE_CRANE.root + HIGHRISE_CRANE.tipZ) / 2, w: HIGHRISE_CRANE.jibHalf * 2, d: HIGHRISE_CRANE.root - HIGHRISE_CRANE.tipZ, h: 0, kind: 'jib' }],
   duel: duelAt(16.8),
   corners: [{ x: -18.5, z: -11.5 }, { x: 18.5, z: 11.5 }, { x: -8.5, z: 10.5 }, { x: 8.5, z: -10.5 }], // hidden from each other at the start (2026-12-01)
-  respawns: [...symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -6.4, z: -1.8 }, { x: -12.8, z: 10.6 }]), { x: -1, z: 8.2 }, { x: 1, z: -5.2 }],
+  respawns: symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -1, z: 8.2 }, { x: -6.4, z: -1.8 }, { x: -12.8, z: 10.6 }]),
   powerSpots: symPts([{ x: 0, z: 0 }, { x: -12.2, z: -1.4 }, { x: -9, z: 9.8 }]),
   powerFirst: HIGHRISE_CRANE.tip,
   practice: { x: -14, z: 0 },
