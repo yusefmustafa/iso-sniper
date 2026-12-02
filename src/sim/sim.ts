@@ -6,6 +6,7 @@ import { shotHitsTarget, targetX, tickTargets, TARGET_DOWN_TIME, TARGET_RADIUS }
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
+import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
 import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
 
 /**
@@ -42,8 +43,9 @@ export const secToTicks = (s: number, cfg: Config = defaultConfig) => Math.round
  * Which spawn a player uses this round. In a free-for-all the spawns rotate
  * every round so nobody keeps the best corner; a duel keeps its two sides.
  */
-export const spawnIndex = (id: number, state: Pick<GameState, 'arena' | 'round'>) => {
+export const spawnIndex = (id: number, state: Pick<GameState, 'arena' | 'round'> & Partial<Pick<GameState, 'rules'>>) => {
   const n = state.arena.spawns.length; // one spawn per player
+  if (state.rules && teamsOn(state.rules)) return id; // teams keep their side of the map
   return n > 2 ? (id + state.round - 1) % n : id;
 };
 
@@ -77,7 +79,7 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
   const series = rules.mode === 'blitz' ? newSeries(n, pickMap(rules.map, seed), seed) : undefined;
   const state: GameState = {
     tick: 0, seed: opts.seed ?? 12345, phase: 'countdown', phaseTicks: secToTicks(cfg.countdownTime, cfg),
-    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : series ? series.maps[0] : pickMap(rules.map, seed)), events: [],
+    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : series ? series.maps[0] : pickMap(rules.map, seed), teamList(rules)), events: [],
     rules, blitz: rules.mode === 'blitz' || rules.mode === 'pool' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
     pool: rules.mode === 'pool' ? newPool(n, cfg) : undefined,
     series,
@@ -89,6 +91,9 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
   state.events.push({ type: 'roundStart', round: 1 });
   return state;
 }
+
+/** Each slot's team for the map's start points, in a team match. */
+const teamList = (r: MatchRules) => (teamsOn(r) ? r.team : undefined);
 
 const newSeries = (n: number, first: string, seed: number) => ({
   maps: seriesMaps(first, seed, SERIES_MAX_GAMES), game: 0, wins: Array(n).fill(0), winners: [], scores: [], totals: emptyStats(n), done: false,
@@ -251,18 +256,31 @@ function tickClock(state: GameState, cfg: Config) {
   else { b.overtime = true; state.events.push({ type: 'overtime' }); }
 }
 
-/** The one player with the most kills, or null on a tie. */
+/**
+ * The one player with the most kills, or null on a tie. In a team match, the team with the most
+ * kills between them, given as its top scorer (the lowest slot on a tie inside the team).
+ */
 export function soleLeader(state: GameState): number | null {
-  const best = Math.max(...state.score);
-  const leaders = state.score.flatMap((s, i) => (s === best ? [i] : []));
-  return leaders.length === 1 ? leaders[0] : null;
+  const all = sides(state);
+  const totals = all.map((sd) => sideTotal(state, sd, state.score));
+  const best = Math.max(...totals);
+  const leaders = all.filter((_, k) => totals[k] === best);
+  if (leaders.length !== 1) return null;
+  return sideCaptain(state, leaders[0]);
+}
+
+/** A side's representative slot: the player itself, or a team's top scorer (lowest slot on a tie). */
+function sideCaptain(state: GameState, side: number): number {
+  if (!teamsOn(state.rules)) return side;
+  const members = state.players.filter((p) => state.rules.team![p.id] === side).map((p) => p.id);
+  return members.reduce((a, b) => (state.score[b] > state.score[a] ? b : a), members[0]);
 }
 
 function endBlitz(state: GameState, winner: number, cfg: Config, timeUp: boolean) {
   state.phase = 'matchEnd';
   const sr = state.series;
   if (sr) {
-    sr.wins[winner]++;
+    for (const id of sideMembers(state, winner)) sr.wins[id]++; // a team's game is a win for each of them
     sr.winners.push(winner);
     sr.scores.push([...state.score]);
     const t = sr.totals, g = state.stats;
@@ -288,7 +306,7 @@ function endBlitz(state: GameState, winner: number, cfg: Config, timeUp: boolean
 const RESPAWN_NEAR = 8;
 export function respawnPoint(state: GameState, id: number): { x: number; z: number } {
   const pts = state.arena.respawns.length ? state.arena.respawns : state.arena.spawns;
-  const alive = state.players.filter((q) => q.id !== id && q.hp > 0);
+  const alive = state.players.filter((q) => q.id !== id && q.hp > 0 && !allies(state, q.id, id)); // teammates are no threat
   const safety = pts.map((r, i) => {
     let d = Infinity, seen = false;
     for (const q of alive) {
@@ -350,7 +368,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (p.sprintBlockTicks > 0) p.sprintBlockTicks--;
   if (p.boltTicks > 0) {
     p.boltTicks--;
-    if (p.boltTicks === 0) state.events.push({ type: 'boltReady', player: p.id });
+    if (p.boltTicks === 0 && p.boltTotalTicks > 1) state.events.push({ type: 'boltReady', player: p.id }); // no reload click after a 1-tick bolt (the launcher)
   }
   if (p.stance !== 'roll') p.sinceRollTicks++;
   if (p.invulnTicks > 0) p.invulnTicks--;
@@ -635,7 +653,7 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
   if (state.pool) wallDist = rayToBalls(state.pool, ox, oz, dx, dz, wallDist, cfg.poolBallRadius).t;
   const found: { id: number; t: number }[] = [];
   for (const o of state.players) {
-    if (o.id === shooter || o.hp <= 0) continue;
+    if (o.id === shooter || o.hp <= 0 || allies(state, shooter, o.id)) continue; // shots pass through teammates
     const r = hitRadius(o, cfg);
     let t = rayToCircle(ox, oz, dx, dz, o.x, o.z, r);
     if (t === Infinity && beam > 0) {
@@ -878,7 +896,7 @@ function tickRails(state: GameState, cfg: Config) {
     const lx = w.bx - w.ax, lz = w.bz - w.az;
     const len2 = lx * lx + lz * lz;
     for (const o of state.players) {
-      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || w.caught & (1 << o.id)) continue;
+      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
       const t = len2 > 1e-9 ? Math.max(0, Math.min(1, ((o.x - w.ax) * lx + (o.z - w.az) * lz) / len2)) : 0;
       const cx = w.ax + lx * t, cz = w.az + lz * t;
       const ex = o.x - cx, ez = o.z - cz;
@@ -927,7 +945,7 @@ function tickWires(state: GameState, cfg: Config) {
     if (w.life > 0 && --w.life === 0) { state.wires = state.wires.filter((q) => q !== w); continue; }
     const ux = (w.bx - w.ax) / w.len, uz = (w.bz - w.az) / w.len;
     for (const o of state.players) {
-      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || w.caught & (1 << o.id)) continue;
+      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
       // Distance from their body to the formed part of the wire.
       const t = Math.max(0, Math.min(w.grown, (o.x - w.ax) * ux + (o.z - w.az) * uz));
       const cx = w.ax + ux * t, cz = w.az + uz * t;
@@ -1007,7 +1025,7 @@ function tickGrenades(state: GameState, cfg: Config) {
     state.grenades = state.grenades.filter((q) => q !== g);
     const hits: { o: PlayerState; d: number }[] = [];
     for (const o of state.players) {
-      if (o.id === g.owner || o.hp <= 0) continue;
+      if (o.id === g.owner || o.hp <= 0 || allies(state, g.owner, o.id)) continue;
       const d = dhypot(o.x - g.tx, o.z - g.tz);
       if (d < cfg.grenadeRadius + hitRadius(o, cfg)) hits.push({ o, d });
     }
@@ -1090,9 +1108,10 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
     return false;
   }
   state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length });
-  if (standing.length > 1) return false;
+  // Teams: the round goes on while two teams have someone standing.
+  if (new Set(standing.map((q) => sideOf(state, q.id))).size > 1) return false;
   const winner = standing[0]?.id ?? p.id;
-  state.score[winner]++;
+  for (const id of sideMembers(state, winner)) state.score[id]++; // a team's round counts for each of them
   // finalShotSlowmoTime is game time; in real time it lasts 1/finalShotSlowmo longer.
   state.slowmoTicks = secToTicks(cfg.finalShotSlowmoTime / cfg.finalShotSlowmo, cfg);
   state.events.push({ type: 'roundWon', player: winner, score: [...state.score] });
@@ -1141,7 +1160,7 @@ export function nextGame(state: GameState, next: number, cfg: Config = defaultCo
     sr.maps[at] = pick;
   }
   sr.game = at;
-  state.arena = defaultArena(state.players.length, sr.maps[at]);
+  state.arena = defaultArena(state.players.length, sr.maps[at], teamList(state.rules));
   updateMovers(state.arena, state.tick);
   newGame(state, cfg);
 }
@@ -1163,7 +1182,7 @@ export function restartMatch(state: GameState, cfg: Config = defaultConfig): voi
     // A new Blitz: the first map again, and four fresh ones after it.
     const first = state.series.maps[0];
     state.series = newSeries(state.players.length, first, (nextRandom(state) * 0x7fffffff) | 0);
-    if (state.arena.map !== first) { state.arena = defaultArena(state.players.length, first); updateMovers(state.arena, state.tick); }
+    if (state.arena.map !== first) { state.arena = defaultArena(state.players.length, first, teamList(state.rules)); updateMovers(state.arena, state.tick); }
     newGame(state, cfg);
     return;
   }

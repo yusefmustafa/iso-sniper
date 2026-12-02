@@ -1,5 +1,5 @@
 /**
- * Merge the four players' stats from a stress test (one folder each, as the
+ * Merge every player's stats from a stress test (one folder each, as the
  * workflow downloads them) into a Markdown summary, and check that every
  * machine computed the same game state.
  *
@@ -10,7 +10,7 @@ const path = require('path');
 const dir = process.argv[2] || 'results';
 const runs = fs.readdirSync(dir).map((d) => path.join(dir, d, 'stats.json')).filter((f) => fs.existsSync(f)).map((f) => JSON.parse(fs.readFileSync(f, 'utf8')));
 runs.sort((a, b) => (a.final?.local ?? 9) - (b.final?.local ?? 9));
-const lines = ['# Free-for-all stress test', ''];
+const lines = ['# Online stress test', ''];
 if (!runs.length) { console.log('No results.'); process.exit(1); }
 // Every pair of machines must agree on every frame they both hashed (a dropped player stops hashing).
 let common = 0, bad = 0, firstBad = null;
