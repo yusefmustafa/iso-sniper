@@ -730,7 +730,7 @@ const POOL: MapDef = {
   practice: { x: -14, z: 3 },
 };
 
-// ---------------------------------------------------------------- Haunted Mansion
+// ---------------------------------------------------------------- Haunted Manor
 
 /**
  * A haunted mansion's great hall at night (yusef 2026-12-02): moonlight through boarded-up windows,
@@ -748,7 +748,7 @@ export const MANSION_WINDOWS: { x: number; z: number; nx: number; nz: number }[]
   return [...half, ...half.map((w) => ({ x: -w.x || 0, z: -w.z || 0, nx: -w.nx || 0, nz: -w.nz || 0 }))];
 })();
 const MANSION: MapDef = {
-  id: 'mansion', name: 'Haunted Mansion', width: MANSION_W, depth: MANSION_D,
+  id: 'mansion', name: 'Haunted Manor', powerDrops: true, width: MANSION_W, depth: MANSION_D,
   boxes: sym([
     { x: 0, z: 0, w: 2.6, d: 1.1, h: 1.5, kind: 'coffin' }, // the middle: a coffin on trestles, candles round it
     { x: -6.6, z: -4.2, w: 2.6, d: 1.6, h: 1.5, kind: 'piano' },
