@@ -106,12 +106,16 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .join h1 { margin: 0; font-size: 34px; letter-spacing: 0.14em; line-height: 0; }
 .join h1 .sf-logo-wrap { max-width: 340px; margin: 2px auto 0; }
 /* The logo intro: only the logo shows, centred in the menu box; then it glides up and the rest of the menu fades in
-   (hud.ts sets --intro-dy and the .intro-hold class). */
+   (hud.ts sets --intro-dy/--intro-dx and the .intro-hold class); then the box slides left while Controls slides in from the right. */
 .lobby-wrap.intro-hold > .controls, .lobby-wrap.intro-hold .join > *:not(h1) { opacity: 0; visibility: hidden; }
-.lobby-wrap.intro-reveal .join h1 { transition: transform 0.5s cubic-bezier(.2,.8,.2,1); }
-.lobby-wrap.intro-reveal > .controls, .lobby-wrap.intro-reveal .join > *:not(h1) { animation: intro-reveal 0.4s ease 0.2s backwards; }
+.lobby-wrap.intro-reveal .join h1, .lobby-wrap.intro-reveal > .join { transition: transform 0.55s cubic-bezier(.2,.8,.2,1); }
+.lobby-wrap.intro-reveal .join > *:not(h1) { animation: intro-reveal 0.4s ease 0.2s backwards; }
+.lobby-wrap.intro-reveal > .controls { animation: intro-slide 0.55s cubic-bezier(.2,.8,.2,1) backwards; }
 @keyframes intro-reveal { from { opacity: 0; } }
+@keyframes intro-slide { from { opacity: 0; transform: translateX(var(--intro-cdx, 0px)); } }
 .lobby-wrap.intro-hold .join h1 { transform: translateY(var(--intro-dy, 0px)); }
+/* Desktop: the box holds in the middle of the screen (--intro-dx is 0 when the Controls panel isn't beside it). */
+.lobby-wrap.intro-hold > .join { transform: translateX(var(--intro-dx, 0px)); }
 .join .tag { margin: 4px 0 20px; color: var(--quiet); font-size: 13px; }
 .join .slot { display: flex; gap: 12px; align-items: center; justify-content: flex-start; padding: 12px 16px; margin: 8px 0;
   border-radius: 10px; border: 1px solid var(--c); background: rgba(255,255,255,0.03); font-size: 15px; }
