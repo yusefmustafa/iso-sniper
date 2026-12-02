@@ -6,6 +6,7 @@ import { shotHitsTarget, targetX, tickTargets, TARGET_DOWN_TIME, TARGET_RADIUS }
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
+import { BEAST, beastLoose, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
 import { countKill, hotReload, hotRoll, hotRun } from './hot';
 import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
 import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
@@ -107,6 +108,7 @@ export function resetRound(state: GameState, cfg: Config = defaultConfig) {
   // HP mode: whoever survived the round keeps their hot streak into the next one.
   state.players = state.players.map((p) => ({ ...newPlayer(p.id, state, p.dummy, cfg), streak: p.hp > 0 ? p.streak : 0 }));
   resetPickups(state, cfg); // HP mode: every round starts with a clean floor
+  state.beast = undefined; // the Lab's creature is back in its tank (a new one is made on the first tick played)
   state.phase = 'countdown';
   state.phaseTicks = secToTicks(cfg.countdownTime, cfg);
   state.events.push({ type: 'roundStart', round: state.round });
@@ -239,6 +241,10 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   if (state.phase === 'playing') tickRails(state, cfg);
   if (state.phase === 'playing') tickWires(state, cfg);
   if (state.phase === 'playing') tickGrenades(state, cfg);
+  if (state.phase === 'playing' && state.arena.map === 'lab') {
+    state.beast ??= labBeast(state);
+    if (tickBeast(state, cfg, beastHooks(state, cfg))) return;
+  }
   if (state.phase === 'playing' && !state.pool) tickPickups(state, cfg); // no power-ups on the pool table (yet)
 }
 
@@ -306,6 +312,7 @@ function endBlitz(state: GameState, winner: number, cfg: Config, timeUp: boolean
  * deaths came within 2 s of respawning, 9 to 11% on Wrestling Ring and Train.)
  */
 const RESPAWN_NEAR = 8;
+const BEAST_AWAY = 10;
 export function respawnPoint(state: GameState, id: number): { x: number; z: number } {
   const pts = state.arena.respawns.length ? state.arena.respawns : state.arena.spawns;
   const alive = state.players.filter((q) => q.id !== id && q.hp > 0 && !allies(state, q.id, id)); // teammates are no threat
@@ -319,6 +326,9 @@ export function respawnPoint(state: GameState, id: number): { x: number; z: numb
         seen = l < 1e-6 || rayToWorld(state.arena, q.x, q.z, dx / l, dz / l, l) >= l - 0.05;
       }
     }
+    // The Lab's creature, once it's out: never right next to it.
+    const bst = state.beast;
+    if (bst && beastLoose(state) && (r.x - bst.x) * (r.x - bst.x) + (r.z - bst.z) * (r.z - bst.z) < BEAST_AWAY * BEAST_AWAY) seen = true;
     // 0: hidden and not close, 1: hidden but close, 2: in someone's sight.
     const rank = seen ? 2 : d < RESPAWN_NEAR * RESPAWN_NEAR ? 1 : 0;
     return { i, d, rank };
@@ -655,6 +665,8 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
   let wallDist = rayToWorld(arena, ox, oz, dx, dz, opts.range ?? cfg.shotRange);
   // Pool Brawl: the balls are the cover.
   if (state.pool) wallDist = rayToBalls(state.pool, ox, oz, dx, dz, wallDist, cfg.poolBallRadius).t;
+  // The Lab's creature stops bullets (not a Rail Gun beam).
+  if (!opts.throughCover && state.beast) wallDist = Math.min(wallDist, rayToBeast(state, ox, oz, dx, dz));
   const found: { id: number; t: number }[] = [];
   for (const o of state.players) {
     if (o.id === shooter || o.hp <= 0 || allies(state, shooter, o.id)) continue; // shots pass through teammates
@@ -739,6 +751,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
     ...(path.bounce ? { bounce: path.bounce } : {}),
   });
   if (tripwire) stringWire(state, p, end.x, end.z, end.dx, end.dz, false, cfg);
+  if (state.beast) beastStruck(state, cfg, ox, oz, path, railshot);
   if (railshot) leaveRailTrail(state, p, ox, oz, path.bounce, end, cfg);
 
   p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks((charged ? cfg.chargedBoltTime : cfg.boltTime) / hotReload(p, cfg), cfg));
@@ -863,7 +876,8 @@ export function shotPath(state: GameState, shooter: number, ox: number, oz: numb
   let end = { x: ox + dx * leg1.dist, z: oz + dz * leg1.dist, dx, dz };
   let bounce: { x: number; z: number } | undefined;
   const stoppedOnPlayer = !pierce && leg1.hit !== null;
-  if (ricochet && !stoppedOnPlayer) {
+  const stoppedOnBeast = !railshot && !!state.beast && rayToBeast(state, ox, oz, dx, dz) <= leg1.dist + 1e-6;
+  if (ricochet && !stoppedOnPlayer && !stoppedOnBeast) {
     const arena = railshot ? openArena(state.arena) : state.arena;
     const w = rayHitWorld(arena, ox, oz, dx, dz, cfg.shotRange);
     const left = cfg.shotRange - w.dist;
@@ -1047,16 +1061,18 @@ function tickGrenades(state: GameState, cfg: Config) {
       landed = true;
     });
     if (landed && owner) state.stats.hits[g.owner]++;
-    if (!owner) continue;
+    if (state.beast && beastLoose(state) && dhypot(state.beast.x - g.tx, state.beast.z - g.tz) < cfg.grenadeRadius + BEAST.body) staggerBeast(state, cfg, false, g.tx, g.tz);
+    if (!owner && g.owner >= 0) continue;
     for (const { o } of hits) {
       if (o.invulnTicks > 0 || o.hp <= 0) continue;
-      if (!landed) { landed = true; state.stats.hits[g.owner]++; }
-      state.stats.longest[g.owner] = Math.max(state.stats.longest[g.owner], dhypot(o.x - g.ox, o.z - g.oz));
+      if (!landed && owner) { landed = true; state.stats.hits[g.owner]++; }
+      if (owner) state.stats.longest[g.owner] = Math.max(state.stats.longest[g.owner], dhypot(o.x - g.ox, o.z - g.oz));
       // Thrown straight out from the blast (a dead-center hit goes along the grenade's flight).
       const ex = o.x - g.tx, ez = o.z - g.tz, ed = dhypot(ex, ez);
       const fx = g.tx - g.ox, fz = g.tz - g.oz, fd = dhypot(fx, fz) || 1;
       const nx = ed > 1e-3 ? ex / ed : fx / fd, nz = ed > 1e-3 ? ez / ed : fz / fd;
-      if (applyHit(state, owner, o, false, nx, nz, cfg, cfg.grenadeKnockback)) return; // the round or match just ended
+      // The Lab creature's acid (no owner) is the map's: an environment death.
+      if (applyHit(state, owner ?? o, o, false, nx, nz, cfg, cfg.grenadeKnockback)) return; // the round or match just ended
     }
   }
 }
@@ -1204,4 +1220,37 @@ export function restartMatch(state: GameState, cfg: Config = defaultConfig): voi
   state.nextPickupId = 1;
   resetRound(state, cfg);
   if (state.eight) state.eight = newEight(state, cfg);
+}
+
+// ---------------------------------------------------------------- The Lab's creature
+
+/** The creature, in its tank (the Lab's middle). */
+function labBeast(state: GameState) {
+  const tank = state.arena.boxes.find((b) => b.kind === 'tank');
+  return newBeast(tank?.x ?? 0, tank?.z ?? 0);
+}
+
+function beastHooks(state: GameState, cfg: Config): BeastHooks {
+  return {
+    kill: (o) => {
+      const b = state.beast!;
+      const ex = o.x - b.x, ez = o.z - b.z, ed = dhypot(ex, ez) || 1;
+      return applyHit(state, o, o, false, ex / ed, ez / ed, cfg, cfg.grenadeKnockback, o.hp);
+    },
+    spit: (ox, oz, tx, tz) => {
+      const ticks = Math.round(grenadeFlightTicks(dhypot(tx - ox, tz - oz), cfg) * BEAST.spitSlow);
+      state.grenades.push({ id: state.nextPickupId++, owner: -1, ox, oz, tx, tz, ticks, total: ticks });
+    },
+    hitRadius: (o) => hitRadius(o, cfg),
+  };
+}
+
+/** A shot's line ran into the creature (either leg of a ricochet; a Rail Gun beam goes through it). */
+function beastStruck(state: GameState, cfg: Config, ox: number, oz: number, path: ReturnType<typeof shotPath>, rail: boolean) {
+  const legs = path.bounce ? [[ox, oz, path.bounce.x, path.bounce.z], [path.bounce.x, path.bounce.z, path.end.x, path.end.z]] : [[ox, oz, path.end.x, path.end.z]];
+  for (const [ax, az, bx, bz] of legs) {
+    const l = dhypot(bx - ax, bz - az);
+    if (l < 1e-6) continue;
+    if (rayToBeast(state, ax, az, (bx - ax) / l, (bz - az) / l) <= l + 0.05) { staggerBeast(state, cfg, rail, ax, az); return; }
+  }
 }
