@@ -1,3 +1,4 @@
+import { analytics, setStatsAllowed, statsAllowed, track } from './analytics';
 import { isTouchDevice } from './input/touch';
 import { aimSens, SENS_MAX, SENS_MIN } from './input/sensitivity';
 import { DEV_TOOLS } from './devTools';
@@ -549,6 +550,10 @@ export class SettingsUi {
     } else if (this.tab === 'dev') {
       const devRow = (c: Choice<keyof Settings>) => row(c.label, c.hint, seg(c.key, c.options.map((o) => ({ value: String(o.value), label: o.label })), c.label), ' dev');
       body = `<p class="dev-note">Feel testing. Changes apply instantly. F2 opens this mid-match; \` opens the tuning panel.</p>${choices.filter((c) => c.dev).map(devRow).join('')}`;
+    } else if (this.tab === 'gameplay') {
+      const stats = row('Anonymous stats', 'Counts plays and connection problems so we can fix them. No names or IPs.',
+        `<div class="seg" role="radiogroup" aria-label="Anonymous stats">${[['on', 'On'], ['off', 'Off']].map(([v, l]) => { const on = (statsAllowed() ? 'on' : 'off') === v; return `<button data-stats="${v}" role="radio" aria-checked="${on}" class="${on ? 'on' : ''}">${l}</button>`; }).join('')}</div>`);
+      body = rowsOf('gameplay') + stats;
     } else body = rowsOf(this.tab);
     const tabs = [...TABS, ...(DEV_TOOLS ? [{ id: 'dev' as Tab, label: 'Dev' }] : [])];
     this.panel.innerHTML = `<div class="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -573,6 +578,7 @@ export class SettingsUi {
     p.querySelectorAll<HTMLButtonElement>('button[data-key]').forEach((b) => b.addEventListener('click', () => {
       (settings as unknown as Record<string, string>)[b.dataset.key!] = b.dataset.value!;
       save();
+      track('settings_changed', { key: b.dataset.key, value: b.dataset.value });
       this.rerenderKeepingFocus(`button[data-key="${b.dataset.key}"][data-value="${b.dataset.value}"]`);
     }));
     p.querySelectorAll<HTMLButtonElement>('button[data-fullscreen]').forEach((b) => b.addEventListener('click', () => {
@@ -593,7 +599,14 @@ export class SettingsUi {
     p.querySelectorAll<HTMLButtonElement>('button[data-mute]').forEach((b) => b.addEventListener('click', () => {
       const key = b.dataset.mute as 'music' | 'sfx';
       setAudioPrefs({ [`${key}Muted`]: !audioPrefs[`${key}Muted`] });
+      track('settings_changed', { key: `${key}Muted`, value: String(audioPrefs[`${key}Muted`]) });
       this.rerenderKeepingFocus(`button[data-mute="${key}"]`);
+    }));
+    p.querySelectorAll<HTMLButtonElement>('button[data-stats]').forEach((b) => b.addEventListener('click', () => {
+      const on = b.dataset.stats === 'on';
+      if (!on) analytics.disable(); // stops now; turning it back on counts from the next visit
+      setStatsAllowed(on);
+      this.rerenderKeepingFocus(`button[data-stats="${b.dataset.stats}"]`);
     }));
     const slider = p.querySelector<HTMLInputElement>('input[data-sens]');
     if (slider) {
