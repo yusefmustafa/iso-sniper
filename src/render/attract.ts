@@ -13,7 +13,7 @@ import { MAPS } from '../sim/arena';
  * Data Saver keeps the poster; so does a browser that refuses to autoplay (e.g. iOS Low Power Mode).
  * `?attract=off` turns it off (main.ts), `?attract=still` shows only the poster.
  */
-const CLIPS = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'pool']; // the Temple joins once its clip is recorded (tools/record-menu-reel.cjs temple)
+const CLIPS = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'pool'];
 /** Desktops and big screens get the sharp 1080p set; phones (and Data Saver) the light 540p one. */
 const DIR = (() => {
   const saveData = !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
