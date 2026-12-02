@@ -35,10 +35,13 @@ export function createSandbox(seed: number, cfg: Config = defaultConfig, testPad
   return state;
 }
 
+/** Practice stays at you plus three (the room holds six since 2026-12-02; Practice wasn't asked to grow). */
+export const PRACTICE_MAX = Math.min(4, MAX_PLAYERS);
+
 /** Add a dummy or a bot standing at `at`, facing you. Returns its slot, or null when the arena is full. */
 export function addPlayer(state: GameState, at: { x: number; z: number }, dummy: boolean, cfg: Config = defaultConfig): number | null {
   const id = state.players.length;
-  if (id >= MAX_PLAYERS || !state.sandbox) return null;
+  if (id >= PRACTICE_MAX || !state.sandbox) return null;
   const spot = { x: at.x, z: at.z };
   resolveCircle(state.arena, spot, cfg.playerRadius); // never inside a box or past the walls
   const you = state.players[0];

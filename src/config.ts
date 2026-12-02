@@ -85,7 +85,7 @@ export const config = {
   grenadeRange: 13, // the farthest it can land
   grenadeFlightTime: 0.5, // seconds in the air at point blank...
   grenadeFlightPerMeter: 0.02, // ...plus this per meter (13 m: 0.76 s). The marker shows the whole time
-  grenadeBoltTime: 0.9, // reload between grenades
+  grenadeBoltTime: 0, // reload between grenades: none, fire them as fast as you click (yusef, 2026-12-02; was 0.9 s)
   grenadeKnockback: 2.2, // meters of push away from the blast
   ricochetShots: 3, // Ricochet: this many rifle shots bounce off the first wall they hit (angle in = angle out)
   tripwireShots: 1, // Tripwire: this many rifle shots string a wire

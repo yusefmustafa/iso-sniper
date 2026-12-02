@@ -42,8 +42,8 @@ describe('lobby', () => {
   it('syncs names, the host starts once the guest is ready, same seed on both peers', () => {
     const { host, guest, st, started, run } = pair('Yusef', 'Rival');
     run();
-    expect(namesOf(st[0])).toEqual(['Yusef', 'Rival', null, null]);
-    expect(namesOf(st[1])).toEqual(['Yusef', 'Rival', null, null]);
+    expect(namesOf(st[0])).toEqual(['Yusef', 'Rival', null, null, null, null]);
+    expect(namesOf(st[1])).toEqual(['Yusef', 'Rival', null, null, null, null]);
     host.start();
     run();
     expect(started[0]).toBeNull(); // the guest isn't ready yet
@@ -72,26 +72,27 @@ describe('lobby', () => {
     expect(st[1]!.nameTaken).toBe(false);
   });
 
-  it('four players: seats fill in join order, a fifth is turned away, start waits for everyone', () => {
-    const { lobbies, st, started, run, errors } = room(['Host', 'Ann', 'Bo', 'Cy', 'Dee']);
+  it('six players: seats fill in join order, a seventh is turned away, start waits for everyone', () => {
+    const all7 = ['Host', 'Ann', 'Bo', 'Cy', 'Dee', 'Eve', 'Fay'];
+    const { lobbies, st, started, run, errors } = room(all7);
     run();
     expect(errors).toEqual([FULL_MESSAGE]);
     const seated = st[0]!.slots.map((x) => x!.name);
     expect(seated[0]).toBe('Host');
-    const guests = [1, 2, 3, 4].filter((i) => seated.includes(['Host', 'Ann', 'Bo', 'Cy', 'Dee'][i]));
-    expect(guests.length).toBe(3);
-    lobbies[guests[0]].setReady(true); lobbies[guests[1]].setReady(true);
+    const guests = [1, 2, 3, 4, 5, 6].filter((i) => seated.includes(all7[i]));
+    expect(guests.length).toBe(5);
+    for (const g of guests.slice(0, 4)) lobbies[g].setReady(true);
     run();
     expect(lobbies[0].canStart).toBe(false);
-    lobbies[guests[2]].setReady(true);
+    lobbies[guests[4]].setReady(true);
     run();
     expect(lobbies[0].canStart).toBe(true);
     lobbies[0].start();
     run();
     const all = [0, ...guests].map((i) => started[i]!);
     expect(new Set(all.map((s) => s.seed)).size).toBe(1);
-    expect(all.map((s) => s.local).sort()).toEqual([0, 1, 2, 3]);
-    for (const s of all) expect(s.slots.length).toBe(4);
+    expect(all.map((s) => s.local).sort()).toEqual([0, 1, 2, 3, 4, 5]);
+    for (const s of all) expect(s.slots.length).toBe(6);
   });
 
   it('the host fills seats with bots and plays them', () => {
@@ -100,10 +101,10 @@ describe('lobby', () => {
     lobbies[0].addBot('hard');
     lobbies[0].addBot('easy');
     run();
-    expect(namesOf(st[1])).toEqual(['Host', 'Ann', 'Claude Bot', 'Claude Bot 2']);
+    expect(namesOf(st[1])).toEqual(['Host', 'Ann', 'Claude Bot', 'Claude Bot 2', null, null]);
     lobbies[0].removeBot(2);
     run();
-    expect(namesOf(st[1])).toEqual(['Host', 'Ann', 'Claude Bot 2', null]);
+    expect(namesOf(st[1])).toEqual(['Host', 'Ann', 'Claude Bot 2', null, null, null]);
     lobbies[1].setReady(true);
     run();
     lobbies[0].start();
@@ -121,6 +122,49 @@ describe('lobby', () => {
     lobbies[0].start();
     run();
     expect(started[0]!.slots.length).toBe(2);
+  });
+});
+
+describe('teams', () => {
+  it('deals seats into teams, lets a guest switch, and the start carries every slot\'s team', () => {
+    const { lobbies, st, started, run } = room(['Host', 'Ann', 'Bo']);
+    run();
+    lobbies[0].setRules({ mode: 'blitz', hp: 3, minutes: 1, map: 'range', teams: 2 });
+    run();
+    const teams = (s: LobbyState | null) => s!.slots.filter(Boolean).map((x) => x!.team);
+    expect(teams(st[0])).toEqual([0, 1, 0]);
+    expect(teams(st[2])).toEqual([0, 1, 0]); // guests see the teams
+    lobbies[2].setTeam(2, 1); // Bo asks for Blue
+    run();
+    expect(teams(st[1])).toEqual([0, 1, 1]);
+    lobbies[1].setTeam(2, 0); // Ann can't move Bo
+    run();
+    expect(teams(st[0])).toEqual([0, 1, 1]);
+    lobbies[0].addBot('easy'); // a new seat joins the smaller team
+    run();
+    expect(teams(st[0])).toEqual([0, 1, 1, 0]);
+    lobbies[1].setReady(true); lobbies[2].setReady(true);
+    run();
+    lobbies[0].start();
+    run();
+    expect(started[1]!.rules.teams).toBe(2);
+    expect(started[1]!.rules.team).toEqual([0, 1, 1, 0]);
+    lobbies[0].close();
+  });
+
+  it('needs two teams with players on them to start, and free-for-all clears the teams', () => {
+    const { lobbies, st, run } = room(['Host']);
+    lobbies[0].setRules({ mode: 'hp', hp: 3, minutes: 1, map: 'range', teams: 3 });
+    lobbies[0].addBot('easy');
+    run();
+    expect(lobbies[0].canStart).toBe(true);
+    lobbies[0].setTeam(1, 0);
+    run();
+    expect(lobbies[0].canStart).toBe(false); // everyone on Red
+    lobbies[0].setRules({ mode: 'hp', hp: 3, minutes: 1, map: 'range' });
+    run();
+    expect(st[0]!.slots[1]!.team).toBeUndefined();
+    expect(lobbies[0].canStart).toBe(true);
   });
 });
 

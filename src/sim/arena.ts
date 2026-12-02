@@ -169,23 +169,82 @@ export function seriesMaps(first: string, seed: number, games: number): string[]
   let h = Math.imul((seed >>> 0) ^ 0x2545f491, 0x9e3779b1) >>> 0;
   const next = () => { h = (Math.imul(h ^ (h >>> 15), 0x85ebca6b) + 0x6d2b79f5) >>> 0; return h; };
   for (let i = pool.length - 1; i > 0; i--) { const j = next() % (i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  return [first, ...pool.slice(0, games - 1)];
+  // Six players can need more games than there are maps: go round the shuffled list again.
+  const out = [first];
+  for (let i = 0; out.length < games && pool.length; i++) out.push(pool[i % pool.length]);
+  return out;
 }
 
-/** Start points for a match of `players`, every one facing the middle. */
-export function spawnsFor(players: number, map: MapDef = YARD): Arena['spawns'] {
+/**
+ * Start points for a match of `players`, every one facing the middle. A duel uses the map's two
+ * duel spots; three or four players its corners. Five or six (2026-12-02) add the respawn points
+ * farthest from everyone placed so far. A team match (`team`: each slot's team) puts each team
+ * together: around a duel spot each with two teams, around a corner each with three.
+ */
+export function spawnsFor(players: number, map: MapDef = YARD, team?: number[]): Arena['spawns'] {
+  const face = ({ x, z }: { x: number; z: number }) => ({ x, z, aim: datan2(-z, -x) });
+  if (team && team.length >= players) return teamSpawns(players, map, team).map(face);
   if (players <= 2) return map.duel.map((s) => ({ ...s }));
-  return map.corners.slice(0, players).map(({ x, z }) => ({ x, z, aim: datan2(-z, -x) }));
+  const out = map.corners.slice(0, players).map(face);
+  const pool = [...map.respawns];
+  while (out.length < players && pool.length) {
+    let best = 0, bestD = -1;
+    pool.forEach((r, i) => {
+      const d = Math.min(...out.map((o) => (o.x - r.x) ** 2 + (o.z - r.z) ** 2));
+      if (d > bestD + 1e-9) { bestD = d; best = i; }
+    });
+    out.push(face(pool.splice(best, 1)[0]));
+  }
+  return out;
 }
 
-export function defaultArena(players = 2, mapId = DEFAULT_MAP): Arena {
+/**
+ * Team starts: each team's first player on its anchor, teammates in a loose group around it
+ * (2.2 m apart, on open ground the anchor can see), else on the nearest open respawn point.
+ */
+function teamSpawns(players: number, map: MapDef, team: number[]): { x: number; z: number }[] {
+  const count = Math.max(...team.slice(0, players)) + 1;
+  const anchors = count <= 2 ? map.duel.map(({ x, z }) => ({ x, z })) : map.corners.slice(0, count);
+  const used: { x: number; z: number }[] = [];
+  const free = (p: { x: number; z: number }) => used.every((u) => (u.x - p.x) ** 2 + (u.z - p.z) ** 2 > 1.9 * 1.9);
+  const solid = [...map.boxes, ...(map.holes ?? [])];
+  const hx = map.width / 2 - 1, hz = map.depth / 2 - 1;
+  const open = (p: { x: number; z: number }) => Math.abs(p.x) < hx && Math.abs(p.z) < hz
+    && solid.every((b) => Math.max(Math.abs(p.x - b.x) - b.w / 2, Math.abs(p.z - b.z) - b.d / 2) > 0.7);
+  const walls: Arena = { map: map.id, width: map.width, depth: map.depth, boxes: solid, spawns: [], respawns: [] };
+  const seen = (a: { x: number; z: number }, p: { x: number; z: number }) => {
+    const d = Math.hypot(p.x - a.x, p.z - a.z);
+    return d < 1e-6 || rayToWorld(walls, a.x, a.z, (p.x - a.x) / d, (p.z - a.z) / d, d) >= d - 1e-6;
+  };
+  const respawns = [...map.corners, ...map.respawns];
+  const out: { x: number; z: number }[] = [];
+  for (let i = 0; i < players; i++) {
+    const a = anchors[team[i]] ?? anchors[0];
+    let at: { x: number; z: number } | undefined = free(a) ? a : undefined;
+    // Rings around the anchor, nearest first; on each ring, the spots across the line to the middle first.
+    const toMid = Math.atan2(-a.z, -a.x);
+    for (let ring = 1; !at && ring <= 3; ring++) {
+      for (let k = 0; k < 12 && !at; k++) {
+        const turn = (Math.PI / 2) * (k % 2 ? -1 : 1) + Math.floor(k / 2) * (Math.PI / 6) * (k % 2 ? 1 : -1);
+        const p = { x: Math.round((a.x + Math.cos(toMid + turn) * 2.2 * ring) * 100) / 100, z: Math.round((a.z + Math.sin(toMid + turn) * 2.2 * ring) * 100) / 100 };
+        if (free(p) && open(p) && seen(a, p)) at = p;
+      }
+    }
+    at ??= respawns.filter(free).sort((p, q) => ((p.x - a.x) ** 2 + (p.z - a.z) ** 2) - ((q.x - a.x) ** 2 + (q.z - a.z) ** 2))[0] ?? a;
+    used.push(at);
+    out.push(at);
+  }
+  return out;
+}
+
+export function defaultArena(players = 2, mapId = DEFAULT_MAP, team?: number[]): Arena {
   const map = mapForPlayers(MAPS[mapId] ?? YARD, players);
   const arena: Arena = {
     map: map.id,
     width: map.width,
     depth: map.depth,
     boxes: map.boxes.map((b) => ({ ...b })),
-    spawns: spawnsFor(players, map),
+    spawns: spawnsFor(players, map, team),
     respawns: map.respawns.map((r) => ({ ...r })),
     ...(map.pockets ? { pockets: map.pockets.map((k) => ({ ...k })) } : {}),
     ...(map.holes ? { holes: map.holes.map((k) => ({ ...k })) } : {}),
