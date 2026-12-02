@@ -814,7 +814,7 @@ export class GameRenderer {
     v.alive = alive;
     v.char.root.visible = alive;
     v.char.hot = alive && !this.hiddenInBrush[p.id] ? hotTier(p, config) : 0;
-    v.char.hotEchoes = HotAuraFx.surgeOn();
+    v.char.hotSurge = HotAuraFx.surgeOn();
     v.char.update(p, dt, frozen, this.time);
     const fwdX = Math.cos(p.aim), fwdZ = Math.sin(p.aim);
 
