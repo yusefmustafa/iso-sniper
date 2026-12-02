@@ -208,6 +208,10 @@ export class Sfx {
           } else if (e.what === 'spit') {
             this.burst({ dur: 0.2, gain: 0.45, freq: 900, q: 2, type: 'bandpass' }); // a wet hork
             this.tone({ freq: 300, to: 120, dur: 0.18, gain: 0.2, type: 'triangle' });
+          } else if (e.what === 'claw') {
+            this.tone({ freq: 120, to: 170, dur: 0.35, gain: 0.4, type: 'sawtooth' }); // a snarl as the claw goes up
+          } else if (e.what === 'swipe') {
+            this.burst({ dur: 0.18, gain: 0.6, freq: 1800, q: 0.7, type: 'bandpass' }); // the whoosh
           } else if (e.what === 'boom') {
             // It bursts: a wet crack, a huge low boom and a long rumbling splatter.
             this.burst({ dur: 0.08, gain: 1, freq: 2200, q: 0.5, type: 'highpass' });

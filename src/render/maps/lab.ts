@@ -313,7 +313,7 @@ export function creature(): Creature {
 }
 
 /** Pose the creature for this frame. `gait` is a walking phase; `act`/`u` what it's doing and how far in. */
-export function pose(c: Creature, t: number, gait: number, speed: number, act: number, u: number, caged: boolean, sacGlow: number) {
+export function pose(c: Creature, t: number, gait: number, speed: number, act: number, u: number, caged: boolean, sacGlow: number, swiped = false) {
   const run = Math.min(1, speed / BEAST.speed), fast = act === Act.Charge;
   // A lurching, lopsided gait: the heavy side drags.
   let lean = 0.35, tilt = 0.12, headR = 0.35, jawOpen = 0.35 + 0.1 * Math.sin(t * 2.3), crouch = 0;
@@ -321,9 +321,11 @@ export function pose(c: Creature, t: number, gait: number, speed: number, act: n
   if (caged) { lean = 0.9; crouch = 0.6; jawOpen = 0.15; headR = 0.6; }
   else if (act === Act.ChargeWind) { const k = Math.min(1, u * 1.8); lean = 0.35 - 0.6 * k; bigUp = k; jawOpen = 1; headR = -0.4 * k; }
   else if (act === Act.Charge) { lean = 0.75; bigFwd = 1; jawOpen = 0.9; }
+  else if (act === Act.Recover && swiped) { lean = 0.8; bigFwd = 1.2; bigUp = 0; jawOpen = 0.8; } // the claw just came down across its front
   else if (act === Act.Recover) { lean = 0.5; headR = 0.5 + Math.sin(t * 18) * 0.25; }
   else if (act === Act.SpitWind) { const k = Math.min(1, u * 1.4); lean = 0.35 - 0.45 * k; jawOpen = 0.8; headR = -0.3 * k; }
   else if (act === Act.Stagger) { lean = 0.35 - 0.55 * (1 - u); tilt = 0.12 + 0.3 * (1 - u); jawOpen = 1; }
+  else if (act === Act.SwipeWind) { const k = Math.min(1, u * 1.6); lean = 0.35 - 0.3 * k; bigUp = k * 0.9; jawOpen = 0.6 + 0.4 * k; headR = -0.2 * k; }
   else if (act === Act.Feed) { lean = 0.85; crouch = 0.3; bigUp = Math.abs(Math.sin(t * 9)); bigFwd = 0.6; jawOpen = 0.7 + 0.3 * Math.sin(t * 14); }
   else if (act === Act.Leap) { lean = 0.8 - 0.4 * u; crouch = 0.5 * (1 - u); rise = Math.sin(u * Math.PI) * 0.55; bigFwd = 1 - u; }
   const step = fast ? 0.85 : 0.6;
@@ -565,7 +567,7 @@ export const lab: ThemeFn = (ctx) => {
   const beastLight = new THREE.PointLight(ACID, 0, 7, 1.6);
   const beastPool = lightPool(0, 0, 2.2, ACID, 0);
   group.add(beastLight, beastPool);
-  const shown = { x: tankBox.x, z: tankBox.z, facing: Math.PI / 2, gait: 0, speed: 0, lastX: tankBox.x, lastZ: tankBox.z, sac: 0 };
+  const shown = { x: tankBox.x, z: tankBox.z, facing: Math.PI / 2, gait: 0, speed: 0, lastX: tankBox.x, lastZ: tankBox.z, sac: 0, swiped: false };
 
   // ---------------------------------------------------------------- walls (far sides), rail (near sides)
   const wallH = 5.2;
@@ -792,10 +794,11 @@ export const lab: ThemeFn = (ctx) => {
     let dd = want - shown.facing; while (dd > Math.PI) dd -= 2 * Math.PI; while (dd < -Math.PI) dd += 2 * Math.PI;
     shown.facing += dd * Math.min(1, dt * 12);
     const act = b?.act ?? 0;
-    const n = act === Act.ChargeWind ? BEAST.chargeWindup : act === Act.SpitWind ? BEAST.spitWindup : act === Act.Leap ? BEAST.leapTime : act === Act.Stagger ? BEAST.stagger : act === Act.Feed ? BEAST.feed : act === Act.Recover ? BEAST.chargeRecover : 1;
+    const n = act === Act.ChargeWind ? BEAST.chargeWindup : act === Act.SpitWind ? BEAST.spitWindup : act === Act.Leap ? BEAST.leapTime : act === Act.Stagger ? BEAST.stagger : act === Act.Feed ? BEAST.feed : act === Act.SwipeWind ? BEAST.swipeWindup : act === Act.Recover ? BEAST.chargeRecover : 1;
     const u = b ? Math.max(0, Math.min(1, 1 - b.actTicks / Math.max(1, n * 60))) : 0;
     shown.sac += ((act === Act.SpitWind ? 1 : 0) - shown.sac) * Math.min(1, dt * 8);
-    pose(beast, f.time, shown.gait, caged ? 0 : shown.speed, caged ? 0 : act, u, caged, shown.sac);
+    if (act === Act.SwipeWind) shown.swiped = true; else if (act !== Act.Recover) shown.swiped = false;
+    pose(beast, f.time, shown.gait, caged ? 0 : shown.speed, caged ? 0 : act, u, caged, shown.sac, shown.swiped);
     beast.root.position.set(shown.x, caged ? 0.25 + Math.sin(f.time * 0.8) * 0.12 + (phase === 1 ? Math.sin(f.time * 30) * 0.04 : 0) : 0, shown.z);
     beast.root.rotation.set(caged ? Math.sin(f.time * 0.5) * 0.1 : 0, -shown.facing, phase === 1 ? Math.sin(f.time * 17) * 0.12 : 0);
     beast.root.scale.setScalar(caged ? 0.95 : 1.46);
