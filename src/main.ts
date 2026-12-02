@@ -24,6 +24,8 @@ import { getTurnServers } from './net/turn';
 import { PhotoShare } from './net/photos';
 import { loadPhoto, savePhoto } from './profile';
 import { Sfx } from './render/audio';
+import { Music, type MusicScene } from './render/music';
+import { readOnlyAudioPrefs } from './audioPrefs';
 import { AimCursor } from './render/cursor';
 import { stickDistance } from './render/stickAim';
 import { settings, SettingsUi } from './settings';
@@ -84,7 +86,6 @@ config.devSkip = DEV_TOOLS ? 1 : 0; // the menu's Skip game (dev builds only; on
 if (DEV_TOOLS) void import('./dev/tuning').then((t) => { tuning = t.createTuningPanel(() => mode === 'online'); });
 let savedConfig: Config | null = null; // our own values, restored after an online match imports the host's
 
-for (const ev of ['keydown', 'mousedown', 'touchstart', 'pointerdown'] as const) window.addEventListener(ev, () => sfx.unlock());
 
 // ?net=local connects two tabs of the same browser instead of going online (dev and tests).
 const params = new URLSearchParams(location.search);
@@ -104,6 +105,12 @@ const attract = BOT || params.get('attract') === 'off' ? null : new AttractReel(
 // `&host=N` makes it create the room in the link and start once N players are in (`&fill` tops up with
 // bots it plays itself), `&name=` names it. `?netstats` shows per-peer network numbers in any tab.
 const WATCH = BOT && params.has('watch');
+// Music (not in a bot tab, which plays nothing). Audio waits for the first click, tap or key: browsers require one.
+const music = BOT ? null : new Music();
+if (BOT) readOnlyAudioPrefs();
+for (const ev of ['keydown', 'mousedown', 'touchstart', 'pointerdown'] as const) window.addEventListener(ev, () => { sfx.unlock(); music?.unlock(sfx.context); });
+/** The match music: which track, and the sim tick it started on (the same on every client, so everyone hears the same bar). */
+let musicCue: { track: number; tick: number; game: number } | null = null;
 const BOT_HOST = BOT && params.has('host') ? Math.max(2, Math.min(MAX_PLAYERS, Number(params.get('host')) || MAX_PLAYERS)) : 0;
 const NETSTATS = params.has('netstats') || WATCH;
 const BOT_LEVELS: BotLevel[] = ['easy', 'normal', 'hard'];
@@ -478,6 +485,21 @@ function updateScope() {
   });
 }
 
+/** Where the music should be this frame: the menu loop on the front screens and the final results, else the match's track. */
+function musicScene(over: boolean): MusicScene {
+  if (mode === 'lobby' || (over && (!state.series || state.series.done))) {
+    musicCue = null;
+    return mode === 'lobby' && logoIntroBusy() ? { kind: 'silent' } : { kind: 'menu' }; // the logo intro plays on its own
+  }
+  // The practice sandbox has no countdown: its music starts with it.
+  if (!musicCue && state.sandbox && state.phase === 'playing') musicCue = { track: state.seed >>> 0, tick: state.tick, game: 0 };
+  if (!musicCue) return { kind: 'countdown' };
+  return {
+    kind: 'match', track: musicCue.track, startTick: musicCue.tick, tick: state.tick, tickRate: config.tickRate,
+    duck: state.phase !== 'playing', strict: mode === 'online',
+  };
+}
+
 function toMenu(message?: string) {
   mode = 'lobby';
   setPlaying(false);
@@ -773,6 +795,11 @@ function handleEvents(events: SimEvent[]) {
       hud.feed(`<b>${escapeHtml(team)}</b> ${e.group === 1 ? 'take SOLIDS' : 'take STRIPES'}`, 4);
     }
     if (e.type === 'eightWin') hud.feed(EIGHT_WIN_TEXT[e.how], 5);
+    if (e.type === 'countdown' && e.secondsLeft === 0) {
+      // FIGHT: the match music starts now. HP rounds carry on with the same track; each Blitz game starts the next one.
+      const game = state.series?.game ?? 0;
+      if (!musicCue || musicCue.game !== game) musicCue = { track: (state.seed >>> 0) + game, tick: state.tick, game };
+    }
     if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? (state.eight ? 'BREAK' : 'FIGHT') : String(e.secondsLeft), '', e.secondsLeft === 0 ? 0.6 : 0.9);
     // Practice names the colors ("ORANGE WINS"); online uses the players' names.
     const winner = names[('player' in e ? e.player : 0) as number]?.toUpperCase();
@@ -1001,6 +1028,7 @@ function frame(now: number) {
     else cursor.draw(s, renderer.positions, sources, toScreen, renderer.screenToWorld, dt);
   }
   const over = mode !== 'lobby' && state.phase === 'matchEnd' && state.slowmoTicks === 0;
+  music?.update(musicScene(over));
   if (over !== resultsShown) {
     resultsShown = over;
     document.body.classList.toggle('results-up', over);
@@ -1137,7 +1165,7 @@ requestAnimationFrame(frame);
 
 // Handle for automated smoke tests and debugging in the console.
 (window as unknown as { __iso: unknown }).__iso = {
-  bot: BOT, touch, get input() { return input; }, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
+  bot: BOT, touch, music, get input() { return input; }, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
   /** Replay a session's recorded inputs offline and hash the state at `frame` (desync debugging). */
   replayState(frame: number) {
     if (!session?.history) return null;

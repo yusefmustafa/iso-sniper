@@ -550,6 +550,8 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .settings-panel .slider output { min-width: 42px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .settings-panel .slider button { font: inherit; font-size: 12px; padding: 5px 9px; border-radius: 8px; color: var(--quiet); background: transparent;
   border: 1px solid rgba(255,255,255,0.16); cursor: pointer; }
+.settings-panel .slider button.on { background: var(--red); border-color: var(--red); color: #fff; }
+.settings-panel .slider.muted input, .settings-panel .slider.muted output { opacity: 0.4; }
 
 /* Hardware acceleration off: small note at the bottom, above everything, dismissible. */
 .hwaccel { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1000; display: flex; gap: 12px;
