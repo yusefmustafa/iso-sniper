@@ -254,7 +254,8 @@ export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
 export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
       railshot?: boolean; // a Rail Gun: a huge lethal beam that went through cover
-      bounce?: { x: number; z: number }; // a ricochet: the shot went from -> bounce -> to
+      bounce?: { x: number; z: number }; // a ricochet: the first wall it bounced off
+      bounces?: { x: number; z: number }[]; // ...and every bounce in order: from -> bounces... -> to
     }
   | { type: 'tripwire'; wire: number; player: number; ax: number; az: number; bx: number; bz: number } // a wire is strung (it then grows from a to b)
   | { type: 'railBurn'; player: number; owner: number; x: number; z: number } // someone ran into a Rail Gun's lingering trail
