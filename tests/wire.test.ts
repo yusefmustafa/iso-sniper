@@ -10,13 +10,13 @@ describe('binary input packets', () => {
   const run = encodeCommand({ ...emptyCommand(), moveX: -1, moveZ: 0.5, aim: 5.9, sprint: true, aimDist: 12.3, next: 3 });
   const msg: In = {
     t: 'in', c: [[0, 1200, [run, run, run, encodeCommand({ ...emptyCommand(), aim: 0.1, fire: true })]], [3, 1198, [encodeCommand(emptyCommand())]]],
-    ack: [1203, 1199, -1, 1198], fr: 1204, ts: 123456, echo: 123400, hold: 7, h: [1140, 0xdeadbeef], d: 1, drops: [[2, 900]],
+    ack: [1203, 1199, -1, 1198], fr: 1204, ts: 123456, echo: 123400, hold: 7, h: [1140, 0xdeadbeef], d: 1,
   };
 
   it('round-trips every field', () => {
     expect(decodeIn(encodeIn(msg))).toEqual(msg);
-    const plain: In = { ...msg, h: undefined, drops: undefined };
-    delete plain.h; delete plain.drops;
+    const plain: In = { ...msg, h: undefined };
+    delete plain.h;
     expect(decodeIn(encodeIn(plain))).toEqual(plain);
   });
 

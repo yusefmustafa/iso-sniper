@@ -97,8 +97,10 @@ Rules and physics live in `src/sim/eightball.ts`, drawing in `src/render/eightba
 Flow: type a name, click **Create online match**, send the link. Your friend opens it, types a name (it
 can't match yours) and joins, then presses **Ready**. The host (the link's creator) is always ready and clicks **Start match**
 once the guest is ready.
-A link holds two players; anyone else who opens it sees "match full". If the host leaves, the room closes;
-if the guest leaves, the host's link keeps working for someone new. After the match a results card shows
+A link holds up to six players; anyone else who opens it sees "match full". In the room, if the host leaves, the room closes.
+During a match nobody leaving ends it: a bot takes the empty seat (the next player takes over as host if the host left),
+and whoever left can open the same link again to get their seat back. Someone left alone waits up to 60 s for them,
+then goes back to the room (the host) or the menu. A peer whose sim drifts out of sync gets the host's state and carries on. After the match a results card shows
 the winner, the final score, accuracy, shots landed, empowered hits and the longest hit.
 
 
@@ -153,7 +155,7 @@ src/
     types.ts         plain-data state and the per-tick Command
     dmath.ts         deterministic trig for cross-browser lockstep
   net/               online play
-    rollback.ts      rollback session: prediction, rewind/replay, time sync, desync check
+    rollback.ts      rollback session: prediction, rewind/replay, time sync, seats (drops, host handoff, rejoin), desync check + repair
     webrtc.ts        Trystero + WebRTC transport (reliable handshake, unreliable input channel)
     handshake.ts     who is P1, seed and config exchange
     channel.ts       transport interface, BroadcastChannel and fake-latency transports
