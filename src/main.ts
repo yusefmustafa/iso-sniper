@@ -24,7 +24,8 @@ import { connectMesh } from './net/webrtc';
 import { getTurnServers } from './net/turn';
 import { PhotoShare } from './net/photos';
 import { loadPhoto, savePhoto } from './profile';
-import { Sfx } from './render/audio';
+import { placement, Sfx, type AudioView } from './render/audio';
+import { Vector3 } from 'three';
 import { Music, type MusicScene } from './render/music';
 import { VolumeWidget } from './render/volumeWidget';
 import { readOnlyAudioPrefs } from './audioPrefs';
@@ -852,10 +853,27 @@ window.addEventListener('keydown', (e) => {
 
 const tag = (i: number) => `<b style="--c:#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}">${escapeHtml(names[i] ?? '')}</b>`;
 
+const earSpot = new Vector3();
+/** Where the sounds are heard from: pan by screen position, falloff by distance from you. */
+function audioView(): AudioView {
+  const me = WATCH ? -1 : mode === 'online' && session ? session.local : 0;
+  const you = me >= 0 ? state.players[me] : undefined;
+  return {
+    me,
+    pos: (i) => { const p = state.players[i]; return p ? { x: p.x, z: p.z } : null; },
+    place: (x, z) => {
+      earSpot.set(x, AIM_HEIGHT, z).project(renderer.camera);
+      return placement(earSpot.x, earSpot.y, you ? Math.hypot(x - you.x, z - you.z) : null);
+    },
+    mine: (i) => i === me || (me >= 0 && allies(state, i, me)),
+    seriesDone: !!state.series?.done,
+  };
+}
+
 function handleEvents(events: SimEvent[]) {
   if (BOT && !WATCH) return; // the bot tab draws and plays nothing
   renderer.onEvents(events, state);
-  sfx.play(events);
+  sfx.play(events, audioView());
   const ffa = state.players.length > 2 && !state.sandbox;
   const pool = !!state.pool;
   const blitz = !!state.blitz && !pool;
