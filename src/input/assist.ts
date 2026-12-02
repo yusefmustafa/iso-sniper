@@ -1,3 +1,4 @@
+import { allies } from '../sim/teams';
 import type { Config } from '../config';
 import { BRUSH_SEE, concealed, rayToWorld } from '../sim/arena';
 import { aimThrough, hitRadius, shotOrigin } from '../sim/sim';
@@ -19,7 +20,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export function touchAssist(state: GameState, me: number, pos: { x: number; z: number }, aim: number, cfg: Config): number {
   let best: { diff: number; err: number } | null = null;
   for (const o of state.players) {
-    if (o.id === me || o.hp <= 0) continue;
+    if (o.id === me || o.hp <= 0 || allies(state, me, o.id)) continue; // never toward a teammate
     const dist = Math.hypot(o.x - pos.x, o.z - pos.z);
     if (dist < 0.5 || dist > cfg.shotRange) continue;
     if (dist > BRUSH_SEE && concealed(state.arena, o)) continue; // no help finding someone in the brush
