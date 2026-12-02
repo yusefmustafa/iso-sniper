@@ -226,7 +226,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'bloom', label: 'Spread grows with speed', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). The faster you move, the wider the hip spread, like CoD; the crosshair shows the exact spread. It jumps up the moment you speed up and shrinks back over a moment after you slow down. Light: 5° still, 12° walking, 16° sprinting/rolling, fast recovery. Normal: 4° / 12° / 22°, recovers in about half a second. Strong: 3° / 14° / 28°, slow recovery. Off: always 12°. Aim (the laser) is never affected. Fine-tune in the ` panel (Shooting).',
+    hint: 'Game rule (the host\'s pick applies online). The faster you move, the wider the hip spread, like CoD; the crosshair shows the exact spread. It jumps up the moment you speed up and shrinks back over a moment after you slow down. Standing still is always the old 12°. Light: 12° still, 14° walking, 17° sprinting/rolling, fast recovery. Normal: 12° / 15° / 20°, recovers in about 0.4 s. Strong: 12° / 17° / 24°, slow recovery. Off: always 12°. Aim (the laser) is never affected. Fine-tune in the ` panel (Shooting).',
     options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
   },
   {
