@@ -494,6 +494,11 @@ describe('blitz', () => {
 });
 
 describe('hip spread bloom', () => {
+  it('is off by default: one constant hip spread', () => {
+    expect(config.hipBloom).toBe(0);
+    expect(config.hipSpreadDeg).toBeCloseTo(12.9);
+  });
+
   it('is fixed when off and follows movement when on', async () => {
     const { bloomTarget, hipSpreadDeg } = await import('../src/sim/sim');
     const { config } = await import('../src/config');
@@ -514,6 +519,8 @@ describe('hip spread bloom', () => {
   });
 
   it('jumps up when sprinting and recovers over time in the sim', () => {
+    const was = config.hipBloom;
+    config.hipBloom = 1;
     const g = playing();
     const p = g.players[0];
     expect(p.bloom).toBeCloseTo(config.hipSpreadStillDeg);
@@ -523,6 +530,7 @@ describe('hip spread bloom', () => {
     expect(p.bloom).toBeGreaterThan(config.hipSpreadSprintDeg - 3);
     run(g, T(1), () => cmd({ aim: 0 }));
     expect(p.bloom).toBeCloseTo(config.hipSpreadStillDeg);
+    config.hipBloom = was;
   });
 });
 
