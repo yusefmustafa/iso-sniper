@@ -47,7 +47,19 @@ const CLOUD_FRAG = /* glsl */ `
   }`;
 
 interface Mark { id: number; x: number; z: number; t: number; total: number; ring: THREE.Mesh; fill: THREE.Mesh }
-interface Scorch { mesh: THREE.Mesh; life: number }
+interface Scorch { mesh: THREE.Mesh; glow: THREE.Mesh; life: number }
+interface Impact { flash: THREE.Mesh; ring: THREE.Mesh; t: number }
+
+/** A soft round glow (white in the middle), for the impact flash. */
+function glowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.18, 'rgba(225,238,255,0.9)');
+  r.addColorStop(0.45, 'rgba(140,180,255,0.35)'); r.addColorStop(1, 'rgba(80,120,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
 
 export class StormFx {
   private level = 0; // eased 0..3
@@ -61,6 +73,10 @@ export class StormFx {
   private cloudMat: THREE.ShaderMaterial;
   private marks = new Map<number, Mark>();
   private scorches: Scorch[] = [];
+  private impacts: Impact[] = [];
+  private light = new THREE.PointLight(0xcfe0ff, 0, 18, 1.6); // always in the scene (adding lights recompiles shaders)
+  private lightT = 9;
+  private glowTex: THREE.Texture | null = null;
   private ringGeo = new THREE.RingGeometry(0.85, 1, 48);
   private fillGeo = new THREE.CircleGeometry(1, 48);
   private scorchGeo = new THREE.CircleGeometry(1, 24);
@@ -69,6 +85,7 @@ export class StormFx {
 
   constructor(private scene: THREE.Scene) {
     this.bolts = new LightningField(scene);
+    scene.add(this.light);
     this.rainSeed = new Float32Array(RAIN_MAX * 3);
     for (let i = 0; i < this.rainSeed.length; i++) this.rainSeed[i] = Math.random();
     const g = new THREE.BufferGeometry();
@@ -105,11 +122,16 @@ export class StormFx {
   clear() {
     for (const m of this.marks.values()) { this.scene.remove(m.ring, m.fill); (m.ring.material as THREE.Material).dispose(); (m.fill.material as THREE.Material).dispose(); }
     this.marks.clear();
-    for (const s of this.scorches) { this.scene.remove(s.mesh); (s.mesh.material as THREE.Material).dispose(); }
+    for (const s of this.scorches) this.dropScorch(s);
     this.scorches.length = 0;
+    for (const i of this.impacts) this.dropImpact(i);
+    this.impacts.length = 0;
     this.bolts.clear();
     this.flash = 0;
   }
+
+  private dropScorch(s: Scorch) { this.scene.remove(s.mesh, s.glow); (s.mesh.material as THREE.Material).dispose(); (s.glow.material as THREE.Material).dispose(); }
+  private dropImpact(i: Impact) { this.scene.remove(i.flash, i.ring); (i.flash.material as THREE.Material).dispose(); (i.ring.material as THREE.Material).dispose(); }
 
   /** Returns true when a strike landed (the caller shakes the camera and throws sparks). */
   onEvent(e: SimEvent) {
@@ -125,15 +147,29 @@ export class StormFx {
     } else if (e.type === 'stormStrike') {
       const m = this.marks.get(e.strike);
       if (m) { this.scene.remove(m.ring, m.fill); (m.ring.material as THREE.Material).dispose(); (m.fill.material as THREE.Material).dispose(); this.marks.delete(e.strike); }
-      // A bolt from high in the sky, leaning a little, with a couple of thinner ones around it.
+      // A heavy bolt from high in the sky, leaning a little, branching on the way down, with thinner
+      // strokes around it.
       const r = () => this.bolts.rnd() - 0.5;
-      this.bolts.strike([e.x + r() * 6, 24, e.z + r() * 6], [e.x, 0.03, e.z], 0.42, 0.42);
-      this.bolts.strike([e.x + r() * 8, 20, e.z + r() * 8], [e.x + r() * 1.2, 0.03, e.z + r() * 1.2], 0.2, 0.3);
+      this.bolts.strike([e.x + r() * 7, 26, e.z + r() * 7], [e.x, 0.03, e.z], 0.7, 0.55, { depth: 7, forks: 3 + Math.floor(this.bolts.rnd() * 2), subForks: true, rough: 0.18 });
+      this.bolts.strike([e.x + r() * 9, 22, e.z + r() * 9], [e.x + r() * 1.4, 0.03, e.z + r() * 1.4], 0.28, 0.35, { depth: 6, forks: 1 });
+      if (this.bolts.rnd() < 0.35) this.bolts.strike([e.x + r() * 12, 20, e.z + r() * 12], [e.x + r() * 4, 9 + r() * 6, e.z + r() * 4], 0.3, 0.3, { depth: 6, forks: 2 });
       this.flash = 1;
-      const s = new THREE.Mesh(this.scorchGeo, new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: 0.55, depthWrite: false }));
-      s.rotation.x = -Math.PI / 2; s.position.set(e.x, 0.04, e.z); s.scale.setScalar(config.stormRadius * 0.8); s.renderOrder = 2;
-      this.scene.add(s);
-      this.scorches.push({ mesh: s, life: 4 });
+      // Impact: a blinding flash on the floor, a light that lights everyone up, a shockwave ring.
+      this.glowTex ??= glowTexture();
+      const flash = new THREE.Mesh(this.fillGeo, new THREE.MeshBasicMaterial({ map: this.glowTex, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      flash.rotation.x = -Math.PI / 2; flash.position.set(e.x, 0.08, e.z); flash.renderOrder = 4;
+      const ring = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: 0xdbe8ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      ring.rotation.x = -Math.PI / 2; ring.position.set(e.x, 0.07, e.z); ring.renderOrder = 4;
+      this.light.position.set(e.x, 2.5, e.z); this.lightT = 0;
+      this.scene.add(flash, ring);
+      this.impacts.push({ flash, ring, t: 0 });
+      const s = new THREE.Mesh(this.scorchGeo, new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: 0.7, depthWrite: false }));
+      s.rotation.x = -Math.PI / 2; s.position.set(e.x, 0.04, e.z); s.scale.setScalar(config.stormRadius); s.renderOrder = 2;
+      // The scorch smoulders: a hot blue-white glow in the middle that cools off.
+      const glow = new THREE.Mesh(this.fillGeo, new THREE.MeshBasicMaterial({ map: this.glowTex, color: 0x9fc0ff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      glow.rotation.x = -Math.PI / 2; glow.position.set(e.x, 0.05, e.z); glow.scale.setScalar(config.stormRadius * 0.9); glow.renderOrder = 3;
+      this.scene.add(s, glow);
+      this.scorches.push({ mesh: s, glow, life: 5 });
       return true;
     }
     return false;
@@ -192,8 +228,21 @@ export class StormFx {
     for (let i = this.scorches.length - 1; i >= 0; i--) {
       const s = this.scorches[i];
       s.life -= dt;
-      (s.mesh.material as THREE.MeshBasicMaterial).opacity = 0.55 * Math.min(1, s.life / 1.5);
-      if (s.life <= 0) { this.scene.remove(s.mesh); (s.mesh.material as THREE.Material).dispose(); this.scorches.splice(i, 1); }
+      (s.mesh.material as THREE.MeshBasicMaterial).opacity = 0.7 * Math.min(1, s.life / 1.5);
+      (s.glow.material as THREE.MeshBasicMaterial).opacity = Math.max(0, (s.life - 3.2) / 1.8) * (0.8 + 0.2 * Math.sin(this.time * 30));
+      if (s.life <= 0) { this.dropScorch(s); this.scorches.splice(i, 1); }
+    }
+    this.lightT += dt;
+    this.light.intensity = 90 * Math.max(0, 1 - this.lightT / 0.3) * (this.lightT < 0.12 && Math.sin(this.lightT * 140) < 0 ? 0.4 : 1);
+    for (let i = this.impacts.length - 1; i >= 0; i--) {
+      const m = this.impacts[i];
+      m.t += dt;
+      const f = m.t / 0.35;
+      m.flash.scale.setScalar(1.6 + 2.6 * Math.min(1, m.t / 0.08));
+      (m.flash.material as THREE.MeshBasicMaterial).opacity = 0.85 * Math.max(0, 1 - f);
+      m.ring.scale.setScalar(0.6 + 4.5 * Math.sqrt(Math.min(1, m.t / 0.45)));
+      (m.ring.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - m.t / 0.45) * 0.6;
+      if (m.t > 0.55) { this.dropImpact(m); this.impacts.splice(i, 1); }
     }
     camera.getWorldDirection(this.view);
     this.bolts.update(0, 0, this.view, this.boltColor, 1, dt);
