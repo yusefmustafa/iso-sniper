@@ -14,21 +14,27 @@ import type { BeastState, GameState, PlayerState } from './types';
  *   - Further out, it heaves and spits a glob of acid that lands like a grenade (same marker, same
  *     blast, its own green look): the grenade logic with nobody as the owner.
  *   - Touching it kills, as the map (an environment death: no kill, -1 in Blitz).
- *   - It can't be killed. Shots stop on it and stagger it for a moment; a Rail Gun beam staggers it longer.
+ *   - It can be killed (yusef 2026-12-02): shots stop on it, hurt it and stagger it. Its health is set
+ *     when it gets out, from the time left and the number of players. When it dies it blows up and
+ *     everyone inside BEAST.blast dies on the spot (as the map: -1 in Blitz each).
  *
  * Everything here is deterministic (it runs in the rollback sim): fixed-step math, the bots' nav
  * grid for finding its way around cover, no randomness but the match seed.
  */
 
 export const BEAST = {
-  radius: 0.6, // against cover and walls (it squeezes through any walkway)
-  body: 0.85, // what touches players and stops shots
-  speed: 5.0, // m/s: walk 4.7, sprint 9.5 (was 6; yusef 2026-12-02: a bit overpowered)
+  radius: 0.7, // against cover and walls (it squeezes through any walkway)
+  body: 1.1, // what touches players and stops shots (30% bigger, yusef 2026-12-02 evening)
+  speed: 4.5, // m/s: walk 4.7, sprint 9.5 (was 6, then 5; yusef 2026-12-02: a bit overpowered, then 10% slower)
   crackTime: 2.5, // the glass going, before it gets out
   leapTime: 0.45, // out over the tank's rim
   retarget: 1, // seconds between picks of who to hunt
-  chargeRange: 7, chargeWindup: 0.5, chargeTime: 0.5, chargeSpeed: 11, chargeRecover: 0.6, chargeCooldown: 3,
-  spitMin: 5, spitMax: 14, spitWindup: 0.6, spitCooldown: 4, spitSlow: 1.4, // acid flies 1.4x as long as a grenade over the same distance
+  chargeRange: 5, chargeWindup: 0.5, chargeTime: 0.5, chargeSpeed: 10, chargeRecover: 0.6, chargeCooldown: 6,
+  // It spends more time throwing up than running (yusef 2026-12-02): volleys of globs, a short breather between.
+  spitMin: 3, spitMax: 16, spitWindup: 0.6, spitVolley: 3, spitGap: 0.45, spitCooldown: 1.6, spitSlow: 1.4, // acid flies 1.4x as long as a grenade over the same distance
+  // Health: a bullet 1, a grenade 2, a Rail Gun beam 3. About one hit per second from every player
+  // over a quarter of the time left, so a lobby that turns on it gets it down with time to spare.
+  hpPerPlayerSecond: 1 / 4, hpMin: 8, hpMax: 40, blast: 4.5, // the death blast (a medium radius: 2.5x a grenade's)
   stagger: 0.35, railStagger: 1.2, feed: 0.8, // after a kill it stops a moment over the body
   /** When the tank breaks: half the Blitz clock, 25 s into an HP round, 12 s into practice. */
   breakAt: (s: GameState, cfg: Config) => Math.round(
@@ -40,7 +46,7 @@ export const Act = { None: 0, Leap: 1, ChargeWind: 2, Charge: 3, Recover: 4, Spi
 
 export const newBeast = (x: number, z: number): BeastState => ({
   phase: 0, t: 0, x, z, facing: Math.PI / 2, target: -1, retarget: 0, act: Act.None, actTicks: 0,
-  dirX: 1, dirZ: 0, aimX: 0, aimZ: 0, chargeCd: 0, spitCd: 0, wx: x, wz: z, nav: 0,
+  dirX: 1, dirZ: 0, aimX: 0, aimZ: 0, chargeCd: 0, spitCd: 0, volley: 0, hp: 0, hpMax: 0, wx: x, wz: z, nav: 0,
 });
 
 export const beastLoose = (s: GameState) => !!s.beast && s.beast.phase === 2;
@@ -81,6 +87,7 @@ export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boo
   b.t++;
   if (b.chargeCd > 0) b.chargeCd--;
   if (b.spitCd > 0) b.spitCd--;
+  if (b.phase === 3) return false; // blown up: gone for the rest of the round
   if (b.phase === 0) {
     if (b.t >= BEAST.breakAt(state, cfg)) {
       b.phase = 1; b.t = 0;
@@ -101,11 +108,13 @@ export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boo
     b.facing = a;
     b.act = Act.Leap; b.actTicks = T(BEAST.leapTime);
     b.chargeCd = T(1); b.spitCd = T(1.5);
+    b.hp = b.hpMax = beastHealth(state, cfg);
     state.events.push({ type: 'beast', what: 'loose', x: b.x, z: b.z });
     return false;
   }
 
   // Loose.
+  if (b.hpMax > 0 && b.hp <= 0) return blowUp(state, b, hooks);
   if (b.act === Act.Leap) {
     const n = T(BEAST.leapTime), u = 1 - (b.actTicks - 1) / n;
     b.x = b.dirX + (b.aimX - b.dirX) * u; b.z = b.dirZ + (b.aimZ - b.dirZ) * u;
@@ -124,7 +133,11 @@ export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boo
 
   switch (b.act) {
     case Act.Stagger: case Act.Feed: case Act.Recover:
-      if (--b.actTicks <= 0) b.act = Act.None;
+      if (--b.actTicks <= 0) {
+        b.act = Act.None;
+        // Mid-volley: heave again straight away, wherever they are now.
+        if (b.volley > 0 && tgt) { b.act = Act.SpitWind; b.actTicks = T(BEAST.spitGap); b.aimX = tgt.x; b.aimZ = tgt.z; state.events.push({ type: 'beast', what: 'heave', x: b.x, z: b.z }); }
+      }
       break;
     case Act.ChargeWind:
       // Rearing up: it turns to follow you until the moment it goes.
@@ -148,24 +161,26 @@ export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boo
     case Act.SpitWind:
       if (tgt) { b.facing = turn(b.facing, datan2(tgt.z - b.z, tgt.x - b.x), 0.15); b.aimX = tgt.x; b.aimZ = tgt.z; }
       if (--b.actTicks <= 0) {
-        const ox = b.x + dcos(b.facing) * 0.9, oz = b.z + dsin(b.facing) * 0.9;
+        const ox = b.x + dcos(b.facing) * 1.2, oz = b.z + dsin(b.facing) * 1.2;
         hooks.spit(ox, oz, b.aimX, b.aimZ);
         state.events.push({ type: 'beast', what: 'spit', x: ox, z: oz });
-        b.act = Act.Recover; b.actTicks = T(0.3); b.spitCd = T(BEAST.spitCooldown);
+        b.act = Act.Recover; b.actTicks = T(0.3);
+        if (--b.volley <= 0) { b.volley = 0; b.spitCd = T(BEAST.spitCooldown); }
       }
       break;
     default: {
       if (!tgt) break;
       const dx = tgt.x - b.x, dz = tgt.z - b.z, d = dhypot(dx, dz);
       const seen = d < 1e-6 || rayToWorld(state.arena, b.x, b.z, dx / d, dz / d, d) >= d - 0.05;
+      // Acid first; it only charges when you're right on it and it can't spit yet.
+      if (d > BEAST.spitMin && d < BEAST.spitMax && b.spitCd <= 0) {
+        b.act = Act.SpitWind; b.actTicks = T(BEAST.spitWindup); b.aimX = tgt.x; b.aimZ = tgt.z; b.volley = BEAST.spitVolley;
+        state.events.push({ type: 'beast', what: 'heave', x: b.x, z: b.z });
+        break;
+      }
       if (seen && d < BEAST.chargeRange && b.chargeCd <= 0) {
         b.act = Act.ChargeWind; b.actTicks = T(BEAST.chargeWindup);
         state.events.push({ type: 'beast', what: 'rear', x: b.x, z: b.z });
-        break;
-      }
-      if (d > BEAST.spitMin && d < BEAST.spitMax && b.spitCd <= 0) {
-        b.act = Act.SpitWind; b.actTicks = T(BEAST.spitWindup); b.aimX = tgt.x; b.aimZ = tgt.z;
-        state.events.push({ type: 'beast', what: 'heave', x: b.x, z: b.z });
         break;
       }
       // Run at them: straight when nothing is in the way, else along the nav grid around the cover.
@@ -227,10 +242,32 @@ export function rayToBeast(state: GameState, ox: number, oz: number, dx: number,
   return rayToCircle(ox, oz, dx, dz, b.x, b.z, BEAST.body);
 }
 
-/** A shot or blast struck it: it flinches (a Rail Gun beam rocks it longer). A charge isn't stopped. */
-export function staggerBeast(state: GameState, cfg: Config, rail: boolean, fromX: number, fromZ: number) {
+/** Its health once out: from the seconds left (half the Blitz clock; 30 otherwise) and the players. */
+export function beastHealth(state: GameState, cfg: Config): number {
+  void cfg;
+  if (state.sandbox) return 12; // Practice: about 12 s of steady hits
+  const left = state.blitz ? (state.rules.minutes * 60) / 2 : 30;
+  return Math.max(BEAST.hpMin, Math.min(BEAST.hpMax, Math.round(left * state.players.length * BEAST.hpPerPlayerSecond)));
+}
+
+/** It dies: it bursts, and everyone inside the blast dies at once (shields and spawn cover don't help). */
+function blowUp(state: GameState, b: BeastState, hooks: BeastHooks): boolean {
+  b.phase = 3; b.t = 0; b.act = Act.None; b.volley = 0;
+  state.events.push({ type: 'beast', what: 'boom', x: b.x, z: b.z });
+  for (const o of state.players) {
+    if (o.hp <= 0) continue;
+    if (dhypot(o.x - b.x, o.z - b.z) >= BEAST.blast + hooks.hitRadius(o)) continue;
+    o.invulnTicks = 0; o.shield = 0;
+    if (hooks.kill(o)) return true;
+  }
+  return false;
+}
+
+/** A shot or blast struck it: it's hurt and flinches (a Rail Gun beam rocks it longer). A charge isn't stopped. */
+export function staggerBeast(state: GameState, cfg: Config, rail: boolean, fromX: number, fromZ: number, damage = rail ? 3 : 1) {
   const b = state.beast;
-  if (!b || b.phase !== 2 || b.act === Act.Leap) return;
+  if (!b || b.phase !== 2 || b.act === Act.Leap || damage <= 0) return;
+  b.hp = Math.max(0, b.hp - damage);
   state.events.push({ type: 'beast', what: 'hit', x: b.x, z: b.z, fromX, fromZ });
   if (b.act === Act.Charge && !rail) return;
   const n = Math.round((rail ? BEAST.railStagger : BEAST.stagger) * cfg.tickRate);

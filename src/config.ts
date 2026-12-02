@@ -17,7 +17,7 @@ export const config = {
   // Movement
   walkSpeed: 4.725, // movement speeds were +5% on 2026-11-28 (from 4.5 / 7.5 / 1.5, roll 5 m)
   sprintSpeed: 9.5, // +12% on 2026-12-01 (from 8.465; +7.5% on 2026-11-30 from 7.875)
-  adsSpeed: 1.575,
+  adsSpeed: 3.3075, // 70% of walkSpeed (2026-12-02; was 2.3625 = half, before that 1.575 = a third)
   accelTime: 0.08, // time to reach full speed from rest
   stopTime: 0.06, // time to stop from full speed
   sprintRampTime: 0.15,
@@ -36,14 +36,16 @@ export const config = {
   kneelWindow: 0.25, // unused since the default Rail Shot was removed (2026-11-30)
 
   // Shooting
-  hipSpreadDeg: 12, // (was 8 until 2026-11-29) full spread width of a hip shot (the cone or crosshair shows it). With hipBloom, the width while walking
-  hipBloom: 0, // 1 = hip spread depends on speed: hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting
-  hipSpreadStillDeg: 5, // hipBloom: spread when standing still
-  hipSpreadSprintDeg: 16, // hipBloom: spread at full sprint speed
+  hipSpreadDeg: 15, // (was 8 until 2026-11-29, 12 until 2026-12-02) full spread width of a hip shot (the cone or crosshair shows it). With hipBloom, the width while walking; with it off, always 12
+  hipBloom: 1, // 1 = movement bloom (on by default since 2026-12-02, yusef "same as CoD"): hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting/rolling
+  hipSpreadStillDeg: 12, // hipBloom: spread when standing still (yusef 2026-12-02: never tighter than the old fixed 12)
+  hipSpreadSprintDeg: 20, // hipBloom: spread at full sprint speed, while sprinting and while rolling
+  hipBloomRecover: 20, // hipBloom: degrees per second the spread shrinks back after you slow down (it grows instantly)
   boltTime: 0.9, // reload between shots (2026-12-01: was 1.2)
   kneelChargeTime: 0.75, // Rail Gun: Aim kneels and charges this long before it can fire
   railWindupTime: 0.25, // Rail Gun: the shot goes off this long after the press (a wind-up; 0 = instant). Added 2026-12-01
   railWindupLockAim: 1, // 1 = the aim freezes during the Rail Gun wind-up (the beam goes where the laser froze)
+  aimShotRadius: 0.02, // an aimed (Aim) shot hits anyone within this many meters of its line: bodies are 0.4 m, so 5% wider (2026-12-02)
   chargedBeamRadius: 0.25, // the empowered shot is a thick beam: it hits anyone within this many meters of its line
   chargedPierce: 1, // 1 = the empowered shot goes through every player on its line (walls still stop it)
   chargedBoltTime: 0.6, // reload after an empowered shot (a normal shot reloads in boltTime)

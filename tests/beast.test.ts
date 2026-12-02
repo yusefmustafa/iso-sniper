@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
-import { BEAST } from '../src/sim/beast';
+import { BEAST, staggerBeast } from '../src/sim/beast';
 import { createGame, step, traceShot } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { cloneState, hashState } from '../src/net/snapshot';
@@ -107,7 +107,7 @@ describe('the Lab with bots', () => {
       for (const e of g.events) if (e.type === 'beast') { if (e.what === 'maul') mauled++; if (e.what === 'spit') spat++; }
     }
     expect(g.phase).toBe('matchEnd');
-    expect(g.beast?.phase).toBe(2);
+    expect(g.beast!.phase).toBeGreaterThanOrEqual(2);
     expect(spat + mauled).toBeGreaterThan(0);
   });
 });
@@ -127,5 +127,69 @@ describe('the Lab creature, tuned (yusef 2026-12-02)', () => {
   it('runs at 5 m/s at most, well under a sprint', () => {
     expect(BEAST.speed).toBeLessThan(config.sprintSpeed);
     expect(BEAST.speed).toBeLessThanOrEqual(5);
+  });
+});
+
+describe('the Lab creature, bigger and pukier (yusef 2026-12-02 evening)', () => {
+  it('is 30% bigger and 10% slower than before', () => {
+    expect(BEAST.body).toBeCloseTo(0.85 * 1.3, 1);
+    expect(BEAST.speed).toBeCloseTo(4.5, 5);
+  });
+  it('spends more time spitting acid than running', () => {
+    const g = createSandbox(3, config, true, 'lab');
+    g.sandbox!.youTakeDamage = false; g.sandbox!.targetsTakeDamage = false;
+    step(g, idle(g));
+    g.beast!.t = 1e6;
+    run(g, 4 * config.tickRate); // out of the tank
+    let spitting = 0, running = 0;
+    for (let i = 0; i < 20 * config.tickRate; i++) {
+      g.players.forEach((p, k) => { p.x = k ? 17 : 4; p.z = k ? 11.5 + k : 0; p.invulnTicks = 0; });
+      g.beast!.x = -6; g.beast!.z = 0; // held in place, 10 m off, in the open
+      step(g, idle(g));
+      const a = g.beast!.act;
+      if (a === 5 || a === 4) spitting++; else if (a === 0) running++;
+    }
+    expect(spitting).toBeGreaterThan(running);
+  });
+});
+
+describe('the Lab creature can be killed (yusef 2026-12-02 night)', () => {
+  const loose = () => {
+    const g = blitzLab(1.25);
+    step(g, idle(g));
+    g.beast!.t = 1e6;
+    run(g, 4 * config.tickRate);
+    const b = g.beast!;
+    expect(b.phase).toBe(2);
+    return { g, b };
+  };
+  it('gets health from the time left and the players when it gets out', () => {
+    const { b } = loose();
+    expect(b.hpMax).toBe(19); // 37.5 s left, 2 players
+    expect(b.hp).toBe(b.hpMax);
+  });
+  it('bullets hurt it, and when it dies it blows up and kills everyone close, invulnerable or not', () => {
+    const { g, b } = loose();
+    const p = g.players[0], q = g.players[1];
+    b.x = 6; b.z = 3; b.act = 0; b.chargeCd = 1e6; b.spitCd = 1e6;
+    p.x = 9; p.z = 3; p.invulnTicks = 999; // inside the blast
+    q.x = 15; q.z = 8; // well outside
+    for (let i = b.hp; i > 0; i--) staggerBeast(g, config, false, 9, 3);
+    expect(b.hp).toBe(0);
+    step(g, idle(g));
+    expect(g.events.some((e) => e.type === 'beast' && e.what === 'boom')).toBe(true);
+    expect(g.beast!.phase).toBe(3);
+    expect(g.events.some((e) => e.type === 'eliminated' && e.player === 0)).toBe(true);
+    expect(g.events.some((e) => e.type === 'eliminated' && e.player === 1)).toBe(false);
+    expect(g.score[0]).toBe(-1);
+    // Gone: shots fly through where it was.
+    expect(traceShot(g, 0, 0, 3, 1, 0, 0).dist).toBeGreaterThan(10);
+  });
+  it('a Rail Gun beam takes 3, a grenade 2, its own acid nothing', () => {
+    const { g, b } = loose();
+    const hp = b.hp;
+    staggerBeast(g, config, true, 0, 0); expect(b.hp).toBe(hp - 3);
+    b.act = 0; staggerBeast(g, config, false, 0, 0, 2); expect(b.hp).toBe(hp - 5);
+    b.act = 0; staggerBeast(g, config, false, 0, 0, 0); expect(b.hp).toBe(hp - 5); expect(b.act).toBe(0);
   });
 });
