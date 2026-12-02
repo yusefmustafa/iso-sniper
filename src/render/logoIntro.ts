@@ -6,7 +6,7 @@
 import { INTRO_FRAME, LOGO_VIEWBOX } from './logo';
 
 const SRC = 'logo/intro.mp4';
-const START_DELAY_MS = 700; // a beat after the menu appears, so the eye is free
+const START_DELAY_MS = 400; // a short beat after the menu appears, so the eye is free
 const GIVE_UP_MS = 3000;    // if it hasn't started playing by then (slow network, Low Power Mode), skip it
 
 const VERT = 'attribute vec2 p; varying vec2 uv; void main() { uv = vec2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5); gl_Position = vec4(p, 0.0, 1.0); }';

@@ -40,7 +40,7 @@ function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
     wrap.classList.remove('playing');
     lobbyWrap.classList.add('intro-reveal');
     lobbyWrap.classList.remove('intro-hold');
-    setTimeout(() => lobbyWrap.classList.remove('intro-reveal'), 1000);
+    setTimeout(() => lobbyWrap.classList.remove('intro-reveal'), 700);
   });
 }
 import { formatCode } from '../net/roomCode';
