@@ -16,6 +16,8 @@ renderer.viewer = null;
 let state: GameState | null = null;
 let prev: { x: number; z: number }[] = [];
 let cmds: Command[][] = [];
+/** Each scouted game's commands, by seed: the bots use Math.random, so a game can only be replayed from these. */
+const scouted = new Map<number, Command[][]>();
 let at = 0;
 const rules = (map: string) => ({ mode: 'blitz' as const, hp: 3, minutes: 10, map });
 const COLORS = { 2: [0, 7], 4: [0, 7, 1, 4] } as Record<number, number[]>;
@@ -26,12 +28,26 @@ const COLORS = { 2: [0, 7], 4: [0, 7, 1, 4] } as Record<number, number[]>;
     const g = createGame({ seed, players, rules: rules(map) }, cfg);
     const brains = Array.from({ length: players }, () => new BotBrain('hard'));
     cmds = [];
+    scouted.set(seed, cmds);
     const moments: { tick: number; type: string; kill?: boolean }[] = [];
     const n = Math.round(secs * cfg.tickRate);
+    // Looking stuck or idle on camera: a living player who barely moved over the last second
+    // (while trying to move: stuck; or at all, outside a kneel: idle). The recorder skips stretches with either.
+    const W = cfg.tickRate;
+    const trail: { x: number; z: number; alive: boolean; m: number }[][] = [];
     for (let t = 0; t < n; t++) {
       const c = g.players.map((_, i) => ({ ...brains[i].think(g, i, cfg) }));
       cmds.push(c);
       step(g, c, cfg);
+      trail.push(g.players.map((p, i) => ({ x: p.x, z: p.z, alive: p.hp > 0 && p.stance !== 'kneel', m: Math.hypot(c[i].moveX, c[i].moveZ) })));
+      if (g.phase === 'playing' && t >= W && t % 10 === 0) {
+        for (let i = 0; i < players; i++) {
+          const a = trail[t - W][i], b = trail[t][i];
+          if (!a.alive || !b.alive || Math.hypot(a.x - b.x, a.z - b.z) > 0.6) continue;
+          let want = 0; for (let k = t - W + 1; k <= t; k++) want += trail[k][i].m;
+          moments.push({ tick: g.tick, type: want / W > 0.4 ? 'stuck' : 'idle' });
+        }
+      }
       for (const e of g.events) {
         if (e.type === 'eliminated') moments.push({ tick: g.tick, type: e.type, kill: e.by !== e.player });
         else if (['shot', 'pickup', 'roll', 'blast', 'phase', 'shieldBreak', 'tripped', 'railWindup'].includes(e.type)) moments.push({ tick: g.tick, type: e.type });
@@ -43,6 +59,7 @@ const COLORS = { 2: [0, 7], 4: [0, 7, 1, 4] } as Record<number, number[]>;
   start(map: string, seed: number, players: number, fromTick: number) {
     setPlayerColors(COLORS[players].map((c) => PALETTE[c].hex));
     state = createGame({ seed, players, rules: rules(map) }, cfg);
+    cmds = scouted.get(seed)!;
     at = 0;
     while (at < fromTick) { prev = state.players.map((p) => ({ x: p.x, z: p.z })); step(state, cmds[at++], cfg); }
     renderer.render(state, prev, 1, 0, false);
