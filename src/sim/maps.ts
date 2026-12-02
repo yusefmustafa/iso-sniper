@@ -723,4 +723,43 @@ const POOL: MapDef = {
   practice: { x: -14, z: 3 },
 };
 
-export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL];
+// ---------------------------------------------------------------- Haunted Mansion
+
+/**
+ * A haunted mansion's great hall at night (yusef 2026-12-02): moonlight through boarded-up windows,
+ * candles, lightning. Zombies keep climbing in through the boarded windows all round the hall and
+ * shamble at whoever is nearest (sim/zombies.ts). Cover: a coffin on its trestles in the middle,
+ * barricades of piled-up furniture, a grand piano, steamer trunks, stone columns; bookcases, a
+ * grandfather clock and a china cabinet against the far walls.
+ */
+const MANSION_W = 40, MANSION_D = 26;
+/** Where the zombies come in: a window in an outer wall (x, z on the wall line) and the way into the room. */
+export const MANSION_WINDOWS: { x: number; z: number; nx: number; nz: number }[] = (() => {
+  const back = [-12, -1, 10].map((x) => ({ x, z: -MANSION_D / 2, nx: 0, nz: 1 }));
+  const left = [-5.5, 6].map((z) => ({ x: -MANSION_W / 2, z, nx: 1, nz: 0 }));
+  const half = [...back, ...left];
+  return [...half, ...half.map((w) => ({ x: -w.x || 0, z: -w.z || 0, nx: -w.nx || 0, nz: -w.nz || 0 }))];
+})();
+const MANSION: MapDef = {
+  id: 'mansion', name: 'Haunted Mansion', width: MANSION_W, depth: MANSION_D,
+  boxes: sym([
+    { x: 0, z: 0, w: 2.6, d: 1.1, h: 1.5, kind: 'coffin' }, // the middle: a coffin on trestles, candles round it
+    { x: -6.6, z: -4.2, w: 2.6, d: 1.6, h: 1.5, kind: 'piano' },
+    { x: -9.4, z: 4.6, w: 1.2, d: 3, h: 1.6, kind: 'barricade' },
+    { x: -3.6, z: 7.4, w: 3, d: 1.1, h: 1.6, kind: 'barricade' },
+    { x: -14.6, z: -1.6, w: 1.4, d: 1.4, h: 1.5, kind: 'trunk' },
+    { x: -4.6, z: -9.6, w: 0.9, d: 0.9, h: 3.2, kind: 'column' },
+    { x: -12.6, z: -8.4, w: 0.9, d: 0.9, h: 3.2, kind: 'column' },
+    { x: -16.8, z: -11.9, w: 3, d: 0.8, h: 3, kind: 'bookcase' }, // the far corner (tall things only on the far sides)
+    { x: -19.2, z: -9.4, w: 0.8, d: 0.8, h: 2.6, kind: 'clock' },
+    { x: 5, z: -11.9, w: 2.4, d: 0.8, h: 2.4, kind: 'cabinet' },
+    { x: -14, z: 9.2, w: 2.4, d: 1.1, h: 1.5, kind: 'trunk' },
+  ]).map((b) => (b.kind === 'bookcase' && b.z > 0 ? { ...b, kind: 'sideboard', h: 1.5 } : b.kind === 'clock' && b.x > 0 ? { ...b, kind: 'barricade', h: 1.6 } : b)),
+  duel: duelAt(16.8),
+  corners: [{ x: -18.4, z: -6 }, { x: 18.4, z: 6 }, { x: -7.5, z: 8 }, { x: 7.5, z: -8 }],
+  respawns: symPts([{ x: -17, z: 1.4 }, { x: -17.6, z: -7 }, { x: -11.8, z: 11 }, { x: -8.4, z: -11 }, { x: -6.4, z: 10.6 }, { x: -2.6, z: -4.6 }, { x: -12, z: 1.6 }]),
+  powerSpots: symPts([{ x: 0, z: -3.2 }, { x: -11.6, z: -4.2 }, { x: -10.8, z: 10.4 }]),
+  practice: { x: -12.6, z: 1.6 },
+};
+
+export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL, MANSION];

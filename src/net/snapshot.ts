@@ -4,7 +4,7 @@ import { cloneStats, MAP_IDS, POWERUP_KINDS, type GameState, type Phase, type St
 /** Copy everything the sim mutates. The arena is static during a match, so it is shared. */
 export function cloneState(s: GameState): GameState {
   return {
-    ...s, score: [...s.score], players: s.players.map((p) => ({ ...p })), events: [], pickups: s.pickups.map((k) => ({ ...k })), wires: s.wires.map((w) => ({ ...w })), rails: s.rails.map((w) => ({ ...w })), grenades: s.grenades.map((g) => ({ ...g })), beast: s.beast ? { ...s.beast } : undefined,
+    ...s, score: [...s.score], players: s.players.map((p) => ({ ...p })), events: [], pickups: s.pickups.map((k) => ({ ...k })), wires: s.wires.map((w) => ({ ...w })), rails: s.rails.map((w) => ({ ...w })), grenades: s.grenades.map((g) => ({ ...g })), beast: s.beast ? { ...s.beast } : undefined, horde: s.horde ? { ...s.horde, z: s.horde.z.map((z) => ({ ...z })) } : undefined,
     blitz: s.blitz ? { ...s.blitz, respawnTicks: [...s.blitz.respawnTicks] } : undefined,
     pool: s.pool ? clonePool(s.pool) : undefined,
     eight: s.eight ? {
@@ -47,6 +47,8 @@ export function hashState(s: GameState): number {
   for (const g of s.grenades) nums.push(g.id, g.owner, g.ox, g.oz, g.tx, g.tz, g.ticks, g.total);
   const b = s.beast;
   if (b) nums.push(b.phase, b.t, b.x, b.z, b.facing, b.target, b.retarget, b.act, b.actTicks, b.dirX, b.dirZ, b.aimX, b.aimZ, b.chargeCd, b.spitCd, b.volley, b.hp, b.hpMax, b.wx, b.wz, b.nav);
+  const hd = s.horde;
+  if (hd) { nums.push(hd.next, hd.n); for (const z of hd.z) nums.push(z.on, z.phase, z.t, z.x, z.z, z.facing, z.win, z.target, z.retarget, z.act, z.actTicks, z.hp, z.wx, z.wz, z.nav); }
   for (const p of s.players) {
     nums.push(p.x, p.z, p.vx, p.vz, p.aim, p.hp, STANCES.indexOf(p.stance), +p.ads, p.adsTicks, p.boltTicks, p.boltTotalTicks, p.gunRaiseTicks,
       p.rollTicks, p.rollDirX, p.rollDirZ, p.rollCooldownTicks, p.sinceRollTicks, p.fireBuffer, p.rollBuffer,

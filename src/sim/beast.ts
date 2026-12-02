@@ -69,7 +69,7 @@ export interface BeastHooks {
 
 // Flow fields toward a cell, shared across ticks and rollbacks (they only depend on the map).
 const flows = new WeakMap<NavGrid, Map<number, Float32Array>>();
-function flowFor(g: NavGrid, x: number, z: number): Float32Array {
+export function flowFor(g: NavGrid, x: number, z: number): Float32Array {
   let m = flows.get(g);
   if (!m) { m = new Map(); flows.set(g, m); }
   const i = Math.max(0, Math.min(g.nx - 1, Math.round((x - g.x0) / g.cell)));
@@ -84,7 +84,7 @@ function flowFor(g: NavGrid, x: number, z: number): Float32Array {
   return f;
 }
 
-const huntable = (o: PlayerState) => o.hp > 0 && o.invulnTicks === 0;
+export const huntable = (o: PlayerState) => o.hp > 0 && o.invulnTicks === 0;
 
 /** One tick of the creature. True when it ended the round or match (a kill). */
 export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boolean {
@@ -266,7 +266,7 @@ function nearest(state: GameState, x: number, z: number): PlayerState | undefine
 }
 
 /** Turn `a` toward `to` by at most `max` radians. */
-function turn(a: number, to: number, max: number): number {
+export function turn(a: number, to: number, max: number): number {
   let d = to - a;
   while (d > Math.PI) d -= 2 * Math.PI;
   while (d < -Math.PI) d += 2 * Math.PI;
