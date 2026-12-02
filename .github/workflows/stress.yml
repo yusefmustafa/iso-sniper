@@ -44,17 +44,24 @@ jobs:
           - { slot: 5, os: ubuntu-24.04, name: 'Linux Bot 2', host: '0', level: normal }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
-    env:
-      # How many play: the Actions form, else 4 for a [stress4] push, else 6. Seats past it sit out.
-      PLAYERS: ${{ inputs.players || (contains(github.event.head_commit.message, '[stress4]') && '4') || '6' }}
-      TEAMS: ${{ inputs.teams || (contains(github.event.head_commit.message, '[stress4]') && '0') || '2' }}
     defaults:
       run:
         shell: bash
     steps:
+      # How many play: the Actions form, else 4 (free-for-all) for a [stress4] push, else 6 in 2 teams. Seats past it sit out.
       - name: Seat
         id: seat
-        run: echo "play=$(( ${{ matrix.slot }} < PLAYERS ? 1 : 0 ))" >> "$GITHUB_OUTPUT"
+        env:
+          IN_PLAYERS: ${{ github.event.inputs.players }}
+          IN_TEAMS: ${{ github.event.inputs.teams }}
+          MSG: ${{ github.event.head_commit.message }}
+          SLOT: ${{ matrix.slot }}
+        run: |
+          players="${IN_PLAYERS:-6}"; teams="${IN_TEAMS:-2}"
+          case "$MSG" in *"[stress4]"*) players=4; teams=0 ;; esac
+          echo "players=$players" >> "$GITHUB_OUTPUT"
+          echo "teams=$teams" >> "$GITHUB_OUTPUT"
+          if [ "$SLOT" -lt "$players" ]; then echo "play=1" >> "$GITHUB_OUTPUT"; else echo "play=0" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         if: steps.seat.outputs.play == '1'
       - uses: actions/setup-node@v4
@@ -81,10 +88,13 @@ jobs:
         if: steps.seat.outputs.play == '1'
         env:
           ROOM: ffa${{ github.run_id }}x${{ github.run_attempt }}
-          MINUTES: ${{ inputs.minutes || '5' }}
+          MINUTES: ${{ github.event.inputs.minutes || '5' }}
+          PLAYERS: ${{ steps.seat.outputs.players }}
+          TEAMS: ${{ steps.seat.outputs.teams }}
+          HOSTS: ${{ matrix.host }}
         run: |
           m=$(( MINUTES > 15 ? 15 : MINUTES ))
-          host=$(( ${{ matrix.host }} ? PLAYERS : 0 ))
+          host=0; if [ "$HOSTS" = "1" ]; then host="$PLAYERS"; fi
           node tools/stress.cjs --room "$ROOM" --host "$host" --name "${{ matrix.name }}" --level "${{ matrix.level }}" --minutes "$m" --wait 420 --out stress-out --query "teams=$TEAMS"
       - uses: actions/upload-artifact@v4
         if: always() && steps.seat.outputs.play == '1'
