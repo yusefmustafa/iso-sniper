@@ -72,7 +72,7 @@ export interface Settings {
   empoweredStyle: 'thin' | 'thick' | 'thickFast' | 'pierce';
   /** Power-ups (game rules: practice uses them, and online the host's picks apply to everyone). */
   powerups: 'on' | 'off';
-  pickupRate: 'few' | 'normal' | 'lots';
+  pickupRate: 'few' | 'normal' | 'lots' | 'old';
   phaseDistance: 'short' | 'normal' | 'long';
   /** Game rule: how much of the blink is the slide at the end (the total distance stays the same). Renamed from phaseSkid when Slight became the default. */
   phaseSlideLen: 'slight' | 'short' | 'medium' | 'long';
@@ -321,8 +321,8 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'pickupRate', label: 'Power-up spawns', dev: true,
-    hint: 'Game rule. Few: every 15 s, 1 at a time. Normal: every 10 s, up to 2. Lots: every 6 s, up to 3. The first one comes 6 s in.',
-    options: [{ value: 'few', label: 'Few' }, { value: 'normal', label: 'Normal' }, { value: 'lots', label: 'Lots' }],
+    hint: 'Game rule. Few: every 20 s, 1 at a time. Normal: every 14 s, up to 2. Lots: every 9 s, up to 3. The first one comes 9 s in. Manor zombies drop one 25% of the time (Few 18%, Lots 35%). Old: the rate before 2026-12-02 (every 10 s, first at 6 s, zombies 35%).',
+    options: [{ value: 'few', label: 'Few' }, { value: 'normal', label: 'Normal' }, { value: 'lots', label: 'Lots' }, { value: 'old', label: 'Old' }],
   },
   {
     key: 'phaseDistance', label: 'Phase distance', dev: true,
