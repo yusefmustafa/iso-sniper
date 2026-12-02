@@ -1,4 +1,5 @@
 import type { MapDef } from './arena';
+import { dcos, dhypot, dsin } from './dmath';
 import type { Box, MoverDef } from './types';
 
 /**
@@ -79,7 +80,7 @@ const duelAt = (x: number, z = 0) => [{ x: -x, z: -z, aim: 0 }, { x, z, aim: Mat
 // mirror image, so the way back is the way out mirrored: over a run both halves of the yard see it the same.
 const ZIG: P[] = [-15, -10, -5, 0, 5, 10, 15].map((x, i) => ({ x, z: i % 2 ? 11.4 : 8.2 }));
 export const TRACTOR_ROUTE: P[] = [...ZIG, ...ZIG.slice(1, -1).reverse()];
-const TRACTOR_LEN = TRACTOR_ROUTE.reduce((s, p, i) => { const q = TRACTOR_ROUTE[(i + 1) % TRACTOR_ROUTE.length]; return s + Math.hypot(q.x - p.x, q.z - p.z); }, 0);
+const TRACTOR_LEN = TRACTOR_ROUTE.reduce((s, p, i) => { const q = TRACTOR_ROUTE[(i + 1) % TRACTOR_ROUTE.length]; return s + dhypot(q.x - p.x, q.z - p.z); }, 0);
 export const TRACTOR_SPEED = 3.6; // m/s: a walk is 4.7, so you can step out of its way
 const tractors: MoverDef[] = [{ kind: 'farmer', len: 3.2, wid: 1.8, h: 2.2, closed: true, period: Math.round((TRACTOR_LEN / TRACTOR_SPEED) * 60), offset: 0, variant: 0, bump: 1, path: TRACTOR_ROUTE }];
 
@@ -125,8 +126,8 @@ export const CREEK = {
   /** Log bridges: their middle (x) and half their width. N-S logs, so the hole stops either side. */
   bridges: [-18.6, -7, 3.6, 18.6, 7, -3.6],
   bridgeHalf: 0.9,
-  z: (x: number, s = 1) => s * CREEK.amp * Math.sin((Math.PI * (x / s)) / CREEK.len),
-  slope: (x: number, s = 1) => ((CREEK.amp * Math.PI) / CREEK.len) * Math.cos((Math.PI * (x / s)) / CREEK.len),
+  z: (x: number, s = 1) => s * CREEK.amp * dsin((Math.PI * (x / s)) / CREEK.len),
+  slope: (x: number, s = 1) => ((CREEK.amp * Math.PI) / CREEK.len) * dcos((Math.PI * (x / s)) / CREEK.len),
 };
 
 /** The water as drops: thin slices along x, each tall enough to cover the band where it slants. */
