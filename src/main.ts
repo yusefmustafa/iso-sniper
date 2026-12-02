@@ -39,7 +39,7 @@ import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
 import { GameRenderer } from './render/scene';
 import { warnIfSoftwareRendering } from './render/hwaccel';
-import { aimThrough, createGame, fpsScoped, hipSpreadDeg, secToTicks, shotOrigin, step, traceShot } from './sim/sim';
+import { aimThrough, createGame, fpsScoped, hipSpreadDeg, killPlayer, secToTicks, shotOrigin, step, traceShot } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
@@ -784,6 +784,7 @@ function sandboxAction(a: string) {
     sb.botLevel = arg as BotLevel;
     for (const i of brains.keys()) brains.set(i, new BotBrain(sb.botLevel));
   } else if (what === 'speed') sb.speed = SPEEDS[(SPEEDS.indexOf(sb.speed) + 1) % SPEEDS.length] ?? 1;
+  else if (what === 'killMe') killPlayer(state, 0, config);
   else if (what === 'reset') { resetSandbox(state); prev = state.players.map((p) => ({ x: p.x, z: p.z })); }
   else if (what === 'collapse') sb.collapsed = !sb.collapsed;
   applySandboxRules();
@@ -834,7 +835,7 @@ function sandboxView(): SandboxView | null {
   };
 }
 
-const SANDBOX_KEYS: Record<string, string> = { Digit1: 'dummy', Digit2: 'bot', Digit3: 'removeLast', KeyH: 'collapse', ...(DEV_TOOLS ? { Digit4: 'youDmg', Digit5: 'targetDmg', Digit6: 'speed', Digit0: 'reset' } : {}) };
+const SANDBOX_KEYS: Record<string, string> = { Digit1: 'dummy', Digit2: 'bot', Digit3: 'removeLast', KeyH: 'collapse', ...(DEV_TOOLS ? { Digit4: 'youDmg', Digit5: 'targetDmg', Digit6: 'speed', Digit9: 'killMe', Digit0: 'reset' } : {}) };
 window.addEventListener('keydown', (e) => {
   if (mode !== 'practice' || !state.sandbox || menuOpen || settingsUi.open || e.repeat) return;
   const t = e.target as HTMLElement | null;
