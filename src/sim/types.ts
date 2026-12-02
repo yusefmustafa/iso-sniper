@@ -47,6 +47,7 @@ export interface PlayerState {
   boltTotalTicks: number; // length of the current bolt cycle (empowered shots reload faster)
   gunRaiseTicks: number; // >0 while the gun comes up after a sprint
   rollTicks: number; // ticks left in the current roll
+  rollTotalTicks: number; // length of the current roll (a hot streak makes it shorter)
   rollDirX: number;
   rollDirZ: number;
   rollCooldownTicks: number;
@@ -75,6 +76,7 @@ export interface PlayerState {
   shield: number; // Shield: hits a bubble shield will still absorb (it breaks on the first)
   fpsrailShots: number; // FPS Railgun (practice test): a Rail Gun whose charged shot is aimed in first person
   railWindTicks: number; // Rail Gun: >0 while the shot winds up after the press (it goes off when this reaches 0)
+  streak: number; // kills in a row since this player last died (sim/hot.ts: 'hot' tiers)
 }
 
 /** The power-ups. Order matters: it is the index the RNG picks and the hash stores. */
@@ -251,6 +253,7 @@ export type SimEvent =
   | { type: 'railWindup'; player: number } // a Rail Gun press: the shot goes off railWindupTime later
   | { type: 'boltReady'; player: number }
   | { type: 'roll'; player: number }
+  | { type: 'hot'; player: number; tier: number; streak: number } // a kill streak reached a new hot tier (1..3)
   | { type: 'kneel'; player: number }
   | { type: 'roundStart'; round: number }
   | { type: 'countdown'; secondsLeft: number }
