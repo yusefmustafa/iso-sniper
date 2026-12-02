@@ -30,7 +30,7 @@ import { AimCursor } from './render/cursor';
 import { stickDistance } from './render/stickAim';
 import { settings, SettingsUi } from './settings';
 import { escapeHtml } from './net/names';
-import { Hud, rulesSummary, type LobbyView } from './render/hud';
+import { Hud, logoIntroBusy, rulesSummary, type LobbyView } from './render/hud';
 import { AttractReel } from './render/attract';
 import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
