@@ -218,6 +218,8 @@ export interface Arena {
   brush?: Box[];
   /** Where power-ups appear on this map (random clear spots when missing). */
   powerSpots?: { x: number; z: number }[];
+  /** A spot that gets each new power-up whenever it is free (see MapDef.powerFirst). */
+  powerFirst?: { x: number; z: number };
 }
 
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';

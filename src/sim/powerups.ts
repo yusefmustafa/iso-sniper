@@ -201,8 +201,9 @@ function spawnRandom(state: GameState, cfg: Config) {
   const a = state.arena;
   const spots = a.powerSpots;
   for (let tries = 0; tries < 16; tries++) {
-    // A map with power-up spots uses those; otherwise anywhere open.
-    const spot = spots?.length ? spots[Math.min(spots.length - 1, Math.floor(nextRandom(state) * spots.length))] : null;
+    // The map's favored spot first (the Highrise crane tip), whenever it is free; then the map's
+    // power-up spots; otherwise anywhere open.
+    const spot = tries === 0 && a.powerFirst ? a.powerFirst : spots?.length ? spots[Math.min(spots.length - 1, Math.floor(nextRandom(state) * spots.length))] : null;
     const x = spot ? spot.x : (nextRandom(state) * 2 - 1) * (a.width / 2 - 2);
     const z = spot ? spot.z : (nextRandom(state) * 2 - 1) * (a.depth / 2 - 2);
     if (!clearSpot(a, x, z, 1)) continue;
