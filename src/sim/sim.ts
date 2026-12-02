@@ -703,7 +703,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   // The empowered shot is a thick beam, and (with chargedPierce) it runs through everyone on its line.
   // Rail Gun: a huge beam through every player and all cover, lethal, that leaves a burning trail.
   const pierce = railshot || (charged && cfg.chargedPierce >= 0.5);
-  const beam = railshot ? cfg.railshotBeamRadius : charged ? cfg.chargedBeamRadius : 0;
+  const beam = railshot ? cfg.railshotBeamRadius : charged ? cfg.chargedBeamRadius : aimed ? cfg.aimShotRadius : 0;
   const path = shotPath(state, p.id, ox, oz, dx, dz, beam, cfg, pierce, railshot, ricochet);
   // Practice Range: a pop-up target on the line (before whatever stopped the shot) goes down.
   const target = state.sandbox?.targets ? shotTarget(state, p, path, ox, oz, dx, dz, beam, pierce, cfg) : null;
