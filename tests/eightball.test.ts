@@ -31,12 +31,14 @@ function lineUp(g: GameState, slot: number, dx: number, dz: number) {
 
 /** Fire a hip shot (fixed medium power) straight along the aim, with the spread switched off. */
 function shoot(g: GameState, slot: number, over: Partial<Command> = {}) {
-  const spread = config.hipSpreadDeg;
+  const spread = config.hipSpreadDeg, bloom = config.hipBloom;
   config.hipSpreadDeg = 0;
+  config.hipBloom = 0;
   const c = (i: number): Command => (i === slot ? { ...emptyCommand(), aimActive: true, aim: g.players[slot].aim, fire: true, ...over } : idle());
   step(g, g.players.map((_, i) => c(i)));
   const evs = [...g.events];
   config.hipSpreadDeg = spread;
+  config.hipBloom = bloom;
   return evs;
 }
 
