@@ -196,9 +196,6 @@ export interface MoverDef {
   hits?: { t: number; speed: number; cue: boolean }[];
 }
 
-/** A convex piece of floor: its corners in order, and which edges are open air (air[i]: pts[i] to pts[i + 1]). */
-export interface WalkPoly { pts: { x: number; z: number }[]; air: boolean[] }
-
 export interface Arena {
   width: number; // along X
   depth: number; // along Z
@@ -214,11 +211,6 @@ export interface Arena {
   map?: string;
   /** Drops: open air (off a train roof, a wing). Players can't walk into them; shots fly over. */
   holes?: Box[];
-  /**
-   * Floor made of convex pieces (the Airplane): where set, players keep to it instead of being
-   * pushed out of `holes` (which bots and power-up spots still use). Smooth along slanted edges.
-   */
-  walk?: WalkPoly[];
   /** Moving cover. Their boxes are arena.boxes[moverBase + i]. */
   movers?: MoverDef[];
   moverBase?: number;
@@ -360,7 +352,7 @@ export function cleanRules(r: unknown): MatchRules {
  * The plain Arena ('yard') isn't one: it's the Practice map only (yusef 2026-11-30).
  */
 export const PRACTICE_MAP = 'yard';
-export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'skyjack', 'pool'];
+export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'pool'];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {
