@@ -6,6 +6,7 @@ import { shotHitsTarget, targetX, tickTargets, TARGET_DOWN_TIME, TARGET_RADIUS }
 import { phaseTarget, resetPickups, tickPickups } from './powerups';
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
+import { countKill, hotReload, hotRoll, hotRun } from './hot';
 import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
 import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
 
@@ -58,11 +59,11 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
   return {
     id, x: s.x, z: s.z, vx: 0, vz: 0, aim: s.aim, hp: startHp(state, cfg),
     stance: 'normal', ads: false, adsTicks: 0, boltTicks: 0, boltTotalTicks: 1, gunRaiseTicks: 0,
-    rollTicks: 0, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
+    rollTicks: 0, rollTotalTicks: 1, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
     phaseCharges: 0, rollPhased: false, railshotShots: 0, grenadeShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0,
-    railWindTicks: 0, aimDist: 8,
+    railWindTicks: 0, aimDist: 8, streak: 0,
   };
 }
 
@@ -103,7 +104,8 @@ const newBlitz = (n: number, rules: MatchRules, cfg: Config) =>
   ({ clock: secToTicks(rules.minutes * 60, cfg), overtime: false, respawnTicks: Array(n).fill(0) });
 
 export function resetRound(state: GameState, cfg: Config = defaultConfig) {
-  state.players = state.players.map((p) => newPlayer(p.id, state, p.dummy, cfg));
+  // HP mode: whoever survived the round keeps their hot streak into the next one.
+  state.players = state.players.map((p) => ({ ...newPlayer(p.id, state, p.dummy, cfg), streak: p.hp > 0 ? p.streak : 0 }));
   resetPickups(state, cfg); // HP mode: every round starts with a clean floor
   state.phase = 'countdown';
   state.phaseTicks = secToTicks(cfg.countdownTime, cfg);
@@ -430,7 +432,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
       p.rollTicks = Math.max(1, secToTicks(cfg.phaseTime, cfg));
     } else {
       p.rollPhased = false;
-      p.rollTicks = secToTicks(cfg.rollTime, cfg);
+      p.rollTicks = p.rollTotalTicks = Math.max(1, secToTicks(cfg.rollTime / hotRoll(p, cfg), cfg)); // hot: same distance, quicker
       state.events.push({ type: 'roll', player: p.id });
     }
   }
@@ -439,7 +441,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (p.stance === 'roll' && p.rollTicks === 0) {
     p.stance = 'normal';
     p.sinceRollTicks = 0;
-    p.rollCooldownTicks = secToTicks(p.rollPhased ? cfg.phaseCooldown : cfg.rollCooldown, cfg);
+    p.rollCooldownTicks = secToTicks(p.rollPhased ? cfg.phaseCooldown : cfg.rollCooldown / hotRoll(p, cfg), cfg);
     p.rollPhased = false;
   }
   // Rail Gun: Aim drops you into the kneel (planted, charging). Letting go of Aim, or the shot
@@ -505,8 +507,9 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   }
 
   // Movement velocity
-  let speed = cfg.walkSpeed;
-  if (p.stance === 'sprint') speed = cfg.walkSpeed + (cfg.sprintSpeed - cfg.walkSpeed) * p.sprintRamp;
+  const run = hotRun(p, cfg); // a hot streak runs faster (walk and sprint, not Aim)
+  let speed = cfg.walkSpeed * run;
+  if (p.stance === 'sprint') speed = (cfg.walkSpeed + (cfg.sprintSpeed - cfg.walkSpeed) * p.sprintRamp) * run;
   if (p.ads) speed = cfg.adsSpeed;
   if (p.stance === 'kneel') speed = 0;
 
@@ -521,13 +524,14 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     p.vz = p.rollDirZ * v;
     p.rollTicks--;
   } else if (p.stance === 'roll') {
-    const total = secToTicks(cfg.rollTime, cfg);
+    const total = Math.max(1, p.rollTotalTicks);
     const t = (total - p.rollTicks) / total; // 0..1 through the roll
+    const rollSec = total === secToTicks(cfg.rollTime, cfg) ? cfg.rollTime : total / cfg.tickRate;
     // Full speed for the first half, then a smooth ease down to rollEndSpeedFactor,
     // which is close to walking speed so the roll hands its momentum to the run.
     const end = cfg.rollEndSpeedFactor;
     const hold = 0.5;
-    const peak = cfg.rollDistance / (cfg.rollTime * (hold + (1 - hold) * (1 + end) / 2));
+    const peak = cfg.rollDistance / (rollSec * (hold + (1 - hold) * (1 + end) / 2));
     const u = t < hold ? 0 : (t - hold) / (1 - hold);
     const f = 1 - (1 - end) * u * u * (3 - 2 * u);
     p.vx = p.rollDirX * peak * f;
@@ -536,7 +540,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   } else {
     const tx = mx * speed, tz = mz * speed;
     const accelerating = tx * p.vx + tz * p.vz >= 0 && dhypot(tx, tz) > 1e-6;
-    const rate = (accelerating ? cfg.walkSpeed / cfg.accelTime : cfg.walkSpeed / cfg.stopTime) * dt;
+    const rate = (accelerating ? cfg.walkSpeed / cfg.accelTime : cfg.walkSpeed / cfg.stopTime) * run * dt;
     const dx = tx - p.vx, dz = tz - p.vz;
     const dl = dhypot(dx, dz);
     if (dl <= rate) { p.vx = tx; p.vz = tz; }
@@ -737,7 +741,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   if (tripwire) stringWire(state, p, end.x, end.z, end.dx, end.dz, false, cfg);
   if (railshot) leaveRailTrail(state, p, ox, oz, path.bounce, end, cfg);
 
-  p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(charged ? cfg.chargedBoltTime : cfg.boltTime, cfg));
+  p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks((charged ? cfg.chargedBoltTime : cfg.boltTime) / hotReload(p, cfg), cfg));
   p.adsTicks = 0; // the next charge starts over
 
   // The Rail Gun shot kicks the shooter back out of the kneel (Graves-style, short).
@@ -833,6 +837,7 @@ function firePool(state: GameState, p: PlayerState, cfg: Config) {
     pool.attacker[o.id] = -1; pool.attackerTicks[o.id] = 0;
     state.score[p.id]++;
     state.stats.kills[p.id]++;
+    countKill(state, p, o, cfg);
     state.blitz!.respawnTicks[o.id] = secToTicks(cfg.poolRespawnTime, cfg);
     state.hitstop = charged ? cfg.chargedHitstopFrames : cfg.hitstopFrames;
     state.events.push({ type: 'hit', player: o.id, by: p.id, damage: 1, dirX: dx, dirZ: dz });
@@ -1095,6 +1100,7 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
   const self = p.id === o.id;
   if (!self) state.stats.kills[p.id]++;
   state.stats.deaths[o.id]++;
+  countKill(state, p, o, cfg); // hot streak: o's ends, p's grows
   if (sb) { sb.respawnTicks[o.id] = secToTicks(SANDBOX_RESPAWN_TIME, cfg); return false; } // no rounds in the sandbox
   const standing = state.players.filter((q) => q.hp > 0);
   const bz = state.blitz;
@@ -1167,6 +1173,7 @@ export function nextGame(state: GameState, next: number, cfg: Config = defaultCo
 
 /** Clear the scores and stats and start a game from its countdown. */
 function newGame(state: GameState, cfg: Config) {
+  for (const p of state.players) p.streak = 0; // every Blitz game starts cold
   state.score = state.players.map(() => 0);
   state.stats = emptyStats(state.players.length);
   state.round = 1;
@@ -1186,6 +1193,7 @@ export function restartMatch(state: GameState, cfg: Config = defaultConfig): voi
     newGame(state, cfg);
     return;
   }
+  for (const p of state.players) p.streak = 0;
   state.score = state.players.map(() => 0);
   state.stats = emptyStats(state.players.length);
   state.round = 1;

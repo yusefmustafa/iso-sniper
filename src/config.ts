@@ -129,6 +129,17 @@ export const config = {
   eightCornerPocket: 0.72, // capture radius of a corner pocket, m
   eightSidePocket: 0.6, // and of a side pocket
 
+  // Hot streak (sim/hot.ts; yusef 2026-12-02). Kills in a row without dying make you "hot": you
+  // run, roll and reload faster and burn with a flaming aura. Three tiers; it all ends when you die
+  // (and at the start of each Blitz game). Online, the host's numbers are used.
+  hotStreak: 1, // 1 = on
+  hotKills1: 2, // kills in a row for tier 1 (Hot)
+  hotKills2: 3, // tier 2 (On fire)
+  hotKills3: 5, // tier 3 (Blazing)
+  hotSpeed: 0.05, // walk and sprint speed +5% per tier (+15% at tier 3)
+  hotRoll: 0.08, // the roll (same distance) and its cooldown are 8% quicker per tier
+  hotReload: 0.1, // reload is 10% quicker per tier (0.9 s -> 0.82, 0.75, 0.69)
+
   // Round flow
   countdownTime: 3,
   roundEndTime: 2.2,

@@ -147,6 +147,12 @@ export class Sfx {
         case 'roll':
           this.burst({ dur: 0.25, gain: 0.25, freq: 500, q: 0.6, type: 'lowpass' });
           break;
+        case 'hot':
+          // Catching fire: a deep whoomph as the flames flare up, bigger each tier.
+          this.burst({ dur: 0.45 + 0.1 * e.tier, gain: 0.3 + 0.1 * e.tier, freq: 380, q: 0.5, type: 'lowpass' });
+          this.tone({ freq: 90, to: 200 + 60 * e.tier, dur: 0.35, gain: 0.25, type: 'sawtooth' });
+          this.burst({ dur: 0.5, gain: 0.08 + 0.03 * e.tier, freq: 2400, q: 0.7, type: 'highpass', delay: 0.05 });
+          break;
         case 'pickup':
           this.tone({ freq: 660, to: 1320, dur: 0.14, gain: 0.16, type: 'sine' });
           this.tone({ freq: 990, to: 1980, dur: 0.18, gain: 0.1, type: 'sine', delay: 0.06 });
