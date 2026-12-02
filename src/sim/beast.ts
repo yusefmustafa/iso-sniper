@@ -23,11 +23,11 @@ import type { BeastState, GameState, PlayerState } from './types';
 export const BEAST = {
   radius: 0.6, // against cover and walls (it squeezes through any walkway)
   body: 0.85, // what touches players and stops shots
-  speed: 6.0, // m/s: walk 4.7, sprint 9.5
+  speed: 5.0, // m/s: walk 4.7, sprint 9.5 (was 6; yusef 2026-12-02: a bit overpowered)
   crackTime: 2.5, // the glass going, before it gets out
   leapTime: 0.45, // out over the tank's rim
   retarget: 1, // seconds between picks of who to hunt
-  chargeRange: 7, chargeWindup: 0.5, chargeTime: 0.5, chargeSpeed: 13, chargeRecover: 0.6, chargeCooldown: 3,
+  chargeRange: 7, chargeWindup: 0.5, chargeTime: 0.5, chargeSpeed: 11, chargeRecover: 0.6, chargeCooldown: 3,
   spitMin: 5, spitMax: 14, spitWindup: 0.6, spitCooldown: 4, spitSlow: 1.4, // acid flies 1.4x as long as a grenade over the same distance
   stagger: 0.35, railStagger: 1.2, feed: 0.8, // after a kill it stops a moment over the body
   /** When the tank breaks: half the Blitz clock, 25 s into an HP round, 12 s into practice. */
