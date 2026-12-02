@@ -12,7 +12,10 @@ import { curve } from './ninja';
  *   vigil:  rounded-square helmet, a wide reflective gold visor under a heavy brow, a vented mouth guard.
  *   hawk:   the sniper: a dark visor and a targeting optic built into the right side of the helmet,
  *           its lens glowing in the player's color; a ranging slit across the brow.
- *   raptor: an angular helmet with a V-shaped chrome visor, a raised center keel and swept cheek guards.
+ *   raptor: a Kestrel-pattern marksman (see docs/raptor.md): an angular helmet whose dark V visor is split by a
+ *           beak-shaped keel into two eyes with glowing rangefinder slits the Wing (a fan of
+ *           armor lames on the left shoulder with glowing duel tallies), a talon emblem on the chest, a heavy brace
+ *           gauntlet on the left forearm and a light bracer on the trigger arm.
  * Model space as in character.ts: +X forward, +Y up, +Z the character's right.
  */
 export type SpartanVariant = 'vigil' | 'hawk' | 'raptor';
@@ -52,7 +55,7 @@ export function buildSpartan(variant: SpartanVariant, color: number, bones: Bone
   const gun = new THREE.MeshStandardMaterial({ color: 0x4a5058, roughness: 0.38, metalness: 0.7, side: DS, envMapIntensity: 0.9 }); // gunmetal
   const under = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.75, metalness: 0.15, side: DS, envMapIntensity: 0.4 }); // undersuit
   const rib = new THREE.MeshStandardMaterial({ color: 0x2a2d32, roughness: 0.6, metalness: 0.3, side: DS, envMapIntensity: 0.5 });
-  const visorColor = V === 'vigil' ? 0xc89a3c : V === 'raptor' ? 0xb8c2cc : 0x0a0b0d;
+  const visorColor = V === 'vigil' ? 0xc89a3c : V === 'raptor' ? 0x6c7682 : 0x0a0b0d;
   const visor = new THREE.MeshStandardMaterial({ color: visorColor, roughness: V === 'hawk' ? 0.06 : 0.12, metalness: 1, emissive: V === 'hawk' ? c : new THREE.Color(0), emissiveIntensity: V === 'hawk' ? 0.06 : 0, side: DS, envMapIntensity: V === 'hawk' ? 2.4 : 1.6 });
   const glow = new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, metalness: 0, emissive: c, emissiveIntensity: 1.6, side: DS });
   const hot = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.55), roughness: 0.3, metalness: 0, emissive: c, emissiveIntensity: 2.6, side: DS });
@@ -79,6 +82,13 @@ export function buildSpartan(variant: SpartanVariant, color: number, bones: Bone
   add(u, both(0.08, 1.2, 1.37, 1.56, 0.05, 0.016), paint); // raised pectoral plates
   add(u, tp(-0.05, 0.05, 1.34, 1.58, 0.05, 0.006), glow);
   add(u, tp(-1.5, 1.5, 1.27, 1.31, 0.03, 0.03), gun); // lower edge
+  if (V === 'raptor') {
+    // The talon: the Corps mark, three claw slashes across the left of the chest.
+    for (let k = 0; k < 3; k++) {
+      const a0 = -0.42 - k * 0.2;
+      add(u, patch((uu, vv, o) => body(a0 + lerp(-0.035, 0.035, uu) - 0.28 * vv, lerp(1.53, 1.39, vv), o), 1, 6, 0.068, 0.004), hot);
+    }
+  }
   // Ab plates: two thick armored bands over the ribbing.
   for (let r = 0; r < 2; r++) add(u, tp(-0.95 + r * 0.12, 0.95 - r * 0.12, 1.13 - r * 0.09, 1.24 - r * 0.09, 0.03, 0.03), r ? gun : paint);
   // Back: a big plate and a flat spine guard (no pack).
@@ -103,6 +113,24 @@ export function buildSpartan(variant: SpartanVariant, color: number, bones: Bone
     const sc: V3 = [-0.005, S + 0.04, side * 0.27];
     const rot: V3 = [side * 0.45, 0, 0];
     kit.add(u, ball(0.09, 0.09, 0.09, 16, 12), under, sc);
+    if (V === 'raptor') {
+      if (side < 0) {
+        // The Wing: a fan of three long swept lames on the left (the shoulder that faces the target in a shooting
+        // stance), the Raptor's only cover when kneeling in the open. Each duel won is burned into it as a tally notch.
+        for (let k = 0; k < 3; k++) {
+          // Long feather-like strips stacked down the outside of the shoulder, each swept further back.
+          const len = 0.34 - k * 0.05;
+          const lame = plate([[0.09, 0.03], [-len * 0.6, 0.045], [-len, 0.012], [-len * 0.62, -0.02], [0.07, -0.026]], 0.022, 0.006);
+          kit.add(u, lame, k === 1 ? gun : paint, [0.05 - k * 0.012, S + 0.075 - k * 0.05, -0.335 - k * 0.014], [0.3, 0, -0.32 - k * 0.14]);
+        }
+        for (let n = 0; n < 3; n++) kit.add(u, rbox(0.01, 0.045, 0.008, 0.002), hot, [-0.02 - n * 0.028, S + 0.09 + n * 0.009, -0.35], [0.3, 0, -0.32]); // tally notches
+        continue;
+      }
+      // The right (trigger side) cap stays small so the stock seats cleanly.
+      kit.add(u, cap(0.1, -PI, PI, 0, 1.2, 0.012, 0.03), paint, sc, rot);
+      kit.add(u, cap(0.1, -PI, PI, 1.1, 1.45, 0.026, 0.02), gun, sc, rot);
+      continue;
+    }
     kit.add(u, cap(0.12, -PI, PI, 0, 1.15, 0.014, 0.035), paint, sc, rot, [1.05, 1, 1.12]);
     kit.add(u, cap(0.12, -PI, PI, 1.05, 1.42, 0.03, 0.026), gun, sc, rot, [1.05, 1, 1.12]);
     kit.add(u, cap(0.12, -PI, PI, 1.32, 1.62, 0.044, 0.022), paint, sc, rot, [1.05, 1, 1.12]);
@@ -163,11 +191,16 @@ export function buildSpartan(variant: SpartanVariant, color: number, bones: Bone
     kit.add(h, new THREE.CylinderGeometry(0.022, 0.026, 0.03, 16).rotateZ(-PI / 2), gun, [0.145, hy + 0.035, 0.13]);
     kit.add(h, new THREE.CylinderGeometry(0.018, 0.018, 0.006, 16).rotateZ(-PI / 2), hot, [0.162, hy + 0.035, 0.13]);
   } else {
-    // V-shaped chrome visor (dips at the center), raised keel, swept cheek guards.
+    // Kestrel helmet: the V visor is split by the beak (the keel that houses the ballistic computer runs
+    // from the crown down over the visor to a point), so it reads as two angled eyes, each with a glowing
+    // rangefinder slit.
     const top = (f: number) => 1.32 - 0.22 * f, bot = (f: number) => 1.85 - 0.25 * f ** 1.5;
     lens(1.25, top, bot, 0.006, 0.014, visor);
     hp(-1.3, 1.3, 1.0, 1.1, 0.02, 0.024, paint, 22, 2);
-    hp(-0.12, 0.12, 0.15, 1.25, 0.024, 0.024, gun, 4, 10); // keel
+    // The beak: wide at the brow, narrowing to a point below the visor.
+    kit.add(h, patch((uu, vv, o) => { const t = lerp(0.15, 2.15, vv), w = t < 1.2 ? 0.13 : 0.13 * Math.max(0.12, 1 - (t - 1.2) / 1.05); return helm(lerp(-w, w, uu), t, o); }, 4, 16, 0.026, 0.026), gun);
+    hp(-0.025, 0.025, 0.3, 1.9, 0.054, 0.004, glow, 1, 12); // the beak's center seam
+    for (const side of [-1, 1]) hp(side > 0 ? 0.3 : -0.78, side > 0 ? 0.78 : -0.3, 1.47, 1.5, 0.014, 0.004, hot, 8, 1); // rangefinder slits ("eyes")
     hp(PI - 0.12, PI + 0.12, 0.15, 1.9, 0.024, 0.024, gun, 4, 12);
     for (const side of [-1, 1]) {
       hp(side > 0 ? 0.65 : -1.95, side > 0 ? 1.95 : -0.65, 1.8, 2.5, 0.02, 0.026, gun, 10, 5); // cheek guards
@@ -221,9 +254,21 @@ export function buildSpartan(variant: SpartanVariant, color: number, bones: Bone
     ua(-0.06, 0.1, 0.012, 0.026, paint); // bicep armor
     ua(0.1, 0.13, 0.01, 0.014, gun);
     // Gauntlet: a thick armored forearm, wider at the wrist end, with a glow seam.
-    fa(-0.12, 0.15, 0.014, 0.03, paint);
-    fa(0.12, 0.16, 0.03, 0.016, gun);
-    fa(-0.02, -0.008, 0.018, 0.004, glow);
+    if (V === 'raptor' && i === 0) {
+      fa(-0.06, 0.15, 0.01, 0.022, paint); // trigger arm: a light bracer
+      fa(0.13, 0.16, 0.02, 0.012, gun);
+    } else if (V === 'raptor') {
+      // Brace gauntlet on the left: heavy, flat-topped, with a fin along it (the rifle rests on it when kneeling).
+      fa(-0.15, 0.16, 0.018, 0.036, paint);
+      fa(0.12, 0.17, 0.04, 0.02, gun);
+      armKit.add(fore, plate([[-0.13, 0], [0.13, 0], [0.1, 0.035], [-0.1, 0.05]], 0.016, 0.004), gun, [0, 0, 0], [0, PI / 2, PI / 2]);
+      fa(-0.06, -0.045, 0.058, 0.004, glow);
+      fa(0.04, 0.055, 0.058, 0.004, glow);
+    } else {
+      fa(-0.12, 0.15, 0.014, 0.03, paint);
+      fa(0.12, 0.16, 0.03, 0.016, gun);
+      fa(-0.02, -0.008, 0.018, 0.004, glow);
+    }
     armKit.add(elbow, ball(0.064, 0.064, 0.064, 14, 10), gun);
     armKit.add(hand, ball(0.054, 0.048, 0.054, 14, 10), under);
     armKit.add(hand, ball(0.036, 0.026, 0.046, 10, 6), gun, [0.024, 0.026, 0]);
