@@ -95,6 +95,10 @@ export class Character {
   private shieldPop = 0; // 1 -> 0 after it breaks
 
   flash = 0; // seconds of white hit flash left
+  /** Hot streak tier (0..3), set by the renderer each frame. With the Surge look: speed afterimages and a pulsing glow. */
+  hot = 0;
+  hotEchoes = false;
+  private echoClock = 0;
   phaseFlash = 0; // 0..1, the body glows as it comes out of a Phase blink
   private pendingTrail: { fromX: number; fromZ: number; toX: number; toZ: number } | null = null;
   private skid = 0; // 0..1, the low skid pose right after a blink
@@ -931,7 +935,8 @@ export class Character {
       const glow = !white && this.phaseFlash > 0;
       mat.emissive.setHex(white ? 0xffffff : this.color);
       const rest = base + shimmer * sh + (mat === this.cyber.glow || this.mechs.some((mk) => mk.look.glow === mat) ? 1.6 * charge : 0);
-      mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? Math.max(rest, 0.6 + 2.4 * this.phaseFlash) : rest;
+      const hotGlow = this.hot > 0 && this.hotEchoes ? sh * (0.5 + 0.3 * this.hot) * (0.75 + 0.25 * Math.sin(time * 7)) : 0;
+      mat.emissiveIntensity = this.flash > 0 ? 3 : blink ? 1.1 : glow ? Math.max(rest, 0.6 + 2.4 * this.phaseFlash) : rest + hotGlow;
     });
     if (look === 'cyber') this.updateCloth(dt, frozen, localFwd, localSide);
     // Rangefinder flips down over the right eye while aiming.
@@ -946,6 +951,30 @@ export class Character {
       this.placeTrail(this.pendingTrail);
       this.pendingTrail = null;
     }
+    // Hot streak: moving fast leaves a trail of afterimages, closer together each tier.
+    if (!frozen && this.hot > 0 && this.hotEchoes && this.root.visible && (speed > 2.5 || rolling)) {
+      this.echoClock -= dt;
+      if (this.echoClock <= 0) { this.echoClock = [0.1, 0.075, 0.055][this.hot - 1] ?? 0.055; this.placeEcho(); }
+    } else this.echoClock = 0;
+  }
+
+  /** One hot-streak afterimage: the body as it is now, left behind and fading fast. */
+  private placeEcho() {
+    let gh = this.ghosts[0];
+    for (const g of this.ghosts) if (!g.root.visible || g.life < gh.life) { gh = g; if (!g.root.visible) break; }
+    const src = flatten(this.body);
+    gh.parts.forEach((o, j) => {
+      const s = src[j];
+      if (!s) return;
+      o.position.copy(s.position); o.quaternion.copy(s.quaternion); o.scale.copy(s.scale); o.visible = s.visible;
+    });
+    gh.root.position.copy(this.root.position);
+    gh.root.rotation.y = this.root.rotation.y;
+    gh.root.scale.set(1, 1, 1);
+    gh.mat.color.setHex(this.color).lerp(_white, 0.12);
+    gh.max = gh.life = 0.2 + 0.04 * this.hot;
+    gh.peak = 0.22 + 0.06 * this.hot;
+    gh.root.visible = true;
   }
 
   /** Image-based reflections for the cyber look's metal and glass (made by the renderer that draws this character). */

@@ -17,7 +17,9 @@ import { settings } from '../settings';
 const MAX_PARTS = 180;
 const SHELL_H = 2.25;
 
-type Look = 'energy' | 'color' | 'fire';
+type Look = 'surge' | 'energy' | 'color' | 'fire';
+const ARCS = 3;
+const ARC_PTS = 26;
 
 interface Palette { core: THREE.Color; mid: THREE.Color; edge: THREE.Color }
 const GOLD: Palette = { core: new THREE.Color(1.0, 0.98, 0.88), mid: new THREE.Color(1.0, 0.86, 0.32), edge: new THREE.Color(1.0, 0.62, 0.08) };
@@ -42,6 +44,15 @@ interface Flame {
   tier: number; // tier being drawn (holds through the fade-out)
   flare: number; // burst on reaching a tier, 1 -> 0
   ringT: number; // shockwave, 0..1 (1 = done)
+  // Surge look: a buff ring at the feet and crackling arcs on the body.
+  buff: THREE.Mesh;
+  arcs: THREE.Points;
+  arcMat: THREE.ShaderMaterial;
+  arcLocal: Float32Array; // xyz per point, relative to the player
+  arcPos: Float32Array;
+  arcAlpha: Float32Array;
+  arcLife: number[]; // seconds left per arc
+  arcClock: number;
 }
 
 const PART_VERT = /* glsl */ `
@@ -160,6 +171,44 @@ const RING_FRAG = /* glsl */ `
     gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.4) * a * 1.6, 1.0);
   }`;
 
+const BUFF_FRAG = /* glsl */ `
+  uniform float uAmt; uniform float uTime; uniform float uTier; uniform vec3 uColor;
+  varying vec2 vUv;
+  void main() {
+    vec2 q = vUv - 0.5;
+    float d = length(q) * 2.0;
+    float ang = atan(q.y, q.x) / 6.28318 + 0.5;
+    // A dashed ring turning under your feet (a buff marker, crisp, not flames).
+    float dash = step(0.42, fract(ang * 10.0 + uTime * 0.35));
+    float ring = smoothstep(0.035, 0.0, abs(d - 0.62)) * dash;
+    // Tier 2: a thin solid ring inside it. Tier 3: ticks on the outside, turning the other way.
+    float inner = uTier >= 1.5 ? smoothstep(0.02, 0.0, abs(d - 0.5)) * 0.8 : 0.0;
+    float ticks = uTier >= 2.5 ? step(0.7, fract(ang * 16.0 - uTime * 0.5)) * smoothstep(0.05, 0.0, abs(d - 0.75)) : 0.0;
+    float fill = smoothstep(0.62, 0.0, d) * 0.18;
+    float pulse = 0.8 + 0.2 * sin(uTime * 6.0);
+    float a = (ring + inner + ticks) * pulse + fill;
+    vec3 col = mix(uColor, vec3(1.0), 0.35 + 0.4 * (ring + ticks));
+    gl_FragColor = vec4(col * a * uAmt * 1.3, 1.0);
+  }`;
+const ARC_VERT = /* glsl */ `
+  attribute float aAlpha;
+  uniform float uScale;
+  varying float vAlpha;
+  void main() {
+    vAlpha = aAlpha;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_PointSize = aAlpha > 0.0 ? 0.075 * uScale : 0.0;
+  }`;
+const ARC_FRAG = /* glsl */ `
+  uniform vec3 uColor;
+  varying float vAlpha;
+  void main() {
+    float d = length(gl_PointCoord * 2.0 - 1.0);
+    float a = smoothstep(1.0, 0.2, d) * vAlpha;
+    if (a <= 0.01) discard;
+    gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.65) * a * 1.5, 1.0);
+  }`;
+
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const;
 
 export class HotAuraFx {
@@ -169,6 +218,7 @@ export class HotAuraFx {
     [[0.4, 0], [0.5, 0.35], [0.58, 0.9], [0.54, 1.4], [0.38, 1.85], [0.06, SHELL_H]].map(([r, y]) => new THREE.Vector2(r, y)), 28);
   private glowGeo = new THREE.PlaneGeometry(2.6, 2.6);
   private ringGeo = new THREE.PlaneGeometry(6, 6);
+  private buffGeo = new THREE.PlaneGeometry(2.1, 2.1);
   private time = 0;
   private rand = 1;
 
@@ -209,11 +259,23 @@ export class HotAuraFx {
     const glow = flat(GLOW_FRAG, { uAmt: { value: 0 }, uTime: { value: 0 }, uColor: { value: new THREE.Color() } });
     const ring = flat(RING_FRAG, { uT: { value: 1 }, uColor: { value: new THREE.Color() } });
     ring.geometry = this.ringGeo;
-    shell.visible = glow.visible = ring.visible = false;
-    this.scene.add(pts, shell, glow, ring);
+    const buff = flat(BUFF_FRAG, { uAmt: { value: 0 }, uTime: { value: 0 }, uTier: { value: 1 }, uColor: { value: new THREE.Color() } });
+    buff.geometry = this.buffGeo;
+    const arcGeo = new THREE.BufferGeometry();
+    const n = ARCS * ARC_PTS;
+    const arcPos = new Float32Array(n * 3), arcAlpha = new Float32Array(n);
+    arcGeo.setAttribute('position', new THREE.BufferAttribute(arcPos, 3).setUsage(THREE.DynamicDrawUsage));
+    arcGeo.setAttribute('aAlpha', new THREE.BufferAttribute(arcAlpha, 1).setUsage(THREE.DynamicDrawUsage));
+    const arcMat = new THREE.ShaderMaterial({ vertexShader: ARC_VERT, fragmentShader: ARC_FRAG, ...additive, uniforms: { uScale: { value: 40 }, uColor: { value: new THREE.Color() } } });
+    const arcs = new THREE.Points(arcGeo, arcMat);
+    arcs.frustumCulled = false;
+    arcs.renderOrder = 7;
+    shell.visible = glow.visible = ring.visible = buff.visible = arcs.visible = false;
+    this.scene.add(pts, shell, glow, ring, buff, arcs);
     return {
       pts, mat, pos, vel: new Float32Array(MAX_PARTS * 3), age, life: new Float32Array(MAX_PARTS).fill(1), size, seed, kind, next: 0, carry: 0,
       shell, glow, ring, amt: 0, tier: 0, flare: 0, ringT: 1,
+      buff, arcs, arcMat, arcLocal: new Float32Array(n * 3), arcPos, arcAlpha, arcLife: Array(ARCS).fill(0), arcClock: 0,
     };
   }
 
@@ -228,6 +290,30 @@ export class HotAuraFx {
   clear() {
     for (const f of this.flames) { f.age.fill(1); f.amt = 0; f.tier = 0; f.flare = 0; f.ringT = 1; }
   }
+
+  /** A jagged crackle of electricity between two points on the body (positions relative to the player). */
+  private newArc(f: Flame, k: number, tier: number) {
+    const a0 = this.rnd() * Math.PI * 2, a1 = a0 + (this.rnd() - 0.5) * 1.8;
+    const r = 0.3 + 0.08 * tier;
+    const y0 = 0.25 + 1.3 * this.rnd(), y1 = Math.max(0.1, Math.min(1.85, y0 + (this.rnd() - 0.5) * 1.1));
+    const ax = Math.cos(a0) * r, az = Math.sin(a0) * r, bx = Math.cos(a1) * r, bz = Math.sin(a1) * r;
+    // Four kinked legs, then points along them.
+    const kinks: number[][] = [[ax, y0, az]];
+    for (let j = 1; j < 4; j++) {
+      const t = j / 4, j2 = 0.12;
+      kinks.push([ax + (bx - ax) * t + (this.rnd() - 0.5) * j2 * 2, y0 + (y1 - y0) * t + (this.rnd() - 0.5) * j2 * 2, az + (bz - az) * t + (this.rnd() - 0.5) * j2 * 2]);
+    }
+    kinks.push([bx, y1, bz]);
+    for (let i = 0; i < ARC_PTS; i++) {
+      const u = (i / (ARC_PTS - 1)) * 4, seg = Math.min(3, Math.floor(u)), t = u - seg;
+      const p = kinks[seg], q = kinks[seg + 1], o = (k * ARC_PTS + i) * 3;
+      f.arcLocal[o] = p[0] + (q[0] - p[0]) * t; f.arcLocal[o + 1] = p[1] + (q[1] - p[1]) * t; f.arcLocal[o + 2] = p[2] + (q[2] - p[2]) * t;
+    }
+    f.arcLife[k] = 0.05 + 0.07 * this.rnd();
+  }
+
+  /** The current look's pick, for the character (its afterimages and glow only show with Surge). */
+  static surgeOn() { const v = settings.hotLook as string; return v !== 'off' && v !== 'fire' && v !== 'energy' && v !== 'color'; }
 
   private palette(look: Look, id: number): Palette {
     if (look === 'fire') return FIRE;
@@ -262,9 +348,9 @@ export class HotAuraFx {
 
   update(state: GameState, positions: { x: number; z: number }[], hidden: boolean[], camera: THREE.OrthographicCamera, viewH: number, dt: number) {
     this.time += dt;
-    const pick = settings.hotAura as string;
+    const pick = settings.hotLook as string;
     const on = pick !== 'off';
-    const look: Look = pick === 'fire' ? 'fire' : pick === 'color' ? 'color' : 'energy'; // older saved picks (blaze, subtle) get the energy look
+    const look: Look = pick === 'fire' ? 'fire' : pick === 'color' ? 'color' : pick === 'energy' ? 'energy' : 'surge'; // older saved picks (blaze, subtle) get the default
     const scale = viewH / Math.max(1e-3, (camera.top - camera.bottom) / camera.zoom); // pixels per meter (ortho)
     while (this.flames.length < state.players.length) this.flames.push(this.build());
     for (let id = 0; id < this.flames.length; id++) {
@@ -286,7 +372,12 @@ export class HotAuraFx {
       f.flare = Math.max(0, f.flare - dt / 0.6);
       f.ringT = Math.min(1, f.ringT + dt / 0.5);
       const pos = positions[id];
-      if (p && pos && tier > 0) {
+      const surge = look === 'surge';
+      if (surge && p && pos && tier > 0) {
+        // Surge: no aura around the body (it read as burning). Only a burst of light on a new tier.
+        if (f.flare > 0.9) { for (let k = 0; k < 40; k++) this.spawn(f, 'color', pos.x, pos.z, p.vx, p.vz, tier, true); f.flare = 0.89; }
+        f.carry = 0;
+      } else if (p && pos && tier > 0) {
         const rate = ([0, 55, 85, 125][tier] ?? 125) * (look === 'fire' ? 0.85 : 1);
         f.carry += rate * dt;
         if (f.flare > 0.9) { for (let k = 0; k < 45; k++) this.spawn(f, look, pos.x, pos.z, p.vx, p.vz, tier, true); f.flare = 0.89; }
@@ -318,7 +409,37 @@ export class HotAuraFx {
         (rm.uniforms.uColor.value as THREE.Color).copy(pal.mid);
       }
 
-      const show = f.amt > 0 && !!pos && on;
+      // Surge: the buff ring at the feet and arcs crackling over the body (more of them each tier).
+      const surgeOn = surge && f.amt > 0 && !!pos && on;
+      f.buff.visible = surgeOn;
+      f.arcs.visible = surgeOn && tier > 0;
+      if (surgeOn && pos) {
+        f.buff.position.set(pos.x, 0.035, pos.z);
+        f.buff.scale.setScalar(1 + 0.35 * f.flare * f.flare);
+        const bm = f.buff.material as THREE.ShaderMaterial;
+        bm.uniforms.uAmt.value = f.amt * (1 + f.flare);
+        bm.uniforms.uTime.value = this.time + id * 1.3;
+        bm.uniforms.uTier.value = f.tier;
+        (bm.uniforms.uColor.value as THREE.Color).copy(pal.edge);
+        f.arcMat.uniforms.uScale.value = scale;
+        (f.arcMat.uniforms.uColor.value as THREE.Color).copy(pal.edge);
+        f.arcClock -= dt;
+        for (let k = 0; k < ARCS; k++) {
+          f.arcLife[k] -= dt;
+          const want = k < tier; // tier 1: one arc at a time, tier 3: three
+          if (f.arcLife[k] <= 0 && want && f.arcClock <= 0 && this.rnd() < 0.55) { this.newArc(f, k, tier); f.arcClock = 0.03; }
+          const on1 = f.arcLife[k] > 0;
+          for (let i = 0; i < ARC_PTS; i++) {
+            const o = (k * ARC_PTS + i) * 3;
+            f.arcPos[o] = pos.x + f.arcLocal[o]; f.arcPos[o + 1] = f.arcLocal[o + 1]; f.arcPos[o + 2] = pos.z + f.arcLocal[o + 2];
+            f.arcAlpha[k * ARC_PTS + i] = on1 ? 0.7 + 0.3 * this.rnd() : 0;
+          }
+        }
+        (f.arcs.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+        (f.arcs.geometry.attributes.aAlpha as THREE.BufferAttribute).needsUpdate = true;
+      }
+
+      const show = f.amt > 0 && !!pos && on && !surge;
       f.shell.visible = f.glow.visible = show;
       if (!show || !pos) continue;
       const flareK = f.flare * f.flare;
