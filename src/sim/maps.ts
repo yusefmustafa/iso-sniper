@@ -537,11 +537,14 @@ const WEST: MapDef = {
  * out and hunts (sim/beast.ts). Benches, consoles, cryo pods, chemical drums and server racks for
  * cover. The shattered tank's base stays standing in the middle.
  */
-export const LAB_TANK = { x: 0, z: 0, r: 1.3 };
+// The tank stands off the middle, toward the back wall (screen right; yusef 2026-12-02: "I don't want
+// the tube in the middle"). It's on the line between the two duel spawns, so neither is nearer it.
+export const LAB_TANK = { x: 0, z: -9, r: 1.3 };
 const LAB: MapDef = {
   id: 'lab', name: 'Lab', big: 1.2, width: 38, depth: 26,
   boxes: sym([
-    { x: 0, z: 0, w: 1.8, d: 1.8, h: 3.6, kind: 'tank' },
+    { x: LAB_TANK.x, z: LAB_TANK.z, w: 1.8, d: 1.8, h: 3.6, kind: 'tank' }, // its partner across the room is a sample freezer
+    { x: 0, z: 0, w: 2.6, d: 1, h: 1.5, kind: 'bench' }, // the middle: a lab bench
     { x: -4.2, z: -8.8, w: 3.2, d: 1, h: 1.5, kind: 'console' },
     { x: -7.4, z: -3.6, w: 3, d: 1, h: 1.5, kind: 'bench' },
     { x: -10.6, z: 4.2, w: 1, d: 3, h: 1.5, kind: 'bench' },
@@ -551,7 +554,7 @@ const LAB: MapDef = {
     { x: -16.4, z: 3.2, w: 1.6, d: 1.6, h: 1.6, kind: 'crate' },
     { x: -9.6, z: -10.4, w: 1, d: 1, h: 3, kind: 'pillar' },
     { x: -3, z: 11.6, w: 2.4, d: 0.8, h: 1.6, kind: 'cabinet' },
-  ]),
+  ]).map((b) => (b.kind === 'tank' && b.z > 0 ? { ...b, kind: 'freezer' } : b)),
   duel: duelAt(16.4),
   corners: [{ x: -17, z: -11.5 }, { x: 17, z: 11.5 }, { x: -8, z: 11.5 }, { x: 8, z: -11.5 }],
   respawns: symPts([{ x: -16.4, z: 0 }, { x: -17.4, z: -11.2 }, { x: -17.4, z: 11.2 }, { x: -12, z: -11.2 }, { x: -7.4, z: 9.6 }, { x: -7.4, z: -1.6 }, { x: -12.8, z: 0.4 }]),

@@ -111,3 +111,21 @@ describe('the Lab with bots', () => {
     expect(spat + mauled).toBeGreaterThan(0);
   });
 });
+
+describe('the Lab creature, tuned (yusef 2026-12-02)', () => {
+  it('its acid kills in one hit even at full HP', () => {
+    const g = createGame({ seed: 5, players: 2, rules: { mode: 'hp', hp: 3, minutes: 1 } as never });
+    g.arena = createGame({ seed: 5, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'lab' } }).arena;
+    g.phase = 'playing';
+    const p = g.players[0];
+    p.x = 4; p.z = 0; p.invulnTicks = 0;
+    expect(p.hp).toBeGreaterThan(1);
+    g.grenades.push({ id: 999, owner: -1, ox: 0, oz: 0, tx: 4, tz: 0, ticks: 1, total: 10 });
+    step(g, idle(g));
+    expect(p.hp).toBe(0);
+  });
+  it('runs at 5 m/s at most, well under a sprint', () => {
+    expect(BEAST.speed).toBeLessThan(config.sprintSpeed);
+    expect(BEAST.speed).toBeLessThanOrEqual(5);
+  });
+});
