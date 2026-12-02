@@ -75,7 +75,7 @@ def epiano(f, dur, vel, rng):
     return (body + tine) * a * (0.45 + 0.55 * vel)
 
 
-def pluck(f, dur, vel, rng, bright=0.5):
+def pluck(f, dur, vel, rng, bright=0.5, decay=0.996, tone=3800):
     """A nylon-ish plucked string (Karplus-Strong)."""
     n = int((dur + 0.9) * SR)
     period = SR / f
@@ -84,7 +84,6 @@ def pluck(f, dur, vel, rng, bright=0.5):
     burst = lfilter([bright, 1 - bright], [1], burst)
     x = np.zeros(n)
     x[:N] = burst
-    decay = 0.996
     a = np.zeros(N + 2)
     a[0] = 1
     a[N] = -0.5 * decay
@@ -93,15 +92,15 @@ def pluck(f, dur, vel, rng, bright=0.5):
     rel_at = int(dur * SR)
     if rel_at < n:
         y[rel_at:] *= np.exp(-np.arange(n - rel_at) / (0.12 * SR))
-    return highpass(lowpass(y, 3800), 80) * 1.6
+    return highpass(lowpass(y, tone), 80) * 1.6
 
 
 def bass(f, dur, vel):
     n = int((dur + 0.3) * SR)
     t = np.arange(n) / SR
     x = np.sin(2 * np.pi * f * t) + 0.25 * np.sin(4 * np.pi * f * t) + 0.08 * np.sin(6 * np.pi * f * t)
-    e = env(n, 0.012, 2.5, 0.08, dur)
-    return np.tanh(1.4 * x * e) * vel * 0.8
+    e = env(n, 0.015, 2.5, 0.15, dur)  # a rounder, smoother fingered bass
+    return np.tanh(1.1 * x * e) * vel * 0.85
 
 
 def kick(vel):
@@ -168,6 +167,11 @@ def soft_lead(f, dur, vel):
     x += 0.12 * np.sin(2 * np.pi * f * 0.5 * t)  # a little warmth an octave under
     x *= 1 + 0.08 * np.sin(2 * np.pi * 4.5 * t)  # gentle tremolo
     return lowpass(x * env(n, 0.008, 1.0, 0.2, dur) * vel, 2000)
+
+
+def guitar(f, dur, vel, rng):
+    """A smooth, clean electric guitar: a soft thumb-picked string with a long, warm ring (replaces the piano)."""
+    return pluck(f, dur, vel, rng, bright=0.25, decay=0.998, tone=2600) * 3.1  # (about as loud as the old piano note for note)
 
 
 def muted_pluck(f, dur, vel, rng):
@@ -371,15 +375,15 @@ def render(spec):
             notes, root = prog[b % len(prog)]
             last_bar = bi == length - 1
             full = name in ('A', 'B', 'B2')
-            # keys: a crisp chord on 1, a pushed stab on the "and" of 2, and an anticipation on the last 16th sometimes
-            hits = [(0, 1.0, beat * 1.6), (6, 0.7, beat * 0.9)]
+            # chords on a smooth guitar (yusef 2026-12-02: replace the piano): a slow strum on 1, a lighter one on the "and" of 2
+            hits = [(0, 1.0, beat * 1.8), (6, 0.65, beat * 1.0)]
             if full and rng.random() < 0.5:
                 hits.append((10, 0.6, beat * 0.5))
             for s, v, d in hits:
                 t0 = step_time(b, s)
                 for k, m in enumerate(notes):
-                    at = humanize(t0 + k * rng.uniform(0.004, 0.01), 3)
-                    keys.add(piano(hz(m), d, v * rng.uniform(0.85, 1), rng), at, 0.2, pan=(k - 1.5) * 0.3)
+                    at = humanize(t0 + k * rng.uniform(0.014, 0.026), 3)  # a strum, low string to high
+                    keys.add(guitar(hz(m), d, v * rng.uniform(0.8, 1), rng), at, 0.14, pan=(k - 1.5) * 0.3)
             # pad: string swells under the B sections and the break
             if name in ('B', 'B2', 'break', 'intro'):
                 pads.add(pad([hz(m) for m in notes[:3]], bar * 0.95, rng), b * bar, 0.16)
@@ -401,7 +405,7 @@ def render(spec):
                         m = root + 7
                     else:  # an approach note into the next bar's root
                         m = prog[(b + 1) % len(prog)][1] + (1 if rng.random() < 0.5 else -1)
-                    bs.add(bass(hz(m), d16 * beat / 4, v), humanize(step_time(b, s), 2), 0.42)
+                    bs.add(bass(hz(m), d16 * 1.4 * beat / 4, v), humanize(step_time(b, s), 2), 0.5)
             # drums: hard kick, clap-snare on 2 and 4, 16th hats with accents, a fill into each new section
             if full:
                 kp = spec['kick'][b % len(spec['kick'])]
@@ -436,7 +440,7 @@ def render(spec):
                     drums.add(hat(0.3, rng), humanize(step_time(b, s), 4), 0.3, pan=0.25)
                 if last_bar:
                     drums.add(riser(bar, rng), b * bar, 0.7)
-            # the lead: a mellow electric piano doubled by a muted pluck, call (A) and answer (B), sitting back in the mix
+            # the lead: a smooth guitar doubled by a muted pluck, call (A) and answer (B), sitting back in the mix
             if full or name == 'break':
                 which = 0 if name == 'A' else 1
                 if name == 'break':
@@ -453,7 +457,7 @@ def render(spec):
                     at = humanize(step_time(b, sd), 5)
                     dur = ln * beat / 4 * 0.9
                     v = rng.uniform(0.75, 0.95)
-                    x = soft_lead(hz(m), dur, v)
+                    x = guitar(hz(m), dur, v, rng)  # the melody on the same smooth guitar
                     lead.add(x, at, gain, pan=0.1)
                     if name != 'break':
                         lead.add(muted_pluck(hz(m), dur, v * 0.7, rng), at, gain * 0.5, pan=-0.15)
@@ -486,27 +490,27 @@ def render(spec):
 
 TRACKS = [
     {
-        # Menu: "Sakura Rooftops", D major, the royal road progression, a gentle bounce.
+        # Menu: "Sakura Rooftops", D major, vi-IV-I-V (the emotional anime loop), a gentle bounce.
         'name': 'menu-rooftops', 'seed': 11, 'bpm': 84,
-        'chords': [('G', 'maj9'), ('A', '7'), ('F#', 'm7'), ('B', 'm9'), ('G', 'maj9'), ('A', '7'), ('D', 'add9'), ('D', '7')],
+        'chords': [('B', 'm9'), ('G', 'maj9'), ('D', 'add9'), ('A', 'sus9'), ('B', 'm9'), ('G', 'maj9'), ('E', 'm9'), ('A', '7')],  # vi-IV-I-V, into ii-V
         'sections': [('intro', 2), ('A', 8), ('B', 8), ('break', 4), ('B2', 8)],
         'bass': [(0, 'r', 3, 1.0), (6, 'r', 2, 0.7), (10, 'o', 2, 0.7), (14, 'a', 2, 0.6)],
         'kick': [[(0, 1.0), (10, 0.85)], [(0, 1.0), (7, 0.6), (10, 0.85)]],
         'scale': [0, 2, 4, 5, 7, 9, 11], 'mel_root': NOTE['D'] + 60, 'density': 8, 'pump': 0.4,
     },
     {
-        # Match 1: "Night Shift", Eb major / C minor, driving: IV-V-iii-vi into a ii-V.
+        # Match 1: "Night Shift", Eb major, driving: a ii-V-I that falls to vi.
         'name': 'match-night-shift', 'seed': 23, 'bpm': 92, 'shaker': True,
-        'chords': [('Ab', 'maj7'), ('Bb', '7'), ('G', 'm7'), ('C', 'm9'), ('F', 'm9'), ('Bb', '7'), ('Eb', 'maj9'), ('G', '7b9')],
+        'chords': [('F', 'm9'), ('Bb', '9'), ('Eb', 'maj9'), ('C', 'm9'), ('Ab', 'maj9'), ('G', 'm7'), ('C', 'm7'), ('Bb', 'sus9')],  # ii-V-I-vi, IV-iii-vi-V
         'sections': [('A', 8), ('B', 8), ('A', 8), ('break', 4), ('B2', 8)],
         'bass': [(0, 'r', 2, 1.0), (3, 'r', 1, 0.6), (6, 'o', 2, 0.7), (10, 'r', 2, 0.9), (12, '5', 2, 0.7), (14, 'a', 2, 0.6)],
         'kick': [[(0, 1.0), (3, 0.6), (10, 0.9)], [(0, 1.0), (8, 0.7), (10, 0.9), (15, 0.5)]],
         'scale': [0, 2, 4, 5, 7, 9, 11], 'mel_root': NOTE['Eb'] + 60, 'density': 10, 'arp': [0, 2, 1, 3, 0, 2, 1, 3],
     },
     {
-        # Match 2: "Static", F major, the "two of us" turn (IV-III7-vi), bright and bouncy.
+        # Match 2: "Static", F major, vi-IV-I-V then a ii-V turnaround, bright and bouncy.
         'name': 'match-static', 'seed': 37, 'bpm': 96,
-        'chords': [('Bb', 'maj9'), ('A', '7b9'), ('D', 'm9'), ('C', 'm7'), ('Bb', 'maj9'), ('C', '7'), ('A', 'm7'), ('D', '7')],
+        'chords': [('D', 'm9'), ('Bb', 'maj9'), ('F', 'add9'), ('C', 'sus9'), ('G', 'm9'), ('C', '9'), ('A', 'm7'), ('D', 'm9')],  # vi-IV-I-V, ii-V-iii-vi
         'sections': [('A', 8), ('B', 8), ('break', 4), ('A', 8), ('B2', 8)],
         'bass': [(0, 'r', 3, 1.0), (6, 'r', 2, 0.7), (8, 'o', 2, 0.7), (11, '5', 2, 0.7), (14, 'a', 2, 0.6)],
         'kick': [[(0, 1.0), (7, 0.6), (10, 0.9)], [(0, 1.0), (10, 0.9), (13, 0.5)]],
