@@ -744,7 +744,7 @@ export const lab: ThemeFn = (ctx) => {
     pose(beast, f.time, shown.gait, caged ? 0 : shown.speed, caged ? 0 : act, u, caged, shown.sac);
     beast.root.position.set(shown.x, caged ? 0.25 + Math.sin(f.time * 0.8) * 0.12 + (phase === 1 ? Math.sin(f.time * 30) * 0.04 : 0) : 0, shown.z);
     beast.root.rotation.set(caged ? Math.sin(f.time * 0.5) * 0.1 : 0, -shown.facing, phase === 1 ? Math.sin(f.time * 17) * 0.12 : 0);
-    beast.root.scale.setScalar(caged ? 0.8 : 1.12);
+    beast.root.scale.setScalar(caged ? 0.95 : 1.46);
     beastLight.position.set(shown.x, 2.2, shown.z);
     beastLight.intensity = caged ? 0 : 9 + shown.sac * 20;
     beastPool.position.set(shown.x, 0.025, shown.z);
