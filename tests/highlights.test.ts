@@ -1,0 +1,81 @@
+import { describe, expect, test } from 'vitest';
+import { BotBrain } from '../src/bot/brain';
+import { emptyCareer, loadCareer, recordMatch, summarizeMatch } from '../src/career';
+import { config } from '../src/config';
+import { decodeCommand as decode, encodeCommand } from '../src/net/codec';
+import { hashState } from '../src/net/snapshot';
+import { killTag, multiCount, pickHighlights } from '../src/replay/highlights';
+import { MatchRecorder, type KillMoment } from '../src/replay/recorder';
+import { createGame, step } from '../src/sim/sim';
+import type { MatchRules } from '../src/sim/types';
+
+const kill = (frame: number, by: number, victim: number, extra: Partial<KillMoment> = {}): KillMoment =>
+  ({ frame, by, victim, how: 'shot', dist: 8, aimed: true, game: 0, overtime: false, decider: null, ...extra });
+
+describe('highlights', () => {
+  test('kills in a row by one player make a multi-kill and share a clip', () => {
+    const kills = [kill(1000, 0, 1), kill(1100, 0, 2), kill(1180, 0, 3), kill(5000, 1, 0)];
+    expect(multiCount(kills, 2, 60)).toBe(3);
+    expect(killTag(kills, 2, 60)).toMatch(/^TRIPLE KILL/);
+    const clips = pickHighlights(kills, 0, 60);
+    expect(clips[0].kills.length).toBe(3);
+    expect(clips[0].focus.sort()).toEqual([0, 1, 2, 3]);
+  });
+
+  test('the match-winning kill is always in, and clips come in order', () => {
+    const kills = Array.from({ length: 30 }, (_, i) => kill(1000 + i * 600, 0, 1, { how: i % 3 ? 'rail' : 'ricochet' }));
+    kills.push(kill(30_000, 1, 0, { decider: 'match' }));
+    const clips = pickHighlights(kills, 0, 60, { maxSeconds: 12 });
+    expect(clips.some((c) => c.kills.some((k) => k.decider === 'match'))).toBe(true);
+    expect(clips.map((c) => c.start)).toEqual([...clips.map((c) => c.start)].sort((a, b) => a - b));
+  });
+
+  test('no kills, no reel', () => { expect(pickHighlights([], 0, 60)).toEqual([]); });
+});
+
+describe('recorder', () => {
+  test('rebuilds any moment of a bot match exactly, and finds the kills', () => {
+    const rules: MatchRules = { mode: 'blitz', hp: 3, minutes: 1, map: 'yard' };
+    const cfg = { ...config };
+    const live = createGame({ seed: 7, players: 3, rules }, cfg);
+    const rec = new MatchRecorder(7, 3, rules, cfg);
+    const brains = live.players.map(() => new BotBrain('hard'));
+    const hashes = new Map<number, number>();
+    let kills = 0;
+    for (let f = 0; f < 60 * 600 && !rec.finished; f++) {
+      const cmds = live.players.map((_, i) => encodeCommand(brains[i].think(live, i, cfg)));
+      if (f % 997 === 0) hashes.set(f, hashState(live));
+      rec.feed(cmds);
+      // Live runs on the decoded commands, as the session does.
+      step(live, cmds.map(decode), cfg);
+      kills += live.events.filter((e) => e.type === 'eliminated').length;
+    }
+    expect(rec.finished).not.toBeNull();
+    const m = rec.finished!;
+    expect(m.kills.length).toBe(kills);
+    for (const [f, h] of hashes) if (f > 0) expect(hashState(m.stateAt(f))).toBe(h);
+  }, 30_000);
+});
+
+
+describe('career', () => {
+  test('a duel win adds up, with a head-to-head record by name', () => {
+    const mem = new Map<string, string>();
+    (globalThis as unknown as { localStorage: Storage }).localStorage = {
+      getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k),
+    } as Storage;
+    const s = createGame({ seed: 1, players: 2, rules: { mode: 'hp', hp: 3, minutes: 3 } });
+    s.score = [3, 1];
+    s.stats.kills = [3, 1]; s.stats.deaths = [1, 3]; s.stats.shots = [10, 8]; s.stats.hits = [4, 1];
+    const sum = summarizeMatch(s, 0, ['Me', 'Bob'], [false, false], [kill(10, 0, 1), kill(20, 1, 0), kill(30, 0, 1), kill(40, 0, 1)]);
+    expect(sum.result).toBe('win');
+    expect(sum.bestStreak).toBe(2);
+    expect(sum.versus).toEqual([{ name: 'Bob', result: 'win', kills: 3, deaths: 1 }]);
+    recordMatch(sum);
+    const c = recordMatch({ ...sum, result: 'loss', versus: [{ name: 'bob ', result: 'loss', kills: 0, deaths: 2 }] });
+    expect(c.matches).toBe(2);
+    expect(c.rivals.bob).toMatchObject({ wins: 1, losses: 1, kills: 3, deaths: 3 });
+    expect(loadCareer().kills).toBe(6);
+    expect(emptyCareer().matches).toBe(0);
+  });
+});
