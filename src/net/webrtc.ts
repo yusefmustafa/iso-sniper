@@ -2,10 +2,11 @@ import { joinRoom } from 'trystero';
 import { getTurnServers } from './turn';
 import type { NetMessage } from './channel';
 import { Handlers, type Mesh } from './mesh';
+import { MAX_PLAYERS } from '../sim/types';
 
 /**
  * Online transport: direct WebRTC connections between every pair of browsers
- * in a room (a full mesh, up to four).
+ * in a room (a full mesh, up to six).
  *
  * Trystero finds the other players through public Nostr relays (free, no
  * server of our own) and sets up each RTCPeerConnection. Its own data channel
@@ -22,7 +23,16 @@ import { Handlers, type Mesh } from './mesh';
 
 const APP_ID = 'snipefight.v1';
 const FAST_CHANNEL_ID = 7;
-export const MAX_ROOM = 4;
+/**
+ * Seats per room. The lobby (net/lobby.ts) turns away a seventh player itself. Trystero isn't given
+ * a maxUsers any more: at 4 it turned the 5th and 6th away, and with one set its admission holds a
+ * slot for every half-made connection and defers the handshake (2026-12-02 stress tests: with
+ * maxUsers 6 the host sat alone while the guests linked up with each other).
+ */
+export const MAX_ROOM = MAX_PLAYERS;
+
+/** After a failed connection, how long to keep trying before telling the player nobody can be reached. */
+const FAIL_GRACE_MS = 20_000;
 
 export type OnlineStatus = 'searching' | 'full' | 'failed';
 
@@ -34,6 +44,7 @@ export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void,
   const byTransport = new Map<string, string>(); // trystero peer id -> our id
   const byId = new Map<string, { tid: string; fast: RTCDataChannel | null }>();
   let closed = false;
+  let failTimer: ReturnType<typeof setTimeout> | null = null;
   let room: ReturnType<typeof joinRoom> | null = null;
   let send: ((msg: Wire, tid: string) => Promise<unknown>) | null = null;
 
@@ -42,7 +53,6 @@ export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void,
   const start = (turnConfig: Awaited<ReturnType<typeof getTurnServers>>) => {
     room = joinRoom({
       appId: APP_ID,
-      maxUsers: MAX_ROOM,
       ...(relayUrls ? { relayConfig: { urls: relayUrls } } : {}),
       ...(turnConfig.length ? { turnConfig } : {}),
       // `?forcerelay` tests the TURN relay: only relayed candidates are used.
@@ -86,7 +96,12 @@ export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void,
 
     r.onError((e) => {
       if (e.code === 'room-full') onStatus('full');
-      else if (e.code === 'peer-connect-failed' && byId.size === 0) onStatus('failed');
+      // One peer we can't reach isn't the end: with six in a room, others may still be connecting
+      // (2026-12-02 stress test: the host quit on one early failure while four guests were linking up).
+      // Give up only if we still reach nobody a while later.
+      else if (e.code === 'peer-connect-failed' && !failTimer) {
+        failTimer = setTimeout(() => { failTimer = null; if (!closed && byId.size === 0) onStatus('failed'); }, FAIL_GRACE_MS);
+      }
     });
 
   };
@@ -106,6 +121,6 @@ export function connectMesh(roomId: string, onStatus: (s: OnlineStatus) => void,
     onMessage: (cb) => h.onMessage(cb),
     onPeerJoin: (cb) => { h.join.push(cb); },
     onPeerLeave: (cb) => { h.leave.push(cb); },
-    close: () => { closed = true; void room?.leave(); },
+    close: () => { closed = true; if (failTimer) clearTimeout(failTimer); void room?.leave(); },
   };
 }

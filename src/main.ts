@@ -299,7 +299,8 @@ function goOnline(r: string, isCreator: boolean, message?: string) {
 
   const m = LOCAL_NET ? broadcastMesh(r) : connectMesh(r, (status) => {
     if (status === 'full') endOnline(FULL_MESSAGE);
-    else if (status === 'failed') endOnline('Could not connect directly to the other players (a strict network or firewall can block this). Try another network.');
+    // The host keeps its room open: someone who couldn't reach it may not be the last to try.
+    else if (status === 'failed' && !isCreator) endOnline('Could not connect directly to the other players (a strict network or firewall can block this). Try another network.');
   }, RELAYS, FORCE_RELAY);
   mesh = m;
   photos = new PhotoShare(m, myPhoto, () => {
