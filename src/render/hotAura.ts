@@ -18,8 +18,9 @@ const MAX_PARTS = 180;
 const SHELL_H = 2.25;
 
 type Look = 'surge' | 'energy' | 'color' | 'fire';
-const ARCS = 3;
-const ARC_PTS = 26;
+const ARCS = 9;
+const ARC_PTS = 34;
+const ARCS_PER_TIER = [0, 3, 5, 9]; // live at once
 
 interface Palette { core: THREE.Color; mid: THREE.Color; edge: THREE.Color }
 const GOLD: Palette = { core: new THREE.Color(1.0, 0.98, 0.88), mid: new THREE.Color(1.0, 0.86, 0.32), edge: new THREE.Color(1.0, 0.62, 0.08) };
@@ -197,16 +198,19 @@ const ARC_VERT = /* glsl */ `
   void main() {
     vAlpha = aAlpha;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = aAlpha > 0.0 ? 0.075 * uScale : 0.0;
+    gl_PointSize = aAlpha > 0.0 ? 0.2 * uScale : 0.0;
   }`;
 const ARC_FRAG = /* glsl */ `
   uniform vec3 uColor;
   varying float vAlpha;
   void main() {
+    // A hot white core with a soft glow in your colour around it.
     float d = length(gl_PointCoord * 2.0 - 1.0);
-    float a = smoothstep(1.0, 0.2, d) * vAlpha;
+    float core = smoothstep(0.4, 0.1, d);
+    float glow = smoothstep(1.0, 0.0, d);
+    float a = (core * 1.4 + glow * glow * 0.18) * vAlpha;
     if (a <= 0.01) discard;
-    gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.65) * a * 1.5, 1.0);
+    gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.3 + 0.7 * core) * a, 1.0);
   }`;
 
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const;
@@ -291,25 +295,44 @@ export class HotAuraFx {
     for (const f of this.flames) { f.age.fill(1); f.amt = 0; f.tier = 0; f.flare = 0; f.ringT = 1; }
   }
 
-  /** A jagged crackle of electricity between two points on the body (positions relative to the player). */
-  private newArc(f: Flame, k: number, tier: number) {
-    const a0 = this.rnd() * Math.PI * 2, a1 = a0 + (this.rnd() - 0.5) * 1.8;
-    const r = 0.3 + 0.08 * tier;
-    const y0 = 0.25 + 1.3 * this.rnd(), y1 = Math.max(0.1, Math.min(1.85, y0 + (this.rnd() - 0.5) * 1.1));
-    const ax = Math.cos(a0) * r, az = Math.sin(a0) * r, bx = Math.cos(a1) * r, bz = Math.sin(a1) * r;
-    // Four kinked legs, then points along them.
+  /**
+   * A jagged bolt of electricity (positions relative to the player). Three kinds: crawling over
+   * the body, leaping out into the air, and striking the floor (which throws sparks).
+   */
+  private newArc(f: Flame, k: number, tier: number, x: number, z: number) {
+    const kindRoll = this.rnd();
+    const kind = kindRoll < 0.45 ? 'body' : kindRoll < 0.75 + 0.05 * tier ? 'leap' : 'ground';
+    const a0 = this.rnd() * Math.PI * 2;
+    const r0 = 0.28 + 0.06 * tier;
+    const y0 = 0.3 + 1.35 * this.rnd();
+    let a1 = a0 + (this.rnd() - 0.5) * 2, r1 = r0, y1 = Math.max(0.1, Math.min(1.9, y0 + (this.rnd() - 0.5) * 1.2));
+    if (kind === 'leap') { a1 = a0 + (this.rnd() - 0.5) * 0.9; r1 = 0.75 + 0.25 * tier * this.rnd(); y1 = y0 + (this.rnd() - 0.3) * 0.8; }
+    if (kind === 'ground') { a1 = a0 + (this.rnd() - 0.5) * 0.7; r1 = 0.65 + 0.3 * this.rnd() + 0.1 * tier; y1 = 0.02; }
+    const ax = Math.cos(a0) * r0, az = Math.sin(a0) * r0, bx = Math.cos(a1) * r1, bz = Math.sin(a1) * r1;
+    const legs = 6;
     const kinks: number[][] = [[ax, y0, az]];
-    for (let j = 1; j < 4; j++) {
-      const t = j / 4, j2 = 0.12;
-      kinks.push([ax + (bx - ax) * t + (this.rnd() - 0.5) * j2 * 2, y0 + (y1 - y0) * t + (this.rnd() - 0.5) * j2 * 2, az + (bz - az) * t + (this.rnd() - 0.5) * j2 * 2]);
+    const jag = kind === 'body' ? 0.1 : 0.16;
+    for (let j = 1; j < legs; j++) {
+      const t = j / legs;
+      kinks.push([ax + (bx - ax) * t + (this.rnd() - 0.5) * jag * 2, y0 + (y1 - y0) * t + (this.rnd() - 0.5) * jag * 2, az + (bz - az) * t + (this.rnd() - 0.5) * jag * 2]);
     }
     kinks.push([bx, y1, bz]);
     for (let i = 0; i < ARC_PTS; i++) {
-      const u = (i / (ARC_PTS - 1)) * 4, seg = Math.min(3, Math.floor(u)), t = u - seg;
+      const u = (i / (ARC_PTS - 1)) * legs, seg = Math.min(legs - 1, Math.floor(u)), t = u - seg;
       const p = kinks[seg], q = kinks[seg + 1], o = (k * ARC_PTS + i) * 3;
       f.arcLocal[o] = p[0] + (q[0] - p[0]) * t; f.arcLocal[o + 1] = p[1] + (q[1] - p[1]) * t; f.arcLocal[o + 2] = p[2] + (q[2] - p[2]) * t;
     }
-    f.arcLife[k] = 0.05 + 0.07 * this.rnd();
+    f.arcLife[k] = 0.05 + 0.08 * this.rnd();
+    if (kind === 'ground') for (let n = 0; n < 4; n++) this.spark(f, x + bx, 0.05, z + bz);
+  }
+
+  /** A spark thrown off where a bolt strikes. */
+  private spark(f: Flame, x: number, y: number, z: number) {
+    const i = f.next; f.next = (f.next + 1) % MAX_PARTS;
+    const a = this.rnd() * Math.PI * 2, sp = 1.5 + 2.5 * this.rnd();
+    f.pos[i * 3] = x; f.pos[i * 3 + 1] = y; f.pos[i * 3 + 2] = z;
+    f.vel[i * 3] = Math.cos(a) * sp; f.vel[i * 3 + 1] = 1 + 2 * this.rnd(); f.vel[i * 3 + 2] = Math.sin(a) * sp;
+    f.age[i] = 0; f.life[i] = 0.12 + 0.12 * this.rnd(); f.size[i] = 0.14 + 0.08 * this.rnd(); f.seed[i] = this.rnd(); f.kind[i] = 1;
   }
 
   /** The current look's pick, for the character (its afterimages and glow only show with Surge). */
@@ -412,7 +435,7 @@ export class HotAuraFx {
       // Surge: the buff ring at the feet and arcs crackling over the body (more of them each tier).
       const surgeOn = surge && f.amt > 0 && !!pos && on;
       f.buff.visible = surgeOn;
-      f.arcs.visible = surgeOn && tier > 0;
+      f.arcs.visible = surgeOn;
       if (surgeOn && pos) {
         f.buff.position.set(pos.x, 0.035, pos.z);
         f.buff.scale.setScalar(1 + 0.35 * f.flare * f.flare);
@@ -426,8 +449,9 @@ export class HotAuraFx {
         f.arcClock -= dt;
         for (let k = 0; k < ARCS; k++) {
           f.arcLife[k] -= dt;
-          const want = k < tier; // tier 1: one arc at a time, tier 3: three
-          if (f.arcLife[k] <= 0 && want && f.arcClock <= 0 && this.rnd() < 0.55) { this.newArc(f, k, tier); f.arcClock = 0.03; }
+          const want = k < (ARCS_PER_TIER[tier] ?? ARCS); // more bolts each tier
+          if (f.arcLife[k] <= 0 && (want || f.flare > 0.6) && (f.arcClock <= 0 || f.flare > 0.6) && (f.flare > 0.6 || this.rnd() < 0.5)) { // a new tier: every bolt at once
+            this.newArc(f, k, tier, pos.x, pos.z); f.arcClock = 0.012; }
           const on1 = f.arcLife[k] > 0;
           for (let i = 0; i < ARC_PTS; i++) {
             const o = (k * ARC_PTS + i) * 3;
