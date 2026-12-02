@@ -108,8 +108,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 /* The logo intro: only the logo shows, centred in the menu box; then it glides up and the rest of the menu fades in
    (hud.ts sets --intro-dy and the .intro-hold class). */
 .lobby-wrap.intro-hold > .controls, .lobby-wrap.intro-hold .join > *:not(h1) { opacity: 0; visibility: hidden; }
-.lobby-wrap.intro-reveal .join h1 { transition: transform 0.7s cubic-bezier(.2,.8,.2,1); }
-.lobby-wrap.intro-reveal > .controls, .lobby-wrap.intro-reveal .join > *:not(h1) { animation: intro-reveal 0.5s ease 0.35s backwards; }
+.lobby-wrap.intro-reveal .join h1 { transition: transform 0.5s cubic-bezier(.2,.8,.2,1); }
+.lobby-wrap.intro-reveal > .controls, .lobby-wrap.intro-reveal .join > *:not(h1) { animation: intro-reveal 0.4s ease 0.2s backwards; }
 @keyframes intro-reveal { from { opacity: 0; } }
 .lobby-wrap.intro-hold .join h1 { transform: translateY(var(--intro-dy, 0px)); }
 .join .tag { margin: 4px 0 20px; color: var(--quiet); font-size: 13px; }
@@ -893,13 +893,13 @@ body.touchscreen .scope-hint { display: none; }
 /* Times are on the intro's own clock (before --d and --s): 0.18 s Phase blink, SNIPE flashes in; turn and kneel;
    0.85 s kneel shot left, FIGHT in its wake; 0.93 s hit on SNIPE; 1.12 s Phase dash back out left, the way it came.
    --d: a beat before the intro starts, so the page has settled and the eye is free; --s slows the whole intro. */
-.sf-logo.intro { --d: 0.7s; --s: 1.5; animation: sf-cam calc(1.8s * var(--s)) linear var(--d); }
+.sf-logo.intro { --d: 0.7s; --s: 1.2; animation: sf-cam calc(1.8s * var(--s)) linear var(--d); }
 .sf-logo.intro .ronin { animation: sf-show calc(1.02s * var(--s)) linear calc(var(--d) + 0.1s * var(--s)), sf-ron-pos calc(1.8s * var(--s)) steps(1, end) var(--d); }
 .sf-logo.intro .ronin .sheet { animation: sf-ron-cell calc(1.8s * var(--s)) steps(1, end) var(--d); }
 .sf-logo.intro .shell { animation: sf-shell calc(0.42s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)); }
 .sf-logo.intro .streak { animation: sf-streak calc(0.3s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)); }
 .sf-logo.intro .pwave { animation: sf-pwave calc(0.4s * var(--s)) cubic-bezier(.1,.7,.3,1) calc(var(--d) + 0.18s * var(--s)); }
-.sf-logo.intro .shell2 { animation: sf-shell calc(0.5s * var(--s)) ease-out calc(var(--d) + 1.12s * var(--s)); }
+.sf-logo.intro .shell2 { animation: sf-shell calc(0.3s * var(--s)) ease-out calc(var(--d) + 1.12s * var(--s)); }
 .sf-logo.intro .smear { animation: sf-smear calc(0.28s * var(--s)) cubic-bezier(.5,0,1,.6) calc(var(--d) + 1.12s * var(--s)); }
 .sf-logo.intro .streak2 { stroke-dasharray: 1; animation: sf-streak-out calc(0.34s * var(--s)) linear calc(var(--d) + 1.12s * var(--s)); }
 .sf-logo.intro .pwave2 { animation: sf-pwave calc(0.4s * var(--s)) cubic-bezier(.1,.7,.3,1) calc(var(--d) + 1.12s * var(--s)); }
