@@ -432,6 +432,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   background: var(--bg); text-align: center; padding: 24px; }
 .rotate b { font-size: 20px; letter-spacing: 0.06em; }
 .rotate span { color: var(--quiet); font-size: 14px; max-width: 280px; line-height: 1.5; }
+.rotate .rot-lock { width: 1.35em; height: 1.35em; vertical-align: -0.32em; color: var(--ink); }
 .rotate i { width: 46px; height: 78px; border: 3px solid var(--ink); border-radius: 9px; animation: turn 2.4s ease-in-out infinite; }
 @keyframes turn { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
 @media (orientation: portrait) { body.touchscreen.playing .rotate { display: flex; } }
@@ -559,18 +560,19 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 @media (max-width: 560px) { .score.many .round.clock { display: flex; } }
 
 
-/* Hardware acceleration off: small note at the bottom, above everything, dismissible. */
-.hwaccel { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1000; display: flex; gap: 12px;
-  align-items: flex-start; width: min(560px, calc(100vw - 32px)); padding: 12px 14px; border-radius: 12px;
-  background: rgba(10,10,11, 0.92); border: 1px solid var(--red); box-shadow: 0 8px 28px rgba(0,0,0,0.5);
-  font-size: 13px; line-height: 1.45; pointer-events: auto; cursor: default; }
-.hwaccel-text { display: flex; flex-direction: column; gap: 4px; flex: 1; }
-.hwaccel-text b { color: var(--red); }
-.hwaccel-text span { color: var(--ink); }
-.hwaccel code { -webkit-user-select: all; user-select: all; background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; }
+/* Hardware acceleration off: play is blocked (yusef 2026-12-03). A dark screen over everything with the fix. */
+.hwaccel { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px;
+  background: rgba(8,8,9, 0.94); pointer-events: auto; cursor: default; }
+.hwaccel-card { width: min(520px, 100%); padding: 24px 22px; border-radius: 14px; background: #121214; border: 1px solid var(--red);
+  box-shadow: 0 10px 36px rgba(0,0,0,0.6); display: flex; flex-direction: column; gap: 12px; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.hwaccel-card h2 { margin: 0; font-size: 20px; color: var(--red); }
+.hwaccel-card p { margin: 0; }
+.hwaccel-how { color: var(--quiet); }
+.hwaccel code { -webkit-user-select: all; user-select: all; background: rgba(255,255,255,0.08); padding: 1px 5px; border-radius: 4px; color: var(--ink); }
 .hwaccel button { font: inherit; color: var(--ink); background: rgba(255,255,255,0.1); border: 0; border-radius: 6px; cursor: pointer; }
 .hwaccel-copy { padding: 1px 8px; font-size: 12px !important; }
-.hwaccel-close { padding: 0 8px; font-size: 18px !important; line-height: 1.4; }
+.hwaccel .hwaccel-retry { align-self: flex-start; padding: 10px 18px; background: var(--red); color: #fff; font-weight: 700; }
+.hwaccel .hwaccel-skip { align-self: flex-start; background: none; padding: 0; color: var(--quiet); text-decoration: underline; }
 /* ---------------------------------------------------------------- characters in the lobby (2026-11-29) */
 /* The stage is a WebGL canvas sized by its box; a soft floor glow in your color sits behind each character. */
 .join .stage { position: relative; }

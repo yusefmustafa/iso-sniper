@@ -1,5 +1,5 @@
 // Dev only (not shipped): the link-preview card (public/og*.jpg). The real Ronin model, driven by
-// the real sim mid-sprint, over a dark arena with the title and a "1/4 players joined" pill.
+// the real sim mid-sprint, over a dark arena with the title and a "1/6 players joined" pill.
 // Open /ogcard.html?n=1 (players joined; leave it out for the plain card). tools/og-card.cjs screenshots it.
 import * as THREE from 'three';
 import { Character, makeGlintTexture } from '../render/character';
@@ -22,7 +22,7 @@ card.innerHTML = `
   <div class="copy">
     <div class="kicker">You've been challenged</div>
     <div class="logo">${logoSvg()}</div>
-    <div class="tag">Fast-paced arena shooter. Snipe your friends.</div>
+    <div class="tag">Fast-paced arena shooter.</div>
     ${joined > 0 ? `<div class="lobby"><span class="pips">${Array.from({ length: MAX_PLAYERS }, (_, i) => `<i class="${i < joined ? 'on' : ''}"></i>`).join('')}</span>
       <span class="count"><b>${joined}/${MAX_PLAYERS}</b> players joined</span><span class="live"></span></div>` : `<div class="lobby plain"><span class="count">Free online sniper duels in your browser</span></div>`}
   </div>`;

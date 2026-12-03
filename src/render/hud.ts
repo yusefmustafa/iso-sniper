@@ -111,8 +111,8 @@ export function rulesSummary(r: MatchRules): { title: string; ffa: boolean; team
     return {
       title: 'Blitz', ffa: !teams, teams, facts: [['Win', `first to ${SERIES_WINS} games`], ['Time limit', `${time} each`], ['First map', where]],
       detail: teams
-        ? `A new map every game: the first, then random ones. Every shot kills and you respawn; the team with the most kills wins the game. First team to win ${SERIES_WINS} games wins the Blitz.${teamNote}`
-        : `A new map every game: the first, then random ones. Every shot kills and you respawn; most kills wins the game. First to win ${SERIES_WINS} games wins the Blitz.`,
+        ? `One-shot, one kill. First team to win ${SERIES_WINS} games wins.`
+        : `One-shot, one kill. First to win ${SERIES_WINS} games wins.`,
     };
   }
   if (r.mode === 'pool') return { title: 'Pool Brawl', ffa: true, teams: 0, facts: [['Time limit', time]], detail: 'Shoot balls into pockets: a point for each of yours that drops. One shot kills (a point), and they come back where they fell. Fast balls slam players, maybe into a pocket. Clear your balls, then sink the 8 to win.' };
@@ -334,7 +334,7 @@ export class Hud {
     const footer = `<div class="foot"><button data-id="controls" class="linkish">Controls</button><button data-id="stats" class="linkish">Stats</button><button data-id="settings" class="linkish">Settings</button></div>`;
     let body = '';
     if (view.kind === 'menu') {
-      body = `<p class="tag">Fast-paced arena shooter. Snipe your friends.</p>
+      body = `<p class="tag">Fast-paced arena shooter.</p>
         ${profileBox(view.name, 'create', view.color, view.skin, view.photo)}
         <div class="acts">${btn('create', 'Create online match', true)}<div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Practice')}</div></div>
         ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
@@ -655,7 +655,7 @@ export class Hud {
       ...(pool ? [['Balls sunk', (i: number) => `${r.state.pool!.sunk[i]} / ${r.state.pool!.owned[i]}`], ['Kills', (i: number) => String(stats.kills[i])]] as [string, (i: number) => string][] : []),
       ['Accuracy', pct, true],
       ['Shots landed', (i) => `${stats.hits[i]} / ${stats.shots[i]}`],
-      ['Rail Gun hits', (i) => String(stats.charged[i])],
+      ['Railgun hits', (i) => String(stats.charged[i])],
       ['Longest hit', (i) => (stats.hits[i] ? `${stats.longest[i].toFixed(1)} m` : '–')],
     ];
     let table: string;
@@ -1096,7 +1096,7 @@ export class Hud {
     const fill = this.powerEl.querySelector<HTMLElement>('i')!;
     fill.style.width = `${Math.min(100, v * 100)}%`;
     fill.style.background = rail ? '#ffffff' : `hsl(${(1 - v) * 120}, 90%, 55%)`;
-    const label = rail ? 'RAIL SHOT' : `${Math.round(v * 100)}%`;
+    const label = rail ? 'RAILGUN' : `${Math.round(v * 100)}%`;
     const b = this.powerEl.querySelector('b')!;
     if (b.textContent !== label) b.textContent = label;
     this.powerEl.classList.toggle('rail', rail);
