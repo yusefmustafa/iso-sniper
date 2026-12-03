@@ -199,6 +199,28 @@ export class Sfx {
     });
   }
 
+  /** A soft air whoosh: filtered noise that swells in, sweeps up and fades. */
+  private whoosh(dur: number, gain: number) {
+    const { ctx, noise } = this;
+    const out = this.out ?? this.master;
+    if (!ctx || !out || !noise) return;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 0.9;
+    f.frequency.setValueAtTime(450 * this.rate, t);
+    f.frequency.exponentialRampToValueAtTime(1300 * this.rate, t + dur * 0.45);
+    f.frequency.exponentialRampToValueAtTime(600 * this.rate, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + dur * 0.4);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f).connect(g).connect(out);
+    src.start(t, Math.random() * 0.5, dur + 0.05);
+  }
+
   /** You got hit: the whole mix goes muffled for a moment, like your ears are ringing. */
   private muffle() {
     const { ctx, hurtTone } = this;
@@ -247,10 +269,7 @@ export class Sfx {
 
   play(events: SimEvent[], view?: AudioView) {
     if (sfxGain() === 0 || !this.ctx) return; // muted: don't build the nodes
-    // Your kills this tick: the killing hit gets the kill sound, not the plain hit tick.
     const me = view?.me ?? 0;
-    const killed = new Set<number>();
-    for (const e of events) if (e.type === 'eliminated' && e.by === me && e.player !== me) killed.add(e.player);
     for (const e of events) {
       // Place it: panned to where it is on screen, quieter further away, other players' a bit darker.
       let spot = CENTRE;
@@ -266,7 +285,7 @@ export class Sfx {
       const vary = Math.pow(10, (Math.random() * 3 - 1.5) / 20);
       this.out = this.bus(spot, UI_SOUNDS.has(e.type) ? 1 : vary);
       try {
-        this.event(e, me, killed, view);
+        this.event(e, me, view);
       } finally {
         this.out = null;
         this.rate = 1;
@@ -284,7 +303,7 @@ export class Sfx {
     this.rate = rate;
   }
 
-  private event(e: SimEvent, me: number, killed: Set<number>, view?: AudioView) {
+  private event(e: SimEvent, me: number, view?: AudioView) {
       switch (e.type) {
         case 'shot':
           if (e.railshot) {
@@ -320,8 +339,8 @@ export class Sfx {
             // The impact where it landed (quieter than before: the confirm carries it).
             this.tone({ freq: e.damage > 1 ? 70 : 110, to: 35, dur: e.damage > 1 ? 0.5 : 0.3, gain: 0.55, type: 'sine' });
             this.burst({ dur: 0.12, gain: 0.35, freq: 600, q: 1 });
-            // You hit them: a crisp bright tick (the kill sound replaces it on a killing shot).
-            if (e.by === me && !killed.has(e.player)) {
+            // You hit them: a crisp bright tick (the killing shot too).
+            if (e.by === me) {
               this.centred(() => {
                 this.tone({ freq: 2100, to: 1850, dur: 0.07, gain: 0.4, type: 'triangle' });
                 this.tone({ freq: 4200, dur: 0.05, gain: 0.12, type: 'sine' });
@@ -336,21 +355,7 @@ export class Sfx {
           this.tone({ freq: 95, to: 30, dur: 0.65, gain: 0.9, type: 'sine' });
           this.burst({ dur: 0.55, gain: 0.5, freq: 520, q: 0.5, type: 'lowpass', delay: 0.01 });
           this.burst({ dur: 0.9, gain: 0.07, freq: 2600, q: 0.6, type: 'bandpass', delay: 0.12 });
-          if (e.player === me) {
-            // You died: a falling three-note sting under the boom.
-            this.centred(() => {
-              this.notes([523, 415, 311], 0.13, 0.32, 0.16, 'triangle', 0.08);
-              this.tone({ freq: 98, to: 73, dur: 0.7, gain: 0.12, type: 'square', delay: 0.08 });
-            });
-          } else if (e.by === me) {
-            // Your kill: a heavier confirm than a hit, two bright notes up and a punch underneath.
-            this.centred(() => {
-              this.tone({ freq: 1500, dur: 0.09, gain: 0.38, type: 'triangle' });
-              this.tone({ freq: 2250, dur: 0.22, gain: 0.38, type: 'triangle', delay: 0.07 });
-              this.tone({ freq: 4500, dur: 0.14, gain: 0.08, type: 'sine', delay: 0.07 });
-              this.tone({ freq: 110, to: 45, dur: 0.25, gain: 0.5, type: 'sine' });
-            });
-          }
+          // (No chimes on a kill or your own death: yusef, 2026-12-03. The boom is enough.)
           break;
         case 'ballHit':
           // Pool Brawl: a ball slams into someone.
@@ -411,11 +416,8 @@ export class Sfx {
           break;
         }
         case 'roll':
-          // A fast cloth-and-gear whoosh, then the thump of landing out of it.
-          this.burst({ dur: 0.3, gain: 0.8, freq: 900, q: 0.7, type: 'bandpass' });
-          this.burst({ dur: 0.2, gain: 0.3, freq: 2600, q: 1, type: 'bandpass', delay: 0.04 });
-          this.tone({ freq: 140, to: 60, dur: 0.12, gain: 0.5, type: 'sine', delay: 0.24 });
-          this.burst({ dur: 0.1, gain: 0.45, freq: 300, q: 0.8, type: 'lowpass', delay: 0.24 });
+          // Just a soft whoosh: swelling in and out rather than snapping (yusef, 2026-12-03: no thump).
+          this.whoosh(0.32, 0.5);
           break;
         case 'hot':
           // Heating up: a lightning crash, bigger each tier (Zeus gets the full thunder).
