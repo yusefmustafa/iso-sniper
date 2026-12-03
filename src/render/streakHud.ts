@@ -50,6 +50,12 @@ export class StreakHud {
   update(top: number) {
     const now = performance.now();
     if (now >= this.until) { if (this.el.style.display !== 'none') this.clear(); return; }
+    // Never under the tutorial's task panel (top left): on a narrow window, drop below it.
+    const panel = document.querySelector<HTMLElement>('.tutorial .tut-card:not(.big)');
+    if (panel && panel.offsetParent) {
+      const r = panel.getBoundingClientRect(), w = this.text.offsetWidth;
+      if (window.innerWidth / 2 - w / 2 < r.right + 8 && top < r.bottom) top = r.bottom + 10;
+    }
     this.el.style.top = `${top}px`;
     if (now >= this.nextBurst && now > this.burstEnd) this.burst(now, 200 + 140 * Math.random());
     if (now < this.burstEnd) {
