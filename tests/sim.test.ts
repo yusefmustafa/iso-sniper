@@ -73,7 +73,7 @@ describe('shooting', () => {
     const g = playing();
     const t = g.players[1];
     t.x = 10; t.z = 0;
-    const r = config.playerRadius;
+    const r = config.playerRadius + config.shotHitPad; // a bullet sees the body this wide
     // A line that passes just outside the body: a normal shot misses, the beam hits.
     const z = r + config.chargedBeamRadius * 0.5;
     expect(traceShot(g, 0, 0, z, 1, 0, 0).hit).toBe(null);

@@ -25,6 +25,7 @@ export const config = {
   sprintShotPause: 0.35, // a hipfire shot interrupts a sprint for this long
   playerRadius: 0.4,
   kneelRadius: 0.3,
+  shotHitPad: 0.05, // bullets hit bodies this much wider than they stand (0.45 m standing, 0.35 kneeling; 2026-12-03, yusef: hitboxes a bit slim). Movement and collisions keep playerRadius.
 
   // Roll
   rollDistance: 5.25, // same roll time, so the roll is 5% faster
