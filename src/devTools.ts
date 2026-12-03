@@ -17,3 +17,9 @@ export const DEV_ONLY_MODES: readonly string[] = ['pool', 'eight'];
 
 /** Whether this build lets you pick or start a game mode. */
 export const modeAllowed = (mode: string): boolean => DEV_TOOLS || !DEV_ONLY_MODES.includes(mode);
+
+/**
+ * Character unlocks (src/unlocks.ts): skins open up as your total kills grow. Dev only for now, like career
+ * stats: progress is per-browser until profiles exist. Production keeps every skin open.
+ */
+export const UNLOCKS: boolean = DEV_TOOLS;
