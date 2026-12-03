@@ -1,9 +1,11 @@
-// The menu's logo intro: a pre-rendered 60 fps video (public/logo/intro.mp4, made by tools/logo-video.cjs from the live
-// CSS/SVG intro, logoSvg(true)), so it plays like a video on every device instead of animating the Ronin live.
+// The menu's logo intro: the Ronin and everything under the word is a pre-rendered 60 fps video (public/logo/intro.mp4,
+// made by tools/logo-video.cjs from logoSvg('actors')), so it plays like a video on every device instead of animating
+// the Ronin live. The word and the effects over it (crosshair, shot, sparks) are live SVG (logoSvg('overlay')) whose CSS
+// animations are paused and seeked to each video frame, so the wordmark is vector-sharp at any size (ultrawide, 4K).
 // Video has no portable alpha channel, so each frame is packed: colour (premultiplied) on top, alpha as grey below.
 // A small WebGL canvas recombines them, so the Ronin, glows and streaks are truly transparent over the menu and arena.
 
-import { INTRO_FRAME, LOGO_VIEWBOX } from './logo';
+import { INTRO_FRAME, LOGO_VIEWBOX, logoSvg } from './logo';
 
 const SRC = 'logo/intro.mp4';
 const START_DELAY_MS = 400; // a short beat after the menu appears, so the eye is free
@@ -20,6 +22,14 @@ const FRAG = 'precision mediump float; varying vec2 uv; uniform sampler2D t; voi
  */
 export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   let finished = false;
+  // The live layer: starts at the intro's first frame (nothing shown yet), then follows the video's clock.
+  const tmp = document.createElement('div');
+  tmp.innerHTML = logoSvg('overlay');
+  const overlay = tmp.firstElementChild as SVGSVGElement;
+  const seek = (sec: number) => {
+    // Re-read each time: moving the menu's node re-creates the CSS animations.
+    for (const a of overlay.getAnimations({ subtree: true })) { if (a.playState !== 'paused') a.pause(); a.currentTime = sec * 1000; }
+  };
   const canvas = document.createElement('canvas');
   canvas.className = 'sf-intro-vid';
   canvas.setAttribute('aria-hidden', 'true');
@@ -35,7 +45,7 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   const finish = () => {
     if (finished) return;
     finished = true;
-    canvas.remove(); video.remove();
+    canvas.remove(); video.remove(); overlay.remove();
     video.removeAttribute('src'); video.load();
     done();
   };
@@ -59,19 +69,20 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
-  const draw = () => {
+  const draw = (mediaTime = video.currentTime) => {
     if (finished || video.readyState < 2) return;
+    seek(mediaTime);
     if (canvas.width !== video.videoWidth) { canvas.width = video.videoWidth; canvas.height = video.videoHeight / 2; gl.viewport(0, 0, canvas.width, canvas.height); }
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
   // Draw each decoded video frame as it is presented (requestVideoFrameCallback where there is one, else every rAF).
-  type RVFC = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number };
+  type RVFC = HTMLVideoElement & { requestVideoFrameCallback?: (cb: (now: number, meta: { mediaTime: number }) => void) => number };
   const v = video as RVFC;
-  const loop = () => {
+  const loop = (_now?: number, meta?: { mediaTime: number }) => {
     if (finished) return;
-    draw();
+    draw(meta?.mediaTime);
     if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); else requestAnimationFrame(loop);
   };
   video.addEventListener('ended', () => { draw(); finish(); }, { once: true });
@@ -79,7 +90,8 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   // The menu re-renders around the logo by moving its node, and taking a video out of the page pauses it: carry on.
   video.addEventListener('pause', () => { if (!finished && !video.ended && video.currentTime > 0) setTimeout(() => { if (!finished) video.play().catch(finish); }, 0); });
   wrap.prepend(canvas);
-  wrap.append(video);
+  wrap.append(overlay, video);
+  seek(0);
   // Start a beat after the menu shows (play() waits for enough data; iOS only loads once play() is called). The
   // give-up clock only runs from the play() call, so a page busy booting (and firing timers late) doesn't skip it.
   setTimeout(() => {
