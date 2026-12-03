@@ -60,14 +60,12 @@ describe('the Haunted Manor', () => {
     expect(p.hp).toBe(2);
   });
 
-  it('two bullets put one down, and they stop shots', () => {
+  it('one bullet puts one down, and they stop shots', () => {
     const g = blitz();
     step(g, idle(g));
     const z = g.horde!.z[2];
     Object.assign(z, { on: 1, phase: 1, x: 6, z: 3, hp: ZOMBIE.hp, act: ZAct.Stagger, actTicks: 999 });
     expect(traceShot(g, 0, 0, 3, 1, 0, 0).dist).toBeCloseTo(6 - ZOMBIE.body, 3);
-    hurtZombie(g, config, 2, 1, 0, 3);
-    expect(z.on).toBe(1);
     hurtZombie(g, config, 2, 1, 0, 3);
     expect(z.on).toBe(0);
     expect(traceShot(g, 0, 0, 3, 1, 0, 0).dist).toBeGreaterThan(8);
@@ -126,7 +124,14 @@ describe('Haunted Manor power-ups', () => {
     expect(drops).toBeGreaterThan(0);
   });
 
-  it('zombies are 5% faster (2.31 m/s)', () => {
-    expect(ZOMBIE.speed).toBeCloseTo(2.31);
+  it('zombies are 15% faster again (2.66 m/s), still slower than a walk, and die in one shot', () => {
+    expect(ZOMBIE.speed).toBeCloseTo(2.31 * 1.15, 2);
+    expect(ZOMBIE.speed).toBeLessThan(config.walkSpeed ?? 4.7);
+    expect(ZOMBIE.hp).toBe(1);
+  });
+
+  it('drop a power-up half the time, never 3 dry kills in a row', () => {
+    expect(config.zombieDropChance).toBe(0.5);
+    expect(config.zombieDropDry).toBe(2);
   });
 });

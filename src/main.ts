@@ -1489,8 +1489,9 @@ function applyPowerupSettings() {
   config.pickupInterval = { few: 20, normal: 14, lots: 9, old: 10 }[settings.pickupRate];
   config.pickupFirstDelay = settings.pickupRate === 'old' ? 6 : 9;
   config.pickupMax = { few: 1, normal: 2, lots: 3, old: 2 }[settings.pickupRate];
-  config.zombieDropChance = { few: 0.18, normal: 0.25, lots: 0.35, old: 0.35 }[settings.pickupRate];
-  config.zombieDropDry = settings.pickupRate === 'old' || settings.pickupRate === 'lots' ? 3 : 4;
+  // Manor zombie drops buffed 2026-12-03 (yusef): 50% a kill, never 3 dry kills in a row.
+  config.zombieDropChance = { few: 0.35, normal: 0.5, lots: 0.65, old: 0.35 }[settings.pickupRate];
+  config.zombieDropDry = { few: 3, normal: 2, lots: 1, old: 3 }[settings.pickupRate];
   config.phaseDistance = { short: 6, normal: 7, long: 8.5 }[settings.phaseDistance];
   config.phaseSlide = { slight: 0.5, short: 1.1, medium: 1.2, long: 2.2 }[settings.phaseSlideLen];
   config.phaseTime = { slight: 0.12, short: 0.16, medium: 0.21, long: 0.34 }[settings.phaseSlideLen];
