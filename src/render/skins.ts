@@ -36,11 +36,12 @@ const HUMAN: Prof = {
   f: [0.105, 0.095, 0.095, 0.108, 0.132, 0.152, 0.158, 0.15, 0.125, 0.09, 0.06],
   b: [0.1, 0.09, 0.09, 0.1, 0.12, 0.134, 0.14, 0.134, 0.115, 0.085, 0.058],
 };
+// Santa's round belly (drawing only: the hitbox is the sim's, the same for every skin).
 const BELLY: Prof = {
   y: TY,
-  r: [0.17, 0.18, 0.19, 0.19, 0.19, 0.205, 0.225, 0.228, 0.205, 0.15, 0.066],
-  f: [0.13, 0.17, 0.2, 0.205, 0.19, 0.17, 0.162, 0.15, 0.125, 0.09, 0.06],
-  b: [0.11, 0.105, 0.105, 0.11, 0.125, 0.136, 0.14, 0.134, 0.115, 0.085, 0.058],
+  r: [0.2, 0.215, 0.225, 0.225, 0.218, 0.222, 0.232, 0.232, 0.21, 0.152, 0.066],
+  f: [0.17, 0.235, 0.275, 0.28, 0.255, 0.21, 0.175, 0.155, 0.128, 0.09, 0.06],
+  b: [0.13, 0.13, 0.13, 0.13, 0.135, 0.14, 0.142, 0.135, 0.116, 0.085, 0.058],
 };
 const APE: Prof = {
   y: TY,
@@ -412,10 +413,9 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     add(u, tp(-PI, PI, 0.97, 1.625, 0.004, 0), team);
     add(u, tp(-0.07, 0.07, 1.0, 1.58, 0.012, 0.014, 0, 0.006), fur); // the fur placket down the front
     add(u, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu); return torsoAt(P, a, lerp(1.56, 1.63, vv), o + 0.03 + 0.005 * shag(a * 2, vv)); }, 22, 2, 0, 0.03, true), fur); // collar
-    hipBand(0.07, 0.14, 0.205 + 0.005, 0.22, belt, 0.016);
-    add(m, rbox(0.022, 0.085, 0.1, 0.01), gold, [0.215, HY + 0.105, 0]);
-    add(m, rbox(0.024, 0.05, 0.06, 0.008), belt, [0.218, HY + 0.105, 0]);
-    hipBand(-0.02, 0.07, 0.205, 0.225, team, 0.014);
+    add(u, tp(-PI, PI, 1.0, 1.07, 0.012, 0.016), belt); // the belt rides under the belly
+    { const bp = torsoAt(P, 0, 1.035, 0.03); add(u, rbox(0.022, 0.085, 0.1, 0.01), gold, bp, [0, 0, -0.35]); add(u, rbox(0.024, 0.05, 0.06, 0.008), belt, [bp[0] + 0.004, bp[1], 0], [0, 0, -0.35]); }
+    hipBand(-0.02, 0.1, 0.19, 0.245, team, 0.014);
     humanHead(true, fur);
     for (const s of [-1, 1]) add(h, ball(0.026, 0.02, 0.02, 8, 6), cheek, at(0.082, -0.012, s * 0.05));
     add(h, ball(0.024, 0.024, 0.024, 8, 6), cheek, at(0.104, -0.008, 0));
@@ -428,11 +428,11 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     add(h, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu); return [hc[0] - 0.02 + (0.124 + o + 0.006 * shag(a * 2, vv)) * Math.cos(a), hc[1] + lerp(0.035, 0.1, vv), hc[2] + (0.114 + o) * Math.sin(a)]; }, 22, 2, 0, 0.03, true), fur);
     add(h, ball(0.045, 0.045, 0.045, 10, 8), fur, hatPath(1));
     buildLegs((leg, side, thigh, shin) => {
-      thigh([0.11, 0.108, 0.096, 0.08, 0.072], -T, 0.02, 0, 0, team);
+      thigh([0.122, 0.118, 0.104, 0.086, 0.076], -T, 0.02, 0, 0, team);
       add(leg.knee, ball(0.074, 0.074, 0.074, 12, 9), team);
       shin(LEG_C, -SH + 0.1, -0.01, 0.006, 0, team);
-      skirt(leg.hip, side, 0.0, -0.17, [0.205, 0.225], [0.23, 0.25], team);
-      skirt(leg.hip, side, -0.15, -0.22, [0.233, 0.255], [0.243, 0.262], fur, 0.03, 0.004); // the coat's fur hem
+      skirt(leg.hip, side, 0.02, -0.17, [0.19, 0.245], [0.235, 0.27], team);
+      skirt(leg.hip, side, -0.15, -0.22, [0.24, 0.274], [0.248, 0.28], fur, 0.03, 0.004); // the coat's fur hem
       // Shiny black boots with a fur cuff.
       shin([0.074, 0.074, 0.074, 0.07, 0.066, 0.068], -SH + 0.02, -SH + 0.18, 0.004, 0.01, bootM);
       add(leg.knee, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu); return [(0.084 + o) * Math.cos(a), -SH + lerp(0.15, 0.21, vv), (0.084 + o) * Math.sin(a)]; }, 16, 1, 0, 0.02, true), fur);
