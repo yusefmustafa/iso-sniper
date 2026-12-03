@@ -9,7 +9,7 @@ import { hotTier } from '../sim/hot';
 import { StreakHud } from './streakHud';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
-import { PALETTE } from '../colors';
+import { PALETTE, swatchHex } from '../colors';
 import { GUNS, SKINS, skinName } from '../skins';
 import { photoFromFile } from '../profile';
 import { logoSvg } from './logo';
@@ -177,14 +177,14 @@ const usePips = (left: number, max: number) => Array.from({ length: Math.max(max
 /** The compact color button under your character; it opens the color panel. No label: just the color dot. */
 const colorButton = (current: number, label?: string) => {
   const c = PALETTE[current] ?? PALETTE[0];
-  return `<button class="color-btn${label ? '' : ' dot'}" data-id="colorpanel" style="--c:${hex(c.hex)}" aria-haspopup="dialog" title="Change your color" aria-label="Change your color (${c.name})">
+  return `<button class="color-btn${label ? '' : ' dot'}" data-id="colorpanel" style="--c:${hex(c.hex)};--s:${hex(swatchHex(current))}" aria-haspopup="dialog" title="Change your color" aria-label="Change your color (${c.name})">
     <i aria-hidden="true"></i>${label ? `<span>${label}</span><small aria-hidden="true">▾</small>` : ''}</button>`;
 };
 
 /** Front screen: one button for your whole look, your color's dot and your skin's name. It opens the Locker. */
 const lookButton = (color: number, skin: string) => {
   const c = PALETTE[color] ?? PALETTE[0];
-  return `<button class="color-btn look" data-id="colorpanel" style="--c:${hex(c.hex)}" aria-haspopup="dialog" title="Change your look"
+  return `<button class="color-btn look" data-id="colorpanel" style="--c:${hex(c.hex)};--s:${hex(swatchHex(color))}" aria-haspopup="dialog" title="Change your look"
     aria-label="Change your look (${c.name}, ${escapeHtml(skinName(skin))})"><i aria-hidden="true"></i><span>${escapeHtml(skinName(skin))}</span><small aria-hidden="true">▾</small></button>`;
 };
 /** A Locker card's picture: the skin in your color (public/skins, made by tools/skin-thumbs.cjs). */
@@ -552,7 +552,7 @@ export class Hud {
     const cur = PALETTE[ctx.current] ?? PALETTE[0];
     const colors = `<div class="color-grid" role="radiogroup" aria-label="Player color">${PALETTE.map((c, i) => {
       const taken = ctx.taken.includes(i) && i !== ctx.current;
-      return `<button data-color="${i}" style="--c:${hex(c.hex)}" role="radio" aria-checked="${i === ctx.current}" ${taken ? 'disabled' : ''}
+      return `<button data-color="${i}" style="--c:${hex(c.hex)};--s:${hex(swatchHex(i))}" role="radio" aria-checked="${i === ctx.current}" ${taken ? 'disabled' : ''}
         title="${c.name}${taken ? ' (taken)' : ''}" aria-label="${c.name}${taken ? ' (taken)' : ''}"><i></i></button>`;
     }).join('')}</div>`;
     const skins = `<div class="skin-grid" role="radiogroup" aria-label="Your skin">${SKINS.map((k) =>
@@ -562,6 +562,7 @@ export class Hud {
         ? '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>'
         : '<svg class="rifle" viewBox="0 0 64 24" aria-hidden="true"><path d="M2 11h7l2-3h20l2-3h10v3h6v2h12v3H50v2h-6l-3 5h-6l2-5H22l-6 7H8l3-7H2z"/></svg>'}<span>${escapeHtml(g.name)}</span></div>`).join('')}</div>`;
     this.colorPanel.style.setProperty('--c', hex(cur.hex));
+    this.colorPanel.style.setProperty('--s', hex(swatchHex(ctx.current)));
     this.colorPanel.innerHTML = `<div class="locker-head"><p class="locker-title">Your look</p><span class="locker-now"><i></i>${escapeHtml(cur.name)} · ${escapeHtml(skinName(ctx.skin))}</span>
       <button class="locker-done" data-done>Done</button></div>
       <div class="locker-body"><p class="eyebrow">Player Color</p>${colors}<p class="eyebrow">Skin</p>${skins}

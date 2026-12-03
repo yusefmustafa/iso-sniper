@@ -143,7 +143,9 @@ const NAME_KEY = 'snipefight:name';
 let myName = BOT ? (params.get('name') && !nameError(params.get('name')!) ? cleanName(params.get('name')!) : pickBotName([])) : (() => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } })();
 // The bot shares the player's browser storage when it runs in a popup: never overwrite their name.
 const COLOR_KEY = 'snipefight:color';
-let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ?? 0); return isColor(c) ? c : 0; } catch { return 0; } })();
+// 9-15 were dark colors on dev for a day (Navy, Forest, Maroon, Plum, Brown, Olive, Black): map them to the nearest color.
+const RETIRED_COLORS: Record<number, number> = { 9: 1, 10: 2, 11: 0, 12: 5, 13: 8, 14: 4, 15: 7 };
+let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ?? 0); return isColor(c) ? c : RETIRED_COLORS[c] ?? 0; } catch { return 0; } })();
 /** Your skin (the Locker, src/skins.ts): kept in this browser, sent to the room. */
 let mySkin = BOT ? DEFAULT_SKIN : loadSkin();
 const saveColor = (c: number) => { myColor = c; if (BOT) return; try { localStorage.setItem(COLOR_KEY, String(c)); } catch { /* not saved */ } };
