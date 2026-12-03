@@ -5,8 +5,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const url = process.argv[2] || 'http://localhost:5173/poselab.html';
 const skins = ['raptor', 'cowboy', 'ape', 'hobo', 'santa', 'wizard', 'fishbowl', 'farmer', 'dino', 'alien'];
-const colors = [0xe8202a, 0x3dd6ff, 0x7ee05a, 0xff6fd8, 0xffd84a, 0xa98bff, 0x2ee6b8, 0xeef1f6, 0xff8a3d,
-  0x5b7cf0, 0x47a865, 0xc23a52, 0xa45ad6, 0xb5824e, 0xa3ad4a, 0x9ba3b0]; // src/colors.ts PALETTE hex (recolor maps dark picks to their body)
+const colors = [0xe8202a, 0x2fb4e0, 0x5cb848, 0xe05cbc, 0xe8c040, 0x9278e8, 0x26c49c, 0xd8dce4, 0xe8782f]; // src/colors.ts PALETTE hex
 const first = Number(process.argv[3] || 0);
 (async () => {
   fs.mkdirSync('public/skins', { recursive: true });
