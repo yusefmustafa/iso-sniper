@@ -804,7 +804,7 @@ function practiceEnded() {
 function startPractice() {
   leaveOnline();
   analytics.setRoom(null);
-  if (!MAPS[sb.map] || sb.map === 'table') sb.map = 'yard';
+  if (!MAPS[sb.map] || sb.map === 'table' || sb.map === 'range') sb.map = 'yard'; // Practice's Firing Range is 'yard'
   state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, DEV_TOOLS, sb.map); // test power-ups (FPS Railgun): dev builds only
   const home = state.arena.spawns[0];
   aimPoint = { x: home.x + 10, z: home.z + 5 }; // until the cursor moves in the game: open ground in front of you
@@ -913,7 +913,7 @@ function sandboxAction(a: string) {
     // Practice on another map: start over there (the targets go; it's a new field).
     const list = PRACTICE_MAPS.map((m) => m.id);
     const i = Math.max(0, list.indexOf(sb.map));
-    sb.map = MAPS[arg] && arg !== 'table' ? arg : list[(i + (arg === 'prev' ? -1 : 1) + list.length) % list.length];
+    sb.map = MAPS[arg] && arg !== 'table' && arg !== 'range' ? arg : list[(i + (arg === 'prev' ? -1 : 1) + list.length) % list.length];
     saveSandbox();
     startPractice();
     return;
