@@ -16,7 +16,7 @@ export interface BoltStyle { halo: number; haloA: number; stroke: number; thick:
 /** Zeus's sky bolts: heavy. */
 export const HEAVY: BoltStyle = { halo: 2.4, haloA: 0.3, stroke: 1.5, thick: 0.7 };
 /** Lightning crawling over a hot player (yusef: the heavy look was too hectic there): a slim halo, a light flare. */
-export const CALM: BoltStyle = { halo: 1.7, haloA: 0.2, stroke: 0.45, thick: 0.35 };
+export const CALM: BoltStyle = { halo: 1.35, haloA: 0.12, stroke: 0.2, thick: 0.2 };
 
 export interface StrikeOpts { depth?: number; forks?: number; subForks?: boolean; rough?: number }
 
