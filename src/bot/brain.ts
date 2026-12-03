@@ -55,6 +55,12 @@ const SKILLS: Record<BotLevel, Skill> = {
   hard: { reaction: 0.16, aimTime: [0.3, 0.6], aimError: 0.05, settle: 0.18, dodge: 3, turnRate: 16, railDodge: 4, hipRange: 6, wallbang: 1, bank: true, hazardSense: 0.8, railAware: 0.85, grenadeAware: 1, grenadeError: 0.45, grenadeLead: 1 },
 };
 
+/**
+ * The tutorial's bots (yusef 2026-12-03: "nooby", they shoot at everyone but miss a lot): slow to react,
+ * long shaky aims that barely settle, no hip fire, rarely dodge, no tricks.
+ */
+const NOOB: Skill = { reaction: 0.9, aimTime: [1.1, 1.9], aimError: 0.3, settle: 3, dodge: 0.15, turnRate: 3, railDodge: 0.2, hipRange: 0, wallbang: 0, bank: false, hazardSense: 0.3, railAware: 0.1, grenadeAware: 0.2, grenadeError: 2.5, grenadeLead: 0 };
+
 /** What a power-up is worth to the bot (0..~1.2) before distance. */
 const PICKUP_VALUE: Record<PowerupKind, number> = { railshot: 1.2, shield: 1.1, grenade: 1, phase: 0.7, ricochet: 0.6, tripwire: 0.6, fpsrail: 0 };
 
@@ -140,8 +146,8 @@ export class BotBrain {
   private lobT = 0; // seconds the target has been lined up for a lob
   private seenGrenades = new Map<number, boolean>(); // grenade id -> did we notice it
 
-  constructor(level: BotLevel = 'normal') {
-    this.skill = SKILLS[level];
+  constructor(level: BotLevel | 'noob' = 'normal') {
+    this.skill = level === 'noob' ? NOOB : SKILLS[level];
   }
 
   think(state: GameState, me: number, cfg: Config = defaultConfig): Command {

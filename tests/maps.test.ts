@@ -6,7 +6,7 @@ import { clearSpot } from '../src/sim/powerups';
 import { CREEK, HELI, POOL_HALL } from '../src/sim/maps';
 import { cellIndex, flowTo, navGrid } from '../src/bot/nav';
 import { hashState, cloneState } from '../src/net/snapshot';
-import { emptyCommand, MAP_IDS, cleanRules, type Arena } from '../src/sim/types';
+import { emptyCommand, MAP_IDS, cleanRules, type Arena, type MoverDef } from '../src/sim/types';
 
 const R = 0.4;
 
@@ -179,6 +179,19 @@ describe('maps', () => {
     expect(rayToWorld(g.arena, -6, 0, 1, 0, 12)).toBeCloseTo(6 - HELI.size / 2);
   });
 
+  it('Highrise: the crash kills over 1.3x the wreck, still on the pad, and the wreck stays 4.2 m cover', () => {
+    expect(HELI.danger).toBe(1.3);
+    const half = (HELI.size / 2) * HELI.danger;
+    expect(Math.hypot(Math.abs(HELI.from.x) + half, half)).toBeLessThan(6.2 * 0.9); // inside the pad's yellow ring
+    for (const [z, dies] of [[3.0, true], [3.7, false]] as const) {
+      const g = createGame({ seed: 3, rules: { mode: 'hp', hp: 3, minutes: 1, map: 'highrise' } });
+      const idle = () => g.players.map(() => emptyCommand());
+      const park = () => { g.players[0].x = -14; g.players[0].z = 0; g.players[1].x = HELI.from.x; g.players[1].z = z; g.players[1].invulnTicks = 0; };
+      while (g.tick < HELI.crash + 2) { if (g.tick < HELI.crash - 1) park(); step(g, idle()); }
+      expect(g.players[1].hp < 3).toBe(dies); // 3.0 m from its middle: safe before (2.1 m half-width), not now
+    }
+  });
+
   it('Forest creek: no wading, the log bridges are the only way over, and bots can path across them', () => {
     for (const players of [2, 6]) {
       const a = staticArena('forest');
@@ -276,23 +289,75 @@ describe('maps', () => {
     expect(g.score[0]).toBe(0);
   });
 
-  it('The Bull charges every 10 s, down one lane and then back up the other', () => {
+  it('a wrestler comes through the ropes every 15 s, the lanes and directions taking turns', () => {
     const a = defaultArena(2, 'ring');
-    const m = a.movers![0];
-    const onMat = (t: number) => Math.abs(moverAt(m, t).x) < a.width / 2;
-    const runs: { t: number; z: number; hx: number }[] = [];
-    for (let t = 1; t < 4 * 3600; t++) if (onMat(t) && !onMat(t - 1)) { const at = moverAt(m, t); runs.push({ t, z: at.z, hx: at.hx }); }
-    expect(runs.length).toBe(23);
-    expect(runs[0].t).toBeGreaterThanOrEqual(180 + 600); // 10 s into play (he starts off the mat), not during the countdown
-    expect(runs[0].t).toBeLessThan(180 + 620);
-    runs.forEach((r, i) => {
-      if (i) expect(r.t - runs[i - 1].t).toBe(600);
-      expect(r.z).toBeCloseTo(i % 2 ? -2.18 : 2.18); // the lanes take turns,
-      expect(r.hx).toBe(i % 2 ? -1 : 1); // each run the other one turned round
+    const ms = a.movers!.filter((m) => m.kind === 'bull');
+    const onMat = (m: MoverDef, t: number) => Math.abs(moverAt(m, t).x) < a.width / 2;
+    const acts: { t: number; z: number; n: number }[] = [];
+    for (let t = 1; t < 4 * 3600; t++) {
+      const entering = ms.filter((m) => onMat(m, t) && !onMat(m, t - 1));
+      if (!entering.length) continue;
+      const at = moverAt(entering[0], t);
+      acts.push({ t, z: at.z, n: entering.length });
+    }
+    expect(acts.length).toBe(16); // 4 min: 15.1 acts (was 23 runs every 10 s for one wrestler, two of them)
+    expect(acts[0].t).toBeGreaterThanOrEqual(180 + 600); // 10 s into play, not during the countdown
+    expect(acts[0].t).toBeLessThan(180 + 620);
+    acts.forEach((r, i) => {
+      if (i) expect(r.t - acts[i - 1].t).toBe(900);
+      expect(r.n).toBe(i % 3 === 2 ? 2 : 1); // every third act is a fight: both come in at once
     });
-    // He's across the mat in a few seconds.
-    let t = runs[0].t; while (onMat(t)) t++;
-    expect((t - runs[0].t) / 60).toBeLessThan(4);
+    // Over a cycle each lane is used as often, each way.
+    const lanes = acts.slice(0, 6).map((r) => Math.sign(r.z));
+    expect(lanes.filter((z) => z > 0).length).toBe(3);
+  });
+
+  it('in a fight they collide in the middle, and the winner throws the other out down the lane', async () => {
+    const { RING_SHOW, FIGHT } = await import('../src/sim/maps');
+    const a = defaultArena(2, 'ring');
+    const ms = a.movers!.filter((m) => m.kind === 'bull');
+    const f = RING_SHOW.find((x) => x.fight)!;
+    const win = ms[f.who], lose = ms[1 - f.who];
+    // They meet in the middle of the lane,
+    const w = moverAt(win, f.t + FIGHT.meet), l = moverAt(lose, f.t + FIGHT.meet);
+    expect(Math.abs(w.x - l.x)).toBeCloseTo(1.5, 1);
+    expect(Math.abs(w.x + l.x) / 2).toBeLessThan(0.1);
+    // stand there locked up (no harm in that),
+    expect(moverMoving(win, f.t + FIGHT.meet + 10)).toBe(false);
+    // and the loser flies out past the ropes on the winner's side of travel.
+    const out = moverAt(lose, f.t + FIGHT.fly - 1);
+    expect(out.x * f.d).toBeGreaterThan(a.width / 2);
+    expect(moverMoving(lose, f.t + FIGHT.lift + 10)).toBe(false); // held up overhead
+    expect(moverMoving(lose, f.t + FIGHT.hold + 10)).toBe(true); // thrown
+    // The winner flexes, then runs back out the way he came.
+    expect(moverMoving(win, f.t + FIGHT.hold + 20)).toBe(false);
+    expect(moverAt(win, f.t + FIGHT.out - 1).x * f.d).toBeLessThan(-a.width / 2 + 3);
+  });
+
+  it('the lighting rig drops onto the mat mid-round, kills whoever is under it, and stays as cover', async () => {
+    const { RIG } = await import('../src/sim/maps');
+    const g = createGame({ seed: 5, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'ring' } });
+    g.phase = 'playing';
+    const rig = g.arena.movers!.find((m) => m.kind === 'truss')!;
+    const land = rig.keys![2];
+    expect(land.t).toBe(RIG.fall);
+    const p = g.players[0];
+    g.players[1].x = 15; g.players[1].z = 8;
+    let died = false;
+    while (g.tick - (rig.offset ? -rig.offset : 0) < RIG.fall + 5 && !died) {
+      p.x = land.x; p.z = land.z + 0.1; p.invulnTicks = 0;
+      step(g, [emptyCommand(), emptyCommand()]);
+      if (g.events.some((e) => e.type === 'eliminated' && e.player === 0)) died = true;
+    }
+    expect(died).toBe(true);
+    // Afterwards it just sits there.
+    expect(moverMoving(rig, RIG.fall + 60)).toBe(false);
+    expect(moverAt(rig, RIG.fall + 3000).x).toBeCloseTo(land.x);
+  });
+
+  it('the wrestler show starts over each round', () => {
+    const g = createGame({ seed: 3, players: 2, rules: { mode: 'hp', hp: 3, minutes: 1, map: 'ring' } });
+    expect(g.arena.movers!.every((m) => m.once)).toBe(true);
   });
 
   describe('Pool Hall', () => {
@@ -381,19 +446,3 @@ describe('maps', () => {
   });
 });
 
-describe('Wrestling Ring tag team', () => {
-  it('The Bull and The Surge take turns: never on the mat together, nobody on it before the Bull', async () => {
-    const { BULL, SURGE, BULL_FIRST } = await import('../src/sim/maps');
-    const { moverAt } = await import('../src/sim/arena');
-    const onMat = (m: typeof BULL, t: number) => Math.abs(moverAt(m, t).x) < 19;
-    let entries = 0, prev = false;
-    for (let t = 0; t < BULL_FIRST + 20 * 60; t++) {
-      const b = onMat(BULL, t), s = onMat(SURGE, t);
-      expect(b && s).toBe(false);
-      if (t < BULL_FIRST) { expect(b).toBe(false); expect(s).toBe(false); }
-      if ((b || s) && !prev) entries++;
-      prev = b || s;
-    }
-    expect(entries).toBe(4); // one every 5 s
-  });
-});

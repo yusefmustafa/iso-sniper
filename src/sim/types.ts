@@ -81,7 +81,7 @@ export interface PlayerState {
   streak: number; // kills in a row since this player last died (sim/hot.ts: 'hot' tiers)
 }
 
-/** A lightning strike the Zeus storm has called: it shows its mark on the floor, then hits when `ticks` reaches 0. */
+/** A lightning strike the hot streak's storm has called: it shows its mark on the floor, then hits when `ticks` reaches 0. */
 export interface Strike {
   id: number;
   owner: number; // whose storm (they and their team are never stunned)
@@ -199,6 +199,11 @@ export interface MoverDef {
    */
   harmless?: boolean;
   /**
+   * While it moves, it runs into players over a box this many times its own (the Highrise
+   * helicopter's crash and landing, 1.3x: yusef 2026-12-03). Its cover stays its own size.
+   */
+  danger?: number;
+  /**
    * Instead of a steady speed along `path`, where it is at given ticks of the period (the first
    * at tick 0), in between in a straight line. A pool ball struck by an unseen cue (Pool Hall):
    * resting, then rolling fast and slowing to a stop. `path` is unused then. A keyed mover only
@@ -281,7 +286,7 @@ export type SimEvent =
   | { type: 'boltReady'; player: number }
   | { type: 'roll'; player: number }
   | { type: 'hot'; player: number; tier: number; streak: number } // a kill streak reached a new hot tier (1..3)
-  | { type: 'stormMark'; strike: number; owner: number; x: number; z: number; ticks: number } // Zeus called a strike here
+  | { type: 'stormMark'; strike: number; owner: number; x: number; z: number; ticks: number } // a lightning strike was called here
   | { type: 'stormStrike'; strike: number; owner: number; x: number; z: number; hits: number[] } // it hit (hits: everyone stunned)
   | { type: 'kneel'; player: number }
   | { type: 'roundStart'; round: number }
@@ -494,7 +499,7 @@ export interface GameState {
   wires: Tripwire[]; // tripwires strung across the map
   rails: RailTrail[]; // Rail Gun trails still burning
   grenades: Grenade[]; // grenades in the air (owner -1: the Lab creature's acid)
-  strikes?: Strike[]; // Zeus storm strikes called and waiting to hit (hot streak tier 3)
+  strikes?: Strike[]; // lightning strikes called and waiting to hit (hot streak tier 3)
   beast?: BeastState; // the Lab's creature (sim/beast.ts), on that map only
   horde?: HordeState; // the Haunted Manor's zombies (sim/zombies.ts), on that map only
   waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
@@ -536,6 +541,8 @@ export interface SandboxRules {
   testPads?: boolean;
   /** Health a Practice dummy starts and respawns with. Missing means 1 (one shot). Bots and you keep maxHp. */
   dummyHp?: number;
+  /** Health sandbox bots start and respawn with (the tutorial's one-shot bots). Missing means maxHp. */
+  botHp?: number;
   /** Practice Range only: the pop-up targets you can shoot (sim/rangeTargets.ts). */
   targets?: RangeTarget[];
 }

@@ -1,14 +1,16 @@
-/* Power-up names: Rajdhani Bold, a condensed tactical sans (SIL OFL), bundled. See render/uiFont.ts. */
-@font-face { font-family: 'Rajdhani'; font-style: normal; font-weight: 700; font-display: swap;
-  src: url('./assets/fonts/rajdhani-latin-700-normal.woff2') format('woff2'); }
-:root { --tac-font: 'Rajdhani', 'Bahnschrift', 'Arial Narrow', sans-serif; }
+/* The game's typeface: Jersey 10, a chunky pixel face (SIL OFL), bundled, the same as the logo (yusef 2026-12-03: "use it
+   for everything"). One weight only: declared for every weight so bold text uses it as drawn (no smeared fake bold), and
+   scaled up (size-adjust) so text set for a normal sans comes out about the same size. See render/uiFont.ts. */
+@font-face { font-family: 'Jersey 10'; font-style: normal; font-weight: 100 900; font-display: block; size-adjust: 125%;
+  src: url('./assets/fonts/jersey-10-latin-400-normal.woff2') format('woff2'); }
+:root { --tac-font: 'Jersey 10', 'Bahnschrift', 'Arial Narrow', sans-serif; }
 :root { --ink: #f4f4f4; --quiet: #9a9a9a; --bg: #0d0d0e; --red: #e8202a; --red-hi: #ff3b44; }
 * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea { -webkit-user-select: text; user-select: text; }
 /* No double-tap zoom anywhere (iOS ignores user-scalable=no); menus can still scroll. */
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink);
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none; }
+  font-family: 'Jersey 10', system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none; }
 #game { display: block; position: fixed; inset: 0; cursor: crosshair; }
 .hud { position: fixed; inset: 0; pointer-events: none; }
 
@@ -493,6 +495,9 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .join .code-entry[hidden] { display: none; }
 .join .code-entry { margin-top: 10px; }
 .join .foot { display: flex; justify-content: center; gap: 22px; margin-top: 18px; }
+.join button.gear { display: inline-grid; place-items: center; min-width: 32px; }
+.join button.gear svg { width: 20px; height: 20px; fill: currentColor; display: block; transition: transform 0.3s; }
+.join button.gear:hover svg, .join button.gear:focus-visible svg { transform: rotate(45deg); }
 .join button.linkish { width: auto; margin: 0; padding: 4px 2px; background: none; border: 0; border-radius: 0; color: var(--quiet);
   font-size: 13px; font-weight: 600; letter-spacing: 0.04em; }
 .join button.linkish:hover { color: var(--ink); background: none; }
@@ -518,8 +523,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   .join h1 { font-size: 28px; }
   .join h1 .sf-logo-wrap { max-width: 290px; }
   .join .profile { gap: 12px; }
-  .join .profile .model { width: 112px; }
-  .join .profile .stage { width: 101px; height: 131px; }
+  .join .profile .stage { width: 101px; min-height: 131px; }
 }
 
 /* Room: invite box on top, one row for open seats, Leave in the footer. */
@@ -597,12 +601,14 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .join .stage .stage-canvas.spin { cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .join .stage .stage-canvas.spin.dragging { cursor: grabbing; }
 /* Front screen: your character with the color button under it; photo and name beside. */
-.join .profile { display: flex; gap: 16px; align-items: center; text-align: left; }
-.join .profile .model { flex: none; width: 132px; display: flex; flex-direction: column; align-items: center; }
-.join .profile .stage { width: 119px; height: 151px; border-radius: 12px;
+.join .profile { display: flex; gap: 16px; align-items: stretch; text-align: left; }
+/* The character card runs the full height of the column beside it, so both columns share a top and bottom edge. */
+.join .profile .stage { flex: none; width: 119px; min-height: 151px; border-radius: 12px;
   background: radial-gradient(ellipse 60% 22% at 50% 88%, color-mix(in srgb, var(--c) 34%, transparent), transparent 70%),
     linear-gradient(to bottom, rgba(255,255,255,0.03), rgba(255,255,255,0.06)); }
-.join .profile .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.join .profile .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; justify-content: center; }
+/* Look button and photo: one row with a shared left edge (the name box's), wrapping to two when the column is narrow. */
+.join .profile .kit { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .join .profile .me { position: relative; flex: none; }
 .join .profile .avatar.big { width: 56px; height: 56px; }
 .join .profile .unphoto { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; margin: 0; padding: 0; border-radius: 50%;
@@ -627,10 +633,9 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .join .lineup { isolation: isolate; }
 .join .lineup .col b { color: var(--c); font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
 .join .lineup .col .color-btn { margin: 0; }
-/* Front screen: one look button (your color's dot and your skin's name) under your character. */
-.join .profile .looks { display: flex; justify-content: center; margin-top: 8px; max-width: 100%; }
-.join .profile .looks .color-btn.look { margin: 0; height: 36px; max-width: 132px; }
-.join .profile .looks .color-btn.look span { overflow: hidden; text-overflow: ellipsis; }
+/* Front screen: one look button (your color's dot and your skin's name) beside your character, under your name. */
+.join .profile .color-btn.look { margin: 0; height: 44px; max-width: 160px; }
+.join .profile .color-btn.look span { overflow: hidden; text-overflow: ellipsis; }
 /* The Locker: color, skin and gun, in a floating card under the button (scrolls when the screen is short). */
 .color-panel { position: fixed; z-index: 30; width: min(344px, calc(100vw - 16px)); padding: 0; border-radius: 14px; overflow: hidden; display: flex;
   background: #101218; border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 16px 48px rgba(0,0,0,0.6);
@@ -678,8 +683,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .color-grid button:focus-visible { outline: 2px solid rgba(255,255,255,0.6); outline-offset: 1px; }
 /* A phone on its side: smaller character and lineup. */
 @media (max-height: 520px) {
-  .join .profile .model { width: 104px; }
-  .join .profile .stage { width: 94px; height: 112px; }
+  .join .profile .stage { width: 94px; min-height: 96px; }
   .join .profile .avatar.big { width: 44px; height: 44px; }
   .join .profile .who { gap: 8px; }
   .join .lineup .stage { height: 112px; }
@@ -905,11 +909,16 @@ body.touchscreen .scope-hint { display: none; }
   .results .card.final-card table.ffa th { font-size: 11px; padding-right: 6px; }
 }
 
-/* Snipefight logo: the console wordmark SNIPEFIGHT (JetBrains Mono ExtraBold, outlined), white.
-   Markup from render/logo.ts, made by tools/logo-gen.py. The menu plays a one-time intro first (see below). */
+/* Snipefight logo: the wordmark "snipefight" (Jersey 10, outlined), white, with a red reticle as the first i's dot that
+   keeps slowly turning. Markup from render/logo.ts, made by tools/logo-gen.py. The menu plays a one-time intro first (see below). */
 .sf-logo { display: block; width: 100%; height: auto; color: var(--ink, #f4f4f4); }
 .sf-logo .l { fill: currentColor; }
 .sf-logo.intro { overflow: visible; }
+.sf-logo .ret { color: var(--red, #e8202a); }
+.sf-logo .ret path { fill: currentColor; }
+.sf-logo .ret-mv, .sf-logo .ret-spin { transform-box: fill-box; transform-origin: center; }
+.sf-logo .ret-spin { animation: sf-ret-spin 9s linear infinite; }
+@keyframes sf-ret-spin { to { transform: rotate(360deg); } }
 
 /* The menu plays the intro as a pre-rendered video drawn into a WebGL canvas (render/logoIntro.ts), laid over the
    logo's spot. The frames cover INTRO_FRAME (render/logo.ts), wider than the word so the Ronin can run past both ends;
@@ -937,10 +946,7 @@ body.touchscreen .scope-hint { display: none; }
 .sf-logo .sparks { fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; }
 .sf-logo .sparks path { stroke-dasharray: 0.18 2; stroke-dashoffset: 0.18; opacity: 0; }
 .sf-logo .snipe, .sf-logo .fight { transform-box: fill-box; transform-origin: center; }
-.sf-logo .xhair { fill: none; stroke: #e8202a; stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center;
-  filter: drop-shadow(0 0 4px #e8202a); }
-.sf-logo .xhair .xi { stroke-width: 1.5; opacity: 0.7; }
-.sf-logo .xhair .xd { fill: #e8202a; stroke: none; }
+.sf-logo.intro .ret { filter: drop-shadow(0 0 4px #e8202a); }
 
 /* Times are on the intro's own clock (before --d and --s): 0.18 s Phase blink, SNIPE flashes in; turn and kneel;
    0.6 s to 1.3 s the Rail Gun charge, held long so it reads; 1.3 s kneel shot left, FIGHT in its wake; 1.38 s hit on SNIPE; 1.57 s Phase dash back out left, the way it came.
@@ -962,7 +968,7 @@ body.touchscreen .scope-hint { display: none; }
   animation-delay: calc(var(--d) + var(--t) * var(--s)); }
 .sf-logo.intro .snipe { animation: sf-blink-kick calc(0.25s * var(--s)) ease-out calc(var(--d) + 0.18s * var(--s)), sf-knock calc(0.34s * var(--s)) cubic-bezier(.2,.9,.3,1.2) calc(var(--d) + 1.38s * var(--s)); }
 .sf-logo.intro .word { animation: sf-hot calc(0.5s * var(--s)) ease-out calc(var(--d) + 1.38s * var(--s)); }
-.sf-logo.intro .xhair { animation: sf-xhair calc(0.85s * var(--s)) ease-out calc(var(--d) + 0.6s * var(--s)); }
+.sf-logo.intro .ret-mv { animation: sf-xhair calc(2.25s * var(--s)) linear var(--d) both; }
 .sf-logo.intro .charge { animation: sf-charge calc(0.7s * var(--s)) ease-in calc(var(--d) + 0.6s * var(--s)); }
 .sf-logo.intro .sight { animation: sf-sight calc(0.68s * var(--s)) linear calc(var(--d) + 0.62s * var(--s)); }
 .sf-logo.intro .muzzle { animation: sf-pop calc(0.16s * var(--s)) ease-out calc(var(--d) + 1.3s * var(--s)); }
@@ -971,11 +977,17 @@ body.touchscreen .scope-hint { display: none; }
 .sf-logo.intro .sparks path { animation: sf-spark calc(0.45s * var(--s)) cubic-bezier(.1,.8,.3,1) calc(var(--d) + 1.38s * var(--s)); }
 .sf-logo.intro .sparks path:nth-child(odd) { animation-duration: calc(0.6s * var(--s)); }
 
-/* The scope crosshair on SNIPE (0.6 s to 1.45 s): it spins in, locks and tightens through the charge, flashes white at the shot (1.3 s),
-   and collapses into the hit (1.38 s). */
-@keyframes sf-xhair { 0% { opacity: 0; transform: scale(2.4) rotate(-60deg); } 19% { opacity: 1; transform: scale(0.95) rotate(0deg); }
-  26% { opacity: 1; transform: scale(1); stroke: #e8202a; } 82% { opacity: 1; transform: scale(0.86) rotate(0deg); stroke: #e8202a; }
-  83% { stroke: #fff; transform: scale(0.72); } 91% { opacity: 1; transform: scale(0.8); } 100% { opacity: 0; transform: scale(0.4); } }
+/* The scope reticle (on the intro's whole 2.25 s clock): it spins in onto the first i's dot (0.6 s), locks and tightens
+   through the charge, flashes white at the shot (1.3 s), and at the hit (1.38 s) snaps down into being the dot. --rk
+   (from logo-gen.py) is its size while it locks on. */
+@keyframes sf-xhair { 0%, 26.6% { opacity: 0; transform: scale(calc(var(--rk) * 2.6)) rotate(-90deg); }
+  34% { opacity: 1; transform: scale(calc(var(--rk) * 0.95)); color: #e8202a; }
+  37% { transform: scale(var(--rk)); }
+  57.7% { transform: scale(calc(var(--rk) * 0.86)); color: #e8202a; }
+  57.8% { transform: scale(calc(var(--rk) * 0.72)); color: #fff; }
+  61.3% { transform: scale(0.7); color: #fff; }
+  65% { transform: scale(1.25); color: #fff; }
+  71%, 100% { opacity: 1; transform: none; color: #e8202a; } }
 /* The Rail Gun charge at the muzzle while the crosshair locks (0.6 s to the shot at 1.3 s): a red glow that swells and flickers faster. */
 @keyframes sf-charge { 0% { opacity: 0; transform: scale(0.3); } 30% { opacity: 0.7; transform: scale(0.8); } 50% { opacity: 0.45; }
   65% { opacity: 0.9; transform: scale(1.2); } 75% { opacity: 0.55; } 85% { opacity: 1; transform: scale(1.5); } 92% { opacity: 0.7; }
@@ -1169,11 +1181,11 @@ body.attract:not(.playing) .attract-bg { display: block; }
   .join.front { width: min(660px, 100%); padding: 10px 16px 6px; }
   .join.front h1 .sf-logo-wrap { max-width: 190px; }
   .join.front .tag { margin: 2px 0 8px; font-size: 12px; }
+  /* Two clean columns: the character card, as tall as the name box plus the look/photo row beside it. */
   .join.front .profile { gap: 14px; }
-  .join.front .profile .model { width: auto; flex-direction: row; align-items: flex-end; gap: 8px; }
-  .join.front .profile .stage { width: 78px; height: 96px; }
-  .join.front .profile .model .color-btn { margin: 0; }
-  .join.front .profile .who { gap: 6px; }
+  .join.front .profile .stage { width: 84px; }
+  .join.front .profile .who { gap: 8px; }
+  .join.front .profile .kit { flex-wrap: nowrap; }
   .join.front .acts { display: flex; gap: 8px; margin-top: 8px; }
   .join.front .acts > button { flex: 1.2; margin: 0; }
   .join.front .acts > .row2 { flex: 2; gap: 8px; }
@@ -1189,6 +1201,8 @@ body.attract:not(.playing) .attract-bg { display: block; }
 @media (pointer: coarse) {
   .join button, .join input.name, .join .code-entry input { min-height: 44px; }
   .join button.linkish { min-height: 44px; padding: 0 12px; }
+  .join button.gear { min-width: 44px; }
+  .join button.gear svg { width: 22px; height: 22px; }
   .join button.color-btn.dot { width: 44px; height: 44px; }
   .join .profile .avatar.big { width: 44px; height: 44px; }
   .join .profile .photo-hint { min-height: 44px; display: inline-flex; flex-direction: column; justify-content: center; }
@@ -1203,7 +1217,6 @@ body.attract:not(.playing) .attract-bg { display: block; }
   .results button.choose-map { padding: 0 14px; }
   .vol-widget .vol-mute { min-width: 44px; min-height: 44px; }
   .color-panel button[data-color] { min-width: 0; min-height: 44px; }
-  .join .profile .looks .color-btn.look { height: 44px; }
   .color-panel .locker-done { min-height: 40px; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
@@ -1332,3 +1345,63 @@ body.touchscreen .results .card.six table.ffa td { font-size: 13px; }
 body.touchscreen .results .card.six table.ffa tr.main td { font-size: 18px; }
 body.touchscreen .results .card.six table.ffa tr.who td { max-width: 58px; font-size: 11px; }
 @media (max-height: 520px) { .results .card.six.final-card .card-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); } }
+
+/* The first-time tutorial (src/tutorial.ts): a task card top left while you play (where the Firing Range panel goes), or a card in the middle
+   (the game paused behind a light scrim) that explains something and waits for Continue. */
+.tutorial { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+.tutorial.hide { visibility: hidden; }
+.tut-card { position: absolute; top: calc(14px * var(--hs) + env(safe-area-inset-top)); left: calc(14px * var(--hs));
+  width: min(calc(420px * var(--hs)), calc(100vw - 24px)); padding: calc(10px * var(--hs)) calc(14px * var(--hs)) calc(12px * var(--hs));
+  border-radius: calc(12px * var(--hs)); background: rgba(10,10,11,0.8); border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 8px 30px rgba(0,0,0,0.45); }
+.tut-card.pop { animation: tut-pop 0.28s cubic-bezier(0.2, 1.5, 0.4, 1); }
+@keyframes tut-pop { from { opacity: 0.3; margin-top: -6px; } to { opacity: 1; margin-top: 0; } }
+.tut-top { display: flex; align-items: center; gap: calc(10px * var(--hs)); }
+.tut-sections { display: flex; gap: calc(10px * var(--hs)); font: 700 calc(11px * var(--hs)) / 1 var(--tac-font); letter-spacing: 0.12em; text-transform: uppercase; }
+.tut-sections i { font-style: normal; color: rgba(255,255,255,0.3); }
+.tut-sections i[data-state='done'] { color: var(--quiet); }
+.tut-sections i[data-state='now'] { color: var(--red-hi); }
+.tut-skip { margin-left: auto; pointer-events: auto; font-family: inherit; font-size: calc(12px * var(--hs)); font-weight: 600; line-height: 1; color: var(--quiet);
+  background: none; border: 0; padding: calc(4px * var(--hs)) 0 calc(4px * var(--hs)) calc(8px * var(--hs)); cursor: pointer; white-space: nowrap; }
+.tut-skip:hover { color: var(--ink); }
+.tut-main { display: flex; align-items: center; gap: calc(10px * var(--hs)); margin-top: calc(8px * var(--hs)); flex-wrap: wrap; }
+.tut-title { display: block; font: 700 calc(24px * var(--hs)) / 1 var(--tac-font); letter-spacing: 0.04em; text-transform: uppercase; }
+.tut-main kbd { font-family: inherit; font-size: calc(13px * var(--hs)); font-weight: 600; line-height: 1; padding: calc(5px * var(--hs)) calc(8px * var(--hs));
+  border-radius: calc(6px * var(--hs)); background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.14); white-space: nowrap; }
+.tut-main em { margin-left: auto; font: 700 calc(22px * var(--hs)) / 1 var(--tac-font); font-style: normal; color: var(--red-hi); }
+.tut-card p { margin: calc(6px * var(--hs)) 0 0; font-size: calc(14px * var(--hs)); line-height: 1.4; color: #d6d6d6; }
+.tut-bar { height: calc(3px * var(--hs)); margin-top: calc(8px * var(--hs)); border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; position: relative; }
+.tut-bar::after { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--fill, 0)); background: var(--red); }
+/* A card: in the middle, bigger, with Continue. */
+.tut-card.ok { border-color: rgba(120,220,140,0.7); }
+.tut-tick { color: #7be08f; margin-right: 0.35em; }
+.tut-card.big { cursor: pointer; }
+/* Phones: the tutorial's card has the top right corner, so your power-up cards wait (the card says what they do),
+   and while a card is up the controls dim: they do nothing until you continue. */
+body.touchscreen.in-tutorial .held { display: none !important; }
+body.tut-carded .touch { opacity: 0.25; }
+.tut-scrim { position: absolute; inset: 0; background: rgba(6,6,8,0.45); pointer-events: auto; }
+.tut-card.big { top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(calc(460px * var(--hs)), calc(100vw - 24px)); padding: calc(16px * var(--hs)) calc(20px * var(--hs)); pointer-events: auto; }
+.tut-card.big .tut-title { margin-top: calc(12px * var(--hs)); font-size: calc(30px * var(--hs)); }
+.tut-card.big p { font-size: calc(16px * var(--hs)); margin-top: calc(8px * var(--hs)); }
+.tut-go { display: flex; align-items: center; gap: calc(12px * var(--hs)); margin-top: calc(14px * var(--hs)); }
+.tut-go button { font: inherit; font-weight: 700; font-size: calc(15px * var(--hs)); padding: calc(9px * var(--hs)) calc(22px * var(--hs)); border-radius: calc(8px * var(--hs));
+  border: 0; background: var(--red); color: #fff; cursor: pointer; }
+.tut-go button:hover { background: var(--red-hi); }
+.tut-go kbd { font-family: inherit; font-size: calc(12px * var(--hs)); font-weight: 600; line-height: 1; padding: calc(5px * var(--hs)) calc(8px * var(--hs)); border-radius: calc(5px * var(--hs));
+  color: var(--quiet); border: 1px solid rgba(255,255,255,0.22); }
+/* While a card is up it has the screen: the streak banner would only repeat it. */
+body.tut-carded .streak-hud { visibility: hidden; }
+/* Phones: the small task card is one title and one line. Skip lives on the cards and in the menu. */
+body.touchscreen .tut-card:not(.big) .tut-top { display: none; }
+body.touchscreen .tut-card:not(.big) .tut-main { margin-top: 0; }
+/* A phone: the task card top right (out of the way of your start and your thumbs), smaller. */
+body.touchscreen .tut-card:not(.big) { top: calc(8px + env(safe-area-inset-top)); left: auto; right: calc(10px + env(safe-area-inset-right)); transform: none; width: min(330px, 46vw); padding: 8px 12px 10px; }
+body.touchscreen .tut-card:not(.big) .tut-title { font-size: 19px; }
+body.touchscreen .tut-card:not(.big) p { font-size: 12px; line-height: 1.35; }
+body.touchscreen .tut-card:not(.big) .tut-sections { display: none; }
+body.touchscreen .tut-card.big { padding: 12px 16px; }
+body.touchscreen .tut-card.big .tut-title { font-size: 24px; margin-top: 8px; }
+body.touchscreen .tut-card.big p { font-size: 14px; }
+body.touchscreen .tut-skip { font-size: 13px; padding: 12px 4px 12px 14px; margin: -6px 0; }
+body.touchscreen .tut-go button { padding: 12px 28px; font-size: 16px; }
+body.touchscreen .tut-card.pop:not(.big) { animation: none; }

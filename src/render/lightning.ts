@@ -13,7 +13,7 @@ const BRANCH_DEPTH = 3;
 
 /** How dramatic a field's bolts are: halo width and strength, the return-stroke flare, thickness noise. */
 export interface BoltStyle { halo: number; haloA: number; stroke: number; thick: number }
-/** Zeus's sky bolts: heavy. */
+/** The storm's sky bolts: heavy. */
 export const HEAVY: BoltStyle = { halo: 2.4, haloA: 0.3, stroke: 1.5, thick: 0.7 };
 /** Lightning crawling over a hot player (yusef: the heavy look was too hectic there): a slim halo, a light flare. */
 export const CALM: BoltStyle = { halo: 1.35, haloA: 0.12, stroke: 0.2, thick: 0.2 };

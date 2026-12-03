@@ -31,7 +31,7 @@ let logoIntroPlayed = (() => {
 })();
 const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${logoSvg(false)}</span>`;
 let introPlaying = false;
-/** True while the one-time logo intro plays (the menu music waits for it). */
+/** True while the one-time logo intro plays. */
 export const logoIntroBusy = () => introPlaying;
 /**
  * While the intro plays, the menu shows only the logo, centred in the menu box (.intro-hold on the lobby wrap; the rest
@@ -302,6 +302,7 @@ export class Hud {
 
   /** The front screen: name, create a match link or join one, the ready-up room, or practice. */
   showLobby(view: LobbyView) {
+    if (this.lobbyWrap.style.display !== 'flex') this.clearMatch();
     this.lobbyWrap.style.display = 'flex';
     this.join.classList.add('lobby');
     this.score.style.display = 'none';
@@ -320,25 +321,29 @@ export class Hud {
       <label class="name-label" for="name">Your name</label>
       <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
       <p class="name-error"></p>${btn(action, label, true)}`;
-    // Front screen and invite: your character with its color button under it; photo (tap to change) and name beside it.
+    // Front screen and invite: your character on the left; beside it your name, then your look (color + skin) and photo.
+    // The look and photo controls share one row when there's room (a phone on its side) and stack when there isn't.
     const profileBox = (name: string, action: string, color: number, skin: string, photo: string | null) => `
       <div class="profile">
-        <div class="model"><div class="stage" style="--c:${hex(PALETTE[color]?.hex ?? 0xffffff)}"></div><div class="looks">${lookButton(color, skin)}</div></div>
+        <div class="stage" style="--c:${hex(PALETTE[color]?.hex ?? 0xffffff)}"></div>
         <div class="who">
           <label class="eyebrow" for="name">Your name</label>
           <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
-          <div class="photo-line"><div class="me">${avatar(photo, name || '?', 'big pick', 'data-id="pickphoto" role="button" tabindex="0" title="Add or change your photo (optional)"')}
+          <div class="kit">${lookButton(color, skin)}
+            <div class="photo-line"><div class="me">${avatar(photo, name || '?', 'big pick', 'data-id="pickphoto" role="button" tabindex="0" title="Add or change your photo (optional)"')}
             ${photo ? '<button class="unphoto" data-id="removephoto" title="Remove photo" aria-label="Remove photo">✕</button>' : ''}</div>
             <span class="photo-hint" data-id="pickphoto" role="button" tabindex="0">${photo ? 'Change photo' : 'Add a photo<br><small>optional</small>'}</span></div>
+          </div>
         </div>
       </div>
       <p class="name-error"></p>`;
-    const footer = `<div class="foot"><button data-id="controls" class="linkish">Controls</button>${CAREER_STATS ? '<button data-id="stats" class="linkish">Stats</button>' : ''}<button data-id="settings" class="linkish">Settings</button></div>`;
+    // Settings is just a gear at the end of the link row.
+    const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button>${CAREER_STATS ? '<button data-id="stats" class="linkish">Stats</button>' : ''}<button data-id="settings" class="linkish gear" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button></div>`;
     let body = '';
     if (view.kind === 'menu') {
-      body = `<p class="tag">Fast-paced arena shooter.</p>
+      body = `<p class="tag">Fast-paced arena sniping game.</p>
         ${profileBox(view.name, 'create', view.color, view.skin, view.photo)}
-        <div class="acts">${btn('create', 'Create online match', true)}<div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Practice')}</div></div>
+        <div class="acts">${btn('create', 'Create online match', true)}<div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Firing Range')}</div></div>
         ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
         ${modeAllowed('eight') ? `<button data-id="eightpractice" class="linkish pool-practice">New: practice 8-Ball vs a bot</button>` : ''}
         <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
@@ -594,7 +599,7 @@ export class Hud {
     if (!btn) return;
     const r = btn.getBoundingClientRect();
     // On the front screen, keep your character (the preview) in view: beside it, not over it.
-    const model = btn.closest('.model')?.getBoundingClientRect();
+    const model = btn.closest('.profile')?.querySelector('.stage')?.getBoundingClientRect();
     const p = this.colorPanel;
     const pw = p.offsetWidth, ph = p.offsetHeight;
     const vw = window.innerWidth, vh = window.innerHeight, m = 8;
@@ -850,14 +855,14 @@ export class Hud {
   }
 
   /** The Esc menu: big and centered while the mouse is free during a match. */
-  setPause(view: { note: string; skip?: boolean; on: (id: string) => void } | null) {
+  setPause(view: { note: string; skip?: boolean; tutorial?: boolean; on: (id: string) => void } | null) {
     this.pause.style.display = view ? 'flex' : 'none';
     if (!view) { this.pauseKey = null; return; }
-    const pk = `${view.note}|${view.skip ? 1 : 0}`;
+    const pk = `${view.note}|${view.skip ? 1 : 0}|${view.tutorial ? 1 : 0}`;
     if (this.pauseKey === pk) return;
     this.pauseKey = pk;
     this.pause.innerHTML = `<div class="card"><h1>MENU</h1>${view.note ? `<p class="hint">${escapeHtml(view.note)}</p>` : ''}
-      <button data-id="resume" class="primary">Resume</button><button data-id="settings">Settings</button>${view.skip ? '<button data-id="skip">Auto-win game (dev)</button>' : ''}<button data-id="leave">Leave match</button></div>
+      <button data-id="resume" class="primary">Resume</button>${view.tutorial ? '<button data-id="skiptutorial">Skip tutorial</button>' : ''}<button data-id="settings">Settings</button>${view.skip ? '<button data-id="skip">Auto-win game (dev)</button>' : ''}<button data-id="leave">Leave match</button></div>
       <div class="controls"></div>`;
     this.wireControls(this.pause.querySelector<HTMLElement>('.controls')!);
     this.pause.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => view.on(b.dataset.id!)));
@@ -945,7 +950,29 @@ export class Hud {
     this.net.classList.toggle('warn', warn);
   }
 
+  /**
+   * Takes down everything a match put up: the win/round banner and its sub line, the "Waiting for…" note,
+   * the streak banner, the kill feed, the respawn ring and the 8-Ball power meter. Only update() fades
+   * these out, and the menu never calls it, so leaving during one (say, right after winning a Blitz
+   * game) would leave it showing behind the menu, or flash it again at the start of the next match.
+   */
+  clearMatch() {
+    this.bannerUntil = 0;
+    this.banner.style.opacity = this.sub.style.opacity = '0';
+    this.banner.classList.remove('pop');
+    this.waitKey = '';
+    this.waitNote.textContent = '';
+    this.waitNote.style.opacity = '0';
+    this.streak.clear();
+    this.feedEl.replaceChildren();
+    this.youRing.classList.remove('go');
+    this.youAlive = false;
+    this.youPhase = null;
+    if (this.powerEl) this.powerEl.style.display = 'none';
+  }
+
   hideJoin() {
+    this.clearMatch();
     this.lobbyKey = '';
     this.scoreKey = '';
     this.feedEl.replaceChildren();
@@ -1036,7 +1063,7 @@ export class Hud {
       const label = labels[i] ?? '';
       if (who.textContent !== label) who.textContent = label;
       // One-hit Blitz has nothing to count, so no pips.
-      const max = playerStartHp(state, p.dummy);
+      const max = playerStartHp(state, p.dummy, undefined, p.id);
       const html = max > 1 ? Array.from({ length: max }, (_, h) => `<span data-on="${h < p.hp}"></span>`).join('') : '';
       if (pips.innerHTML !== html) pips.innerHTML = html;
       // Power-ups this player holds: the badge and a pip per use left.

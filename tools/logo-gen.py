@@ -1,5 +1,6 @@
-"""Snipefight logo: the console wordmark SNIPEFIGHT in JetBrains Mono ExtraBold (SIL OFL), white, plus its one-time intro.
-   Outlines the glyphs so no font load is needed. Regenerates src/render/logo.ts and public/favicon.svg.
+"""Snipefight logo: the wordmark "snipefight" in lowercase Jersey 10 (SIL OFL, a chunky pixel face), white, with a red
+   sniper reticle as the dot of the first i; plus its one-time intro. Outlines the glyphs so no font load is needed.
+   Regenerates src/render/logo.ts and public/favicon.svg.
    Needs: pip install fonttools brotli, and tools/logo-frames.json (from tools/logo-frames.py).
    Usage: python3 tools/logo-gen.py   then re-render the intro video with tools/logo-video.cjs."""
 import json, math, os
@@ -7,39 +8,89 @@ from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.boundsPen import BoundsPen
+from fontTools.pens.recordingPen import DecomposingRecordingPen
 
 REPO = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-FONT = TTFont(f'{REPO}/src/assets/fonts/jetbrains-mono-latin-800-normal.woff2')
+FONT = TTFont(f'{REPO}/src/assets/fonts/jersey-10-latin-400-normal.woff2')
 GS = FONT.getGlyphSet(); CMAP = FONT.getBestCmap()
-CAP = FONT['OS/2'].sCapHeight            # 730 units
-ADV = FONT['hmtx'][CMAP[ord('S')]][0]   # monospaced: 600 units
+S = 0.16                                 # viewBox units per font unit: one pixel of the face (75 units) = 12
 RED = '#e8202a'
 r1 = lambda v: f'{v:.1f}'.rstrip('0').rstrip('.')
 
 
-def glyph(ch, s, x, base):
-    t = (s, 0, 0, -s, x, base)
-    pen = SVGPathPen(GS, ntos=r1); GS[CMAP[ord(ch)]].draw(TransformPen(pen, t))
-    bp = BoundsPen(GS); GS[CMAP[ord(ch)]].draw(TransformPen(bp, t))
-    return pen.getCommands(), bp.bounds
+def contours(ch):
+    rec = DecomposingRecordingPen(GS); GS[CMAP[ord(ch)]].draw(rec)
+    out, cur = [], []
+    for op, args in rec.value:
+        cur.append((op, args))
+        if op in ('closePath', 'endPath'): out.append(cur); cur = []
+    return out
 
 
-def wordmark(text, cap_px, pad, tracking=-0.02):
-    """[(path, bounds)] per letter, and the box (width, height) with `pad` all round."""
-    s = cap_px / CAP; em = 1000 * s; step = ADV * s + tracking * em
-    base = pad + cap_px
-    letters = [glyph(ch, s, pad + i * step, base) for i, ch in enumerate(text)]
-    return letters, pad + len(text) * step - tracking * em + pad, base + pad
+def draw(cs, pen):
+    for c in cs:
+        for op, args in c: getattr(pen, op)(*args)
+
+
+def glyph(ch, x, base, drop_dot=False):
+    """(path, bounds, dot bounds) of a letter at x on the baseline. drop_dot: an i without its dot."""
+    t = (S, 0, 0, -S, x, base)
+    cs = contours(ch); dot = None
+    if drop_dot:
+        def top(c):
+            bp = BoundsPen(GS); draw([c], bp); return bp.bounds[1]
+        d = max(cs, key=top); cs = [c for c in cs if c is not d]
+        bp = BoundsPen(GS); draw([d], TransformPen(bp, t)); dot = bp.bounds
+    pen = SVGPathPen(GS, ntos=r1); draw(cs, TransformPen(pen, t))
+    bp = BoundsPen(GS); draw(cs, TransformPen(bp, t))
+    return pen.getCommands(), bp.bounds, dot
 
 
 # ---------------------------------------------------------------- wordmark geometry (viewBox units)
-PAD, CAPW = 8, 100
-letters, VW, VH = wordmark('SNIPEFIGHT', CAPW, PAD)
-base = PAD + CAPW
-CY = PAD + CAPW / 2
-L0 = letters[0][1][0]                  # left edge of the S
-TX = letters[9][1][2]                  # right edge of the T
-BX = L0 - 30                           # where the intro's layout is measured from (it was the old bracket's edge)
+TEXT, PAD = 'snipefight', 8
+XH = FONT['OS/2'].sxHeight * S            # 96
+ASC = 750 * S                             # f h t: 120
+DESC = 150 * S                            # p g: 24
+RET_R = 28                                # the reticle's radius
+RET_SW = RET_R * 0.24                     # its stroke
+RET_OUT = RET_R + RET_SW * 0.9            # its ticks poke out to here
+# The dot of the first i is the reticle: centred over the dot it replaces, lifted clear of the stem.
+_, _, dot0 = glyph('i', 0, 0, True)
+_, ib, _ = glyph('i', 0, 0, True)
+RET_LIFT = -ib[1] + RET_OUT + 6           # baseline to reticle centre
+base = PAD + max(ASC, RET_LIFT + RET_OUT)
+letters, dots, x = [], {}, PAD
+for k, ch in enumerate(TEXT):
+    d, b, dt = glyph(ch, x, base, drop_dot=(k == 2))
+    letters.append((d, b))
+    if dt: dots[k] = dt
+    x += GS[CMAP[ord(ch)]].width * S
+VW, VH = x + PAD, base + DESC + PAD
+RX = (dots[2][0] + dots[2][2]) / 2       # the reticle's centre
+RY = base - RET_LIFT
+
+
+def reticle_path(cx, cy, r=RET_R):
+    """The reticle as one filled path (nonzero, every piece wound the same way): ring, four ticks, centre dot."""
+    sw = r * 0.24; ro, ri = r, r - sw
+    circ = lambda R, sweep: (f'M{r1(cx + R)} {r1(cy)}A{r1(R)} {r1(R)} 0 1 {sweep} {r1(cx - R)} {r1(cy)}'
+                             f'A{r1(R)} {r1(R)} 0 1 {sweep} {r1(cx + R)} {r1(cy)}Z')
+    d = circ(ro, 1) + circ(ri, 0)
+    tw, a, b = sw * 0.9, r + sw * 0.9, r - sw * 0.6 - r * 0.62   # tick width, outer and inner reach
+    rect = lambda x0, y0, x1, y1: f'M{r1(x0)} {r1(y0)}H{r1(x1)}V{r1(y1)}H{r1(x0)}Z'
+    d += rect(cx + b, cy - tw / 2, cx + a, cy + tw / 2) + rect(cx - a, cy - tw / 2, cx - b, cy + tw / 2)
+    d += rect(cx - tw / 2, cy - a, cx + tw / 2, cy - b) + rect(cx - tw / 2, cy + b, cx + tw / 2, cy + a)
+    d += circ(sw * 0.55, 1)
+    return d
+
+
+L0 = letters[0][1][0]                  # left edge of the s
+TX = letters[9][1][2]                  # right edge of the t
+BX = L0 - 30                           # where the intro's layout is measured from
+# The shot hits the first i's dot directly: the scope reticle locks on there (bigger), and at the hit it shrinks into
+# the dot (yusef 2026-12-03).
+SX, CY = RX, RY
+RET_K = 1.9                            # the reticle's size while it locks on
 
 # ---------------------------------------------------------------- intro
 # Two beats, with a flipbook of the real Ronin (tools/logo-frames.py: the sim + Character filmed at 120 fps).
@@ -53,7 +104,6 @@ RON_H = 185                                    # standing height in viewBox unit
 U = RON_H / (293 * FR['scale'])                # viewBox units per sheet px
 UPM = FR['px_per_m'] * FR['scale'] * U         # viewBox units per metre of sim movement
 CWU, CHU = CW * U, CH * U
-SX = (letters[0][1][0] + letters[4][1][2]) / 2  # SNIPE's centre: the crosshair, and where the shot hits
 FEET_U = base + 16                             # a little in front of the baseline so the shot runs through FIGHT
 CELL_Y = FEET_U - FR['ground'] * U
 MUZ = (TX + 6, CELL_Y + FR['muzzle'][1] * U)
@@ -103,11 +153,10 @@ SHELL2 = cell_svg('shell2', END_X, cell_img(LAST[0]))
 SMEAR = cell_svg('smear', END_X, cell_img(LAST[0]))  # the exit dash's motion smear, stretched off back to the left
 FLIP = (f'<g class="ronin">' + cell_svg('', 0, f'<image class="sheet" href="logo/ronin-sheet.webp" width="{SW}" height="{SH}"/>') + '</g>')
 
-# The scope crosshair on SNIPE while the kneel shot lines up.
-XR = 62
-XHAIR = (f'<g class="xhair"><circle cx="{r1(SX)}" cy="{r1(CY)}" r="{XR}"/><circle cx="{r1(SX)}" cy="{r1(CY)}" r="{XR * 0.55}" class="xi"/>'
-    + ''.join(f'<path d="M{r1(SX + dx * XR * 0.3)} {r1(CY + dy * XR * 0.3)}L{r1(SX + dx * XR * 1.35)} {r1(CY + dy * XR * 1.35)}"/>' for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)])
-    + f'<circle cx="{r1(SX)}" cy="{r1(CY)}" r="3.5" class="xd"/></g>')
+# The reticle: placed at the dot (attribute transform), scaled by CSS in the intro (.ret-mv), spun by CSS (.ret-spin). Drawn in currentColor so the intro can flash it white.
+RET_D = reticle_path(0, 0)
+RETICLE = (f'<g class="ret" transform="translate({r1(RX)} {r1(RY)})"><g class="ret-mv" '
+           f'style="--rk:{RET_K}"><g class="ret-spin"><path d="{RET_D}"/></g></g></g>')
 
 SPARKS = []
 for k in range(18):
@@ -116,17 +165,22 @@ for k in range(18):
     SPARKS.append(f'M{r1(SX)} {r1(CY)}L{r1(SX + math.cos(a) * r * 1.6)} {r1(CY + math.sin(a) * r * 0.9)}')
 
 LT = [[d, t] for (d, _), t in zip(letters, times)]
-ts = f"""// Generated by tools/logo-gen.py. The console wordmark SNIPEFIGHT in JetBrains Mono ExtraBold (SIL OFL), outlined so
-// no font load is needed (fill: currentColor). CSS: .sf-logo in style.css.
+ts = f"""// Generated by tools/logo-gen.py. The wordmark "snipefight" in Jersey 10 (SIL OFL, a chunky pixel face), outlined so no
+// font load is needed (fill: currentColor), with a red sniper reticle as the first i's dot. CSS: .sf-logo in style.css.
 // logoSvg(true) adds the one-time intro, in two beats, with a flipbook of the real Ronin (public/logo/ronin-sheet.webp,
 // filmed from the game by tools/logo-frames.py): it Phase-blinks across past the word (white shell, streak,
 // shockwave, skate stop) and SNIPE flashes in; it turns round into the Rail Gun kneel; the kneel shot goes back left,
-// FIGHT is left in the bullet's wake and it hits SNIPE (blast, shockwave, sparks, camera punch-in and heavy shake);
-// then it Phase-dashes back out to the left, the way it came. The menu plays the actors as a pre-rendered video
+// FIGHT is left in the bullet's wake and it hits the first i's dot (blast, shockwave, sparks, camera punch-in and heavy shake);
+// then it Phase-dashes back out to the left, the way it came. The scope reticle locks onto the first i's dot, and at the
+// hit it shrinks into being that dot, where it keeps slowly turning. The menu plays the actors as a pre-rendered video
 // (tools/logo-video.cjs) with the word and effects drawn live over it (logoIntro.ts).
 
 // [path, seconds into the intro when it appears]
 const LETTERS: [string, number][] = {json.dumps(LT)};
+// The reticle that is the first i's dot: [centre x, centre y], and its outline at that spot (for canvases).
+export const LOGO_RETICLE = {json.dumps([round(RX, 1), round(RY, 1)])};
+const RETICLE = {json.dumps(RETICLE)};
+const RETICLE_AT_DOT = {json.dumps(reticle_path(RX, RY))};
 const SPARKS = {json.dumps(SPARKS)};
 // The flipbook's stepped keyframes (generated from the film's timing).
 const FLIP_CSS = {json.dumps(FLIP_CSS)};
@@ -134,6 +188,8 @@ const FLIP_CSS = {json.dumps(FLIP_CSS)};
 export const LOGO_VIEWBOX = '0 0 {r1(VW)} {r1(VH)}';
 /** The intro video's frame in viewBox units [x0, y0, x1, y1]: tools/logo-video.cjs renders it, logoIntro.ts places it. */
 export const INTRO_FRAME = {FRAME};
+/** The wordmark's outlines (SVG path data, in LOGO_VIEWBOX units) for drawing it on a canvas: the ten letters, then the reticle. */
+export const LOGO_PATHS = (): string[] => [...LETTERS.map(([d]) => d), RETICLE_AT_DOT];
 
 /**
  * The wordmark. `intro` adds the one-time intro: true = all of it, live (reference only: tools/logo-video.cjs films
@@ -144,7 +200,7 @@ export const INTRO_FRAME = {FRAME};
 export function logoSvg(intro: boolean | 'actors' | 'overlay' = false): string {{
   const letter = ([d, t]: [string, number]) => `<path class="l" style="--t:${{t}}s" d="${{d}}"/>`;
   const word = `<g class="snipe">${{LETTERS.slice(0, 5).map(letter).join('')}}</g><g class="fight">${{LETTERS.slice(5).map(letter).join('')}}</g>`;
-  if (!intro) return `<svg class="sf-logo" viewBox="${{LOGO_VIEWBOX}}" role="img" aria-label="Snipefight"><g class="word">${{word}}</g></svg>`;
+  if (!intro) return `<svg class="sf-logo" viewBox="${{LOGO_VIEWBOX}}" role="img" aria-label="Snipefight"><g class="word">${{word}}</g>${{RETICLE}}</svg>`;
   // Drawn under the word, so the Ronin stands behind the letters.
   const actors = `<style>${{FLIP_CSS}}</style><defs><filter id="sf-shell" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0"/><feGaussianBlur stdDeviation="1"/></filter>`
     + `<filter id="sf-phase" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0.75  0 0 0 0 0.97  0 0 0 0 1  0 0 0 0.85 0"/><feGaussianBlur stdDeviation="2 0.6"/></filter></defs>`
@@ -153,7 +209,6 @@ export function logoSvg(intro: boolean | 'actors' | 'overlay' = false): string {
     + `{SHELL1}{SHELL2}{SMEAR}{FLIP}`;
   const fx = `<circle class="pwave" cx="{r1(START_C)}" cy="{r1(CHEST)}" r="30"/>`
     + `<circle class="pwave2" cx="{r1(END_X + CWU * 0.5)}" cy="{r1(CHEST)}" r="30"/>`
-    + `{XHAIR}`
     + `<line class="sight" x1="{r1(MUZ[0])}" y1="{r1(MUZ[1])}" x2="{r1(SX)}" y2="{r1(CY)}" pathLength="1"/>`
     + `<line class="shot" x1="{r1(MUZ[0])}" y1="{r1(MUZ[1])}" x2="{r1(SX)}" y2="{r1(CY)}" pathLength="1"/>`
     + `<circle class="charge" cx="{r1(MUZ[0])}" cy="{r1(MUZ[1])}" r="9"/>`
@@ -161,17 +216,15 @@ export function logoSvg(intro: boolean | 'actors' | 'overlay' = false): string {
     + `<g class="sparks">${{SPARKS.map((d) => `<path d="${{d}}" pathLength="1"/>`).join('')}}</g>`
     + `<circle class="burst" cx="{r1(SX)}" cy="{r1(CY)}" r="20"/>`
     + `<circle class="wave" cx="{r1(SX)}" cy="{r1(CY)}" r="30"/>`;
-  const body = intro === 'actors' ? actors : intro === 'overlay' ? `<g class="word">${{word}}</g>${{fx}}` : `${{actors}}<g class="word">${{word}}</g>${{fx}}`;
+  const body = intro === 'actors' ? actors : intro === 'overlay' ? `<g class="word">${{word}}</g>${{fx}}${{RETICLE}}` : `${{actors}}<g class="word">${{word}}</g>${{fx}}${{RETICLE}}`;
   const cls = intro === true ? 'intro' : `intro ${{intro}}`;
   return `<svg class="sf-logo ${{cls}}" viewBox="${{LOGO_VIEWBOX}}" role="img" aria-label="Snipefight"><g class="cam">${{body}}</g></svg>`;
 }}
 """
 open(f'{REPO}/src/render/logo.ts', 'w').write(ts)
 
-# Favicon / app icon: a white S on red.
-(p, _), = wordmark('S', 36, 0, 0)[0]
-sw = wordmark('S', 36, 0, 0)[1]
+# Favicon / app icon: the white reticle on red.
 open(f'{REPO}/public/favicon.svg', 'w').write(
     f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="{RED}"/>'
-    f'<path fill="#fff" transform="translate({r1((64 - sw) / 2)} {r1((64 - 36) / 2)})" d="{p}"/></svg>\n')
-print('viewBox', r1(VW), r1(VH), 'frame', FRAME, 'muzzle', MUZ, 'times', times)
+    f'<path fill="#fff" d="{reticle_path(32, 32, 19)}"/></svg>\n')
+print('viewBox', r1(VW), r1(VH), 'frame', FRAME, 'muzzle', MUZ, 'reticle', (RX, RY), 'target', (SX, CY), 'times', times)

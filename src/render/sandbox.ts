@@ -2,9 +2,10 @@ import { escapeHtml } from '../net/names';
 import { DEFAULT_CAM, type CamTune } from './camTune';
 import { DEV_TOOLS } from '../devTools';
 
-export type DummyMode = 'still' | 'strafe' | 'shoot' | 'both';
+/** 'patrol' is the tutorial's: back and forth along a fixed line, whatever you do (not in the panel's cycle). */
+export type DummyMode = 'still' | 'strafe' | 'shoot' | 'both' | 'patrol';
 export const DUMMY_MODES: DummyMode[] = ['still', 'strafe', 'shoot', 'both'];
-const MODE_LABEL: Record<DummyMode, string> = { still: 'Stands still', strafe: 'Strafes', shoot: 'Shoots you', both: 'Strafes + shoots' };
+const MODE_LABEL: Record<DummyMode, string> = { still: 'Stands still', strafe: 'Strafes', shoot: 'Shoots you', both: 'Strafes + shoots', patrol: 'Patrols' };
 export const SPEEDS = [1, 0.5, 0.25];
 
 export interface SandboxView {
@@ -111,7 +112,7 @@ export class SandboxPanel {
     this.el.classList.toggle('free', view.free);
     this.el.classList.toggle('collapsed', view.collapsed);
     if (view.collapsed) {
-      this.body.innerHTML = `<button class="head" data-a="collapse"><b>SANDBOX</b><kbd>H</kbd></button>`;
+      this.body.innerHTML = `<button class="head" data-a="collapse"><b>FIRING RANGE</b><kbd>H</kbd></button>`;
       return;
     }
     const k = (key: string) => `<kbd>${key}</kbd>`;
@@ -129,7 +130,7 @@ export class SandboxPanel {
           <button class="x" data-a="remove:${i + 1}" title="Remove" aria-label="Remove ${escapeHtml(t.label)}">✕</button></div>`).join('')
       : '<p class="empty">Nothing to shoot. Spawn a dummy or a bot.</p>';
     this.body.innerHTML = `
-      <button class="head" data-a="collapse"><b>SANDBOX</b><span class="hint">${view.free ? 'Click the game' : `${k('Tab')} to click`}</span>${k('H')}</button>
+      <button class="head" data-a="collapse"><b>FIRING RANGE</b><span class="hint">${view.free ? 'Click the game' : `${k('Tab')} to click`}</span>${k('H')}</button>
       <div class="row map-row"><span>Map</span><div class="map-pick"><button data-a="map:prev" aria-label="Previous map">‹</button><b>${escapeHtml(view.map)}</b><button data-a="map:next" aria-label="Next map">›</button></div></div>
       <div class="grid2">
         <button class="big" data-a="dummy" ${view.full ? 'disabled' : ''}>+ Dummy ${k('1')}</button>

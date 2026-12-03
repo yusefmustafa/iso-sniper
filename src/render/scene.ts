@@ -4,7 +4,7 @@ import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
 import { settings, shakeScale } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
-import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, shotRadius, spawnIndex, traceShot } from '../sim/sim';
+import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, pathLegs, secToTicks, shotMods, shotOrigin, shotPath, shotRadius, spawnIndex, traceShot } from '../sim/sim';
 import { BRUSH_SEE, concealed, defaultArena, rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
@@ -42,6 +42,10 @@ export function setPlayerColors(colors: number[]) { colors.slice(0, MAX_PLAYERS)
 export const AIM_HEIGHT = SHOULDER_HEIGHT; // rifle height: lasers, tracers and the mouse aim plane
 const CAM_OFFSET = new THREE.Vector3(20, 24, 20); // isometric: yaw 45 degrees (the first frame tilts it to the live 35, see render/camTune.ts)
 const CAM_FLAT = Math.hypot(20, 20); // the offset's length along the ground
+
+/** Ricochet sightline: the most dots drawn, and the gap between them (meters). */
+const BOUNCE_DOTS_MAX = 160;
+const BOUNCE_DOT_STEP = 0.35;
 
 interface PlayerView {
   char: Character; // body, rifle and animation
@@ -132,6 +136,13 @@ export class GameRenderer {
   fpsPlayer: number | null = null;
   /** Whose eyes the match is seen through (brush hides the others from them); null sees everyone. */
   viewer: number | null = null;
+  /**
+   * Ricochet: the dotted line your shot takes after each bounce, while you Aim. Yours only (yusef
+   * 2026-12-03): nobody else in the match sees where your bank shot is going, and you don't see theirs.
+   */
+  private bounceDots: THREE.InstancedMesh | null = null;
+  private bounceMatrix = new THREE.Matrix4();
+  private bounceDrawn = false;
   /** Players drawn hidden in the brush this frame (the HUD hides their tags too). */
   readonly hiddenInBrush: boolean[] = [];
   readonly fpsCamera = new THREE.PerspectiveCamera(FPS_FOV, 1, 0.05, 140);
@@ -625,7 +636,7 @@ export class GameRenderer {
         this.addTrauma(0.12 + 0.06 * e.tier);
       } else if (e.type === 'stormMark' || e.type === 'stormStrike') {
         if (this.storm.onEvent(e) && e.type === 'stormStrike') {
-          // Zeus strikes: a white flash, sparks where it lands, a jolt on everyone it caught.
+          // Lightning strikes: a white flash, sparks where it lands, a jolt on everyone it caught.
           this.spawnSparks(e.x, e.z, 0xd8e8ff, 26);
           for (const id of e.hits) { const o = state.players[id]; if (o) this.spawnSparks(o.x, o.z, 0xbcd6ff, 14); }
           this.addTrauma(e.hits.length ? 0.55 : 0.35);
@@ -843,7 +854,9 @@ export class GameRenderer {
       this.hemi.color.setHex(l.hemi[0]).lerp(ALARM_RED, lit.red);
       this.sun.color.setHex(l.sun[0]).lerp(ALARM_RED, lit.red);
     }
+    this.bounceDrawn = false;
     state.players.forEach((p, i) => this.updatePlayerView(state, p, this.views[i], positions[i], dt, frozen));
+    if (!this.bounceDrawn && this.bounceDots) this.bounceDots.visible = false;
     this.updateCamera(state, positions, dt);
     // FPS Railgun: once scoped, this player looks out from the scope (their own body hidden).
     const me = this.fpsPlayer !== null ? state.players[this.fpsPlayer] : undefined;
@@ -852,7 +865,7 @@ export class GameRenderer {
     this.firstPerson = scoped;
     (this.scene.background as THREE.Color).copy(this.firstPerson ? this.fpsBg : this.sceneBg);
     (this.scene.fog as THREE.Fog).color.copy(this.firstPerson ? this.fpsBg : this.sceneBg);
-    // A hot streak darkens the world (and Zeus's strikes flash it).
+    // A hot streak darkens the world (and its lightning strikes flash it).
     this.storm.update(state, this.camera, this.camTarget, dt);
     const mood = this.storm.lightScale;
     this.renderer.toneMappingExposure = this.baseExposure * mood;
@@ -896,6 +909,37 @@ export class GameRenderer {
       if (m.transparent !== faded) { m.transparent = faded; m.needsUpdate = true; }
       m.opacity = faded ? a : 1;
     }
+  }
+
+  /**
+   * Ricochet while Aiming: dots along every leg after a bounce, to wherever the shot stops (a wall,
+   * cover or a player). Nothing when the shot would stop on a player before any wall.
+   */
+  private drawBounce(state: GameState, p: PlayerState, ox: number, oz: number, dx: number, dz: number, beamR: number, pierces: boolean, superShot: boolean) {
+    const path = shotPath(state, p.id, ox, oz, dx, dz, beamR, config, pierces, superShot, true);
+    if (!path.bounces.length) return;
+    if (!this.bounceDots) {
+      this.bounceDots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6),
+        new THREE.MeshBasicMaterial({ color: 0x2dff5a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), BOUNCE_DOTS_MAX);
+      this.bounceDots.frustumCulled = false;
+      this.scene.add(this.bounceDots);
+    }
+    const drift = (this.time * 1.5) % BOUNCE_DOT_STEP; // the dots march outward slowly, so the line reads as live
+    const m = this.bounceMatrix;
+    let k = 0;
+    for (const [ax, az, bx, bz] of pathLegs(ox, oz, path).slice(1)) {
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 1e-3) continue;
+      const ux = (bx - ax) / len, uz = (bz - az) / len;
+      for (let t = BOUNCE_DOT_STEP * 0.5 + drift; t <= len && k < BOUNCE_DOTS_MAX; t += BOUNCE_DOT_STEP) {
+        m.makeScale(0.06, 0.06, 0.06).setPosition(ax + ux * t, AIM_HEIGHT, az + uz * t);
+        this.bounceDots.setMatrixAt(k++, m);
+      }
+    }
+    this.bounceDots.count = k;
+    this.bounceDots.instanceMatrix.needsUpdate = true;
+    this.bounceDots.visible = k > 0;
+    this.bounceDrawn = k > 0;
   }
 
   private updatePlayerView(state: GameState, p: PlayerState, v: PlayerView, pos: { x: number; z: number }, dt: number, frozen: boolean) {
@@ -980,6 +1024,8 @@ export class GameRenderer {
       // Gold while a charged Rail Shot is super, green while shots ricochet, violet while the next one strings a tripwire.
       if (winding) (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.4 * wind;
       (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
+      // Ricochet, for you only: where the shot goes after each wall (the sim's own bounces, so it's exact).
+      if (p.id === this.viewer && mods.ricochet && !state.eight && !state.pool) this.drawBounce(state, p, o0.x, o0.z, fwdX, fwdZ, beamR, pierces, superShot);
     }
 
     // Ground ring: charge progress in ADS (reload shows only on your own crosshair, render/cursor.ts).

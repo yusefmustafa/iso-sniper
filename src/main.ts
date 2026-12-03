@@ -11,7 +11,7 @@ import { FpsAim } from './input/fpsAim';
 import { Gamepad } from './input/gamepad';
 import { MenuNav, type Layer } from './input/menuNav';
 import { FpsTouch, ScopeHud } from './render/scope';
-import { BRUSH_SEE, concealed, PRACTICE_MAPS, MAPS, rayToWorld } from './sim/arena';
+import { BRUSH_SEE, concealed, PRACTICE_MAPS, MAPS, rayToWorld, resolveCircle } from './sim/arena';
 import { lockHook, type LockTarget } from './input/lockOn';
 import { targetX } from './sim/rangeTargets';
 import { broadcastMesh, type Mesh } from './net/mesh';
@@ -28,6 +28,7 @@ import { getTurnServers } from './net/turn';
 import { PhotoShare } from './net/photos';
 import { loadPhoto, savePhoto } from './profile';
 import { placement, Sfx, type AudioView } from './render/audio';
+import { setIntroAudio } from './render/introAudio';
 import { Vector3 } from 'three';
 import { Music, type MusicScene } from './render/music';
 import { VolumeWidget } from './render/volumeWidget';
@@ -37,7 +38,7 @@ import { stickDistance } from './render/stickAim';
 import { settings, SettingsUi } from './settings';
 import { analytics, track } from './analytics';
 import { escapeHtml } from './net/names';
-import { Hud, logoIntroBusy, rulesSummary, type LobbyView } from './render/hud';
+import { Hud, rulesSummary, type LobbyView } from './render/hud';
 import { AttractReel } from './render/attract';
 import { LoadingScreen } from './render/loading';
 import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './render/scene';
@@ -52,6 +53,7 @@ import { DUMMY_HP_DEFAULT, aimThrough, createGame, fpsScoped, hipSpreadDeg, kill
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
+import { markTutorialSeen, Tutorial, tutorialSeen, type TutorialWorld } from './tutorial';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -121,11 +123,20 @@ const attract = BOT || params.get('attract') === 'off' ? null : new AttractReel(
 const WATCH = BOT && params.has('watch');
 // Music (not in a bot tab, which plays nothing). Audio waits for the first click, tap or key: browsers require one.
 const music = BOT ? null : new Music();
+music?.preloadMenu(); // it plays as soon as audio is allowed, under the logo intro
 const volumeUi = BOT ? null : new VolumeWidget(document.body); // bottom-left music volume on the menus
 // The loading screen between the menu and a match (a bot tab draws nothing, unless it's being watched).
 const loadingUi = BOT && !WATCH ? null : new LoadingScreen(document.body);
 if (BOT) readOnlyAudioPrefs();
 for (const ev of ['keydown', 'mousedown', 'touchstart', 'pointerdown'] as const) window.addEventListener(ev, () => { sfx.unlock(); music?.unlock(sfx.context); });
+// The logo intro's sound (render/logoIntro.ts). If the browser already lets this site play sound (Chrome for a site
+// you use often, a per-site setting), the intro plays with it and the menu music follows; otherwise it waits for a click.
+let autoplay: Promise<boolean> | null = null;
+if (!BOT) setIntroAudio({
+  ready: () => (autoplay ??= sfx.tryAutoplay().then((ok) => { if (ok) music?.unlock(sfx.context); return ok; })),
+  starting: () => music?.preloadMenu(),
+  cue: (name, delay) => sfx.intro(name, delay),
+});
 /**
  * The match music: which track and which Blitz game. Set once on FIGHT (and only for a new game), so a rollback,
  * a desync repair or a replayed event can never restart the track. `id` makes each new match a new cue.
@@ -140,6 +151,8 @@ const levelOf = (v: string | null): BotLevel => (BOT_LEVELS.includes(v as BotLev
 type Mode = 'lobby' | 'practice' | 'online';
 let mode: Mode = 'lobby';
 const NAME_KEY = 'snipefight:name';
+// Players who already had a name saved before the tutorial existed have played: don't send them through it.
+if (!BOT) { try { if (!tutorialSeen() && localStorage.getItem('snipefight:name')) markTutorialSeen('done'); } catch { /* no storage */ } }
 let myName = BOT ? (params.get('name') && !nameError(params.get('name')!) ? cleanName(params.get('name')!) : pickBotName([])) : (() => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } })();
 // The bot shares the player's browser storage when it runs in a popup: never overwrite their name.
 const COLOR_KEY = 'snipefight:color';
@@ -195,7 +208,7 @@ let state: GameState = createGame(); // rendered behind the lobby
 /** Dev only: scripted inputs for practice targets (by slot), for recording clips. */
 const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
 const devFireAims: number[] = [];
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); },
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), tutorialNext: () => tutorial?.skipStep(), touch, kbm, get tutorial() { return tutorial; },
   /** tools/render-perf.cjs: add practice bots (spread round the arena) for render measurements. */
   spawnBots: (n: number) => { for (let i = 0; i < n; i++) { const sp = state.arena.spawns[(i + 1) % state.arena.spawns.length]; aimPoint = { x: sp.x, z: sp.z }; spawnTarget(true); } },
   /** tools/map-thumbs.cjs: the map with nobody on it, the camera on its middle. */
@@ -244,6 +257,14 @@ const shareLinkFor = (room: string, joined: number) => {
   return `${location.origin}${location.pathname.replace(/[^/]*$/, '')}${n}/${location.search}#${room}`;
 };
 
+function createRoom() {
+  const r = newRoomId();
+  history.replaceState(null, '', `#${r}`);
+  sessionStorage.setItem('snipefight:created', r);
+  goOnline(r, true);
+  track('room_created', { mode: myRules.mode, map: myRules.map ?? 'random', teams: myRules.teams ?? 0, minutes: myRules.minutes });
+}
+
 const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, color: myColor, skin: mySkin, photo: myPhoto, message, on: onLobby });
 
 function onLobby(id: string, value?: string) {
@@ -253,11 +274,9 @@ function onLobby(id: string, value?: string) {
     if (value === undefined || nameError(value)) return;
     saveName(value);
     if (id === 'create') {
-      const r = newRoomId();
-      history.replaceState(null, '', `#${r}`);
-      sessionStorage.setItem('snipefight:created', r);
-      goOnline(r, true);
-      track('room_created', { mode: myRules.mode, map: myRules.map ?? 'random', teams: myRules.teams ?? 0, minutes: myRules.minutes });
+      // First time: the short tutorial, then on to making the match.
+      if (!BOT && !tutorialSeen()) startTutorial(createRoom);
+      else createRoom();
     } else {
       const r = roomFromHash();
       // A popup copies the opener's sessionStorage, so the bot would think it created the room.
@@ -279,7 +298,12 @@ function onLobby(id: string, value?: string) {
     careerScreen?.show(() => ({ name: myName || 'Player', color: PALETTE[myColor]?.hex ?? PALETTE[0].hex, photo: myPhoto }));
   } else if (id === 'practice') {
     if (value !== undefined && !nameError(value)) saveName(value);
-    startPractice();
+    if (!BOT && !tutorialSeen()) startTutorial(); // the first time: the tutorial, then the Firing Range goes on
+    else startPractice();
+  } else if (id === 'tutorial') {
+    if (value !== undefined && !nameError(value)) saveName(value);
+    // From an invite: back to the invite afterwards, so the match link isn't lost.
+    startTutorial(lobby.kind === 'invite' ? () => { toMenu(); showInvite(); } : undefined);
   } else if (id === 'eightpractice' && modeAllowed('eight')) {
     if (value !== undefined && !nameError(value)) saveName(value);
     startEightPractice();
@@ -632,7 +656,7 @@ function updateScope() {
 function musicScene(over: boolean): MusicScene {
   if (mode === 'lobby' || (over && (!state.series || state.series.done))) {
     musicCue = null;
-    return mode === 'lobby' && logoIntroBusy() ? { kind: 'silent' } : { kind: 'menu' }; // the logo intro plays on its own
+    return { kind: 'menu' }; // from the moment the menu loads, under the logo intro too (yusef 2026-12-03)
   }
   // The practice sandbox has no countdown: its music starts with it.
   if (!musicCue && state.sandbox && state.phase === 'playing') musicCue = { track: state.seed >>> 0, game: 0, id: ++musicCues };
@@ -689,7 +713,10 @@ function loadStep(now: number): boolean {
 /** What the loading screen says: the map and what you're playing. */
 function loadingText(): [string, string] {
   const map = state.arena.table ? '8-Ball' : MAPS[state.arena.map ?? '']?.name ?? 'Arena';
-  if (mode === 'practice') return [map, state.sandbox ? 'Practice' : `${state.rules.mode === 'pool' ? 'Pool Brawl' : '8-Ball'} · Practice vs bot`];
+  if (mode === 'practice') {
+    if (tutorial) return [map, 'Tutorial'];
+    return [map, state.sandbox ? (state.arena.map === 'yard' ? 'Dummies, bots and targets' : 'Firing Range') : `${state.rules.mode === 'pool' ? 'Pool Brawl' : '8-Ball'} · Practice vs bot`];
+  }
   const n = state.players.length;
   const sub = `${rulesSummary(state.rules).title} · ${n === 2 ? '1v1' : `${n} players`}`;
   return [map, state.series ? `${sub} · Game 1` : sub];
@@ -704,6 +731,7 @@ function prefetchNextMap() {
 }
 
 function toMenu(message?: string) {
+  if (tutorial) { tutorial.destroy(); tutorial = null; afterTutorial = null; markTutorialSeen('skipped'); }
   practiceEnded();
   cancelLoading();
   mode = 'lobby';
@@ -816,11 +844,13 @@ function practiceEnded() {
   practice = null;
 }
 
-function startPractice() {
+function startPractice(tutorialMap = false) {
   leaveOnline();
   analytics.setRoom(null);
-  if (!MAPS[sb.map] || sb.map === 'table' || sb.map === 'range') sb.map = 'yard'; // Practice's Firing Range is 'yard'
-  state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, DEV_TOOLS, sb.map); // test power-ups (FPS Railgun): dev builds only
+  if (!tutorialMap && tutorial) { tutorial.destroy(); tutorial = null; afterTutorial = null; } // picked another map mid-tutorial
+  if (!MAPS[sb.map] || sb.map === 'table' || sb.map === 'range') sb.map = 'yard'; // the Firing Range map is 'yard'
+  const map = tutorialMap ? 'yard' : sb.map; // the tutorial is always on the Firing Range map
+  state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, DEV_TOOLS, map); // test power-ups (FPS Railgun): dev builds only
   const home = state.arena.spawns[0];
   aimPoint = { x: home.x + 10, z: home.z + 5 }; // until the cursor moves in the game: open ground in front of you
   if (![1, 2, 3].includes(sb.dummyHp)) sb.dummyHp = DUMMY_HP_DEFAULT;
@@ -835,8 +865,75 @@ function startPractice() {
   setPlaying(true);
   hud.hideJoin();
   handleEvents(state.events);
-  practiceStarted('sandbox', sb.map);
-  beginLoading(...loadingText(), () => hud.flash('SANDBOX', TOUCH ? 'Tap SANDBOX at the top left for targets' : 'Tab frees the mouse to use the panel', 1.6));
+  practiceStarted(tutorialMap ? 'tutorial' : 'sandbox', map);
+  beginLoading(...loadingText(), tutorialMap ? undefined : rangeHint);
+}
+
+const rangeHint = () => hud.flash('FIRING RANGE', TOUCH ? 'Tap the panel at the top left for targets' : 'Tab frees the mouse to use the panel', 1.6);
+
+// ---------------------------------------------------------------- tutorial
+
+/** The tutorial running now (on the Firing Range), and what to do once it's done or skipped. */
+let tutorial: Tutorial | null = null;
+let afterTutorial: (() => void) | null = null;
+let tutorialCarded = false; // a tutorial card was up last frame
+
+/** What the tutorial can do on the Firing Range (src/tutorial.ts). */
+const tutorialWorld: TutorialWorld = {
+  get state() { return state; },
+  get tiers() { return [config.hotKills1, config.hotKills2, config.hotKills3] as const; },
+  lockTarget: () => lockHook.lock.target,
+  clearTargets: () => { while (state.players.length > 1) removeTarget(state.players.length - 1); },
+  addDummy: (at, m) => {
+    aimPoint = at;
+    const before = state.players.length;
+    spawnTarget(false);
+    if (state.players.length === before) return null;
+    sbSlots[before].mode = m;
+    return before;
+  },
+  setDummyMode: (slot, m) => { const t = sbSlots[slot]; if (t && !t.bot) t.mode = m; },
+  addBots: (spots) => {
+    for (const at of spots) {
+      aimPoint = at;
+      const slot = state.players.length;
+      spawnTarget(true);
+      if (state.players.length > slot) brains.set(slot, new BotBrain('noob'));
+    }
+  },
+  setPickups: (list) => {
+    state.pickups = list.map((k, i) => {
+      const spot = { x: k.x, z: k.z };
+      resolveCircle(state.arena, spot, 0.8);
+      return { id: state.nextPickupId + i, kind: k.kind, x: spot.x, z: spot.z, life: 0, pad: false, cooldown: 0 };
+    });
+    state.nextPickupId += list.length;
+  },
+};
+
+/** The first-time tutorial (src/tutorial.ts) on the Firing Range. `then` runs after it (default: stay and keep practicing). */
+function startTutorial(then?: () => void) {
+  tutorial?.destroy();
+  afterTutorial = then ?? null;
+  track('tutorial_started', { first: !tutorialSeen(), mobile: TOUCH });
+  tutorial = new Tutorial(tutorialWorld, TOUCH, (done, step) => {
+    tutorial = null;
+    markTutorialSeen(done ? 'done' : 'skipped');
+    track('tutorial_ended', { done, step });
+    const next = afterTutorial;
+    afterTutorial = null;
+    menuOpen = false;
+    if (state.sandbox) { state.sandbox.botHp = undefined; applySandboxRules(); }
+    if (next) { practiceEnded(); next(); }
+    else rangeHint(); // the Firing Range carries on: its panel comes back
+  });
+  startPractice(true);
+  // The tutorial's own rules: everyone takes damage, dummies and bots go down in one shot, no pop-up targets.
+  if (state.sandbox) {
+    Object.assign(state.sandbox, { youTakeDamage: true, targetsTakeDamage: true, dummyHp: 1, botHp: 1, targets: [] });
+    for (const p of state.players) if (p.id > 0) p.hp = 1;
+  }
+  tutorial.start();
 }
 
 /** Pool Brawl practice: you against a bot on the pool table, a full 3 minute match (offline). */
@@ -958,6 +1055,7 @@ function sandboxAction(a: string) {
 }
 
 /** Inputs for the sandbox's dummies and bots this tick. */
+const patrolDir = new Map<number, number>(), patrolLast = new Map<number, number>();
 function sandboxCommand(i: number): Command {
   const p = state.players[i];
   const you = state.players[0];
@@ -966,7 +1064,7 @@ function sandboxCommand(i: number): Command {
   const brain = brains.get(i);
   if (brain) {
     // "Only you": the bot doesn't see the other targets, so it never picks them.
-    const view = sb.botsFight === 'all' ? state : { ...state, players: state.players.map((q) => (q.id === 0 || q.id === i ? q : { ...q, hp: 0 })) };
+    const view = sb.botsFight === 'all' || tutorial ? state : { ...state, players: state.players.map((q) => (q.id === 0 || q.id === i ? q : { ...q, hp: 0 })) };
     return brain.think(view, i, config);
   }
   const c = emptyCommand();
@@ -977,6 +1075,20 @@ function sandboxCommand(i: number): Command {
     const d = Math.hypot(dx, dz) || 1;
     const dir = Math.floor((state.tick + i * 29) / secToTicks(1.2)) % 2 ? 1 : -1;
     c.moveX = (-dz / d) * dir; c.moveZ = (dx / d) * dir;
+  }
+  if (m === 'patrol') {
+    // Back and forth across the range (along z), 4 m either side of where it was put, turning at the ends
+    // or when something stops it. It never reacts to you or to a wire: it walks its line.
+    const home = state.arena.spawns[i] ?? p;
+    const lim = state.arena.depth / 2 - 1.2;
+    const lo = Math.max(-lim, home.z - 4), hi = Math.min(lim, home.z + 4);
+    let dir = patrolDir.get(i) ?? 1;
+    const last = patrolLast.get(i);
+    const stuck = last !== undefined && p.hp > 0 && p.stunTicks <= 0 && Math.abs(p.z - last) < 0.005;
+    if (p.z >= hi) dir = -1; else if (p.z <= lo) dir = 1; else if (stuck) dir = -dir;
+    patrolDir.set(i, dir); patrolLast.set(i, p.z);
+    c.moveZ = dir;
+    c.aimActive = true; c.aim = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
   }
   if ((m === 'shoot' || m === 'both') && you.hp > 0) {
     // Focuses on you (the laser shows it coming) and fires after 0.7 s.
@@ -989,7 +1101,7 @@ function sandboxCommand(i: number): Command {
 }
 
 function sandboxView(): SandboxView | null {
-  if (mode !== 'practice' || !state.sandbox || BOT || menuOpen || settingsUi.open || renderer.firstPerson) return null;
+  if (mode !== 'practice' || !state.sandbox || BOT || menuOpen || settingsUi.open || renderer.firstPerson || tutorial) return null;
   const st = state.stats;
   return {
     targets: sbSlots.slice(1).map((t, k) => ({ label: labels[k + 1], color: PALETTE[t.color].hex, bot: t.bot, mode: t.mode, down: state.players[k + 1]?.hp <= 0 })),
@@ -1006,6 +1118,7 @@ window.addEventListener('keydown', (e) => {
   if (mode !== 'practice' || !state.sandbox || menuOpen || settingsUi.open || e.repeat) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+  if (tutorial) return; // no panel keys mid-tutorial
   if (e.code === 'Tab') {
     // Tab lets go of the mouse to click the panel, and takes it back.
     e.preventDefault();
@@ -1275,6 +1388,7 @@ function onPause(id: string) {
   if (id === 'resume') { menuOpen = false; if (input.active === kbm) kbm.capture(); }
   else if (id === 'settings') settingsUi.show();
   else if (id === 'skip' && DEV_TOOLS) { nextPick = SKIP_GAME; menuOpen = false; if (input.active === kbm) kbm.capture(); }
+  else if (id === 'skiptutorial') { tutorial?.skip(); menuOpen = false; if (input.active === kbm) kbm.capture(); }
   else if (id === 'leave') leaveMatch();
 }
 
@@ -1341,6 +1455,8 @@ function tick() {
     if (playAgain) { cmd.start = true; playAgain = false; }
     if (nextPick) { cmd.next = nextPick; nextPick = 0; }
     input.endTick();
+    // A tutorial card is up: the game holds still until it's closed.
+    if (tutorial?.frozen) { tutorial.frozenTick(cmd, 1 / config.tickRate); return; }
     // New targets spawn at the cursor (while the game has the mouse), or 8 m ahead on a controller.
     const cur = input.active === kbm && kbm.locked && kbm.cursor ? renderer.screenToWorld(kbm.cursor.x, kbm.cursor.y) : null;
     if (cur) aimPoint = { x: cur.x, z: cur.z };
@@ -1350,6 +1466,7 @@ function tick() {
     if (import.meta.env.DEV && cmd.fire) devFireAims.push(cmd.aim); // stress tools read the aim each press went out with
     step(state, state.players.map((_, i) => (i === 0 ? cmd : sandboxCommand(i))));
     handleEvents(state.events);
+    tutorial?.tick(state.players[0], cmd, state.events, 1 / config.tickRate);
     return;
   }
   input.endTick();
@@ -1397,7 +1514,7 @@ function advance(now: number): number {
   last = now;
   const TICK = 1 / config.tickRate;
   const maxSteps = online ? 15 : 5;
-  acc += mode === 'practice' ? dt * sb.speed : dt; // the sandbox can run in slow motion
+  acc += mode === 'practice' && !tutorial ? dt * sb.speed : dt; // the sandbox can run in slow motion
   let steps = 0;
   while (acc >= TICK && steps < maxSteps) { tick(); acc -= TICK; steps++; }
   if (steps === maxSteps) acc = 0;
@@ -1459,7 +1576,7 @@ function frame(now: number) {
     rematch: input.active === touch ? '' : mode === 'online' ? 'Or anyone presses Enter or Start.' : 'Or press Enter or Start.',
   } : null);
   const paused = mode !== 'lobby' && menuOpen && !kbm.locked && !settingsUi.open;
-  hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', skip: DEV_TOOLS && !!state.series && state.phase === 'playing', on: onPause } : null);
+  hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', skip: DEV_TOOLS && !!state.series && state.phase === 'playing', tutorial: !!tutorial, on: onPause } : null);
   settingsUi.setAvailable(false); // Settings is in the front screen's footer and the in-match menu
   if (volumeUi) volumeUi.visible = (mode === 'lobby' || over || paused) && !settingsUi.open;
   sandboxPanel.set(sandboxView());
@@ -1470,7 +1587,14 @@ function frame(now: number) {
   if (mode !== 'online') config.rollTowardCursor = settings.rollDirection === 'cursor' ? 1 : 0;
   applyEmpoweredShot();
   applyPowerupSettings();
-  hud.setControlScheme(input.active === kbm ? 'kbm' : input.active === touch ? 'touch' : 'pad');
+  const scheme = input.active === kbm ? 'kbm' : input.active === touch ? 'touch' : 'pad';
+  hud.setControlScheme(scheme);
+  tutorial?.render(scheme, blocked || paused || settingsUi.open || mode !== 'practice');
+  // A tutorial card covers the controls: let go of them, so nothing held under it fires or sticks when it closes.
+  const carded = !!tutorial?.frozen;
+  if (carded !== tutorialCarded) { touch?.releaseAll(); document.body.classList.toggle('tut-carded', carded); }
+  tutorialCarded = carded;
+  document.body.classList.toggle('in-tutorial', !!tutorial);
   updateNetHud();
   menuNav?.update(now);
   requestAnimationFrame(frame);

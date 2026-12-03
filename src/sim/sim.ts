@@ -8,7 +8,7 @@ import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
 import { blastZombies, hurtZombie, newHorde, rayToZombies, tickHorde, ZOMBIE, type HordeHooks } from './zombies';
 import { BEAST, beastLoose, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
-import { countKill, zeusDash, hotDashes, hotReload, hotRoll, hotRun, tickStorms } from './hot';
+import { countKill, lightningDash, hotDashes, hotReload, hotRoll, hotRun, tickStorms } from './hot';
 import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
 import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
 
@@ -59,14 +59,14 @@ export const startHp = (state: Pick<GameState, 'rules' | 'sandbox'>, cfg: Config
 /** Practice dummies die in one shot unless the sandbox panel picks more health. */
 export const DUMMY_HP_DEFAULT = 1;
 
-/** Health this player starts (and respawns) with: a Practice dummy has its own, everyone else startHp. */
-export const playerStartHp = (state: Pick<GameState, 'rules' | 'sandbox'>, dummy: boolean, cfg: Config = defaultConfig) =>
-  state.sandbox && dummy ? state.sandbox.dummyHp ?? DUMMY_HP_DEFAULT : startHp(state, cfg);
+/** Health this player starts (and respawns) with: a Practice dummy has its own, a sandbox bot (not you, slot 0) the tutorial's pick, everyone else startHp. */
+export const playerStartHp = (state: Pick<GameState, 'rules' | 'sandbox'>, dummy: boolean, cfg: Config = defaultConfig, id = 0) =>
+  state.sandbox && dummy ? state.sandbox.dummyHp ?? DUMMY_HP_DEFAULT : state.sandbox?.botHp && id > 0 ? state.sandbox.botHp : startHp(state, cfg);
 
 export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Config): PlayerState {
   const s = state.arena.spawns[spawnIndex(id, state)];
   return {
-    id, x: s.x, z: s.z, vx: 0, vz: 0, aim: s.aim, hp: playerStartHp(state, dummy, cfg),
+    id, x: s.x, z: s.z, vx: 0, vz: 0, aim: s.aim, hp: playerStartHp(state, dummy, cfg, id),
     stance: 'normal', ads: false, adsTicks: 0, boltTicks: 0, boltTotalTicks: 1, gunRaiseTicks: 0,
     rollTicks: 0, rollTotalTicks: 1, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
@@ -257,7 +257,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   if (state.phase === 'playing') tickRails(state, cfg);
   if (state.phase === 'playing') tickWires(state, cfg);
   if (state.phase === 'playing') tickGrenades(state, cfg);
-  if (state.phase === 'playing') tickStorms(state, cfg, (owner, q, dx, dz) => applyHit(state, owner, q, false, dx, dz, cfg, cfg.stormKnock, q.hp)); // hot streak tier 3: Zeus
+  if (state.phase === 'playing') tickStorms(state, cfg, (owner, q, dx, dz) => applyHit(state, owner, q, false, dx, dz, cfg, cfg.stormKnock, q.hp)); // hot streak tier 3: lightning
   if (state.phase === 'playing' && state.arena.map === 'lab') {
     state.beast ??= labBeast(state);
     if (tickBeast(state, cfg, beastHooks(state, cfg))) return;
@@ -467,7 +467,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
       p.x = to.x; p.z = to.z;
       p.rollPhased = true;
       p.rollTicks = Math.max(1, secToTicks(cfg.phaseTime, cfg));
-      if (hotDash) zeusDash(state, p, cfg); // tier 3: the dash calls Zeus down on the nearest enemy
+      if (hotDash) lightningDash(state, p, cfg); // tier 3: the dash calls lightning down on the nearest enemy
     } else {
       p.rollPhased = false;
       p.rollTicks = p.rollTotalTicks = Math.max(1, secToTicks(cfg.rollTime / hotRoll(p, cfg), cfg)); // hot: same distance, quicker
@@ -633,9 +633,9 @@ function bumpPlayers(state: GameState, cfg: Config) {
     const at = moverAt(m, state.tick);
     for (const p of state.players) {
       if (p.hp <= 0 || (p.knockTicks > 0 && m.harmless)) continue;
-      const r = hitRadius(p, cfg) + 0.12;
-      const cx = Math.max(b.x - b.w / 2, Math.min(p.x, b.x + b.w / 2));
-      const cz = Math.max(b.z - b.d / 2, Math.min(p.z, b.z + b.d / 2));
+      const r = hitRadius(p, cfg) + 0.12, hw = (b.w / 2) * (m.danger ?? 1), hd = (b.d / 2) * (m.danger ?? 1);
+      const cx = Math.max(b.x - hw, Math.min(p.x, b.x + hw));
+      const cz = Math.max(b.z - hd, Math.min(p.z, b.z + hd));
       if ((p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz) > r * r) continue;
       // Out to the side of the vehicle the player is on (across its heading), and a little forward.
       const side = (p.x - b.x) * -at.hz + (p.z - b.z) * at.hx >= 0 ? 1 : -1;

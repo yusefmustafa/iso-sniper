@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import type { Box, MoverDef } from '../../sim/types';
-import { moverAt } from '../../sim/arena';
-import { BULL_Z } from '../../sim/maps';
+import { moverAt, moverPhase } from '../../sim/arena';
+import { BULL_Z, FIGHT, RIG, RING_SHOW, RUN_TICKS, ringPose } from '../../sim/maps';
 import { canvasTex, css, floorMesh, glowSprite, Kit, lightPool, rng, softGlow, speckle } from './kit';
 
 import { shade } from './props';
 import type { ThemeFn } from './theme';
+import { LOGO_PATHS, LOGO_VIEWBOX } from '../logo';
+
+const [, , LOGO_W, LOGO_H] = LOGO_VIEWBOX.split(' ').map(Number);
 
 /**
  * Wrestling Ring: a giant ring in a packed arena. The whole map is the mat, the ropes are the
@@ -18,7 +21,8 @@ const ROPES = [0xd02a2a, 0xf2f2f2, 0x2a52c8];
 const WARN = 2.2; // seconds of warning (the lane lights up) before The Bull hits the ropes
 
 /**
- * The Bull: the ring's hazard (yusef 2026-11-30), a huge wrestler who charges a lane every 10 s (30 s until yusef asked for more, 2026-12-02).
+ * The Bull: the ring's hazard (yusef 2026-11-30), a huge wrestler who charges a lane now and then,
+ * and once in a while fights his tag partner (sim/maps.ts RING_SHOW).
  * An original heavyweight: a horned bull mask, a black-and-crimson singlet with a gold belt, taped
  * fists, a running charge with the head down and the horns out front. Faces +x.
  */
@@ -113,6 +117,128 @@ function bull(variant = 0): { obj: THREE.Group; legs: THREE.Object3D[]; arms: TH
     return m;
   });
   return { obj, legs, arms, body, aura, ram, streaks };
+}
+
+/**
+ * The ring card girl (yusef 2026-12-03): while the round starts she stands in the ring holding a
+ * SNIPEFIGHT card over her head, turning to show it round, tosses it into the crowd and strolls
+ * out through the ropes. Only scenery: the sim never sees her. A classic ring-card look in the
+ * game's low-poly style: a sporty red two-piece, white boots, a long dark ponytail. Faces +x.
+ */
+function cardGirl() {
+  const SKIN = 0xd9a07a, DRESS = 0xc8202c, TRIM = 0xf2f2f2, BOOT = 0xf4f4f4, HAIR = 0x24160e;
+  const obj = new THREE.Group();
+  const hips = new THREE.Group();
+  hips.position.set(0, 0.92, 0);
+  obj.add(hips);
+  const legs: THREE.Object3D[] = [];
+  for (const sz of [-1, 1]) {
+    const leg = new THREE.Group();
+    leg.position.set(0, 0, sz * 0.085);
+    const k = new Kit(leg);
+    k.cyl(0, -0.46, 0, 0.055, 0.46, SKIN, { r2: 0.075, seg: 8, mat: 'satin' }); // thigh
+    k.cyl(0, -0.9, 0, 0.05, 0.44, BOOT, { r2: 0.06, seg: 8, mat: 'glossy' }); // knee-high boot
+    k.box(0.05, -0.92, 0, 0.18, 0.06, 0.08, BOOT, { mat: 'glossy' }); // its foot
+    k.flush();
+    hips.add(leg); legs.push(leg);
+  }
+  const torso = new THREE.Group();
+  hips.add(torso);
+  const t = new Kit(torso);
+  // A sporty red two-piece (yusef 2026-12-03), like real ring girls wear.
+  t.cyl(0, -0.08, 0, 0.14, 0.12, DRESS, { r2: 0.13, seg: 10, mat: 'glossy' }); // bottoms
+  t.cyl(0, 0.03, 0, 0.13, 0.025, TRIM, { seg: 10, mat: 'metal' }); // their silver band
+  t.cyl(0, 0.05, 0, 0.12, 0.17, SKIN, { r2: 0.115, seg: 10, mat: 'satin' }); // midriff
+  t.cyl(0, 0.22, 0, 0.125, 0.16, DRESS, { r2: 0.145, seg: 10, mat: 'glossy' }); // the top
+  t.cyl(0, 0.38, 0, 0.145, 0.1, SKIN, { r2: 0.12, seg: 10, mat: 'satin' }); // shoulders
+  for (const sz of [-1, 1]) t.box(0, 0.36, sz * 0.08, 0.05, 0.12, 0.03, DRESS, { mat: 'glossy' }); // straps
+  t.cyl(0, 0.5, 0, 0.04, 0.1, SKIN, { seg: 8, mat: 'satin' }); // neck
+  t.sphere(0, 0.68, 0, 0.11, SKIN, { seg: 12, sy: 1.15, mat: 'satin' }); // head
+  t.sphere(-0.025, 0.71, 0, 0.12, HAIR, { seg: 12, sy: 1.1, mat: 'satin' }); // hair
+  t.atR(-0.12, 0.66, 0, 0, 0, -0.25, () => t.box(0, -0.34, 0, 0.07, 0.4, 0.13, HAIR, { mat: 'satin' })); // the ponytail
+  for (const sz of [-1, 1]) t.box(0.1, 0.69, sz * 0.045, 0.015, 0.02, 0.03, 0x1a1012, { mat: 'satin' }); // eyes
+  t.flush();
+  const arms: THREE.Object3D[] = [];
+  for (const sz of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(0, 0.46, sz * 0.17);
+    const k = new Kit(arm);
+    k.cyl(0, -0.3, 0, 0.035, 0.3, SKIN, { r2: 0.042, seg: 8, mat: 'satin' });
+    k.cyl(0, -0.58, 0, 0.03, 0.28, SKIN, { r2: 0.035, seg: 8, mat: 'satin' });
+    k.sphere(0, -0.6, 0, 0.04, SKIN, { seg: 8, mat: 'satin' });
+    k.flush();
+    torso.add(arm); arms.push(arm);
+  }
+  // The card: the wordmark, both faces, so it reads whichever way she turns.
+  const tex = canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#c8202c'; g.fillRect(0, 0, w, 18); g.fillRect(0, h - 18, w, 18);
+    g.fillStyle = '#111111'; g.fillRect(0, 18, w, 6); g.fillRect(0, h - 24, w, 6);
+    g.save();
+    const sc = (w * 0.86) / LOGO_W;
+    g.translate(w * 0.07, h / 2 - (LOGO_H * sc) / 2);
+    g.scale(sc, sc);
+    const paths = LOGO_PATHS();
+    paths.forEach((d, i) => { g.fillStyle = i < 5 ? '#111111' : '#c8202c'; g.fill(new Path2D(d)); });
+    g.restore();
+  });
+  const cardMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 });
+  const card = new THREE.Group();
+  for (const face of [1, -1]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), cardMat);
+    m.rotation.y = face > 0 ? Math.PI / 2 : -Math.PI / 2;
+    m.position.x = face * 0.004;
+    m.castShadow = true;
+    card.add(m);
+  }
+  return { obj, hips, torso, legs, arms, card };
+}
+
+/**
+ * A section of the lighting rig (sim/maps.ts RIG): a box truss with lamps clamped along its top
+ * chord and a black SNIPEFIGHT banner laced down both faces, so lying on the mat it reads as the
+ * solid wall it is. Long along x, its bottom at y 0.
+ */
+function trussSection() {
+  const obj = new THREE.Group();
+  const k = new Kit(obj);
+  const L = RIG.len, H = RIG.h, Wd = RIG.wid, STEEL = 0xc4c8d0;
+  for (const y of [0.06, H - 0.06]) for (const z of [-1, 1]) k.rod(0, y, z * (Wd / 2 - 0.05), 0.045, L, STEEL, { mat: 'metal', seg: 8 });
+  const n = 7, step = L / n;
+  for (let i = 0; i <= n; i++) {
+    const x = -L / 2 + i * step;
+    for (const z of [-1, 1]) k.box(x, 0.06, z * (Wd / 2 - 0.05), 0.05, H - 0.12, 0.05, STEEL, { mat: 'metal' }); // uprights
+    k.box(x, H - 0.08, 0, 0.05, 0.05, Wd - 0.1, STEEL, { mat: 'metal' });
+    if (i < n) for (const z of [-1, 1]) k.atR(x + step / 2, H / 2, z * (Wd / 2 - 0.05), 0, 0, (i % 2 ? 1 : -1) * Math.atan2(H - 0.12, step), () => k.box(0, -Math.hypot(H - 0.12, step) / 2, 0, 0.04, Math.hypot(H - 0.12, step), 0.04, STEEL, { mat: 'metal' }));
+  }
+  // Lamps on the top chord, cans tipped out to either side.
+  for (let i = 0; i < 4; i++) {
+    const x = -L / 2 + L * (i + 0.5) / 4, z = i % 2 ? 1 : -1;
+    k.box(x, H, 0, 0.08, 0.12, 0.08, 0x2a2a30, { mat: 'metal' }); // the clamp
+    k.atR(x, H + 0.22, z * 0.1, z * 0.7, 0, 0, () => {
+      k.cyl(0, -0.16, 0, 0.13, 0.36, 0x18181c, { seg: 12, mat: 'satin' }); // the can
+      k.cyl(0, 0.2, 0, 0.11, 0.02, 0xfff1c8, { seg: 12, mat: 'glow' }); // its lens
+    });
+  }
+  k.flush();
+  // The banner, both faces.
+  const tex = canvasTex(1024, 256, (g, w, h) => {
+    g.fillStyle = '#0e0e12'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#c8202c'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10);
+    const sc = (w * 0.7) / LOGO_W;
+    g.save(); g.translate(w * 0.15, h / 2 - (LOGO_H * sc) / 2); g.scale(sc, sc);
+    LOGO_PATHS().forEach((d, i) => { g.fillStyle = i < 5 ? '#f2f2f2' : '#ff4650'; g.fill(new Path2D(d)); });
+    g.restore();
+  });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
+  for (const z of [-1, 1]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.2, H - 0.3), mat);
+    m.position.set(0, H / 2, z * (Wd / 2 - 0.08));
+    if (z < 0) m.rotation.y = Math.PI;
+    m.castShadow = true;
+    obj.add(m);
+  }
+  return obj;
 }
 
 const DROP = 1.4; // the ring is this far above the arena floor
@@ -351,6 +477,7 @@ export const ring: ThemeFn = (ctx) => {
 
   // The Bull's two lanes. Before each charge his lane lights up, red chevrons running the way he
   // will, and the pyro at his end goes off: you have about two seconds to get clear.
+  const LZ = BULL_Z * (W / 36); // the lanes, on a ring grown for more players too
   const lanes = [1, -1].map((side) => {
     const tex = canvasTex(256, 64, (g, w, h) => {
       g.clearRect(0, 0, w, h);
@@ -364,28 +491,51 @@ export const ring: ThemeFn = (ctx) => {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, 1.9), mat);
     mesh.rotation.x = -Math.PI / 2;
     if (side < 0) mesh.rotation.z = Math.PI; // its chevrons point the way he runs on that lane
-    mesh.position.set(0, 0.025, side * BULL_Z);
+    mesh.position.set(0, 0.025, side * LZ);
     mesh.renderOrder = 3;
     group.add(mesh);
-    const flare = glowSprite(-side * (hx + 0.4), 1.2, side * BULL_Z, 4, 0xff3020, 0);
-    group.add(flare);
-    return { side, tex, mat, flare };
+    const flare = glowSprite(-side * (hx + 0.4), 1.2, side * LZ, 4, 0xff3020, 0);
+    const flare2 = glowSprite(side * (hx + 0.4), 1.2, side * LZ, 4, 0xff3020, 0); // a fight: they come in from both ends
+    group.add(flare, flare2);
+    return { side, tex, mat, flare, flare2 };
   });
   // The Bull and his tag partner, The Surge.
-  const views: (ReturnType<typeof bull> & { m: MoverDef; wasOnMat: boolean })[] = [];
-  const mover = (m: MoverDef) => {
+  const views: (ReturnType<typeof bull> & { m: MoverDef; i: number; was: string })[] = [];
+  // The lighting rig: hidden up in the dark until it starts to go, then it falls and stays.
+  const rigs: { obj: THREE.Group; m: MoverDef; i: number; warn: THREE.Mesh; sparks: { s: THREE.Sprite; t: number; x: number; vy: number }[]; down: boolean }[] = [];
+  const mover = (m: MoverDef, i: number) => {
+    if (m.kind === 'truss') {
+      const obj = trussSection();
+      obj.visible = false;
+      const warn = new THREE.Mesh(new THREE.PlaneGeometry(RIG.len + 0.6, RIG.wid + 0.6), new THREE.MeshBasicMaterial({ color: 0xff2a20, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+      warn.rotation.x = -Math.PI / 2;
+      warn.renderOrder = 3;
+      group.add(warn);
+      const sparks = Array.from({ length: 10 }, () => { const sp = glowSprite(0, 0, 0, 0.3, 0xffd27a, 0); group.add(sp); return { s: sp, t: -1, x: 0, vy: 0 }; });
+      rigs.push({ obj, m, i, warn, sparks, down: false });
+      return obj;
+    }
     if (m.kind !== 'bull') return new THREE.Group();
-    const v = { ...bull(m.variant ?? 0), m, wasOnMat: false };
+    const v = { ...bull(m.variant ?? 0), m, i, was: 'off' };
     views.push(v);
     return v.obj;
   };
-  /** Seconds until a wrestler next comes through the ropes (0 while one is on the mat), and which lane. */
-  const nextCharge = (tick: number) => {
-    for (let k = 0; k <= WARN * 60; k += 3) {
-      for (const b of views) {
-        const at = moverAt(b.m, tick + k);
-        if (Math.abs(at.x) < hx + 0.5) return { secs: k / 60, side: at.z > 0 ? 1 : -1 };
-      }
+  // The card girl, there while the round starts.
+  const girl = cardGirl();
+  group.add(girl.obj, girl.card);
+  girl.obj.visible = girl.card.visible = false;
+  // Dead center of the ring (the table tent there is gone, yusef 2026-12-03); she walks out the +z side, across the lane long before anyone charges it.
+  const G = { x0: 0, show: 200, toss: 236, release: 222, land: 75, walk: 1.2, scale: 1.25 };
+  const cardTo = { x: G.x0 - 5, z: hz + 4.5 };
+  girl.obj.scale.setScalar(G.scale);
+  girl.card.scale.setScalar(G.scale);
+
+  /** The act on the mat now, or the next one if it comes through the ropes within WARN s: how long until it does, its lane, and whether it's a fight. */
+  const nextAct = (phase: number) => {
+    for (const a of RING_SHOW) {
+      if (a.t + (a.fight ? FIGHT.out : RUN_TICKS) < phase) continue;
+      if (a.t - WARN * 60 > phase) break;
+      return { secs: Math.max(0, (a.t - phase) / 60), side: a.z > 0 ? 1 : -1, fight: a.fight };
     }
     return null;
   };
@@ -418,40 +568,188 @@ export const ring: ThemeFn = (ctx) => {
         if (fl.t <= 0) { fl.t = 0.5 + r() * 5; const p = spots[Math.floor(r() * spots.length)]; fl.s.position.set(p.x, p.y + 1.15, p.z); }
         (fl.s.material as THREE.SpriteMaterial).opacity = fl.t > 0.45 ? 0 : fl.t > 0.38 ? 1 : 0;
       }
-      // The wrestlers: hidden off the mat, a pumping sprint on it; a lane flashes before one comes.
-      let anyOnMat = false;
+      // The wrestlers: hidden off the mat, a pumping sprint on it, and now and then a fight; a lane flashes before one comes.
+      let anyOnMat = false, phase = -1;
       for (const b of views) {
+        const now = f.movers?.[b.i];
+        if (now?.kind === b.m.kind) b.m = now; // re-timed each round
+        phase = moverPhase(b.m, f.tick);
         const at = moverAt(b.m, f.tick);
-        const onMat = Math.abs(at.x) < hx + 1.2;
-        anyOnMat ||= onMat;
-        b.obj.visible = onMat;
-        if (onMat && !b.wasOnMat) slam = 0.85; // he bursts through the ropes
-        b.wasOnMat = onMat;
-        // A flat-out charge: legs a blur, arms swept back, the whole body driving forward.
+        const ps = ringPose(b.m.variant ?? 0, phase);
+        const show = ps.pose === 'thrown' ? Math.abs(at.x) < hx + 9 : ps.pose !== 'off' && Math.abs(at.x) < hx + 1.2;
+        b.obj.visible = show;
+        const pose = show ? ps.pose : 'off';
+        if (pose !== 'off') anyOnMat = true;
+        if (pose === 'run' && b.was === 'off') slam = Math.max(slam, 0.85); // he bursts through the ropes
+        if (pose === 'clash' && b.was === 'run') slam = 1; // they collide
+        if (pose === 'off' && b.was === 'thrown') slam = Math.max(slam, 0.9); // he lands in the crowd
+        b.was = pose;
+        if (pose === 'off') continue;
+        const d = (ps as { d: number }).d, k = (ps as { k?: number }).k ?? 0;
+        // Reset to the charge, then shape the pose.
+        b.obj.rotation.set(0, d > 0 ? 0 : Math.PI, 0);
+        b.obj.position.y = 0;
+        b.body.rotation.set(0, 0, -1.0);
         const run = f.time * 24;
-        b.legs.forEach((l, j) => { l.rotation.z = Math.sin(run + j * Math.PI) * 1.15; });
-        b.arms.forEach((a, j) => { a.rotation.z = 1.05 + Math.sin(run + j * Math.PI) * 0.35; });
-        b.body.position.y = 1.0 + Math.abs(Math.sin(run)) * 0.1;
-        b.body.rotation.x = Math.sin(run) * 0.08; // shoulders roll with each stride
-        (b.aura.material as THREE.SpriteMaterial).opacity = 0.75 + 0.25 * Math.sin(f.time * 40);
+        const charging = pose === 'run' || pose === 'thrown';
+        b.ram.visible = pose === 'run';
+        b.aura.visible = pose !== 'flex';
+        if (pose === 'run') {
+          // A flat-out charge: legs a blur, arms swept back, the whole body driving forward.
+          b.legs.forEach((l, j) => { l.rotation.z = Math.sin(run + j * Math.PI) * 1.15; });
+          b.arms.forEach((a, j) => { a.rotation.z = 1.05 + Math.sin(run + j * Math.PI) * 0.35; });
+          b.body.position.y = 1.0 + Math.abs(Math.sin(run)) * 0.1;
+          b.body.rotation.x = Math.sin(run) * 0.08; // shoulders roll with each stride
+        } else if (pose === 'clash') {
+          // Locked up head to head: legs braced wide, arms round the other's shoulders, straining.
+          const strain = Math.sin(f.time * 55) * 0.03;
+          b.legs.forEach((l, j) => { l.rotation.z = (j ? 0.55 : -0.35) + strain; });
+          b.arms.forEach((a) => { a.rotation.z = 1.9 + strain * 3; });
+          b.body.rotation.z = -0.75 + strain;
+          b.body.position.y = 0.92;
+        } else if (pose === 'lift') {
+          const up = (ps as { up: boolean }).up;
+          if (up) {
+            // Hoisted: tipped over on his back above the winner's head, kicking.
+            b.obj.rotation.z = 1.57 * k;
+            b.obj.position.y = 2.3 * k;
+            b.obj.position.x += d * 1.1 * k; // he tips round his feet: this keeps him across the winner's hands
+            b.legs.forEach((l, j) => { l.rotation.z = Math.sin(f.time * 30 + j * Math.PI) * 0.6; });
+            b.arms.forEach((a, j) => { a.rotation.z = 2.4 + Math.sin(f.time * 26 + j) * 0.5; });
+            b.body.rotation.z = -0.2;
+            b.body.position.y = 1.0;
+          } else {
+            // The press: standing up straight, arms driving overhead.
+            b.body.rotation.z = -0.75 + 0.85 * k;
+            b.body.position.y = 0.92 + 0.12 * k;
+            b.legs.forEach((l, j) => { l.rotation.z = (j ? 0.5 : -0.3) * (1 - k); });
+            b.arms.forEach((a) => { a.rotation.z = 1.9 + 1.2 * k; });
+          }
+        } else if (pose === 'thrown') {
+          // Hurled down the lane: up and out over the ropes, cartwheeling, into the crowd.
+          const y = 2.3 * (1 - k) + -DROP * k + 4.5 * k * (1 - k);
+          b.obj.position.y = y;
+          b.obj.position.x += d * 1.1 * (1 - k);
+          b.obj.rotation.z = 1.57 + k * Math.PI * 3;
+          b.legs.forEach((l, j) => { l.rotation.z = (j ? 0.7 : -0.5); });
+          b.arms.forEach((a, j) => { a.rotation.z = j ? 2.8 : 0.4; });
+          b.body.rotation.z = -0.2;
+          b.body.position.y = 1.0;
+        } else if (pose === 'flex') {
+          // Plays to the crowd: up straight, a double biceps, a stomp in time.
+          const beat = Math.sin(f.time * 9);
+          b.body.rotation.z = 0.08;
+          b.body.position.y = 1.02 + Math.max(0, beat) * 0.05;
+          b.legs.forEach((l, j) => { l.rotation.z = (j ? 0.12 : -0.12); });
+          b.arms.forEach((a) => { a.rotation.z = 2.5 + beat * 0.25; });
+          b.obj.rotation.y += Math.sin(f.time * 2.2) * 0.6; // turning to each side of the crowd
+        }
+        (b.aura.material as THREE.SpriteMaterial).opacity = (pose === 'clash' ? 0.5 : 0.75) + 0.25 * Math.sin(f.time * 40);
         b.aura.scale.setScalar(3 + 0.4 * Math.sin(f.time * 31));
         (b.ram.material as THREE.MeshBasicMaterial).opacity = 0.24 + 0.12 * Math.sin(f.time * 47);
         for (const st of b.streaks) {
           const u = (f.time * 3.2 + st.userData.ph) % 1; // each streak slides back and fades out
           st.scale.x = st.userData.len;
           st.position.set(-0.2 - u * 3 - st.userData.len / 2, st.userData.y, st.userData.z);
-          st.visible = u < 0.85;
+          st.visible = charging && u < 0.85;
         }
-        // Dust kicked up behind him, a puff every couple of frames.
-        if (onMat) {
+        // Dust kicked up behind him as he runs, and a burst when they collide.
+        if (pose === 'run' || (pose === 'clash' && k < 0.15)) {
           dustT -= f.dt;
           while (dustT <= 0) {
-            dustT += 0.025;
-            const d = dust[dustI++ % dust.length];
-            d.life = 0;
-            d.x = at.x - at.hx * 0.5 + (r() - 0.5) * 0.4; d.z = at.z + (r() - 0.5) * 1.2;
-            d.vx = -at.hx * (1 + r() * 2) + (r() - 0.5); d.vz = (r() - 0.5) * 2.4; d.vy = 0.6 + r() * 1.2;
+            dustT += pose === 'clash' ? 0.008 : 0.025;
+            const dd = dust[dustI++ % dust.length];
+            dd.life = 0;
+            dd.x = at.x - d * 0.5 + (r() - 0.5) * 0.4; dd.z = at.z + (r() - 0.5) * 1.2;
+            dd.vx = -d * (1 + r() * 2) + (r() - 0.5); dd.vz = (r() - 0.5) * (pose === 'clash' ? 5 : 2.4); dd.vy = 0.6 + r() * 1.2;
           }
+        }
+      }
+      // The lighting rig: it sways and sparks up above while the mat under it flashes, then drops.
+      for (const g of rigs) {
+        const now = f.movers?.[g.i];
+        if (now?.kind === g.m.kind) g.m = now;
+        const ks = g.m.keys!, land = ks[2], p = moverPhase(g.m, f.tick), hit = land.t;
+        const warnK = (p - (hit - RIG.warn)) / RIG.warn; // 0..1 through the warning
+        const shown = warnK >= 0;
+        g.obj.visible = shown;
+        const down = p >= hit;
+        if (down && !g.down && p - hit < 30) { slam = 1; for (let i = 0; i < 14; i++) { const dd = dust[dustI++ % dust.length]; dd.life = 0; dd.x = land.x + (r() - 0.5) * RIG.len; dd.z = land.z + (r() - 0.5) * 1.6; dd.vx = (r() - 0.5) * 3; dd.vz = (dd.z - land.z) * 3; dd.vy = 0.8 + r() * 1.4; } }
+        g.down = down;
+        (g.warn.material as THREE.MeshBasicMaterial).opacity = shown && !down ? 0.25 + 0.3 * Math.max(0, Math.sin(f.time * (8 + warnK * 18))) : 0;
+        g.warn.position.set(land.x, 0.03, land.z);
+        if (!shown) continue;
+        g.obj.position.set(land.x, 0, land.z);
+        g.obj.rotation.set(0, 0, 0);
+        if (down) { g.obj.rotation.z = (g.m.variant ? 1 : -1) * 0.02; continue; } // lies where it fell
+        const fall = (p - (hit - RIG.drop)) / RIG.drop;
+        if (fall < 0) {
+          // Hanging, creaking: a sway that grows, one end slipping.
+          g.obj.position.y = RIG.hang;
+          g.obj.rotation.x = Math.sin(f.time * 3.1) * 0.05 * warnK;
+          g.obj.rotation.z = (g.m.variant ? 1 : -1) * 0.12 * warnK * warnK;
+          for (const sp of g.sparks) {
+            if (sp.t < 0 && r() < 0.03 + warnK * 0.1) { sp.t = 0; sp.x = land.x + (r() - 0.5) * RIG.len; sp.vy = r() * 1.5; }
+          }
+        } else {
+          g.obj.position.y = RIG.hang * (1 - fall * fall);
+          g.obj.rotation.z = (g.m.variant ? 1 : -1) * 0.12 * (1 - fall);
+        }
+      }
+      for (const g of rigs) for (const sp of g.sparks) {
+        if (sp.t < 0) continue;
+        sp.t += f.dt;
+        const y = RIG.hang - 0.1 + sp.vy * sp.t - 9 * sp.t * sp.t;
+        if (y < 0) { sp.t = -1; (sp.s.material as THREE.SpriteMaterial).opacity = 0; continue; }
+        sp.s.position.set(sp.x, y, (g.m.keys![2].z) + (sp.t * 0.6));
+        (sp.s.material as THREE.SpriteMaterial).opacity = 1 - sp.t;
+      }
+      // The card girl: shows the card round while the round starts, tosses it into the crowd, strolls out.
+      if (phase >= 0) {
+        const p = phase, end = G.toss + ((hz + 0.8) / G.walk) * 60;
+        const on = p < end;
+        girl.obj.visible = on;
+        const oz = p < G.toss ? 0 : Math.min(hz + 0.8, ((p - G.toss) / 60) * G.walk);
+        girl.obj.position.set(G.x0, 0, oz);
+        girl.hips.rotation.set(0, 0, 0);
+        girl.hips.position.y = 0.92;
+        girl.torso.rotation.set(0, 0, 0);
+        const armsUp = (lift: number) => girl.arms.forEach((a, j) => { a.rotation.set((j ? -1 : 1) * (Math.PI - 0.38) * lift + (j ? -1 : 1) * 0.12 * (1 - lift), 0, 0); });
+        if (p < G.toss) {
+          // Card overhead, turning slowly to show it round, a sway in the hips.
+          girl.obj.rotation.y = Math.PI / 4 + Math.sin(p / 60 * 1.5) * 1.1;
+          girl.hips.rotation.x = Math.sin(t * 3) * 0.06;
+          girl.legs.forEach((l, j) => { l.rotation.set(0, 0, j ? 0.08 : -0.04); });
+          if (p < G.show) armsUp(1);
+          else {
+            // The toss: a dip back, then both arms sweep it up and away.
+            const k = (p - G.show) / (G.toss - G.show);
+            girl.torso.rotation.z = k < 0.5 ? 0.2 * k * 2 : 0.2 - 0.5 * (k - 0.5) * 2;
+            girl.arms.forEach((a, j) => { a.rotation.set((j ? -1 : 1) * (Math.PI - 0.38) * (k < 0.6 ? 1 : 1 - (k - 0.6) * 1.2), 0, k < 0.6 ? 0.4 * k : -0.6 * (k - 0.6) / 0.4); });
+          }
+        } else {
+          // A slow walk out to the ropes, a little wave to the crowd on the way, a duck through at the end.
+          girl.obj.rotation.y = -Math.PI / 2;
+          const step = t * 5.5;
+          girl.legs.forEach((l, j) => { l.rotation.set(0, 0, Math.sin(step + j * Math.PI) * 0.4); });
+          girl.hips.rotation.x = Math.sin(step) * 0.1;
+          girl.hips.position.y = 0.92 + Math.abs(Math.cos(step)) * 0.02;
+          girl.arms.forEach((a, j) => { a.rotation.set((j ? -1 : 1) * 0.12, 0, Math.sin(step + (j ? 0 : Math.PI)) * 0.3); });
+          if (Math.sin(t * 0.9) > 0.55) girl.arms[1].rotation.set(-2.6 - Math.sin(t * 9) * 0.25, 0, 0); // a wave
+          const duck = Math.max(0, 1 - (hz - oz) / 1.2);
+          girl.torso.rotation.z = -0.9 * duck;
+          girl.hips.position.y -= 0.25 * duck;
+        }
+        // The card: in her hands, then flying off end over end into the crowd.
+        const fly = (p - G.release) / G.land;
+        girl.card.visible = on && fly < 1;
+        if (fly < 0) {
+          const yaw = girl.obj.rotation.y;
+          girl.card.position.set(G.x0, 2.2 * G.scale, oz); // her hands hold its bottom edge
+          girl.card.rotation.set(0, yaw, 0);
+        } else if (fly < 1) {
+          girl.card.position.set(G.x0 + (cardTo.x - G.x0) * fly, 2.6 + fly * 3.4 - fly * fly * (3.4 + 2.6 + DROP) + fly * (1 - fly) * 2, cardTo.z * fly);
+          girl.card.rotation.set(fly * 9, Math.PI / 4 + fly * 5, fly * 4);
         }
       }
       if (views.length) {
@@ -467,20 +765,25 @@ export const ring: ThemeFn = (ctx) => {
         }
         // The ground shakes while he's on the mat, and hard as he comes through the ropes.
         slam = Math.max(0, slam - f.dt * 2.5);
-        rumbleNow = anyOnMat ? Math.max(0.5, slam) : 0;
-        const next = nextCharge(f.tick);
+        rumbleNow = anyOnMat ? Math.max(0.5, slam) : slam; // the rig coming down shakes it too
+        const next = phase >= 0 ? nextAct(phase) : null;
         for (const l of lanes) {
           const on = next && next.side === l.side ? next : null;
           // Warning: a pulse that quickens as he gets close; while he runs, a steady glow.
           const pulse = on ? (on.secs > 0 ? 0.45 + 0.45 * Math.sin(f.time * (10 + (WARN - on.secs) * 8)) : 0.55) : 0;
           l.mat.opacity += (pulse - l.mat.opacity) * Math.min(1, f.dt * 14);
-          l.tex.offset.x = -f.time * 1.5;
-          (l.flare.material as THREE.SpriteMaterial).opacity = on && on.secs > 0 ? 0.6 + 0.4 * Math.sin(f.time * 20) : 0;
+          if (!on?.fight) l.tex.offset.x = -f.time * 1.5; // a fight comes from both ends: the chevrons hold still
+          const flare = on && on.secs > 0 ? 0.6 + 0.4 * Math.sin(f.time * 20) : 0;
+          (l.flare.material as THREE.SpriteMaterial).opacity = flare;
+          (l.flare2.material as THREE.SpriteMaterial).opacity = on?.fight ? flare : 0;
         }
-        // Pyro at his end of the ring as the warning starts.
+        // Pyro at his end of the ring as the warning starts (both ends for a fight).
         if (next && next.secs > 0 && t - lastWarn > 3) {
           lastWarn = t;
-          for (const p of pyro) { p.t = r() * 0.3; p.vy = 6 + r() * 5; p.vx = (r() - 0.5) * 1.5; p.vz = (r() - 0.5) * 1.5; p.x = -next.side * (hx + 0.6); p.z = next.side * BULL_Z + (r() - 0.5) * 2; p.y0 = 0; p.s.position.set(p.x, 0, p.z); }
+          pyro.forEach((p, i) => {
+            const end = next.fight && i % 2 ? 1 : -1;
+            p.t = r() * 0.3; p.vy = 6 + r() * 5; p.vx = (r() - 0.5) * 1.5; p.vz = (r() - 0.5) * 1.5; p.x = end * next.side * (hx + 0.6); p.z = next.side * LZ + (r() - 0.5) * 2; p.y0 = 0; p.s.position.set(p.x, 0, p.z);
+          });
         }
       }
       nextPyro -= f.dt;

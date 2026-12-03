@@ -11,7 +11,8 @@ import { dcos, dhypot, dsin } from './dmath';
  * so every peer agrees and rollback replays it exactly. Dying (or a new Blitz game) ends it.
  */
 export const HOT_TIERS = 3;
-export const HOT_NAMES = ['', 'CHARGED', 'PHASE', 'ZEUS'];
+/** What players see for each tier (yusef 2026-12-03). */
+export const HOT_NAMES = ['', 'Overcharged', 'Static Surge', 'Stormbringer'];
 
 /** 0 (not hot) to 3 for this many kills in a row. */
 export function tierFor(streak: number, cfg: Config): number {
@@ -46,7 +47,7 @@ export function countKill(state: GameState, p: PlayerState, o: PlayerState, cfg:
 const ticks = (s: number, cfg: Config) => Math.round(s * cfg.tickRate);
 
 /**
- * Zeus strikes called by a dash (zeusDash): the mark shows on the floor for about stormWarn, then
+ * Lightning strikes called by a dash (lightningDash): the mark shows on the floor for about stormWarn, then
  * lightning hits it and kills anyone inside stormRadius (the caller's kill). The caller and their
  * team are never hit. All from the seeded RNG, so every peer sees the same storm. `kill` lands a
  * lethal hit (sim's applyHit); true when it ended the round.
@@ -65,7 +66,7 @@ export function tickStorms(state: GameState, cfg: Config, kill: (owner: PlayerSt
       hits.push(q.id);
     }
     state.events.push({ type: 'stormStrike', strike: s.id, owner: s.owner, x: s.x, z: s.z, hits });
-    // Zeus kills (yusef 2026-12-02: "they instakill enemies"). The kill is the caller's.
+    // Lightning kills (yusef 2026-12-02: "they instakill enemies"). The kill is the caller's.
     const owner = state.players[s.owner];
     for (const id of hits) {
       const q = state.players[id];
@@ -76,10 +77,10 @@ export function tickStorms(state: GameState, cfg: Config, kill: (owner: PlayerSt
 }
 
 /**
- * Tier 3 (Zeus): every dash calls a strike (yusef 2026-12-03: "Zeus strikes should only happen when
+ * Tier 3 (lightning): every dash calls a strike (yusef 2026-12-03: "strikes should only happen when
  * you dash"), now and then two. Called on the nearest enemy; with no enemy standing, nothing.
  */
-export function zeusDash(state: GameState, p: PlayerState, cfg: Config) {
+export function lightningDash(state: GameState, p: PlayerState, cfg: Config) {
   if (cfg.hotStorm < 0.5 || hotTier(p, cfg) < 3) return;
   const calls = nextRandom(state) < cfg.stormDouble ? 2 : 1;
   for (let c = 0; c < calls; c++) callStrike(state, p, cfg);

@@ -444,11 +444,12 @@ export const highrise: ThemeFn = (ctx) => {
     m.visible = false; m.renderOrder = 22; group.add(m);
     return { m, x, y: y - 0.4, z, sz, ph: i * 1.7 };
   });
-  // The warning: the pad's ring flashes red, and its shadow grows as it falls.
-  const warnRing = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.3, 40), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+  // The warning: the pad's ring flashes red, and its shadow grows as it falls. Both sized to
+  // what the crash kills (HELI.danger), still inside the pad's yellow ring.
+  const warnRing = new THREE.Mesh(new THREE.RingGeometry(2.6 * HELI.danger, 3.3 * HELI.danger, 48), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
   warnRing.rotation.x = -Math.PI / 2; warnRing.position.y = 0.03; warnRing.renderOrder = 3;
   group.add(warnRing);
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(2.2, 24), new THREE.MeshBasicMaterial({ map: softGlow(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(2.2 * HELI.danger, 24), new THREE.MeshBasicMaterial({ map: softGlow(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.025;
   group.add(shadow);
   // Smoke: a trail behind it on the way down, then a column off the wreck.

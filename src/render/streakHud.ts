@@ -1,6 +1,7 @@
+import { HOT_NAMES } from '../sim/hot';
 /**
  * Hot streak announcements, top middle under the score (yusef 2026-12-03: a big game announcement,
- * "this guy is on an X streak!"): "3 STREAK" with the player's name under it, for everyone, in the HUD's own font, no pop
+ * "this guy is on an X streak!"): the tier's name (OVERCHARGED, STATIC SURGE, STORMBRINGER) with the player's name under it, for everyone, in the HUD's own font, no pop
  * or float. While it's up, thin crisp lightning crackles around the text in short spazzing bursts. Look only.
  */
 const PAD = 22; // canvas margin around the text, room for the crackle
@@ -34,9 +35,9 @@ export class StreakHud {
     const now = performance.now();
     this.tier = tier;
     this.color = color;
-    // yusef: just "3 STREAK" big, the player's name under it a little smaller.
-    void you;
-    this.text.innerHTML = `<em>${kills} STREAK</em><b>${escape(name.toUpperCase())}</b>`;
+    // The tier's name big (yusef: Overcharged / Static Surge / Stormbringer), the player's name under it a little smaller.
+    void you; void kills;
+    this.text.innerHTML = `<em>${escape(HOT_NAMES[tier] ?? '').toUpperCase()}</em><b>${escape(name.toUpperCase())}</b>`;
     this.el.style.setProperty('--c', color);
     this.el.dataset.tier = String(tier);
     this.el.style.display = 'block';
@@ -49,6 +50,12 @@ export class StreakHud {
   update(top: number) {
     const now = performance.now();
     if (now >= this.until) { if (this.el.style.display !== 'none') this.clear(); return; }
+    // Never under the tutorial's task panel (top left): on a narrow window, drop below it.
+    const panel = document.querySelector<HTMLElement>('.tutorial .tut-card:not(.big)');
+    if (panel && panel.offsetParent) {
+      const r = panel.getBoundingClientRect(), w = this.text.offsetWidth;
+      if (window.innerWidth / 2 - w / 2 < r.right + 8 && top < r.bottom) top = r.bottom + 10;
+    }
     this.el.style.top = `${top}px`;
     if (now >= this.nextBurst && now > this.burstEnd) this.burst(now, 200 + 140 * Math.random());
     if (now < this.burstEnd) {
