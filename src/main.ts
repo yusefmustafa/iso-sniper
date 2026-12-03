@@ -208,7 +208,7 @@ let state: GameState = createGame(); // rendered behind the lobby
 /** Dev only: scripted inputs for practice targets (by slot), for recording clips. */
 const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
 const devFireAims: number[] = [];
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), get tutorial() { return tutorial; },
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), tutorialNext: () => tutorial?.skipStep(), touch, kbm, get tutorial() { return tutorial; },
   /** tools/render-perf.cjs: add practice bots (spread round the arena) for render measurements. */
   spawnBots: (n: number) => { for (let i = 0; i < n; i++) { const sp = state.arena.spawns[(i + 1) % state.arena.spawns.length]; aimPoint = { x: sp.x, z: sp.z }; spawnTarget(true); } },
   /** tools/map-thumbs.cjs: the map with nobody on it, the camera on its middle. */
@@ -876,10 +876,12 @@ const rangeHint = () => hud.flash('FIRING RANGE', TOUCH ? 'Tap the panel at the 
 /** The tutorial running now (on the Firing Range), and what to do once it's done or skipped. */
 let tutorial: Tutorial | null = null;
 let afterTutorial: (() => void) | null = null;
+let tutorialCarded = false; // a tutorial card was up last frame
 
 /** What the tutorial can do on the Firing Range (src/tutorial.ts). */
 const tutorialWorld: TutorialWorld = {
   get state() { return state; },
+  get tiers() { return [config.hotKills1, config.hotKills2, config.hotKills3] as const; },
   lockTarget: () => lockHook.lock.target,
   clearTargets: () => { while (state.players.length > 1) removeTarget(state.players.length - 1); },
   addDummy: (at, m) => {
@@ -1573,6 +1575,11 @@ function frame(now: number) {
   const scheme = input.active === kbm ? 'kbm' : input.active === touch ? 'touch' : 'pad';
   hud.setControlScheme(scheme);
   tutorial?.render(scheme, blocked || paused || settingsUi.open || mode !== 'practice');
+  // A tutorial card covers the controls: let go of them, so nothing held under it fires or sticks when it closes.
+  const carded = !!tutorial?.frozen;
+  if (carded !== tutorialCarded) { touch?.releaseAll(); document.body.classList.toggle('tut-carded', carded); }
+  tutorialCarded = carded;
+  document.body.classList.toggle('in-tutorial', !!tutorial);
   updateNetHud();
   menuNav?.update(now);
   requestAnimationFrame(frame);
