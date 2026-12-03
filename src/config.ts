@@ -148,10 +148,10 @@ export const config = {
   hotSpeed: 0.2, // walk and sprint speed +20% once hot (every tier)
   hotDash: 1, // 1 = from tier 2 your rolls are Phase dashes (rollDistance, rollCooldown)
   hotStorm: 1, // 1 = tier 3 calls the storm
-  stormFirst: 0.6, // seconds from reaching tier 3 to the first strike being called
-  stormInterval: 0.45, // then the next strike is called after at least this many seconds...
-  stormJitter: 2.6, // ...plus up to this much more, at random (leaning short, the odd long lull)
-  stormDouble: 0.25, // chance a call brings two strikes at once
+  stormFirst: 1.5, // seconds from reaching tier 3 to the first strike being called
+  stormInterval: 3.5, // then the next strike is called after at least this many seconds (yusef 2026-12-03: was 0.45, way too often)...
+  stormJitter: 3, // ...plus up to this much more, at random (leaning short): one every ~3.5-6.5 s
+  stormDouble: 0.1, // chance a call brings two strikes at once
   stormWarn: 0.7, // a called strike shows its mark on the floor about this long (x0.75-1.35) before it hits (time to dodge)
   stormSpread: 1.4, // it lands up to this far from the enemy it was called on
   stormRadius: 1.5, // anyone (but the caller and their team) within this of the strike dies
