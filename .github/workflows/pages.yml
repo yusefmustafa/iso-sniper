@@ -38,6 +38,27 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: prod/package-lock.json
+      # Big media (the menu reels in public/reel) live in Git LFS (docs/media.md). Checkouts skip them;
+      # one shared LFS store is cached between runs, so a deploy downloads only clips that changed.
+      - name: List LFS files
+        id: lfs
+        run: |
+          git config --global lfs.storage "$GITHUB_WORKSPACE/.lfs-store"
+          ( cd prod && git lfs ls-files -l || true ) > lfs-ids.txt
+          if git ls-remote --exit-code --heads "https://github.com/${GITHUB_REPOSITORY}.git" dev > /dev/null; then
+            git -C prod fetch -q --depth=1 origin dev && ( cd prod && git lfs ls-files -l FETCH_HEAD || true ) >> lfs-ids.txt
+          fi
+          echo "files=$(wc -l < lfs-ids.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        if: steps.lfs.outputs.files != '0'
+        with:
+          path: .lfs-store
+          key: lfs-${{ hashFiles('lfs-ids.txt') }}
+          restore-keys: lfs-
+      - name: Pull LFS media (main)
+        if: steps.lfs.outputs.files != '0'
+        working-directory: prod
+        run: git lfs pull
       - name: Build production (main)
         working-directory: prod
         run: |
@@ -63,6 +84,7 @@ jobs:
           src=prod
           if [ -d staging ]; then src=staging; fi
           cd "$src"
+          [ "$src" = staging ] && git lfs pull
           [ "$src" = staging ] && npm ci
           export VITE_BUILD_LABEL="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo dev) $(git rev-parse --short HEAD) · $(git log -1 --format=%cd --date=format:'%b %d %H:%M') UTC"
           if ! npm run build:dev; then
