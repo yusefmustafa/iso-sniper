@@ -31,6 +31,13 @@ const DUCK_LEVEL = 0.55; // between Blitz games and rounds, under the announcer 
 
 interface Player { el: HTMLAudioElement; gain: GainNode; src: string; level: number }
 
+/**
+ * iOS lets a media element play later only if it was first started inside a tap. Other browsers allow
+ * it once the page has had any click (sticky activation), so there the match track needn't start (and
+ * download) on the first click: it loads when a match is about to begin.
+ */
+const IOS = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+
 export class Music {
   private ctx: AudioContext | null = null;
   private bus: GainNode | null = null;
@@ -50,16 +57,17 @@ export class Music {
     this.bus = ctx.createGain();
     this.bus.connect(ctx.destination);
     this.applyVolume();
-    this.menu = this.player(MENU_TRACK);
-    this.match = MATCH_TRACKS.length ? this.player(MATCH_TRACKS[0]) : null;
+    this.menu = this.player(MENU_TRACK, 'auto');
+    // The match track (2.4 MB) waits until a match is near (see update), except on iOS (see IOS).
+    this.match = MATCH_TRACKS.length ? this.player(MATCH_TRACKS[0], IOS ? 'auto' : 'none') : null;
     // iOS only lets a media element play once it has been started inside a gesture: start them now (silent).
-    for (const p of [this.menu, this.match]) if (p) p.el.play().then(() => { if (p.level === 0) p.el.pause(); }).catch(() => { /* retried by update */ });
+    for (const p of IOS ? [this.menu, this.match] : [this.menu]) if (p) p.el.play().then(() => { if (p.level === 0) p.el.pause(); }).catch(() => { /* retried by update */ });
   }
 
-  private player(src: string): Player {
+  private player(src: string, preload: 'auto' | 'none'): Player {
     const el = new Audio();
     el.loop = true;
-    el.preload = 'auto';
+    el.preload = preload;
     el.crossOrigin = 'anonymous';
     el.src = src;
     const gain = this.ctx!.createGain();
@@ -91,6 +99,8 @@ export class Music {
     if (!this.ctx || !this.menu) return;
     if (this.ctx.state === 'suspended') return; // waits for the next gesture's resume
     this.fade(this.menu, scene.kind === 'menu' ? MENU_LEVEL : 0);
+    // A match is about to start: fetch its track now, if a room didn't already (prefetch).
+    if (scene.kind !== 'menu' && scene.kind !== 'silent') this.prefetch();
     if (scene.kind !== 'match' || !this.match) {
       if (this.match) this.fade(this.match, 0);
       if (scene.kind !== 'countdown') this.matchKey = '';
@@ -117,6 +127,14 @@ export class Music {
       if (Math.min(off, isFinite(el.duration) ? el.duration - off : off) > 0.25) { this.seek(el, () => at); this.lastSeek = performance.now(); }
     }
     this.fade(this.match, scene.duck ? DUCK_LEVEL : 1);
+  }
+
+  /** A match is likely soon (a room opened): start loading its track. A no-op once it is loading. */
+  prefetch() {
+    const el = this.match?.el;
+    if (!el || el.preload !== 'none') return;
+    el.preload = 'auto';
+    el.load();
   }
 
   /** Tests and debugging: what each player is doing. */
