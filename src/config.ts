@@ -151,7 +151,7 @@ export const config = {
   hotStorm: 1, // 1 = tier 3 calls the storm
   stormDouble: 0.1, // chance a tier 3 dash calls two strikes
   stormWarn: 0.7, // a called strike shows its mark on the floor about this long (x0.75-1.35) before it hits (time to dodge)
-  stormSpread: 1.4, // it lands up to this far from the enemy it was called on
+  stormSpread: 3.5, // it lands up to this far from the enemy it was called on (yusef 2026-12-03: was 1.4, wants more scatter)
   stormRadius: 1.5, // anyone (but the caller and their team) within this of the strike dies
   stormKnock: 1.2, // meters of push away from the strike
   hotRoll: 0.08, // the roll (same distance) and its cooldown are 8% quicker per tier
