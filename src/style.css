@@ -1391,7 +1391,13 @@ body.tut-carded .touch { opacity: 0.25; }
 .tut-go button { font: inherit; font-weight: 700; font-size: calc(15px * var(--hs)); padding: calc(9px * var(--hs)) calc(22px * var(--hs)); border-radius: calc(8px * var(--hs));
   border: 0; background: var(--red); color: #fff; cursor: pointer; }
 .tut-go button:hover { background: var(--red-hi); }
-.tut-go span { font-size: calc(12px * var(--hs)); color: var(--quiet); }
+.tut-go kbd { font-family: inherit; font-size: calc(12px * var(--hs)); font-weight: 600; line-height: 1; padding: calc(5px * var(--hs)) calc(8px * var(--hs)); border-radius: calc(5px * var(--hs));
+  color: var(--quiet); border: 1px solid rgba(255,255,255,0.22); }
+/* While a card is up it has the screen: the streak banner would only repeat it. */
+body.tut-carded .streak-hud { visibility: hidden; }
+/* Phones: the small task card is one title and one line. Skip lives on the cards and in the menu. */
+body.touchscreen .tut-card:not(.big) .tut-top { display: none; }
+body.touchscreen .tut-card:not(.big) .tut-main { margin-top: 0; }
 /* A phone: the task card top right (out of the way of your start and your thumbs), smaller. */
 body.touchscreen .tut-card:not(.big) { top: calc(8px + env(safe-area-inset-top)); left: auto; right: calc(10px + env(safe-area-inset-right)); transform: none; width: min(330px, 46vw); padding: 8px 12px 10px; }
 body.touchscreen .tut-card:not(.big) .tut-title { font-size: 19px; }

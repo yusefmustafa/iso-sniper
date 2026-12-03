@@ -1055,6 +1055,7 @@ function sandboxAction(a: string) {
 }
 
 /** Inputs for the sandbox's dummies and bots this tick. */
+const patrolDir = new Map<number, number>(), patrolLast = new Map<number, number>();
 function sandboxCommand(i: number): Command {
   const p = state.players[i];
   const you = state.players[0];
@@ -1074,6 +1075,20 @@ function sandboxCommand(i: number): Command {
     const d = Math.hypot(dx, dz) || 1;
     const dir = Math.floor((state.tick + i * 29) / secToTicks(1.2)) % 2 ? 1 : -1;
     c.moveX = (-dz / d) * dir; c.moveZ = (dx / d) * dir;
+  }
+  if (m === 'patrol') {
+    // Back and forth across the range (along z), 4 m either side of where it was put, turning at the ends
+    // or when something stops it. It never reacts to you or to a wire: it walks its line.
+    const home = state.arena.spawns[i] ?? p;
+    const lim = state.arena.depth / 2 - 1.2;
+    const lo = Math.max(-lim, home.z - 4), hi = Math.min(lim, home.z + 4);
+    let dir = patrolDir.get(i) ?? 1;
+    const last = patrolLast.get(i);
+    const stuck = last !== undefined && p.hp > 0 && p.stunTicks <= 0 && Math.abs(p.z - last) < 0.005;
+    if (p.z >= hi) dir = -1; else if (p.z <= lo) dir = 1; else if (stuck) dir = -dir;
+    patrolDir.set(i, dir); patrolLast.set(i, p.z);
+    c.moveZ = dir;
+    c.aimActive = true; c.aim = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
   }
   if ((m === 'shoot' || m === 'both') && you.hp > 0) {
     // Focuses on you (the laser shows it coming) and fires after 0.7 s.
