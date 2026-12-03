@@ -548,7 +548,7 @@ export class Hud {
     if (!ctx) return;
     const scroll = this.colorPanel.querySelector('.locker-body')?.scrollTop ?? 0;
     const cur = PALETTE[ctx.current] ?? PALETTE[0];
-    const colors = `<div class="color-grid" role="radiogroup" aria-label="Your color">${PALETTE.map((c, i) => {
+    const colors = `<div class="color-grid" role="radiogroup" aria-label="Player color">${PALETTE.map((c, i) => {
       const taken = ctx.taken.includes(i) && i !== ctx.current;
       return `<button data-color="${i}" style="--c:${hex(c.hex)}" role="radio" aria-checked="${i === ctx.current}" ${taken ? 'disabled' : ''}
         title="${c.name}${taken ? ' (taken)' : ''}" aria-label="${c.name}${taken ? ' (taken)' : ''}"><i></i></button>`;
@@ -562,7 +562,7 @@ export class Hud {
     this.colorPanel.style.setProperty('--c', hex(cur.hex));
     this.colorPanel.innerHTML = `<div class="locker-head"><p class="locker-title">Your look</p><span class="locker-now"><i></i>${escapeHtml(cur.name)} · ${escapeHtml(skinName(ctx.skin))}</span>
       <button class="locker-done" data-done>Done</button></div>
-      <div class="locker-body"><p class="eyebrow">Color</p>${colors}<p class="eyebrow">Skin</p>${skins}
+      <div class="locker-body"><p class="eyebrow">Player Color</p>${colors}<p class="eyebrow">Skin</p>${skins}
       <p class="eyebrow">Gun <em class="soon">Coming soon</em></p>${guns}</div>`;
     this.colorPanel.querySelector('.locker-body')!.scrollTop = scroll;
     this.colorPanel.hidden = false;
