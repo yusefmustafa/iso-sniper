@@ -47,14 +47,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 
 /* Hot streak announcement, top middle (yusef 2026-12-03): big plain text; lightning crackles around it. */
 .streak-hud { position: absolute; left: 50%; transform: translateX(-50%); display: none; pointer-events: none; }
-.streak-hud span { display: block; font-family: var(--tac-font); font-weight: 700; font-size: 34px; letter-spacing: 0.06em; color: #fff; white-space: nowrap;
-  padding: 4px 16px; text-shadow: 0 2px 4px rgba(0,0,0,0.95), 0 0 14px rgba(0,0,0,0.6); }
-.streak-hud b { color: var(--c); }
-.streak-hud em { font-style: normal; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,0.95), 0 0 10px var(--c), 0 0 22px var(--c); }
-.streak-hud[data-tier='3'] span { font-size: 40px; }
+.streak-hud span { display: flex; flex-direction: column; align-items: center; font-family: var(--tac-font); font-weight: 700; color: #fff; white-space: nowrap;
+  padding: 2px 16px; line-height: 1; text-shadow: 0 2px 4px rgba(0,0,0,0.95), 0 0 14px rgba(0,0,0,0.6); }
+.streak-hud em { font-style: normal; font-size: 46px; letter-spacing: 0.06em; color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,0.95), 0 0 10px var(--c), 0 0 22px var(--c); }
+.streak-hud b { margin-top: 2px; font-size: 26px; letter-spacing: 0.08em; color: var(--c); }
+.streak-hud[data-tier='3'] em { font-size: 54px; }
 .streak-hud canvas { position: absolute; left: -22px; top: -22px; }
-.touchscreen .streak-hud span { font-size: 22px; }
-.touchscreen .streak-hud[data-tier='3'] span { font-size: 26px; }
+.touchscreen .streak-hud em { font-size: 28px; }
+.touchscreen .streak-hud[data-tier='3'] em { font-size: 33px; }
+.touchscreen .streak-hud b { font-size: 17px; }
 
 /* Pickup pop-up over a head: the badge and name spring up, hang for a beat, then float off. */
 .pu-pop { position: absolute; left: 50%; bottom: calc(100% + 6px); display: none; flex-direction: column; align-items: center;
