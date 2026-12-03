@@ -199,6 +199,11 @@ export interface MoverDef {
    */
   harmless?: boolean;
   /**
+   * While it moves, it runs into players over a box this many times its own (the Highrise
+   * helicopter's crash and landing, 1.3x: yusef 2026-12-03). Its cover stays its own size.
+   */
+  danger?: number;
+  /**
    * Instead of a steady speed along `path`, where it is at given ticks of the period (the first
    * at tick 0), in between in a straight line. A pool ball struck by an unseen cue (Pool Hall):
    * resting, then rolling fast and slowing to a stop. `path` is unused then. A keyed mover only
