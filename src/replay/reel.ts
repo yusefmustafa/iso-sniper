@@ -139,7 +139,7 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
         const i = rec.kills.indexOf(k);
         const tag = killTag(rec.kills, i, tickRate);
         const [first, ...rest] = tag.split(' · ');
-        const multi = /KILL$/.test(first);
+        const multi = /KILLS IN/.test(first);
         return { at: k.frame, big: multi ? first : k.by === k.victim ? 'WIPED OUT' : 'ELIMINATED', who: [k.by, k.victim], tag: multi ? rest.join(' · ') : tag };
       });
       const slowFrom = clip.kills.map((k) => k.frame - SLOW_FROM);

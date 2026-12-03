@@ -21,10 +21,10 @@ export const SLOW_RATE = 0.35;
 
 const HOW_BONUS: Record<KillMoment['how'], number> = { shot: 0, rail: 2, ricochet: 2.5, grenade: 1.5, zeus: 2, trail: 1, wire: 1.5, env: 0.5 };
 
-/** How many kills in a row this kill completes (1: a single), by the same killer within MULTI_WINDOW each. */
-export function multiCount(kills: KillMoment[], i: number, tickRate: number): number {
+/** How many kills in a row this kill completes (1: a single), by the same killer within MULTI_WINDOW each, and the frame of the first. */
+export function multiRun(kills: KillMoment[], i: number, tickRate: number): { n: number; from: number } {
   const k = kills[i];
-  if (k.by === k.victim) return 1;
+  if (k.by === k.victim) return { n: 1, from: k.frame };
   let n = 1;
   let at = k.frame;
   for (let j = i - 1; j >= 0; j--) {
@@ -34,8 +34,9 @@ export function multiCount(kills: KillMoment[], i: number, tickRate: number): nu
     n++;
     at = o.frame;
   }
-  return n;
+  return { n, from: at };
 }
+export const multiCount = (kills: KillMoment[], i: number, tickRate: number) => multiRun(kills, i, tickRate).n;
 
 /** How good a kill is to show. Everyone's plays count the same: the reel is the whole series' best (yusef, 2026-12-03). */
 export function killScore(kills: KillMoment[], i: number, tickRate: number): number {
@@ -123,8 +124,9 @@ export function pickHighlights(kills: KillMoment[], tickRate: number, opts: { ma
 /** The caption under a kill: what made it special. */
 export function killTag(kills: KillMoment[], i: number, tickRate: number): string {
   const k = kills[i];
-  const n = multiCount(kills, i, tickRate);
-  const multi = n >= 2 ? ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL'][n] ?? `${n}× KILL` : '';
+  // Plain words, not "DOUBLE KILL" (yusef 2026-12-03 found it unclear): "2 KILLS IN 3 S", counted from this player's first kill of the run.
+  const { n, from } = multiRun(kills, i, tickRate);
+  const multi = n >= 2 ? `${n} KILLS IN ${Math.max(1, Math.round((k.frame - from) / tickRate))} S` : '';
   const how = k.how === 'rail' ? 'RAIL GUN' : k.how === 'ricochet' ? 'RICOCHET' : k.how === 'grenade' ? 'GRENADE' : k.how === 'zeus' ? 'ZEUS STRIKE'
     : k.how === 'trail' ? 'RAIL BURN' : k.how === 'wire' ? 'TRIPWIRE' : k.how === 'env' ? '' : k.dist >= 12 ? `${Math.round(k.dist)} M${k.aimed ? '' : ' NO-SCOPE'}` : k.dist > 0 && k.dist < 3.5 ? 'POINT BLANK' : '';
   const end = k.decider === 'match' ? 'MATCH POINT' : k.overtime ? 'OVERTIME' : '';
