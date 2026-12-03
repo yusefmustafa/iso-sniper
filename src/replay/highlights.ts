@@ -37,12 +37,10 @@ export function multiCount(kills: KillMoment[], i: number, tickRate: number): nu
   return n;
 }
 
-/** How good a kill is to show, from `me`'s side (your own kills count most: it's your reel). */
-export function killScore(kills: KillMoment[], i: number, me: number, tickRate: number): number {
+/** How good a kill is to show. Everyone's plays count the same: the reel is the whole series' best (yusef, 2026-12-03). */
+export function killScore(kills: KillMoment[], i: number, tickRate: number): number {
   const k = kills[i];
   let s = 1 + HOW_BONUS[k.how];
-  if (k.by === me && k.victim !== me) s += 3;
-  else if (k.victim === me) s += 0.5;
   if (k.how === 'shot' || k.how === 'rail' || k.how === 'ricochet') {
     if (k.dist >= 18) s += 1.5;
     else if (k.dist >= 12) s += 0.5;
@@ -51,7 +49,7 @@ export function killScore(kills: KillMoment[], i: number, me: number, tickRate: 
   }
   s += 2 * (multiCount(kills, i, tickRate) - 1);
   if (k.decider === 'match') s += 3;
-  else if (k.decider === 'game') s += 1;
+  else if (k.decider === 'game') s += 1.5;
   if (k.overtime) s += 2;
   return s;
 }
@@ -62,19 +60,19 @@ export function clipSeconds(c: Clip, tickRate: number): number {
 }
 
 /**
- * The reel: the best stretches of the match, in order. Kills close together (a multi-kill, a trade) share
- * a clip; clips are picked by their kills' scores until the reel is about `maxSeconds` long, and the
- * match-winning kill is always in.
+ * The reel: the best plays of the whole match (every game of a Blitz series, every player), in order.
+ * Kills close together (a multi-kill, a trade) share a clip. The match-winning kill is always in, then the
+ * best play of each game, then the best of the rest, until the reel is about `maxSeconds` long.
  */
-export function pickHighlights(kills: KillMoment[], me: number, tickRate: number, opts: { maxSeconds?: number; maxClips?: number; endFrame?: number } = {}): Clip[] {
-  const maxSeconds = opts.maxSeconds ?? 22;
-  const maxClips = opts.maxClips ?? 5;
+export function pickHighlights(kills: KillMoment[], tickRate: number, opts: { maxSeconds?: number; maxClips?: number; endFrame?: number } = {}): Clip[] {
+  const maxSeconds = opts.maxSeconds ?? 30;
+  const maxClips = opts.maxClips ?? 7;
   if (!kills.length) return [];
   const pre = Math.round(PRE * tickRate), post = Math.round(POST * tickRate);
   // Group: a kill joins the clip before it when their windows touch, in the same game.
   const clips: Clip[] = [];
   kills.forEach((k, i) => {
-    const score = killScore(kills, i, me, tickRate);
+    const score = killScore(kills, i, tickRate);
     const lead = k.how === 'rail' ? pre + Math.round(0.4 * tickRate) : pre; // the Rail Gun's kneel and charge
     const start = k.frame - lead;
     const end = k.frame + (k.decider === 'match' ? post * 2 : post);
@@ -98,6 +96,19 @@ export function pickHighlights(kills: KillMoment[], me: number, tickRate: number
   const final = clips.find((c) => c.kills.some((k) => k.decider === 'match'));
   const chosen: Clip[] = final ? [final] : [];
   let total = final ? clipSeconds(final, tickRate) : 0;
+  // Every game gets its best play in (a Blitz series), as long as it is more than a lone plain kill.
+  const games = [...new Set(clips.map((c) => c.kills[0].game))];
+  if (games.length > 1) {
+    for (const g of games) {
+      if (chosen.some((c) => c.kills[0].game === g)) continue;
+      const best = ranked.find((c) => c.kills[0].game === g);
+      if (!best || best.score < 2 || chosen.length >= maxClips) continue;
+      const t = clipSeconds(best, tickRate);
+      if (total + t > maxSeconds) continue;
+      chosen.push(best);
+      total += t;
+    }
+  }
   for (const c of ranked) {
     if (chosen.length >= maxClips) break;
     if (chosen.includes(c)) continue;
