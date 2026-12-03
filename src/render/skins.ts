@@ -6,7 +6,7 @@ import { curve } from './ninja';
 /**
  * Character skins (the Locker): seven costumes over the same skeleton and animation as the Raptor,
  * each holding the sniper. Built from procedural pieces like the other looks (render/spartan.ts):
- *   cowboy:   High Noon, a gunslinger: wide-brim hat, long duster with a shoulder cape, a bandana mask
+ *   cowboy:   Cowboy, a gunslinger: wide-brim hat, long duster with a shoulder cape, a bandana mask
  *             and eyes that glow under the brim, heeled boots with spurs.
  *   ape:      a silverback gorilla with a bandolier and a headband.
  *   hobo:     a patched long coat, a beanie, a scraggly beard and a bindle.
@@ -233,7 +233,7 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
 
   // =========================================================================================
   if (V === 'cowboy') {
-    // ---------- High Noon: a long dark duster with a shoulder cape, a vest, a gun belt, heeled boots.
+    // ---------- Cowboy: a long dark duster with a shoulder cape, a vest, a gun belt, heeled boots.
     const duster = std(0x3a2a20, 0.72);
     const leather = std(0x5a3a24, 0.6);
     const felt = std(0x231b17, 0.85);

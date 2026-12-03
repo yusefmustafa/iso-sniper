@@ -5,7 +5,7 @@
  */
 export const SKINS: { id: string; name: string; blurb: string }[] = [
   { id: 'raptor', name: 'Raptor', blurb: 'Kestrel Line armor. The default.' },
-  { id: 'cowboy', name: 'High Noon', blurb: 'Duster, spurs and a hat with a brim you could land a plane on.' },
+  { id: 'cowboy', name: 'Cowboy', blurb: 'Duster, spurs and a hat with a brim you could land a plane on.' },
   { id: 'ape', name: 'Ape', blurb: 'A full silverback. With a sniper.' },
   { id: 'hobo', name: 'Hobo', blurb: 'Everything he owns is in the bindle. And the sniper.' },
   { id: 'santa', name: 'Santa', blurb: "He's coming to town. With a sniper." },
