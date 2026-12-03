@@ -52,7 +52,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .pu-pop img { width: 46px; height: 46px; filter: drop-shadow(0 3px 6px rgba(0,0,0,0.5)); animation: pu-spin 0.5s cubic-bezier(.2,1.5,.4,1); }
 .pu-name { margin-top: 2px; font-family: var(--tac-font); font-size: 24px; font-weight: 700; letter-spacing: 0.1em; line-height: 1; color: var(--k);
   text-shadow: 0 1px 3px rgba(0,0,0,0.9), 0 0 12px var(--k); }
-.pu-tag { margin-top: 3px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(10,10,11,0.78); padding: 2px 8px; border-radius: 3px; }
 @keyframes pu-pop {
   0% { opacity: 0; transform: translateX(-50%) translateY(14px) scale(0.3); }
   14% { opacity: 1; transform: translateX(-50%) translateY(-4px) scale(1.15); }
@@ -62,28 +61,38 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 }
 @keyframes pu-spin { from { transform: rotate(-200deg) scale(0.4); } to { transform: rotate(0) scale(1); } }
 
-/* Your power-ups: a card each, bottom center. */
+/* Your power-ups: a card each, bottom center, with what it does for as long as you hold it. */
 .held { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: none; gap: 8px; pointer-events: none; }
-.held-card { display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 4px; border-radius: 10px;
-  background: rgba(10,10,11,0.6); border: 1px solid color-mix(in srgb, var(--k) 60%, transparent);
+.held-card { display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; border-radius: 10px;
+  background: rgba(10,10,11,0.78); border: 1px solid color-mix(in srgb, var(--k) 65%, transparent);
   animation: held-in 0.3s ease-out; }
+.held-card.new { animation: held-in 0.3s ease-out, held-new 1.6s ease-out; }
 .held-card.used { animation: held-used 0.25s ease-out; }
-.held-card img { width: 30px; height: 30px; }
-.held-name { font-family: var(--tac-font); font-size: 14px; font-weight: 700; letter-spacing: 0.12em; line-height: 1; color: var(--k); }
-.held-pips { display: flex; gap: 3px; margin: 2px 0 1px; }
+.held-card img { width: 34px; height: 34px; flex: none; }
+.held-name { font-family: var(--tac-font); font-size: 15px; font-weight: 700; letter-spacing: 0.12em; line-height: 1; color: var(--k); }
+.held-top { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+.held-pips { display: flex; gap: 3px; }
 .held-pips i { width: 6px; height: 6px; }
-.held-tag { font-size: 10px; color: rgba(255,255,255,0.55); white-space: nowrap; }
+.held-tag { font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.88); white-space: nowrap; }
 @keyframes held-in { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes held-used { 0% { transform: scale(1); } 40% { transform: scale(1.05); } 100% { transform: scale(1); } }
-/* Phones: no card. The thumbs own the bottom and the top is the play area; the small chip over
-   your head already shows what you hold and the uses left. */
-.touchscreen .held { display: none !important; }
+/* Just picked up: the card glows in its color so your eye finds it. */
+@keyframes held-new { 0%, 40% { box-shadow: 0 0 0 2px var(--k), 0 0 18px var(--k); } 100% { box-shadow: 0 0 0 0 transparent, 0 0 0 transparent; } }
+/* Phones: the thumbs own the bottom, so the cards stack small in the top right corner, out of the
+   way of the score (top center), the kill feed (top left) and the AIM button. */
+.touchscreen .held { left: auto; bottom: auto; transform: none; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right));
+  flex-direction: column; align-items: flex-end; gap: 5px; }
+.touchscreen .held-card { gap: 6px; padding: 3px 8px 3px 3px; border-radius: 8px; max-width: 320px; }
+.touchscreen .held-card img { width: 24px; height: 24px; }
+.touchscreen .held-name { font-size: 12px; }
+.touchscreen .held-top { gap: 6px; margin-bottom: 2px; }
+.touchscreen .held-pips i { width: 5px; height: 5px; }
+.touchscreen .held-tag { font-size: 10px; white-space: normal; line-height: 1.2; }
 .touchscreen .buff { padding: 0 4px 0 0; border-width: 1px; }
 .touchscreen .buff img { width: 16px; height: 16px; }
 .touchscreen .buff i { width: 4px; height: 4px; box-shadow: none; }
 .touchscreen .pu-pop img { width: 30px; height: 30px; }
 .touchscreen .pu-name { font-size: 17px; }
-.touchscreen .pu-tag { font-size: 10px; }
 
 /* Phones: "this is you" after a respawn or at the start of a game. A ring in your color closes in
    on your feet twice, then fades (2 s, the respawn protection). */

@@ -982,14 +982,14 @@ export class Hud {
       const has = held(p);
       const bh = POWERUP_KINDS.filter((k) => has[k] > 0).map((k) => `<span class="buff" style="--k:${hex(POWERUP_COLORS[k])}"><img src="${iconUrl(k)}" alt="${POWERUP_NAMES[k]}" /><b>${usePips(has[k], powerupUses(k))}</b></span>`).join('');
       if (buffs.dataset.key !== bh) { buffs.dataset.key = bh; buffs.innerHTML = bh; } // compare what we wrote: the browser may reserialize it
-      // A pickup (a count went up): pop its name over their head. Yours also says what it does.
+      // A pickup (a count went up): pop its name over their head. What it does stays in your held card.
       const before = this.lastHeld[i];
       const got = before ? POWERUP_KINDS.find((k) => has[k] > before[k]) : undefined;
       this.lastHeld[i] = has;
       if (got) {
         const pop = el.children[3] as HTMLElement;
         pop.style.setProperty('--k', hex(POWERUP_COLORS[got]));
-        pop.innerHTML = `<img src="${iconUrl(got)}" alt="" /><span class="pu-name">${POWERUP_NAMES[got]}!</span>${i === me ? `<span class="pu-tag">${powerupTagline(got)}</span>` : ''}`;
+        pop.innerHTML = `<img src="${iconUrl(got)}" alt="" /><span class="pu-name">${POWERUP_NAMES[got]}!</span>`;
         pop.classList.remove('go');
         void pop.offsetWidth; // restart the animation
         pop.classList.add('go');
@@ -1066,6 +1066,8 @@ export class Hud {
         c.style.setProperty('--k', hex(POWERUP_COLORS[k]));
         this.heldEl.appendChild(c);
         card = { el: c, key: '' };
+        c.classList.add('new');
+        c.addEventListener('animationend', (e) => { if (e.animationName === 'held-new') c.classList.remove('new'); });
         this.heldCards.set(k, card);
       }
       const max = powerupUses(k);
@@ -1073,9 +1075,10 @@ export class Hud {
       if (card.key === key) continue;
       const used = card.key !== '' && left < Number(card.key.split('/')[0]);
       card.key = key;
-      card.el.innerHTML = `<img src="${iconUrl(k)}" alt="" /><div><div class="held-name">${POWERUP_NAMES[k]}</div><div class="held-pips">${usePips(left, max)}</div><div class="held-tag">${powerupTagline(k)}</div></div>`;
+      card.el.innerHTML = `<img src="${iconUrl(k)}" alt="" /><div><div class="held-top"><span class="held-name">${POWERUP_NAMES[k]}</span><span class="held-pips">${usePips(left, max)}</span></div><div class="held-tag">${powerupTagline(k)}</div></div>`;
       // A little kick each time one gets used.
       card.el.classList.remove('used');
+      if (used) card.el.classList.remove('new');
       if (used) { void card.el.offsetWidth; card.el.classList.add('used'); }
     }
   }
