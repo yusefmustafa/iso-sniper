@@ -14,7 +14,6 @@ import { GUNS, SKINS, skinName } from '../skins';
 import { photoFromFile } from '../profile';
 import { logoSvg } from './logo';
 import { playLogoIntro } from './logoIntro';
-import { rifleSvg } from './rifle';
 import { sideOf, sides, sideTotal, TEAM_COLOR, TEAM_NAMES, TEAM_PICKS, teamsOn } from '../sim/teams';
 
 /** A team's color as CSS. */
@@ -30,7 +29,7 @@ let logoIntroPlayed = (() => {
   if (settings.reduceMotion === 'on') return true; // Settings > Accessibility
   try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 })();
-const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${rifleSvg()}${logoSvg(false)}</span>`;
+const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${logoSvg(false)}</span>`;
 let introPlaying = false;
 /** True while the one-time logo intro plays. */
 export const logoIntroBusy = () => introPlaying;
@@ -61,7 +60,6 @@ function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
     introPlaying = false;
     wrap.querySelector('svg.sf-logo')!.outerHTML = logoSvg(false);
     wrap.classList.remove('playing');
-    wrap.classList.add('landed'); // the rifle drops in behind the word as it lands
     lobbyWrap.classList.add('intro-reveal');
     lobbyWrap.classList.remove('intro-hold');
     setTimeout(() => lobbyWrap.classList.remove('intro-reveal'), 1000);
