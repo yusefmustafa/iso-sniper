@@ -366,7 +366,7 @@ export interface MatchRules {
   hp: number; // HP mode: health per player (1, 3 or 5)
   minutes: number; // Blitz: length of each game, in 15 second steps (1 to 10 minutes)
   map?: string; // Blitz and HP: a map id from MAP_ORDER, or 'random' (picked from the match seed)
-  /** Blitz and HP: 0 (or missing) every player for themselves, else how many teams (2 or 3). See sim/teams.ts. */
+  /** Blitz and HP: 0 (or missing) every player for themselves, else Teams is on and players pick from this many (3). See sim/teams.ts. */
   teams?: number;
   /** Each player slot's team (0-based), set by the host when the match starts. */
   team?: number[];
@@ -392,9 +392,10 @@ export function cleanRules(r: unknown): MatchRules {
   const out: MatchRules = { mode, hp, minutes, map };
   // Teams: Blitz and HP only.
   const teams = Number(o.teams);
-  if ((mode === 'blitz' || mode === 'hp') && (teams === 2 || teams === 3)) {
-    out.teams = teams;
-    if (Array.isArray(o.team)) out.team = o.team.slice(0, MAX_PLAYERS).map((t) => (Number.isInteger(t) && t >= 0 && t < teams ? t : 0));
+  // Teams is on or off (yusef 2026-12-02): any count (1 from a URL, 2 or 3 saved by the first version) means on.
+  if ((mode === 'blitz' || mode === 'hp') && teams >= 1) {
+    out.teams = 3;
+    if (Array.isArray(o.team)) out.team = o.team.slice(0, MAX_PLAYERS).map((t) => (Number.isInteger(t) && t >= 0 && t < 3 ? t : 0));
   }
   return out;
 }
