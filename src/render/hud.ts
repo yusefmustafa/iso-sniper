@@ -333,12 +333,12 @@ export class Hud {
         </div>
       </div>
       <p class="name-error"></p>`;
-    const footer = `<div class="foot"><button data-id="controls" class="linkish">Controls</button><button data-id="stats" class="linkish">Stats</button><button data-id="settings" class="linkish">Settings</button></div>`;
+    const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button><button data-id="stats" class="linkish">Stats</button><button data-id="settings" class="linkish">Settings</button></div>`;
     let body = '';
     if (view.kind === 'menu') {
       body = `<p class="tag">Fast-paced arena shooter.</p>
         ${profileBox(view.name, 'create', view.color, view.skin, view.photo)}
-        <div class="acts">${btn('create', 'Create online match', true)}<div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Practice')}</div></div>
+        <div class="acts">${btn('create', 'Create online match', true)}<div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Firing Range')}</div></div>
         ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
         ${modeAllowed('eight') ? `<button data-id="eightpractice" class="linkish pool-practice">New: practice 8-Ball vs a bot</button>` : ''}
         <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
@@ -850,14 +850,14 @@ export class Hud {
   }
 
   /** The Esc menu: big and centered while the mouse is free during a match. */
-  setPause(view: { note: string; skip?: boolean; on: (id: string) => void } | null) {
+  setPause(view: { note: string; skip?: boolean; tutorial?: boolean; on: (id: string) => void } | null) {
     this.pause.style.display = view ? 'flex' : 'none';
     if (!view) { this.pauseKey = null; return; }
-    const pk = `${view.note}|${view.skip ? 1 : 0}`;
+    const pk = `${view.note}|${view.skip ? 1 : 0}|${view.tutorial ? 1 : 0}`;
     if (this.pauseKey === pk) return;
     this.pauseKey = pk;
     this.pause.innerHTML = `<div class="card"><h1>MENU</h1>${view.note ? `<p class="hint">${escapeHtml(view.note)}</p>` : ''}
-      <button data-id="resume" class="primary">Resume</button><button data-id="settings">Settings</button>${view.skip ? '<button data-id="skip">Auto-win game (dev)</button>' : ''}<button data-id="leave">Leave match</button></div>
+      <button data-id="resume" class="primary">Resume</button>${view.tutorial ? '<button data-id="skiptutorial">Skip tutorial</button>' : ''}<button data-id="settings">Settings</button>${view.skip ? '<button data-id="skip">Auto-win game (dev)</button>' : ''}<button data-id="leave">Leave match</button></div>
       <div class="controls"></div>`;
     this.wireControls(this.pause.querySelector<HTMLElement>('.controls')!);
     this.pause.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => view.on(b.dataset.id!)));
