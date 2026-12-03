@@ -21,7 +21,7 @@ export interface Reel {
 
 export interface ReelOptions {
   names: string[];
-  /** The player whose reel this is (their kills come first). */
+  /** The player watching (the reel itself shows everyone's best plays). */
   me: number;
   /** Phones: a smaller video, made more gently. */
   light: boolean;
@@ -39,7 +39,7 @@ export const reelSupported = () => typeof VideoEncoder !== 'undefined' && typeof
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function pickVideoCodec(w: number, h: number): Promise<{ config: VideoEncoderConfig; muxer: 'avc' | 'vp9' } | null> {
-  const base = { width: w, height: h, framerate: FPS, bitrate: w >= 1280 ? 2_800_000 : 1_600_000 }; // about 8 MB at most: under Discord's 10 MB upload limit
+  const base = { width: w, height: h, framerate: FPS, bitrate: w >= 1280 ? 2_200_000 : 1_300_000 }; // about 9 MB for a full 30 s series reel: under Discord's 10 MB upload limit
   const tries: [string, 'avc' | 'vp9'][] = [['avc1.4d401f', 'avc'], ['avc1.42001f', 'avc'], ['vp09.00.31.08', 'vp9']];
   for (const [codec, muxer] of tries) {
     const config: VideoEncoderConfig = { ...base, codec, ...(muxer === 'avc' ? { avc: { format: 'avc' } } : {}) } as VideoEncoderConfig;

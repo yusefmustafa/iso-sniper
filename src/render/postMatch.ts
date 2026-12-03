@@ -50,7 +50,7 @@ export class PostMatchPanel {
     this.draw();
     if (this.status === 'unsupported') return;
     const tickRate = job.rec.config.tickRate;
-    const clips = pickHighlights(job.rec.kills, job.me, tickRate, { endFrame: job.rec.endFrame, maxSeconds: job.light ? 16 : 22, maxClips: job.light ? 4 : 5 });
+    const clips = pickHighlights(job.rec.kills, tickRate, { endFrame: job.rec.endFrame, maxSeconds: job.light ? 22 : 30, maxClips: job.light ? 5 : 7 });
     if (!clips.length) { this.status = 'none'; this.draw(); return; }
     const abort = this.abort = new AbortController();
     const need = Math.max(...clips.map((c) => c.end)) + 1;
