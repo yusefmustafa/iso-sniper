@@ -2,7 +2,7 @@ import './style.css';
 import { allies, sideOf, TEAM_COLOR, TEAM_NAMES, teamsOn } from './sim/teams';
 import { config, type Config } from './config';
 import { BotBrain, type BotLevel } from './bot/brain';
-import { DEV_TOOLS, modeAllowed } from './devTools';
+import { CAREER_STATS, DEV_TOOLS, modeAllowed } from './devTools';
 import { KeyboardMouse } from './input/keyboardMouse';
 import { InputManager } from './input/manager';
 import { isTouchDevice, TouchControls } from './input/touch';
@@ -229,7 +229,7 @@ let recorder: MatchRecorder | null = null;
 /** The match the results card's highlights panel is showing. */
 let postMatchFor: MatchRecording | null = null;
 const postMatch = new PostMatchPanel();
-const careerScreen = new CareerScreen(document.body);
+const careerScreen = CAREER_STATS ? new CareerScreen(document.body) : null; // career stats are dev only for now
 let matchSeed = 0;
 let mesh: Mesh | null = null;
 // Anonymous stats (analytics.ts): when things started, so events can say how long they took.
@@ -294,8 +294,8 @@ function onLobby(id: string, value?: string) {
     goOnline(r, false);
   } else if (id === 'settings') {
     settingsUi.show();
-  } else if (id === 'stats') {
-    careerScreen.show(() => ({ name: myName || 'Player', color: PALETTE[myColor]?.hex ?? PALETTE[0].hex, photo: myPhoto }));
+  } else if (id === 'stats' && CAREER_STATS) {
+    careerScreen?.show(() => ({ name: myName || 'Player', color: PALETTE[myColor]?.hex ?? PALETTE[0].hex, photo: myPhoto }));
   } else if (id === 'practice') {
     if (value !== undefined && !nameError(value)) saveName(value);
     if (!BOT && !tutorialSeen()) startTutorial(); // the first time: the tutorial, then the Firing Range goes on
@@ -1252,7 +1252,7 @@ function startPostMatch(rec: MatchRecording) {
   const me = session.local;
   const bots = setup.slots.map((x) => !!x.bot);
   const summary = summarizeMatch(state, me, names, bots, rec.kills);
-  const career = recordMatch(summary);
+  const career = CAREER_STATS ? recordMatch(summary) : null; // career stats are dev only for now
   postMatch.start({ rec, me, names: [...names], light: TOUCH, summary, career, who: { name: names[me] ?? myName, color: PLAYER_COLORS[me], photo: myPhoto } });
 }
 

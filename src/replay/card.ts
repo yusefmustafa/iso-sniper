@@ -92,7 +92,7 @@ const toPng = (ctx: CanvasRenderingContext2D) => new Promise<Blob>((resolve, rej
 const modeName = (m: MatchSummary) => (m.mode === 'blitz' ? 'BLITZ' : m.mode === 'hp' ? 'HP MATCH' : m.mode === 'eight' ? '8-BALL' : 'POOL BRAWL');
 
 /** After a match: how it went, the best moment behind it, and your career line. */
-export async function matchCard(me: CardWho, m: MatchSummary, career: Career, poster: Blob | null): Promise<Blob> {
+export async function matchCard(me: CardWho, m: MatchSummary, career: Career | null, poster: Blob | null): Promise<Blob> {
   const ctx = await base(poster);
   await who(ctx, me, 210);
   ctx.font = `700 112px ${UI_FONT}`;
@@ -105,9 +105,11 @@ export async function matchCard(me: CardWho, m: MatchSummary, career: Career, po
   ctx.fillText(sub, 64, 362);
   const acc = m.shots ? `${Math.round((100 * m.hits) / m.shots)}%` : '–';
   tiles(ctx, [['Kills', String(m.kills)], ['K/D', kd(m)], ['Accuracy', acc], ['Longest hit', m.longest ? `${Math.round(m.longest)} m` : '–']], 398);
-  ctx.font = `700 24px ${UI_FONT}`;
-  ctx.fillStyle = 'rgba(255,255,255,0.7)';
-  ctx.fillText(`CAREER ${recordText(career).replace(/–/g, ' – ')} · ${career.kills} KILLS`, 64, CARD_H - 48);
+  if (career) {
+    ctx.font = `700 24px ${UI_FONT}`;
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.fillText(`CAREER ${recordText(career).replace(/–/g, ' – ')} · ${career.kills} KILLS`, 64, CARD_H - 48);
+  }
   return toPng(ctx);
 }
 
