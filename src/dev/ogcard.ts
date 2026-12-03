@@ -22,7 +22,7 @@ card.innerHTML = `
   <div class="copy">
     ${joined > 0 ? '<div class="kicker">You\'ve been challenged</div>' : ''}
     <div class="logo">${logoSvg()}</div>
-    <div class="tag">Fast-paced arena shooter.</div>
+    <div class="tag">Fast-paced arena sniping game.</div>
     ${joined > 0 ? `<div class="lobby"><span class="pips">${Array.from({ length: MAX_PLAYERS }, (_, i) => `<i class="${i < joined ? 'on' : ''}"></i>`).join('')}</span>
       <span class="count"><b>${joined}/${MAX_PLAYERS}</b> players joined</span><span class="live"></span></div>` : `<div class="lobby plain"><span class="count">Free online sniper duels in your browser</span></div>`}
   </div>`;

@@ -14,6 +14,7 @@ import { GUNS, SKINS, skinName } from '../skins';
 import { photoFromFile } from '../profile';
 import { logoSvg } from './logo';
 import { playLogoIntro } from './logoIntro';
+import { rifleSvg } from './rifle';
 import { sideOf, sides, sideTotal, TEAM_COLOR, TEAM_NAMES, TEAM_PICKS, teamsOn } from '../sim/teams';
 
 /** A team's color as CSS. */
@@ -29,7 +30,7 @@ let logoIntroPlayed = (() => {
   if (settings.reduceMotion === 'on') return true; // Settings > Accessibility
   try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 })();
-const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${logoSvg(false)}</span>`;
+const logoHtml = (intro: boolean) => `<span class="sf-logo-wrap${intro ? ' playing' : ''}">${rifleSvg()}${logoSvg(false)}</span>`;
 let introPlaying = false;
 /** True while the one-time logo intro plays (the menu music waits for it). */
 export const logoIntroBusy = () => introPlaying;
@@ -60,6 +61,7 @@ function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
     introPlaying = false;
     wrap.querySelector('svg.sf-logo')!.outerHTML = logoSvg(false);
     wrap.classList.remove('playing');
+    wrap.classList.add('landed'); // the rifle drops in behind the word as it lands
     lobbyWrap.classList.add('intro-reveal');
     lobbyWrap.classList.remove('intro-hold');
     setTimeout(() => lobbyWrap.classList.remove('intro-reveal'), 1000);
@@ -336,7 +338,7 @@ export class Hud {
     const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button><button data-id="stats" class="linkish">Stats</button><button data-id="settings" class="linkish">Settings</button></div>`;
     let body = '';
     if (view.kind === 'menu') {
-      body = `<p class="tag">Fast-paced arena shooter.</p>
+      body = `<p class="tag">Fast-paced arena sniping game.</p>
         ${profileBox(view.name, 'create', view.color, view.skin, view.photo)}
         <div class="acts">${btn('create', 'Create online match', true)}<div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Firing Range')}</div></div>
         ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
