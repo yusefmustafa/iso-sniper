@@ -24,7 +24,7 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStan
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
 const grid = new THREE.GridHelper(80, 80, 0x555b6a, 0x4a4f5c); (grid.position.y = 0.002); scene.add(grid);
 
-const char = new Character(0xe8202a, makeGlintTexture());
+const char = new Character(0xe8202a, makeGlintTexture(), new URLSearchParams(location.search).has('lite')); // ?lite: the match build
 char.setEnvironment(characterEnv(renderer));
 scene.add(char.root, char.fx);
 for (const gh of char.ghosts) scene.add(gh.root);

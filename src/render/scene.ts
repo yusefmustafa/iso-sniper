@@ -188,21 +188,66 @@ export class GameRenderer {
 
   private slowFrames = 0;
   private sampledFrames = 0;
+  /** How many quality steps adaptQuality has taken (see stepQualityDown); null once there are none left. */
+  qualityStep: number | null = 0;
+  private shadowHalved = false;
+  /** The extra point lights (muzzle flash, blasts, map lamps) are left out of the lighting. */
+  private extraLightsOff = false;
 
   /**
-   * Called every frame during a match: if the frame rate stays low (a weak phone or laptop),
-   * render fewer pixels. Steps down at most twice, to 1x, and never back up.
+   * Called every frame during a match: if the frame rate stays low (a weak phone or laptop), take the
+   * next step down (stepQualityDown). Each step needs its own slow stretch, and it never steps back up.
    */
   adaptQuality(dt: number) {
-    if (this.pixelRatio <= 1 || dt <= 0 || dt > 0.25) return; // a long pause is a hitch, not a slow GPU
+    if (this.qualityStep === null || dt <= 0 || dt > 0.25) return; // a long pause is a hitch, not a slow GPU
     this.sampledFrames++;
     if (dt > 1 / 45) this.slowFrames++;
     if (this.sampledFrames < 120) return;
     const slow = this.slowFrames > this.sampledFrames * 0.4;
     this.sampledFrames = this.slowFrames = 0;
-    if (!slow) return;
-    this.pixelRatio = this.pixelRatio > 1.25 ? Math.max(1, this.pixelRatio - 0.5) : 1;
-    this.resize();
+    if (slow) this.stepQualityDown();
+  }
+
+  /**
+   * One step lighter, cheapest loss first: fewer pixels (down to 1x, in up to two steps), then a shadow map
+   * half the size (softer shadow edges), then no extra point lights (each one is paid for by every lit
+   * pixel, even when it is dark), then no shadows. Returns what it changed, or null at the bottom.
+   */
+  stepQualityDown(): string | null {
+    let did: string | null = null;
+    if (this.pixelRatio > 1) {
+      this.pixelRatio = this.pixelRatio > 1.25 ? Math.max(1, this.pixelRatio - 0.5) : 1;
+      this.resize();
+      did = `pixels ${this.pixelRatio}x`;
+    } else if (!this.shadowHalved && this.sun.castShadow) {
+      this.shadowHalved = true;
+      const size = Math.max(512, this.sun.shadow.mapSize.x / 2);
+      this.sun.shadow.mapSize.set(size, size);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null; // made again at the new size on the next draw
+      did = `shadow map ${size}`;
+    } else if (!this.extraLightsOff) {
+      this.extraLightsOff = true;
+      this.hideExtraLights();
+      did = 'extra lights off';
+    } else if (this.sun.castShadow) {
+      this.sun.castShadow = false; // the shaders are rebuilt once without shadows
+      this.renderer.shadowMap.enabled = false;
+      did = 'shadows off';
+    }
+    if (!did) { this.qualityStep = null; return null; }
+    this.qualityStep = (this.qualityStep ?? 0) + 1;
+    console.info(`[quality] ${did}`);
+    return did;
+  }
+
+  /**
+   * Point and spot lights are put on a layer the camera doesn't see, which leaves them out of the lighting
+   * (the maps that turn a lamp on and off with .visible can't bring it back). Called again for each new map.
+   */
+  private hideExtraLights() {
+    if (!this.extraLightsOff) return;
+    this.scene.traverse((o) => { if ((o as THREE.PointLight).isPointLight || (o as THREE.SpotLight).isSpotLight) o.layers.set(31); });
   }
 
   private resize() {
@@ -390,7 +435,7 @@ export class GameRenderer {
   private buildPlayer(i: number): PlayerView {
     const color = new THREE.Color(PLAYER_COLORS[i]);
     this.glintTexture ??= makeGlintTexture();
-    const char = new Character(PLAYER_COLORS[i], this.glintTexture);
+    const char = new Character(PLAYER_COLORS[i], this.glintTexture, true);
     char.setEnvironment(characterEnv(this.renderer));
     const root = char.root;
 
@@ -660,6 +705,7 @@ export class GameRenderer {
     if (key === this.arenaKey) return;
     this.arenaKey = key;
     this.buildArena(state);
+    this.hideExtraLights();
     this.camSnap = true;
   }
 
