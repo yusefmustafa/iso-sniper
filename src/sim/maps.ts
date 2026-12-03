@@ -292,35 +292,113 @@ const CONCERT: MapDef = {
 
 /**
  * The Bull (yusef 2026-11-30: a stage hazard, a big wrestler charging across at full speed,
- * flattening anyone in his path; 2026-12-02: every 30 s was too rare, now every 10 s). He storms
- * down one lane, then 10 s later back along the other: the second run is the first one turned 180
- * degrees, so over a match both sides face the same. Off the mat he loops far out of sight, which
- * is what spaces the runs. The lane lights up 2.2 s before each run (render/maps/ring.ts).
+ * flattening anyone in his path) and his tag partner The Surge (2026-12-02: "add more wrestlers").
+ *
+ * The show (yusef 2026-12-03: "wrestlers appear way too much", and once in a while they should
+ * fight): one wrestler act every RING_EVERY ticks, not one every 5 s. Most acts are a lone charge
+ * down a lane; every third one is a fight: both come through the ropes at opposite ends of the
+ * same lane, run at each other, clash in the middle, and the winner hoists the other overhead and
+ * hurls him down the lane and out of the ring. Then the winner plays to the crowd and runs back out.
+ *
+ * Six acts make a cycle, the last three the first three turned 180 degrees (the other lane, the
+ * other way, the other winner), so over a match both sides face the same. It is all worked out
+ * here as keys (MoverDef.keys) counted from the start of each round (MoverDef.once), so it is a
+ * pure function of the tick (rollback safe). A wrestler standing still (the clinch, the flex) is
+ * plain cover; anything on the move kills, the thrown one too. The lane lights up 2.2 s before
+ * anyone comes through the ropes (render/maps/ring.ts).
  */
-export const BULL_Z = 2.18; // his two lanes, z = +BULL_Z (running +x) and -BULL_Z (running -x)
-export const BULL_SPEED = 17; // m/s: a full charge, across the mat in about 2 s (was 11, read as a jog)
-export const BULL_EVERY = 10 * 60; // ticks between charges
-export const BULL_FIRST = 180 + BULL_EVERY; // the first charge: 10 s after the 3 s countdown
+export const BULL_Z = 2.18; // his two lanes, z = +BULL_Z and -BULL_Z
+export const BULL_SPEED = 17; // m/s: a full charge, across the mat in about 2.5 s (was 11, read as a jog)
+export const RING_EVERY = 15 * 60; // ticks between acts (was a wrestler every 5 s)
+export const RING_FIRST = 180 + 10 * 60; // the first act: 10 s after the 3 s countdown
+/** Kept for anything that still means "the first charge". */
+export const BULL_FIRST = RING_FIRST;
 const BULL_IN = 22; // the lane runs from x = -22 to 22, past the ropes at 18
-const BULL_OUT = 22 + ((2 * BULL_EVERY / 60) * BULL_SPEED - 4 * BULL_IN - 4 * BULL_Z) / 4; // the loop out of sight
-export const BULL: MoverDef = {
-  kind: 'bull', len: 1.5, wid: 1.3, h: 2.3, closed: true, bump: 1.3, variant: 0,
-  path: [
-    { x: -BULL_IN, z: BULL_Z }, { x: BULL_IN, z: BULL_Z }, { x: BULL_OUT, z: BULL_Z }, { x: BULL_OUT, z: -BULL_Z },
-    { x: BULL_IN, z: -BULL_Z }, { x: -BULL_IN, z: -BULL_Z }, { x: -BULL_OUT, z: -BULL_Z }, { x: -BULL_OUT, z: BULL_Z },
-  ],
-  period: 2 * BULL_EVERY,
-  // First charge at BULL_FIRST, then every 10 s. Until BULL_EVERY he waits out of sight
-  // (otherwise the run on the other beat would come right as the countdown ends).
-  offset: 2 * BULL_EVERY - BULL_FIRST,
-  from: BULL_EVERY,
-};
-/**
- * His tag partner, The Surge (yusef 2026-12-02: "add more wrestlers"): the same two lanes, half a
- * beat behind, so someone comes through the ropes every 5 s. The order runs Bull, Surge on one
- * lane, then Bull, Surge back along the other. He waits out of sight until his first run.
- */
-export const SURGE: MoverDef = { ...BULL, variant: 1, offset: BULL.offset - BULL_EVERY / 2, from: BULL_EVERY + BULL_EVERY / 2 };
+const RING_PARK = 60; // where a wrestler waits between acts, far out of sight
+const RING_PERIOD = 2 * 60 * 60 * 60; // two hours: a round never comes round again
+/** A fight, in ticks from when both come through the ropes. */
+export const FIGHT = (() => {
+  const meet = Math.round(((BULL_IN - 0.75) / BULL_SPEED) * 60); // they collide in the middle,
+  const shove = meet + 30; // lock up and shove (the winner drives him back 0.4 m),
+  const lift = shove + 30; // the winner hoists him overhead,
+  const hold = lift + 24; // holds him up there for the crowd,
+  const fly = hold + 44; // and throws him down the lane, out over the ropes,
+  const flex = fly + 50; // plays to the crowd,
+  const out = flex + Math.round(((BULL_IN - 0.35) / BULL_SPEED) * 60); // and runs back out the way he came.
+  return { meet, shove, lift, hold, fly, flex, out };
+})();
+export const RUN_TICKS = Math.round(((2 * BULL_IN) / BULL_SPEED) * 60);
+const THROW_TO = BULL_IN + 8; // the thrown one lands out past the ring
+
+/** One act of the show: a lone charge by `who` (0 The Bull, 1 The Surge), or a fight `who` wins. */
+export interface RingAct { t: number; fight: boolean; who: 0 | 1; z: number; d: 1 | -1 }
+const ACTS: Omit<RingAct, 't'>[] = [
+  { fight: false, who: 0, z: BULL_Z, d: 1 },
+  { fight: false, who: 1, z: -BULL_Z, d: -1 },
+  { fight: true, who: 0, z: BULL_Z, d: 1 },
+  { fight: false, who: 0, z: -BULL_Z, d: -1 },
+  { fight: false, who: 1, z: BULL_Z, d: 1 },
+  { fight: true, who: 1, z: -BULL_Z, d: -1 },
+];
+export const RING_SHOW: RingAct[] = [];
+for (let t = RING_FIRST, i = 0; t + RING_EVERY < RING_PERIOD; t += RING_EVERY, i++) RING_SHOW.push({ t, ...ACTS[i % ACTS.length] });
+
+/** What a wrestler is doing at a tick into the round (fractional is fine), for drawing him. */
+export type RingPose =
+  | { pose: 'off' }
+  | { pose: 'run'; d: number } // charging toward +x (d 1) or -x (d -1)
+  | { pose: 'clash'; d: number; k: number } // locked up, k 0..1 through it
+  | { pose: 'lift'; d: number; k: number; up: boolean } // up: the one being hoisted
+  | { pose: 'thrown'; d: number; k: number } // flying out of the ring
+  | { pose: 'flex'; d: number; k: number };
+export function ringPose(variant: number, phase: number): RingPose {
+  // The act on now: the last one that has started.
+  let lo = 0, hi = RING_SHOW.length - 1;
+  if (!RING_SHOW.length || phase < RING_SHOW[0].t) return { pose: 'off' };
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (RING_SHOW[mid].t <= phase) lo = mid; else hi = mid - 1; }
+  const a = RING_SHOW[lo], u = phase - a.t;
+  if (!a.fight) return a.who === variant && u < RUN_TICKS ? { pose: 'run', d: a.d } : { pose: 'off' };
+  const won = a.who === variant, d = won ? a.d : -a.d; // the way he faces: at the other one
+  const F = FIGHT;
+  if (u < F.meet) return { pose: 'run', d };
+  if (u < F.shove) return { pose: 'clash', d, k: (u - F.meet) / (F.shove - F.meet) };
+  if (u < F.hold) return { pose: 'lift', d, k: Math.min(1, (u - F.shove) / (F.lift - F.shove)), up: !won };
+  if (!won) return u < F.fly ? { pose: 'thrown', d, k: (u - F.hold) / (F.fly - F.hold) } : { pose: 'off' };
+  if (u < F.flex) return { pose: 'flex', d: a.d, k: (u - F.hold) / (F.flex - F.hold) };
+  if (u < F.out) return { pose: 'run', d: -a.d };
+  return { pose: 'off' };
+}
+
+/** A wrestler's keys for the whole show. */
+function ringKeys(variant: 0 | 1): NonNullable<MoverDef['keys']> {
+  const park = { x: variant ? RING_PARK : -RING_PARK, z: 0 };
+  const ks: NonNullable<MoverDef['keys']> = [{ t: 0, ...park }];
+  const go = (t: number, x: number, z: number) => ks.push({ t, x: Math.round(x * 1000) / 1000 || 0, z });
+  for (const a of RING_SHOW) {
+    const { t, z, d } = a;
+    if (!a.fight) {
+      if (a.who !== variant) continue;
+      go(t - 1, park.x, park.z); go(t, -d * BULL_IN, z); go(t + RUN_TICKS, d * BULL_IN, z); go(t + RUN_TICKS + 1, park.x, park.z);
+      continue;
+    }
+    const F = FIGHT;
+    go(t - 1, park.x, park.z);
+    if (a.who === variant) { // the winner: in from -d, meets him, drives him back, lifts, throws, flexes, runs back out
+      go(t, -d * BULL_IN, z); go(t + F.meet, -d * 0.75, z); go(t + F.shove, -d * 0.35, z);
+      go(t + F.flex, -d * 0.35, z); go(t + F.out, -d * BULL_IN, z);
+      go(t + F.out + 1, park.x, park.z);
+    } else { // the loser: in from +d, meets him, driven back, hoisted onto the winner, thrown out past +d
+      go(t, d * BULL_IN, z); go(t + F.meet, d * 0.75, z); go(t + F.shove, d * 1.15, z);
+      go(t + F.lift, -d * 0.35, z); go(t + F.hold, -d * 0.35, z); go(t + F.fly, d * THROW_TO, z);
+      go(t + F.fly + 1, park.x, park.z);
+    }
+  }
+  return ks;
+}
+
+const WRESTLER = { len: 1.5, wid: 1.3, h: 2.3, closed: true, bump: 1.3, path: [], period: RING_PERIOD, offset: 0, once: true } as const;
+export const BULL: MoverDef = { ...WRESTLER, path: [], kind: 'bull', variant: 0, keys: ringKeys(0) };
+export const SURGE: MoverDef = { ...WRESTLER, path: [], kind: 'bull', variant: 1, keys: ringKeys(1) };
 
 const RING: MapDef = {
   id: 'ring', name: 'Wrestling Ring', big: 1.35, width: 36, depth: 24,

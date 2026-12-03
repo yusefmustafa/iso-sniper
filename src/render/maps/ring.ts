@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Box, MoverDef } from '../../sim/types';
-import { moverAt } from '../../sim/arena';
-import { BULL_Z } from '../../sim/maps';
+import { moverAt, moverPhase } from '../../sim/arena';
+import { BULL_Z, FIGHT, RING_SHOW, RUN_TICKS, ringPose } from '../../sim/maps';
 import { canvasTex, css, floorMesh, glowSprite, Kit, lightPool, rng, softGlow, speckle } from './kit';
 
 import { shade } from './props';
@@ -18,7 +18,8 @@ const ROPES = [0xd02a2a, 0xf2f2f2, 0x2a52c8];
 const WARN = 2.2; // seconds of warning (the lane lights up) before The Bull hits the ropes
 
 /**
- * The Bull: the ring's hazard (yusef 2026-11-30), a huge wrestler who charges a lane every 10 s (30 s until yusef asked for more, 2026-12-02).
+ * The Bull: the ring's hazard (yusef 2026-11-30), a huge wrestler who charges a lane now and then,
+ * and once in a while fights his tag partner (sim/maps.ts RING_SHOW).
  * An original heavyweight: a horned bull mask, a black-and-crimson singlet with a gold belt, taped
  * fists, a running charge with the head down and the horns out front. Faces +x.
  */
@@ -351,6 +352,7 @@ export const ring: ThemeFn = (ctx) => {
 
   // The Bull's two lanes. Before each charge his lane lights up, red chevrons running the way he
   // will, and the pyro at his end goes off: you have about two seconds to get clear.
+  const LZ = BULL_Z * (W / 36); // the lanes, on a ring grown for more players too
   const lanes = [1, -1].map((side) => {
     const tex = canvasTex(256, 64, (g, w, h) => {
       g.clearRect(0, 0, w, h);
@@ -364,28 +366,28 @@ export const ring: ThemeFn = (ctx) => {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, 1.9), mat);
     mesh.rotation.x = -Math.PI / 2;
     if (side < 0) mesh.rotation.z = Math.PI; // its chevrons point the way he runs on that lane
-    mesh.position.set(0, 0.025, side * BULL_Z);
+    mesh.position.set(0, 0.025, side * LZ);
     mesh.renderOrder = 3;
     group.add(mesh);
-    const flare = glowSprite(-side * (hx + 0.4), 1.2, side * BULL_Z, 4, 0xff3020, 0);
-    group.add(flare);
-    return { side, tex, mat, flare };
+    const flare = glowSprite(-side * (hx + 0.4), 1.2, side * LZ, 4, 0xff3020, 0);
+    const flare2 = glowSprite(side * (hx + 0.4), 1.2, side * LZ, 4, 0xff3020, 0); // a fight: they come in from both ends
+    group.add(flare, flare2);
+    return { side, tex, mat, flare, flare2 };
   });
   // The Bull and his tag partner, The Surge.
-  const views: (ReturnType<typeof bull> & { m: MoverDef; wasOnMat: boolean })[] = [];
-  const mover = (m: MoverDef) => {
+  const views: (ReturnType<typeof bull> & { m: MoverDef; i: number; was: string })[] = [];
+  const mover = (m: MoverDef, i: number) => {
     if (m.kind !== 'bull') return new THREE.Group();
-    const v = { ...bull(m.variant ?? 0), m, wasOnMat: false };
+    const v = { ...bull(m.variant ?? 0), m, i, was: 'off' };
     views.push(v);
     return v.obj;
   };
-  /** Seconds until a wrestler next comes through the ropes (0 while one is on the mat), and which lane. */
-  const nextCharge = (tick: number) => {
-    for (let k = 0; k <= WARN * 60; k += 3) {
-      for (const b of views) {
-        const at = moverAt(b.m, tick + k);
-        if (Math.abs(at.x) < hx + 0.5) return { secs: k / 60, side: at.z > 0 ? 1 : -1 };
-      }
+  /** The act on the mat now, or the next one if it comes through the ropes within WARN s: how long until it does, its lane, and whether it's a fight. */
+  const nextAct = (phase: number) => {
+    for (const a of RING_SHOW) {
+      if (a.t + (a.fight ? FIGHT.out : RUN_TICKS) < phase) continue;
+      if (a.t - WARN * 60 > phase) break;
+      return { secs: Math.max(0, (a.t - phase) / 60), side: a.z > 0 ? 1 : -1, fight: a.fight };
     }
     return null;
   };
@@ -418,39 +420,100 @@ export const ring: ThemeFn = (ctx) => {
         if (fl.t <= 0) { fl.t = 0.5 + r() * 5; const p = spots[Math.floor(r() * spots.length)]; fl.s.position.set(p.x, p.y + 1.15, p.z); }
         (fl.s.material as THREE.SpriteMaterial).opacity = fl.t > 0.45 ? 0 : fl.t > 0.38 ? 1 : 0;
       }
-      // The wrestlers: hidden off the mat, a pumping sprint on it; a lane flashes before one comes.
-      let anyOnMat = false;
+      // The wrestlers: hidden off the mat, a pumping sprint on it, and now and then a fight; a lane flashes before one comes.
+      let anyOnMat = false, phase = -1;
       for (const b of views) {
+        const now = f.movers?.[b.i];
+        if (now?.kind === b.m.kind) b.m = now; // re-timed each round
+        phase = moverPhase(b.m, f.tick);
         const at = moverAt(b.m, f.tick);
-        const onMat = Math.abs(at.x) < hx + 1.2;
-        anyOnMat ||= onMat;
-        b.obj.visible = onMat;
-        if (onMat && !b.wasOnMat) slam = 0.85; // he bursts through the ropes
-        b.wasOnMat = onMat;
-        // A flat-out charge: legs a blur, arms swept back, the whole body driving forward.
+        const ps = ringPose(b.m.variant ?? 0, phase);
+        const show = ps.pose === 'thrown' ? Math.abs(at.x) < hx + 9 : ps.pose !== 'off' && Math.abs(at.x) < hx + 1.2;
+        b.obj.visible = show;
+        const pose = show ? ps.pose : 'off';
+        if (pose !== 'off') anyOnMat = true;
+        if (pose === 'run' && b.was === 'off') slam = Math.max(slam, 0.85); // he bursts through the ropes
+        if (pose === 'clash' && b.was === 'run') slam = 1; // they collide
+        if (pose === 'off' && b.was === 'thrown') slam = Math.max(slam, 0.9); // he lands in the crowd
+        b.was = pose;
+        if (pose === 'off') continue;
+        const d = (ps as { d: number }).d, k = (ps as { k?: number }).k ?? 0;
+        // Reset to the charge, then shape the pose.
+        b.obj.rotation.set(0, d > 0 ? 0 : Math.PI, 0);
+        b.obj.position.y = 0;
+        b.body.rotation.set(0, 0, -1.0);
         const run = f.time * 24;
-        b.legs.forEach((l, j) => { l.rotation.z = Math.sin(run + j * Math.PI) * 1.15; });
-        b.arms.forEach((a, j) => { a.rotation.z = 1.05 + Math.sin(run + j * Math.PI) * 0.35; });
-        b.body.position.y = 1.0 + Math.abs(Math.sin(run)) * 0.1;
-        b.body.rotation.x = Math.sin(run) * 0.08; // shoulders roll with each stride
-        (b.aura.material as THREE.SpriteMaterial).opacity = 0.75 + 0.25 * Math.sin(f.time * 40);
+        const charging = pose === 'run' || pose === 'thrown';
+        b.ram.visible = pose === 'run';
+        b.aura.visible = pose !== 'flex';
+        if (pose === 'run') {
+          // A flat-out charge: legs a blur, arms swept back, the whole body driving forward.
+          b.legs.forEach((l, j) => { l.rotation.z = Math.sin(run + j * Math.PI) * 1.15; });
+          b.arms.forEach((a, j) => { a.rotation.z = 1.05 + Math.sin(run + j * Math.PI) * 0.35; });
+          b.body.position.y = 1.0 + Math.abs(Math.sin(run)) * 0.1;
+          b.body.rotation.x = Math.sin(run) * 0.08; // shoulders roll with each stride
+        } else if (pose === 'clash') {
+          // Locked up head to head: legs braced wide, arms round the other's shoulders, straining.
+          const strain = Math.sin(f.time * 55) * 0.03;
+          b.legs.forEach((l, j) => { l.rotation.z = (j ? 0.55 : -0.35) + strain; });
+          b.arms.forEach((a) => { a.rotation.z = 1.9 + strain * 3; });
+          b.body.rotation.z = -0.75 + strain;
+          b.body.position.y = 0.92;
+        } else if (pose === 'lift') {
+          const up = (ps as { up: boolean }).up;
+          if (up) {
+            // Hoisted: tipped over on his back above the winner's head, kicking.
+            b.obj.rotation.z = 1.57 * k;
+            b.obj.position.y = 2.3 * k;
+            b.obj.position.x += d * 1.1 * k; // he tips round his feet: this keeps him across the winner's hands
+            b.legs.forEach((l, j) => { l.rotation.z = Math.sin(f.time * 30 + j * Math.PI) * 0.6; });
+            b.arms.forEach((a, j) => { a.rotation.z = 2.4 + Math.sin(f.time * 26 + j) * 0.5; });
+            b.body.rotation.z = -0.2;
+            b.body.position.y = 1.0;
+          } else {
+            // The press: standing up straight, arms driving overhead.
+            b.body.rotation.z = -0.75 + 0.85 * k;
+            b.body.position.y = 0.92 + 0.12 * k;
+            b.legs.forEach((l, j) => { l.rotation.z = (j ? 0.5 : -0.3) * (1 - k); });
+            b.arms.forEach((a) => { a.rotation.z = 1.9 + 1.2 * k; });
+          }
+        } else if (pose === 'thrown') {
+          // Hurled down the lane: up and out over the ropes, cartwheeling, into the crowd.
+          const y = 2.3 * (1 - k) + -DROP * k + 4.5 * k * (1 - k);
+          b.obj.position.y = y;
+          b.obj.position.x += d * 1.1 * (1 - k);
+          b.obj.rotation.z = 1.57 + k * Math.PI * 3;
+          b.legs.forEach((l, j) => { l.rotation.z = (j ? 0.7 : -0.5); });
+          b.arms.forEach((a, j) => { a.rotation.z = j ? 2.8 : 0.4; });
+          b.body.rotation.z = -0.2;
+          b.body.position.y = 1.0;
+        } else if (pose === 'flex') {
+          // Plays to the crowd: up straight, a double biceps, a stomp in time.
+          const beat = Math.sin(f.time * 9);
+          b.body.rotation.z = 0.08;
+          b.body.position.y = 1.02 + Math.max(0, beat) * 0.05;
+          b.legs.forEach((l, j) => { l.rotation.z = (j ? 0.12 : -0.12); });
+          b.arms.forEach((a) => { a.rotation.z = 2.5 + beat * 0.25; });
+          b.obj.rotation.y += Math.sin(f.time * 2.2) * 0.6; // turning to each side of the crowd
+        }
+        (b.aura.material as THREE.SpriteMaterial).opacity = (pose === 'clash' ? 0.5 : 0.75) + 0.25 * Math.sin(f.time * 40);
         b.aura.scale.setScalar(3 + 0.4 * Math.sin(f.time * 31));
         (b.ram.material as THREE.MeshBasicMaterial).opacity = 0.24 + 0.12 * Math.sin(f.time * 47);
         for (const st of b.streaks) {
           const u = (f.time * 3.2 + st.userData.ph) % 1; // each streak slides back and fades out
           st.scale.x = st.userData.len;
           st.position.set(-0.2 - u * 3 - st.userData.len / 2, st.userData.y, st.userData.z);
-          st.visible = u < 0.85;
+          st.visible = charging && u < 0.85;
         }
-        // Dust kicked up behind him, a puff every couple of frames.
-        if (onMat) {
+        // Dust kicked up behind him as he runs, and a burst when they collide.
+        if (pose === 'run' || (pose === 'clash' && k < 0.15)) {
           dustT -= f.dt;
           while (dustT <= 0) {
-            dustT += 0.025;
-            const d = dust[dustI++ % dust.length];
-            d.life = 0;
-            d.x = at.x - at.hx * 0.5 + (r() - 0.5) * 0.4; d.z = at.z + (r() - 0.5) * 1.2;
-            d.vx = -at.hx * (1 + r() * 2) + (r() - 0.5); d.vz = (r() - 0.5) * 2.4; d.vy = 0.6 + r() * 1.2;
+            dustT += pose === 'clash' ? 0.008 : 0.025;
+            const dd = dust[dustI++ % dust.length];
+            dd.life = 0;
+            dd.x = at.x - d * 0.5 + (r() - 0.5) * 0.4; dd.z = at.z + (r() - 0.5) * 1.2;
+            dd.vx = -d * (1 + r() * 2) + (r() - 0.5); dd.vz = (r() - 0.5) * (pose === 'clash' ? 5 : 2.4); dd.vy = 0.6 + r() * 1.2;
           }
         }
       }
@@ -468,19 +531,24 @@ export const ring: ThemeFn = (ctx) => {
         // The ground shakes while he's on the mat, and hard as he comes through the ropes.
         slam = Math.max(0, slam - f.dt * 2.5);
         rumbleNow = anyOnMat ? Math.max(0.5, slam) : 0;
-        const next = nextCharge(f.tick);
+        const next = phase >= 0 ? nextAct(phase) : null;
         for (const l of lanes) {
           const on = next && next.side === l.side ? next : null;
           // Warning: a pulse that quickens as he gets close; while he runs, a steady glow.
           const pulse = on ? (on.secs > 0 ? 0.45 + 0.45 * Math.sin(f.time * (10 + (WARN - on.secs) * 8)) : 0.55) : 0;
           l.mat.opacity += (pulse - l.mat.opacity) * Math.min(1, f.dt * 14);
-          l.tex.offset.x = -f.time * 1.5;
-          (l.flare.material as THREE.SpriteMaterial).opacity = on && on.secs > 0 ? 0.6 + 0.4 * Math.sin(f.time * 20) : 0;
+          if (!on?.fight) l.tex.offset.x = -f.time * 1.5; // a fight comes from both ends: the chevrons hold still
+          const flare = on && on.secs > 0 ? 0.6 + 0.4 * Math.sin(f.time * 20) : 0;
+          (l.flare.material as THREE.SpriteMaterial).opacity = flare;
+          (l.flare2.material as THREE.SpriteMaterial).opacity = on?.fight ? flare : 0;
         }
-        // Pyro at his end of the ring as the warning starts.
+        // Pyro at his end of the ring as the warning starts (both ends for a fight).
         if (next && next.secs > 0 && t - lastWarn > 3) {
           lastWarn = t;
-          for (const p of pyro) { p.t = r() * 0.3; p.vy = 6 + r() * 5; p.vx = (r() - 0.5) * 1.5; p.vz = (r() - 0.5) * 1.5; p.x = -next.side * (hx + 0.6); p.z = next.side * BULL_Z + (r() - 0.5) * 2; p.y0 = 0; p.s.position.set(p.x, 0, p.z); }
+          pyro.forEach((p, i) => {
+            const end = next.fight && i % 2 ? 1 : -1;
+            p.t = r() * 0.3; p.vy = 6 + r() * 5; p.vx = (r() - 0.5) * 1.5; p.vz = (r() - 0.5) * 1.5; p.x = end * next.side * (hx + 0.6); p.z = next.side * LZ + (r() - 0.5) * 2; p.y0 = 0; p.s.position.set(p.x, 0, p.z);
+          });
         }
       }
       nextPyro -= f.dt;
