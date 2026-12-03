@@ -7,7 +7,7 @@ import { step } from '../sim/sim';
 import type { GameState, SimEvent } from '../sim/types';
 import { MAPS } from '../sim/arena';
 import { cssHex, LOGO_RATIO, logoImage, SITE_LABEL } from './brand';
-import { clipSeconds, killTag, SLOW_FRAMES, SLOW_FROM, SLOW_RATE, type Clip } from './highlights';
+import { clipSeconds, SLOW_FRAMES, SLOW_FROM, SLOW_RATE, type Clip } from './highlights';
 import type { MatchRecording } from './recorder';
 
 export interface Reel {
@@ -58,7 +58,7 @@ async function pickAudioCodec(): Promise<{ config: AudioEncoderConfig; muxer: 'a
   return null;
 }
 
-interface Banner { at: number; big: string; who: [number, number]; tag: string; shownAt?: number }
+interface Banner { at: number; by: number; shownAt?: number }
 
 /**
  * Draws the picked clips again from the recording with a second, off-screen renderer (the game's own
@@ -135,13 +135,8 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
         renderer.onEvents(s.events, s);
         if (f % 2 === 0) renderer.render(s, prev, 1, 2 / tickRate, s.hitstop > 0);
       }
-      const banners: Banner[] = clip.kills.map((k) => {
-        const i = rec.kills.indexOf(k);
-        const tag = killTag(rec.kills, i, tickRate);
-        const [first, ...rest] = tag.split(' · ');
-        const multi = /KILL$/.test(first);
-        return { at: k.frame, big: multi ? first : k.by === k.victim ? 'WIPED OUT' : 'ELIMINATED', who: [k.by, k.victim], tag: multi ? rest.join(' · ') : tag };
-      });
+      // Each kill's caption is just the name of who got it (yusef, 2026-12-03). The map getting someone has none.
+      const banners: Banner[] = clip.kills.filter((k) => k.by !== k.victim).map((k) => ({ at: k.frame, by: k.by }));
       const slowFrom = clip.kills.map((k) => k.frame - SLOW_FROM);
       let t = clip.start; // sim time shown (fractional frames)
       let simFrame = clip.start; // frames stepped so far
@@ -242,33 +237,13 @@ function drawMapLabel(ctx: CanvasRenderingContext2D, map: string, s: GameState, 
 
 function drawBanner(ctx: CanvasRenderingContext2D, b: Banner, names: string[], age: number, w: number, h: number, u: number) {
   const fadeIn = Math.min(1, age / 0.12), fadeOut = Math.min(1, (2.2 - age) / 0.35);
-  const a = Math.max(0, Math.min(fadeIn, fadeOut));
   const pop = 1 + 0.25 * Math.max(0, 1 - age / 0.15);
   ctx.save();
-  ctx.globalAlpha = a;
+  ctx.globalAlpha = Math.max(0, Math.min(fadeIn, fadeOut));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  const y = h * 0.8;
-  ctx.font = `700 ${Math.round(64 * u * pop)}px ${UI_FONT}`;
-  shadowText(ctx, b.big, w / 2, y, '#e8202a', 12);
-  const [by, victim] = b.who;
-  ctx.font = `700 ${Math.round(28 * u)}px ${UI_FONT}`;
-  const killer = (names[by] ?? '').toUpperCase(), dead = (names[victim] ?? '').toUpperCase();
-  if (by === victim) shadowText(ctx, dead, w / 2, y + 38 * u, cssHex(PLAYER_COLORS[victim]));
-  else {
-    const arrow = '  ▸  ';
-    const kw = ctx.measureText(killer).width, aw = ctx.measureText(arrow).width, vw = ctx.measureText(dead).width;
-    let x = w / 2 - (kw + aw + vw) / 2;
-    ctx.textAlign = 'left';
-    shadowText(ctx, killer, x, y + 38 * u, cssHex(PLAYER_COLORS[by])); x += kw;
-    shadowText(ctx, arrow, x, y + 38 * u, '#ffffff'); x += aw;
-    shadowText(ctx, dead, x, y + 38 * u, cssHex(PLAYER_COLORS[victim]));
-    ctx.textAlign = 'center';
-  }
-  if (b.tag) {
-    ctx.font = `700 ${Math.round(22 * u)}px ${UI_FONT}`;
-    shadowText(ctx, b.tag, w / 2, y + 70 * u, '#ffffff');
-  }
+  ctx.font = `700 ${Math.round(60 * u * pop)}px ${UI_FONT}`;
+  shadowText(ctx, (names[b.by] ?? '').toUpperCase(), w / 2, h * 0.84, cssHex(PLAYER_COLORS[b.by] ?? 0xffffff), 12);
   ctx.restore();
 }
 

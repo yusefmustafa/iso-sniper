@@ -137,21 +137,21 @@ export const config = {
 
   // Hot streak (sim/hot.ts; yusef 2026-12-02). Kills in a row without dying make you "hot". Three
   // tiers (yusef's redesign, 2026-12-02 evening): 3 kills: lightning crackles over you and you run
-  // 20% faster. 4 kills: your rolls become Phase dashes (a roll's distance and cooldown; Phase is no
-  // longer a pickup). 5 kills: Zeus. A storm follows you and lightning strikes the ground near your
+  // 20% faster. 5 kills: your rolls become Phase dashes (a roll's distance and cooldown; Phase is no
+  // longer a pickup). 7 kills: Zeus. A storm follows you and lightning strikes the ground near your
   // enemies at irregular times, killing whoever it catches (the kill is yours; never you or your team). Dying ends it all,
   // and each Blitz game starts cold. Online, the host's numbers are used.
   hotStreak: 1, // 1 = on
   hotKills1: 3, // kills in a row for tier 1 (lightning, faster)
-  hotKills2: 4, // tier 2 (Phase dash)
-  hotKills3: 5, // tier 3 (Zeus: the storm)
+  hotKills2: 5, // tier 2 (Phase dash) (yusef 2026-12-03: 3 -> 5 -> 7)
+  hotKills3: 7, // tier 3 (Zeus: the storm)
   hotSpeed: 0.2, // walk and sprint speed +20% once hot (every tier)
   hotDash: 1, // 1 = from tier 2 your rolls are Phase dashes (rollDistance, rollCooldown)
   hotStorm: 1, // 1 = tier 3 calls the storm
-  stormFirst: 0.6, // seconds from reaching tier 3 to the first strike being called
-  stormInterval: 0.45, // then the next strike is called after at least this many seconds...
-  stormJitter: 2.6, // ...plus up to this much more, at random (leaning short, the odd long lull)
-  stormDouble: 0.25, // chance a call brings two strikes at once
+  stormFirst: 1.5, // seconds from reaching tier 3 to the first strike being called
+  stormInterval: 3.2, // then the next strike is called after at least this many seconds (yusef 2026-12-03: was 0.45, way too often; then 3.5, +10% bolts)...
+  stormJitter: 2.7, // ...plus up to this much more, at random (leaning short): one every ~3.2-5.9 s (about 4.1 s)
+  stormDouble: 0.1, // chance a call brings two strikes at once
   stormWarn: 0.7, // a called strike shows its mark on the floor about this long (x0.75-1.35) before it hits (time to dodge)
   stormSpread: 1.4, // it lands up to this far from the enemy it was called on
   stormRadius: 1.5, // anyone (but the caller and their team) within this of the strike dies

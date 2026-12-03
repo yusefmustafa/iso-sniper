@@ -1,7 +1,10 @@
 import type { SimEvent } from '../sim/types';
 import { onAudioPrefs, sfxGain } from '../audioPrefs';
+import { HELI } from '../sim/maps';
 
-const SFX_MASTER = 0.5; // full volume on the Sound effects slider
+const SFX_MASTER = 0.5;
+/** The Highrise helicopter's fall, in seconds (sim/maps.ts HELI.fall is in 60 Hz ticks). */
+const HELI_FALL_S = HELI.fall / 60; // full volume on the Sound effects slider
 
 /**
  * Where the sounds are heard from, built fresh each frame by main.ts. With it, sounds are placed:
@@ -219,6 +222,60 @@ export class Sfx {
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.connect(f).connect(g).connect(out);
     src.start(t, Math.random() * 0.5, dur + 0.05);
+  }
+
+  /**
+   * Breaking glass, retro style: `n` little high pings (each a bright square-ish tink with a sine
+   * partial) scattered over `spread` seconds, thinning out as they settle.
+   */
+  private shards(n: number, spread: number, gain: number, delay = 0) {
+    for (let i = 0; i < n; i++) {
+      const u = i / n, at = delay + spread * u * u + Math.random() * 0.03;
+      const f = 2400 + Math.random() * 3800, g = gain * (1 - 0.7 * u) * (0.6 + 0.4 * Math.random());
+      this.tone({ freq: f, to: f * 0.97, dur: 0.05 + Math.random() * 0.07, gain: g * 0.5, type: 'square', delay: at });
+      this.tone({ freq: f * 1.5, dur: 0.08 + Math.random() * 0.1, gain: g * 0.4, type: 'sine', delay: at });
+    }
+  }
+
+  /**
+   * The Highrise helicopter losing its tail rotor and spiralling in: the rotor chop speeds up and
+   * gets louder as it falls, an engine whine slides down under it, a warning buzzer pulses, all
+   * cut off where the crash takes over.
+   */
+  private heliFall(dur: number) {
+    // Rotor chop: thudding blade slaps, closer together and louder the further it falls.
+    let t = 0;
+    while (t < dur - 0.05) {
+      const u = t / dur;
+      this.burst({ dur: 0.06, gain: 0.12 + 0.4 * u * u, freq: 180 + 120 * u, q: 1.2, type: 'lowpass', delay: t });
+      this.burst({ dur: 0.03, gain: 0.03 + 0.08 * u, freq: 900, q: 2, type: 'bandpass', delay: t });
+      t += 0.13 - 0.075 * u;
+    }
+    // The engine screaming down in pitch, and a stall buzzer.
+    this.tone({ freq: 620, to: 180, dur, gain: 0.05, type: 'sawtooth' });
+    this.tone({ freq: 930, to: 260, dur: dur * 0.9, gain: 0.025, type: 'square', delay: 0.1 });
+    for (let i = 0; i < 6; i++) this.tone({ freq: 740, dur: 0.18, gain: 0.05, type: 'square', delay: 0.4 + i * 0.75 });
+    // Rushing air as it drops the last few metres.
+    this.whoosh(Math.min(2.2, dur * 0.4), 0.25);
+    this.burst({ dur: 1.6, gain: 0.18, freq: 1200, q: 0.6, type: 'bandpass', delay: dur - 1.6 });
+  }
+
+  /** It hits the pad: a crunch of metal, a deep boom, clanging debris and a long rumble with the fire catching. */
+  private heliCrash() {
+    this.burst({ dur: 0.1, gain: 1, freq: 1800, q: 0.5, type: 'highpass' });
+    this.tone({ freq: 80, to: 24, dur: 1.3, gain: 1, type: 'sine' });
+    this.burst({ dur: 1.5, gain: 0.7, freq: 400, q: 0.4, type: 'lowpass', delay: 0.02 });
+    this.tone({ freq: 160, to: 45, dur: 0.6, gain: 0.4, type: 'sawtooth', delay: 0.01 });
+    // Metal: a few inharmonic clangs, bent sheet and the rotor blades hitting the roof.
+    for (const [f, d] of [[523, 0.05], [741, 0.18], [389, 0.32], [612, 0.55], [455, 0.8]] as const) {
+      this.tone({ freq: f, to: f * 0.92, dur: 0.35, gain: 0.14, type: 'square', delay: d });
+      this.tone({ freq: f * 2.76, dur: 0.25, gain: 0.06, type: 'triangle', delay: d });
+      this.burst({ dur: 0.05, gain: 0.25, freq: 3000, q: 3, delay: d });
+    }
+    this.shards(8, 0.9, 0.12, 0.1); // the cockpit glass
+    // The fire catching: a crackle that fades under the rumble.
+    for (let i = 0; i < 10; i++) this.burst({ dur: 0.03, gain: 0.15 * (1 - i / 12), freq: 2500 + Math.random() * 2000, q: 4, delay: 0.6 + i * 0.12 + Math.random() * 0.06 });
+    this.burst({ dur: 2.2, gain: 0.25, freq: 120, q: 0.5, type: 'lowpass', delay: 0.4 });
   }
 
   /** You got hit: the whole mix goes muffled for a moment, like your ears are ringing. */
@@ -489,11 +546,17 @@ export class Sfx {
         case 'beast':
           // The Lab's creature. Low, wet, ugly sounds; the alarm when its tank goes.
           if (e.what === 'crack') {
-            this.burst({ dur: 0.12, gain: 0.6, freq: 5200, q: 2, type: 'highpass' }); // glass
+            // The tank glass cracks: a sharp tink-crk, a couple of splinters, then a second creak.
+            this.burst({ dur: 0.12, gain: 0.6, freq: 5200, q: 2, type: 'highpass' });
+            this.shards(5, 0.25, 0.22);
             this.burst({ dur: 0.08, gain: 0.4, freq: 3800, q: 3, delay: 0.5 });
+            this.shards(3, 0.15, 0.16, 0.5);
             for (let i = 0; i < 4; i++) this.tone({ freq: 620, to: 880, dur: 0.45, gain: 0.12, type: 'square', delay: 0.2 + i * 0.6 }); // klaxon
           } else if (e.what === 'loose') {
-            this.burst({ dur: 0.3, gain: 0.8, freq: 4600, q: 0.7, type: 'highpass' }); // the glass gives
+            // The glass gives: a big crash, then shards raining down and tinkling across the floor.
+            this.burst({ dur: 0.3, gain: 0.8, freq: 4600, q: 0.7, type: 'highpass' });
+            this.burst({ dur: 0.5, gain: 0.35, freq: 2800, q: 0.9, type: 'bandpass', delay: 0.02 });
+            this.shards(22, 1.1, 0.3);
             this.tone({ freq: 130, to: 55, dur: 1.1, gain: 0.55, type: 'sawtooth', delay: 0.05 }); // a roar
             this.tone({ freq: 180, to: 70, dur: 0.9, gain: 0.3, type: 'square', delay: 0.1 });
             this.burst({ dur: 1, gain: 0.35, freq: 300, q: 0.6, type: 'lowpass', delay: 0.05 });
@@ -524,6 +587,10 @@ export class Sfx {
           } else if (e.what === 'hit') {
             this.tone({ freq: 240, to: 150, dur: 0.2, gain: 0.2, type: 'sawtooth' }); // a pained snarl
           }
+          break;
+        case 'mover':
+          if (e.what === 'heliFall') this.heliFall(HELI_FALL_S);
+          else this.heliCrash();
           break;
         case 'gunDrop':
           this.burst({ dur: 0.06, gain: 0.3, freq: 2200, q: 6, delay: 0.35 });

@@ -6,10 +6,16 @@ import matchBreath from '../assets/music/match-breath.mp3';
  * Background music: CC0 lofi by HoliznaCC0 (src/assets/music, credits in CREDITS.md). The menu plays "Families" and
  * matches play "Breath", yusef's picks (2026-12-02). With MATCH_TRACKS empty, matches would play no music.
  *
- * The menu loop plays on the front screens and the results card. A match track starts on the match's "FIGHT" tick and
- * plays from where the sim clock says it should be, so everyone in the match hears the same bar at the same time with
- * nothing sent over the network: every client's sim reaches that tick together. Online, if this browser drifts
- * (a stall while it loaded, a backgrounded tab), it skips back into place. Blitz starts a new track with each game.
+ * The menu loop plays on the front screens and the results card. A match track starts on the match's "FIGHT" and then
+ * just plays on the wall clock. It is never driven by the sim (yusef 2026-12-03: the music stuttered, jumped and
+ * seemed to play twice in matches): rollbacks, stalls, desync repairs, the hidden-tab ticker and catch-up frames
+ * all move the sim clock against real time, and re-seeking the track to follow it was what made it jump.
+ * So: exactly two media elements for the whole page (menu, match), each started at most once per cue, and the only
+ * thing a frame does is fade their volume.
+ *
+ * Outside iOS the music doesn't go through the Web Audio graph at all, only the element's own volume, so a busy
+ * fight's sound effects (many voices, the limiter) can't starve it. iOS ignores element volume, so there it is
+ * routed through a gain node on the sound effects' context as before.
  *
  * Nothing plays before the first click or key (browsers forbid it) or while the logo intro is on.
  */
@@ -17,116 +23,151 @@ import matchBreath from '../assets/music/match-breath.mp3';
 export const MENU_TRACK = menuFamilies;
 export const MATCH_TRACKS: string[] = [matchBreath]; // every match, from FIGHT (yusef's pick, 2026-12-02)
 
-/** Where the music should be. `match`: the track and the sim tick it started on. */
+/** Where the music should be. `match`: which track, and `cue`, a name for this match/Blitz game (a new cue restarts it). */
 export type MusicScene =
   | { kind: 'silent' }
   | { kind: 'menu' }
-  | { kind: 'match'; track: number; startTick: number; tick: number; tickRate: number; duck: boolean; strict: boolean }
+  | { kind: 'match'; track: number; cue: string; duck: boolean }
   | { kind: 'countdown' }; // a match about to start: the menu music fades out
 
 const FADE_IN = 1.6; // seconds (time constant x3 or so)
 const FADE_OUT = 0.6;
 const MENU_LEVEL = 0.9; // the menu loop sits a touch under the match tracks
 const DUCK_LEVEL = 0.55; // between Blitz games and rounds, under the announcer flashes
+const SILENT = 0.002;
 
-interface Player { el: HTMLAudioElement; gain: GainNode; src: string; level: number }
+interface Player {
+  el: HTMLAudioElement;
+  gain: GainNode | null; // iOS only (see IOS)
+  src: string;
+  target: number; // where the fade is heading
+  level: number; // where it is (before the music slider)
+  wantPlay: boolean; // play() asked for and not yet paused
+  pending: boolean; // a play() promise in flight: don't stack another
+}
 
 /**
- * iOS lets a media element play later only if it was first started inside a tap. Other browsers allow
- * it once the page has had any click (sticky activation), so there the match track needn't start (and
- * download) on the first click: it loads when a match is about to begin.
+ * iOS lets a media element play later only if it was first started inside a tap, and ignores `el.volume`.
+ * Other browsers allow it once the page has had any click (sticky activation), so there the match track needn't
+ * start (and download) on the first click: it loads when a match is about to begin.
  */
 const IOS = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+
+/** The one live Music on the page: a second one (a hot reload, a stray constructor) silences the first for good. */
+let live: Music | null = null;
 
 export class Music {
   private ctx: AudioContext | null = null;
   private bus: GainNode | null = null;
   private menu: Player | null = null;
   private match: Player | null = null; // none while MATCH_TRACKS is empty
-  private matchKey = ''; // track + start tick the match player is set up for
-  private lastSeek = 0;
+  private matchCue = ''; // the cue the match player was last started for
+  private lastFrame = 0;
+  private dead = false;
+  /** How many times each element was (re)started from the top: tests check a match starts its track exactly once. */
+  readonly starts = { menu: 0, match: 0 };
 
   constructor() {
+    live?.dispose();
+    live = this;
     onAudioPrefs(() => this.applyVolume());
   }
 
-  /** Call from a user gesture (after the sound effects unlock), with their AudioContext. */
+  /** Call from a user gesture (after the sound effects unlock), with their AudioContext. Only the first call counts. */
   unlock(ctx: AudioContext | null) {
-    if (!ctx || this.ctx) return;
-    this.ctx = ctx;
-    this.bus = ctx.createGain();
-    this.bus.connect(ctx.destination);
-    this.applyVolume();
+    if (this.dead || this.menu) return;
+    if (IOS) {
+      if (!ctx) return;
+      this.ctx = ctx;
+      this.bus = ctx.createGain();
+      this.bus.connect(ctx.destination);
+    }
     this.menu = this.player(MENU_TRACK, 'auto');
     // The match track (2.4 MB) waits until a match is near (see update), except on iOS (see IOS).
     this.match = MATCH_TRACKS.length ? this.player(MATCH_TRACKS[0], IOS ? 'auto' : 'none') : null;
+    this.applyVolume();
     // iOS only lets a media element play once it has been started inside a gesture: start them now (silent).
-    for (const p of IOS ? [this.menu, this.match] : [this.menu]) if (p) p.el.play().then(() => { if (p.level === 0) p.el.pause(); }).catch(() => { /* retried by update */ });
+    if (IOS) for (const p of [this.menu, this.match]) if (p) p.el.play().then(() => { if (!p.wantPlay) p.el.pause(); }).catch(() => { /* retried by update */ });
   }
 
   private player(src: string, preload: 'auto' | 'none'): Player {
     const el = new Audio();
     el.loop = true;
     el.preload = preload;
-    el.crossOrigin = 'anonymous';
     el.src = src;
-    const gain = this.ctx!.createGain();
-    gain.gain.value = 0;
-    this.ctx!.createMediaElementSource(el).connect(gain).connect(this.bus!);
-    return { el, gain, src, level: 0 };
+    el.volume = 0;
+    let gain: GainNode | null = null;
+    if (this.ctx && this.bus) {
+      el.crossOrigin = 'anonymous';
+      gain = this.ctx.createGain();
+      gain.gain.value = 0;
+      this.ctx.createMediaElementSource(el).connect(gain).connect(this.bus);
+    }
+    return { el, gain, src, target: 0, level: 0, wantPlay: false, pending: false };
   }
 
   private applyVolume() {
-    if (!this.ctx || !this.bus) return;
-    this.bus.gain.setTargetAtTime(musicGain(), this.ctx.currentTime, 0.05);
+    if (this.ctx && this.bus) this.bus.gain.setTargetAtTime(musicGain(), this.ctx.currentTime, 0.05);
+    for (const p of [this.menu, this.match]) if (p) this.output(p);
   }
 
-  /** Fade a player toward `level`, pausing it once it is silent (so a hidden loop costs nothing). */
-  private fade(p: Player, level: number) {
-    if (!this.ctx) return;
-    if (p.level === level) {
-      if (level === 0 && !p.el.paused && p.gain.gain.value < 0.002) p.el.pause();
-      return;
+  /** Put a player's fade level (and, outside iOS, the music slider) on its output. */
+  private output(p: Player) {
+    if (p.gain && this.ctx) p.gain.gain.setTargetAtTime(p.level, this.ctx.currentTime, 0.03);
+    else p.el.volume = Math.max(0, Math.min(1, p.level * musicGain()));
+  }
+
+  private play(p: Player) {
+    p.wantPlay = true;
+    if (!p.el.paused || p.pending) return;
+    p.pending = true;
+    p.el.play().then(() => { p.pending = false; if (!p.wantPlay) p.el.pause(); }, () => { p.pending = false; /* retried next frame */ });
+  }
+
+  private pause(p: Player) {
+    p.wantPlay = false;
+    if (!p.el.paused) p.el.pause();
+  }
+
+  /** Move a player's level toward its target, starting it when it must be heard and pausing it once silent. */
+  private step(p: Player, dt: number) {
+    if (p.level !== p.target) {
+      const tau = (p.target > p.level ? FADE_IN : FADE_OUT) / 3;
+      p.level += (p.target - p.level) * (1 - Math.exp(-dt / tau));
+      if (Math.abs(p.level - p.target) < SILENT) p.level = p.target;
+      this.output(p);
     }
-    p.gain.gain.cancelScheduledValues(this.ctx.currentTime);
-    p.gain.gain.setTargetAtTime(level, this.ctx.currentTime, (level > p.level ? FADE_IN : FADE_OUT) / 3);
-    p.level = level;
-    if (level > 0 && p.el.paused) p.el.play().catch(() => { p.level = -1; /* try again next frame */ });
+    if (p.target > 0) this.play(p);
+    else if (p.level <= SILENT) this.pause(p); // a hidden loop costs nothing
   }
 
-  /** Each frame: where the music should be. */
+  /** Each frame: where the music should be. Safe to call any number of times: it never restarts a playing track. */
   update(scene: MusicScene) {
-    if (!this.ctx || !this.menu) return;
-    if (this.ctx.state === 'suspended') return; // waits for the next gesture's resume
-    this.fade(this.menu, scene.kind === 'menu' ? MENU_LEVEL : 0);
+    const now = performance.now();
+    const dt = this.lastFrame ? Math.min(0.25, (now - this.lastFrame) / 1000) : 0;
+    this.lastFrame = now;
+    if (this.dead || !this.menu) return;
+    if (this.ctx && this.ctx.state !== 'running') return; // iOS: waits for the next gesture's resume
+    this.menu.target = scene.kind === 'menu' ? MENU_LEVEL : 0;
+    this.step(this.menu, dt);
     // A match is about to start: fetch its track now, if a room didn't already (prefetch).
     if (scene.kind !== 'menu' && scene.kind !== 'silent') this.prefetch();
-    if (scene.kind !== 'match' || !this.match) {
-      if (this.match) this.fade(this.match, 0);
-      if (scene.kind !== 'countdown') this.matchKey = '';
-      return;
+    const m = this.match;
+    if (!m) return;
+    if (scene.kind === 'match' && scene.cue !== this.matchCue) {
+      // A new match or Blitz game: cut whatever was left of the last one and start this one from the top, once.
+      this.matchCue = scene.cue;
+      const src = MATCH_TRACKS[scene.track % MATCH_TRACKS.length];
+      this.pause(m);
+      m.level = 0;
+      this.output(m);
+      if (m.src !== src) { m.el.src = src; m.src = src; }
+      if (m.el.readyState >= 1) { try { m.el.currentTime = 0; } catch { /* not seekable yet: it starts at 0 anyway */ } }
+      this.starts.match++;
     }
-    const src = MATCH_TRACKS[scene.track % MATCH_TRACKS.length];
-    const key = `${src}@${scene.startTick}`;
-    const el = this.match.el;
-    const at = Math.max(0, (scene.tick - scene.startTick) / scene.tickRate);
-    if (key !== this.matchKey) {
-      // A new match or Blitz game: cut the old track and start this one where the clock says.
-      this.matchKey = key;
-      this.match.gain.gain.cancelScheduledValues(this.ctx.currentTime);
-      this.match.gain.gain.setValueAtTime(0, this.ctx.currentTime);
-      this.match.level = 0;
-      if (this.match.src !== src) { el.src = src; this.match.src = src; }
-      const t0 = performance.now();
-      this.seek(el, () => at + (performance.now() - t0) / 1000); // (the file may still be loading)
-      this.lastSeek = t0;
-    } else if (scene.strict && !el.paused && el.readyState >= 3 && performance.now() - this.lastSeek > 4000) {
-      // Online: keep within a quarter second of everyone else.
-      const want = this.wrap(el, at);
-      const off = Math.abs(el.currentTime - want);
-      if (Math.min(off, isFinite(el.duration) ? el.duration - off : off) > 0.25) { this.seek(el, () => at); this.lastSeek = performance.now(); }
-    }
-    this.fade(this.match, scene.duck ? DUCK_LEVEL : 1);
+    m.target = scene.kind === 'match' ? (scene.duck ? DUCK_LEVEL : 1) : 0;
+    if (scene.kind !== 'match' && scene.kind !== 'countdown') this.matchCue = '';
+    this.step(m, dt);
   }
 
   /** A match is likely soon (a room opened): start loading its track. A no-op once it is loading. */
@@ -137,18 +178,15 @@ export class Music {
     el.load();
   }
 
+  /** Stop everything for good (a newer Music took over). */
+  dispose() {
+    this.dead = true;
+    for (const p of [this.menu, this.match]) if (p) { p.wantPlay = false; p.el.pause(); p.el.removeAttribute('src'); p.el.load(); }
+  }
+
   /** Tests and debugging: what each player is doing. */
   debug() {
-    const d = (p: Player | null) => p && { src: p.src, paused: p.el.paused, ready: p.el.readyState, net: p.el.networkState, err: p.el.error?.code ?? null, dur: p.el.duration, time: p.el.currentTime, level: p.level, gain: p.gain.gain.value };
-    return { ctx: this.ctx?.state ?? null, bus: this.bus?.gain.value ?? null, menu: d(this.menu), match: d(this.match), key: this.matchKey };
-  }
-
-  private wrap(el: HTMLAudioElement, at: number) {
-    return isFinite(el.duration) && el.duration > 0 ? at % el.duration : at;
-  }
-
-  private seek(el: HTMLAudioElement, at: () => number) {
-    const go = () => { try { el.currentTime = this.wrap(el, at() + 0.05); } catch { /* not seekable yet */ } };
-    if (el.readyState >= 1) go(); else el.addEventListener('loadedmetadata', go, { once: true });
+    const d = (p: Player | null) => p && { src: p.src, paused: p.el.paused, ready: p.el.readyState, net: p.el.networkState, err: p.el.error?.code ?? null, dur: p.el.duration, time: p.el.currentTime, level: p.level, target: p.target, volume: p.el.volume, webAudio: !!p.gain };
+    return { ctx: this.ctx?.state ?? null, menu: d(this.menu), match: d(this.match), cue: this.matchCue, starts: { ...this.starts } };
   }
 }

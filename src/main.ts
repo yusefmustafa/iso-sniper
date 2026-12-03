@@ -123,8 +123,12 @@ const volumeUi = BOT ? null : new VolumeWidget(document.body); // bottom-left mu
 const loadingUi = BOT && !WATCH ? null : new LoadingScreen(document.body);
 if (BOT) readOnlyAudioPrefs();
 for (const ev of ['keydown', 'mousedown', 'touchstart', 'pointerdown'] as const) window.addEventListener(ev, () => { sfx.unlock(); music?.unlock(sfx.context); });
-/** The match music: which track, and the sim tick it started on (the same on every client, so everyone hears the same bar). */
-let musicCue: { track: number; tick: number; game: number } | null = null;
+/**
+ * The match music: which track and which Blitz game. Set once on FIGHT (and only for a new game), so a rollback,
+ * a desync repair or a replayed event can never restart the track. `id` makes each new match a new cue.
+ */
+let musicCue: { track: number; game: number; id: number } | null = null;
+let musicCues = 0;
 const BOT_HOST = BOT && params.has('host') ? Math.max(2, Math.min(MAX_PLAYERS, Number(params.get('host')) || MAX_PLAYERS)) : 0;
 const NETSTATS = params.has('netstats') || WATCH;
 const BOT_LEVELS: BotLevel[] = ['easy', 'normal', 'hard'];
@@ -151,9 +155,10 @@ const saveName = (n: string) => {
 const RULES_KEY = 'snipefight:rules3'; // 3: Blitz games 1:15 (2: five games on the Firing Range first (2026-11-30): old saved picks start over
 // Prod never hosts a dev-only mode, even if the dev build (same storage) saved one.
 const hostRules = (r: unknown): MatchRules => { const c = cleanRules(r); return modeAllowed(c.mode) ? c : { ...c, mode: DEFAULT_RULES.mode }; };
+// Every new room starts free for all (yusef 2026-12-02): saved picks never bring Teams back on.
 let myRules: MatchRules = BOT
   ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || DEFAULT_RULES.minutes, map: params.get('map') ?? undefined, teams: Number(params.get('teams')) || undefined })
-  : (() => { try { return hostRules(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES); } catch { return { ...DEFAULT_RULES }; } })();
+  : (() => { try { return hostRules({ ...(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES), teams: 0 }); } catch { return { ...DEFAULT_RULES }; } })();
 const saveRules = (r: MatchRules) => { myRules = hostRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
 // The bot tab shares the player's storage too: it plays without a photo.
 let myPhoto = BOT ? null : loadPhoto();
@@ -617,12 +622,9 @@ function musicScene(over: boolean): MusicScene {
     return mode === 'lobby' && logoIntroBusy() ? { kind: 'silent' } : { kind: 'menu' }; // the logo intro plays on its own
   }
   // The practice sandbox has no countdown: its music starts with it.
-  if (!musicCue && state.sandbox && state.phase === 'playing') musicCue = { track: state.seed >>> 0, tick: state.tick, game: 0 };
+  if (!musicCue && state.sandbox && state.phase === 'playing') musicCue = { track: state.seed >>> 0, game: 0, id: ++musicCues };
   if (!musicCue) return { kind: 'countdown' };
-  return {
-    kind: 'match', track: musicCue.track, startTick: musicCue.tick, tick: state.tick, tickRate: config.tickRate,
-    duck: state.phase !== 'playing', strict: mode === 'online',
-  };
+  return { kind: 'match', track: musicCue.track, cue: `${musicCue.id}`, duck: state.phase !== 'playing' };
 }
 
 // ---------------------------------------------------------------- loading screen
@@ -1042,7 +1044,7 @@ function handleEvents(events: SimEvent[]) {
     if (e.type === 'countdown' && e.secondsLeft === 0) {
       // FIGHT: the match music starts now. HP rounds carry on with the same track; each Blitz game starts the next one.
       const game = state.series?.game ?? 0;
-      if (!musicCue || musicCue.game !== game) musicCue = { track: (state.seed >>> 0) + game, tick: state.tick, game };
+      if (!musicCue || musicCue.game !== game) musicCue = { track: (state.seed >>> 0) + game, game, id: ++musicCues };
     }
     if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? (state.eight ? 'BREAK' : 'FIGHT') : String(e.secondsLeft), '', e.secondsLeft === 0 ? 0.6 : 0.9);
     // Practice names the colors ("ORANGE WINS"); online uses the players' names.
@@ -1474,7 +1476,7 @@ const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotTiers}|${settings.hotStorm}`;
+  const key = `${settings.spreadBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotKillsAt}|${settings.hotStorm}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
@@ -1500,7 +1502,7 @@ function applyPowerupSettings() {
   const hot = { off: 0, mild: 0.5, normal: 1, strong: 1.5 }[settings.hotStreak];
   config.hotStreak = hot > 0 ? 1 : 0;
   config.hotSpeed = 0.2 * hot; config.hotRoll = 0.08 * hot; config.hotReload = 0.1 * hot;
-  [config.hotKills1, config.hotKills2, config.hotKills3] = settings.hotTiers.split('-').map(Number);
+  [config.hotKills1, config.hotKills2, config.hotKills3] = settings.hotKillsAt.split('-').map(Number);
   config.hotStorm = settings.hotStorm === 'on' ? 1 : 0;
 }
 

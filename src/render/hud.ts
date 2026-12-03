@@ -11,7 +11,7 @@ import { PALETTE } from '../colors';
 import { photoFromFile } from '../profile';
 import { logoSvg } from './logo';
 import { playLogoIntro } from './logoIntro';
-import { sideOf, sides, sideTotal, TEAM_COLOR, TEAM_COUNTS, TEAM_NAMES, teamsOn } from '../sim/teams';
+import { sideOf, sides, sideTotal, TEAM_COLOR, TEAM_NAMES, TEAM_PICKS, teamsOn } from '../sim/teams';
 
 /** A team's color as CSS. */
 const teamHex = (t: number) => hex(PALETTE[TEAM_COLOR[t] ?? 0].hex);
@@ -347,13 +347,15 @@ export class Hud {
         const state = !s.name ? '<span class="wait">joining…</span>' : !s.linked ? '<span class="wait">connecting…</span>'
           : ready ? '<span class="ready">READY</span>' : '<span class="notready">NOT READY</span>';
         const remove = view.isHost && s.bot ? `<button class="x" data-id="removebot" data-slot="${i}" title="Remove bot" aria-label="Remove bot">✕</button>` : '';
-        // Team matches: a team chip on every seat. The host can move anyone, you can move yourself (a tap tries the next team).
+        // Teams on: a team column on every seat (yusef 2026-12-02). Scroll through Red, Blue and Green
+        // with the arrows (or a tap on the name). The host can move anyone, everyone else themselves.
         const teams = view.rules.teams ?? 0;
         const t = s.team ?? 0;
         const movable = teams > 0 && (view.isHost || i === view.local);
+        const step = (by: number) => `${i}:${(t + by + teams) % teams}`;
         const chip = teams ? (movable
-          ? `<button class="team-chip" data-id="team" data-slot="${i}:${(t + 1) % teams}" style="--t:${teamHex(t)}" title="Switch team">${escapeHtml(TEAM_NAMES[t])} ⇄</button>`
-          : `<span class="team-chip" style="--t:${teamHex(t)}">${escapeHtml(TEAM_NAMES[t])}</span>`) : '';
+          ? `<span class="team-pick" style="--t:${teamHex(t)}"><button class="tp-arrow" data-id="team" data-slot="${step(-1)}" aria-label="Previous team">‹</button><button class="team-chip" data-id="team" data-slot="${step(1)}" title="Next team">${escapeHtml(TEAM_NAMES[t])}</button><button class="tp-arrow" data-id="team" data-slot="${step(1)}" aria-label="Next team">›</button></span>`
+          : `<span class="team-pick" style="--t:${teamHex(t)}"><span class="team-chip">${escapeHtml(TEAM_NAMES[t])}</span></span>`) : '';
         const face = i === view.local
           ? avatar(view.photos[i] ?? null, s.name || view.name, 'pick', 'data-id="pickphoto" role="button" tabindex="0" title="Change your photo"')
           : avatar(view.photos[i] ?? null, s.bot ? 'Bot' : s.name || '?');
@@ -469,13 +471,13 @@ export class Hud {
             <button data-id="rule-map" data-slot="1" class="value" title="Tap for the next map">${escapeHtml(mapName(r.map))}</button>
             <button data-id="rule-map" data-slot="1" aria-label="Next map">›</button></div></div>`
         : '';
-      // Blitz and HP: every player for themselves, or 2 or 3 teams.
+      // Blitz and HP: Teams off (every player for themselves) or on (everyone picks a team in their row).
       const teamField = r.mode === 'blitz' || r.mode === 'hp'
-        ? `<div class="field"><span>Teams</span>${seg('rule-teams', [['0', 'Free-for-all'], ...TEAM_COUNTS.map((k) => [String(k), `${k} teams`] as [string, string])], String(r.teams ?? 0), 'Teams')}</div>` : '';
+        ? `<div class="field"><span>Teams</span>${seg('rule-teams', [['0', 'Off'], ['1', 'On']], r.teams ? '1' : '0', 'Teams')}</div>` : '';
       editor = `<div class="field"><span>Mode</span>${seg('rule-mode', ([['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl'], ['eight', '8-Ball']] as [string, string][]).filter(([m]) => modeAllowed(m)), r.mode, 'Mode')}</div>${teamField}${mapField}${r.mode === 'eight' ? '' : field}`;
     }
     return `<div class="rules${editing ? ' open' : ''}">
-      <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}${ffa ? '<span class="ffa">Free-for-all</span>' : teams ? `<span class="ffa teams">${teams} teams</span>` : ''}</p></div>
+      <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}${ffa ? '<span class="ffa">Free-for-all</span>' : teams ? '<span class="ffa teams">Teams</span>' : ''}</p></div>
         ${view.isHost ? `<button data-id="customize" class="${editing ? 'primary' : ''}">${editing ? 'Done' : 'Customize'}</button>` : ''}</div>
       ${editing || !facts.length ? '' : `<dl class="rules-facts">${facts.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl>`}
       ${editor}<p class="rules-detail">${escapeHtml(detail)}</p></div>`;
@@ -982,14 +984,14 @@ export class Hud {
       const has = held(p);
       const bh = POWERUP_KINDS.filter((k) => has[k] > 0).map((k) => `<span class="buff" style="--k:${hex(POWERUP_COLORS[k])}"><img src="${iconUrl(k)}" alt="${POWERUP_NAMES[k]}" /><b>${usePips(has[k], powerupUses(k))}</b></span>`).join('');
       if (buffs.dataset.key !== bh) { buffs.dataset.key = bh; buffs.innerHTML = bh; } // compare what we wrote: the browser may reserialize it
-      // A pickup (a count went up): pop its name over their head. Yours also says what it does.
+      // A pickup (a count went up): pop its name over their head. What it does stays in your held card.
       const before = this.lastHeld[i];
       const got = before ? POWERUP_KINDS.find((k) => has[k] > before[k]) : undefined;
       this.lastHeld[i] = has;
       if (got) {
         const pop = el.children[3] as HTMLElement;
         pop.style.setProperty('--k', hex(POWERUP_COLORS[got]));
-        pop.innerHTML = `<img src="${iconUrl(got)}" alt="" /><span class="pu-name">${POWERUP_NAMES[got]}!</span>${i === me ? `<span class="pu-tag">${powerupTagline(got)}</span>` : ''}`;
+        pop.innerHTML = `<img src="${iconUrl(got)}" alt="" /><span class="pu-name">${POWERUP_NAMES[got]}!</span>`;
         pop.classList.remove('go');
         void pop.offsetWidth; // restart the animation
         pop.classList.add('go');
@@ -1066,6 +1068,8 @@ export class Hud {
         c.style.setProperty('--k', hex(POWERUP_COLORS[k]));
         this.heldEl.appendChild(c);
         card = { el: c, key: '' };
+        c.classList.add('new');
+        c.addEventListener('animationend', (e) => { if (e.animationName === 'held-new') c.classList.remove('new'); });
         this.heldCards.set(k, card);
       }
       const max = powerupUses(k);
@@ -1073,9 +1077,10 @@ export class Hud {
       if (card.key === key) continue;
       const used = card.key !== '' && left < Number(card.key.split('/')[0]);
       card.key = key;
-      card.el.innerHTML = `<img src="${iconUrl(k)}" alt="" /><div><div class="held-name">${POWERUP_NAMES[k]}</div><div class="held-pips">${usePips(left, max)}</div><div class="held-tag">${powerupTagline(k)}</div></div>`;
+      card.el.innerHTML = `<img src="${iconUrl(k)}" alt="" /><div><div class="held-top"><span class="held-name">${POWERUP_NAMES[k]}</span><span class="held-pips">${usePips(left, max)}</span></div><div class="held-tag">${powerupTagline(k)}</div></div>`;
       // A little kick each time one gets used.
       card.el.classList.remove('used');
+      if (used) card.el.classList.remove('new');
       if (used) { void card.el.offsetWidth; card.el.classList.add('used'); }
     }
   }
@@ -1096,7 +1101,7 @@ const sameStanding = (sr: SeriesState, a: number, b: number) =>
 export function nextRules(r: MatchRules, id: string, v: string): MatchRules {
   if (id === 'rule-mode') return { ...r, mode: (v === 'hp' || v === 'pool' || v === 'eight') && modeAllowed(v) ? v : 'blitz' };
   if (id === 'rule-hp') return { ...r, hp: Number(v) };
-  if (id === 'rule-teams') return { ...r, teams: TEAM_COUNTS.includes(Number(v)) ? Number(v) : 0 };
+  if (id === 'rule-teams') return { ...r, teams: v === '1' ? TEAM_PICKS : 0 };
   if (id === 'rule-map') return { ...r, map: stepMap(r.map, Number(v) || 1) };
   if (id === 'rule-min') {
     const m = v === 'cycle' ? (r.minutes >= MINUTES_MAX ? MINUTES_MIN : r.minutes + MINUTES_STEP) : r.minutes + Number(v) * MINUTES_STEP;
