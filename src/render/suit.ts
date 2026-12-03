@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { seg, lowDetail, shadowDetail } from './detail';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Kit, plate, taper, alongX, box, ball, ring, type V3, type CyberArm } from './cyber';
 
@@ -33,7 +34,7 @@ type Bones = {
   upperArm: number; foreArm: number; hipY: number; thigh: number; shin: number; shoulderY: number;
 };
 
-export const rbox = (x: number, y: number, z: number, r = 0.012) => new RoundedBoxGeometry(x, y, z, 2, Math.min(r, x / 2.2, y / 2.2, z / 2.2));
+export const rbox = (x: number, y: number, z: number, r = 0.012) => shadowDetail() ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, lowDetail() ? 1 : 2, Math.min(r, x / 2.2, y / 2.2, z / 2.2));
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /**
@@ -42,6 +43,7 @@ export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
  * the outer rim is pulled in by half the thickness so the edges read rounded. closedU wraps u.
  */
 export function patch(fn: (u: number, v: number, off: number) => V3, nu: number, nv: number, off: number, th: number, closedU = false, pole = false) {
+  nu = seg(nu); nv = seg(nv);
   const pos: number[] = [], idx: number[] = [];
   const grid = (o: number, rim: number) => {
     const base = pos.length / 3;
@@ -54,9 +56,11 @@ export function patch(fn: (u: number, v: number, off: number) => V3, nu: number,
       idx.push(a, b, d, a, d, c);
     }
   };
-  grid(off, th > 0 ? th * 0.45 : 0);
-  if (th > 0) {
-    grid(off - th, 0);
+  grid(off, th > 0 && !shadowDetail() ? th * 0.45 : 0);
+  if (th > 0 && !shadowDetail()) {
+    // The inner face of a plate lying on top of the surface (off >= th) is shut in by the outer face,
+    // the walls and the body under it: never seen, so the light build leaves it out.
+    if (!(lowDetail() && off - th >= -1e-6)) grid(off - th, 0);
     // Walls along the border (their own vertices so the rim keeps a crease).
     const border: [number, number][] = [];
     if (closedU) {
