@@ -165,7 +165,8 @@ export class TouchControls implements InputDevice {
   /** The results card was tapped: the touch version of pressing Start. */
   tapStart() { this.startTap = true; this.pressed = true; }
 
-  private releaseAll() {
+  /** Let go of every stick and button (a tutorial card covered the controls). */
+  releaseAll() {
     for (const s of [this.move, this.fire, this.ads]) s.id = null;
     this.rollHeld = this.rollLatched = this.shotQueued = false;
     this.rollAt = -1e9;
@@ -201,6 +202,7 @@ export class TouchControls implements InputDevice {
     };
     zone.addEventListener('pointerup', up);
     zone.addEventListener('pointercancel', up);
+    zone.addEventListener('lostpointercapture', up);
   }
 
   /**
@@ -250,6 +252,12 @@ export class TouchControls implements InputDevice {
     };
     b.addEventListener('pointerup', (e) => up(e, false));
     b.addEventListener('pointercancel', (e) => up(e, true));
+    // A lift the button never heard about (yusef 2026-12-03: iPhone, SHOOT stuck "down" for good, so
+    // every later tap was ignored): losing the capture, or any lift of that finger anywhere on the
+    // page, lets go too. It doesn't shoot: we can't tell where the thumb really was.
+    b.addEventListener('lostpointercapture', (e) => up(e, true));
+    window.addEventListener('pointerup', (e) => { if (e.target !== b) up(e, true); }, true);
+    window.addEventListener('pointercancel', (e) => { if (e.target !== b) up(e, true); }, true);
   }
 
   private bindButton(b: HTMLElement, on: (down: boolean) => void) {
@@ -271,6 +279,7 @@ export class TouchControls implements InputDevice {
     };
     b.addEventListener('pointerup', up);
     b.addEventListener('pointercancel', up);
+    b.addEventListener('lostpointercapture', up);
   }
 
   /** Stick offset as -1..1 on each axis (screen right, screen up). */

@@ -143,7 +143,7 @@ function buildSteps(mobile: boolean): Step[] {
   const TIER_CARDS: [string, string][] = [
     ['3 in a row', 'You\'re hot: you run faster and reload quicker. Keep the streak going.'],
     ['6 in a row', 'Your roll is now a Phase dash: a quick blink that covers more ground. Try it.'],
-    ['9 in a row', 'Every Phase dash now calls lightning blasts down on the nearest enemy.'],
+    ['9 in a row', 'Every Phase dash now calls a lightning blast down on the nearest enemy. Try it next.'],
   ];
   steps.push(
     { section: 1, card: true, title: 'Get hot', text: 'Kill enemies in a row without dying and you heat up, with a reward at 3, 6 and 9 kills. These three bots shoot at everyone, but they miss a lot. Take them all out.',
@@ -166,6 +166,15 @@ function buildSteps(mobile: boolean): Step[] {
         if (t.me.hp <= 0 && !t.mem.down) { t.mem.down = 1; tut.interrupt('Streak lost', 'You died, so the streak starts over. Keep moving and use cover.'); }
         if (t.me.hp > 0) t.mem.down = 0;
       } },
+    // Try the 9-streak reward for real (yusef 2026-12-03): a lightning kill before moving on.
+    { section: 1, title: 'Lightning blast', text: mobile ? 'Tap ROLL to Phase dash. The lightning hits the enemy nearest you. Get a kill with it.'
+      : { kbm: 'Press Space to Phase dash. The lightning hits the enemy nearest you. Get a kill with it.', pad: 'Press A to Phase dash. The lightning hits the enemy nearest you. Get a kill with it.', touch: 'Tap ROLL to Phase dash. The lightning hits the enemy nearest you. Get a kill with it.' },
+      key: mobile ? 'ROLL' : { kbm: 'Space', pad: 'A', touch: 'ROLL' },
+      check: (t) => {
+        // Died before the blast landed: you come back still at 9, so you can try again.
+        if (t.me.hp > 0 && t.me.streak < 9) t.me.streak = 9;
+        return t.events.some((e) => e.type === 'stormStrike' && e.owner === t.me.id && e.hits.length > 0);
+      } },
   );
 
   // ---- 3. Power-ups
@@ -181,6 +190,7 @@ function buildSteps(mobile: boolean): Step[] {
     { section: 2, title: 'Shield', text: `${powerupTagline('shield')}. Grab it.`, key: 'Run into it',
       enter: (w) => w.setPickups([{ kind: 'shield', ...ahead(w.state.players[0], 3) }]),
       check: (t) => t.me.shield > 0 },
+    { section: 2, card: true, title: 'Shield', text: `${powerupTagline('shield')}. When you continue, a dummy will shoot at you. Let it hit you and watch the Shield pop.` },
     { section: 2, title: 'Pop the Shield', text: 'Let the dummy shoot you. The Shield takes the hit for you.',
       enter: (w) => { const me = w.state.players[0]; w.clearTargets(); w.addDummy(ahead(me, 8), 'shoot'); },
       check: (t) => t.events.some((e) => e.type === 'shieldBreak' && e.player === t.me.id) },
@@ -203,6 +213,9 @@ function buildSteps(mobile: boolean): Step[] {
           w.setPickups([{ kind, ...ahead(me, 2.5, -2) }]);
         },
         check: (t) => usesLeft(t.me, kind) > 0 },
+      // Picked up: the game holds while you read how it works (yusef 2026-12-03: too quick otherwise).
+      { section: 2, card: true, title: named(kind), text: mobile ? `${powerupTagline(kind)}. ${mobileHow}`
+        : { kbm: `${powerupTagline(kind)}. ${say(HOW[kind], 'kbm')}`, pad: `${powerupTagline(kind)}. ${say(HOW[kind], 'pad')}`, touch: `${powerupTagline(kind)}. ${mobileHow}` } },
       { section: 2, title: `Use the ${named(kind)}`, text: mobile ? mobileHow : HOW[kind], key: 'Kill the dummy',
         enter: (w, mem) => { mem.kills = killsOf(w); mem.had = usesLeft(w.state.players[0], kind); },
         check: (t) => {

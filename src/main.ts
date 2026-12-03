@@ -876,6 +876,7 @@ const rangeHint = () => hud.flash('FIRING RANGE', TOUCH ? 'Tap the panel at the 
 /** The tutorial running now (on the Firing Range), and what to do once it's done or skipped. */
 let tutorial: Tutorial | null = null;
 let afterTutorial: (() => void) | null = null;
+let tutorialCarded = false; // a tutorial card was up last frame
 
 /** What the tutorial can do on the Firing Range (src/tutorial.ts). */
 const tutorialWorld: TutorialWorld = {
@@ -1573,6 +1574,10 @@ function frame(now: number) {
   const scheme = input.active === kbm ? 'kbm' : input.active === touch ? 'touch' : 'pad';
   hud.setControlScheme(scheme);
   tutorial?.render(scheme, blocked || paused || settingsUi.open || mode !== 'practice');
+  // A tutorial card covers the touch controls: let go of them, so no thumb stays stuck "down" under it.
+  const carded = !!tutorial?.frozen;
+  if (carded && !tutorialCarded && touch) touch.releaseAll();
+  tutorialCarded = carded;
   updateNetHud();
   menuNav?.update(now);
   requestAnimationFrame(frame);
