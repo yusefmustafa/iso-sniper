@@ -10,6 +10,7 @@ import { buildSuit, buildHeavyRifle, type SuitVariant } from './suit';
 import { buildNinja, type NinjaVariant } from './ninja';
 import { buildOperator, type OperatorVariant } from './operator';
 import { buildSpartan, type SpartanVariant } from './spartan';
+import { buildSkin, SKIN_VARIANTS } from './skins';
 import { withDetail, SHADOW_DETAIL } from './detail';
 import { rigidSkin, shadowProxy, rebindClone, lightenGroup, SHADOW_PROXY } from './rigidSkin';
 
@@ -19,6 +20,7 @@ const LOOKS: Record<string, { overTac: boolean; build: (color: number, b: LookBo
   ...Object.fromEntries((['heavy', 'mech', 'exo'] as MechVariant[]).map((v) => [v, { overTac: true, build: (c: number, b: LookBones) => buildMech(v, c, b) }])),
   ...Object.fromEntries((['vanguard', 'ranger', 'cyborg'] as SoldierVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildSoldier(v, c, b) }])),
   ...Object.fromEntries((['vigil', 'hawk', 'raptor'] as SpartanVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildSpartan(v, c, b) }])),
+  ...Object.fromEntries(SKIN_VARIANTS.map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildSkin(v, c, b) }])),
   ...Object.fromEntries((['wraith', 'marshal', 'lancer'] as OperatorVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildOperator(v, c, b) }])),
   ...Object.fromEntries((['ronin', 'shade'] as NinjaVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildNinja(v, c, b) }])),
   ...Object.fromEntries((['specter', 'warden', 'titan'] as SuitVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildSuit(v, c, b) }])),
@@ -63,6 +65,8 @@ export class Character {
   private robotParts: THREE.Object3D[] = [];
   private tacParts: THREE.Object3D[] = [];
   private look: string | null = null;
+  /** The skin this player wears (Locker, src/skins.ts); null or 'raptor': the F2 'Body' look. Set with wear(). */
+  private skin: string | null = null;
   /** The cyber sniper look (F2 'Body': Cyber) and its matching rifle (F2 'Rifle model'). */
   private cyber: CyberLook;
   /** Heavy armored looks over the Tactical body (F2 'Body': Heavy, Mech, Exo). */
@@ -654,6 +658,27 @@ export class Character {
     this.markMat.opacity = (big ? 0.9 : skate ? 0.45 : 0.35) * markLife * markLife;
   }
 
+  /** The body to show: the worn skin, or (Raptor, the default) the F2 'Body' look. */
+  private lookId() { return this.skin && this.skin !== 'raptor' ? this.skin : settings.bodyStyle; }
+
+  /** Put on a skin (src/skins.ts) now, building it if needed, so a loading screen can compile its shaders. */
+  wear(skin: string | null) {
+    this.skin = skin;
+    const look = this.lookId();
+    if (look !== this.look) this.applyLook(look);
+  }
+
+  private applyLook(look: string) {
+    this.look = look;
+    this.buildLook(look);
+    for (const o of this.robotParts) o.visible = look === 'robot';
+    const armored = this.mechs.some((mk) => mk.variant === look && mk.overTac);
+    for (const o of this.tacParts) o.visible = look === 'tactical' || armored;
+    for (const o of this.tacHead) o.visible = look === 'tactical';
+    for (const o of this.cyber.parts) o.visible = look === 'cyber';
+    for (const mk of this.mechs) for (const o of mk.look.parts) o.visible = mk.variant === look;
+  }
+
   /** Show every afterimage once (for shader prewarming). */
   showGhosts(on: boolean) { for (const gh of this.ghosts) gh.root.visible = on; }
 
@@ -668,17 +693,8 @@ export class Character {
     this.heavyRifle.group.visible = p.grenadeShots === 0 && rifleStyle === 'heavy';
     this.launcher.visible = p.grenadeShots > 0;
     if (!frozen) this.updateGhosts(dt);
-    const look = settings.bodyStyle;
-    if (look !== this.look) {
-      this.look = look;
-      this.buildLook(look);
-      for (const o of this.robotParts) o.visible = look === 'robot';
-      const armored = this.mechs.some((mk) => mk.variant === look && mk.overTac);
-      for (const o of this.tacParts) o.visible = look === 'tactical' || armored;
-      for (const o of this.tacHead) o.visible = look === 'tactical';
-      for (const o of this.cyber.parts) o.visible = look === 'cyber';
-      for (const mk of this.mechs) for (const o of mk.look.parts) o.visible = mk.variant === look;
-    }
+    const look = this.lookId();
+    if (look !== this.look) this.applyLook(look);
     const shortRifle = settings.rifleLength === 'short';
     if (shortRifle !== this.shortRifle || rifleStyle !== this.cyberRifle) {
       // Short: half the barrel (the brake moves in with it); the chassis and scope stay.

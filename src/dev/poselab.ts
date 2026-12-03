@@ -7,7 +7,7 @@ import { config } from '../config';
 import { emptyCommand, type Command } from '../sim/types';
 import { settings } from '../settings';
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; // as in the game
@@ -42,6 +42,7 @@ const cams = {
   front: new THREE.PerspectiveCamera(30, aspect, 0.1, 100),
   hero: new THREE.PerspectiveCamera(28, aspect, 0.1, 100),
   back: new THREE.PerspectiveCamera(28, aspect, 0.1, 100),
+  custom: new THREE.PerspectiveCamera(24, aspect, 0.1, 100), // lab.aimCam: any spot, any target
 };
 let cam: keyof typeof cams = 'iso';
 let zoom = 3;
@@ -54,6 +55,7 @@ function placeCam() {
   } else if (cam === 'side') { const d = zoom / 1.6; c.position.set(t.x + 0.6, 1.3 + (1 - d) * 0.3, t.z + 6.5 * d); c.lookAt(t.x + 0.3, 0.9 + (1 - d) * 0.6, t.z); }
   else if (cam === 'hero') { const d = zoom; c.position.set(t.x + 3.2 * d, 1.9 + 0.4 * d, t.z + 2.2 * d); c.lookAt(t.x, 1.0 + (1.3 - d) * 0.5, t.z); }
   else if (cam === 'back') { const d = zoom; c.position.set(t.x - 3.0 * d, 2.4 + 0.5 * d, t.z - 2.0 * d); c.lookAt(t.x, 1.0 + (1.3 - d) * 0.5, t.z); }
+  else if (cam === 'custom') { /* placed by lab.aimCam */ }
   else { c.position.set(t.x + 5.5, 1.6, t.z + 2.5); c.lookAt(t.x, 1.1, t.z); }
 }
 
@@ -76,6 +78,13 @@ w.lab = {
   reset(x = 0, z = 0, aim = 0) { p.x = x; p.z = z; p.vx = p.vz = 0; p.aim = aim; p.stance = 'normal'; p.ads = false; },
   run(n: number, c: Partial<Command>) {
     for (let i = 0; i < n; i++) frame({ ...emptyCommand(), aim: p.aim, aimActive: true, ...c });
+  },
+  /** Thumbnail mode: no background, floor or grid (screenshot with omitBackground). */
+  thumb(on = true) { scene.background = on ? null : new THREE.Color(0x2a2e38); floor.visible = grid.visible = !on; },
+  aimCam(pos: [number, number, number], target: [number, number, number], fov = 24) {
+    cam = 'custom';
+    const c = cams.custom; c.fov = fov; c.updateProjectionMatrix();
+    c.position.set(...pos); c.lookAt(...target);
   },
   phase(charges = 1) { p.phaseCharges = charges; },
 };

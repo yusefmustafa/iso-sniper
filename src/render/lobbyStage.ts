@@ -31,7 +31,8 @@ export class LobbyStage {
   private pads: THREE.Mesh[] = [];
   private players: PlayerState[] = createGame({ players: MAX_PLAYERS }).players;
   private colors: number[] = [];
-  private preview: { i: number; hex: number } | null = null;
+  private skins: string[] = [];
+  private preview: { i: number; hex?: number; skin?: string } | null = null;
   private time = Math.random() * 10;
   private last = 0;
   private w = 0;
@@ -93,9 +94,10 @@ export class LobbyStage {
     c.addEventListener('pointercancel', (e) => { end(e); this.spinVel = 0; });
   }
 
-  /** Colors (PALETTE hex) of the players to show, left to right. */
-  setPlayers(colors: number[]) {
+  /** Colors (PALETTE hex) and skins (src/skins.ts) of the players to show, left to right. */
+  setPlayers(colors: number[], skins: string[] = []) {
     this.colors = colors.slice(0, MAX_PLAYERS);
+    this.skins = skins.slice(0, MAX_PLAYERS);
     if (!this.ensure()) return;
     const glint = (this.glint ??= makeGlintTexture());
     while (this.chars.length < this.colors.length) {
@@ -116,8 +118,8 @@ export class LobbyStage {
     this.layout();
   }
 
-  /** Show `hex` on player `i` while hovering a color; null puts the real colors back. */
-  setPreview(p: { i: number; hex: number } | null) {
+  /** Show a color or a skin on player `i` while hovering it in the Locker; null puts the real ones back. */
+  setPreview(p: { i: number; hex?: number; skin?: string } | null) {
     this.preview = p;
     this.applyColors();
   }
@@ -176,8 +178,10 @@ export class LobbyStage {
 
   private applyColors() {
     this.chars.forEach((c, i) => {
-      const hex = this.preview?.i === i ? this.preview.hex : this.colors[i];
+      const mine = this.preview?.i === i ? this.preview : null;
+      const hex = mine?.hex ?? this.colors[i];
       if (hex !== undefined) c.recolor(hex);
+      c.wear(mine?.skin ?? this.skins[i] ?? 'raptor');
     });
   }
 

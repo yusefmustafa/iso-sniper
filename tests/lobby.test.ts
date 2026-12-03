@@ -218,3 +218,27 @@ describe('match rules', () => {
     expect(started[1]!.rules).toEqual(started[0]!.rules);
   });
 });
+
+describe('player skins', () => {
+  it('everyone sees each other\'s skin, two players can wear the same one, junk is the default, the start carries them', () => {
+    const { lobbies: [host, a, b], st, started, run, net } = room(['Yusef', 'Ann', 'Bob']);
+    run();
+    const skins = (s: LobbyState | null) => s!.slots.filter(Boolean).map((x) => x!.skin);
+    expect(skins(st[2])).toEqual(['raptor', 'raptor', 'raptor']);
+    host.setSkin('santa');
+    a.setSkin('ape');
+    b.setSkin('ape'); // skins aren't exclusive
+    run();
+    expect(skins(st[1])).toEqual(['santa', 'ape', 'ape']);
+    a.setSkin('not-a-skin'); // ignored
+    net.meshes[2].sendReliable(net.meshes[0].selfId, { t: 'skin', skin: '<img>' }); // refused by the host
+    run();
+    expect(skins(st[2])).toEqual(['santa', 'ape', 'ape']);
+    host.addBot('normal');
+    a.setReady(true); b.setReady(true);
+    run();
+    host.start();
+    run();
+    expect(started[1]!.slots.map((x) => x.skin)).toEqual(['santa', 'ape', 'ape', 'raptor']);
+  });
+});

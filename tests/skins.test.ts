@@ -1,0 +1,43 @@
+import * as THREE from 'three';
+import { describe, expect, test } from 'vitest';
+import { buildSkin, SKIN_VARIANTS } from '../src/render/skins';
+import { buildSpartan } from '../src/render/spartan';
+import { withDetail } from '../src/render/detail';
+import { cleanSkin, SKINS } from '../src/skins';
+
+const G = () => new THREE.Group();
+function bones() {
+  const root = G();
+  const model = G(), upper = G(), head = G();
+  root.add(model); model.add(upper); upper.add(head);
+  const legs = [0, 1].map(() => { const hip = G(), knee = G(), ankle = G(); model.add(hip); hip.add(knee); knee.add(ankle); return { hip, knee, ankle }; });
+  return { model, upper, head, neckY: 1.55, legs, upperArm: 0.35, foreArm: 0.35, hipY: 0.92, thigh: 0.44, shin: 0.42, shoulderY: 1.38 };
+}
+const tris = (parts: THREE.Object3D[]) => {
+  let n = 0;
+  for (const p of parts) p.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) n += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; });
+  return n;
+};
+
+describe('skins', () => {
+  test('every Locker skin has a body, and an unknown skin falls back to the default', () => {
+    expect(SKINS.map((s) => s.id).filter((id) => id !== 'raptor').sort()).toEqual([...SKIN_VARIANTS].sort());
+    expect(cleanSkin('wizard')).toBe('wizard');
+    expect(cleanSkin('../../x')).toBe('raptor');
+    expect(cleanSkin(undefined)).toBe('raptor');
+  });
+
+  test('each skin builds two arms and stays no heavier than the Raptor in a match', () => {
+    const raptor = tris(withDetail(0.4, () => buildSpartan('raptor', 0xe8202a, bones() as never)).parts);
+    for (const v of SKIN_VARIANTS) {
+      const look = withDetail(0.4, () => buildSkin(v, 0x3dd6ff, bones()));
+      expect(look.arms).toHaveLength(2);
+      const n = tris(look.parts);
+      expect(n, v).toBeGreaterThan(1500);
+      expect(n, v).toBeLessThan(raptor * 1.05);
+      // Recoloring reaches the color pieces and the glow.
+      look.recolor(0x7ee05a);
+      expect(look.glow.color.getHex()).toBe(0x7ee05a);
+    }
+  });
+});
