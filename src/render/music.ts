@@ -17,8 +17,8 @@ import matchBreath from '../assets/music/match-breath.mp3';
  * fight's sound effects (many voices, the limiter) can't starve it. iOS ignores element volume, so there it is
  * routed through a gain node on the sound effects' context as before.
  *
- * Nothing plays before the first click or key (browsers forbid it, unless they allow this site autoplay: main.ts asks)
- * or while the logo intro is on. The menu loop comes in the moment the intro ends.
+ * Nothing plays before the first click or key (browsers forbid it, unless they allow this site autoplay: main.ts asks).
+ * The menu loop plays from the moment the menu loads, under the logo intro too.
  */
 // Imported, so each build gives the files content-hashed names: a regenerated track is never served stale from a cache.
 export const MENU_TRACK = menuFamilies;
@@ -33,7 +33,7 @@ export type MusicScene =
 
 const FADE_IN = 1.6; // seconds (time constant x3 or so)
 const FADE_OUT = 0.6;
-const FIRST_FADE_IN = 0.45; // the menu loop's first start, right as the logo intro ends: in at once, not a slow swell
+const FIRST_FADE_IN = 0.45; // the menu loop's first start (with the logo intro): in at once, not a slow swell
 const MENU_LEVEL = 0.9; // the menu loop sits a touch under the match tracks
 const DUCK_LEVEL = 0.55; // between Blitz games and rounds, under the announcer flashes
 const SILENT = 0.002;
@@ -67,7 +67,7 @@ export class Music {
   private lastFrame = 0;
   private dead = false;
   private unlocked = false;
-  private menuHeard = false; // the menu loop has been heard once: its first start (as the intro ends) is quick
+  private menuHeard = false; // the menu loop has been heard once: its first start is quick
   /** How many times each element was (re)started from the top: tests check a match starts its track exactly once. */
   readonly starts = { menu: 0, match: 0 };
 
@@ -96,8 +96,8 @@ export class Music {
   }
 
   /**
-   * Start loading the menu loop before anything can play (called as the logo intro starts), so it is ready to come in
-   * the moment the intro ends. Not on iOS, where the element must be made inside a tap to play later (see unlock).
+   * Start loading the menu loop before anything can play (main.ts, at page load), so it is ready the moment sound is
+   * allowed. Not on iOS, where the element must be made inside a tap to play later (see unlock).
    */
   preloadMenu() {
     if (this.dead || this.menu || IOS) return;

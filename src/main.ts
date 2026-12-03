@@ -38,7 +38,7 @@ import { stickDistance } from './render/stickAim';
 import { settings, SettingsUi } from './settings';
 import { analytics, track } from './analytics';
 import { escapeHtml } from './net/names';
-import { Hud, logoIntroBusy, rulesSummary, type LobbyView } from './render/hud';
+import { Hud, rulesSummary, type LobbyView } from './render/hud';
 import { AttractReel } from './render/attract';
 import { LoadingScreen } from './render/loading';
 import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './render/scene';
@@ -123,6 +123,7 @@ const attract = BOT || params.get('attract') === 'off' ? null : new AttractReel(
 const WATCH = BOT && params.has('watch');
 // Music (not in a bot tab, which plays nothing). Audio waits for the first click, tap or key: browsers require one.
 const music = BOT ? null : new Music();
+music?.preloadMenu(); // it plays as soon as audio is allowed, under the logo intro
 const volumeUi = BOT ? null : new VolumeWidget(document.body); // bottom-left music volume on the menus
 // The loading screen between the menu and a match (a bot tab draws nothing, unless it's being watched).
 const loadingUi = BOT && !WATCH ? null : new LoadingScreen(document.body);
@@ -655,7 +656,7 @@ function updateScope() {
 function musicScene(over: boolean): MusicScene {
   if (mode === 'lobby' || (over && (!state.series || state.series.done))) {
     musicCue = null;
-    return mode === 'lobby' && logoIntroBusy() ? { kind: 'silent' } : { kind: 'menu' }; // the logo intro plays on its own
+    return { kind: 'menu' }; // from the moment the menu loads, under the logo intro too (yusef 2026-12-03)
   }
   // The practice sandbox has no countdown: its music starts with it.
   if (!musicCue && state.sandbox && state.phase === 'playing') musicCue = { track: state.seed >>> 0, game: 0, id: ++musicCues };
