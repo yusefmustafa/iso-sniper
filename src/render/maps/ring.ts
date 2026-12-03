@@ -6,7 +6,9 @@ import { canvasTex, css, floorMesh, glowSprite, Kit, lightPool, rng, softGlow, s
 
 import { shade } from './props';
 import type { ThemeFn } from './theme';
-import { LOGO_PATHS } from '../logo';
+import { LOGO_PATHS, LOGO_VIEWBOX } from '../logo';
+
+const [, , LOGO_W, LOGO_H] = LOGO_VIEWBOX.split(' ').map(Number);
 
 /**
  * Wrestling Ring: a giant ring in a packed arena. The whole map is the mat, the ropes are the
@@ -173,8 +175,8 @@ function cardGirl() {
     g.fillStyle = '#c8202c'; g.fillRect(0, 0, w, 18); g.fillRect(0, h - 18, w, 18);
     g.fillStyle = '#111111'; g.fillRect(0, 18, w, 6); g.fillRect(0, h - 24, w, 6);
     g.save();
-    const sc = (w * 0.86) / 813.3;
-    g.translate(w * 0.07, h / 2 - (116 * sc) / 2);
+    const sc = (w * 0.86) / LOGO_W;
+    g.translate(w * 0.07, h / 2 - (LOGO_H * sc) / 2);
     g.scale(sc, sc);
     const paths = LOGO_PATHS();
     paths.forEach((d, i) => { g.fillStyle = i < 5 ? '#111111' : '#c8202c'; g.fill(new Path2D(d)); });
@@ -223,8 +225,8 @@ function trussSection() {
   const tex = canvasTex(1024, 256, (g, w, h) => {
     g.fillStyle = '#0e0e12'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#c8202c'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10);
-    const sc = (w * 0.7) / 813.3;
-    g.save(); g.translate(w * 0.15, h / 2 - (116 * sc) / 2); g.scale(sc, sc);
+    const sc = (w * 0.7) / LOGO_W;
+    g.save(); g.translate(w * 0.15, h / 2 - (LOGO_H * sc) / 2); g.scale(sc, sc);
     LOGO_PATHS().forEach((d, i) => { g.fillStyle = i < 5 ? '#f2f2f2' : '#ff4650'; g.fill(new Path2D(d)); });
     g.restore();
   });
