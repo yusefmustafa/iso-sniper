@@ -11,7 +11,8 @@ import { dcos, dhypot, dsin } from './dmath';
  * so every peer agrees and rollback replays it exactly. Dying (or a new Blitz game) ends it.
  */
 export const HOT_TIERS = 3;
-export const HOT_NAMES = ['', 'CHARGED', 'PHASE', 'LIGHTNING'];
+/** What players see for each tier (yusef 2026-12-03). */
+export const HOT_NAMES = ['', 'Overcharged', 'Static Surge', 'Stormbringer'];
 
 /** 0 (not hot) to 3 for this many kills in a row. */
 export function tierFor(streak: number, cfg: Config): number {
