@@ -46,11 +46,10 @@ export function countKill(state: GameState, p: PlayerState, o: PlayerState, cfg:
 const ticks = (s: number, cfg: Config) => Math.round(s * cfg.tickRate);
 
 /**
- * Tier 3 (Zeus): a storm follows the player. At irregular times (stormInterval + a random share of
- * stormJitter, sometimes two at once) it calls a strike near one of their enemies; the mark shows on
- * the floor for about stormWarn, then lightning hits it and kills anyone inside stormRadius (the
- * caller's kill). The caller and their team are never hit. All from the seeded RNG, so every peer
- * sees the same storm. `kill` lands a lethal hit (sim's applyHit); true when it ended the round.
+ * Zeus strikes called by a dash (zeusDash): the mark shows on the floor for about stormWarn, then
+ * lightning hits it and kills anyone inside stormRadius (the caller's kill). The caller and their
+ * team are never hit. All from the seeded RNG, so every peer sees the same storm. `kill` lands a
+ * lethal hit (sim's applyHit); true when it ended the round.
  */
 export function tickStorms(state: GameState, cfg: Config, kill: (owner: PlayerState, q: PlayerState, dx: number, dz: number) => boolean) {
   const list = (state.strikes ??= []);
@@ -74,26 +73,30 @@ export function tickStorms(state: GameState, cfg: Config, kill: (owner: PlayerSt
       if (kill(owner ?? q, q, d > 1e-6 ? dx / d : 1, d > 1e-6 ? dz / d : 0)) return; // the round or match just ended
     }
   }
-  if (cfg.hotStorm < 0.5) return;
-  for (const p of state.players) {
-    if (hotTier(p, cfg) < 3) { p.stormTicks = 0; continue; }
-    if (p.stormTicks === 0) { p.stormTicks = Math.max(1, ticks(cfg.stormFirst, cfg)); continue; }
-    if (--p.stormTicks > 0) continue;
-    // Irregular, not a metronome: mostly quick, now and then a long lull (r squared leans short).
-    const r = nextRandom(state);
-    p.stormTicks = Math.max(1, ticks(cfg.stormInterval + r * r * cfg.stormJitter, cfg));
-    const calls = nextRandom(state) < cfg.stormDouble ? 2 : 1; // sometimes two at once
-    for (let c = 0; c < calls; c++) callStrike(state, p, cfg);
-  }
+}
+
+/**
+ * Tier 3 (Zeus): every dash calls a strike (yusef 2026-12-03: "Zeus strikes should only happen when
+ * you dash"), now and then two. Called on the nearest enemy; with no enemy standing, nothing.
+ */
+export function zeusDash(state: GameState, p: PlayerState, cfg: Config) {
+  if (cfg.hotStorm < 0.5 || hotTier(p, cfg) < 3) return;
+  const calls = nextRandom(state) < cfg.stormDouble ? 2 : 1;
+  for (let c = 0; c < calls; c++) callStrike(state, p, cfg);
 }
 
 function callStrike(state: GameState, p: PlayerState, cfg: Config) {
   const list = (state.strikes ??= []);
-  // Called on a random enemy (alive), landing near them; with nobody around, near the caller.
-  const foes = state.players.filter((q) => q.hp > 0 && q.id !== p.id && !allies(state, p.id, q.id));
-  const at = foes.length ? foes[Math.floor(nextRandom(state) * foes.length) % foes.length] : p;
+  // Called on the nearest enemy standing, landing near them.
+  let at: PlayerState | null = null, best = Infinity;
+  for (const q of state.players) {
+    if (q.hp <= 0 || q.id === p.id || allies(state, p.id, q.id)) continue;
+    const d = dhypot(q.x - p.x, q.z - p.z);
+    if (d < best) { best = d; at = q; }
+  }
+  if (!at) return;
   const a = nextRandom(state) * Math.PI * 2;
-  const r = foes.length ? nextRandom(state) * cfg.stormSpread : 3 + nextRandom(state) * 4;
+  const r = nextRandom(state) * cfg.stormSpread;
   const hw = state.arena.width / 2 - 0.8, hd = state.arena.depth / 2 - 0.8;
   const x = Math.max(-hw, Math.min(hw, at.x + dcos(a) * r)), z = Math.max(-hd, Math.min(hd, at.z + dsin(a) * r));
   const warn = Math.max(1, ticks(cfg.stormWarn * (0.75 + 0.6 * nextRandom(state)), cfg));
