@@ -1,6 +1,6 @@
 /**
  * Hot streak announcements, top middle under the score (yusef 2026-12-03: a big game announcement,
- * "this guy is on an X streak!"): "NAME IS ON A 3 STREAK!" for everyone, in the HUD's own font, no pop
+ * "this guy is on an X streak!"): "3 STREAK" with the player's name under it, for everyone, in the HUD's own font, no pop
  * or float. While it's up, thin crisp lightning crackles around the text in short spazzing bursts. Look only.
  */
 const PAD = 22; // canvas margin around the text, room for the crackle
@@ -34,7 +34,9 @@ export class StreakHud {
     const now = performance.now();
     this.tier = tier;
     this.color = color;
-    this.text.innerHTML = `<b>${escape(you ? 'YOU' : name.toUpperCase())}</b>${you ? "'RE" : ' IS'} ON A <em>${kills} STREAK!</em>`;
+    // yusef: just "3 STREAK" big, the player's name under it a little smaller.
+    void you;
+    this.text.innerHTML = `<em>${kills} STREAK</em><b>${escape(name.toUpperCase())}</b>`;
     this.el.style.setProperty('--c', color);
     this.el.dataset.tier = String(tier);
     this.el.style.display = 'block';
