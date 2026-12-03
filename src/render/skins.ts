@@ -36,11 +36,12 @@ const HUMAN: Prof = {
   f: [0.105, 0.095, 0.095, 0.108, 0.132, 0.152, 0.158, 0.15, 0.125, 0.09, 0.06],
   b: [0.1, 0.09, 0.09, 0.1, 0.12, 0.134, 0.14, 0.134, 0.115, 0.085, 0.058],
 };
+// Santa's round belly (drawing only: the hitbox is the sim's, the same for every skin).
 const BELLY: Prof = {
   y: TY,
-  r: [0.17, 0.18, 0.19, 0.19, 0.19, 0.205, 0.225, 0.228, 0.205, 0.15, 0.066],
-  f: [0.13, 0.17, 0.2, 0.205, 0.19, 0.17, 0.162, 0.15, 0.125, 0.09, 0.06],
-  b: [0.11, 0.105, 0.105, 0.11, 0.125, 0.136, 0.14, 0.134, 0.115, 0.085, 0.058],
+  r: [0.2, 0.215, 0.225, 0.225, 0.218, 0.222, 0.232, 0.232, 0.21, 0.152, 0.066],
+  f: [0.17, 0.235, 0.275, 0.28, 0.255, 0.21, 0.175, 0.155, 0.128, 0.09, 0.06],
+  b: [0.13, 0.13, 0.13, 0.13, 0.135, 0.14, 0.142, 0.135, 0.116, 0.085, 0.058],
 };
 const APE: Prof = {
   y: TY,
@@ -350,56 +351,64 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     add(u, ball(0.11, 0.1, 0.11, 12, 9), fur, [-0.005, S + 0.05, 0.25]);
     add(u, ball(0.11, 0.1, 0.11, 12, 9), fur, [-0.005, S + 0.05, -0.25]);
   } else if (V === 'hobo') {
-    // ---------- A patched long coat, a sweater, a beanie and scarf in your color, a scraggly beard, a bindle.
-    const coat = std(0x564630, 0.92);
-    const sweater = std(0x6a6a62, 0.95, 0, { flatShading: true });
-    const pants = std(0x45484f, 0.92);
-    const bootM = std(0x3a2b21, 0.8);
-    const soleM = std(0x1b1714, 0.9);
-    const beardM = std(0x9a948c, 0.95, 0, { flatShading: true });
-    const glove = std(0x2c2d30, 0.9);
-    const wood = std(0x6b4a2c, 0.8);
-    const patches = [std(0x7b5c3a, 0.95), std(0x3f5a4a, 0.95), std(0x6e3b34, 0.95)];
-    const rope = std(0xa8925e, 0.9);
-    add(u, tp(-PI, PI, 0.97, 1.625, 0, 0, 0, 0.004), sweater);
-    add(u, [tp(0.32, PI, 0.97, 1.58, 0.026, 0.014, 0.45, 0.006), tp(-PI, -0.32, 0.97, 1.58, 0.026, 0.014, 0.45, 0.006)], coat);
-    for (const [k, [a, y]] of ([[0.9, 1.15], [-1.9, 1.38], [2.6, 1.08], [-0.75, 1.24]] as [number, number][]).entries()) {
-      const o = onTorso(a, y, 0.044, 0.45);
-      add(u, rbox(0.075, 0.07, 0.01, 0.004), patches[k % 3], o.p, o.r(0.2 * (k - 1.5)));
+    // ---------- A down-and-out junkie: a ripped tank top in your color over bare, grubby arms, messy hair and stubble,
+    // a cigarette with a glowing ember, rolled-up jeans, one flip-flop and one bare foot.
+    const tank = team;
+    const hair = std(0x3a2c22, 0.95, 0, { flatShading: true });
+    const stubble = std(0x8f6c58, 0.95);
+    const jeans = std(0x4b6587, 0.9);
+    const jeansDk = std(0x3a5070, 0.9);
+    const grime = std(0x9a7560, 0.85); // dirt smudges
+    const flop = std(0x2a2c30, 0.8);
+    const paper = std(0xeeeae0, 0.8);
+    const ember = std(0xff7a2a, 0.4, 0, { emissive: new THREE.Color(0xff5010), emissiveIntensity: 1.8 });
+    ember.userData.noShadow = true;
+    add(u, tp(-PI, PI, 0.97, 1.625, 0, 0), skin); // bare skin under the tank top
+    // The tank top: a ragged hem, deep arm holes, thin straps, a couple of tears showing skin.
+    add(u, tp(-PI, PI, 0.97, 1.4, 0.006, 0.006, 0, 0.006), tank);
+    add(u, tp(-0.55, 0.55, 1.39, 1.53, 0.006, 0.006), tank); // scoop neck front
+    add(u, tp(PI - 0.6, PI + 0.6, 1.39, 1.58, 0.006, 0.006), tank);
+    for (const s2 of [-1, 1]) add(u, patch((uu, vv, o) => torsoAt(P, s2 * lerp(0.45, 0.6, uu) + s2 * vv * 1.9, lerp(1.53, 1.62, Math.sin(vv * PI)) , o + 0.008), 2, 8, 0, 0.004), tank); // straps over the shoulders
+    for (const [a2, y2, w] of [[0.35, 1.2, 0.05], [-0.6, 1.1, 0.04], [2.6, 1.28, 0.05]] as V3[]) {
+      const o = onTorso(a2, y2, 0.014);
+      add(u, plate([[-w, 0], [-w * 0.3, w * 0.5], [w * 0.4, w * 0.3], [w, -w * 0.2], [0, -w * 0.6]], 0.004, 0), skin, o.p, o.r(a2)); // tears
     }
-    // Scarf in your color: a thick wrap and one long tail down the front.
-    add(u, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu); return torsoAt(P, a, lerp(1.56, 1.66, vv), o + 0.03 + 0.012 * shag(a, vv)); }, 20, 2, 0, 0.03, true), team);
-    add(u, patch((uu, vv, o) => { const y = lerp(1.58, 1.2, vv), z = lerp(-0.05, 0.0, uu) + 0.07; return [torsoAt(P, 0.35, y, 0.04 + o)[0] + 0.012, y, z]; }, 2, 6, 0, 0.014), team);
-    hipBand(0.08, 0.12, 0.165, 0.22, rope, 0.012);
-    humanHead(true, beardM);
-    beard(0.13, 0.085, 0.03, beardM, 0.012, 0.8);
-    mustache(beardM, 0.05);
-    add(h, ball(0.026, 0.024, 0.026, 8, 6), std(0xc45a4a, 0.6), at(0.104, -0.012, 0)); // red nose
-    // Beanie in your color: a dome with a folded cuff.
-    add(h, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu), t = lerp(0, 1.42, vv), st = Math.sin(t); return [hc[0] - 0.008 + (HR[0] + 0.014 + o) * st * Math.cos(a), hc[1] + 0.02 + (HR[1] + 0.02 + o) * Math.cos(t), hc[2] + (HR[2] + 0.014 + o) * st * Math.sin(a)]; }, 22, 8, 0, 0.012, true, true), team);
-    add(h, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu); return [hc[0] - 0.008 + (HR[0] + 0.026 + o) * Math.cos(a), hc[1] + lerp(0.015, 0.06, vv), hc[2] + (HR[2] + 0.026 + o) * Math.sin(a)]; }, 22, 1, 0, 0.012, true), team);
-    // The bindle: a stick across the back with a bundle tied at the top (over the left shoulder).
-    add(u, cable([[-0.17, 1.02, 0.2], [-0.21, 1.38, -0.05], [-0.24, 1.66, -0.26]], 0.012, 6), wood);
-    add(u, ball(0.085, 0.075, 0.085, 12, 9), patches[2], [-0.25, 1.62, -0.32]);
-    add(u, ball(0.025, 0.03, 0.025, 6, 5), patches[2], [-0.245, 1.69, -0.29]);
+    for (const [a2, y2] of [[0.9, 1.33], [-1.2, 1.05]] as [number, number][]) { const o = onTorso(a2, y2, 0.016); add(u, plate(star(0.03).map(([x, y]) => [x * 1.2, y * 0.7]), 0.003, 0), grime, o.p, o.r(1)); } // stains
+    // Head: messy hair, stubble, bags under the eyes, a cigarette hanging from the lip.
+    humanHead(true, hair);
+    add(h, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu), t = lerp(0, 1.75, vv), st = Math.sin(t); const jag = 0.014 * shag(a * 2.3, t * 3) + 0.01 * Math.max(0, Math.sin(a * 9 + t * 5)); return [hc[0] - 0.01 + (HR[0] + 0.012 + o + jag) * st * Math.cos(a) * (Math.cos(a) > 0.2 && t > 1.0 ? 0.9 : 1), hc[1] + 0.01 + (HR[1] + 0.012 + o + jag) * Math.cos(t), hc[2] + (HR[2] + 0.014 + o + jag) * st * Math.sin(a)]; }, 22, 10, 0, 0.012, true, true), hair);
+    add(h, patch((uu, vv, o) => { const a = lerp(-1.5, 1.5, uu), t = lerp(2.05, 2.7, vv), st = Math.sin(t); return [hc[0] + (HR[0] + 0.003 + o) * st * Math.cos(a), hc[1] + (HR[1] + 0.004 + o) * Math.cos(t), hc[2] + (HR[2] + 0.004 + o) * st * Math.sin(a)]; }, 14, 4, 0, 0.004), stubble);
+    add(h, new THREE.CylinderGeometry(0.0055, 0.0055, 0.07, 6).rotateZ(PI / 2 + 0.35), paper, at(0.13, -0.058, 0.02), [0, -0.3, 0]);
+    add(h, new THREE.CylinderGeometry(0.006, 0.006, 0.012, 6).rotateZ(PI / 2 + 0.35), ember, at(0.165, -0.071, 0.031), [0, -0.3, 0]);
+    // Jeans, rolled up to mid-shin.
+    hipBand(0.0, 0.11, 0.16, 0.215, jeans, 0.014);
     buildLegs((leg, side, thigh, shin) => {
-      thigh([0.104, 0.104, 0.094, 0.08, 0.072], -T, 0.02, 0, 0, pants, 0.006);
-      add(leg.knee, ball(0.072, 0.072, 0.072, 12, 9), pants);
-      shin([0.072, 0.078, 0.074, 0.068, 0.066, 0.068], -SH + 0.04, -0.01, 0, 0, pants, 0.008);
-      add(leg.knee, rbox(0.012, 0.06, 0.06, 0.004), patches[side > 0 ? 0 : 1], [0.07, -0.12, 0]);
-      skirt(leg.hip, side, 0.02, -0.56, [0.17, 0.228], [0.23, 0.27], coat, 0.014, 0.018);
-      boot(leg.ankle, bootM, soleM, 0.1, 0.16);
-      if (side > 0) add(leg.ankle, plate([[0.02, -0.09], [0.19, -0.09], [0.2, -0.1], [0.04, -0.1]], 0.1, 0.003), soleM, [0, -0.002, 0], [0, 0, -0.14]); // the sole flapping off
+      thigh([0.104, 0.104, 0.092, 0.078, 0.072], -T, 0.02, 0, 0, jeans);
+      add(leg.knee, ball(0.07, 0.07, 0.07, 12, 9), jeans);
+      add(leg.knee, rbox(0.012, 0.05, 0.06, 0.004), skin, [0.07, -0.0, 0]); // a ripped knee
+      shin([0.07, 0.074, 0.07, 0.064, 0.06, 0.06], -0.2, -0.01, 0, 0, jeans);
+      add(leg.knee, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu); return [(0.08 + o) * Math.cos(a), lerp(-0.25, -0.19, vv), (0.08 + o) * Math.sin(a)]; }, 14, 1, 0, 0.02, true), jeansDk); // the roll
+      shin([0.05, 0.054, 0.05, 0.044, 0.04, 0.042], -SH, -0.18, 0, 0, skin); // bare shins
+      const a2 = leg.ankle;
+      add(a2, rbox(0.2, 0.06, 0.095, 0.028), skin, [0.04, -0.05, 0]); // bare foot
+      for (let k = 0; k < 4; k++) add(a2, ball(0.014, 0.012, 0.012, 6, 4), skin, [0.145, -0.07, (k - 1.5) * 0.022]);
+      if (side > 0) {
+        // One flip-flop (the other one's long gone): a thin sole and a thong strap.
+        add(a2, plate([[-0.08, -0.08], [0.16, -0.08], [0.18, -0.085], [0.16, -0.09], [-0.08, -0.09]], 0.11, 0.003), flop);
+        add(a2, new THREE.TorusGeometry(0.045, 0.006, 4, 12, PI).rotateY(PI / 2), flop, [0.07, -0.08, 0]);
+      } else {
+        add(a2, rbox(0.06, 0.006, 0.05, 0.002), grime, [0.02, -0.081, 0]); // the dirty sole
+      }
     });
     buildArms((_i, ua, fa, g) => {
-      ua([0.066, 0.072, 0.064, 0.056], -UA / 2, UA / 2, 0.012, 0, coat, 0.006);
-      fa([0.058, 0.062, 0.058, 0.056], -FA / 2, FA / 2 - 0.02, 0.012, 0, coat, 0.008);
-      armKit.add(g.elbow, ball(0.068, 0.068, 0.068, 10, 8), patches[1]);
-      armKit.add(g.hand, ball(0.048, 0.042, 0.05, 10, 8), glove);
-      armKit.add(g.hand, ball(0.03, 0.022, 0.044, 8, 6), skin, [0.03, -0.012, 0]); // bare fingertips
+      ua(ARM_U, -UA / 2, UA / 2, 0, 0, skin);
+      fa(ARM_F, -FA / 2, FA / 2, 0, 0, skin);
+      armKit.add(g.fore, rbox(0.02, 0.06, 0.03, 0.006), grime, [0.04, 0.02, 0]);
+      armKit.add(g.elbow, ball(0.052, 0.052, 0.052, 10, 8), skin);
+      armKit.add(g.hand, ball(0.046, 0.042, 0.048, 10, 8), skin);
     });
-    add(u, ball(0.085, 0.08, 0.085, 10, 8), coat, [-0.005, S + 0.05, 0.25]);
-    add(u, ball(0.085, 0.08, 0.085, 10, 8), coat, [-0.005, S + 0.05, -0.25]);
+    add(u, ball(0.07, 0.065, 0.07, 10, 8), skin, [-0.005, S + 0.05, 0.25]);
+    add(u, ball(0.07, 0.065, 0.07, 10, 8), skin, [-0.005, S + 0.05, -0.25]);
   } else if (V === 'santa') {
     // ---------- The suit (in your color), white fur trim, a black belt with a gold buckle, the beard, the hat.
     const fur = std(0xf3efe6, 0.97, 0, { flatShading: true });
@@ -412,10 +421,9 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     add(u, tp(-PI, PI, 0.97, 1.625, 0.004, 0), team);
     add(u, tp(-0.07, 0.07, 1.0, 1.58, 0.012, 0.014, 0, 0.006), fur); // the fur placket down the front
     add(u, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu); return torsoAt(P, a, lerp(1.56, 1.63, vv), o + 0.03 + 0.005 * shag(a * 2, vv)); }, 22, 2, 0, 0.03, true), fur); // collar
-    hipBand(0.07, 0.14, 0.205 + 0.005, 0.22, belt, 0.016);
-    add(m, rbox(0.022, 0.085, 0.1, 0.01), gold, [0.215, HY + 0.105, 0]);
-    add(m, rbox(0.024, 0.05, 0.06, 0.008), belt, [0.218, HY + 0.105, 0]);
-    hipBand(-0.02, 0.07, 0.205, 0.225, team, 0.014);
+    add(u, tp(-PI, PI, 1.0, 1.07, 0.012, 0.016), belt); // the belt rides under the belly
+    { const bp = torsoAt(P, 0, 1.035, 0.03); add(u, rbox(0.022, 0.085, 0.1, 0.01), gold, bp, [0, 0, -0.35]); add(u, rbox(0.024, 0.05, 0.06, 0.008), belt, [bp[0] + 0.004, bp[1], 0], [0, 0, -0.35]); }
+    hipBand(-0.02, 0.1, 0.19, 0.245, team, 0.014);
     humanHead(true, fur);
     for (const s of [-1, 1]) add(h, ball(0.026, 0.02, 0.02, 8, 6), cheek, at(0.082, -0.012, s * 0.05));
     add(h, ball(0.024, 0.024, 0.024, 8, 6), cheek, at(0.104, -0.008, 0));
@@ -428,11 +436,11 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     add(h, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu); return [hc[0] - 0.02 + (0.124 + o + 0.006 * shag(a * 2, vv)) * Math.cos(a), hc[1] + lerp(0.035, 0.1, vv), hc[2] + (0.114 + o) * Math.sin(a)]; }, 22, 2, 0, 0.03, true), fur);
     add(h, ball(0.045, 0.045, 0.045, 10, 8), fur, hatPath(1));
     buildLegs((leg, side, thigh, shin) => {
-      thigh([0.11, 0.108, 0.096, 0.08, 0.072], -T, 0.02, 0, 0, team);
+      thigh([0.122, 0.118, 0.104, 0.086, 0.076], -T, 0.02, 0, 0, team);
       add(leg.knee, ball(0.074, 0.074, 0.074, 12, 9), team);
       shin(LEG_C, -SH + 0.1, -0.01, 0.006, 0, team);
-      skirt(leg.hip, side, 0.0, -0.17, [0.205, 0.225], [0.23, 0.25], team);
-      skirt(leg.hip, side, -0.15, -0.22, [0.233, 0.255], [0.243, 0.262], fur, 0.03, 0.004); // the coat's fur hem
+      skirt(leg.hip, side, 0.02, -0.17, [0.19, 0.245], [0.235, 0.27], team);
+      skirt(leg.hip, side, -0.15, -0.22, [0.24, 0.274], [0.248, 0.28], fur, 0.03, 0.004); // the coat's fur hem
       // Shiny black boots with a fur cuff.
       shin([0.074, 0.074, 0.074, 0.07, 0.066, 0.068], -SH + 0.02, -SH + 0.18, 0.004, 0.01, bootM);
       add(leg.knee, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu); return [(0.084 + o) * Math.cos(a), -SH + lerp(0.15, 0.21, vv), (0.084 + o) * Math.sin(a)]; }, 16, 1, 0, 0.02, true), fur);
@@ -503,11 +511,14 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     add(u, ball(0.085, 0.08, 0.085, 10, 8), team, [-0.005, S + 0.05, 0.25]);
     add(u, ball(0.085, 0.08, 0.085, 10, 8), team, [-0.005, S + 0.05, -0.25]);
   } else if (V === 'fishbowl') {
-    // ---------- A retro tin robot: boxy enamel body, your color on the chest and shoulders, accordion arms,
-    // and a glass fishbowl for a head with a goldfish swimming in it.
-    const tin = metal(0xc9ced4, 0.32);
-    const dkTin = metal(0x5d636b, 0.4);
-    const rubber = std(0x3a3d43, 0.7);
+    // ---------- A gunmetal work robot: riveted plate body with your color on the chest, shoulders and shins,
+    // hydraulic arms and legs with brass pistons and dark joints, coolant hoses up to its head: a glass fishbowl
+    // with a goldfish swimming in it (the pilot).
+    const tin = metal(0x646b74, 0.38); // gunmetal plate
+    const dkTin = metal(0x34383e, 0.45); // joints, frame
+    const rubber = std(0x1e2024, 0.7);
+    const brass = metal(0xc39a44, 0.3);
+    const hose = std(0x2a2d33, 0.55);
     const glass = new THREE.MeshStandardMaterial({ color: 0xcfe8ff, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, envMapIntensity: 1.6 });
     glass.userData.noShadow = true;
     envMats.push(glass);
@@ -515,18 +526,27 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     water.userData.noShadow = true;
     const fish = std(0xff8a1e, 0.45, 0, { emissive: new THREE.Color(0xff6a00), emissiveIntensity: 0.25 });
     const lamp = std(0xffe08a, 0.4, 0, { emissive: new THREE.Color(0xffc040), emissiveIntensity: 1.2 });
+    const paint = std(0, 0.5, 0.35, { emissive: c, emissiveIntensity: 0.03 }); // your color as enamel on steel
+    const paintTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0x40444a), 0.18).multiplyScalar(0.7);
+    paint.color.copy(paintTint(color));
+    recolors.push((hex) => { paint.color.copy(paintTint(hex)); paint.emissive.setHex(hex); });
     add(u, tp(-PI, PI, 0.97, 1.6, 0, 0.0), tin);
-    add(u, tp(-0.75, 0.75, 1.2, 1.5, 0.012, 0.016), team); // chest panel in your color
-    add(u, tp(-0.42, 0.42, 1.25, 1.44, 0.03, 0.006), dkTin);
-    for (const [k, z] of [-0.05, 0, 0.05].entries()) add(u, new THREE.CylinderGeometry(0.014, 0.014, 0.012, 10).rotateZ(PI / 2), k === 1 ? glow : lamp, [torsoAt(P, 0, 1.4, 0.04)[0], 1.4, z]);
-    add(u, rbox(0.01, 0.03, 0.12, 0.004), glow, [torsoAt(P, 0, 1.3, 0.036)[0], 1.3, 0]); // the dial readout
+    add(u, tp(-0.85, 0.85, 1.18, 1.52, 0.014, 0.02), paint); // the chest plate in your color
+    add(u, tp(PI - 0.9, PI + 0.9, 1.2, 1.5, 0.014, 0.02), paint); // and the back plate
+    add(u, tp(-0.38, 0.38, 1.24, 1.36, 0.036, 0.008), dkTin); // vent grille
+    for (const y of [1.265, 1.29, 1.315, 1.34]) add(u, tp(-0.34, 0.34, y, y + 0.008, 0.046, 0.004), rubber);
+    for (const [k, z] of [-0.05, 0, 0.05].entries()) add(u, new THREE.CylinderGeometry(0.013, 0.013, 0.012, 10).rotateZ(PI / 2), k === 1 ? glow : lamp, [torsoAt(P, 0, 1.44, 0.036)[0], 1.44, z]);
+    for (const a of [-0.8, -0.5, 0.5, 0.8]) for (const y of [1.2, 1.5]) add(u, ball(0.009, 0.009, 0.009, 6, 4), brass, torsoAt(P, a, y, 0.034)); // rivets
     for (const y of [1.02, 1.06, 1.1, 1.14]) add(u, tp(-PI, PI, y, y + 0.022, 0.006, 0.008), dkTin); // ribbed waist
     add(u, tp(-PI, PI, 1.57, 1.63, 0.02, 0.02), dkTin); // neck collar
+    // Coolant hoses from the back up into the bowl's seat.
+    for (const s of [-1, 1]) add(u, cable([[-0.16, 1.4, s * 0.1], [-0.2, 1.58, s * 0.11], [-0.1, 1.7, s * 0.08], [-0.02, 1.68, s * 0.07]], 0.016, 8), hose);
     hipBand(-0.02, 0.12, 0.16, 0.215, tin, 0.02);
-    hipBand(0.08, 0.1, 0.165, 0.222, team, 0.01);
+    hipBand(0.08, 0.1, 0.165, 0.222, brass, 0.01);
     for (const s of [-1, 1]) {
-      add(u, rbox(0.18, 0.12, 0.13, 0.03), team, [-0.005, S + 0.07, s * 0.27]); // shoulder blocks
-      add(u, new THREE.CylinderGeometry(0.03, 0.03, 0.06, 12).rotateX(PI / 2), dkTin, [-0.005, S + 0.07, s * 0.35]);
+      add(u, rbox(0.19, 0.13, 0.14, 0.03), paint, [-0.005, S + 0.07, s * 0.275]); // shoulder blocks
+      add(u, rbox(0.2, 0.025, 0.15, 0.01), dkTin, [-0.005, S + 0.005, s * 0.275]);
+      add(u, new THREE.CylinderGeometry(0.03, 0.03, 0.04, 12).rotateX(PI / 2), brass, [-0.005, S + 0.07, s * 0.355]);
     }
     // The bowl: glass, water up to the brim's line, a goldfish, a pebble floor, a rim.
     const bc = at(0.0, 0.015, 0);
@@ -541,25 +561,29 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     for (let k = 0; k < 7; k++) add(h, ball(0.02, 0.012, 0.02, 6, 4), [std(0x6f8f5a, 0.9), std(0xb9a27a, 0.9), dkTin][k % 3], at(0.07 * Math.cos(k * 0.9), -0.11, 0.07 * Math.sin(k * 0.9)));
     add(h, taper(0.11, 0.12, 0.05, 20), dkTin, at(0, -0.135, 0)); // the bowl's seat
     buildLegs((leg, _side, thigh, shin) => {
-      thigh([0.07, 0.07, 0.07, 0.07, 0.07], -T + 0.06, -0.04, 0, 0, tin);
-      for (const y of [-0.06, -0.16, -0.26, -0.36]) add(leg.hip, taper(0.082, 0.082, 0.03, 14), dkTin, [0, y, 0]);
-      add(leg.knee, ball(0.07, 0.07, 0.07, 12, 9), rubber);
+      thigh([0.07, 0.07, 0.066, 0.062, 0.06], -T + 0.06, -0.04, 0, 0, dkTin);
+      thigh([0.09, 0.09, 0.084, 0.076, 0.07], -T + 0.12, -0.06, 0.004, 0.02, tin, 0); // thigh plate
+      add(leg.hip, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), brass, [-0.085, -0.22, 0]); // hydraulic piston
+      add(leg.hip, ball(0.08, 0.06, 0.08, 10, 8), dkTin);
+      add(leg.knee, ball(0.072, 0.072, 0.072, 12, 9), dkTin);
+      add(leg.knee, new THREE.CylinderGeometry(0.03, 0.03, 0.12, 12).rotateX(PI / 2), brass, [0, 0, 0]); // knee axle
       shin([0.06, 0.068, 0.072, 0.075, 0.078, 0.08], -SH + 0.06, -0.04, 0, 0, tin);
-      add(leg.knee, rbox(0.03, 0.12, 0.09, 0.01), team, [0.07, -0.2, 0]);
-      add(leg.ankle, rbox(0.26, 0.09, 0.14, 0.02), dkTin, [0.05, -0.04, 0]);
-      add(leg.ankle, rbox(0.08, 0.05, 0.142, 0.012), team, [0.14, -0.045, 0]);
+      add(leg.knee, rbox(0.035, 0.22, 0.1, 0.012), paint, [0.07, -0.2, 0]); // shin guard in your color
+      add(leg.ankle, rbox(0.27, 0.09, 0.15, 0.025), dkTin, [0.05, -0.04, 0]);
+      add(leg.ankle, rbox(0.1, 0.06, 0.152, 0.015), tin, [0.14, -0.04, 0]);
+      add(leg.ankle, ball(0.06, 0.05, 0.06, 10, 8), brass, [0, 0.02, 0]);
     });
     buildArms((_i, ua, fa, g) => {
-      // Accordion arms: rubber bellows with tin rings.
-      ua([0.05, 0.05, 0.05, 0.05], -UA / 2, UA / 2, 0, 0, rubber);
-      fa([0.045, 0.045, 0.045, 0.045], -FA / 2, FA / 2, 0, 0, rubber);
-      for (let k = 0; k < 5; k++) {
-        armKit.add(g.upper, taper(0.062, 0.062, 0.025, 12), tin, [0, -UA / 2 + 0.04 + k * 0.065, 0]);
-        armKit.add(g.fore, taper(0.056, 0.056, 0.025, 12), tin, [0, -FA / 2 + 0.04 + k * 0.065, 0]);
-      }
-      armKit.add(g.elbow, ball(0.06, 0.06, 0.06, 10, 8), dkTin);
-      armKit.add(g.hand, ball(0.05, 0.045, 0.052, 10, 8), dkTin);
-      armKit.add(g.hand, rbox(0.06, 0.02, 0.05, 0.006), tin, [0.03, -0.03, 0]); // pincer
+      // Hydraulic arms: a steel frame, a plate on each segment, a brass piston along it, claw hands.
+      ua([0.045, 0.045, 0.045, 0.045], -UA / 2, UA / 2, 0, 0, dkTin);
+      ua([0.064, 0.066, 0.06, 0.056], -UA / 2 + 0.05, UA / 2 - 0.05, 0.002, 0.016, tin);
+      fa([0.04, 0.04, 0.04, 0.04], -FA / 2, FA / 2, 0, 0, dkTin);
+      fa([0.054, 0.058, 0.062, 0.064], -FA / 2 + 0.05, FA / 2 - 0.03, 0.002, 0.016, paint);
+      armKit.add(g.upper, new THREE.CylinderGeometry(0.01, 0.01, UA * 0.8, 6), brass, [-0.07, 0, 0]);
+      armKit.add(g.fore, new THREE.CylinderGeometry(0.01, 0.01, FA * 0.7, 6), brass, [0.0, 0, -0.07]);
+      armKit.add(g.elbow, ball(0.058, 0.058, 0.058, 10, 8), dkTin);
+      armKit.add(g.hand, ball(0.045, 0.04, 0.048, 10, 8), dkTin);
+      for (const z of [-0.025, 0.025]) armKit.add(g.hand, rbox(0.07, 0.018, 0.016, 0.005), tin, [0.035, -0.02, z]); // claw fingers
     });
   } else {
     // ---------- Farmer: denim overalls over a shirt in your color, a straw hat, work boots, a stalk of wheat.
