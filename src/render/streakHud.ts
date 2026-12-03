@@ -1,9 +1,11 @@
 /**
- * Your hot streak on the HUD, top middle under the score (yusef 2026-12-03): "3 STREAK", "5 STREAK" or
- * "7 STREAK" in the HUD's own font, no pop or float. Every couple of seconds thin, crisp lightning
- * crackles around the text for a moment, spazzing, then it goes quiet again. Look only.
+ * Hot streak announcements, top middle under the score (yusef 2026-12-03: a big game announcement,
+ * "this guy is on an X streak!"): "NAME IS ON A 3 STREAK!" for everyone, in the HUD's own font, no pop
+ * or float. While it's up, thin crisp lightning crackles around the text in short spazzing bursts. Look only.
  */
 const PAD = 22; // canvas margin around the text, room for the crackle
+
+const SHOW_MS = 3200; // how long an announcement stays up
 
 export class StreakHud {
   readonly el: HTMLDivElement;
@@ -11,7 +13,8 @@ export class StreakHud {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D | null;
   private tier = 0;
-  private label = '';
+  private color = '#fff';
+  private until = 0; // ms timestamp the current announcement ends
   private nextBurst = 0; // ms timestamps
   private burstEnd = 0;
   private lastDraw = 0;
@@ -26,34 +29,39 @@ export class StreakHud {
     this.ctx = this.canvas.getContext('2d');
   }
 
-  /** `kills` is the streak count the tier stands for (3, 5, 7); tier 0 hides it. */
-  update(tier: number, kills: number, color: string, top: number) {
+  /** A game announcement for everyone: "<NAME> IS ON A 3 STREAK!" (or "YOU'RE ON A..."), for a few seconds. */
+  announce(name: string, you: boolean, kills: number, tier: number, color: string) {
     const now = performance.now();
-    if (tier !== this.tier) {
-      const up = tier > this.tier;
-      this.tier = tier;
-      this.el.style.display = tier > 0 ? 'block' : 'none';
-      if (up) this.burst(now, 420); // a new tier crackles straight away
-    }
-    if (tier <= 0) return;
-    const label = `${kills} STREAK`;
-    if (label !== this.label) { this.label = label; this.text.textContent = label; }
+    this.tier = tier;
+    this.color = color;
+    this.text.innerHTML = `<b>${escape(you ? 'YOU' : name.toUpperCase())}</b>${you ? "'RE" : ' IS'} ON A <em>${kills} STREAK!</em>`;
     this.el.style.setProperty('--c', color);
+    this.el.dataset.tier = String(tier);
+    this.el.style.display = 'block';
+    this.until = now + SHOW_MS;
+    this.burst(now, 450); // crackles the moment it lands
+  }
+
+  clear() { this.until = 0; this.el.style.display = 'none'; }
+
+  update(top: number) {
+    const now = performance.now();
+    if (now >= this.until) { if (this.el.style.display !== 'none') this.clear(); return; }
     this.el.style.top = `${top}px`;
-    if (now >= this.nextBurst && now > this.burstEnd) this.burst(now, 220 + 140 * Math.random());
+    if (now >= this.nextBurst && now > this.burstEnd) this.burst(now, 200 + 140 * Math.random());
     if (now < this.burstEnd) {
-      if (now - this.lastDraw > 45) { this.lastDraw = now; this.draw(color); } // spazz: a new shape every few frames
-    } else if (this.lastDraw) { this.lastDraw = 0; this.clear(); }
+      if (now - this.lastDraw > 45) { this.lastDraw = now; this.draw(this.color); } // spazz: a new shape every few frames
+    } else if (this.lastDraw) { this.lastDraw = 0; this.clearCanvas(); }
   }
 
   private burst(now: number, ms: number) {
     this.burstEnd = now + ms;
     // Quiet for a bit, more often the hotter you are.
-    this.nextBurst = this.burstEnd + (2600 - 500 * this.tier) * (0.6 + 0.8 * Math.random());
+    this.nextBurst = this.burstEnd + (1100 - 150 * this.tier) * (0.6 + 0.8 * Math.random());
     this.lastDraw = 0;
   }
 
-  private clear() {
+  private clearCanvas() {
     this.ctx?.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
@@ -70,7 +78,7 @@ export class StreakHud {
     ctx.clearRect(0, 0, w, h);
     // The text's box, a little inset: bolts start on its edge and jump outward or along it.
     const x0 = PAD + 6, y0 = PAD + 2, x1 = w - PAD - 6, y1 = h - PAD - 2; // hug the letters
-    const n = 2 + this.tier + Math.floor(Math.random() * 3);
+    const n = 4 + 2 * this.tier + Math.floor(Math.random() * 4);
     ctx.lineJoin = 'miter';
     ctx.lineCap = 'round';
     for (let b = 0; b < n; b++) {
@@ -82,7 +90,7 @@ export class StreakHud {
       else if ((t -= y1 - y0) < x1 - x0) { sx = x1 - t; sy = y1; nx = 0; ny = 1; }
       else { t -= x1 - x0; sx = x0; sy = y1 - t; nx = -1; ny = 0; }
       const pts: [number, number][] = [[sx, sy]];
-      const len = 7 + Math.random() * 12, segs = 3 + Math.floor(Math.random() * 3);
+      const len = 10 + Math.random() * 18, segs = 3 + Math.floor(Math.random() * 3);
       // Mostly outward, partly along the edge, zigzagging.
       const along = Math.random() < 0.5 ? 1 : -1;
       let x = sx, y = sy;
@@ -100,4 +108,8 @@ export class StreakHud {
     }
     ctx.globalAlpha = 1;
   }
+}
+
+function escape(t: string) {
+  return t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
