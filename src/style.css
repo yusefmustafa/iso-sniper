@@ -899,7 +899,7 @@ body.touchscreen .scope-hint { display: none; }
   .results .card.series.final-card { width: min(860px, 100%); }
   .results .card.final-card .card-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 22px; align-content: start; }
   .results .card.final-card .card-body > * { grid-column: 1; }
-  .results .card.final-card .card-body > table { grid-column: 2; grid-row: 1 / span 10; align-self: center; }
+  .results .card.final-card .card-body > .stats-scroll { grid-column: 2; grid-row: 1 / span 10; align-self: center; }
   .results .card.final-card .games li { max-width: none; }
   .results .card.final-card td, .results .card.final-card th { white-space: nowrap; }
   .results .card.final-card table.ffa th { font-size: 11px; padding-right: 6px; }
@@ -1305,3 +1305,30 @@ body.pad-nav { cursor: none; }
 @media (max-width: 480px) { .join .slot .team-pick .team-chip { min-width: 3.4em; padding: 2px 4px; } .join .slot .team-pick .tp-arrow { padding: 0 4px; } }
 /* Desktop: the power-up cards own the top right now, so connection notes sit bottom right. */
 body:not(.touchscreen) .net { top: auto; bottom: 14px; }
+
+/* Results stats on phones (yusef 2026-12-03: the final card couldn't be scrolled left, so stats were cut off). The
+   table sits in its own sideways scroller, so the card never gets wider than the screen; tighter cells on touch. */
+.results .stats-scroll { max-width: 100%; min-width: 0; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
+.results .stats-scroll > table { min-width: 100%; }
+body.touchscreen .results table.ffa td, body.touchscreen .results table.ffa th { padding-left: 3px; padding-right: 3px; }
+body.touchscreen .results table.ffa tr.who td { max-width: 72px; font-size: 12px; }
+body.touchscreen .results table.ffa td { font-size: 14px; }
+body.touchscreen .results table.ffa tr.main td { font-size: 20px; }
+body.touchscreen .results table.ffa th { font-size: 11px; }
+@media (max-height: 520px) {
+  /* Phone on its side, final card: use the whole width; the stats get the bigger column. */
+  .results .card.series.final-card.final-card { width: min(900px, 100%); }
+  .results .card.final-card .card-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); column-gap: 16px; }
+  .results .card.final-card .pm { gap: 8px; padding: 8px; margin: 4px 0 8px; }
+  .results .card.final-card .pm-reel { flex-basis: 46%; }
+  .results .card.final-card .pm-btns button { min-height: 40px; padding: 6px 8px; font-size: 12px; }
+}
+@media (max-width: 560px) {
+  .results .card.wide, .results .card.six, .results .card.series.wide { width: 100%; }
+}
+body.touchscreen .results .card.six table.ffa th { white-space: normal; min-width: 56px; max-width: 76px; line-height: 1.2; }
+body.touchscreen .results .card.six table.ffa td { font-size: 13px; }
+body.touchscreen .results .card.six table.ffa tr.main td { font-size: 18px; }
+body.touchscreen .results .card.six table.ffa tr.who td { max-width: 58px; font-size: 11px; }
+@media (max-height: 520px) { .results .card.six.final-card .card-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); } }

@@ -697,10 +697,18 @@ export class Hud {
   }
 
   /** The final results card shows the highlights panel under the headline and score. */
-  private placeExtra() {
-    const x = this.resultsExtra;
+  private placeExtra(extra = true) {
+    // The stats table scrolls sideways on its own when it's wider than the card (six players on a phone): the card
+    // never grows past the screen, so nothing ends up out of reach to the left (yusef 2026-12-03).
+    this.results.querySelectorAll<HTMLElement>('.card-body > table').forEach((t) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'stats-scroll';
+      t.replaceWith(wrap);
+      wrap.append(t);
+    });
+    const x = extra ? this.resultsExtra : null;
     if (!x) return;
-    const at = this.results.querySelector('.card-body table, .card-body .games');
+    const at = this.results.querySelector('.card-body .stats-scroll, .card-body .games');
     if (at) at.before(x.root); else this.results.querySelector('.card-body')?.append(x.root);
     x.attached();
   }
@@ -820,7 +828,7 @@ export class Hud {
       ${done ? (r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : '') : '<p class="next-count">Next map starting in <b></b></p>'}</div></div>`;
     this.shownCount = -1;
     this.setNextCount(count);
-    if (done) this.placeExtra();
+    this.placeExtra(done);
     // The map list sits at the end of the scrolling body, just above the buttons: bring it into view.
     if (this.mapMenu) this.results.querySelector('.map-menu')?.scrollIntoView({ block: 'nearest' });
     const on = r.on;
