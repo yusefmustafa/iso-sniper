@@ -400,6 +400,28 @@ const WRESTLER = { len: 1.5, wid: 1.3, h: 2.3, closed: true, bump: 1.3, path: []
 export const BULL: MoverDef = { ...WRESTLER, path: [], kind: 'bull', variant: 0, keys: ringKeys(0) };
 export const SURGE: MoverDef = { ...WRESTLER, path: [], kind: 'bull', variant: 1, keys: ringKeys(1) };
 
+/**
+ * The lighting rig (yusef 2026-12-03: "the stage catwalk, lights area, fall from above onto the
+ * stage, making new barriers to play around"). Two sections of the truss over the ring, lamps and a
+ * SNIPEFIGHT banner on them, come down RIG.fall ticks into each round, one a beat after the other,
+ * and lie across the middle of the mat for the rest of the round: a wall either side of a gap in the
+ * centre, clear of the wrestlers' lanes. Landing on you kills you; the mat flashes red under each
+ * for RIG.warn ticks before, while the rig sways and sparks up above (render/maps/ring.ts). Keyed,
+ * once-a-round movers like the Highrise helicopter: parked out of sight until they land.
+ */
+export const RIG = { fall: 180 + 35 * 60, stagger: 36, warn: 3 * 60, drop: 24, len: 5.6, wid: 0.8, h: 1.6, x: 3.6, hang: 7.5 };
+function rigPiece(side: 1 | -1): MoverDef {
+  const t = RIG.fall + (side > 0 ? RIG.stagger : 0);
+  const off = { x: side * 70, z: -70 };
+  return {
+    kind: 'truss', len: RIG.len, wid: RIG.wid, h: RIG.h, closed: false, path: [], variant: side > 0 ? 1 : 0, bump: 1.3, once: true,
+    period: RING_PERIOD, offset: 0,
+    sounds: [{ t, what: 'heliCrash' }],
+    keys: [{ t: 0, ...off }, { t: t - 1, ...off }, { t, x: side * RIG.x, z: 0 }, { t: RING_PERIOD - 1, x: side * RIG.x, z: 0 }],
+  };
+}
+export const RIG_A = rigPiece(-1), RIG_B = rigPiece(1);
+
 const RING: MapDef = {
   id: 'ring', name: 'Wrestling Ring', big: 1.35, width: 36, depth: 24,
   boxes: sym([
@@ -411,7 +433,7 @@ const RING: MapDef = {
     { x: -2.8, z: -8.6, w: 3, d: 0.9, h: 1.6, kind: 'announce' },
     { x: -15.6, z: 6.8, w: 1.0, d: 1.0, h: 1.6, kind: 'chairs' },
   ]),
-  movers: [BULL, SURGE],
+  movers: [BULL, SURGE, RIG_A, RIG_B],
   duel: duelAt(14.8),
   corners: [{ x: -16.5, z: -6.5 }, { x: 16.5, z: 6.5 }, { x: -1.5, z: -10.5 }, { x: 1.5, z: 10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -14.8, z: 0 }, { x: -14.6, z: -8.6 }, { x: -14.6, z: 8.6 }, { x: -6.4, z: -10 }, { x: -7.4, z: 0 }, { x: 0, z: -4.4 }, { x: -12.6, z: 9.8 }]),
