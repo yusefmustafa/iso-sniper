@@ -101,7 +101,7 @@ describe('hot streak', () => {
     Object.assign(g.players[2], { x: 6.3, z: 0.3 });
     Object.assign(g.players[3], { x: 14, z: 6 });
     const marks: number[] = [], hit = new Set<number>();
-    for (let i = 0; i < T(6); i++) {
+    for (let i = 0; i < T(20); i++) {
       g.players[1].x = 6; g.players[1].z = 0; g.players[2].x = 6.3; g.players[2].z = 0.3; // hold still
       for (const q of g.players) q.invulnTicks = 0;
       step(g, none(4));

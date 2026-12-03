@@ -375,7 +375,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hotStorm', label: 'Zeus storm', dev: true,
-    hint: 'Game rule. On: at tier 3 lightning strikes the floor near your enemies at irregular times (0.45 to 3 s apart, sometimes two at once). Each strike is marked on the floor about 0.5 to 0.95 s before it hits, and kills anyone inside it (not you or your team); the kill is yours. The sky darkens and the rain comes in either way.',
+    hint: 'Game rule. On: at tier 3 lightning strikes the floor near your enemies at irregular times (3.5 to 6.5 s apart, now and then two at once). Each strike is marked on the floor about 0.5 to 0.95 s before it hits, and kills anyone inside it (not you or your team); the kill is yours. The sky darkens and the rain comes in either way.',
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {
