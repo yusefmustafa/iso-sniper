@@ -334,6 +334,7 @@ function roomView(s: LobbyState): LobbyView {
 
 function goOnline(r: string, isCreator: boolean, message?: string) {
   leaveOnline();
+  music?.prefetch(); // a match is likely: its music starts loading now, not on the first click
   roomId = r;
   creator = isCreator;
   roomMessage = message;
