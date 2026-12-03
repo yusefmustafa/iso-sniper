@@ -245,7 +245,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'botLevel', label: 'Bot difficulty',
-    hint: 'For a bot you add to an online match. Practice has its own setting in the sandbox panel.',
+    hint: 'For a bot you add to an online match. The Firing Range has its own setting in its panel.',
     options: [{ value: 'easy', label: 'Easy' }, { value: 'normal', label: 'Normal' }, { value: 'hard', label: 'Hard' }],
   },
   {
@@ -335,7 +335,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'powerups', label: 'Power-ups in matches', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). Practice always has its power-up section.',
+    hint: 'Game rule (the host\'s pick applies online). The Firing Range always has its power-up section.',
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {

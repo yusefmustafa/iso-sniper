@@ -52,6 +52,7 @@ import { DUMMY_HP_DEFAULT, aimThrough, createGame, fpsScoped, hipSpreadDeg, kill
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
+import { markTutorialSeen, Tutorial, tutorialSeen } from './tutorial';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -140,6 +141,8 @@ const levelOf = (v: string | null): BotLevel => (BOT_LEVELS.includes(v as BotLev
 type Mode = 'lobby' | 'practice' | 'online';
 let mode: Mode = 'lobby';
 const NAME_KEY = 'snipefight:name';
+// Players who already had a name saved before the tutorial existed have played: don't send them through it.
+if (!BOT) { try { if (!tutorialSeen() && localStorage.getItem('snipefight:name')) markTutorialSeen('done'); } catch { /* no storage */ } }
 let myName = BOT ? (params.get('name') && !nameError(params.get('name')!) ? cleanName(params.get('name')!) : pickBotName([])) : (() => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } })();
 // The bot shares the player's browser storage when it runs in a popup: never overwrite their name.
 const COLOR_KEY = 'snipefight:color';
@@ -242,6 +245,14 @@ const shareLinkFor = (room: string, joined: number) => {
   return `${location.origin}${location.pathname.replace(/[^/]*$/, '')}${n}/${location.search}#${room}`;
 };
 
+function createRoom() {
+  const r = newRoomId();
+  history.replaceState(null, '', `#${r}`);
+  sessionStorage.setItem('snipefight:created', r);
+  goOnline(r, true);
+  track('room_created', { mode: myRules.mode, map: myRules.map ?? 'random', teams: myRules.teams ?? 0, minutes: myRules.minutes });
+}
+
 const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, color: myColor, skin: mySkin, photo: myPhoto, message, on: onLobby });
 
 function onLobby(id: string, value?: string) {
@@ -251,11 +262,9 @@ function onLobby(id: string, value?: string) {
     if (value === undefined || nameError(value)) return;
     saveName(value);
     if (id === 'create') {
-      const r = newRoomId();
-      history.replaceState(null, '', `#${r}`);
-      sessionStorage.setItem('snipefight:created', r);
-      goOnline(r, true);
-      track('room_created', { mode: myRules.mode, map: myRules.map ?? 'random', teams: myRules.teams ?? 0, minutes: myRules.minutes });
+      // First time: the short tutorial, then on to making the match.
+      if (!BOT && !tutorialSeen()) startTutorial(createRoom);
+      else createRoom();
     } else {
       const r = roomFromHash();
       // A popup copies the opener's sessionStorage, so the bot would think it created the room.
@@ -277,7 +286,12 @@ function onLobby(id: string, value?: string) {
     careerScreen.show(() => ({ name: myName || 'Player', color: PALETTE[myColor]?.hex ?? PALETTE[0].hex, photo: myPhoto }));
   } else if (id === 'practice') {
     if (value !== undefined && !nameError(value)) saveName(value);
-    startPractice();
+    if (!BOT && !tutorialSeen()) startTutorial(); // the first time: the tutorial, then the Firing Range goes on
+    else startPractice();
+  } else if (id === 'tutorial') {
+    if (value !== undefined && !nameError(value)) saveName(value);
+    // From an invite: back to the invite afterwards, so the match link isn't lost.
+    startTutorial(lobby.kind === 'invite' ? () => { toMenu(); showInvite(); } : undefined);
   } else if (id === 'eightpractice' && modeAllowed('eight')) {
     if (value !== undefined && !nameError(value)) saveName(value);
     startEightPractice();
@@ -687,7 +701,10 @@ function loadStep(now: number): boolean {
 /** What the loading screen says: the map and what you're playing. */
 function loadingText(): [string, string] {
   const map = state.arena.table ? '8-Ball' : MAPS[state.arena.map ?? '']?.name ?? 'Arena';
-  if (mode === 'practice') return [map, state.sandbox ? 'Practice' : `${state.rules.mode === 'pool' ? 'Pool Brawl' : '8-Ball'} · Practice vs bot`];
+  if (mode === 'practice') {
+    if (tutorial) return [map, 'Tutorial'];
+    return [map, state.sandbox ? (state.arena.map === 'yard' ? 'Dummies, bots and targets' : 'Firing Range') : `${state.rules.mode === 'pool' ? 'Pool Brawl' : '8-Ball'} · Practice vs bot`];
+  }
   const n = state.players.length;
   const sub = `${rulesSummary(state.rules).title} · ${n === 2 ? '1v1' : `${n} players`}`;
   return [map, state.series ? `${sub} · Game 1` : sub];
@@ -702,6 +719,7 @@ function prefetchNextMap() {
 }
 
 function toMenu(message?: string) {
+  if (tutorial) { tutorial.destroy(); tutorial = null; afterTutorial = null; markTutorialSeen('skipped'); }
   practiceEnded();
   cancelLoading();
   mode = 'lobby';
@@ -814,11 +832,13 @@ function practiceEnded() {
   practice = null;
 }
 
-function startPractice() {
+function startPractice(tutorialMap = false) {
   leaveOnline();
   analytics.setRoom(null);
-  if (!MAPS[sb.map] || sb.map === 'table' || sb.map === 'range') sb.map = 'yard'; // Practice's Firing Range is 'yard'
-  state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, DEV_TOOLS, sb.map); // test power-ups (FPS Railgun): dev builds only
+  if (!tutorialMap && tutorial) { tutorial.destroy(); tutorial = null; afterTutorial = null; } // picked another map mid-tutorial
+  if (!MAPS[sb.map] || sb.map === 'table' || sb.map === 'range') sb.map = 'yard'; // the Firing Range map is 'yard'
+  const map = tutorialMap ? 'yard' : sb.map; // the tutorial is always on the Firing Range map
+  state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, DEV_TOOLS, map); // test power-ups (FPS Railgun): dev builds only
   const home = state.arena.spawns[0];
   aimPoint = { x: home.x + 10, z: home.z + 5 }; // until the cursor moves in the game: open ground in front of you
   if (![1, 2, 3].includes(sb.dummyHp)) sb.dummyHp = DUMMY_HP_DEFAULT;
@@ -833,8 +853,33 @@ function startPractice() {
   setPlaying(true);
   hud.hideJoin();
   handleEvents(state.events);
-  practiceStarted('sandbox', sb.map);
-  beginLoading(...loadingText(), () => hud.flash('SANDBOX', TOUCH ? 'Tap SANDBOX at the top left for targets' : 'Tab frees the mouse to use the panel', 1.6));
+  practiceStarted(tutorialMap ? 'tutorial' : 'sandbox', map);
+  beginLoading(...loadingText(), tutorialMap ? undefined : rangeHint);
+}
+
+const rangeHint = () => hud.flash('FIRING RANGE', TOUCH ? 'Tap the panel at the top left for targets' : 'Tab frees the mouse to use the panel', 1.6);
+
+// ---------------------------------------------------------------- tutorial
+
+/** The tutorial running now (on the Firing Range), and what to do once it's done or skipped. */
+let tutorial: Tutorial | null = null;
+let afterTutorial: (() => void) | null = null;
+
+/** The short first-time tutorial: five prompts on the Firing Range. `then` runs after it (default: stay and keep practicing). */
+function startTutorial(then?: () => void) {
+  tutorial?.destroy();
+  afterTutorial = then ?? null;
+  track('tutorial_started', { first: !tutorialSeen() });
+  tutorial = new Tutorial((done, step) => {
+    tutorial = null;
+    markTutorialSeen(done ? 'done' : 'skipped');
+    track('tutorial_ended', { done, step });
+    const next = afterTutorial;
+    afterTutorial = null;
+    menuOpen = false;
+    if (next) { practiceEnded(); next(); }
+    else rangeHint(); // the Firing Range carries on: its panel comes back
+  });  startPractice(true);
 }
 
 /** Pool Brawl practice: you against a bot on the pool table, a full 3 minute match (offline). */
@@ -987,7 +1032,7 @@ function sandboxCommand(i: number): Command {
 }
 
 function sandboxView(): SandboxView | null {
-  if (mode !== 'practice' || !state.sandbox || BOT || menuOpen || settingsUi.open || renderer.firstPerson) return null;
+  if (mode !== 'practice' || !state.sandbox || BOT || menuOpen || settingsUi.open || renderer.firstPerson || tutorial) return null;
   const st = state.stats;
   return {
     targets: sbSlots.slice(1).map((t, k) => ({ label: labels[k + 1], color: PALETTE[t.color].hex, bot: t.bot, mode: t.mode, down: state.players[k + 1]?.hp <= 0 })),
@@ -1004,6 +1049,7 @@ window.addEventListener('keydown', (e) => {
   if (mode !== 'practice' || !state.sandbox || menuOpen || settingsUi.open || e.repeat) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+  if (tutorial) { if (e.code === 'Enter') { e.preventDefault(); tutorial.skip(); } return; } // no panel keys mid-tutorial
   if (e.code === 'Tab') {
     // Tab lets go of the mouse to click the panel, and takes it back.
     e.preventDefault();
@@ -1273,6 +1319,7 @@ function onPause(id: string) {
   if (id === 'resume') { menuOpen = false; if (input.active === kbm) kbm.capture(); }
   else if (id === 'settings') settingsUi.show();
   else if (id === 'skip' && DEV_TOOLS) { nextPick = SKIP_GAME; menuOpen = false; if (input.active === kbm) kbm.capture(); }
+  else if (id === 'skiptutorial') { tutorial?.skip(); menuOpen = false; if (input.active === kbm) kbm.capture(); }
   else if (id === 'leave') leaveMatch();
 }
 
@@ -1348,6 +1395,7 @@ function tick() {
     if (import.meta.env.DEV && cmd.fire) devFireAims.push(cmd.aim); // stress tools read the aim each press went out with
     step(state, state.players.map((_, i) => (i === 0 ? cmd : sandboxCommand(i))));
     handleEvents(state.events);
+    tutorial?.tick(state.players[0], cmd, state.events, 1 / config.tickRate);
     return;
   }
   input.endTick();
@@ -1457,7 +1505,7 @@ function frame(now: number) {
     rematch: input.active === touch ? '' : mode === 'online' ? 'Or anyone presses Enter or Start.' : 'Or press Enter or Start.',
   } : null);
   const paused = mode !== 'lobby' && menuOpen && !kbm.locked && !settingsUi.open;
-  hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', skip: DEV_TOOLS && !!state.series && state.phase === 'playing', on: onPause } : null);
+  hud.setPause(paused ? { note: mode === 'online' ? 'The match keeps running while this menu is open.' : '', skip: DEV_TOOLS && !!state.series && state.phase === 'playing', tutorial: !!tutorial, on: onPause } : null);
   settingsUi.setAvailable(false); // Settings is in the front screen's footer and the in-match menu
   if (volumeUi) volumeUi.visible = (mode === 'lobby' || over || paused) && !settingsUi.open;
   sandboxPanel.set(sandboxView());
@@ -1468,7 +1516,9 @@ function frame(now: number) {
   if (mode !== 'online') config.rollTowardCursor = settings.rollDirection === 'cursor' ? 1 : 0;
   applyEmpoweredShot();
   applyPowerupSettings();
-  hud.setControlScheme(input.active === kbm ? 'kbm' : input.active === touch ? 'touch' : 'pad');
+  const scheme = input.active === kbm ? 'kbm' : input.active === touch ? 'touch' : 'pad';
+  hud.setControlScheme(scheme);
+  tutorial?.render(scheme, blocked || paused || settingsUi.open || mode !== 'practice');
   updateNetHud();
   menuNav?.update(now);
   requestAnimationFrame(frame);

@@ -111,7 +111,7 @@ export class SandboxPanel {
     this.el.classList.toggle('free', view.free);
     this.el.classList.toggle('collapsed', view.collapsed);
     if (view.collapsed) {
-      this.body.innerHTML = `<button class="head" data-a="collapse"><b>SANDBOX</b><kbd>H</kbd></button>`;
+      this.body.innerHTML = `<button class="head" data-a="collapse"><b>FIRING RANGE</b><kbd>H</kbd></button>`;
       return;
     }
     const k = (key: string) => `<kbd>${key}</kbd>`;
@@ -129,7 +129,7 @@ export class SandboxPanel {
           <button class="x" data-a="remove:${i + 1}" title="Remove" aria-label="Remove ${escapeHtml(t.label)}">✕</button></div>`).join('')
       : '<p class="empty">Nothing to shoot. Spawn a dummy or a bot.</p>';
     this.body.innerHTML = `
-      <button class="head" data-a="collapse"><b>SANDBOX</b><span class="hint">${view.free ? 'Click the game' : `${k('Tab')} to click`}</span>${k('H')}</button>
+      <button class="head" data-a="collapse"><b>FIRING RANGE</b><span class="hint">${view.free ? 'Click the game' : `${k('Tab')} to click`}</span>${k('H')}</button>
       <div class="row map-row"><span>Map</span><div class="map-pick"><button data-a="map:prev" aria-label="Previous map">‹</button><b>${escapeHtml(view.map)}</b><button data-a="map:next" aria-label="Next map">›</button></div></div>
       <div class="grid2">
         <button class="big" data-a="dummy" ${view.full ? 'disabled' : ''}>+ Dummy ${k('1')}</button>
