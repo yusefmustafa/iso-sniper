@@ -45,31 +45,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .buff i[data-on='false'], .held-pips i[data-on='false'] { background: transparent; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.3); }
 @keyframes buff-in { from { transform: scale(0.2); } to { transform: scale(1); } }
 
-/* Hot streak call-out over a head: "3 STREAK!" with crackling bolts (yusef 2026-12-03). */
-.streak-pop { position: absolute; left: 50%; bottom: calc(100% + 10px); display: none; align-items: center; gap: 4px;
-  transform: translateX(-50%); pointer-events: none; white-space: nowrap; z-index: 2; }
-.streak-pop.go { display: flex; animation: sk-pop 2s cubic-bezier(.2,.8,.3,1) forwards; }
-.sk-text { position: relative; font-family: var(--tac-font); font-size: 26px; font-weight: 700; font-style: italic; letter-spacing: 0.08em; line-height: 1;
-  color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 6px var(--c), 0 0 16px var(--c); animation: sk-flicker 0.9s steps(1) 2; }
-.streak-pop[data-tier='2'] .sk-text { font-size: 30px; }
-.streak-pop[data-tier='3'] .sk-text { font-size: 36px; }
-.sk-bolt { width: 13px; height: 26px; fill: #fff; filter: drop-shadow(0 0 4px var(--c)) drop-shadow(0 0 8px var(--c)); animation: sk-bolt 0.45s steps(1) 4; }
-.sk-bolt.r { transform: scaleX(-1); animation-delay: 0.12s; }
-.sk-arc { position: absolute; left: -6%; width: 112%; top: 100%; height: 12px; overflow: visible; }
-.sk-arc polyline { fill: none; stroke: #fff; stroke-width: 1.6; stroke-linejoin: bevel; filter: drop-shadow(0 0 3px var(--c));
-  stroke-dasharray: 260; stroke-dashoffset: 260; animation: sk-arc 0.5s ease-out 3; }
-@keyframes sk-pop {
-  0% { opacity: 0; transform: translateX(-50%) translateY(10px) scale(1.8); filter: brightness(3); }
-  10% { opacity: 1; transform: translateX(-50%) translateY(-3px) scale(0.95); filter: brightness(2); }
-  18% { transform: translateX(-50%) translateY(0) scale(1); filter: brightness(1); }
-  80% { opacity: 1; transform: translateX(-50%) translateY(-8px) scale(1); }
-  100% { opacity: 0; transform: translateX(-50%) translateY(-28px) scale(0.94); }
-}
-@keyframes sk-flicker { 0% { opacity: 1; } 8% { opacity: 0.35; } 12% { opacity: 1; } 40% { opacity: 0.6; } 44% { opacity: 1; } }
-@keyframes sk-bolt { 0% { opacity: 1; } 30% { opacity: 0.15; } 45% { opacity: 1; } 70% { opacity: 0.4; } }
-@keyframes sk-arc { 0% { stroke-dashoffset: 260; opacity: 1; } 60% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
-.touchscreen .sk-text { font-size: 19px; }
-.touchscreen .streak-pop[data-tier='3'] .sk-text { font-size: 24px; }
+/* Your hot streak, top middle (yusef 2026-12-03): plain HUD text; lightning crackles around it now and then. */
+.streak-hud { position: absolute; left: 50%; transform: translateX(-50%); display: none; pointer-events: none; }
+.streak-hud span { display: block; font-weight: 700; font-size: 15px; letter-spacing: 0.16em; color: #fff; white-space: nowrap;
+  padding: 3px 12px; text-shadow: 0 1px 2px rgba(0,0,0,0.9), 0 0 8px var(--c); }
+.streak-hud canvas { position: absolute; left: -22px; top: -22px; }
 
 /* Pickup pop-up over a head: the badge and name spring up, hang for a beat, then float off. */
 .pu-pop { position: absolute; left: 50%; bottom: calc(100% + 6px); display: none; flex-direction: column; align-items: center;

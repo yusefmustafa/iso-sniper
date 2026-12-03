@@ -6,6 +6,7 @@ import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STE
 import { iconUrl, POWERUP_COLORS, POWERUP_NAMES, powerupTagline, powerupUses } from './powerIcons';
 import { startHp } from '../sim/sim';
 import { hotTier } from '../sim/hot';
+import { StreakHud } from './streakHud';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE } from '../colors';
@@ -195,9 +196,6 @@ const avatar = (photo: string | null, name: string, cls = '', attrs = '') => pho
   : `<span class="avatar empty ${cls}" ${attrs}>${escapeHtml([...name.trim()][0]?.toUpperCase() ?? '?')}</span>`;
 
 /** DOM overlay: score, banners, join screen, names and HP pips over heads. */
-/** A small jagged bolt for the streak call-out. */
-const STREAK_BOLT = '<svg class="sk-bolt" viewBox="0 0 12 24"><path d="M7 0 L1 13 L5.5 13 L3 24 L11 9 L6.5 9 L9.5 0 Z" /></svg>';
-
 export class Hud {
   private root: HTMLElement;
   private score: HTMLElement;
@@ -229,7 +227,7 @@ export class Hud {
   private heldEl: HTMLElement; // your power-ups, bottom center
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
-  private lastTier: number[] = []; // per player hot streak tier, to spot a new one
+  private streak: StreakHud;
   /** "This is you" after a respawn or a fresh start, a white ring that closes in on your feet. */
   private youRing!: HTMLElement;
   private youAlive = false;
@@ -249,6 +247,7 @@ export class Hud {
     } catch { /* no storage */ }
     this.root = el('div', 'hud', parent);
     this.score = el('div', 'score', this.root);
+    this.streak = new StreakHud(this.root);
     this.banner = el('div', 'banner', this.root);
     this.sub = el('div', 'banner-sub', this.root);
     this.waitNote = el('div', 'wait-note', this.root);
@@ -289,8 +288,6 @@ export class Hud {
       const pop = el('div', 'pu-pop', t);
       // Done once it has played: a tag hidden while you're dead would replay it on respawn.
       pop.addEventListener('animationend', (e) => { if (e.target === pop) pop.classList.remove('go'); });
-      const sk = el('div', 'streak-pop', t); // "3 STREAK!" with lightning, on each new hot streak tier
-      sk.addEventListener('animationend', (e) => { if (e.target === sk) sk.classList.remove('go'); });
       this.tags.push(t);
     }
     this.youRing = el('div', 'you-ring', this.root);
@@ -307,7 +304,6 @@ export class Hud {
     this.tags.forEach((p) => (p.style.display = 'none'));
     this.heldEl.style.display = 'none';
     this.lastHeld = [];
-    this.lastTier = [];
     this.net.style.display = 'none';
     this.stage.tick(performance.now());
     // Re-render only when something other than the typed name changes, so the text box keeps focus.
@@ -1010,7 +1006,7 @@ export class Hud {
       el.style.display = (p.hp > 0 && !hidden[i]) || (n === 2 && !state.sandbox && !state.blitz && p.hp <= 0) ? 'flex' : 'none'; // no tag over someone hidden in the brush
       // A hidden tag stops its pickup pop-up for good: left running, it would replay on the respawn
       // (display: none cancels a CSS animation, and showing the tag again starts it over).
-      if (el.style.display === 'none') { (el.children[3] as HTMLElement).classList.remove('go'); (el.children[4] as HTMLElement).classList.remove('go'); }
+      if (el.style.display === 'none') { (el.children[3] as HTMLElement).classList.remove('go'); }
       el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
       el.style.setProperty('--c', hex(PLAYER_COLORS[i]));
       el.classList.toggle('eight-turn', !!state.eight && state.eight.turn === i && state.phase === 'playing');
@@ -1040,20 +1036,11 @@ export class Hud {
       }
     });
     this.lastHeld.length = n;
-    // A new hot streak tier (3, 5, 7 kills in a row): "X STREAK!" over their head, crackling.
-    state.players.forEach((p, i) => {
-      const tier = p.hp > 0 ? hotTier(p, config) : 0;
-      const was = this.lastTier[i];
-      this.lastTier[i] = tier;
-      if (was === undefined || tier <= was) return;
-      const sk = this.tags[i].children[4] as HTMLElement;
-      sk.dataset.tier = String(tier);
-      sk.innerHTML = `${STREAK_BOLT}<span class="sk-text" data-t="${p.streak} STREAK!">${p.streak} STREAK!</span>${STREAK_BOLT.replace('sk-bolt', 'sk-bolt r')}<svg class="sk-arc" viewBox="0 0 200 14" preserveAspectRatio="none"><polyline points="0,7 18,2 31,11 47,4 60,10 78,1 93,12 108,5 121,9 139,2 152,11 168,4 183,10 200,6" /></svg>`;
-      sk.classList.remove('go');
-      void sk.offsetWidth; // restart the animation
-      sk.classList.add('go');
-    });
-    this.lastTier.length = n;
+    // Your hot streak, top middle under the score: "3 STREAK" / "5 STREAK" / "7 STREAK", crackling now and then.
+    const mine = me !== null ? state.players[me] : undefined;
+    const tier = mine && mine.hp > 0 ? hotTier(mine, config) : 0;
+    const kills = [0, config.hotKills1, config.hotKills2, config.hotKills3][tier] ?? 0;
+    this.streak.update(tier, kills, hex(PLAYER_COLORS[me ?? 0]), this.score.style.display === 'none' ? 30 : this.score.offsetTop + this.score.offsetHeight + 8);
     this.updateYou(state, toScreen, me);
     this.updateHeld(me !== null ? state.players[me] : undefined);
   }
