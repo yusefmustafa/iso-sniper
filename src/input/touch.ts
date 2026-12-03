@@ -138,7 +138,39 @@ export class TouchControls implements InputDevice {
     // (long press). Cancelling the touch events does that on iOS and Firefox; pointer events still arrive.
     for (const ev of ['touchstart', 'touchmove', 'touchend'] as const) this.el.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     this.el.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Which fingers are really down. A lift can go missing (yusef 2026-12-03, iPhone Safari: SHOOT stayed
+    // "held" with no thumb on it, and since a held stick ignores new presses it never fired again).
+    // So a stick never trusts its own pointerup alone:
+    //  - a new press on SHOOT, AIM or ROLL always takes the button over;
+    //  - every pointer that goes down or up anywhere on the page is tracked here, and a press on the move
+    //    side while it is held by a pointer that is no longer down takes it over (`stale`);
+    //  - when the last finger leaves the screen, anything still "held" a moment later is let go;
+    //  - leaving the page (app switcher, lock screen, another tab) lets go of everything.
+    const live = this.live;
+    window.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') live.add(e.pointerId); }, true);
+    const gone = (e: PointerEvent) => { live.delete(e.pointerId); };
+    window.addEventListener('pointerup', gone, true);
+    window.addEventListener('pointercancel', gone, true);
+    const noFingers = (e: TouchEvent) => {
+      if (e.touches.length > 0) return;
+      // (After the pointer events for this lift have had their turn: a real lift still shoots.)
+      const seq = ++this.touchSeq;
+      setTimeout(() => { if (seq !== this.touchSeq) return; live.clear(); if (this.anyHeld()) this.releaseAll(); }, 80);
+    };
+    window.addEventListener('touchstart', () => { this.touchSeq++; }, { capture: true, passive: true }); // a new finger: that check is off
+    window.addEventListener('touchend', noFingers, { capture: true, passive: true });
+    window.addEventListener('touchcancel', noFingers, { capture: true, passive: true });
+    window.addEventListener('blur', () => this.releaseAll());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseAll(); });
   }
+
+  private readonly live = new Set<number>();
+  private touchSeq = 0;
+  /** Undo for each plain button's own "held" state (ROLL, the menu button). */
+  private readonly drops: (() => void)[] = [];
+  /** This pointer holds a stick, but its finger is no longer on the screen. */
+  private stale(id: number) { return !this.live.has(id); }
+  private anyHeld() { return this.move.id !== null || this.fire.id !== null || this.ads.id !== null || this.rollHeld; }
 
   /** How many times farther than 1:1 a thumb move of `d` px at time `now` moves the laser (acceleration). */
   private accel(d: number, now: number) {
@@ -165,9 +197,11 @@ export class TouchControls implements InputDevice {
   /** The results card was tapped: the touch version of pressing Start. */
   tapStart() { this.startTap = true; this.pressed = true; }
 
-  private releaseAll() {
+  /** Let go of every stick and button without shooting (the controls were hidden or covered). */
+  releaseAll() {
     for (const s of [this.move, this.fire, this.ads]) s.id = null;
-    this.rollHeld = this.rollLatched = this.shotQueued = false;
+    this.rollHeld = this.rollLatched = this.shotQueued = this.rollTap = this.keepTap = false;
+    for (const drop of this.drops) drop();
     this.rollAt = -1e9;
     this.moveEl.classList.remove('on');
     for (const b of [this.fireEl, this.adsEl]) { b.classList.remove('down', 'hot'); this.knob(b, 0, 0); }
@@ -177,7 +211,7 @@ export class TouchControls implements InputDevice {
   /** A stick that appears where the thumb lands (move, on the left half). */
   private bindFloating(zone: HTMLElement, s: Stick, v: HTMLElement) {
     zone.addEventListener('pointerdown', (e) => {
-      if (s.id !== null) return;
+      if (s.id !== null && !this.stale(s.id)) return;
       e.preventDefault();
       try { zone.setPointerCapture?.(e.pointerId); } catch { /* already gone */ }
       s.id = e.pointerId; s.ox = s.x = e.clientX; s.oy = s.y = e.clientY;
@@ -201,6 +235,7 @@ export class TouchControls implements InputDevice {
     };
     zone.addEventListener('pointerup', up);
     zone.addEventListener('pointercancel', up);
+    zone.addEventListener('lostpointercapture', up);
   }
 
   /**
@@ -211,7 +246,8 @@ export class TouchControls implements InputDevice {
   private bindShooter(b: HTMLElement, s: Stick, laser: boolean) {
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      if (s.id !== null) return;
+      // A press on a stick that is already "held" takes it over: two thumbs never share one button, so
+      // the first one's lift went missing (see the constructor). The old press ends without a shot.
       try { b.setPointerCapture?.(e.pointerId); } catch { /* already gone */ }
       // The stick's center is where the thumb lands, not the button's middle: a tap anywhere on
       // the button is a plain tap (shoot ahead), never an aim toward wherever it happened to land.
@@ -250,13 +286,15 @@ export class TouchControls implements InputDevice {
     };
     b.addEventListener('pointerup', (e) => up(e, false));
     b.addEventListener('pointercancel', (e) => up(e, true));
+    // The capture went away without a lift (the browser took the touch for a gesture of its own): let go, no shot.
+    b.addEventListener('lostpointercapture', (e) => up(e, true));
   }
 
   private bindButton(b: HTMLElement, on: (down: boolean) => void) {
     let id: number | null = null;
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      if (id !== null) return;
+      if (id !== null) on(false); // (held by a press whose lift went missing: this one takes over)
       id = e.pointerId;
       try { b.setPointerCapture?.(e.pointerId); } catch { /* already gone */ }
       b.classList.add('down');
@@ -271,6 +309,8 @@ export class TouchControls implements InputDevice {
     };
     b.addEventListener('pointerup', up);
     b.addEventListener('pointercancel', up);
+    b.addEventListener('lostpointercapture', up);
+    this.drops.push(() => { id = null; b.classList.remove('down'); });
   }
 
   /** Stick offset as -1..1 on each axis (screen right, screen up). */
