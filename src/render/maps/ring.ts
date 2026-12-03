@@ -121,7 +121,7 @@ function bull(variant = 0): { obj: THREE.Group; legs: THREE.Object3D[]; arms: TH
  * The ring card girl (yusef 2026-12-03): while the round starts she stands in the ring holding a
  * SNIPEFIGHT card over her head, turning to show it round, tosses it into the crowd and strolls
  * out through the ropes. Only scenery: the sim never sees her. A classic ring-card look in the
- * game's low-poly style: a red sequined dress, white boots, a long dark ponytail. Faces +x.
+ * game's low-poly style: a sporty red two-piece, white boots, a long dark ponytail. Faces +x.
  */
 function cardGirl() {
   const SKIN = 0xd9a07a, DRESS = 0xc8202c, TRIM = 0xf2f2f2, BOOT = 0xf4f4f4, HAIR = 0x24160e;
@@ -143,11 +143,13 @@ function cardGirl() {
   const torso = new THREE.Group();
   hips.add(torso);
   const t = new Kit(torso);
-  t.cyl(0, -0.1, 0, 0.19, 0.22, DRESS, { r2: 0.13, seg: 10, mat: 'glossy' }); // the skirt, a little flare
-  t.cyl(0, 0.1, 0, 0.13, 0.22, DRESS, { r2: 0.12, seg: 10, mat: 'glossy' }); // waist
-  t.cyl(0, 0.3, 0, 0.12, 0.2, DRESS, { r2: 0.15, seg: 10, mat: 'glossy' }); // the dress's top
-  t.box(0, 0.1, 0, 0.27, 0.035, 0.27, TRIM, { mat: 'metal' }); // a silver belt
-  for (const sz of [-1, 1]) t.box(0, 0.48, sz * 0.09, 0.05, 0.06, 0.03, DRESS, { mat: 'glossy' }); // straps
+  // A sporty red two-piece (yusef 2026-12-03), like real ring girls wear.
+  t.cyl(0, -0.08, 0, 0.14, 0.12, DRESS, { r2: 0.13, seg: 10, mat: 'glossy' }); // bottoms
+  t.cyl(0, 0.03, 0, 0.13, 0.025, TRIM, { seg: 10, mat: 'metal' }); // their silver band
+  t.cyl(0, 0.05, 0, 0.12, 0.17, SKIN, { r2: 0.115, seg: 10, mat: 'satin' }); // midriff
+  t.cyl(0, 0.22, 0, 0.125, 0.16, DRESS, { r2: 0.145, seg: 10, mat: 'glossy' }); // the top
+  t.cyl(0, 0.38, 0, 0.145, 0.1, SKIN, { r2: 0.12, seg: 10, mat: 'satin' }); // shoulders
+  for (const sz of [-1, 1]) t.box(0, 0.36, sz * 0.08, 0.05, 0.12, 0.03, DRESS, { mat: 'glossy' }); // straps
   t.cyl(0, 0.5, 0, 0.04, 0.1, SKIN, { seg: 8, mat: 'satin' }); // neck
   t.sphere(0, 0.68, 0, 0.11, SKIN, { seg: 12, sy: 1.15, mat: 'satin' }); // head
   t.sphere(-0.025, 0.71, 0, 0.12, HAIR, { seg: 12, sy: 1.1, mat: 'satin' }); // hair
@@ -181,7 +183,7 @@ function cardGirl() {
   const cardMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 });
   const card = new THREE.Group();
   for (const face of [1, -1]) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), cardMat);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.75), cardMat);
     m.rotation.y = face > 0 ? Math.PI / 2 : -Math.PI / 2;
     m.position.x = face * 0.004;
     m.castShadow = true;
@@ -460,8 +462,8 @@ export const ring: ThemeFn = (ctx) => {
   const girl = cardGirl();
   group.add(girl.obj, girl.card);
   girl.obj.visible = girl.card.visible = false;
-  // Beside the tables in the middle; she walks out the +z side, across the lane long before anyone charges it.
-  const G = { x0: -2.1, show: 200, toss: 236, release: 222, land: 75, walk: 1.2, scale: 1.25 };
+  // Dead center of the ring (the table tent there is gone, yusef 2026-12-03); she walks out the +z side, across the lane long before anyone charges it.
+  const G = { x0: 0, show: 200, toss: 236, release: 222, land: 75, walk: 1.2, scale: 1.25 };
   const cardTo = { x: G.x0 - 5, z: hz + 4.5 };
   girl.obj.scale.setScalar(G.scale);
   girl.card.scale.setScalar(G.scale);
@@ -642,7 +644,7 @@ export const ring: ThemeFn = (ctx) => {
         girl.card.visible = on && fly < 1;
         if (fly < 0) {
           const yaw = girl.obj.rotation.y;
-          girl.card.position.set(G.x0, 2.06 * G.scale, oz);
+          girl.card.position.set(G.x0, 2.2 * G.scale, oz); // her hands hold its bottom edge
           girl.card.rotation.set(0, yaw, 0);
         } else if (fly < 1) {
           girl.card.position.set(G.x0 + (cardTo.x - G.x0) * fly, 2.6 + fly * 3.4 - fly * fly * (3.4 + 2.6 + DROP) + fly * (1 - fly) * 2, cardTo.z * fly);
