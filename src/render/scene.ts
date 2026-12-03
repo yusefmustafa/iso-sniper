@@ -4,7 +4,7 @@ import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
 import { settings, shakeScale } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
-import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
+import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, shotRadius, spawnIndex, traceShot } from '../sim/sim';
 import { BRUSH_SEE, concealed, defaultArena, rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
@@ -1016,7 +1016,7 @@ export class GameRenderer {
       const p = state.players[i];
       g.visible = camTune.hitboxes && !!p && p.hp > 0;
       if (!g.visible) return;
-      const r = hitRadius(p);
+      const r = shotRadius(p);
       g.position.set(pos[i].x, AIM_HEIGHT, pos[i].z);
       (g.children[0] as THREE.Mesh).scale.set(r, r, 1);
       (g.children[1] as THREE.Mesh).scale.set(r, r, 1);

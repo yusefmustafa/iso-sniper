@@ -123,6 +123,9 @@ export function resetRound(state: GameState, cfg: Config = defaultConfig) {
 export const hitRadius = (p: PlayerState, cfg: Config = defaultConfig) =>
   p.stance === 'kneel' ? cfg.kneelRadius : cfg.playerRadius;
 
+/** How wide a body is to a bullet: its body plus shotHitPad (bodies keep hitRadius for moving and bumping). */
+export const shotRadius = (p: PlayerState, cfg: Config = defaultConfig) => hitRadius(p, cfg) + cfg.shotHitPad;
+
 /**
  * The Rail Gun (power-up) shot only charges in its kneel: holding a Rail Gun, Aim drops you into a
  * kneel and you can't fire until it has charged (kneelChargeTime). Without one, Aim never kneels.
@@ -697,7 +700,7 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
   const found: { id: number; t: number }[] = [];
   for (const o of state.players) {
     if (o.id === shooter || o.hp <= 0 || allies(state, shooter, o.id)) continue; // shots pass through teammates
-    const r = hitRadius(o, cfg);
+    const r = shotRadius(o, cfg);
     let t = rayToCircle(ox, oz, dx, dz, o.x, o.z, r);
     if (t === Infinity && beam > 0) {
       // Only the beam's edge reaches them: it counts if the line from the muzzle to their body is clear.
