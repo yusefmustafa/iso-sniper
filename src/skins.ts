@@ -4,7 +4,7 @@
  * (net/lobby.ts), so everyone sees it. The bodies are built in render/skins.ts ('raptor' is the default armor).
  */
 export const SKINS: { id: string; name: string; blurb: string }[] = [
-  { id: 'raptor', name: 'Raptor', blurb: 'Kestrel Line armor. The default.' },
+  { id: 'raptor', name: 'Cyber Sniper', blurb: 'Kestrel Line armor. The default.' },
   { id: 'cowboy', name: 'Cowboy', blurb: 'Duster, spurs and a hat with a brim you could land a plane on.' },
   { id: 'ape', name: 'Ape', blurb: 'A full silverback. With a sniper.' },
   { id: 'hobo', name: 'Junkie', blurb: 'One flip-flop, one cigarette, one sniper.' },
@@ -14,6 +14,7 @@ export const SKINS: { id: string; name: string; blurb: string }[] = [
   { id: 'farmer', name: 'Farmer', blurb: 'Overalls, straw hat, zero patience for pests.' },
   { id: 'dino', name: 'Dino', blurb: 'Sixty-six million years late to the fight.' },
   { id: 'alien', name: 'Alien', blurb: 'Came in peace. Brought a sniper anyway.' },
+  { id: 'ratking', name: 'Rat King', blurb: 'Long live the king. Of the sewers.' },
 ];
 export const DEFAULT_SKIN = 'raptor';
 
@@ -28,7 +29,7 @@ export const GUNS: { id: string; name: string; locked: boolean }[] = [
 export const isSkin = (v: unknown): v is string => typeof v === 'string' && SKINS.some((s) => s.id === v);
 /** A skin id from the network or storage, or the default. */
 export const cleanSkin = (v: unknown): string => (isSkin(v) ? v : DEFAULT_SKIN);
-export const skinName = (id: string) => SKINS.find((s) => s.id === id)?.name ?? 'Raptor';
+export const skinName = (id: string) => SKINS.find((s) => s.id === id)?.name ?? 'Cyber Sniper';
 
 const KEY = 'snipefight:skin';
 export function loadSkin(): string {
