@@ -223,7 +223,7 @@ export class Hud {
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
   private lastTier: number[] = []; // per player hot streak tier, to spot a new one
-  /** Phones: "this is you" after a respawn or a fresh start, a ring that closes in on your feet. */
+  /** "This is you" after a respawn or a fresh start, a white ring that closes in on your feet. */
   private youRing!: HTMLElement;
   private youAlive = false;
   private youPhase: string | null = null;
@@ -1025,8 +1025,8 @@ export class Hud {
   }
 
   /**
-   * Phones only: show where you are when you come back (a Blitz or Practice respawn) or a new game or
-   * round starts somewhere else on the map. A ring in your color closes in on your feet for the 2 s
+   * Every device: show where you are when you come back (a Blitz or Practice respawn) or a new game or
+   * round starts somewhere else on the map. A white glowing ring closes in on your feet for the 2 s
    * your respawn protection lasts.
    */
   private updateYou(state: GameState, toScreen: (x: number, y: number, z: number) => { x: number; y: number }, me: number | null) {
@@ -1037,15 +1037,13 @@ export class Hud {
     this.youAlive = alive;
     this.youPhase = state.phase;
     const r = this.youRing;
-    if (!p || !alive || !document.body.classList.contains('touchscreen') || state.eight) {
+    if (!p || !alive || state.eight) {
       if (r.classList.contains('go')) r.classList.remove('go');
       return;
     }
     if (fresh || back) { r.classList.remove('go'); void r.offsetWidth; r.classList.add('go'); }
     if (!this.youRing.classList.contains('go')) return;
-    const c = hex(PLAYER_COLORS[p.id]);
     const feet = toScreen(p.x, 0, p.z);
-    r.style.setProperty('--c', c);
     r.style.transform = `translate(${feet.x}px, ${feet.y}px)`;
   }
 
