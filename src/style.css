@@ -414,7 +414,9 @@ body.touchscreen input, body.touchscreen textarea { font-size: 16px !important; 
   border-radius: 12px; flex-direction: column; gap: 5px; }
 .touch .tbtn.menu span { display: block; width: 18px; height: 2px; border-radius: 1px; background: var(--ink); }
 /* Clear of the menu button. */
-body.touchscreen .feed { top: calc(64px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); }
+/* Phones: the kill feed sits low in the bottom-left corner, small and faint, out of the way of the fight (yusef 2026-12-03). */
+body.touchscreen .feed { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); left: calc(12px + env(safe-area-inset-left)); gap: 3px; opacity: 0.7; }
+body.touchscreen .feed .line { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: rgba(10,10,11,0.45); }
 body.touchscreen .sandbox { top: calc(62px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); transform: none;
   max-height: calc(100% - 80px); }
 body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: none; }
