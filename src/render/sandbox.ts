@@ -14,6 +14,7 @@ export interface SandboxView {
   youTakeDamage: boolean;
   targetsTakeDamage: boolean;
   botsFight: 'you' | 'all';
+  dummyHp: number;
   botLevel: 'easy' | 'normal' | 'hard';
   speed: number;
   stats: { shots: number; hits: number; charged: number; longest: number };
@@ -137,6 +138,7 @@ export class SandboxPanel {
       <p class="sub">${view.full ? 'Full: 3 targets at most.' : 'Spawns where you aim.'}</p>
       <div class="targets">${targets}</div>
       ${view.targets.length ? `<div class="grid2"><button data-a="removeLast">Remove last ${k('3')}</button><button data-a="clear">Clear all</button></div>` : ''}
+      ${seg('dummyHp', 'Dummy health', [['1', '1 shot'], ['2', '2'], ['3', '3']], String(view.dummyHp))}
       ${view.dev ? '' : `<h4>Bots</h4>${seg('level', 'Skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], view.botLevel)}`}
       ${view.dev ? `<h4>Damage</h4>
       ${toggle('youDmg', 'You take damage', view.youTakeDamage, '4')}

@@ -48,7 +48,7 @@ import { warnIfSoftwareRendering } from './render/hwaccel';
 import { MatchRecorder, type MatchRecording } from './replay/recorder';
 import { CareerScreen, PostMatchPanel } from './render/postMatch';
 import { recordMatch, summarizeMatch } from './career';
-import { aimThrough, createGame, fpsScoped, hipSpreadDeg, killPlayer, secToTicks, shotOrigin, step, traceShot } from './sim/sim';
+import { DUMMY_HP_DEFAULT, aimThrough, createGame, fpsScoped, hipSpreadDeg, killPlayer, secToTicks, shotOrigin, step, traceShot } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
@@ -771,12 +771,12 @@ function startOnline(s: MatchSetup, resume?: { state: GameState; takeovers: Take
  * Practice is a sandbox: you plus up to three targets (dummies or bots) you add and remove
  * from the panel on the left, with no rounds. The panel's options are remembered in this browser.
  */
-interface SandboxOptions { map: string; youTakeDamage: boolean; targetsTakeDamage: boolean; botsFight: 'you' | 'all'; botLevel: BotLevel; speed: number; collapsed: boolean; cam: CamTune; camV?: number }
+interface SandboxOptions { map: string; dummyHp: number; youTakeDamage: boolean; targetsTakeDamage: boolean; botsFight: 'you' | 'all'; botLevel: BotLevel; speed: number; collapsed: boolean; cam: CamTune; camV?: number }
 const SANDBOX_KEY = 'snipefight:sandbox';
 /** What the production sandbox keeps from the saved options (the rest are dev tools and stay at their defaults). */
-const PROD_SANDBOX_KEYS = ['botLevel', 'collapsed', 'map'] as const;
+const PROD_SANDBOX_KEYS = ['botLevel', 'collapsed', 'map', 'dummyHp'] as const;
 const sb: SandboxOptions = (() => {
-  const d: SandboxOptions = { map: 'yard', youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: TOUCH, cam: { ...DEFAULT_CAM } };
+  const d: SandboxOptions = { map: 'yard', dummyHp: DUMMY_HP_DEFAULT, youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: TOUCH, cam: { ...DEFAULT_CAM } };
   try {
     const saved = JSON.parse(localStorage.getItem(SANDBOX_KEY) ?? '{}');
     if (!DEV_TOOLS) { for (const k of PROD_SANDBOX_KEYS) if (k in saved) (d as unknown as Record<string, unknown>)[k] = saved[k]; return d; }
@@ -818,7 +818,9 @@ function startPractice() {
   state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, DEV_TOOLS, sb.map); // test power-ups (FPS Railgun): dev builds only
   const home = state.arena.spawns[0];
   aimPoint = { x: home.x + 10, z: home.z + 5 }; // until the cursor moves in the game: open ground in front of you
+  if (![1, 2, 3].includes(sb.dummyHp)) sb.dummyHp = DUMMY_HP_DEFAULT;
   applySandboxRules();
+  for (const p of state.players) if (p.dummy) p.hp = sb.dummyHp; // the first dummy was made before the panel's pick was known
   sbSlots = [{ bot: false, mode: 'still', color: myColor }, { bot: false, mode: 'still', color: freeColor([myColor]) }];
   brains = new Map();
   sandboxChanged();
@@ -870,6 +872,7 @@ function applySandboxRules() {
   if (!state.sandbox) return;
   state.sandbox.youTakeDamage = sb.youTakeDamage;
   state.sandbox.targetsTakeDamage = sb.targetsTakeDamage;
+  state.sandbox.dummyHp = sb.dummyHp;
 }
 
 /** Labels, colors and bot brains follow the slots after a target is added or removed. */
@@ -909,7 +912,7 @@ function removeTarget(slot: number) {
 }
 
 /** Sandbox actions the production build has: targets, bot skill and the panel itself. */
-const PROD_SANDBOX_ACTIONS = new Set(['dummy', 'bot', 'remove', 'removeLast', 'clear', 'mode', 'level', 'collapse', 'map']);
+const PROD_SANDBOX_ACTIONS = new Set(['dummy', 'bot', 'remove', 'removeLast', 'clear', 'mode', 'level', 'collapse', 'map', 'dummyHp']);
 
 function sandboxAction(a: string) {
   if (mode !== 'practice' || !state.sandbox) return;
@@ -933,6 +936,11 @@ function sandboxAction(a: string) {
   else if (what === 'youDmg') sb.youTakeDamage = !sb.youTakeDamage;
   else if (what === 'targetDmg') sb.targetsTakeDamage = !sb.targetsTakeDamage;
   else if (what === 'fight' && (arg === 'you' || arg === 'all')) sb.botsFight = arg;
+  else if (what === 'dummyHp' && [1, 2, 3].includes(Number(arg))) {
+    sb.dummyHp = Number(arg);
+    // Standing dummies take the new health right away (topped up or cut down).
+    for (const p of state.players) if (p.dummy && p.hp > 0) p.hp = sb.dummyHp;
+  }
   else if (what === 'level' && BOT_LEVELS.includes(arg as BotLevel)) {
     sb.botLevel = arg as BotLevel;
     for (const i of brains.keys()) brains.set(i, new BotBrain(sb.botLevel));
@@ -981,7 +989,7 @@ function sandboxView(): SandboxView | null {
   return {
     targets: sbSlots.slice(1).map((t, k) => ({ label: labels[k + 1], color: PALETTE[t.color].hex, bot: t.bot, mode: t.mode, down: state.players[k + 1]?.hp <= 0 })),
     full: state.players.length >= MAX_PLAYERS,
-    youTakeDamage: sb.youTakeDamage, targetsTakeDamage: sb.targetsTakeDamage, botsFight: sb.botsFight, botLevel: sb.botLevel, speed: sb.speed,
+    youTakeDamage: sb.youTakeDamage, targetsTakeDamage: sb.targetsTakeDamage, botsFight: sb.botsFight, dummyHp: sb.dummyHp, botLevel: sb.botLevel, speed: sb.speed,
     stats: { shots: st.shots[0], hits: st.hits[0], charged: st.charged[0], longest: st.longest[0] },
     map: MAPS[state.arena.map ?? 'yard']?.name ?? 'Arena',
     free: !kbm.locked, collapsed: sb.collapsed, cam: DEV_TOOLS ? sb.cam : undefined, dev: DEV_TOOLS,
