@@ -6,6 +6,12 @@
  */
 export const DEV_TOOLS: boolean = import.meta.env.DEV || import.meta.env.VITE_DEV_TOOLS === '1';
 
+/**
+ * Career stats (the Stats page, the career line on the results card and share card). Dev only for
+ * now: without sign-in they would only be per-browser, so production waits for real accounts.
+ */
+export const CAREER_STATS: boolean = DEV_TOOLS;
+
 /** Game modes only the dev build offers (the two pool modes, 8-Ball and Pool Brawl). */
 export const DEV_ONLY_MODES: readonly string[] = ['pool', 'eight'];
 
