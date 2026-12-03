@@ -2,6 +2,7 @@
 // Needs `npx vite --port 5179`. Prints each step; a line starting with !! is a failure. Screenshots land in the current folder.
 const { chromium } = require('playwright');
 const DEV = process.argv[2] || 'kbm';
+const { bank, bankSpot } = require('./lib.cjs');
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 960, height: 540 } });
@@ -77,6 +78,16 @@ const DEV = process.argv[2] || 'kbm';
   for (const kind of ['rail', 'gren', 'rico', 'trip']) {
     await wait(300); await log('grab ' + kind); await grab(); await leave('Grab', 8000); await log('grabbed'); await card('card-' + kind); await log('use ' + kind); await snap('use-' + kind);
     for (let i = 0; i < 10; i++) { const s = await st(); if (!s.step.includes('Kill the dummy')) break; if (s.pick && s[kind] === 0) { await grab(); continue; }
+      if (kind === 'rico') { // Aim at the wall beside the dummy so the shot comes off it
+        await bankSpot(page); await wait(200); let q = await bank(page); if (!q.alive) { await wait(800); continue; }
+        if (DEV === 'kbm') { await page.mouse.move(q.to.x, q.to.y); await page.mouse.down({ button: 'right' }); await wait(900); await page.mouse.move(q.to.x, q.to.y); await wait(200); await snap('ricochet-dots'); await fire(); await wait(150); await page.mouse.up({ button: 'right' }); }
+        else { await tp(() => window.__btn(6, true)); let ang = Math.atan2(q.to.y - q.me.y, q.to.x - q.me.x);
+          for (let k = 0; k < 30; k++) { await axes([0, 0, Math.cos(ang), Math.sin(ang)]); await wait(120); q = await bank(page); if (Math.abs(q.err) < 0.006) break; const cur = Math.atan2(q.at.y - q.me.y, q.at.x - q.me.x), want = Math.atan2(q.to.y - q.me.y, q.to.x - q.me.x); let d = want - cur; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; ang += d * 0.7; }
+          await snap('ricochet-dots'); await btn(7); await wait(150); await tp(() => window.__btn(6, false)); await axes([0, 0, 0, 0]); }
+        await wait(2600); continue; }
+      if (kind === 'trip') { await tp(() => { const s = window.__snipe.state, me = s.players[0], h = s.arena.spawns[1]; me.x = h.x - 7; me.z = h.z; }); await wait(300);
+        if (DEV === 'kbm') { const v = await tp(() => { const s = window.__snipe, me = s.state.players[0]; return s.renderer.worldToScreen(me.x + 8, 1.1, me.z); }); await page.mouse.move(v.x, v.y); await wait(100); } else { const d = await tp(() => { const s = window.__snipe, me = s.state.players[0]; const o = s.renderer.worldToScreen(me.x, 1.1, me.z), c = s.renderer.worldToScreen(me.x + 8, 1.1, me.z); const m = Math.hypot(c.x - o.x, c.y - o.y); return [(c.x - o.x) / m, (c.y - o.y) / m]; }); await axes([0, 0, d[0], d[1]]); await wait(150); }
+        await fire(); await wait(4000); continue; }
       await closeTo(kind === 'gren' ? 6 : 3); await wait(150); await pointAt(1);
       if (kind === 'rail') { if (DEV === 'kbm') { await page.mouse.down({ button: 'right' }); await wait(1700); await pointAt(1); await page.mouse.down(); await wait(60); await page.mouse.up(); await wait(100); await page.mouse.up({ button: 'right' }); } else { await tp(() => window.__btn(6, true)); await wait(1700); await pointAt(1); await btn(7); await wait(100); await tp(() => window.__btn(6, false)); } await wait(1500); }
       else { await fire(); await wait(2600); } }

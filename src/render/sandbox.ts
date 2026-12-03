@@ -2,9 +2,10 @@ import { escapeHtml } from '../net/names';
 import { DEFAULT_CAM, type CamTune } from './camTune';
 import { DEV_TOOLS } from '../devTools';
 
-export type DummyMode = 'still' | 'strafe' | 'shoot' | 'both';
+/** 'patrol' is the tutorial's: back and forth along a fixed line, whatever you do (not in the panel's cycle). */
+export type DummyMode = 'still' | 'strafe' | 'shoot' | 'both' | 'patrol';
 export const DUMMY_MODES: DummyMode[] = ['still', 'strafe', 'shoot', 'both'];
-const MODE_LABEL: Record<DummyMode, string> = { still: 'Stands still', strafe: 'Strafes', shoot: 'Shoots you', both: 'Strafes + shoots' };
+const MODE_LABEL: Record<DummyMode, string> = { still: 'Stands still', strafe: 'Strafes', shoot: 'Shoots you', both: 'Strafes + shoots', patrol: 'Patrols' };
 export const SPEEDS = [1, 0.5, 0.25];
 
 export interface SandboxView {

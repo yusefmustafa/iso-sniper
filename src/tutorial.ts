@@ -64,6 +64,8 @@ interface Step {
   enter?(w: TutorialWorld, mem: Record<string, number>): void;
   /** Task: true once done. With `hold`, true while doing it. */
   check?(t: Tick): boolean;
+  /** Replaces `text` while it returns something (a nudge after a near miss). */
+  hint?(mem: Record<string, number>): Text | undefined;
   /** A count shown on the task card ("4 / 9"). */
   count?(t: { me: PlayerState; mem: Record<string, number> }): string;
   /** Runs every tick of the task, done or not (keeps the lesson's world in order; may raise a card). */
@@ -224,25 +226,30 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
   const HOW: Record<string, Record<ControlScheme, string>> = {
     railshot: { kbm: 'Hold right click to charge, then left click.', pad: 'Hold LT to charge, then pull RT.', touch: 'Hold AIM to charge, then let go.' },
     grenade: { kbm: 'Left click lobs one where you point.', pad: 'Pull RT to lob one at your target.', touch: 'Tap SHOOT to lob one at your target.' },
-    ricochet: all('Shoot the dummy.'),
+    ricochet: { kbm: 'Hold right click to see the path.', pad: 'Hold LT to see the path.', touch: 'Hold AIM to see the path.' },
     tripwire: all('Shoot across the dummy\'s path.'),
   };
   const named = (k: PowerupKind) => POWERUP_NAMES[k].charAt(0) + POWERUP_NAMES[k].slice(1).toLowerCase().replace(/ (\w)/g, (_, c: string) => ` ${c.toUpperCase()}`);
-  DAMAGE_KINDS.forEach((kind, i) => {
+  DAMAGE_KINDS.forEach((kind) => {
     const how = HOW[kind];
     steps.push(
       { section: 2, title: `Grab the ${named(kind)}`, text: '',
         enter: (w) => {
           const me = w.state.players[0];
-          if (i === 0) { w.clearTargets(); w.addDummy(ahead(me, 9), 'still'); } // the shooting dummy goes; a still one takes its place
-          w.setDummyMode(1, 'still');
+          // A fresh dummy for each: standing still, except
+          //  - Ricochet: beside the side wall, so there is a wall right there to bank a shot off;
+          //  - Tripwire: walking a fixed line across the range (it starts once you hold the wire).
+          w.clearTargets();
+          const wall = (me.z > 0 ? 1 : -1) * (w.state.arena.depth / 2 - 1.8);
+          w.addDummy(kind === 'ricochet' ? { x: ahead(me, 8).x, z: wall } : ahead(me, 9), 'still');
           w.setPickups([]);
         },
         watch: (t) => { only(kind)(t); offer(kind)(t); },
         check: (t) => usesLeft(t.me, kind) > 0 },
       { section: 2, card: true, title: named(kind), text: { kbm: `${WHAT[kind]} ${how.kbm}`, pad: `${WHAT[kind]} ${how.pad}`, touch: `${WHAT[kind]} ${how.touch}` } },
-      { section: 2, title: 'Kill the dummy', text: how,
-        enter: (w, mem) => { mem.kills = killsOf(w); mem.had = usesLeft(w.state.players[0], kind); w.setDummyMode(1, kind === 'tripwire' ? 'strafe' : 'still'); },
+      { section: 2, title: kind === 'ricochet' ? 'Kill the dummy with a bounce' : 'Kill the dummy', text: how,
+        hint: (mem) => (kind === 'ricochet' && mem.direct ? 'Direct hits don\'t count. Bounce it off a wall.' : undefined),
+        enter: (w, mem) => { mem.kills = killsOf(w); mem.had = usesLeft(w.state.players[0], kind); w.setDummyMode(1, kind === 'tripwire' ? 'patrol' : 'still'); },
         watch: (t) => {
           only(kind)(t);
           const left = usesLeft(t.me, kind);
@@ -253,6 +260,12 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
         check: (t) => {
           const kills = killsOf(t.w), got = kills > t.mem.kills;
           t.mem.kills = kills;
+          if (kind === 'ricochet') {
+            // Only a shot that came off a wall counts (yusef 2026-12-03): a straight hit teaches nothing.
+            if (t.events.some((e) => e.type === 'shot' && e.player === t.me.id && !!e.bounce && e.hit !== null && e.hit !== t.me.id)) return true;
+            if (got) t.mem.direct = 1;
+            return false;
+          }
           return got && !!t.mem.used;
         } },
     );
@@ -383,7 +396,8 @@ export class Tutorial {
     this.el.style.setProperty('--fill', s.hold ? Math.min(1, this.held / s.hold).toFixed(3) : '0');
     const me = this.w.state.players[0];
     const count = !this.extra && !s.card && s.count && me ? s.count({ me, mem: this.mem }) : '';
-    const key = `${this.step}|${scheme}|${this.extra?.title ?? ''}|${count}|${done}`;
+    const text = say(s.hint?.(this.mem) ?? s.text, scheme);
+    const key = `${this.step}|${scheme}|${this.extra?.title ?? ''}|${count}|${done}|${text}`;
     if (key === this.key) return;
     const sameStep = key.split('|')[0] === this.key.split('|')[0] && !this.extra && !this.el.classList.contains('carded');
     this.key = key;
@@ -394,14 +408,14 @@ export class Tutorial {
     if (card) {
       const last = !this.extra && this.step === this.steps.length - 1;
       const label = last ? 'Play' : 'Continue';
-      const hint = scheme === 'kbm' ? 'Click or press Enter' : scheme === 'pad' ? 'Press A' : 'Tap to continue';
+      // The button says what to do; beside it only the key that does the same, where there is one.
+      const keycap = scheme === 'kbm' ? 'Enter' : scheme === 'pad' ? 'A' : '';
       this.el.innerHTML = `<div class="tut-scrim"></div><div class="tut-card big pop">${top}<b class="tut-title">${esc(card.title)}</b><p>${esc(card.text)}</p>
-        <div class="tut-go"><button class="primary" data-tut="next">${label}</button><span>${hint}</span></div></div>`;
+        <div class="tut-go"><button class="primary" data-tut="next">${label}</button>${keycap ? `<kbd>${keycap}</kbd>` : ''}</div></div>`;
       this.el.classList.add('carded');
       return;
     }
     this.el.classList.remove('carded');
-    const text = say(s.text, scheme);
     this.el.innerHTML = `<div class="tut-card${sameStep ? '' : ' pop'}${done ? ' ok' : ''}">${top}<div class="tut-main"><b class="tut-title">${done ? '<span class="tut-tick">✓</span>' : ''}${esc(s.title)}</b>${count ? `<em>${esc(count)}</em>` : ''}</div>
       ${text ? `<p>${esc(text)}</p>` : ''}${s.hold ? '<div class="tut-bar"></div>' : ''}</div>`;
   }
