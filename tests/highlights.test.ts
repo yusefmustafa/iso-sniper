@@ -16,7 +16,7 @@ describe('highlights', () => {
   test('kills in a row by one player make a multi-kill and share a clip', () => {
     const kills = [kill(1000, 0, 1), kill(1100, 0, 2), kill(1180, 0, 3), kill(5000, 1, 0)];
     expect(multiCount(kills, 2, 60)).toBe(3);
-    expect(killTag(kills, 2, 60)).toMatch(/^TRIPLE KILL/);
+    expect(killTag(kills, 2, 60)).toMatch(/^3 KILLS IN 3 S/);
     const clips = pickHighlights(kills, 60);
     expect(clips[0].kills.length).toBe(3);
     expect(clips[0].focus.sort()).toEqual([0, 1, 2, 3]);
