@@ -605,17 +605,17 @@ export class Sfx {
           this.whoosh(0.32, 0.5);
           break;
         case 'hot':
-          // Heating up: a lightning crash, bigger each tier (Zeus gets the full thunder).
+          // Heating up: a lightning crash, bigger each tier (tier 3 gets the full thunder).
           this.lightning(0.25 + 0.25 * e.tier);
           this.tone({ freq: 90, to: 200 + 60 * e.tier, dur: 0.35, gain: 0.18, type: 'sawtooth' });
           break;
         case 'stormMark':
-          // Zeus takes aim: a rising electric whine under the mark.
+          // A strike takes aim: a rising electric whine under the mark.
           this.tone({ freq: 220, to: 900, dur: 0.55, gain: 0.05, type: 'sawtooth' });
           this.burst({ dur: 0.5, gain: 0.05, freq: 4500, q: 3, type: 'bandpass' }); // static building
           break;
         case 'stormStrike':
-          // Zeus strikes: the full crash and thunder.
+          // A strike hits: the full crash and thunder.
           this.lightning(1);
           break;
         case 'pickup':

@@ -11,7 +11,7 @@ import { FpsAim } from './input/fpsAim';
 import { Gamepad } from './input/gamepad';
 import { MenuNav, type Layer } from './input/menuNav';
 import { FpsTouch, ScopeHud } from './render/scope';
-import { BRUSH_SEE, concealed, PRACTICE_MAPS, MAPS, rayToWorld } from './sim/arena';
+import { BRUSH_SEE, concealed, PRACTICE_MAPS, MAPS, rayToWorld, resolveCircle } from './sim/arena';
 import { lockHook, type LockTarget } from './input/lockOn';
 import { targetX } from './sim/rangeTargets';
 import { broadcastMesh, type Mesh } from './net/mesh';
@@ -53,7 +53,7 @@ import { DUMMY_HP_DEFAULT, aimThrough, createGame, fpsScoped, hipSpreadDeg, kill
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
-import { markTutorialSeen, Tutorial, tutorialSeen } from './tutorial';
+import { markTutorialSeen, Tutorial, tutorialSeen, type TutorialWorld } from './tutorial';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -205,7 +205,7 @@ let state: GameState = createGame(); // rendered behind the lobby
 /** Dev only: scripted inputs for practice targets (by slot), for recording clips. */
 const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
 const devFireAims: number[] = [];
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); },
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), get tutorial() { return tutorial; },
   /** tools/render-perf.cjs: add practice bots (spread round the arena) for render measurements. */
   spawnBots: (n: number) => { for (let i = 0; i < n; i++) { const sp = state.arena.spawns[(i + 1) % state.arena.spawns.length]; aimPoint = { x: sp.x, z: sp.z }; spawnTarget(true); } },
   /** tools/map-thumbs.cjs: the map with nobody on it, the camera on its middle. */
@@ -874,21 +874,61 @@ const rangeHint = () => hud.flash('FIRING RANGE', TOUCH ? 'Tap the panel at the 
 let tutorial: Tutorial | null = null;
 let afterTutorial: (() => void) | null = null;
 
-/** The short first-time tutorial: five prompts on the Firing Range. `then` runs after it (default: stay and keep practicing). */
+/** What the tutorial can do on the Firing Range (src/tutorial.ts). */
+const tutorialWorld: TutorialWorld = {
+  get state() { return state; },
+  lockTarget: () => lockHook.lock.target,
+  clearTargets: () => { while (state.players.length > 1) removeTarget(state.players.length - 1); },
+  addDummy: (at, m) => {
+    aimPoint = at;
+    const before = state.players.length;
+    spawnTarget(false);
+    if (state.players.length === before) return null;
+    sbSlots[before].mode = m;
+    return before;
+  },
+  setDummyMode: (slot, m) => { const t = sbSlots[slot]; if (t && !t.bot) t.mode = m; },
+  addBots: (spots) => {
+    for (const at of spots) {
+      aimPoint = at;
+      const slot = state.players.length;
+      spawnTarget(true);
+      if (state.players.length > slot) brains.set(slot, new BotBrain('noob'));
+    }
+  },
+  setPickups: (list) => {
+    state.pickups = list.map((k, i) => {
+      const spot = { x: k.x, z: k.z };
+      resolveCircle(state.arena, spot, 0.8);
+      return { id: state.nextPickupId + i, kind: k.kind, x: spot.x, z: spot.z, life: 0, pad: false, cooldown: 0 };
+    });
+    state.nextPickupId += list.length;
+  },
+};
+
+/** The first-time tutorial (src/tutorial.ts) on the Firing Range. `then` runs after it (default: stay and keep practicing). */
 function startTutorial(then?: () => void) {
   tutorial?.destroy();
   afterTutorial = then ?? null;
-  track('tutorial_started', { first: !tutorialSeen() });
-  tutorial = new Tutorial((done, step) => {
+  track('tutorial_started', { first: !tutorialSeen(), mobile: TOUCH });
+  tutorial = new Tutorial(tutorialWorld, TOUCH, (done, step) => {
     tutorial = null;
     markTutorialSeen(done ? 'done' : 'skipped');
     track('tutorial_ended', { done, step });
     const next = afterTutorial;
     afterTutorial = null;
     menuOpen = false;
+    if (state.sandbox) { state.sandbox.botHp = undefined; applySandboxRules(); }
     if (next) { practiceEnded(); next(); }
     else rangeHint(); // the Firing Range carries on: its panel comes back
-  });  startPractice(true);
+  });
+  startPractice(true);
+  // The tutorial's own rules: everyone takes damage, dummies and bots go down in one shot, no pop-up targets.
+  if (state.sandbox) {
+    Object.assign(state.sandbox, { youTakeDamage: true, targetsTakeDamage: true, dummyHp: 1, botHp: 1, targets: [] });
+    for (const p of state.players) if (p.id > 0) p.hp = 1;
+  }
+  tutorial.start();
 }
 
 /** Pool Brawl practice: you against a bot on the pool table, a full 3 minute match (offline). */
@@ -1018,7 +1058,7 @@ function sandboxCommand(i: number): Command {
   const brain = brains.get(i);
   if (brain) {
     // "Only you": the bot doesn't see the other targets, so it never picks them.
-    const view = sb.botsFight === 'all' ? state : { ...state, players: state.players.map((q) => (q.id === 0 || q.id === i ? q : { ...q, hp: 0 })) };
+    const view = sb.botsFight === 'all' || tutorial ? state : { ...state, players: state.players.map((q) => (q.id === 0 || q.id === i ? q : { ...q, hp: 0 })) };
     return brain.think(view, i, config);
   }
   const c = emptyCommand();
@@ -1058,7 +1098,7 @@ window.addEventListener('keydown', (e) => {
   if (mode !== 'practice' || !state.sandbox || menuOpen || settingsUi.open || e.repeat) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
-  if (tutorial) { if (e.code === 'Enter') { e.preventDefault(); tutorial.skip(); } return; } // no panel keys mid-tutorial
+  if (tutorial) return; // no panel keys mid-tutorial
   if (e.code === 'Tab') {
     // Tab lets go of the mouse to click the panel, and takes it back.
     e.preventDefault();
@@ -1395,6 +1435,8 @@ function tick() {
     if (playAgain) { cmd.start = true; playAgain = false; }
     if (nextPick) { cmd.next = nextPick; nextPick = 0; }
     input.endTick();
+    // A tutorial card is up: the game holds still until it's closed.
+    if (tutorial?.frozen) { tutorial.frozenTick(cmd, 1 / config.tickRate); return; }
     // New targets spawn at the cursor (while the game has the mouse), or 8 m ahead on a controller.
     const cur = input.active === kbm && kbm.locked && kbm.cursor ? renderer.screenToWorld(kbm.cursor.x, kbm.cursor.y) : null;
     if (cur) aimPoint = { x: cur.x, z: cur.z };
@@ -1452,7 +1494,7 @@ function advance(now: number): number {
   last = now;
   const TICK = 1 / config.tickRate;
   const maxSteps = online ? 15 : 5;
-  acc += mode === 'practice' ? dt * sb.speed : dt; // the sandbox can run in slow motion
+  acc += mode === 'practice' && !tutorial ? dt * sb.speed : dt; // the sandbox can run in slow motion
   let steps = 0;
   while (acc >= TICK && steps < maxSteps) { tick(); acc -= TICK; steps++; }
   if (steps === maxSteps) acc = 0;

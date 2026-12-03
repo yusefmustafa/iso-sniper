@@ -85,7 +85,7 @@ export interface Settings {
   hotStreak: 'off' | 'mild' | 'normal' | 'strong';
   /** Game rule: kills in a row for the three hot tiers. */
   hotStreakAt: '3-6-9' | '3-5-7' | '3-4-5' | '2-3-4' | '1-2-3';
-  /** Game rule: tier 3 (Zeus) calls the lightning storm that kills enemies. */
+  /** Game rule: tier 3 calls the lightning storm that kills enemies. */
   hotStorm: 'on' | 'off';
   /** Look only: the aura on a hot player. Gold energy (default), the player's colour, the first fire look, or none. */
   hotLook: 'surge' | 'energy' | 'color' | 'fire' | 'off';
@@ -365,16 +365,16 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hotStreak', label: 'Hot streak', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). Kills in a row without dying make you hot (3, 6 and 9 by default). Tier 1: lightning and +20% run speed. Tier 2: your rolls become Phase dashes (a roll\'s distance and cooldown). Tier 3: Zeus, every dash calls a lightning strike down on your nearest enemy. Roll and reload also get a little quicker each tier (8% and 10%). Dying ends it, and every Blitz game starts cold. Mild is half the boosts, Strong 1.5x.',
+    hint: 'Game rule (the host\'s pick applies online). Kills in a row without dying make you hot (3, 6 and 9 by default). Tier 1: lightning and +20% run speed. Tier 2: your rolls become Phase dashes (a roll\'s distance and cooldown). Tier 3: every Phase dash calls a lightning blast down on your nearest enemy. Roll and reload also get a little quicker each tier (8% and 10%). Dying ends it, and every Blitz game starts cold. Mild is half the boosts, Strong 1.5x.',
     options: [{ value: 'off', label: 'Off' }, { value: 'mild', label: 'Mild' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
   },
   {
     key: 'hotStreakAt', label: 'Hot streak kills', dev: true,
-    hint: 'Game rule. Kills in a row for each tier: lightning + speed, Phase dash, Zeus. 1 / 2 / 3 is for testing.',
+    hint: 'Game rule. Kills in a row for each tier: lightning + speed, Phase dash, lightning blasts. 1 / 2 / 3 is for testing.',
     options: [{ value: '1-2-3', label: '1 / 2 / 3' }, { value: '2-3-4', label: '2 / 3 / 4' }, { value: '3-4-5', label: '3 / 4 / 5' }, { value: '3-5-7', label: '3 / 5 / 7' }, { value: '3-6-9', label: '3 / 6 / 9' }],
   },
   {
-    key: 'hotStorm', label: 'Zeus storm', dev: true,
+    key: 'hotStorm', label: 'Lightning blasts', dev: true,
     hint: 'Game rule. On: at tier 3 every dash calls a lightning strike near your nearest enemy (now and then two). Each strike is marked on the floor about 0.5 to 0.95 s before it hits, and kills anyone inside it (not you or your team); the kill is yours. The sky darkens and the rain comes in either way.',
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },

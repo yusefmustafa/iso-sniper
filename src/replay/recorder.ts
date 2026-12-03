@@ -5,7 +5,7 @@ import { createGame, startHp, step } from '../sim/sim';
 import type { Command, GameState, MatchRules, SimEvent } from '../sim/types';
 
 /** How a player went down, for the highlight captions and picks. */
-export type KillHow = 'shot' | 'rail' | 'ricochet' | 'grenade' | 'zeus' | 'trail' | 'wire' | 'env';
+export type KillHow = 'shot' | 'rail' | 'ricochet' | 'grenade' | 'lightning' | 'trail' | 'wire' | 'env';
 
 export interface KillMoment {
   frame: number; // the sim frame the elimination happened on
@@ -100,7 +100,7 @@ export class MatchRecorder {
           note([v], { by: e.player, how, dist: p && q ? Math.hypot(q.x - e.fromX, q.z - e.fromZ) : 0, aimed: e.aimed, mobile: !!b && (b.stance === 'roll' || b.stance === 'sprint' || b.phased) });
         }
       } else if (e.type === 'blast') note(e.hits, { by: e.player, how: 'grenade', dist: 0, aimed: false, mobile: false });
-      else if (e.type === 'stormStrike') note(e.hits, { by: e.owner, how: 'zeus', dist: 0, aimed: false, mobile: false });
+      else if (e.type === 'stormStrike') note(e.hits, { by: e.owner, how: 'lightning', dist: 0, aimed: false, mobile: false });
       else if (e.type === 'railBurn') note([e.player], { by: e.owner, how: 'trail', dist: 0, aimed: false, mobile: false });
       else if (e.type === 'tripped') note([e.player], { by: e.owner, how: 'wire', dist: 0, aimed: false, mobile: false });
       else if (e.type === 'eliminated') {
