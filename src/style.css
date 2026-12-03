@@ -1333,34 +1333,48 @@ body.touchscreen .results .card.six table.ffa tr.main td { font-size: 18px; }
 body.touchscreen .results .card.six table.ffa tr.who td { max-width: 58px; font-size: 11px; }
 @media (max-height: 520px) { .results .card.six.final-card .card-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); } }
 
-/* The first-time tutorial (src/tutorial.ts): one prompt at a time, top middle. */
-.tutorial { position: fixed; top: calc(14px * var(--hs) + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 3;
-  pointer-events: none; transition: opacity 0.15s; }
-.tutorial.hide { opacity: 0; visibility: hidden; }
-.tut-card { min-width: calc(260px * var(--hs)); padding: calc(8px * var(--hs)) calc(14px * var(--hs)) calc(10px * var(--hs)); border-radius: calc(12px * var(--hs));
-  background: rgba(10,10,11,0.72); border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 8px 30px rgba(0,0,0,0.45); }
+/* The first-time tutorial (src/tutorial.ts): a task card top left while you play (where the Firing Range panel goes), or a card in the middle
+   (the game paused behind a light scrim) that explains something and waits for Continue. */
+.tutorial { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+.tutorial.hide { visibility: hidden; }
+.tut-card { position: absolute; top: calc(14px * var(--hs) + env(safe-area-inset-top)); left: calc(14px * var(--hs));
+  width: min(calc(420px * var(--hs)), calc(100vw - 24px)); padding: calc(10px * var(--hs)) calc(14px * var(--hs)) calc(12px * var(--hs));
+  border-radius: calc(12px * var(--hs)); background: rgba(10,10,11,0.8); border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 8px 30px rgba(0,0,0,0.45); }
 .tut-card.pop { animation: tut-pop 0.28s cubic-bezier(0.2, 1.5, 0.4, 1); }
-@keyframes tut-pop { from { transform: scale(0.92); opacity: 0.4; } to { transform: scale(1); opacity: 1; } }
+@keyframes tut-pop { from { opacity: 0.3; margin-top: -6px; } to { opacity: 1; margin-top: 0; } }
 .tut-top { display: flex; align-items: center; gap: calc(10px * var(--hs)); }
-.tut-eyebrow { font: 700 calc(11px * var(--hs)) / 1 var(--tac-font); letter-spacing: 0.16em; text-transform: uppercase; color: var(--quiet); }
-.tut-dots { display: flex; gap: calc(4px * var(--hs)); }
-.tut-dots i { width: calc(14px * var(--hs)); height: calc(4px * var(--hs)); border-radius: 2px; background: rgba(255,255,255,0.16); }
-.tut-dots i[data-state='done'] { background: var(--ink); }
-.tut-dots i[data-state='now'] { background: var(--red); }
-.tut-skip { margin-left: auto; pointer-events: auto; font-family: inherit; font-size: calc(12px * var(--hs)); font-weight: 600; line-height: 1; color: var(--quiet); background: none; border: 0;
-  padding: calc(4px * var(--hs)) 0 calc(4px * var(--hs)) calc(8px * var(--hs)); cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.tut-sections { display: flex; gap: calc(10px * var(--hs)); font: 700 calc(11px * var(--hs)) / 1 var(--tac-font); letter-spacing: 0.12em; text-transform: uppercase; }
+.tut-sections i { font-style: normal; color: rgba(255,255,255,0.3); }
+.tut-sections i[data-state='done'] { color: var(--quiet); }
+.tut-sections i[data-state='now'] { color: var(--red-hi); }
+.tut-skip { margin-left: auto; pointer-events: auto; font-family: inherit; font-size: calc(12px * var(--hs)); font-weight: 600; line-height: 1; color: var(--quiet);
+  background: none; border: 0; padding: calc(4px * var(--hs)) 0 calc(4px * var(--hs)) calc(8px * var(--hs)); cursor: pointer; white-space: nowrap; }
 .tut-skip:hover { color: var(--ink); }
-.tut-skip kbd { font: 700 calc(10px * var(--hs)) / 1 ui-monospace, monospace; padding: 3px 5px; border-radius: 4px; background: rgba(255,255,255,0.1); }
-.tut-main { display: flex; align-items: baseline; gap: calc(12px * var(--hs)); margin-top: calc(6px * var(--hs)); }
-.tut-main b { font: 700 calc(24px * var(--hs)) / 1 var(--tac-font); letter-spacing: 0.04em; text-transform: uppercase; }
-.tut-main kbd { font-family: inherit; font-size: calc(14px * var(--hs)); font-weight: 600; line-height: 1; padding: calc(5px * var(--hs)) calc(9px * var(--hs)); border-radius: calc(6px * var(--hs));
-  background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.14); white-space: nowrap; }
-.tut-card.ready .tut-main b { color: var(--ink); }
+.tut-main { display: flex; align-items: center; gap: calc(10px * var(--hs)); margin-top: calc(8px * var(--hs)); flex-wrap: wrap; }
+.tut-title { display: block; font: 700 calc(24px * var(--hs)) / 1 var(--tac-font); letter-spacing: 0.04em; text-transform: uppercase; }
+.tut-main kbd { font-family: inherit; font-size: calc(13px * var(--hs)); font-weight: 600; line-height: 1; padding: calc(5px * var(--hs)) calc(8px * var(--hs));
+  border-radius: calc(6px * var(--hs)); background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.14); white-space: nowrap; }
+.tut-main em { margin-left: auto; font: 700 calc(22px * var(--hs)) / 1 var(--tac-font); font-style: normal; color: var(--red-hi); }
+.tut-card p { margin: calc(6px * var(--hs)) 0 0; font-size: calc(14px * var(--hs)); line-height: 1.4; color: #d6d6d6; }
 .tut-bar { height: calc(3px * var(--hs)); margin-top: calc(8px * var(--hs)); border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; position: relative; }
 .tut-bar::after { content: ''; position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--fill, 0)); background: var(--red); }
-/* A phone: top right, out of the way of where you start (top left) and of the thumbs. */
-body.touchscreen .tutorial { top: calc(8px + env(safe-area-inset-top)); left: auto; right: calc(10px + env(safe-area-inset-right)); transform: none; }
-body.touchscreen .tut-card { min-width: 220px; }
-body.touchscreen .tut-main b { font-size: 20px; }
-body.touchscreen .tut-main kbd { font-size: 13px; }
-body.touchscreen .tut-skip { font-size: 14px; padding: 8px 4px 8px 12px; }
+/* A card: in the middle, bigger, with Continue. */
+.tut-scrim { position: absolute; inset: 0; background: rgba(6,6,8,0.45); pointer-events: auto; }
+.tut-card.big { top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(calc(460px * var(--hs)), calc(100vw - 24px)); padding: calc(16px * var(--hs)) calc(20px * var(--hs)); pointer-events: auto; }
+.tut-card.big .tut-title { margin-top: calc(12px * var(--hs)); font-size: calc(30px * var(--hs)); }
+.tut-card.big p { font-size: calc(16px * var(--hs)); margin-top: calc(8px * var(--hs)); }
+.tut-go { display: flex; align-items: center; gap: calc(12px * var(--hs)); margin-top: calc(14px * var(--hs)); }
+.tut-go button { font: inherit; font-weight: 700; font-size: calc(15px * var(--hs)); padding: calc(9px * var(--hs)) calc(22px * var(--hs)); border-radius: calc(8px * var(--hs));
+  border: 0; background: var(--red); color: #fff; cursor: pointer; }
+.tut-go button:hover { background: var(--red-hi); }
+.tut-go span { font-size: calc(12px * var(--hs)); color: var(--quiet); }
+/* A phone: the task card top right (out of the way of your start and your thumbs), smaller. */
+body.touchscreen .tut-card:not(.big) { top: calc(8px + env(safe-area-inset-top)); left: auto; right: calc(10px + env(safe-area-inset-right)); transform: none; width: min(330px, 46vw); padding: 8px 12px 10px; }
+body.touchscreen .tut-card:not(.big) .tut-title { font-size: 19px; }
+body.touchscreen .tut-card:not(.big) p { font-size: 12px; line-height: 1.35; }
+body.touchscreen .tut-card:not(.big) .tut-sections { display: none; }
+body.touchscreen .tut-card.big { padding: 12px 16px; }
+body.touchscreen .tut-card.big .tut-title { font-size: 24px; margin-top: 8px; }
+body.touchscreen .tut-card.big p { font-size: 14px; }
+body.touchscreen .tut-skip { font-size: 13px; padding: 8px 4px 8px 12px; }
+body.touchscreen .tut-card.pop:not(.big) { animation: none; }

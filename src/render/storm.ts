@@ -6,7 +6,7 @@ import { LightningField } from './lightning';
 
 /**
  * The world's mood around a hot streak (yusef 2026-12-02): "3 kills, it gets slightly darker... someone
- * is getting stronger. 4 kills (now 5), darker, is that Zeus? Rain starts to drizzle. 5 kills (now 7), Zeus is summoned.
+ * is getting stronger. 4 kills (now 5), darker, a storm is coming. Rain starts to drizzle. 5 kills (now 9), the lightning comes down.
  * Lightning clouds come in and strike the ground." Driven by the hottest living player, eased so it
  * creeps in. The storm's marks and strikes come from the sim (stormMark / stormStrike); this only
  * draws them. Look only.

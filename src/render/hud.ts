@@ -1036,7 +1036,7 @@ export class Hud {
       const label = labels[i] ?? '';
       if (who.textContent !== label) who.textContent = label;
       // One-hit Blitz has nothing to count, so no pips.
-      const max = playerStartHp(state, p.dummy);
+      const max = playerStartHp(state, p.dummy, undefined, p.id);
       const html = max > 1 ? Array.from({ length: max }, (_, h) => `<span data-on="${h < p.hp}"></span>`).join('') : '';
       if (pips.innerHTML !== html) pips.innerHTML = html;
       // Power-ups this player holds: the badge and a pip per use left.

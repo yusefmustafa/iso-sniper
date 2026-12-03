@@ -92,7 +92,7 @@ describe('hot streak', () => {
     expect(g.players[0].rollCooldownTicks).toBe(T(config.rollCooldown / (1 + 2 * config.hotRoll)));
   });
 
-  it('tier 3: Zeus strikes only on a dash, on the nearest enemy; they kill, never the caller or a teammate', () => {
+  it('tier 3: lightning strikes only on a dash, on the nearest enemy; they kill, never the caller or a teammate', () => {
     const g = createGame({ seed: 9, players: 4, rules: blitz(4, { teams: 2, team: [0, 1, 0, 1] }) });
     play(g); lineUp(g);
     // An enemy nearest the caller with a teammate of the caller right beside them; another enemy far off.
@@ -115,7 +115,7 @@ describe('hot streak', () => {
       }
     };
     run(5, false);
-    expect(marks.length).toBe(0); // no dash, no Zeus
+    expect(marks.length).toBe(0); // no dash, no lightning
     run(6, true);
     expect(marks.length).toBeGreaterThanOrEqual(3);
     expect(hit.has(0)).toBe(false);
@@ -124,7 +124,7 @@ describe('hot streak', () => {
     expect(g.players[2].hp).toBeGreaterThan(0);
     expect(g.stats.kills[0]).toBeGreaterThan(0);
     expect(g.stats.deaths[0] + g.stats.deaths[2]).toBe(0);
-    expect(g.players[0].streak).toBeGreaterThan(9); // Zeus kills keep the streak going
+    expect(g.players[0].streak).toBeGreaterThan(9); // lightning kills keep the streak going
   });
 
   it('the storm replays exactly (it is in the sync hash)', () => {

@@ -625,7 +625,7 @@ export class GameRenderer {
         this.addTrauma(0.12 + 0.06 * e.tier);
       } else if (e.type === 'stormMark' || e.type === 'stormStrike') {
         if (this.storm.onEvent(e) && e.type === 'stormStrike') {
-          // Zeus strikes: a white flash, sparks where it lands, a jolt on everyone it caught.
+          // Lightning strikes: a white flash, sparks where it lands, a jolt on everyone it caught.
           this.spawnSparks(e.x, e.z, 0xd8e8ff, 26);
           for (const id of e.hits) { const o = state.players[id]; if (o) this.spawnSparks(o.x, o.z, 0xbcd6ff, 14); }
           this.addTrauma(e.hits.length ? 0.55 : 0.35);
@@ -852,7 +852,7 @@ export class GameRenderer {
     this.firstPerson = scoped;
     (this.scene.background as THREE.Color).copy(this.firstPerson ? this.fpsBg : this.sceneBg);
     (this.scene.fog as THREE.Fog).color.copy(this.firstPerson ? this.fpsBg : this.sceneBg);
-    // A hot streak darkens the world (and Zeus's strikes flash it).
+    // A hot streak darkens the world (and its lightning strikes flash it).
     this.storm.update(state, this.camera, this.camTarget, dt);
     const mood = this.storm.lightScale;
     this.renderer.toneMappingExposure = this.baseExposure * mood;
