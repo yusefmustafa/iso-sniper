@@ -10,6 +10,8 @@ import { buildSuit, buildHeavyRifle, type SuitVariant } from './suit';
 import { buildNinja, type NinjaVariant } from './ninja';
 import { buildOperator, type OperatorVariant } from './operator';
 import { buildSpartan, type SpartanVariant } from './spartan';
+import { withDetail, SHADOW_DETAIL } from './detail';
+import { rigidSkin, shadowProxy, rebindClone, lightenGroup, SHADOW_PROXY } from './rigidSkin';
 
 type LookBones = Parameters<typeof buildMech>[2];
 /** The armored looks (over the Tactical body) and the human soldier looks (on their own), by F2 'Body' id. */
@@ -149,7 +151,11 @@ export class Character {
   /** Change the player color (picked in the lobby). */
   readonly recolor: (hex: number) => void;
 
-  constructor(private color: number, glintTexture: THREE.Texture) {
+  /**
+   * `lite`: a body for a match (render/scene.ts). Built lighter (render/detail.ts) and casting its shadow
+   * from a much lighter copy in one draw call. Close-ups (the lobby stage, the dev pose tools) leave it off.
+   */
+  constructor(private color: number, glintTexture: THREE.Texture, private readonly lite = false) {
     const c = new THREE.Color(color);
     const shell = new THREE.MeshStandardMaterial({ color: 0xd4d8e0, roughness: 0.45, metalness: 0.25, emissive: c, emissiveIntensity: 0.12 });
     const accent = new THREE.MeshStandardMaterial({ color: c, roughness: 0.4, metalness: 0.3, emissive: c, emissiveIntensity: 0.6 });
@@ -354,6 +360,7 @@ export class Character {
     // Only the body you wear is built (the rest of the F2 'Body' looks are built the first time you pick
     // one): building all eighteen made each player cost a big stall when a match started.
     this.buildLook(settings.bodyStyle, false);
+    if (lite) lightenGroup(this.cyber.rifle.group); // the default rifle: a few draw calls instead of a dozen
     this.heavyRifle = buildHeavyRifle(color, g);
     this.materials.push(...this.heavyRifle.flash);
     this.tailState = this.cyber.tails.map((chain) => chain.map(() => [0, 0, 0, 0]));
@@ -998,7 +1005,22 @@ export class Character {
   private buildLook(look: string, later = true) {
     const def = LOOKS[look];
     if (!def || this.mechs.some((mk) => mk.variant === look)) return;
-    const mk = { variant: look, look: def.build(this.color, this.lookBones), overTac: def.overTac };
+    const build = () => def.build(this.color, this.lookBones);
+    const built = withDetail(this.lite ? BODY_DETAIL : 1, build);
+    // One skinned mesh per material instead of one mesh per bone per material (render/rigidSkin.ts).
+    let proxy: THREE.Object3D | null = null;
+    if (this.lite) {
+      const light = withDetail(SHADOW_DETAIL, build);
+      const armMap = new Map<THREE.Object3D, THREE.Object3D>();
+      light.arms.forEach((a, i) => {
+        const r = built.arms[i];
+        armMap.set(a.upper, r.upper); armMap.set(a.fore, r.fore); armMap.set(a.elbow, r.elbow); armMap.set(a.hand, r.hand);
+      });
+      proxy = shadowProxy(light, armMap, this.model);
+    }
+    built.parts = rigidSkin(built.parts, this.model, !proxy).parts;
+    if (proxy) built.parts.push(proxy);
+    const mk = { variant: look, look: built, overTac: def.overTac };
     for (const o of mk.look.parts) o.visible = false;
     mk.look.setEnvironment(this.env);
     this.mechs.push(mk);
@@ -1019,8 +1041,11 @@ export class Character {
   /** The whole body cloned (geometry shared) in one flat glowing material, for a Phase afterimage. */
   private ghostBody(mat: THREE.Material) {
     const body = this.body.clone(true);
+    rebindClone(this.body, body);
     const sprites: THREE.Object3D[] = [];
     body.traverse((o) => {
+      // The shadow-only copy keeps its no-pixels material (it stays in so the parts line up with the body's).
+      if (o.userData[SHADOW_PROXY]) { (o as THREE.Mesh).castShadow = false; return; }
       if (o instanceof THREE.Mesh) { o.material = mat; o.castShadow = false; }
       if (o instanceof THREE.Sprite) sprites.push(o);
     });
@@ -1166,6 +1191,8 @@ const _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _p3 = new THREE.Vect
 const _slideHand = new THREE.Vector3(-0.35, 0.55, -0.75);
 const _whiteSpark = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
 const NECK_Y = 1.55;
+/** Segment detail of a body in a match, and of its shadow-only copy (render/detail.ts). */
+const BODY_DETAIL = 0.4;
 /** Phase slide timeline (seconds after landing): snap into the pose, hold it sliding, spring up. */
 const SLIDE_IN = 0.035;
 /** Big slide: hold it, then spring up. Recover (default): a short settle out of the blink. */
@@ -1178,11 +1205,18 @@ const GHOSTS = 7;
 
 /** Hot streak skin: electric veins in world space (so they crawl as you move), plus a bright rim. */
 const HOT_SKIN_VERT = /* glsl */ `
+  #include <common>
+  #include <skinning_pars_vertex>
   varying vec3 vWorld; varying vec3 vN;
   void main() {
-    vec4 wp = modelMatrix * vec4(position, 1.0);
+    #include <beginnormal_vertex>
+    #include <skinbase_vertex>
+    #include <skinnormal_vertex>
+    #include <begin_vertex>
+    #include <skinning_vertex>
+    vec4 wp = modelMatrix * vec4(transformed, 1.0);
     vWorld = wp.xyz;
-    vN = normalize(mat3(modelMatrix) * normal);
+    vN = normalize(mat3(modelMatrix) * objectNormal);
     gl_Position = projectionMatrix * viewMatrix * wp;
   }`;
 const HOT_SKIN_FRAG = /* glsl */ `
