@@ -4,7 +4,8 @@
 // filmed from the game by tools/logo-frames.py): it Phase-blinks across past the word (white shell, streak,
 // shockwave, skate stop) and SNIPE flashes in; it turns round into the Rail Gun kneel; the kneel shot goes back left,
 // FIGHT is left in the bullet's wake and it hits SNIPE (blast, shockwave, sparks, camera punch-in and heavy shake);
-// then it Phase-dashes back out to the left, the way it came. The menu plays it as a pre-rendered video (tools/logo-video.cjs, logoIntro.ts).
+// then it Phase-dashes back out to the left, the way it came. The menu plays the actors as a pre-rendered video
+// (tools/logo-video.cjs) with the word and effects drawn live over it (logoIntro.ts).
 
 // [path, seconds into the intro when it appears]
 const LETTERS: [string, number][] = [["M49.1 109.4Q38.5 109.4 30.7 105.8Q22.9 102.2 18.7 95.8Q14.4 89.4 14.4 80.6H35Q35 85.7 38.9 88.6Q42.8 91.6 49.5 91.6Q55.9 91.6 59.6 88.7Q63.2 85.8 63.2 80.7Q63.2 76.4 60.5 73.2Q57.7 70.1 52.8 69L42.7 66.6Q29.9 63.6 22.9 55.5Q15.8 47.3 15.8 35.5Q15.8 26.8 19.8 20.3Q23.9 13.8 31.3 10.2Q38.7 6.6 48.8 6.6Q64.2 6.6 73.1 14.2Q82.1 21.8 82.1 34.7H61.6Q61.6 29.9 58.2 27.2Q54.8 24.4 48.5 24.4Q42.7 24.4 39.5 27.1Q36.4 29.8 36.4 34.7Q36.4 39.1 38.9 42.2Q41.4 45.3 46.1 46.4L56.8 48.8Q70.1 51.8 76.9 59.7Q83.8 67.6 83.8 79.8Q83.8 88.5 79.4 95.3Q75.1 102 67.4 105.7Q59.6 109.4 49.1 109.4Z", 0.181], ["M95.7 108V8H119.6L145.5 85.4Q145.1 80.3 144.6 73.7Q144 67 143.7 60.4Q143.3 53.8 143.3 49.1V8H161.4V108H137.5L111.8 30.6Q112.2 35 112.7 41Q113.1 47 113.4 53.2Q113.8 59.4 113.8 64.2V108Z", 0.184], ["M177.9 108V90.2H197.7V25.8H177.9V8H238.1V25.8H218.3V90.2H238.1V108Z", 0.187], ["M255.4 108V8H289.5Q300.1 8 307.9 12Q315.8 15.9 320.1 23.1Q324.4 30.2 324.4 39.8Q324.4 49.2 320.1 56.4Q315.7 63.6 307.9 67.6Q300.1 71.6 289.5 71.6H275.9V108ZM275.9 53.1H289.5Q296.1 53.1 300 49.4Q303.9 45.8 303.9 39.8Q303.9 33.8 300 30.1Q296.1 26.5 289.5 26.5H275.9Z", 0.19], ["M336.8 108V8H398.4V25.5H356.9V48H393.6V65.5H356.9V90.5H398.4V108Z", 0.193], ["M414.8 108V8H479.2V27.2H435.1V49.4H475.7V68.5H435.4V108Z", 1.344], ["M495.7 108V90.2H515.5V25.8H495.7V8H555.9V25.8H536.1V90.2H555.9V108Z", 1.333], ["M605.9 109.4Q595.8 109.4 588.3 105.6Q580.7 101.8 576.6 95.1Q572.4 88.3 572.4 79.2V36.8Q572.4 27.6 576.6 20.9Q580.7 14.2 588.3 10.4Q595.8 6.6 605.9 6.6Q615.9 6.6 623.4 10.4Q630.9 14.2 635.1 20.9Q639.2 27.6 639.2 36.8H618.7Q618.7 30.7 615.3 27.6Q612 24.4 605.8 24.4Q599.6 24.4 596.3 27.6Q592.9 30.7 592.9 36.8V79.2Q592.9 85.1 596.3 88.3Q599.6 91.6 605.8 91.6Q612 91.6 615.3 88.3Q618.7 85.1 618.7 79.2V70.6H603.9V53.2H639.2V79.2Q639.2 88.3 635.1 95.1Q630.9 101.8 623.4 105.6Q615.9 109.4 605.9 109.4Z", 1.322], ["M652.7 108V8H673.2V46.4H696.2V8H716.8V108H696.2V65.5H673.2V108Z", 1.312], ["M753.9 108V27.2H728.5V8H799.8V27.2H774.4V108Z", 1.301]];
@@ -16,7 +17,13 @@ export const LOGO_VIEWBOX = '0 0 813.3 116';
 /** The intro video's frame in viewBox units [x0, y0, x1, y1]: tools/logo-video.cjs renders it, logoIntro.ts places it. */
 export const INTRO_FRAME = [-312.6, -95, 1129.8, 225];
 
-export function logoSvg(intro = false): string {
+/**
+ * The wordmark. `intro` adds the one-time intro: true = all of it, live (reference only: tools/logo-video.cjs films
+ * from it); 'actors' = only what is under the word (the Ronin flipbook, shells, streaks), which the video holds;
+ * 'overlay' = only the word and the effects over it, which the menu draws live (crisp at any size) on top of the video,
+ * seeked to the video's clock (logoIntro.ts). Everything sits in one <g class="cam"> so the camera moves both alike.
+ */
+export function logoSvg(intro: boolean | 'actors' | 'overlay' = false): string {
   const letter = ([d, t]: [string, number]) => `<path class="l" style="--t:${t}s" d="${d}"/>`;
   const word = `<g class="snipe">${LETTERS.slice(0, 5).map(letter).join('')}</g><g class="fight">${LETTERS.slice(5).map(letter).join('')}</g>`;
   if (!intro) return `<svg class="sf-logo" viewBox="${LOGO_VIEWBOX}" role="img" aria-label="Snipefight"><g class="word">${word}</g></svg>`;
@@ -36,5 +43,7 @@ export function logoSvg(intro = false): string {
     + `<g class="sparks">${SPARKS.map((d) => `<path d="${d}" pathLength="1"/>`).join('')}</g>`
     + `<circle class="burst" cx="206.4" cy="58" r="20"/>`
     + `<circle class="wave" cx="206.4" cy="58" r="30"/>`;
-  return `<svg class="sf-logo intro" viewBox="${LOGO_VIEWBOX}" role="img" aria-label="Snipefight">${actors}<g class="word">${word}</g>${fx}</svg>`;
+  const body = intro === 'actors' ? actors : intro === 'overlay' ? `<g class="word">${word}</g>${fx}` : `${actors}<g class="word">${word}</g>${fx}`;
+  const cls = intro === true ? 'intro' : `intro ${intro}`;
+  return `<svg class="sf-logo ${cls}" viewBox="${LOGO_VIEWBOX}" role="img" aria-label="Snipefight"><g class="cam">${body}</g></svg>`;
 }

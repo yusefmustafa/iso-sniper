@@ -15,7 +15,7 @@ import { BRUSH_SEE, concealed, PRACTICE_MAPS, MAPS, rayToWorld } from './sim/are
 import { lockHook, type LockTarget } from './input/lockOn';
 import { targetX } from './sim/rangeTargets';
 import { broadcastMesh, type Mesh } from './net/mesh';
-import { FULL_MESSAGE, PLAYING_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from './net/lobby';
+import { FULL_MESSAGE, PLAYING_MESSAGE, MatchLobby, pickBotName, type LobbyState, type MatchSetup } from './net/lobby';
 import { cleanName, nameError, sameName } from './net/names';
 import { RollbackSession, type Takeover } from './net/rollback';
 import { unpackState } from './net/stateWire';
@@ -40,14 +40,15 @@ import { escapeHtml } from './net/names';
 import { Hud, logoIntroBusy, rulesSummary, type LobbyView } from './render/hud';
 import { AttractReel } from './render/attract';
 import { LoadingScreen } from './render/loading';
-import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors } from './render/scene';
+import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
+import { cleanSkin, DEFAULT_SKIN, isSkin, loadSkin, saveSkin } from './skins';
 import { GameRenderer } from './render/scene';
-import { warnIfSoftwareRendering } from './render/hwaccel';
+import { blockIfSoftwareRendering } from './render/hwaccel';
 import { MatchRecorder, type MatchRecording } from './replay/recorder';
 import { CareerScreen, PostMatchPanel } from './render/postMatch';
 import { recordMatch, summarizeMatch } from './career';
-import { aimThrough, createGame, fpsScoped, hipSpreadDeg, killPlayer, secToTicks, shotOrigin, step, traceShot } from './sim/sim';
+import { DUMMY_HP_DEFAULT, aimThrough, createGame, fpsScoped, hipSpreadDeg, killPlayer, secToTicks, shotOrigin, step, traceShot } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
@@ -55,7 +56,7 @@ import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesT
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 // Before the renderer, so the note still shows if WebGL can't start at all.
-warnIfSoftwareRendering({ skip: isTouchDevice() || new URLSearchParams(location.search).has('bot') });
+blockIfSoftwareRendering({ skip: isTouchDevice() || new URLSearchParams(location.search).has('bot'), dev: DEV_TOOLS });
 const renderer = new GameRenderer(canvas);
 const kbm = new KeyboardMouse(canvas, renderer.screenToWorld);
 kbm.screenToFloor = renderer.screenToFloor;
@@ -80,7 +81,9 @@ if (TOUCH) {
   }, { passive: false });
   const turn = document.createElement('div');
   turn.className = 'rotate';
-  turn.innerHTML = '<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn\'t turn, switch off rotation lock.</span>';
+  // The rotation lock icon (a padlock inside a circling arrow) as phones show it in their quick settings.
+  const lockIcon = '<svg class="rot-lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 9.5A8 8 0 1 0 20 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M21.8 7.2 19.9 10.4 16.8 8.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="8.6" y="11" width="6.8" height="5.2" rx="1" fill="currentColor"/><path d="M10 11V9.6a2 2 0 0 1 4 0V11" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  turn.innerHTML = `<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn't turn, switch off rotation lock ${lockIcon}.</span>`;
   document.body.append(turn);
 }
 /** A phone still in portrait holds the match's first countdown for everyone until it turns (the sim keeps it in sync). */
@@ -137,10 +140,12 @@ const levelOf = (v: string | null): BotLevel => (BOT_LEVELS.includes(v as BotLev
 type Mode = 'lobby' | 'practice' | 'online';
 let mode: Mode = 'lobby';
 const NAME_KEY = 'snipefight:name';
-let myName = BOT ? (params.get('name') && !nameError(params.get('name')!) ? cleanName(params.get('name')!) : 'Claude Bot') : (() => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } })();
+let myName = BOT ? (params.get('name') && !nameError(params.get('name')!) ? cleanName(params.get('name')!) : pickBotName([])) : (() => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } })();
 // The bot shares the player's browser storage when it runs in a popup: never overwrite their name.
 const COLOR_KEY = 'snipefight:color';
 let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ?? 0); return isColor(c) ? c : 0; } catch { return 0; } })();
+/** Your skin (the Locker, src/skins.ts): kept in this browser, sent to the room. */
+let mySkin = BOT ? DEFAULT_SKIN : loadSkin();
 const saveColor = (c: number) => { myColor = c; if (BOT) return; try { localStorage.setItem(COLOR_KEY, String(c)); } catch { /* not saved */ } };
 const saveName = (n: string) => {
   myName = cleanName(n);
@@ -164,7 +169,7 @@ const saveRules = (r: MatchRules) => { myRules = hostRules(r); if (BOT) return; 
 let myPhoto = BOT ? null : loadPhoto();
 let photos: PhotoShare | null = null; // other players' photos while online
 let slotPhotos: (string | null)[] = []; // per player slot in the current match
-let lobby: LobbyView = { kind: 'menu', name: myName, color: myColor, photo: myPhoto, on: onLobby };
+let lobby: LobbyView = { kind: 'menu', name: myName, color: myColor, skin: mySkin, photo: myPhoto, on: onLobby };
 let room: MatchLobby | null = null;
 let roomId: string | null = null;
 let roomMessage: string | undefined; // shown in the room, e.g. "Ann left"
@@ -237,7 +242,7 @@ const shareLinkFor = (room: string, joined: number) => {
   return `${location.origin}${location.pathname.replace(/[^/]*$/, '')}${n}/${location.search}#${room}`;
 };
 
-const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, color: myColor, photo: myPhoto, message, on: onLobby });
+const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, color: myColor, skin: mySkin, photo: myPhoto, message, on: onLobby });
 
 function onLobby(id: string, value?: string) {
   if (id === 'name') {
@@ -283,6 +288,12 @@ function onLobby(id: string, value?: string) {
     saveColor(Number(value));
     if (room) room.setColor(myColor);
     else if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, color: myColor };
+  } else if (id === 'skin' && isSkin(value)) {
+    mySkin = value;
+    saveSkin(mySkin);
+    track('skin_picked', { skin: mySkin });
+    if (room) room.setSkin(mySkin);
+    else if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, skin: mySkin };
   } else if (id === 'photo' || id === 'removephoto') {
     myPhoto = id === 'photo' ? value ?? null : null;
     savePhoto(myPhoto);
@@ -375,7 +386,7 @@ function goOnline(r: string, isCreator: boolean, message?: string) {
     else if (msg.t === 'hello') lateHello(from, msg);
     else if (msg.t === 'rejoin') acceptRejoin(from, msg);
   });
-  room = new MatchLobby(m, { creator: isCreator, name: myName, config: { ...config }, color: myColor, rules: myRules, lateJoin: true }, {
+  room = new MatchLobby(m, { creator: isCreator, name: myName, config: { ...config }, color: myColor, skin: mySkin, rules: myRules, lateJoin: true }, {
     onState: (st) => {
       if (!isCreator && !joinedReported && st.hostFound && st.local !== null) {
         joinedReported = true;
@@ -439,7 +450,7 @@ function acceptRejoin(from: string, msg: Extract<NetMessage, { t: 'rejoin' }>) {
   if (!st || st.tick !== msg.base || !Array.isArray(msg.slots) || st.players.length !== msg.slots.length) return;
   if (!(msg.local >= 0 && msg.local < msg.slots.length)) return;
   const slots = msg.slots.slice(0, MAX_PLAYERS).map((x, i) => ({
-    name: x.name && !nameError(x.name) ? cleanName(x.name) : `Player ${i + 1}`, owner: String(x.owner), bot: x.bot, color: isColor(x.color) ? x.color : i,
+    name: x.name && !nameError(x.name) ? cleanName(x.name) : `Player ${i + 1}`, owner: String(x.owner), bot: x.bot, color: isColor(x.color) ? x.color : i, skin: cleanSkin(x.skin),
   }));
   room?.close(); room = null; // the room is over for us: we're in the match
   startOnline({ seed: msg.seed, config: msg.config, rules: cleanRules(msg.rules), slots, self: mesh.selfId, host: from, local: msg.local }, { state: st, takeovers: msg.takeovers });
@@ -721,8 +732,10 @@ function startOnline(s: MatchSetup, resume?: { state: GameState; takeovers: Take
   setup = s;
   savedConfig = { ...config };
   Object.assign(config, s.config);
-  names = s.slots.map((x) => x.name);
+  // In a match a bot seat reads "Name (bot)" everywhere: over its head, the score bar, the feed and the results.
+  names = s.slots.map((x) => (x.bot ? `${x.name} (bot)` : x.name));
   // A team match dresses each team in its color (Red, Blue, Green) so you can tell friend from foe.
+  setPlayerSkins(s.slots.map((x) => cleanSkin(x.skin)));
   setPlayerColors(s.slots.map((x, i) => PALETTE[teamsOn(s.rules) ? TEAM_COLOR[s.rules.team![i]] ?? x.color : x.color]?.hex ?? PALETTE[0].hex));
   matchSeed = s.seed;
   state = resume?.state ?? createGame({ seed: s.seed, players: s.slots.length, rules: s.rules });
@@ -761,12 +774,12 @@ function startOnline(s: MatchSetup, resume?: { state: GameState; takeovers: Take
  * Practice is a sandbox: you plus up to three targets (dummies or bots) you add and remove
  * from the panel on the left, with no rounds. The panel's options are remembered in this browser.
  */
-interface SandboxOptions { map: string; youTakeDamage: boolean; targetsTakeDamage: boolean; botsFight: 'you' | 'all'; botLevel: BotLevel; speed: number; collapsed: boolean; cam: CamTune; camV?: number }
+interface SandboxOptions { map: string; dummyHp: number; youTakeDamage: boolean; targetsTakeDamage: boolean; botsFight: 'you' | 'all'; botLevel: BotLevel; speed: number; collapsed: boolean; cam: CamTune; camV?: number }
 const SANDBOX_KEY = 'snipefight:sandbox';
 /** What the production sandbox keeps from the saved options (the rest are dev tools and stay at their defaults). */
-const PROD_SANDBOX_KEYS = ['botLevel', 'collapsed', 'map'] as const;
+const PROD_SANDBOX_KEYS = ['botLevel', 'collapsed', 'map', 'dummyHp'] as const;
 const sb: SandboxOptions = (() => {
-  const d: SandboxOptions = { map: 'yard', youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: TOUCH, cam: { ...DEFAULT_CAM } };
+  const d: SandboxOptions = { map: 'yard', dummyHp: DUMMY_HP_DEFAULT, youTakeDamage: true, targetsTakeDamage: true, botsFight: 'you', botLevel: settings.botLevel, speed: 1, collapsed: TOUCH, cam: { ...DEFAULT_CAM } };
   try {
     const saved = JSON.parse(localStorage.getItem(SANDBOX_KEY) ?? '{}');
     if (!DEV_TOOLS) { for (const k of PROD_SANDBOX_KEYS) if (k in saved) (d as unknown as Record<string, unknown>)[k] = saved[k]; return d; }
@@ -804,11 +817,13 @@ function practiceEnded() {
 function startPractice() {
   leaveOnline();
   analytics.setRoom(null);
-  if (!MAPS[sb.map] || sb.map === 'table') sb.map = 'yard';
+  if (!MAPS[sb.map] || sb.map === 'table' || sb.map === 'range') sb.map = 'yard'; // Practice's Firing Range is 'yard'
   state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, DEV_TOOLS, sb.map); // test power-ups (FPS Railgun): dev builds only
   const home = state.arena.spawns[0];
   aimPoint = { x: home.x + 10, z: home.z + 5 }; // until the cursor moves in the game: open ground in front of you
+  if (![1, 2, 3].includes(sb.dummyHp)) sb.dummyHp = DUMMY_HP_DEFAULT;
   applySandboxRules();
+  for (const p of state.players) if (p.dummy) p.hp = sb.dummyHp; // the first dummy was made before the panel's pick was known
   sbSlots = [{ bot: false, mode: 'still', color: myColor }, { bot: false, mode: 'still', color: freeColor([myColor]) }];
   brains = new Map();
   sandboxChanged();
@@ -860,6 +875,7 @@ function applySandboxRules() {
   if (!state.sandbox) return;
   state.sandbox.youTakeDamage = sb.youTakeDamage;
   state.sandbox.targetsTakeDamage = sb.targetsTakeDamage;
+  state.sandbox.dummyHp = sb.dummyHp;
 }
 
 /** Labels, colors and bot brains follow the slots after a target is added or removed. */
@@ -874,6 +890,7 @@ function sandboxChanged() {
   });
   names = [...labels];
   setPlayerColors(sbSlots.map((t) => PALETTE[t.color].hex));
+  setPlayerSkins(sbSlots.map((_, i) => (i === 0 ? mySkin : DEFAULT_SKIN))); // you wear yours; dummies and bots the default
 }
 
 function spawnTarget(bot: boolean) {
@@ -898,7 +915,7 @@ function removeTarget(slot: number) {
 }
 
 /** Sandbox actions the production build has: targets, bot skill and the panel itself. */
-const PROD_SANDBOX_ACTIONS = new Set(['dummy', 'bot', 'remove', 'removeLast', 'clear', 'mode', 'level', 'collapse', 'map']);
+const PROD_SANDBOX_ACTIONS = new Set(['dummy', 'bot', 'remove', 'removeLast', 'clear', 'mode', 'level', 'collapse', 'map', 'dummyHp']);
 
 function sandboxAction(a: string) {
   if (mode !== 'practice' || !state.sandbox) return;
@@ -913,7 +930,7 @@ function sandboxAction(a: string) {
     // Practice on another map: start over there (the targets go; it's a new field).
     const list = PRACTICE_MAPS.map((m) => m.id);
     const i = Math.max(0, list.indexOf(sb.map));
-    sb.map = MAPS[arg] && arg !== 'table' ? arg : list[(i + (arg === 'prev' ? -1 : 1) + list.length) % list.length];
+    sb.map = MAPS[arg] && arg !== 'table' && arg !== 'range' ? arg : list[(i + (arg === 'prev' ? -1 : 1) + list.length) % list.length];
     saveSandbox();
     startPractice();
     return;
@@ -922,6 +939,11 @@ function sandboxAction(a: string) {
   else if (what === 'youDmg') sb.youTakeDamage = !sb.youTakeDamage;
   else if (what === 'targetDmg') sb.targetsTakeDamage = !sb.targetsTakeDamage;
   else if (what === 'fight' && (arg === 'you' || arg === 'all')) sb.botsFight = arg;
+  else if (what === 'dummyHp' && [1, 2, 3].includes(Number(arg))) {
+    sb.dummyHp = Number(arg);
+    // Standing dummies take the new health right away (topped up or cut down).
+    for (const p of state.players) if (p.dummy && p.hp > 0) p.hp = sb.dummyHp;
+  }
   else if (what === 'level' && BOT_LEVELS.includes(arg as BotLevel)) {
     sb.botLevel = arg as BotLevel;
     for (const i of brains.keys()) brains.set(i, new BotBrain(sb.botLevel));
@@ -970,7 +992,7 @@ function sandboxView(): SandboxView | null {
   return {
     targets: sbSlots.slice(1).map((t, k) => ({ label: labels[k + 1], color: PALETTE[t.color].hex, bot: t.bot, mode: t.mode, down: state.players[k + 1]?.hp <= 0 })),
     full: state.players.length >= MAX_PLAYERS,
-    youTakeDamage: sb.youTakeDamage, targetsTakeDamage: sb.targetsTakeDamage, botsFight: sb.botsFight, botLevel: sb.botLevel, speed: sb.speed,
+    youTakeDamage: sb.youTakeDamage, targetsTakeDamage: sb.targetsTakeDamage, botsFight: sb.botsFight, dummyHp: sb.dummyHp, botLevel: sb.botLevel, speed: sb.speed,
     stats: { shots: st.shots[0], hits: st.hits[0], charged: st.charged[0], longest: st.longest[0] },
     map: MAPS[state.arena.map ?? 'yard']?.name ?? 'Arena',
     free: !kbm.locked, collapsed: sb.collapsed, cam: DEV_TOOLS ? sb.cam : undefined, dev: DEV_TOOLS,
@@ -1489,8 +1511,9 @@ function applyPowerupSettings() {
   config.pickupInterval = { few: 20, normal: 14, lots: 9, old: 10 }[settings.pickupRate];
   config.pickupFirstDelay = settings.pickupRate === 'old' ? 6 : 9;
   config.pickupMax = { few: 1, normal: 2, lots: 3, old: 2 }[settings.pickupRate];
-  config.zombieDropChance = { few: 0.18, normal: 0.25, lots: 0.35, old: 0.35 }[settings.pickupRate];
-  config.zombieDropDry = settings.pickupRate === 'old' || settings.pickupRate === 'lots' ? 3 : 4;
+  // Manor zombie drops buffed 2026-12-03 (yusef): 50% a kill, never 3 dry kills in a row.
+  config.zombieDropChance = { few: 0.35, normal: 0.5, lots: 0.65, old: 0.35 }[settings.pickupRate];
+  config.zombieDropDry = { few: 3, normal: 2, lots: 1, old: 3 }[settings.pickupRate];
   config.phaseDistance = { short: 6, normal: 7, long: 8.5 }[settings.phaseDistance];
   config.phaseSlide = { slight: 0.5, short: 1.1, medium: 1.2, long: 2.2 }[settings.phaseSlideLen];
   config.phaseTime = { slight: 0.12, short: 0.16, medium: 0.21, long: 0.34 }[settings.phaseSlideLen];
@@ -1510,7 +1533,7 @@ function applyPowerupSettings() {
 
 let botStatusEl: HTMLElement | null = null;
 let botMenuSince = 0;
-let botRenames = 0;
+const botTried: string[] = []; // ?bot tab: names it already tried that were taken
 let botRoomSince = 0;
 // A hosting bot starts with whoever is there after `&wait=` seconds (default: wait for everyone).
 const BOT_WAIT = params.has('wait') ? Number(params.get('wait')) * 1000 : Infinity;
@@ -1537,7 +1560,7 @@ function botLobby(now: number) {
     if (lobby.kind === 'invite') onLobby('join', myName);
     else if (lobby.kind === 'room') {
       const me = lobby.local !== null ? lobby.slots[lobby.local] : null;
-      if (lobby.nameTaken) onLobby('rename', `Claude Bot ${++botRenames + 4}`);
+      if (lobby.nameTaken) { botTried.push(myName); myName = pickBotName(lobby.slots.flatMap((x) => (x?.name ? [x.name] : [])).concat(botTried)); onLobby('rename', myName); }
       else if (!lobby.isHost && me?.name && !me.ready) onLobby('ready');
       else if (lobby.isHost && BOT_HOST && params.has('fill') && room && room.filled < BOT_HOST) onLobby('addbot');
       else if (lobby.isHost && lobby.canStart && ((room?.filled ?? 0) >= Math.max(2, BOT_HOST) || now - botRoomSince > BOT_WAIT)) onLobby('start');
@@ -1584,7 +1607,7 @@ startHiddenTicker();
 analytics.init({ bot: BOT, touch: TOUCH, input: scheme });
 
 // Opening a match link asks for a name first, then joins.
-const showInvite = () => { lobby = { kind: 'invite', name: myName, color: myColor, photo: myPhoto, on: onLobby }; };
+const showInvite = () => { lobby = { kind: 'invite', name: myName, color: myColor, skin: mySkin, photo: myPhoto, on: onLobby }; };
 if (roomFromHash() && BOT_HOST) goOnline(roomFromHash()!, true);
 else if (roomFromHash()) {
   // The creator reloading their own tab goes straight back to waiting.

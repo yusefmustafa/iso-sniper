@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from '../src/sim/sandbox';
-import { killPlayer, SANDBOX_RESPAWN_TIME, secToTicks, step } from '../src/sim/sim';
+import { DUMMY_HP_DEFAULT, killPlayer, SANDBOX_RESPAWN_TIME, secToTicks, step } from '../src/sim/sim';
 import { emptyCommand, type Command, type GameState } from '../src/sim/types';
 
 const cmd = (over: Partial<Command> = {}): Command => ({ ...emptyCommand(), aimActive: true, ...over });
@@ -50,16 +50,31 @@ describe('practice sandbox', () => {
     const g = createSandbox(2);
     g.arena.boxes = [];
     const home = { ...g.arena.spawns[1] };
-    for (let n = 0; n < config.maxHp; n++) {
-      if (n > 0) idle(g, secToTicks(config.invulnTime) + 2);
-      shoot(g, 1);
-    }
+    shoot(g, 1); // a dummy dies in one shot by default
     expect(g.players[1].hp).toBe(0);
     expect(g.phase).toBe('playing');
     idle(g, secToTicks(SANDBOX_RESPAWN_TIME) + config.chargedHitstopFrames + 1);
-    expect(g.players[1].hp).toBe(config.maxHp);
+    expect(g.players[1].hp).toBe(DUMMY_HP_DEFAULT);
     expect(g.players[1].x).toBeCloseTo(home.x);
     expect(g.phase).toBe('playing');
+  });
+
+  it('dummies are one shot by default; the panel can give them more health; bots and you keep full health', () => {
+    expect(DUMMY_HP_DEFAULT).toBe(1);
+    const g = createSandbox(4);
+    g.arena.boxes = [];
+    expect(g.players[0].hp).toBe(config.maxHp);
+    expect(g.players[1].hp).toBe(1);
+    g.sandbox!.dummyHp = 3;
+    const d = addPlayer(g, { x: -4, z: 6 }, true)!;
+    const b = addPlayer(g, { x: -4, z: -6 }, false)!;
+    expect(g.players[d].hp).toBe(3);
+    expect(g.players[b].hp).toBe(config.maxHp);
+    shoot(g, d);
+    expect(g.players[d].hp).toBe(2); // survives the first shot
+    killPlayer(g, d, config);
+    idle(g, secToTicks(SANDBOX_RESPAWN_TIME) + config.chargedHitstopFrames + 1);
+    expect(g.players[d].hp).toBe(3); // and respawns with it
   });
 
   it('with target damage off, hits land but take no HP and give no invulnerability', () => {
@@ -68,7 +83,7 @@ describe('practice sandbox', () => {
     g.sandbox!.targetsTakeDamage = false;
     const ev = shoot(g, 1);
     expect(ev.some((e) => e.type === 'hit' && e.player === 1)).toBe(true);
-    expect(g.players[1].hp).toBe(config.maxHp);
+    expect(g.players[1].hp).toBe(DUMMY_HP_DEFAULT);
     expect(g.players[1].invulnTicks).toBe(0);
     expect(g.stats.hits[0]).toBe(1);
   });
@@ -88,7 +103,7 @@ describe('practice sandbox', () => {
     g.arena.boxes = [];
     shoot(g, 1);
     resetSandbox(g);
-    expect(g.players[1].hp).toBe(config.maxHp);
+    expect(g.players[1].hp).toBe(DUMMY_HP_DEFAULT);
     expect(g.stats.shots[0]).toBe(0);
   });
 

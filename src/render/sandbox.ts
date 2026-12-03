@@ -14,6 +14,7 @@ export interface SandboxView {
   youTakeDamage: boolean;
   targetsTakeDamage: boolean;
   botsFight: 'you' | 'all';
+  dummyHp: number;
   botLevel: 'easy' | 'normal' | 'hard';
   speed: number;
   stats: { shots: number; hits: number; charged: number; longest: number };
@@ -137,17 +138,18 @@ export class SandboxPanel {
       <p class="sub">${view.full ? 'Full: 3 targets at most.' : 'Spawns where you aim.'}</p>
       <div class="targets">${targets}</div>
       ${view.targets.length ? `<div class="grid2"><button data-a="removeLast">Remove last ${k('3')}</button><button data-a="clear">Clear all</button></div>` : ''}
-      ${view.dev ? '' : `<h4>Bots</h4>${seg('level', 'Skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], view.botLevel)}`}
+      ${seg('dummyHp', 'Dummy health', [['1', '1 shot'], ['2', '2'], ['3', '3']], String(view.dummyHp))}
+      ${view.dev ? '' : `<h4>Bots</h4>${seg('level', 'Difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], view.botLevel)}`}
       ${view.dev ? `<h4>Damage</h4>
       ${toggle('youDmg', 'You take damage', view.youTakeDamage, '4')}
       ${toggle('targetDmg', 'Targets take damage', view.targetsTakeDamage, '5')}
       <button class="row" data-a="killMe"><span>Kill me</span>${k('9')}</button>
       <h4>Bots</h4>
-      ${seg('level', 'Skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], view.botLevel)}
+      ${seg('level', 'Difficulty', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], view.botLevel)}
       ${seg('fight', 'Shoot at', [['you', 'Only you'], ['all', 'Everyone']], view.botsFight)}
       <h4>World</h4>
       <button class="row" data-a="speed"><span>Game speed</span><i class="pill ${view.speed < 1 ? 'on' : ''}">${Math.round(view.speed * 100)}%</i>${k('6')}</button>
       <button class="row" data-a="reset"><span>Reset everyone + stats</span>${k('0')}</button>
-      <div class="stats"><span><b>${acc}</b>accuracy</span><span><b>${s.hits}/${s.shots}</b>hits</span><span><b>${s.charged}</b>rail gun hits</span><span><b>${s.hits ? `${s.longest.toFixed(1)}m` : '–'}</b>longest</span></div>` : ''}`;
+      <div class="stats"><span><b>${acc}</b>accuracy</span><span><b>${s.hits}/${s.shots}</b>hits</span><span><b>${s.charged}</b>railgun hits</span><span><b>${s.hits ? `${s.longest.toFixed(1)}m` : '–'}</b>longest</span></div>` : ''}`;
   }
 }

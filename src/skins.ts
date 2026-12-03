@@ -1,0 +1,39 @@
+/**
+ * Skins (the Locker): what your character wears. Cosmetic only: never in the sim, so a skin can't
+ * change a hitbox or a match. Your pick is kept in this browser and sent to the room with your color
+ * (net/lobby.ts), so everyone sees it. The bodies are built in render/skins.ts ('raptor' is the default armor).
+ */
+export const SKINS: { id: string; name: string; blurb: string }[] = [
+  { id: 'raptor', name: 'Raptor', blurb: 'Kestrel Line armor. The default.' },
+  { id: 'cowboy', name: 'High Noon', blurb: 'Duster, spurs and a hat with a brim you could land a plane on.' },
+  { id: 'ape', name: 'Ape', blurb: 'A full silverback. With a sniper.' },
+  { id: 'hobo', name: 'Hobo', blurb: 'Everything he owns is in the bindle. And the sniper.' },
+  { id: 'santa', name: 'Santa', blurb: "He's coming to town. With a sniper." },
+  { id: 'wizard', name: 'Wizard', blurb: 'No wand. Just a sniper.' },
+  { id: 'fishbowl', name: 'Fishbowl', blurb: 'A tin robot with a goldfish at the controls.' },
+  { id: 'farmer', name: 'Farmer', blurb: 'Overalls, straw hat, zero patience for pests.' },
+  { id: 'dino', name: 'Dino', blurb: 'Sixty-six million years late to the fight.' },
+  { id: 'alien', name: 'Alien', blurb: 'Came in peace. Brought a sniper anyway.' },
+];
+export const DEFAULT_SKIN = 'raptor';
+
+/** Guns: shown in the Locker, locked until rifle customization lands. */
+export const GUNS: { id: string; name: string; locked: boolean }[] = [
+  { id: 'rail', name: 'Kestrel Rifle', locked: false },
+  { id: 'locked1', name: 'Locked', locked: true },
+  { id: 'locked2', name: 'Locked', locked: true },
+  { id: 'locked3', name: 'Locked', locked: true },
+];
+
+export const isSkin = (v: unknown): v is string => typeof v === 'string' && SKINS.some((s) => s.id === v);
+/** A skin id from the network or storage, or the default. */
+export const cleanSkin = (v: unknown): string => (isSkin(v) ? v : DEFAULT_SKIN);
+export const skinName = (id: string) => SKINS.find((s) => s.id === id)?.name ?? 'Raptor';
+
+const KEY = 'snipefight:skin';
+export function loadSkin(): string {
+  try { return cleanSkin(localStorage.getItem(KEY)); } catch { return DEFAULT_SKIN; }
+}
+export function saveSkin(id: string) {
+  try { localStorage.setItem(KEY, id); } catch { /* not saved, still worn this session */ }
+}

@@ -384,12 +384,12 @@ export class Sfx {
           break;
         case 'hit':
           if (e.player === me) {
-            // You got hit: a heavy, muffled body blow, a faint ring, and the whole mix dips for a moment.
+            // You got hit: a heavy, muffled body blow, and the whole mix dips for a moment.
+            // (No ringing tone: yusef heard it as a chime on every death, 2026-12-03.)
             this.centred(() => {
               this.tone({ freq: 85, to: 30, dur: 0.45, gain: 0.95, type: 'sine' });
               this.burst({ dur: 0.22, gain: 0.7, freq: 320, q: 0.7, type: 'lowpass' });
               this.tone({ freq: 160, to: 70, dur: 0.18, gain: 0.35, type: 'square' });
-              this.tone({ freq: 3150, dur: 0.75, gain: 0.03, type: 'sine', delay: 0.06 });
             });
             this.muffle();
           } else {
@@ -609,9 +609,7 @@ export class Sfx {
           this.tone({ freq: 440, dur: 0.15, gain: 0.18, type: 'square' });
           this.tone({ freq: 440, dur: 0.15, gain: 0.18, type: 'square', delay: 0.2 });
           break;
-        case 'respawn':
-          this.tone({ freq: 330, to: 660, dur: 0.2, gain: 0.1, type: 'sine' });
-          break;
+        // 'respawn': silent. Its rising tone played right after every death and read as a chime (yusef, 2026-12-03).
         case 'matchWon': {
           if (e.timeUp) this.tone({ freq: 880, dur: 0.5, gain: 0.2, type: 'square' });
           const d = e.timeUp ? 0.45 : 0.15;

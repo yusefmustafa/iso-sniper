@@ -7,7 +7,7 @@ import { UI_FONT } from './uiFont';
 export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, grenade: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff, fpsrail: 0xff9e2c };
 /** The name tag on the floor under a power-up, where a long name would shrink too small to read. */
 const FLOOR_NAMES: Partial<Record<PowerupKind, string>> = { grenade: 'GRENADES' };
-export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'RAIL GUN', grenade: 'GRENADE LAUNCHER', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD', fpsrail: 'FPS RAILGUN' };
+export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'RAILGUN', grenade: 'GRENADE LAUNCHER', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD', fpsrail: 'FPS RAILGUN' };
 
 /** How many uses a fresh pickup gives (the pips in the HUD). */
 export const powerupUses = (kind: PowerupKind) => usesFor(kind, config);
@@ -15,14 +15,13 @@ export const powerupUses = (kind: PowerupKind) => usesFor(kind, config);
 /** One line on what it does, for the pickup pop-up and the HUD card. */
 export function powerupTagline(kind: PowerupKind): string {
   const n = powerupUses(kind);
-  const s = (w: string) => (n === 1 ? w : `${w}s`);
   if (kind === 'phase') return n === 1 ? 'Your next roll blinks' : `Next ${n} rolls blink`;
-  if (kind === 'railshot') return n === 1 ? 'Aim to charge, then a lethal beam through walls' : `${n} charged shots: lethal beams through walls`;
+  if (kind === 'railshot') return 'A lethal charge shot that goes through walls';
   if (kind === 'fpsrail') return 'Aim to scope in: first person, can\'t be hit, one lethal beam';
-  if (kind === 'grenade') return `${n} ${s('grenade')}: they land where you point, over cover`;
-  if (kind === 'ricochet') return `Next ${n} ${s('shot')} bounce off walls`;
+  if (kind === 'grenade') return 'Launch grenades in the air that explode on impact';
+  if (kind === 'ricochet') return 'Bullets that bounce off the wall';
   if (kind === 'shield') return n === 1 ? 'Blocks the next hit' : `Blocks the next ${n} hits`;
-  return n === 1 ? 'Next shot strings a deadly wire' : `Next ${n} shots string deadly wires`;
+  return 'A deadly wire trap between walls';
 }
 
 const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;

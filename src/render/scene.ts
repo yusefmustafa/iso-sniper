@@ -4,7 +4,7 @@ import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
 import { settings, shakeScale } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
-import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
+import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, shotRadius, spawnIndex, traceShot } from '../sim/sim';
 import { BRUSH_SEE, concealed, defaultArena, rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
@@ -35,6 +35,9 @@ import { shotHitsTarget } from '../sim/rangeTargets';
 
 /** Each seat's color for the current match. Everything that draws a player reads it, so changing it recolors them. */
 export const PLAYER_COLORS: number[] = PALETTE.slice(0, MAX_PLAYERS).map((c) => c.hex);
+/** Each seat's skin (src/skins.ts) for the current match. */
+export const PLAYER_SKINS: string[] = Array(MAX_PLAYERS).fill('raptor');
+export function setPlayerSkins(skins: string[]) { for (let i = 0; i < MAX_PLAYERS; i++) PLAYER_SKINS[i] = skins[i] ?? 'raptor'; }
 export function setPlayerColors(colors: number[]) { colors.slice(0, MAX_PLAYERS).forEach((c, i) => (PLAYER_COLORS[i] = c)); }
 export const AIM_HEIGHT = SHOULDER_HEIGHT; // rifle height: lasers, tracers and the mouse aim plane
 const CAM_OFFSET = new THREE.Vector3(20, 24, 20); // isometric: yaw 45 degrees (the first frame tilts it to the live 35, see render/camTune.ts)
@@ -749,6 +752,7 @@ export class GameRenderer {
     const steps: (() => void | Promise<unknown>)[] = [() => this.syncArena(state)];
     for (let i = this.views.length; i < MAX_PLAYERS; i++) steps.push(() => { if (this.views.length < MAX_PLAYERS) this.views.push(this.buildPlayer(this.views.length)); });
     if (!this.warmed) steps.push(() => { if (!this.warmed) { this.prewarm(); this.warmed = true; } });
+    steps.push(() => this.views.forEach((v, i) => v.char.wear(PLAYER_SKINS[i]))); // build the skins being worn before compiling
     steps.push(() => this.compileAll(this.scene));
     // One draw out of sight: without parallel shader compiling (Firefox, software GL) the browser finishes
     // linking the shaders and uploads the textures on the first draw, so that stall happens here too.
@@ -806,6 +810,7 @@ export class GameRenderer {
     while (this.views.length < MAX_PLAYERS) this.views.push(this.buildPlayer(this.views.length));
     if (!this.warmed) { this.prewarm(); this.warmed = true; }
     this.views.forEach((v, i) => {
+      v.char.wear(PLAYER_SKINS[i]);
       if (v.color === PLAYER_COLORS[i]) return;
       v.color = PLAYER_COLORS[i];
       v.char.recolor(v.color);
@@ -1016,7 +1021,7 @@ export class GameRenderer {
       const p = state.players[i];
       g.visible = camTune.hitboxes && !!p && p.hp > 0;
       if (!g.visible) return;
-      const r = hitRadius(p);
+      const r = shotRadius(p);
       g.position.set(pos[i].x, AIM_HEIGHT, pos[i].z);
       (g.children[0] as THREE.Mesh).scale.set(r, r, 1);
       (g.children[1] as THREE.Mesh).scale.set(r, r, 1);

@@ -29,7 +29,10 @@ export interface ReelOptions {
   signal?: AbortSignal;
 }
 
-const FPS = 30;
+/** Frames per second: 60 on computers, 30 on phones (lighter to make). Slow motion is drawn at the full rate, in between sim ticks. */
+const fpsFor = (light: boolean) => (light ? 30 : 60);
+/** The whole reel, sound included, stays under this: Discord's free upload limit is 10 MB. */
+const MAX_BYTES = 8_800_000;
 const END_CARD = 2.2; // seconds
 const PREROLL = 40; // frames run (and drawn, not kept) before each clip so the scene is settled
 
@@ -38,9 +41,12 @@ export const reelSupported = () => typeof VideoEncoder !== 'undefined' && typeof
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function pickVideoCodec(w: number, h: number): Promise<{ config: VideoEncoderConfig; muxer: 'avc' | 'vp9' } | null> {
-  const base = { width: w, height: h, framerate: FPS, bitrate: w >= 1280 ? 2_200_000 : 1_300_000 }; // about 9 MB for a full 30 s series reel: under Discord's 10 MB upload limit
-  const tries: [string, 'avc' | 'vp9'][] = [['avc1.4d401f', 'avc'], ['avc1.42001f', 'avc'], ['vp09.00.31.08', 'vp9']];
+async function pickVideoCodec(w: number, h: number, fps: number, bitrate: number): Promise<{ config: VideoEncoderConfig; muxer: 'avc' | 'vp9' } | null> {
+  const base = { width: w, height: h, framerate: fps, bitrate };
+  // H.264 level 4.0 for 720p at 60 fps (3.1 tops out at 30), then VP9.
+  const tries: [string, 'avc' | 'vp9'][] = fps > 30
+    ? [['avc1.4d4028', 'avc'], ['avc1.42e028', 'avc'], ['vp09.00.40.08', 'vp9']]
+    : [['avc1.4d401f', 'avc'], ['avc1.42001f', 'avc'], ['vp09.00.31.08', 'vp9']];
   for (const [codec, muxer] of tries) {
     const config: VideoEncoderConfig = { ...base, codec, ...(muxer === 'avc' ? { avc: { format: 'avc' } } : {}) } as VideoEncoderConfig;
     try { if ((await VideoEncoder.isConfigSupported(config)).supported) return { config, muxer }; } catch { /* next */ }
@@ -58,7 +64,6 @@ async function pickAudioCodec(): Promise<{ config: AudioEncoderConfig; muxer: 'a
   return null;
 }
 
-interface Banner { at: number; by: number; shownAt?: number }
 
 /**
  * Draws the picked clips again from the recording with a second, off-screen renderer (the game's own
@@ -67,13 +72,16 @@ interface Banner { at: number; by: number; shownAt?: number }
  */
 export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOptions): Promise<Reel> {
   const w = opts.light ? 854 : 1280, h = opts.light ? 480 : 720;
-  const video = await pickVideoCodec(w, h);
+  const FPS = fpsFor(opts.light);
+  const tickRate = rec.config.tickRate;
+  const total = clips.reduce((t, c) => t + clipSeconds(c, tickRate), 0) + END_CARD;
+  // As sharp as the size limit allows for this length (and no more than looks good).
+  const bitrate = Math.max(800_000, Math.min(opts.light ? 2_500_000 : 4_500_000, Math.floor((MAX_BYTES * 8) / total) - 160_000));
+  const video = await pickVideoCodec(w, h, FPS, bitrate);
   if (!video) throw new Error('This browser can\'t make videos.');
   const audio = await pickAudioCodec();
   await uiFontReady;
   const logo = await logoImage('#ffffff');
-  const tickRate = rec.config.tickRate;
-  const total = clips.reduce((t, c) => t + clipSeconds(c, tickRate), 0) + END_CARD;
   const totalFrames = Math.ceil(total * FPS);
 
   const muxer = new Muxer({
@@ -136,7 +144,8 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
         if (f % 2 === 0) renderer.render(s, prev, 1, 2 / tickRate, s.hitstop > 0);
       }
       // Each kill's caption is just the name of who got it (yusef, 2026-12-03). The map getting someone has none.
-      const banners: Banner[] = clip.kills.filter((k) => k.by !== k.victim).map((k) => ({ at: k.frame, by: k.by }));
+      // The player making the play: their name stays up for the whole clip (yusef, 2026-12-03), no pop per kill.
+      const maker = clip.kills.find((k) => k.by !== k.victim)?.by ?? null;
       const slowFrom = clip.kills.map((k) => k.frame - SLOW_FROM);
       let t = clip.start; // sim time shown (fractional frames)
       let simFrame = clip.start; // frames stepped so far
@@ -160,13 +169,7 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
         drawTags(ctx, renderer, s, opts.names, u);
         const since = (frameNo - clipStartOut) / FPS;
         if (since < 1.4 && mapName) drawMapLabel(ctx, mapName, s, since, u);
-        // The newest kill's caption replaces the one before it.
-        for (const b of banners) if (t >= b.at && b.shownAt === undefined) b.shownAt = frameNo;
-        const shown = banners.filter((b) => b.shownAt !== undefined).pop();
-        if (shown) {
-          const age = (frameNo - shown.shownAt!) / FPS;
-          if (age < 2.2) drawBanner(ctx, shown, opts.names, age, w, h, u);
-        }
+        if (maker !== null) drawPlayer(ctx, maker, opts.names, since, w, h, u);
         drawWatermark(ctx, logo, w, h, u);
         if (!poster && posterAt === clip && t >= clip.kills[0].frame) poster = await new Promise<Blob | null>((r) => out.toBlob(r, 'image/jpeg', 0.88));
         await emit();
@@ -235,15 +238,14 @@ function drawMapLabel(ctx: CanvasRenderingContext2D, map: string, s: GameState, 
   ctx.restore();
 }
 
-function drawBanner(ctx: CanvasRenderingContext2D, b: Banner, names: string[], age: number, w: number, h: number, u: number) {
-  const fadeIn = Math.min(1, age / 0.12), fadeOut = Math.min(1, (2.2 - age) / 0.35);
-  const pop = 1 + 0.25 * Math.max(0, 1 - age / 0.15);
+/** The name of the player making the play, steady for the whole clip (a short fade in at its start). */
+function drawPlayer(ctx: CanvasRenderingContext2D, by: number, names: string[], age: number, w: number, h: number, u: number) {
   ctx.save();
-  ctx.globalAlpha = Math.max(0, Math.min(fadeIn, fadeOut));
+  ctx.globalAlpha = Math.min(1, age / 0.25);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.font = `700 ${Math.round(60 * u * pop)}px ${UI_FONT}`;
-  shadowText(ctx, (names[b.by] ?? '').toUpperCase(), w / 2, h * 0.84, cssHex(PLAYER_COLORS[b.by] ?? 0xffffff), 12);
+  ctx.font = `700 ${Math.round(52 * u)}px ${UI_FONT}`;
+  shadowText(ctx, (names[by] ?? '').toUpperCase(), w / 2, h * 0.86, cssHex(PLAYER_COLORS[by] ?? 0xffffff), 12);
   ctx.restore();
 }
 

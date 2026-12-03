@@ -25,6 +25,7 @@ export const config = {
   sprintShotPause: 0.35, // a hipfire shot interrupts a sprint for this long
   playerRadius: 0.4,
   kneelRadius: 0.3,
+  shotHitPad: 0.05, // bullets hit bodies this much wider than they stand (0.45 m standing, 0.35 kneeling; 2026-12-03, yusef: hitboxes a bit slim). Movement and collisions keep playerRadius.
 
   // Roll
   rollDistance: 5.25, // same roll time, so the roll is 5% faster
@@ -68,8 +69,8 @@ export const config = {
   pickupInterval: 14, // then one more every this many seconds
   pickupMax: 2, // at most this many on the floor at once
   pickupLifetime: 25, // an untaken power-up pops after this long
-  zombieDropChance: 0.25, // Haunted Manor: chance a zombie kill drops a power-up (was 0.35)
-  zombieDropDry: 4, // ...and never more than this many kills in a row drop nothing (was 3)
+  zombieDropChance: 0.5, // Haunted Manor: chance a zombie kill drops a power-up (yusef 2026-12-03 buff; was 0.25)
+  zombieDropDry: 2, // ...and never more than this many kills in a row drop nothing (was 4)
   pickupRadius: 0.55, // bubble radius; touching it with your body takes it
   pickupPadRespawn: 2, // practice: a taken pad refills after this long
   phaseCharges: 3, // Phase: your next this-many rolls are blinks (was 5 until 2026-11-29)

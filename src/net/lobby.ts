@@ -4,6 +4,7 @@ import { PROTOCOL_VERSION, type BotLevelName, type NetMessage, type StartSlot, t
 import type { Mesh } from './mesh';
 import { cleanName, nameError, sameName } from './names';
 import { freeColor, isColor } from '../colors';
+import { cleanSkin, isSkin } from '../skins';
 import { balanceTeams, TEAM_DEAL } from '../sim/teams';
 
 export interface MatchSetup {
@@ -33,7 +34,16 @@ export interface LobbyCallbacks {
   onError(why: string, full?: boolean): void;
 }
 
-export const BOT_NAMES = ['Claude Bot', 'Claude Bot 2', 'Claude Bot 3', 'Claude Bot 4', 'Claude Bot 5', 'Claude Bot 6'];
+/** Bots get ordinary first names (yusef 2026-12-03); in a match they show as "Name (bot)". */
+export const BOT_NAMES = [
+  'Marcus', 'Jade', 'Tobi', 'Elena', 'Ravi', 'Nora', 'Diego', 'Mei', 'Sam', 'Priya', 'Owen', 'Lena',
+  'Kofi', 'Ines', 'Hugo', 'Zara', 'Felix', 'Amara', 'Theo', 'Yuki', 'Mateo', 'Sofia', 'Jonah', 'Leila',
+];
+/** A random bot name nobody in `taken` uses. */
+export const pickBotName = (taken: string[], rand: () => number = Math.random) => {
+  const free = BOT_NAMES.filter((n) => !taken.some((t) => sameName(t, n)));
+  return free.length ? free[Math.floor(rand() * free.length)] : `Bot ${taken.length + 1}`;
+};
 export const FULL_MESSAGE = 'This match already has six players. Ask for a new link, or create your own match.';
 export const PLAYING_MESSAGE = 'That match has already started. Ask for a new link, or create your own match.';
 
@@ -57,7 +67,7 @@ export class MatchLobby {
   private name: string;
   private unsub: () => void;
 
-  constructor(private mesh: Mesh, private opts: { creator: boolean; name: string; config: Config; color?: number; rules?: MatchRules; lateJoin?: boolean }, private cb: LobbyCallbacks) {
+  constructor(private mesh: Mesh, private opts: { creator: boolean; name: string; config: Config; color?: number; skin?: string; rules?: MatchRules; lateJoin?: boolean }, private cb: LobbyCallbacks) {
     this.name = cleanName(opts.name);
     this.unsub = mesh.onMessage((from, m) => this.receive(from, m));
     // The mesh can't unsubscribe these, so a closed room ignores them (a rejoin closes the room and plays on).
@@ -68,7 +78,7 @@ export class MatchLobby {
       this.hostId = mesh.selfId;
       this.state.local = 0;
       this.state.hostFound = true;
-      this.state.slots[0] = { name: this.name, peer: mesh.selfId, bot: null, ready: true, linked: true, color: freeColor([], opts.color ?? 0) };
+      this.state.slots[0] = { name: this.name, peer: mesh.selfId, bot: null, ready: true, linked: true, color: freeColor([], opts.color ?? 0), skin: cleanSkin(opts.skin) };
       this.dealTeams();
     }
     for (const id of mesh.peers()) this.hello(id);
@@ -113,6 +123,22 @@ export class MatchLobby {
     this.opts.color = color;
     if (this.isHost) { this.takeColor(this.mesh.selfId, color); return; }
     if (this.hostId) this.mesh.sendReliable(this.hostId, { t: 'color', color });
+  }
+
+  /** Pick our skin. Anyone can wear any skin, so the host just passes it on. */
+  setSkin(skin: string) {
+    if (!isSkin(skin) || this.state.local === null || this.started) return;
+    this.opts.skin = skin;
+    if (this.isHost) { this.takeSkin(this.mesh.selfId, skin); return; }
+    if (this.hostId) this.mesh.sendReliable(this.hostId, { t: 'skin', skin });
+  }
+
+  /** Host: dress a player in the skin they picked. */
+  private takeSkin(peer: string, skin: unknown) {
+    const i = this.state.slots.findIndex((s) => s?.peer === peer);
+    if (i < 0 || !isSkin(skin)) return;
+    this.state.slots[i]!.skin = skin;
+    this.broadcast();
   }
 
   private takenColors(except: number) { return this.state.slots.flatMap((s, i) => (s && i !== except ? [s.color] : [])); }
@@ -165,7 +191,7 @@ export class MatchLobby {
     if (!this.isHost || this.started) return;
     const i = this.state.slots.findIndex((s) => !s);
     if (i < 0) return;
-    const name = BOT_NAMES.find((n) => !this.state.slots.some((s) => s?.name && sameName(s.name, n)))!;
+    const name = pickBotName(this.state.slots.flatMap((s) => (s?.name ? [s.name] : [])));
     this.state.slots[i] = { name, peer: null, bot: level, ready: true, linked: true, color: freeColor(this.takenColors(i), i) };
     this.dealTeams();
     this.broadcast();
@@ -185,7 +211,7 @@ export class MatchLobby {
     this.started = true;
     // Seats are packed in order, so a 3-player match is slots 0..2.
     const seated = this.state.slots.filter((s): s is LobbySlot => !!s);
-    const slots: StartSlot[] = seated.map((s) => ({ name: s.name, owner: s.bot ? this.mesh.selfId : s.peer!, bot: s.bot, color: s.color }));
+    const slots: StartSlot[] = seated.map((s) => ({ name: s.name, owner: s.bot ? this.mesh.selfId : s.peer!, bot: s.bot, color: s.color, skin: cleanSkin(s.skin) }));
     // A team match carries each player's team (by slot) in the rules, so the sim knows who's on whose side.
     const rules: MatchRules = { ...this.state.rules, ...(this.state.rules.teams ? { team: seated.map((s) => s.team ?? 0) } : {}) };
     this.startMsg = { t: 'start', v: PROTOCOL_VERSION, seed: this.seed, config: this.opts.config, rules, slots };
@@ -197,7 +223,7 @@ export class MatchLobby {
   }
 
   private hello(to: string) {
-    this.mesh.sendReliable(to, { t: 'hello', v: PROTOCOL_VERSION, host: this.opts.creator, name: this.name, color: this.opts.color });
+    this.mesh.sendReliable(to, { t: 'hello', v: PROTOCOL_VERSION, host: this.opts.creator, name: this.name, color: this.opts.color, skin: this.opts.skin });
   }
 
   private emit() {
@@ -298,7 +324,7 @@ export class MatchLobby {
         if (!this.state.slots.some((s) => s?.peer === from)) {
           const i = this.state.slots.findIndex((s) => !s);
           if (i < 0) { this.mesh.sendReliable(from, { t: 'full' }); return; }
-          this.state.slots[i] = { name: '', peer: from, bot: null, ready: false, linked: false, color: freeColor(this.takenColors(i), m.color ?? i) };
+          this.state.slots[i] = { name: '', peer: from, bot: null, ready: false, linked: false, color: freeColor(this.takenColors(i), m.color ?? i), skin: cleanSkin(m.skin) };
           this.dealTeams();
         }
         this.takeName(from, m.name);
@@ -309,6 +335,9 @@ export class MatchLobby {
         return;
       case 'color':
         if (this.isHost && !this.started) this.takeColor(from, m.color);
+        return;
+      case 'skin':
+        if (this.isHost && !this.started) this.takeSkin(from, m.skin);
         return;
       case 'team': {
         const i = this.state.slots.findIndex((s) => s?.peer === from);
@@ -336,7 +365,7 @@ export class MatchLobby {
           const s = m.slots[i];
           if (!s) return null;
           const name = s.name && !nameError(s.name) ? cleanName(s.name) : '';
-          return { name, peer: s.peer ? String(s.peer) : null, bot: s.bot ? (['easy', 'normal', 'hard'].includes(s.bot) ? s.bot : 'normal') : null, ready: !!s.ready, linked: !!s.linked, color: isColor(s.color) ? s.color : i,
+          return { name, peer: s.peer ? String(s.peer) : null, bot: s.bot ? (['easy', 'normal', 'hard'].includes(s.bot) ? s.bot : 'normal') : null, ready: !!s.ready, linked: !!s.linked, color: isColor(s.color) ? s.color : i, skin: cleanSkin(s.skin),
             ...(Number.isInteger(s.team) && s.team! >= 0 && s.team! < 3 ? { team: s.team } : {}) };
         });
         this.state.rules = cleanRules(m.rules);
@@ -355,7 +384,7 @@ export class MatchLobby {
         this.started = true;
         this.stop();
         const slots = m.slots.slice(0, MAX_PLAYERS).map((s, i) => ({
-          name: s.name && !nameError(s.name) ? cleanName(s.name) : `Player ${i + 1}`, owner: String(s.owner), bot: s.bot, color: isColor(s.color) ? s.color : i,
+          name: s.name && !nameError(s.name) ? cleanName(s.name) : `Player ${i + 1}`, owner: String(s.owner), bot: s.bot, color: isColor(s.color) ? s.color : i, skin: cleanSkin(s.skin),
         }));
         this.cb.onStart({ seed: m.seed, config: m.config, rules: cleanRules(m.rules), slots, self: this.mesh.selfId, host: from, local });
         return;

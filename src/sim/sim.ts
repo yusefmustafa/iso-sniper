@@ -56,10 +56,17 @@ export const spawnIndex = (id: number, state: Pick<GameState, 'arena' | 'round'>
 export const startHp = (state: Pick<GameState, 'rules' | 'sandbox'>, cfg: Config = defaultConfig) =>
   state.sandbox ? cfg.maxHp : state.rules.mode === 'hp' ? state.rules.hp : 1;
 
+/** Practice dummies die in one shot unless the sandbox panel picks more health. */
+export const DUMMY_HP_DEFAULT = 1;
+
+/** Health this player starts (and respawns) with: a Practice dummy has its own, everyone else startHp. */
+export const playerStartHp = (state: Pick<GameState, 'rules' | 'sandbox'>, dummy: boolean, cfg: Config = defaultConfig) =>
+  state.sandbox && dummy ? state.sandbox.dummyHp ?? DUMMY_HP_DEFAULT : startHp(state, cfg);
+
 export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Config): PlayerState {
   const s = state.arena.spawns[spawnIndex(id, state)];
   return {
-    id, x: s.x, z: s.z, vx: 0, vz: 0, aim: s.aim, hp: startHp(state, cfg),
+    id, x: s.x, z: s.z, vx: 0, vz: 0, aim: s.aim, hp: playerStartHp(state, dummy, cfg),
     stance: 'normal', ads: false, adsTicks: 0, boltTicks: 0, boltTotalTicks: 1, gunRaiseTicks: 0,
     rollTicks: 0, rollTotalTicks: 1, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
@@ -122,6 +129,9 @@ export function resetRound(state: GameState, cfg: Config = defaultConfig) {
 
 export const hitRadius = (p: PlayerState, cfg: Config = defaultConfig) =>
   p.stance === 'kneel' ? cfg.kneelRadius : cfg.playerRadius;
+
+/** How wide a body is to a bullet: its body plus shotHitPad (bodies keep hitRadius for moving and bumping). */
+export const shotRadius = (p: PlayerState, cfg: Config = defaultConfig) => hitRadius(p, cfg) + cfg.shotHitPad;
 
 /**
  * The Rail Gun (power-up) shot only charges in its kneel: holding a Rail Gun, Aim drops you into a
@@ -697,7 +707,7 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
   const found: { id: number; t: number }[] = [];
   for (const o of state.players) {
     if (o.id === shooter || o.hp <= 0 || allies(state, shooter, o.id)) continue; // shots pass through teammates
-    const r = hitRadius(o, cfg);
+    const r = shotRadius(o, cfg);
     let t = rayToCircle(ox, oz, dx, dz, o.x, o.z, r);
     if (t === Infinity && beam > 0) {
       // Only the beam's edge reaches them: it counts if the line from the muzzle to their body is clear.

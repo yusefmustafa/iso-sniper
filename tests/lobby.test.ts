@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../src/config';
 import { loopbackMesh } from '../src/net/mesh';
-import { FULL_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from '../src/net/lobby';
+import { BOT_NAMES, FULL_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from '../src/net/lobby';
 import { nameError, sameName } from '../src/net/names';
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -101,10 +101,14 @@ describe('lobby', () => {
     lobbies[0].addBot('hard');
     lobbies[0].addBot('easy');
     run();
-    expect(namesOf(st[1])).toEqual(['Host', 'Ann', 'Claude Bot', 'Claude Bot 2', null, null]);
+    const [b1, b2] = namesOf(st[1]).slice(2, 4) as string[];
+    expect(BOT_NAMES).toContain(b1);
+    expect(BOT_NAMES).toContain(b2);
+    expect(b1).not.toBe(b2);
+    expect(namesOf(st[1])).toEqual(['Host', 'Ann', b1, b2, null, null]);
     lobbies[0].removeBot(2);
     run();
-    expect(namesOf(st[1])).toEqual(['Host', 'Ann', 'Claude Bot 2', null, null, null]);
+    expect(namesOf(st[1])).toEqual(['Host', 'Ann', b2, null, null, null]);
     lobbies[1].setReady(true);
     run();
     lobbies[0].start();
@@ -216,5 +220,29 @@ describe('match rules', () => {
     run();
     expect(started[0]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 10, map: 'range' });
     expect(started[1]!.rules).toEqual(started[0]!.rules);
+  });
+});
+
+describe('player skins', () => {
+  it('everyone sees each other\'s skin, two players can wear the same one, junk is the default, the start carries them', () => {
+    const { lobbies: [host, a, b], st, started, run, net } = room(['Yusef', 'Ann', 'Bob']);
+    run();
+    const skins = (s: LobbyState | null) => s!.slots.filter(Boolean).map((x) => x!.skin);
+    expect(skins(st[2])).toEqual(['raptor', 'raptor', 'raptor']);
+    host.setSkin('santa');
+    a.setSkin('ape');
+    b.setSkin('ape'); // skins aren't exclusive
+    run();
+    expect(skins(st[1])).toEqual(['santa', 'ape', 'ape']);
+    a.setSkin('not-a-skin'); // ignored
+    net.meshes[2].sendReliable(net.meshes[0].selfId, { t: 'skin', skin: '<img>' }); // refused by the host
+    run();
+    expect(skins(st[2])).toEqual(['santa', 'ape', 'ape']);
+    host.addBot('normal');
+    a.setReady(true); b.setReady(true);
+    run();
+    host.start();
+    run();
+    expect(started[1]!.slots.map((x) => x.skin)).toEqual(['santa', 'ape', 'ape', 'raptor']);
   });
 });

@@ -4,10 +4,13 @@ import type { LobbySlot } from '../net/lobby';
 import { MAPS } from '../sim/arena';
 import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, SERIES_WINS, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
 import { iconUrl, POWERUP_COLORS, POWERUP_NAMES, powerupTagline, powerupUses } from './powerIcons';
-import { startHp } from '../sim/sim';
+import { playerStartHp } from '../sim/sim';
+import { hotTier } from '../sim/hot';
+import { StreakHud } from './streakHud';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE } from '../colors';
+import { GUNS, SKINS, skinName } from '../skins';
 import { photoFromFile } from '../profile';
 import { logoSvg } from './logo';
 import { playLogoIntro } from './logoIntro';
@@ -71,8 +74,8 @@ import { GROUP_NAMES, groupOf, eightPower, eightTeam } from '../sim/eightball';
 
 type On = (id: string, value?: string) => void;
 export type LobbyView =
-  | { kind: 'menu'; name: string; color: number; photo: string | null; message?: string; on: On }
-  | { kind: 'invite'; name: string; color: number; photo: string | null; message?: string; on: On } // opened someone's link
+  | { kind: 'menu'; name: string; color: number; skin: string; photo: string | null; message?: string; on: On }
+  | { kind: 'invite'; name: string; color: number; skin: string; photo: string | null; message?: string; on: On } // opened someone's link
   | { kind: 'connecting'; status: string; on: On }
   | {
       kind: 'room'; link: string | null; code: string | null; local: number | null; slots: (LobbySlot | null)[]; hostFound: boolean;
@@ -108,8 +111,8 @@ export function rulesSummary(r: MatchRules): { title: string; ffa: boolean; team
     return {
       title: 'Blitz', ffa: !teams, teams, facts: [['Win', `first to ${SERIES_WINS} games`], ['Time limit', `${time} each`], ['First map', where]],
       detail: teams
-        ? `A new map every game: the first, then random ones. Every shot kills and you respawn; the team with the most kills wins the game. First team to win ${SERIES_WINS} games wins the Blitz.${teamNote}`
-        : `A new map every game: the first, then random ones. Every shot kills and you respawn; most kills wins the game. First to win ${SERIES_WINS} games wins the Blitz.`,
+        ? `One-shot, one kill. First team to win ${SERIES_WINS} games wins.`
+        : `One-shot, one kill. First to win ${SERIES_WINS} games wins.`,
     };
   }
   if (r.mode === 'pool') return { title: 'Pool Brawl', ffa: true, teams: 0, facts: [['Time limit', time]], detail: 'Shoot balls into pockets: a point for each of yours that drops. One shot kills (a point), and they come back where they fell. Fast balls slam players, maybe into a pocket. Clear your balls, then sink the 8 to win.' };
@@ -178,6 +181,15 @@ const colorButton = (current: number, label?: string) => {
     <i aria-hidden="true"></i>${label ? `<span>${label}</span><small aria-hidden="true">▾</small>` : ''}</button>`;
 };
 
+/** Front screen: one button for your whole look, your color's dot and your skin's name. It opens the Locker. */
+const lookButton = (color: number, skin: string) => {
+  const c = PALETTE[color] ?? PALETTE[0];
+  return `<button class="color-btn look" data-id="colorpanel" style="--c:${hex(c.hex)}" aria-haspopup="dialog" title="Change your look"
+    aria-label="Change your look (${c.name}, ${escapeHtml(skinName(skin))})"><i aria-hidden="true"></i><span>${escapeHtml(skinName(skin))}</span><small aria-hidden="true">▾</small></button>`;
+};
+/** A Locker card's picture: the skin in your color (public/skins, made by tools/skin-thumbs.cjs). */
+const skinSrc = (id: string, color: number) => `skins/${id}-${PALETTE[color] ? color : 0}.webp`;
+
 /**
  * A round profile picture. Without a photo: the first letter of the name (or a
  * camera hint when `hint` is set). `photo` is checked by isPhoto before it gets here.
@@ -218,7 +230,9 @@ export class Hud {
   private heldEl: HTMLElement; // your power-ups, bottom center
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
-  /** Phones: "this is you" after a respawn or a fresh start, a ring that closes in on your feet. */
+  private streak: StreakHud;
+  private lastTier: number[] = []; // per player hot streak tier, to announce a new one
+  /** "This is you" after a respawn or a fresh start, a white ring that closes in on your feet. */
   private youRing!: HTMLElement;
   private youAlive = false;
   private youPhase: string | null = null;
@@ -227,7 +241,7 @@ export class Hud {
   /** The color panel: open over the lobby; what it needs to draw itself. */
   private colorPanel: HTMLElement;
   private colorOpen = false;
-  private colorCtx: { current: number; taken: number[]; stageIndex: number; on: On } | null = null;
+  private colorCtx: { current: number; skin: string; taken: number[]; stageIndex: number; on: On } | null = null;
 
   constructor(parent: HTMLElement) {
     if (isTouchDevice()) this.scheme = 'touch';
@@ -237,6 +251,7 @@ export class Hud {
     } catch { /* no storage */ }
     this.root = el('div', 'hud', parent);
     this.score = el('div', 'score', this.root);
+    this.streak = new StreakHud(this.root);
     this.banner = el('div', 'banner', this.root);
     this.sub = el('div', 'banner-sub', this.root);
     this.waitNote = el('div', 'wait-note', this.root);
@@ -252,7 +267,7 @@ export class Hud {
     this.lobbyWrap.addEventListener('click', (e) => { if (e.target === this.lobbyWrap) this.lobbyWrap.classList.remove('show-controls'); });
     this.colorPanel = el('div', 'color-panel', this.lobbyWrap);
     this.colorPanel.setAttribute('role', 'dialog');
-    this.colorPanel.setAttribute('aria-label', 'Pick your color');
+    this.colorPanel.setAttribute('aria-label', 'Locker: your color and skin');
     this.colorPanel.hidden = true;
     // Tapping anywhere else, or Esc, closes it.
     document.addEventListener('pointerdown', (e) => {
@@ -293,6 +308,7 @@ export class Hud {
     this.tags.forEach((p) => (p.style.display = 'none'));
     this.heldEl.style.display = 'none';
     this.lastHeld = [];
+    this.lastTier = [];
     this.net.style.display = 'none';
     this.stage.tick(performance.now());
     // Re-render only when something other than the typed name changes, so the text box keeps focus.
@@ -305,9 +321,9 @@ export class Hud {
       <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
       <p class="name-error"></p>${btn(action, label, true)}`;
     // Front screen and invite: your character with its color button under it; photo (tap to change) and name beside it.
-    const profileBox = (name: string, action: string, color: number, photo: string | null) => `
+    const profileBox = (name: string, action: string, color: number, skin: string, photo: string | null) => `
       <div class="profile">
-        <div class="model"><div class="stage" style="--c:${hex(PALETTE[color]?.hex ?? 0xffffff)}"></div>${colorButton(color)}</div>
+        <div class="model"><div class="stage" style="--c:${hex(PALETTE[color]?.hex ?? 0xffffff)}"></div><div class="looks">${lookButton(color, skin)}</div></div>
         <div class="who">
           <label class="eyebrow" for="name">Your name</label>
           <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
@@ -320,15 +336,15 @@ export class Hud {
     const footer = `<div class="foot"><button data-id="controls" class="linkish">Controls</button><button data-id="stats" class="linkish">Stats</button><button data-id="settings" class="linkish">Settings</button></div>`;
     let body = '';
     if (view.kind === 'menu') {
-      body = `<p class="tag">Fast-paced arena shooter. Snipe your friends.</p>
-        ${profileBox(view.name, 'create', view.color, view.photo)}
+      body = `<p class="tag">Fast-paced arena shooter.</p>
+        ${profileBox(view.name, 'create', view.color, view.skin, view.photo)}
         <div class="acts">${btn('create', 'Create online match', true)}<div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Practice')}</div></div>
         ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
         ${modeAllowed('eight') ? `<button data-id="eightpractice" class="linkish pool-practice">New: practice 8-Ball vs a bot</button>` : ''}
         <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
     } else if (view.kind === 'invite') {
-      body = `<p class="tag invite">You've been invited to a match.</p>${profileBox(view.name, 'join', view.color, view.photo)}<div class="acts">${btn('join', 'Join match', true)}${btn('cancel', 'Back')}</div>
+      body = `<p class="tag invite">You've been invited to a match.</p>${profileBox(view.name, 'join', view.color, view.skin, view.photo)}<div class="acts">${btn('join', 'Join match', true)}${btn('cancel', 'Back')}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
     } else if (view.kind === 'connecting') {
       body = `<p class="status"><span class="wait">${escapeHtml(view.status)}</span></p>${btn('cancel', 'Back')}`;
@@ -487,19 +503,22 @@ export class Hud {
   private setupStage(view: LobbyView) {
     const host = this.join.querySelector<HTMLElement>('.stage');
     let colors: number[] = [];
+    let skins: string[] = [];
     this.colorCtx = null;
     if (view.kind === 'menu' || view.kind === 'invite') {
       colors = [view.color];
-      this.colorCtx = { current: view.color, taken: [], stageIndex: 0, on: view.on };
+      skins = [view.skin];
+      this.colorCtx = { current: view.color, skin: view.skin, taken: [], stageIndex: 0, on: view.on };
     } else if (view.kind === 'room') {
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
       colors = seated.map(({ s }) => (view.rules.teams ? TEAM_COLOR[s.team ?? 0] ?? s.color : s.color)); // a team match shows team colors
+      skins = seated.map(({ s }) => s.skin ?? 'raptor');
       const k = seated.findIndex(({ i }) => i === view.local);
       if (k >= 0) {
-        this.colorCtx = { current: seated[k].s.color, taken: seated.filter((_, j) => j !== k).map(({ s }) => s.color), stageIndex: k, on: view.on };
+        this.colorCtx = { current: seated[k].s.color, skin: seated[k].s.skin ?? 'raptor', taken: seated.filter((_, j) => j !== k).map(({ s }) => s.color), stageIndex: k, on: view.on };
       }
     }
-    this.stage.setPlayers(colors.map((c) => PALETTE[c]?.hex ?? 0xffffff));
+    this.stage.setPlayers(colors.map((c) => PALETTE[c]?.hex ?? 0xffffff), skins);
     if (host) this.stage.mount(host);
     if (!this.colorCtx || !this.join.querySelector('.color-btn')) this.closeColors();
     else if (this.colorOpen) this.renderColors();
@@ -520,21 +539,49 @@ export class Hud {
     this.stage.setPreview(null);
   }
 
-  /** Eight big swatches (names only in the tooltip); colors other players have are crossed out. Hovering one tries it on your character. */
+  /**
+   * The Locker, one control for your whole look: your color on top (big swatches, names in the tooltip, colors
+   * other players have crossed out), then every skin as a card drawn in that color, then guns (locked until
+   * rifle customization lands). Picking a color repaints the cards; hovering a color or a skin tries it on your
+   * character. Picks keep the Locker open; Done, Esc or a tap outside closes it.
+   */
   private renderColors() {
     const ctx = this.colorCtx;
     if (!ctx) return;
-    this.colorPanel.innerHTML = `<div class="color-grid" role="radiogroup" aria-label="Your color">${PALETTE.map((c, i) => {
+    const scroll = this.colorPanel.querySelector('.locker-body')?.scrollTop ?? 0;
+    const cur = PALETTE[ctx.current] ?? PALETTE[0];
+    const colors = `<div class="color-grid" role="radiogroup" aria-label="Player color">${PALETTE.map((c, i) => {
       const taken = ctx.taken.includes(i) && i !== ctx.current;
       return `<button data-color="${i}" style="--c:${hex(c.hex)}" role="radio" aria-checked="${i === ctx.current}" ${taken ? 'disabled' : ''}
         title="${c.name}${taken ? ' (taken)' : ''}" aria-label="${c.name}${taken ? ' (taken)' : ''}"><i></i></button>`;
     }).join('')}</div>`;
+    const skins = `<div class="skin-grid" role="radiogroup" aria-label="Your skin">${SKINS.map((k) =>
+      `<button data-skin="${k.id}" role="radio" aria-checked="${k.id === ctx.skin}" title="${escapeHtml(k.blurb)}"><img src="${skinSrc(k.id, ctx.current)}" alt="" draggable="false" /><span>${escapeHtml(k.name)}</span></button>`).join('')}</div>`;
+    const guns = `<div class="skin-grid guns" aria-label="Guns (coming soon)">${GUNS.map((g) =>
+      `<div class="gun${g.locked ? ' locked' : ''}" aria-disabled="${g.locked}" ${g.locked ? 'title="Gun skins are coming soon"' : 'aria-current="true"'}>${g.locked
+        ? '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>'
+        : '<svg class="rifle" viewBox="0 0 64 24" aria-hidden="true"><path d="M2 11h7l2-3h20l2-3h10v3h6v2h12v3H50v2h-6l-3 5h-6l2-5H22l-6 7H8l3-7H2z"/></svg>'}<span>${escapeHtml(g.name)}</span></div>`).join('')}</div>`;
+    this.colorPanel.style.setProperty('--c', hex(cur.hex));
+    this.colorPanel.innerHTML = `<div class="locker-head"><p class="locker-title">Your look</p><span class="locker-now"><i></i>${escapeHtml(cur.name)} · ${escapeHtml(skinName(ctx.skin))}</span>
+      <button class="locker-done" data-done>Done</button></div>
+      <div class="locker-body"><p class="eyebrow">Player Color</p>${colors}<p class="eyebrow">Skin</p>${skins}
+      <p class="eyebrow">Gun <em class="soon">Coming soon</em></p>${guns}</div>`;
+    this.colorPanel.querySelector('.locker-body')!.scrollTop = scroll;
     this.colorPanel.hidden = false;
     this.join.querySelector('.color-btn')?.setAttribute('aria-expanded', 'true');
+    this.colorPanel.querySelector('[data-done]')!.addEventListener('click', () => this.closeColors());
+    const cards = [...this.colorPanel.querySelectorAll<HTMLImageElement>('button[data-skin] img')];
+    const paintCards = (color: number) => cards.forEach((img) => { img.src = skinSrc(img.parentElement!.dataset.skin!, color); });
     this.colorPanel.querySelectorAll<HTMLButtonElement>('button[data-color]').forEach((b) => {
       const i = Number(b.dataset.color);
-      b.addEventListener('click', () => { this.closeColors(); ctx.on('color', String(i)); });
-      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !b.disabled) this.stage.setPreview({ i: ctx.stageIndex, hex: PALETTE[i].hex }); });
+      b.addEventListener('click', () => { ctx.current = i; ctx.on('color', String(i)); this.renderColors(); });
+      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !b.disabled) { this.stage.setPreview({ i: ctx.stageIndex, hex: PALETTE[i].hex }); paintCards(i); } });
+      b.addEventListener('pointerleave', () => { this.stage.setPreview(null); paintCards(ctx.current); });
+    });
+    this.colorPanel.querySelectorAll<HTMLButtonElement>('button[data-skin]').forEach((b) => {
+      const id = b.dataset.skin!;
+      b.addEventListener('click', () => { ctx.skin = id; ctx.on('skin', id); this.renderColors(); });
+      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.stage.setPreview({ i: ctx.stageIndex, skin: id }); });
       b.addEventListener('pointerleave', () => this.stage.setPreview(null));
     });
     this.placeColorPanel();
@@ -545,12 +592,15 @@ export class Hud {
     const btn = this.join.querySelector<HTMLElement>('.color-btn');
     if (!btn) return;
     const r = btn.getBoundingClientRect();
+    // On the front screen, keep your character (the preview) in view: beside it, not over it.
+    const model = btn.closest('.model')?.getBoundingClientRect();
     const p = this.colorPanel;
     const pw = p.offsetWidth, ph = p.offsetHeight;
     const vw = window.innerWidth, vh = window.innerHeight, m = 8;
     let left = r.left + r.width / 2 - pw / 2;
     let top = r.bottom + 8;
-    if (top + ph > vh - m) {
+    if (model && model.right + 12 + pw <= vw - m) { left = model.right + 12; top = model.top + model.height / 2 - ph / 2; }
+    else if (top + ph > vh - m) {
       // No room below (a phone on its side): beside the button if it fits, else above, else wherever it fits.
       if (r.right + 8 + pw <= vw - m) { left = r.right + 8; top = r.bottom - ph; }
       else top = r.top - ph - 8;
@@ -607,7 +657,7 @@ export class Hud {
       ...(pool ? [['Balls sunk', (i: number) => `${r.state.pool!.sunk[i]} / ${r.state.pool!.owned[i]}`], ['Kills', (i: number) => String(stats.kills[i])]] as [string, (i: number) => string][] : []),
       ['Accuracy', pct, true],
       ['Shots landed', (i) => `${stats.hits[i]} / ${stats.shots[i]}`],
-      ['Rail Gun hits', (i) => String(stats.charged[i])],
+      ['Railgun hits', (i) => String(stats.charged[i])],
       ['Longest hit', (i) => (stats.hits[i] ? `${stats.longest[i].toFixed(1)} m` : '–')],
     ];
     let table: string;
@@ -968,7 +1018,7 @@ export class Hud {
       el.style.display = (p.hp > 0 && !hidden[i]) || (n === 2 && !state.sandbox && !state.blitz && p.hp <= 0) ? 'flex' : 'none'; // no tag over someone hidden in the brush
       // A hidden tag stops its pickup pop-up for good: left running, it would replay on the respawn
       // (display: none cancels a CSS animation, and showing the tag again starts it over).
-      if (el.style.display === 'none') (el.children[3] as HTMLElement).classList.remove('go');
+      if (el.style.display === 'none') { (el.children[3] as HTMLElement).classList.remove('go'); }
       el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
       el.style.setProperty('--c', hex(PLAYER_COLORS[i]));
       el.classList.toggle('eight-turn', !!state.eight && state.eight.turn === i && state.phase === 'playing');
@@ -977,7 +1027,7 @@ export class Hud {
       const label = labels[i] ?? '';
       if (who.textContent !== label) who.textContent = label;
       // One-hit Blitz has nothing to count, so no pips.
-      const max = startHp(state);
+      const max = playerStartHp(state, p.dummy);
       const html = max > 1 ? Array.from({ length: max }, (_, h) => `<span data-on="${h < p.hp}"></span>`).join('') : '';
       if (pips.innerHTML !== html) pips.innerHTML = html;
       // Power-ups this player holds: the badge and a pip per use left.
@@ -998,13 +1048,24 @@ export class Hud {
       }
     });
     this.lastHeld.length = n;
+    // A player reached a new hot streak tier (3, 5, 7 in a row): announce it to everyone, top middle.
+    state.players.forEach((p, i) => {
+      const tier = p.hp > 0 ? hotTier(p, config) : 0;
+      const was = this.lastTier[i];
+      this.lastTier[i] = tier;
+      if (was === undefined || tier <= was) return;
+      const kills = [0, config.hotKills1, config.hotKills2, config.hotKills3][tier] ?? p.streak;
+      this.streak.announce(labels[i] || `Player ${i + 1}`, i === me, kills, tier, hex(PLAYER_COLORS[i]));
+    });
+    this.lastTier.length = n;
+    this.streak.update(this.score.style.display === 'none' ? 30 : this.score.offsetTop + this.score.offsetHeight + 10);
     this.updateYou(state, toScreen, me);
     this.updateHeld(me !== null ? state.players[me] : undefined);
   }
 
   /**
-   * Phones only: show where you are when you come back (a Blitz or Practice respawn) or a new game or
-   * round starts somewhere else on the map. A ring in your color closes in on your feet for the 2 s
+   * Every device: show where you are when you come back (a Blitz or Practice respawn) or a new game or
+   * round starts somewhere else on the map. A white glowing ring closes in on your feet for the 2 s
    * your respawn protection lasts.
    */
   private updateYou(state: GameState, toScreen: (x: number, y: number, z: number) => { x: number; y: number }, me: number | null) {
@@ -1015,15 +1076,13 @@ export class Hud {
     this.youAlive = alive;
     this.youPhase = state.phase;
     const r = this.youRing;
-    if (!p || !alive || !document.body.classList.contains('touchscreen') || state.eight) {
+    if (!p || !alive || state.eight) {
       if (r.classList.contains('go')) r.classList.remove('go');
       return;
     }
     if (fresh || back) { r.classList.remove('go'); void r.offsetWidth; r.classList.add('go'); }
     if (!this.youRing.classList.contains('go')) return;
-    const c = hex(PLAYER_COLORS[p.id]);
     const feet = toScreen(p.x, 0, p.z);
-    r.style.setProperty('--c', c);
     r.style.transform = `translate(${feet.x}px, ${feet.y}px)`;
   }
 
@@ -1045,7 +1104,7 @@ export class Hud {
     const fill = this.powerEl.querySelector<HTMLElement>('i')!;
     fill.style.width = `${Math.min(100, v * 100)}%`;
     fill.style.background = rail ? '#ffffff' : `hsl(${(1 - v) * 120}, 90%, 55%)`;
-    const label = rail ? 'RAIL SHOT' : `${Math.round(v * 100)}%`;
+    const label = rail ? 'RAILGUN' : `${Math.round(v * 100)}%`;
     const b = this.powerEl.querySelector('b')!;
     if (b.textContent !== label) b.textContent = label;
     this.powerEl.classList.toggle('rail', rail);
