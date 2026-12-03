@@ -493,6 +493,9 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .join .code-entry[hidden] { display: none; }
 .join .code-entry { margin-top: 10px; }
 .join .foot { display: flex; justify-content: center; gap: 22px; margin-top: 18px; }
+.join button.gear { display: inline-grid; place-items: center; min-width: 32px; }
+.join button.gear svg { width: 20px; height: 20px; fill: currentColor; display: block; transition: transform 0.3s; }
+.join button.gear:hover svg, .join button.gear:focus-visible svg { transform: rotate(45deg); }
 .join button.linkish { width: auto; margin: 0; padding: 4px 2px; background: none; border: 0; border-radius: 0; color: var(--quiet);
   font-size: 13px; font-weight: 600; letter-spacing: 0.04em; }
 .join button.linkish:hover { color: var(--ink); background: none; }
@@ -518,8 +521,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   .join h1 { font-size: 28px; }
   .join h1 .sf-logo-wrap { max-width: 290px; }
   .join .profile { gap: 12px; }
-  .join .profile .model { width: 112px; }
-  .join .profile .stage { width: 101px; height: 131px; }
+  .join .profile .stage { width: 101px; min-height: 131px; }
 }
 
 /* Room: invite box on top, one row for open seats, Leave in the footer. */
@@ -597,12 +599,14 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .join .stage .stage-canvas.spin { cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .join .stage .stage-canvas.spin.dragging { cursor: grabbing; }
 /* Front screen: your character with the color button under it; photo and name beside. */
-.join .profile { display: flex; gap: 16px; align-items: center; text-align: left; }
-.join .profile .model { flex: none; width: 132px; display: flex; flex-direction: column; align-items: center; }
-.join .profile .stage { width: 119px; height: 151px; border-radius: 12px;
+.join .profile { display: flex; gap: 16px; align-items: stretch; text-align: left; }
+/* The character card runs the full height of the column beside it, so both columns share a top and bottom edge. */
+.join .profile .stage { flex: none; width: 119px; min-height: 151px; border-radius: 12px;
   background: radial-gradient(ellipse 60% 22% at 50% 88%, color-mix(in srgb, var(--c) 34%, transparent), transparent 70%),
     linear-gradient(to bottom, rgba(255,255,255,0.03), rgba(255,255,255,0.06)); }
-.join .profile .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.join .profile .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; justify-content: center; }
+/* Look button and photo: one row with a shared left edge (the name box's), wrapping to two when the column is narrow. */
+.join .profile .kit { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .join .profile .me { position: relative; flex: none; }
 .join .profile .avatar.big { width: 56px; height: 56px; }
 .join .profile .unphoto { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; margin: 0; padding: 0; border-radius: 50%;
@@ -627,10 +631,9 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .join .lineup { isolation: isolate; }
 .join .lineup .col b { color: var(--c); font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px; }
 .join .lineup .col .color-btn { margin: 0; }
-/* Front screen: one look button (your color's dot and your skin's name) under your character. */
-.join .profile .looks { display: flex; justify-content: center; margin-top: 8px; max-width: 100%; }
-.join .profile .looks .color-btn.look { margin: 0; height: 36px; max-width: 132px; }
-.join .profile .looks .color-btn.look span { overflow: hidden; text-overflow: ellipsis; }
+/* Front screen: one look button (your color's dot and your skin's name) beside your character, under your name. */
+.join .profile .color-btn.look { margin: 0; height: 44px; max-width: 160px; }
+.join .profile .color-btn.look span { overflow: hidden; text-overflow: ellipsis; }
 /* The Locker: color, skin and gun, in a floating card under the button (scrolls when the screen is short). */
 .color-panel { position: fixed; z-index: 30; width: min(344px, calc(100vw - 16px)); padding: 0; border-radius: 14px; overflow: hidden; display: flex;
   background: #101218; border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 16px 48px rgba(0,0,0,0.6);
@@ -678,8 +681,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .color-grid button:focus-visible { outline: 2px solid rgba(255,255,255,0.6); outline-offset: 1px; }
 /* A phone on its side: smaller character and lineup. */
 @media (max-height: 520px) {
-  .join .profile .model { width: 104px; }
-  .join .profile .stage { width: 94px; height: 112px; }
+  .join .profile .stage { width: 94px; min-height: 96px; }
   .join .profile .avatar.big { width: 44px; height: 44px; }
   .join .profile .who { gap: 8px; }
   .join .lineup .stage { height: 112px; }
@@ -1177,11 +1179,11 @@ body.attract:not(.playing) .attract-bg { display: block; }
   .join.front { width: min(660px, 100%); padding: 10px 16px 6px; }
   .join.front h1 .sf-logo-wrap { max-width: 190px; }
   .join.front .tag { margin: 2px 0 8px; font-size: 12px; }
+  /* Two clean columns: the character card, as tall as the name box plus the look/photo row beside it. */
   .join.front .profile { gap: 14px; }
-  .join.front .profile .model { width: auto; flex-direction: row; align-items: flex-end; gap: 8px; }
-  .join.front .profile .stage { width: 78px; height: 96px; }
-  .join.front .profile .model .color-btn { margin: 0; }
-  .join.front .profile .who { gap: 6px; }
+  .join.front .profile .stage { width: 84px; }
+  .join.front .profile .who { gap: 8px; }
+  .join.front .profile .kit { flex-wrap: nowrap; }
   .join.front .acts { display: flex; gap: 8px; margin-top: 8px; }
   .join.front .acts > button { flex: 1.2; margin: 0; }
   .join.front .acts > .row2 { flex: 2; gap: 8px; }
@@ -1197,6 +1199,8 @@ body.attract:not(.playing) .attract-bg { display: block; }
 @media (pointer: coarse) {
   .join button, .join input.name, .join .code-entry input { min-height: 44px; }
   .join button.linkish { min-height: 44px; padding: 0 12px; }
+  .join button.gear { min-width: 44px; }
+  .join button.gear svg { width: 22px; height: 22px; }
   .join button.color-btn.dot { width: 44px; height: 44px; }
   .join .profile .avatar.big { width: 44px; height: 44px; }
   .join .profile .photo-hint { min-height: 44px; display: inline-flex; flex-direction: column; justify-content: center; }
@@ -1211,7 +1215,6 @@ body.attract:not(.playing) .attract-bg { display: block; }
   .results button.choose-map { padding: 0 14px; }
   .vol-widget .vol-mute { min-width: 44px; min-height: 44px; }
   .color-panel button[data-color] { min-width: 0; min-height: 44px; }
-  .join .profile .looks .color-btn.look { height: 44px; }
   .color-panel .locker-done { min-height: 40px; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
