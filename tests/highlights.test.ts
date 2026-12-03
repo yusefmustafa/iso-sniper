@@ -4,13 +4,13 @@ import { emptyCareer, loadCareer, recordMatch, summarizeMatch } from '../src/car
 import { config } from '../src/config';
 import { decodeCommand as decode, encodeCommand } from '../src/net/codec';
 import { hashState } from '../src/net/snapshot';
-import { killTag, multiCount, pickHighlights } from '../src/replay/highlights';
+import { killTag, killValue, multiCount, pickHighlights, playScore } from '../src/replay/highlights';
 import { MatchRecorder, type KillMoment } from '../src/replay/recorder';
 import { createGame, step } from '../src/sim/sim';
 import type { MatchRules } from '../src/sim/types';
 
 const kill = (frame: number, by: number, victim: number, extra: Partial<KillMoment> = {}): KillMoment =>
-  ({ frame, by, victim, how: 'shot', dist: 8, aimed: true, game: 0, overtime: false, decider: null, ...extra });
+  ({ frame, by, victim, how: 'shot', dist: 8, aimed: true, mobile: false, killerHp: 1, killerMaxHp: 1, victimStreak: 0, game: 0, overtime: false, decider: null, ...extra });
 
 describe('highlights', () => {
   test('kills in a row by one player make a multi-kill and share a clip', () => {
@@ -18,8 +18,10 @@ describe('highlights', () => {
     expect(multiCount(kills, 2, 60)).toBe(3);
     expect(killTag(kills, 2, 60)).toMatch(/^3 KILLS IN 3 S/);
     const clips = pickHighlights(kills, 60);
-    expect(clips[0].kills.length).toBe(3);
-    expect(clips[0].focus.sort()).toEqual([0, 1, 2, 3]);
+    // The triple is the play of the match: it plays last, following the player who made it.
+    const top = clips[clips.length - 1];
+    expect(top.kills.length).toBe(3);
+    expect(top.focus).toEqual([0, 1, 2, 3]);
   });
 
   test('the match-winning kill is always in, and clips come in order', () => {
@@ -27,7 +29,8 @@ describe('highlights', () => {
     kills.push(kill(30_000, 1, 0, { decider: 'match' }));
     const clips = pickHighlights(kills, 60, { maxSeconds: 12 });
     expect(clips.some((c) => c.kills.some((k) => k.decider === 'match'))).toBe(true);
-    expect(clips.map((c) => c.start)).toEqual([...clips.map((c) => c.start)].sort((a, b) => a - b));
+    const rest = clips.slice(0, -1).map((c) => c.start);
+    expect(rest).toEqual([...rest].sort((a, b) => a - b));
   });
 
   test('a series reel takes the best play from every game, whoever made it', () => {
@@ -38,6 +41,15 @@ describe('highlights', () => {
     ];
     const clips = pickHighlights(kills, 60);
     expect(new Set(clips.map((c) => c.kills[0].game))).toEqual(new Set([0, 1, 2]));
+  });
+
+  test('a play is judged like a play of the game: skill, speed, surviving it', () => {
+    const solo = [kill(1000, 0, 1), kill(1100, 0, 2)];
+    const traded = [...solo, kill(1150, 3, 0)];
+    expect(playScore(solo, solo, 60)).toBeGreaterThan(playScore(solo, traded, 60));
+    expect(killValue(kill(0, 0, 1, { dist: 20, aimed: false, mobile: true }))).toBeGreaterThan(killValue(kill(0, 0, 1)));
+    expect(killValue(kill(0, 0, 1, { victimStreak: 4 }))).toBeGreaterThan(killValue(kill(0, 0, 1)));
+    expect(killValue(kill(0, 0, 1, { killerHp: 1, killerMaxHp: 3 }))).toBeGreaterThan(killValue(kill(0, 0, 1, { killerHp: 3, killerMaxHp: 3 })));
   });
 
   test('no kills, no reel', () => { expect(pickHighlights([], 60)).toEqual([]); });

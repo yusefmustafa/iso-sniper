@@ -1,7 +1,7 @@
 import type { Config } from '../config';
 import { decodeCommand, type WireCmd } from '../net/codec';
 import { cloneState } from '../net/snapshot';
-import { createGame, step } from '../sim/sim';
+import { createGame, startHp, step } from '../sim/sim';
 import type { Command, GameState, MatchRules, SimEvent } from '../sim/types';
 
 /** How a player went down, for the highlight captions and picks. */
@@ -14,6 +14,10 @@ export interface KillMoment {
   how: KillHow;
   dist: number; // meters from the shooter, for shots (0 otherwise)
   aimed: boolean; // a shot fired in Aim
+  mobile: boolean; // fired on the move: out of a roll, a sprint or a Phase blink
+  killerHp: number; // the killer's health right after (0: they went down too)
+  killerMaxHp: number; // ...out of this (1 in Blitz)
+  victimStreak: number; // kills in a row the victim had: ending a hot streak is a shutdown
   game: number; // Blitz: which game of the series (0 otherwise)
   overtime: boolean;
   /** The kill that ended a game (or the whole match). */
@@ -38,7 +42,7 @@ export interface MatchRecording {
 
 const SNAP_EVERY = 120; // frames between kept snapshots (2 s)
 
-interface Damage { by: number; how: KillHow; dist: number; aimed: boolean; frame: number }
+interface Damage { by: number; how: KillHow; dist: number; aimed: boolean; mobile: boolean; frame: number }
 
 /**
  * Follows an online match frame by frame, using only inputs every player has confirmed, and runs its own
@@ -72,17 +76,19 @@ export class MatchRecorder {
       if ((f - this.cur.startFrame) % SNAP_EVERY === 0) this.cur.snaps.set(f, cloneState(s));
       this.cur.push(cmds);
     }
+    const before = s.players.map((p) => ({ stance: p.stance, streak: p.streak, phased: p.rollPhased }));
     step(s, cmds.map(decodeCommand), this.cfg);
     this.frame++;
-    this.scan(s.events, f);
+    this.scan(s.events, f, before);
     // A rematch: the next match's recording starts where the results card went away.
     if (this.cur.ended && s.phase !== 'matchEnd') this.cur = new Building(s, this.frame);
   }
 
   get nextFrame() { return this.frame; }
 
-  private scan(events: SimEvent[], frame: number) {
+  private scan(events: SimEvent[], frame: number, before: { stance: string; streak: number; phased: boolean }[]) {
     const s = this.state;
+    const maxHp = startHp(s, this.cfg);
     const note = (victims: number[], d: Omit<Damage, 'frame'>) => { for (const v of victims) this.lastDamage.set(v, { ...d, frame }); };
     for (const e of events) {
       if (e.type === 'shot') {
@@ -90,17 +96,19 @@ export class MatchRecorder {
         const how: KillHow = e.railshot ? 'rail' : e.bounces?.length || e.bounce ? 'ricochet' : 'shot';
         for (const v of e.hits) {
           const q = s.players[v];
-          note([v], { by: e.player, how, dist: p && q ? Math.hypot(q.x - e.fromX, q.z - e.fromZ) : 0, aimed: e.aimed });
+          const b = before[e.player];
+          note([v], { by: e.player, how, dist: p && q ? Math.hypot(q.x - e.fromX, q.z - e.fromZ) : 0, aimed: e.aimed, mobile: !!b && (b.stance === 'roll' || b.stance === 'sprint' || b.phased) });
         }
-      } else if (e.type === 'blast') note(e.hits, { by: e.player, how: 'grenade', dist: 0, aimed: false });
-      else if (e.type === 'stormStrike') note(e.hits, { by: e.owner, how: 'zeus', dist: 0, aimed: false });
-      else if (e.type === 'railBurn') note([e.player], { by: e.owner, how: 'trail', dist: 0, aimed: false });
-      else if (e.type === 'tripped') note([e.player], { by: e.owner, how: 'wire', dist: 0, aimed: false });
+      } else if (e.type === 'blast') note(e.hits, { by: e.player, how: 'grenade', dist: 0, aimed: false, mobile: false });
+      else if (e.type === 'stormStrike') note(e.hits, { by: e.owner, how: 'zeus', dist: 0, aimed: false, mobile: false });
+      else if (e.type === 'railBurn') note([e.player], { by: e.owner, how: 'trail', dist: 0, aimed: false, mobile: false });
+      else if (e.type === 'tripped') note([e.player], { by: e.owner, how: 'wire', dist: 0, aimed: false, mobile: false });
       else if (e.type === 'eliminated') {
         const d = this.lastDamage.get(e.player);
         const fresh = d && d.by === e.by && frame - d.frame < this.cfg.tickRate * 2;
         this.cur.kills.push({
           frame, by: e.by, victim: e.player, how: e.by === e.player ? 'env' : fresh ? d.how : 'shot', dist: fresh ? d.dist : 0, aimed: !!(fresh && d.aimed),
+          mobile: !!(fresh && d.mobile), killerHp: Math.max(0, s.players[e.by]?.hp ?? 0), killerMaxHp: maxHp, victimStreak: before[e.player]?.streak ?? 0,
           game: s.series?.game ?? 0, overtime: !!s.blitz?.overtime, decider: null,
         });
         this.lastDamage.delete(e.player);
