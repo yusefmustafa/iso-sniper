@@ -17,7 +17,8 @@ import matchBreath from '../assets/music/match-breath.mp3';
  * fight's sound effects (many voices, the limiter) can't starve it. iOS ignores element volume, so there it is
  * routed through a gain node on the sound effects' context as before.
  *
- * Nothing plays before the first click or key (browsers forbid it) or while the logo intro is on.
+ * Nothing plays before the first click or key (browsers forbid it, unless they allow this site autoplay: main.ts asks)
+ * or while the logo intro is on. The menu loop comes in the moment the intro ends.
  */
 // Imported, so each build gives the files content-hashed names: a regenerated track is never served stale from a cache.
 export const MENU_TRACK = menuFamilies;
@@ -32,6 +33,7 @@ export type MusicScene =
 
 const FADE_IN = 1.6; // seconds (time constant x3 or so)
 const FADE_OUT = 0.6;
+const FIRST_FADE_IN = 0.45; // the menu loop's first start, right as the logo intro ends: in at once, not a slow swell
 const MENU_LEVEL = 0.9; // the menu loop sits a touch under the match tracks
 const DUCK_LEVEL = 0.55; // between Blitz games and rounds, under the announcer flashes
 const SILENT = 0.002;
@@ -64,6 +66,8 @@ export class Music {
   private matchCue = ''; // the cue the match player was last started for
   private lastFrame = 0;
   private dead = false;
+  private unlocked = false;
+  private menuHeard = false; // the menu loop has been heard once: its first start (as the intro ends) is quick
   /** How many times each element was (re)started from the top: tests check a match starts its track exactly once. */
   readonly starts = { menu: 0, match: 0 };
 
@@ -75,19 +79,29 @@ export class Music {
 
   /** Call from a user gesture (after the sound effects unlock), with their AudioContext. Only the first call counts. */
   unlock(ctx: AudioContext | null) {
-    if (this.dead || this.menu) return;
+    if (this.dead || this.unlocked) return;
     if (IOS) {
       if (!ctx) return;
       this.ctx = ctx;
       this.bus = ctx.createGain();
       this.bus.connect(ctx.destination);
     }
-    this.menu = this.player(MENU_TRACK, 'auto');
+    this.unlocked = true;
+    this.menu ??= this.player(MENU_TRACK, 'auto');
     // The match track (2.4 MB) waits until a match is near (see update), except on iOS (see IOS).
     this.match = MATCH_TRACKS.length ? this.player(MATCH_TRACKS[0], IOS ? 'auto' : 'none') : null;
     this.applyVolume();
     // iOS only lets a media element play once it has been started inside a gesture: start them now (silent).
     if (IOS) for (const p of [this.menu, this.match]) if (p) p.el.play().then(() => { if (!p.wantPlay) p.el.pause(); }).catch(() => { /* retried by update */ });
+  }
+
+  /**
+   * Start loading the menu loop before anything can play (called as the logo intro starts), so it is ready to come in
+   * the moment the intro ends. Not on iOS, where the element must be made inside a tap to play later (see unlock).
+   */
+  preloadMenu() {
+    if (this.dead || this.menu || IOS) return;
+    this.menu = this.player(MENU_TRACK, 'auto');
   }
 
   private player(src: string, preload: 'auto' | 'none'): Player {
@@ -130,9 +144,9 @@ export class Music {
   }
 
   /** Move a player's level toward its target, starting it when it must be heard and pausing it once silent. */
-  private step(p: Player, dt: number) {
+  private step(p: Player, dt: number, fadeIn = FADE_IN) {
     if (p.level !== p.target) {
-      const tau = (p.target > p.level ? FADE_IN : FADE_OUT) / 3;
+      const tau = (p.target > p.level ? fadeIn : FADE_OUT) / 3;
       p.level += (p.target - p.level) * (1 - Math.exp(-dt / tau));
       if (Math.abs(p.level - p.target) < SILENT) p.level = p.target;
       this.output(p);
@@ -146,10 +160,11 @@ export class Music {
     const now = performance.now();
     const dt = this.lastFrame ? Math.min(0.25, (now - this.lastFrame) / 1000) : 0;
     this.lastFrame = now;
-    if (this.dead || !this.menu) return;
+    if (this.dead || !this.unlocked || !this.menu) return;
     if (this.ctx && this.ctx.state !== 'running') return; // iOS: waits for the next gesture's resume
     this.menu.target = scene.kind === 'menu' ? MENU_LEVEL : 0;
-    this.step(this.menu, dt);
+    this.step(this.menu, dt, this.menuHeard ? FADE_IN : FIRST_FADE_IN);
+    if (this.menu.level >= MENU_LEVEL * 0.9) this.menuHeard = true;
     // A match is about to start: fetch its track now, if a room didn't already (prefetch).
     if (scene.kind !== 'menu' && scene.kind !== 'silent') this.prefetch();
     const m = this.match;

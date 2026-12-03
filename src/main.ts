@@ -28,6 +28,7 @@ import { getTurnServers } from './net/turn';
 import { PhotoShare } from './net/photos';
 import { loadPhoto, savePhoto } from './profile';
 import { placement, Sfx, type AudioView } from './render/audio';
+import { setIntroAudio } from './render/introAudio';
 import { Vector3 } from 'three';
 import { Music, type MusicScene } from './render/music';
 import { VolumeWidget } from './render/volumeWidget';
@@ -126,6 +127,14 @@ const volumeUi = BOT ? null : new VolumeWidget(document.body); // bottom-left mu
 const loadingUi = BOT && !WATCH ? null : new LoadingScreen(document.body);
 if (BOT) readOnlyAudioPrefs();
 for (const ev of ['keydown', 'mousedown', 'touchstart', 'pointerdown'] as const) window.addEventListener(ev, () => { sfx.unlock(); music?.unlock(sfx.context); });
+// The logo intro's sound (render/logoIntro.ts). If the browser already lets this site play sound (Chrome for a site
+// you use often, a per-site setting), the intro plays with it and the menu music follows; otherwise it waits for a click.
+let autoplay: Promise<boolean> | null = null;
+if (!BOT) setIntroAudio({
+  ready: () => (autoplay ??= sfx.tryAutoplay().then((ok) => { if (ok) music?.unlock(sfx.context); return ok; })),
+  starting: () => music?.preloadMenu(),
+  cue: (name, delay) => sfx.intro(name, delay),
+});
 /**
  * The match music: which track and which Blitz game. Set once on FIGHT (and only for a new game), so a rollback,
  * a desync repair or a replayed event can never restart the track. `id` makes each new match a new cue.
