@@ -43,7 +43,9 @@ describe('maps', () => {
 
   // yusef, 2026-11-30: the plain Arena (the old Yard) is the Practice map now, not an online one.
   it('the Arena is Practice only: a room can\'t pick it, and Random never lands on it', () => {
-    expect(MAPS.yard.name).toBe('Practice Range');
+    expect(MAPS.yard.name).toBe('Firing Range');
+    // Only one Firing Range in the Practice picker.
+    expect(PRACTICE_MAPS.filter((m) => m.name === 'Firing Range')).toHaveLength(1);
     expect(MAP_IDS).not.toContain('yard');
     expect(cleanRules({ map: 'yard' }).map).toBe('range');
     for (let seed = 0; seed < 500; seed++) expect(pickMap('random', seed)).not.toBe('yard');

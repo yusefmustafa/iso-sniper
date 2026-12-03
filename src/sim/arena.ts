@@ -95,7 +95,7 @@ export const blocksShots = (_b: Box) => true;
  */
 const YARD: MapDef = {
   id: 'yard', // still 'yard' inside, so saved Practice settings keep working
-  name: 'Practice Range',
+  name: 'Firing Range', // the mode is Practice, the map is always the Firing Range (yusef, 2026-12-03)
   width: 40,
   depth: 25,
   boxes: [
@@ -146,8 +146,11 @@ export const DEFAULT_MAP = PRACTICE_MAP;
 
 /** The maps a room can pick, in menu order (the pool table is Pool Brawl's own). */
 export const MAP_ORDER: MapDef[] = MAP_IDS.map((id) => MAPS[id]).filter(Boolean);
-/** Practice can go anywhere: the Arena first, then every match map. */
-export const PRACTICE_MAPS: MapDef[] = [YARD, ...MAP_ORDER];
+/**
+ * Practice can go anywhere: its own Firing Range first, then every other match map. The match
+ * Firing Range is left out so the picker never shows two maps of the same name (yusef, 2026-12-03).
+ */
+export const PRACTICE_MAPS: MapDef[] = [YARD, ...MAP_ORDER.filter((m) => m.id !== 'range')];
 
 /** The map a match plays on: the room's pick, or for 'random' one picked from the match seed (the same on every peer). */
 export function pickMap(map: string | undefined, seed: number): string {
