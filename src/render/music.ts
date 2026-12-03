@@ -55,6 +55,18 @@ interface Player {
  */
 const IOS = typeof navigator !== 'undefined' && (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
 
+/**
+ * What the phone's lock screen / media controls show while the music plays: the red reticle icon (yusef liked it there,
+ * 2026-12-03), not the home-screen app icon (the stacked wordmark).
+ */
+function setNowPlaying() {
+  try {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
+    const src = new URL('icon-reticle-512.png', document.baseURI).href;
+    navigator.mediaSession.metadata = new MediaMetadata({ title: 'Snipefight', artwork: [{ src, sizes: '512x512', type: 'image/png' }] });
+  } catch { /* not supported: the browser picks the page icon */ }
+}
+
 /** The one live Music on the page: a second one (a hot reload, a stray constructor) silences the first for good. */
 let live: Music | null = null;
 
@@ -75,6 +87,7 @@ export class Music {
     live?.dispose();
     live = this;
     onAudioPrefs(() => this.applyVolume());
+    setNowPlaying();
   }
 
   /** Call from a user gesture (after the sound effects unlock), with their AudioContext. Only the first call counts. */
