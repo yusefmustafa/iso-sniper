@@ -60,7 +60,6 @@ function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
     introPlaying = false;
     wrap.querySelector('svg.sf-logo')!.outerHTML = logoSvg(false);
     wrap.classList.remove('playing');
-    wrap.classList.add('landed'); // the reticle rides up from the i's stem into its dot as the logo glides up
     lobbyWrap.classList.add('intro-reveal');
     lobbyWrap.classList.remove('intro-hold');
     setTimeout(() => lobbyWrap.classList.remove('intro-reveal'), 1000);
