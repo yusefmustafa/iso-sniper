@@ -58,7 +58,6 @@ async function pickAudioCodec(): Promise<{ config: AudioEncoderConfig; muxer: 'a
   return null;
 }
 
-interface Banner { at: number; by: number; shownAt?: number }
 
 /**
  * Draws the picked clips again from the recording with a second, off-screen renderer (the game's own
@@ -136,7 +135,8 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
         if (f % 2 === 0) renderer.render(s, prev, 1, 2 / tickRate, s.hitstop > 0);
       }
       // Each kill's caption is just the name of who got it (yusef, 2026-12-03). The map getting someone has none.
-      const banners: Banner[] = clip.kills.filter((k) => k.by !== k.victim).map((k) => ({ at: k.frame, by: k.by }));
+      // The player making the play: their name stays up for the whole clip (yusef, 2026-12-03), no pop per kill.
+      const maker = clip.kills.find((k) => k.by !== k.victim)?.by ?? null;
       const slowFrom = clip.kills.map((k) => k.frame - SLOW_FROM);
       let t = clip.start; // sim time shown (fractional frames)
       let simFrame = clip.start; // frames stepped so far
@@ -160,13 +160,7 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
         drawTags(ctx, renderer, s, opts.names, u);
         const since = (frameNo - clipStartOut) / FPS;
         if (since < 1.4 && mapName) drawMapLabel(ctx, mapName, s, since, u);
-        // The newest kill's caption replaces the one before it.
-        for (const b of banners) if (t >= b.at && b.shownAt === undefined) b.shownAt = frameNo;
-        const shown = banners.filter((b) => b.shownAt !== undefined).pop();
-        if (shown) {
-          const age = (frameNo - shown.shownAt!) / FPS;
-          if (age < 2.2) drawBanner(ctx, shown, opts.names, age, w, h, u);
-        }
+        if (maker !== null) drawPlayer(ctx, maker, opts.names, since, w, h, u);
         drawWatermark(ctx, logo, w, h, u);
         if (!poster && posterAt === clip && t >= clip.kills[0].frame) poster = await new Promise<Blob | null>((r) => out.toBlob(r, 'image/jpeg', 0.88));
         await emit();
@@ -235,15 +229,14 @@ function drawMapLabel(ctx: CanvasRenderingContext2D, map: string, s: GameState, 
   ctx.restore();
 }
 
-function drawBanner(ctx: CanvasRenderingContext2D, b: Banner, names: string[], age: number, w: number, h: number, u: number) {
-  const fadeIn = Math.min(1, age / 0.12), fadeOut = Math.min(1, (2.2 - age) / 0.35);
-  const pop = 1 + 0.25 * Math.max(0, 1 - age / 0.15);
+/** The name of the player making the play, steady for the whole clip (a short fade in at its start). */
+function drawPlayer(ctx: CanvasRenderingContext2D, by: number, names: string[], age: number, w: number, h: number, u: number) {
   ctx.save();
-  ctx.globalAlpha = Math.max(0, Math.min(fadeIn, fadeOut));
+  ctx.globalAlpha = Math.min(1, age / 0.25);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.font = `700 ${Math.round(60 * u * pop)}px ${UI_FONT}`;
-  shadowText(ctx, (names[b.by] ?? '').toUpperCase(), w / 2, h * 0.84, cssHex(PLAYER_COLORS[b.by] ?? 0xffffff), 12);
+  ctx.font = `700 ${Math.round(52 * u)}px ${UI_FONT}`;
+  shadowText(ctx, (names[by] ?? '').toUpperCase(), w / 2, h * 0.86, cssHex(PLAYER_COLORS[by] ?? 0xffffff), 12);
   ctx.restore();
 }
 
