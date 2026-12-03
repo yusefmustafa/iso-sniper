@@ -616,6 +616,7 @@ function bumpPlayers(state: GameState, cfg: Config) {
     const m = ms[i];
     if (!m.bump) continue;
     if (m.hits) poolSounds(state, m, i);
+    if (m.sounds) moverSounds(state, m);
     if (m.keys && !moverMoving(m, state.tick, cfg.tickRate)) continue; // a pool ball at rest is just cover
     const b = state.arena.boxes[base + i];
     const at = moverAt(m, state.tick);
@@ -638,6 +639,12 @@ function bumpPlayers(state: GameState, cfg: Config) {
       if (!m.harmless && p.invulnTicks <= 0 && applyHit(state, p, p, false, ox / ol, oz / ol, cfg, m.bump * BUMP_DIST, p.hp)) return;
     }
   }
+}
+
+/** A mover's sound cues (the Highrise helicopter), heard over the pad (the middle of the map). */
+function moverSounds(state: GameState, m: MoverDef) {
+  const phase = moverPhase(m, state.tick);
+  for (const s of m.sounds!) if (s.t === phase) state.events.push({ type: 'mover', what: s.what, x: 0, z: 0 });
 }
 
 /** Pool Hall: the cue's clack and the cushions' thuds, on the ticks the roll was worked out to have them. */

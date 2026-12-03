@@ -468,7 +468,7 @@ export const highrise: ThemeFn = (ctx) => {
   const flash = glowSprite(0, 1.2, 0, 9, 0xffb060, 0);
   group.add(flash);
   let rumbleNow = 0, landedFor = -1;
-  const FLY = 6 * 60; // ticks it spends coming down
+  const FLY = HELI.fall; // ticks it spends coming down
   const circle = (p: number) => {
     const a = (p / 60) * 0.12;
     return { x: -hx - 18 + Math.cos(a) * 26, y: 14, z: -hz - 16 + Math.sin(a) * 18, yaw: -a - Math.PI / 2 };

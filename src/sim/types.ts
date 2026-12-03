@@ -211,6 +211,8 @@ export interface MoverDef {
    * the start of the round (resetRound re-times it), and is long enough to never come round again.
    */
   once?: boolean;
+  /** Ticks of the period something about it should be heard (the Highrise helicopter falling, then crashing). */
+  sounds?: { t: number; what: MoverSound }[];
   /** Keyed movers: ticks of the period it's struck (a clack) or comes off a cushion, for the sound. */
   hits?: { t: number; speed: number; cue: boolean }[];
 }
@@ -251,6 +253,9 @@ export interface Arena {
 
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
 
+/** A mover's sound cues: the Highrise helicopter starting its fall, and hitting the pad. */
+export type MoverSound = 'heliFall' | 'heliCrash';
+
 export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
       railshot?: boolean; // a Rail Gun: a huge lethal beam that went through cover
@@ -260,6 +265,7 @@ export type SimEvent =
   | { type: 'tripwire'; wire: number; player: number; ax: number; az: number; bx: number; bz: number } // a wire is strung (it then grows from a to b)
   | { type: 'railBurn'; player: number; owner: number; x: number; z: number } // someone ran into a Rail Gun's lingering trail
   | { type: 'tripped'; wire: number; player: number; owner: number; x: number; z: number } // someone walked into a wire and it snapped
+  | { type: 'mover'; what: MoverSound; x: number; z: number } // a mover's sound cue (MoverDef.sounds)
   | { type: 'bumped'; player: number; x: number; z: number; kind: string } // a moving vehicle shoved someone out of its way
   | { type: 'pickup'; player: number; kind: PowerupKind; x: number; z: number }
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
