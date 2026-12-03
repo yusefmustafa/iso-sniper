@@ -6,6 +6,7 @@ import { canvasTex, css, floorMesh, glowSprite, Kit, lightPool, rng, softGlow, s
 
 import { shade } from './props';
 import type { ThemeFn } from './theme';
+import { LOGO_PATHS } from '../logo';
 
 /**
  * Wrestling Ring: a giant ring in a packed arena. The whole map is the mat, the ropes are the
@@ -114,6 +115,79 @@ function bull(variant = 0): { obj: THREE.Group; legs: THREE.Object3D[]; arms: TH
     return m;
   });
   return { obj, legs, arms, body, aura, ram, streaks };
+}
+
+/**
+ * The ring card girl (yusef 2026-12-03): while the round starts she stands in the ring holding a
+ * SNIPEFIGHT card over her head, turning to show it round, tosses it into the crowd and strolls
+ * out through the ropes. Only scenery: the sim never sees her. A classic ring-card look in the
+ * game's low-poly style: a red sequined dress, white boots, a long dark ponytail. Faces +x.
+ */
+function cardGirl() {
+  const SKIN = 0xd9a07a, DRESS = 0xc8202c, TRIM = 0xf2f2f2, BOOT = 0xf4f4f4, HAIR = 0x24160e;
+  const obj = new THREE.Group();
+  const hips = new THREE.Group();
+  hips.position.set(0, 0.92, 0);
+  obj.add(hips);
+  const legs: THREE.Object3D[] = [];
+  for (const sz of [-1, 1]) {
+    const leg = new THREE.Group();
+    leg.position.set(0, 0, sz * 0.085);
+    const k = new Kit(leg);
+    k.cyl(0, -0.46, 0, 0.055, 0.46, SKIN, { r2: 0.075, seg: 8, mat: 'satin' }); // thigh
+    k.cyl(0, -0.9, 0, 0.05, 0.44, BOOT, { r2: 0.06, seg: 8, mat: 'glossy' }); // knee-high boot
+    k.box(0.05, -0.92, 0, 0.18, 0.06, 0.08, BOOT, { mat: 'glossy' }); // its foot
+    k.flush();
+    hips.add(leg); legs.push(leg);
+  }
+  const torso = new THREE.Group();
+  hips.add(torso);
+  const t = new Kit(torso);
+  t.cyl(0, -0.1, 0, 0.19, 0.22, DRESS, { r2: 0.13, seg: 10, mat: 'glossy' }); // the skirt, a little flare
+  t.cyl(0, 0.1, 0, 0.13, 0.22, DRESS, { r2: 0.12, seg: 10, mat: 'glossy' }); // waist
+  t.cyl(0, 0.3, 0, 0.12, 0.2, DRESS, { r2: 0.15, seg: 10, mat: 'glossy' }); // the dress's top
+  t.box(0, 0.1, 0, 0.27, 0.035, 0.27, TRIM, { mat: 'metal' }); // a silver belt
+  for (const sz of [-1, 1]) t.box(0, 0.48, sz * 0.09, 0.05, 0.06, 0.03, DRESS, { mat: 'glossy' }); // straps
+  t.cyl(0, 0.5, 0, 0.04, 0.1, SKIN, { seg: 8, mat: 'satin' }); // neck
+  t.sphere(0, 0.68, 0, 0.11, SKIN, { seg: 12, sy: 1.15, mat: 'satin' }); // head
+  t.sphere(-0.025, 0.71, 0, 0.12, HAIR, { seg: 12, sy: 1.1, mat: 'satin' }); // hair
+  t.atR(-0.12, 0.66, 0, 0, 0, -0.25, () => t.box(0, -0.34, 0, 0.07, 0.4, 0.13, HAIR, { mat: 'satin' })); // the ponytail
+  for (const sz of [-1, 1]) t.box(0.1, 0.69, sz * 0.045, 0.015, 0.02, 0.03, 0x1a1012, { mat: 'satin' }); // eyes
+  t.flush();
+  const arms: THREE.Object3D[] = [];
+  for (const sz of [-1, 1]) {
+    const arm = new THREE.Group();
+    arm.position.set(0, 0.46, sz * 0.17);
+    const k = new Kit(arm);
+    k.cyl(0, -0.3, 0, 0.035, 0.3, SKIN, { r2: 0.042, seg: 8, mat: 'satin' });
+    k.cyl(0, -0.58, 0, 0.03, 0.28, SKIN, { r2: 0.035, seg: 8, mat: 'satin' });
+    k.sphere(0, -0.6, 0, 0.04, SKIN, { seg: 8, mat: 'satin' });
+    k.flush();
+    torso.add(arm); arms.push(arm);
+  }
+  // The card: the wordmark, both faces, so it reads whichever way she turns.
+  const tex = canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = '#f4f4f4'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#c8202c'; g.fillRect(0, 0, w, 18); g.fillRect(0, h - 18, w, 18);
+    g.fillStyle = '#111111'; g.fillRect(0, 18, w, 6); g.fillRect(0, h - 24, w, 6);
+    g.save();
+    const sc = (w * 0.86) / 813.3;
+    g.translate(w * 0.07, h / 2 - (116 * sc) / 2);
+    g.scale(sc, sc);
+    const paths = LOGO_PATHS();
+    paths.forEach((d, i) => { g.fillStyle = i < 5 ? '#111111' : '#c8202c'; g.fill(new Path2D(d)); });
+    g.restore();
+  });
+  const cardMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 });
+  const card = new THREE.Group();
+  for (const face of [1, -1]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.55), cardMat);
+    m.rotation.y = face > 0 ? Math.PI / 2 : -Math.PI / 2;
+    m.position.x = face * 0.004;
+    m.castShadow = true;
+    card.add(m);
+  }
+  return { obj, hips, torso, legs, arms, card };
 }
 
 const DROP = 1.4; // the ring is this far above the arena floor
@@ -382,6 +456,16 @@ export const ring: ThemeFn = (ctx) => {
     views.push(v);
     return v.obj;
   };
+  // The card girl, there while the round starts.
+  const girl = cardGirl();
+  group.add(girl.obj, girl.card);
+  girl.obj.visible = girl.card.visible = false;
+  // Beside the tables in the middle; she walks out the +z side, across the lane long before anyone charges it.
+  const G = { x0: -2.1, show: 200, toss: 236, release: 222, land: 75, walk: 1.2, scale: 1.25 };
+  const cardTo = { x: G.x0 - 5, z: hz + 4.5 };
+  girl.obj.scale.setScalar(G.scale);
+  girl.card.scale.setScalar(G.scale);
+
   /** The act on the mat now, or the next one if it comes through the ropes within WARN s: how long until it does, its lane, and whether it's a fight. */
   const nextAct = (phase: number) => {
     for (const a of RING_SHOW) {
@@ -515,6 +599,54 @@ export const ring: ThemeFn = (ctx) => {
             dd.x = at.x - d * 0.5 + (r() - 0.5) * 0.4; dd.z = at.z + (r() - 0.5) * 1.2;
             dd.vx = -d * (1 + r() * 2) + (r() - 0.5); dd.vz = (r() - 0.5) * (pose === 'clash' ? 5 : 2.4); dd.vy = 0.6 + r() * 1.2;
           }
+        }
+      }
+      // The card girl: shows the card round while the round starts, tosses it into the crowd, strolls out.
+      if (phase >= 0) {
+        const p = phase, end = G.toss + ((hz + 0.8) / G.walk) * 60;
+        const on = p < end;
+        girl.obj.visible = on;
+        const oz = p < G.toss ? 0 : Math.min(hz + 0.8, ((p - G.toss) / 60) * G.walk);
+        girl.obj.position.set(G.x0, 0, oz);
+        girl.hips.rotation.set(0, 0, 0);
+        girl.hips.position.y = 0.92;
+        girl.torso.rotation.set(0, 0, 0);
+        const armsUp = (lift: number) => girl.arms.forEach((a, j) => { a.rotation.set((j ? -1 : 1) * (Math.PI - 0.38) * lift + (j ? -1 : 1) * 0.12 * (1 - lift), 0, 0); });
+        if (p < G.toss) {
+          // Card overhead, turning slowly to show it round, a sway in the hips.
+          girl.obj.rotation.y = Math.PI / 4 + Math.sin(p / 60 * 1.5) * 1.1;
+          girl.hips.rotation.x = Math.sin(t * 3) * 0.06;
+          girl.legs.forEach((l, j) => { l.rotation.set(0, 0, j ? 0.08 : -0.04); });
+          if (p < G.show) armsUp(1);
+          else {
+            // The toss: a dip back, then both arms sweep it up and away.
+            const k = (p - G.show) / (G.toss - G.show);
+            girl.torso.rotation.z = k < 0.5 ? 0.2 * k * 2 : 0.2 - 0.5 * (k - 0.5) * 2;
+            girl.arms.forEach((a, j) => { a.rotation.set((j ? -1 : 1) * (Math.PI - 0.38) * (k < 0.6 ? 1 : 1 - (k - 0.6) * 1.2), 0, k < 0.6 ? 0.4 * k : -0.6 * (k - 0.6) / 0.4); });
+          }
+        } else {
+          // A slow walk out to the ropes, a little wave to the crowd on the way, a duck through at the end.
+          girl.obj.rotation.y = -Math.PI / 2;
+          const step = t * 5.5;
+          girl.legs.forEach((l, j) => { l.rotation.set(0, 0, Math.sin(step + j * Math.PI) * 0.4); });
+          girl.hips.rotation.x = Math.sin(step) * 0.1;
+          girl.hips.position.y = 0.92 + Math.abs(Math.cos(step)) * 0.02;
+          girl.arms.forEach((a, j) => { a.rotation.set((j ? -1 : 1) * 0.12, 0, Math.sin(step + (j ? 0 : Math.PI)) * 0.3); });
+          if (Math.sin(t * 0.9) > 0.55) girl.arms[1].rotation.set(-2.6 - Math.sin(t * 9) * 0.25, 0, 0); // a wave
+          const duck = Math.max(0, 1 - (hz - oz) / 1.2);
+          girl.torso.rotation.z = -0.9 * duck;
+          girl.hips.position.y -= 0.25 * duck;
+        }
+        // The card: in her hands, then flying off end over end into the crowd.
+        const fly = (p - G.release) / G.land;
+        girl.card.visible = on && fly < 1;
+        if (fly < 0) {
+          const yaw = girl.obj.rotation.y;
+          girl.card.position.set(G.x0, 2.06 * G.scale, oz);
+          girl.card.rotation.set(0, yaw, 0);
+        } else if (fly < 1) {
+          girl.card.position.set(G.x0 + (cardTo.x - G.x0) * fly, 2.6 + fly * 3.4 - fly * fly * (3.4 + 2.6 + DROP) + fly * (1 - fly) * 2, cardTo.z * fly);
+          girl.card.rotation.set(fly * 9, Math.PI / 4 + fly * 5, fly * 4);
         }
       }
       if (views.length) {
