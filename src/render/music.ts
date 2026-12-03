@@ -75,6 +75,20 @@ export class Music {
     live?.dispose();
     live = this;
     onAudioPrefs(() => this.applyVolume());
+    // Frames stop while the page is hidden, so nothing would ever fade the music out: a locked phone or a backgrounded
+    // tab or installed app kept the loop playing (and iOS showed it as a now-playing track on the lock screen).
+    // Pause both now; the next visible frame's update() starts whichever should be heard again.
+    if (typeof document !== 'undefined') {
+      const onHide = () => { if (document.hidden) this.suspend(); };
+      document.addEventListener('visibilitychange', onHide);
+      window.addEventListener('pagehide', () => this.suspend());
+    }
+  }
+
+  /** The page went into the background: stop the media elements (their fade targets stay, so they come back). */
+  private suspend() {
+    for (const p of [this.menu, this.match]) if (p) { p.wantPlay = false; if (!p.el.paused) p.el.pause(); }
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) { try { navigator.mediaSession.playbackState = 'paused'; } catch { /* not supported */ } }
   }
 
   /** Call from a user gesture (after the sound effects unlock), with their AudioContext. Only the first call counts. */
@@ -161,6 +175,7 @@ export class Music {
     const dt = this.lastFrame ? Math.min(0.25, (now - this.lastFrame) / 1000) : 0;
     this.lastFrame = now;
     if (this.dead || !this.unlocked || !this.menu) return;
+    if (typeof document !== 'undefined' && document.hidden) return; // backgrounded: stays paused (see suspend)
     if (this.ctx && this.ctx.state !== 'running') return; // iOS: waits for the next gesture's resume
     this.menu.target = scene.kind === 'menu' ? MENU_LEVEL : 0;
     this.step(this.menu, dt, this.menuHeard ? FADE_IN : FIRST_FADE_IN);

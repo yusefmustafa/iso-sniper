@@ -41,7 +41,12 @@ export class InputManager {
   }
 
   command(position: { x: number; z: number }): Command {
-    for (const d of this.devices) if (d !== this.active && d.anyPressed()) this.active = d;
+    for (const d of this.devices) if (d !== this.active && d.anyPressed()) {
+      // The old device lets go of whatever it held: a shot it had queued must not fire later, the next time it
+      // is used (touch: lift SHOOT just after a key press, and the next tap seconds later fired it).
+      (this.active as { releaseAll?: () => void }).releaseAll?.();
+      this.active = d;
+    }
     const c = this.active.poll(position);
     c.start = this.anyStart();
     return c;
