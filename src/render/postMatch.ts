@@ -225,7 +225,7 @@ export class CareerScreen {
         ${stat('Kills', String(c.kills))}${stat('K/D', kd(c))}
         ${stat('Accuracy', `${accuracy(c)}%`)}${stat('Longest hit', c.longest ? `${c.longest.toFixed(1)} m` : '–')}
         ${stat('Best streak', String(c.bestStreak))}${stat('Most kills in a match', String(c.bestKills))}
-        ${stat('Blitz games won', String(c.gamesWon))}${stat('Rail Gun hits', String(c.railHits))}
+        ${stat('Blitz games won', String(c.gamesWon))}${stat('Railgun hits', String(c.railHits))}
       </div>
       ${rivals.length ? `<p class="eyebrow">Head to head</p><table class="cs-rivals"><tr><th></th><th>W–L</th><th>Kills</th><th>Deaths</th></tr>
         ${rivals.map((r) => `<tr><td>${escapeHtml(r.name)}</td><td>${recordText(r)}</td><td>${r.kills}</td><td>${r.deaths}</td></tr>`).join('')}</table>` : ''}

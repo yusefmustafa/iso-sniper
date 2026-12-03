@@ -144,8 +144,8 @@ export function killTag(kills: KillMoment[], i: number, tickRate: number): strin
   // Plain words, not "DOUBLE KILL" (yusef 2026-12-03 found it unclear): "2 KILLS IN 3 S", counted from this player's first kill of the run.
   const { n, from } = multiRun(kills, i, tickRate);
   const multi = n >= 2 ? `${n} KILLS IN ${Math.max(1, Math.round((k.frame - from) / tickRate))} S` : '';
-  const how = k.how === 'rail' ? 'RAIL GUN' : k.how === 'ricochet' ? 'RICOCHET' : k.how === 'grenade' ? 'GRENADE' : k.how === 'zeus' ? 'ZEUS STRIKE'
-    : k.how === 'trail' ? 'RAIL BURN' : k.how === 'wire' ? 'TRIPWIRE' : k.how === 'env' ? '' : k.dist >= 12 ? `${Math.round(k.dist)} M${k.aimed ? '' : ' NO-SCOPE'}` : k.dist > 0 && k.dist < 3.5 ? 'POINT BLANK' : '';
+  const how = k.how === 'rail' ? 'RAILGUN' : k.how === 'ricochet' ? 'RICOCHET' : k.how === 'grenade' ? 'GRENADE' : k.how === 'zeus' ? 'ZEUS STRIKE'
+    : k.how === 'trail' ? 'RAILGUN TRAIL' : k.how === 'wire' ? 'TRIPWIRE' : k.how === 'env' ? '' : k.dist >= 12 ? `${Math.round(k.dist)} M${k.aimed ? '' : ' NO-SCOPE'}` : k.dist > 0 && k.dist < 3.5 ? 'POINT BLANK' : '';
   const end = k.decider === 'match' ? 'MATCH POINT' : k.overtime ? 'OVERTIME' : '';
   return [multi, how, end].filter(Boolean).join(' · ');
 }

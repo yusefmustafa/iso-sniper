@@ -44,7 +44,7 @@ import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './re
 import { freeColor, isColor, PALETTE } from './colors';
 import { cleanSkin, DEFAULT_SKIN, isSkin, loadSkin, saveSkin } from './skins';
 import { GameRenderer } from './render/scene';
-import { warnIfSoftwareRendering } from './render/hwaccel';
+import { blockIfSoftwareRendering } from './render/hwaccel';
 import { MatchRecorder, type MatchRecording } from './replay/recorder';
 import { CareerScreen, PostMatchPanel } from './render/postMatch';
 import { recordMatch, summarizeMatch } from './career';
@@ -56,7 +56,7 @@ import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesT
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 // Before the renderer, so the note still shows if WebGL can't start at all.
-warnIfSoftwareRendering({ skip: isTouchDevice() || new URLSearchParams(location.search).has('bot') });
+blockIfSoftwareRendering({ skip: isTouchDevice() || new URLSearchParams(location.search).has('bot'), dev: DEV_TOOLS });
 const renderer = new GameRenderer(canvas);
 const kbm = new KeyboardMouse(canvas, renderer.screenToWorld);
 kbm.screenToFloor = renderer.screenToFloor;
@@ -81,7 +81,9 @@ if (TOUCH) {
   }, { passive: false });
   const turn = document.createElement('div');
   turn.className = 'rotate';
-  turn.innerHTML = '<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn\'t turn, switch off rotation lock.</span>';
+  // The rotation lock icon (a padlock inside a circling arrow) as phones show it in their quick settings.
+  const lockIcon = '<svg class="rot-lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 9.5A8 8 0 1 0 20 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M21.8 7.2 19.9 10.4 16.8 8.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="8.6" y="11" width="6.8" height="5.2" rx="1" fill="currentColor"/><path d="M10 11V9.6a2 2 0 0 1 4 0V11" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  turn.innerHTML = `<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn't turn, switch off rotation lock ${lockIcon}.</span>`;
   document.body.append(turn);
 }
 /** A phone still in portrait holds the match's first countdown for everyone until it turns (the sim keeps it in sync). */
