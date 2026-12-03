@@ -9,15 +9,16 @@ export const PROTOCOL_VERSION = 66; // 66: Manor zombies one shot, 15% faster (2
 export type BotLevelName = 'easy' | 'normal' | 'hard';
 
 /** A seat in the room, as the host announces it. A bot seat has no peer: the host plays it. */
-export interface WireSlot { name: string; peer: string | null; bot: BotLevelName | null; ready: boolean; linked: boolean; color: number; team?: number } // team: in a team match (rules.teams)
+export interface WireSlot { name: string; peer: string | null; bot: BotLevelName | null; ready: boolean; linked: boolean; color: number; team?: number; skin?: string } // team: in a team match (rules.teams); skin: cosmetic (src/skins.ts)
 
 /** A seat in a starting match: who sends its inputs, and whether it is a bot. */
-export interface StartSlot { name: string; owner: string; bot: BotLevelName | null; color: number }
+export interface StartSlot { name: string; owner: string; bot: BotLevelName | null; color: number; skin?: string }
 
 export type NetMessage =
   // Pre-match room (see lobby.ts). The host owns the seats, names and ready flags.
-  | { t: 'hello'; v: number; host: boolean; name: string; color?: number } // color: the one the player would like
+  | { t: 'hello'; v: number; host: boolean; name: string; color?: number; skin?: string } // color: the one the player would like
   | { t: 'color'; color: number }
+  | { t: 'skin'; skin: string } // a guest changed skins (cosmetic, anyone can wear any)
   | { t: 'team'; team: number } // a guest asks to switch teams
   | { t: 'rename'; name: string }
   | { t: 'nameTaken' }

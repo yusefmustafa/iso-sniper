@@ -40,8 +40,9 @@ import { escapeHtml } from './net/names';
 import { Hud, logoIntroBusy, rulesSummary, type LobbyView } from './render/hud';
 import { AttractReel } from './render/attract';
 import { LoadingScreen } from './render/loading';
-import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors } from './render/scene';
+import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
+import { cleanSkin, DEFAULT_SKIN, isSkin, loadSkin, saveSkin } from './skins';
 import { GameRenderer } from './render/scene';
 import { warnIfSoftwareRendering } from './render/hwaccel';
 import { MatchRecorder, type MatchRecording } from './replay/recorder';
@@ -141,6 +142,8 @@ let myName = BOT ? (params.get('name') && !nameError(params.get('name')!) ? clea
 // The bot shares the player's browser storage when it runs in a popup: never overwrite their name.
 const COLOR_KEY = 'snipefight:color';
 let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ?? 0); return isColor(c) ? c : 0; } catch { return 0; } })();
+/** Your skin (the Locker, src/skins.ts): kept in this browser, sent to the room. */
+let mySkin = BOT ? DEFAULT_SKIN : loadSkin();
 const saveColor = (c: number) => { myColor = c; if (BOT) return; try { localStorage.setItem(COLOR_KEY, String(c)); } catch { /* not saved */ } };
 const saveName = (n: string) => {
   myName = cleanName(n);
@@ -164,7 +167,7 @@ const saveRules = (r: MatchRules) => { myRules = hostRules(r); if (BOT) return; 
 let myPhoto = BOT ? null : loadPhoto();
 let photos: PhotoShare | null = null; // other players' photos while online
 let slotPhotos: (string | null)[] = []; // per player slot in the current match
-let lobby: LobbyView = { kind: 'menu', name: myName, color: myColor, photo: myPhoto, on: onLobby };
+let lobby: LobbyView = { kind: 'menu', name: myName, color: myColor, skin: mySkin, photo: myPhoto, on: onLobby };
 let room: MatchLobby | null = null;
 let roomId: string | null = null;
 let roomMessage: string | undefined; // shown in the room, e.g. "Ann left"
@@ -237,7 +240,7 @@ const shareLinkFor = (room: string, joined: number) => {
   return `${location.origin}${location.pathname.replace(/[^/]*$/, '')}${n}/${location.search}#${room}`;
 };
 
-const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, color: myColor, photo: myPhoto, message, on: onLobby });
+const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, color: myColor, skin: mySkin, photo: myPhoto, message, on: onLobby });
 
 function onLobby(id: string, value?: string) {
   if (id === 'name') {
@@ -283,6 +286,12 @@ function onLobby(id: string, value?: string) {
     saveColor(Number(value));
     if (room) room.setColor(myColor);
     else if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, color: myColor };
+  } else if (id === 'skin' && isSkin(value)) {
+    mySkin = value;
+    saveSkin(mySkin);
+    track('skin_picked', { skin: mySkin });
+    if (room) room.setSkin(mySkin);
+    else if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, skin: mySkin };
   } else if (id === 'photo' || id === 'removephoto') {
     myPhoto = id === 'photo' ? value ?? null : null;
     savePhoto(myPhoto);
@@ -375,7 +384,7 @@ function goOnline(r: string, isCreator: boolean, message?: string) {
     else if (msg.t === 'hello') lateHello(from, msg);
     else if (msg.t === 'rejoin') acceptRejoin(from, msg);
   });
-  room = new MatchLobby(m, { creator: isCreator, name: myName, config: { ...config }, color: myColor, rules: myRules, lateJoin: true }, {
+  room = new MatchLobby(m, { creator: isCreator, name: myName, config: { ...config }, color: myColor, skin: mySkin, rules: myRules, lateJoin: true }, {
     onState: (st) => {
       if (!isCreator && !joinedReported && st.hostFound && st.local !== null) {
         joinedReported = true;
@@ -439,7 +448,7 @@ function acceptRejoin(from: string, msg: Extract<NetMessage, { t: 'rejoin' }>) {
   if (!st || st.tick !== msg.base || !Array.isArray(msg.slots) || st.players.length !== msg.slots.length) return;
   if (!(msg.local >= 0 && msg.local < msg.slots.length)) return;
   const slots = msg.slots.slice(0, MAX_PLAYERS).map((x, i) => ({
-    name: x.name && !nameError(x.name) ? cleanName(x.name) : `Player ${i + 1}`, owner: String(x.owner), bot: x.bot, color: isColor(x.color) ? x.color : i,
+    name: x.name && !nameError(x.name) ? cleanName(x.name) : `Player ${i + 1}`, owner: String(x.owner), bot: x.bot, color: isColor(x.color) ? x.color : i, skin: cleanSkin(x.skin),
   }));
   room?.close(); room = null; // the room is over for us: we're in the match
   startOnline({ seed: msg.seed, config: msg.config, rules: cleanRules(msg.rules), slots, self: mesh.selfId, host: from, local: msg.local }, { state: st, takeovers: msg.takeovers });
@@ -723,6 +732,7 @@ function startOnline(s: MatchSetup, resume?: { state: GameState; takeovers: Take
   Object.assign(config, s.config);
   names = s.slots.map((x) => x.name);
   // A team match dresses each team in its color (Red, Blue, Green) so you can tell friend from foe.
+  setPlayerSkins(s.slots.map((x) => cleanSkin(x.skin)));
   setPlayerColors(s.slots.map((x, i) => PALETTE[teamsOn(s.rules) ? TEAM_COLOR[s.rules.team![i]] ?? x.color : x.color]?.hex ?? PALETTE[0].hex));
   matchSeed = s.seed;
   state = resume?.state ?? createGame({ seed: s.seed, players: s.slots.length, rules: s.rules });
@@ -874,6 +884,7 @@ function sandboxChanged() {
   });
   names = [...labels];
   setPlayerColors(sbSlots.map((t) => PALETTE[t.color].hex));
+  setPlayerSkins(sbSlots.map((_, i) => (i === 0 ? mySkin : DEFAULT_SKIN))); // you wear yours; dummies and bots the default
 }
 
 function spawnTarget(bot: boolean) {
@@ -1585,7 +1596,7 @@ startHiddenTicker();
 analytics.init({ bot: BOT, touch: TOUCH, input: scheme });
 
 // Opening a match link asks for a name first, then joins.
-const showInvite = () => { lobby = { kind: 'invite', name: myName, color: myColor, photo: myPhoto, on: onLobby }; };
+const showInvite = () => { lobby = { kind: 'invite', name: myName, color: myColor, skin: mySkin, photo: myPhoto, on: onLobby }; };
 if (roomFromHash() && BOT_HOST) goOnline(roomFromHash()!, true);
 else if (roomFromHash()) {
   // The creator reloading their own tab goes straight back to waiting.

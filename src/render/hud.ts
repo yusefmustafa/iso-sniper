@@ -9,6 +9,7 @@ import { hotTier } from '../sim/hot';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE } from '../colors';
+import { GUNS, SKINS, skinName } from '../skins';
 import { photoFromFile } from '../profile';
 import { logoSvg } from './logo';
 import { playLogoIntro } from './logoIntro';
@@ -72,8 +73,8 @@ import { GROUP_NAMES, groupOf, eightPower, eightTeam } from '../sim/eightball';
 
 type On = (id: string, value?: string) => void;
 export type LobbyView =
-  | { kind: 'menu'; name: string; color: number; photo: string | null; message?: string; on: On }
-  | { kind: 'invite'; name: string; color: number; photo: string | null; message?: string; on: On } // opened someone's link
+  | { kind: 'menu'; name: string; color: number; skin: string; photo: string | null; message?: string; on: On }
+  | { kind: 'invite'; name: string; color: number; skin: string; photo: string | null; message?: string; on: On } // opened someone's link
   | { kind: 'connecting'; status: string; on: On }
   | {
       kind: 'room'; link: string | null; code: string | null; local: number | null; slots: (LobbySlot | null)[]; hostFound: boolean;
@@ -179,6 +180,12 @@ const colorButton = (current: number, label?: string) => {
     <i aria-hidden="true"></i>${label ? `<span>${label}</span><small aria-hidden="true">▾</small>` : ''}</button>`;
 };
 
+/** The skin button beside the color dot on the front screen: opens the same Locker panel. */
+const skinButton = (skin: string) => `<button class="skin-btn" data-id="colorpanel" aria-haspopup="dialog" title="Change your skin" aria-label="Change your skin (${escapeHtml(skinName(skin))})">
+    <span>${escapeHtml(skinName(skin))}</span><small aria-hidden="true">▾</small></button>`;
+/** A Locker card's picture: a small render of the skin (public/skins, made by tools/skin-shots.cjs). */
+const skinThumb = (id: string) => `<img src="skins/${id}.webp" alt="" draggable="false" loading="lazy" />`;
+
 /**
  * A round profile picture. Without a photo: the first letter of the name (or a
  * camera hint when `hint` is set). `photo` is checked by isPhoto before it gets here.
@@ -232,7 +239,7 @@ export class Hud {
   /** The color panel: open over the lobby; what it needs to draw itself. */
   private colorPanel: HTMLElement;
   private colorOpen = false;
-  private colorCtx: { current: number; taken: number[]; stageIndex: number; on: On } | null = null;
+  private colorCtx: { current: number; skin: string; taken: number[]; stageIndex: number; on: On } | null = null;
 
   constructor(parent: HTMLElement) {
     if (isTouchDevice()) this.scheme = 'touch';
@@ -257,13 +264,13 @@ export class Hud {
     this.lobbyWrap.addEventListener('click', (e) => { if (e.target === this.lobbyWrap) this.lobbyWrap.classList.remove('show-controls'); });
     this.colorPanel = el('div', 'color-panel', this.lobbyWrap);
     this.colorPanel.setAttribute('role', 'dialog');
-    this.colorPanel.setAttribute('aria-label', 'Pick your color');
+    this.colorPanel.setAttribute('aria-label', 'Locker: your color and skin');
     this.colorPanel.hidden = true;
     // Tapping anywhere else, or Esc, closes it.
     document.addEventListener('pointerdown', (e) => {
       if (!this.colorOpen) return;
       const t = e.target as HTMLElement;
-      if (this.colorPanel.contains(t) || t.closest?.('.color-btn')) return;
+      if (this.colorPanel.contains(t) || t.closest?.('.color-btn, .skin-btn')) return;
       this.closeColors();
     }, true);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.colorOpen) { e.preventDefault(); this.closeColors(); } });
@@ -313,9 +320,9 @@ export class Hud {
       <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
       <p class="name-error"></p>${btn(action, label, true)}`;
     // Front screen and invite: your character with its color button under it; photo (tap to change) and name beside it.
-    const profileBox = (name: string, action: string, color: number, photo: string | null) => `
+    const profileBox = (name: string, action: string, color: number, skin: string, photo: string | null) => `
       <div class="profile">
-        <div class="model"><div class="stage" style="--c:${hex(PALETTE[color]?.hex ?? 0xffffff)}"></div>${colorButton(color)}</div>
+        <div class="model"><div class="stage" style="--c:${hex(PALETTE[color]?.hex ?? 0xffffff)}"></div><div class="looks">${colorButton(color)}${skinButton(skin)}</div></div>
         <div class="who">
           <label class="eyebrow" for="name">Your name</label>
           <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
@@ -329,14 +336,14 @@ export class Hud {
     let body = '';
     if (view.kind === 'menu') {
       body = `<p class="tag">Fast-paced arena shooter. Snipe your friends.</p>
-        ${profileBox(view.name, 'create', view.color, view.photo)}
+        ${profileBox(view.name, 'create', view.color, view.skin, view.photo)}
         <div class="acts">${btn('create', 'Create online match', true)}<div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Practice')}</div></div>
         ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
         ${modeAllowed('eight') ? `<button data-id="eightpractice" class="linkish pool-practice">New: practice 8-Ball vs a bot</button>` : ''}
         <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
     } else if (view.kind === 'invite') {
-      body = `<p class="tag invite">You've been invited to a match.</p>${profileBox(view.name, 'join', view.color, view.photo)}<div class="acts">${btn('join', 'Join match', true)}${btn('cancel', 'Back')}</div>
+      body = `<p class="tag invite">You've been invited to a match.</p>${profileBox(view.name, 'join', view.color, view.skin, view.photo)}<div class="acts">${btn('join', 'Join match', true)}${btn('cancel', 'Back')}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
     } else if (view.kind === 'connecting') {
       body = `<p class="status"><span class="wait">${escapeHtml(view.status)}</span></p>${btn('cancel', 'Back')}`;
@@ -495,19 +502,22 @@ export class Hud {
   private setupStage(view: LobbyView) {
     const host = this.join.querySelector<HTMLElement>('.stage');
     let colors: number[] = [];
+    let skins: string[] = [];
     this.colorCtx = null;
     if (view.kind === 'menu' || view.kind === 'invite') {
       colors = [view.color];
-      this.colorCtx = { current: view.color, taken: [], stageIndex: 0, on: view.on };
+      skins = [view.skin];
+      this.colorCtx = { current: view.color, skin: view.skin, taken: [], stageIndex: 0, on: view.on };
     } else if (view.kind === 'room') {
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
       colors = seated.map(({ s }) => (view.rules.teams ? TEAM_COLOR[s.team ?? 0] ?? s.color : s.color)); // a team match shows team colors
+      skins = seated.map(({ s }) => s.skin ?? 'raptor');
       const k = seated.findIndex(({ i }) => i === view.local);
       if (k >= 0) {
-        this.colorCtx = { current: seated[k].s.color, taken: seated.filter((_, j) => j !== k).map(({ s }) => s.color), stageIndex: k, on: view.on };
+        this.colorCtx = { current: seated[k].s.color, skin: seated[k].s.skin ?? 'raptor', taken: seated.filter((_, j) => j !== k).map(({ s }) => s.color), stageIndex: k, on: view.on };
       }
     }
-    this.stage.setPlayers(colors.map((c) => PALETTE[c]?.hex ?? 0xffffff));
+    this.stage.setPlayers(colors.map((c) => PALETTE[c]?.hex ?? 0xffffff), skins);
     if (host) this.stage.mount(host);
     if (!this.colorCtx || !this.join.querySelector('.color-btn')) this.closeColors();
     else if (this.colorOpen) this.renderColors();
@@ -524,25 +534,46 @@ export class Hud {
     if (!this.colorOpen) return;
     this.colorOpen = false;
     this.colorPanel.hidden = true;
-    this.join.querySelector('.color-btn')?.setAttribute('aria-expanded', 'false');
+    this.join.querySelectorAll('.color-btn, .skin-btn').forEach((b) => b.setAttribute('aria-expanded', 'false'));
     this.stage.setPreview(null);
   }
 
-  /** Eight big swatches (names only in the tooltip); colors other players have are crossed out. Hovering one tries it on your character. */
+  /**
+   * The Locker: your color (big swatches, names only in the tooltip; colors other players have are crossed
+   * out), your skin (a card per skin), and guns (locked until rifle customization lands). Hovering a color
+   * or a skin tries it on your character.
+   */
   private renderColors() {
     const ctx = this.colorCtx;
     if (!ctx) return;
-    this.colorPanel.innerHTML = `<div class="color-grid" role="radiogroup" aria-label="Your color">${PALETTE.map((c, i) => {
+    const scroll = this.colorPanel.querySelector('.locker-body')?.scrollTop ?? 0;
+    const colors = `<div class="color-grid" role="radiogroup" aria-label="Your color">${PALETTE.map((c, i) => {
       const taken = ctx.taken.includes(i) && i !== ctx.current;
       return `<button data-color="${i}" style="--c:${hex(c.hex)}" role="radio" aria-checked="${i === ctx.current}" ${taken ? 'disabled' : ''}
         title="${c.name}${taken ? ' (taken)' : ''}" aria-label="${c.name}${taken ? ' (taken)' : ''}"><i></i></button>`;
     }).join('')}</div>`;
+    const skins = `<div class="skin-grid" role="radiogroup" aria-label="Your skin">${SKINS.map((k) =>
+      `<button data-skin="${k.id}" role="radio" aria-checked="${k.id === ctx.skin}" title="${escapeHtml(k.blurb)}">${skinThumb(k.id)}<span>${escapeHtml(k.name)}</span></button>`).join('')}</div>`;
+    const guns = `<div class="skin-grid guns" aria-label="Guns (coming soon)">${GUNS.map((g) =>
+      `<div class="gun${g.locked ? ' locked' : ''}" aria-disabled="${g.locked}" ${g.locked ? 'title="Gun skins are coming soon"' : 'aria-current="true"'}>${g.locked
+        ? '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>'
+        : '<svg class="rifle" viewBox="0 0 64 24" aria-hidden="true"><path d="M2 11h7l2-3h20l2-3h10v3h6v2h12v3H50v2h-6l-3 5h-6l2-5H22l-6 7H8l3-7H2z"/></svg>'}<span>${escapeHtml(g.name)}</span></div>`).join('')}</div>`;
+    this.colorPanel.innerHTML = `<div class="locker-body"><p class="eyebrow">Color</p>${colors}<p class="eyebrow">Skin</p>${skins}
+      <p class="eyebrow">Gun <em class="soon">Coming soon</em></p>${guns}</div>`;
+    this.colorPanel.querySelector('.locker-body')!.scrollTop = scroll;
     this.colorPanel.hidden = false;
-    this.join.querySelector('.color-btn')?.setAttribute('aria-expanded', 'true');
+    this.join.querySelectorAll('.color-btn, .skin-btn').forEach((b) => b.setAttribute('aria-expanded', 'true'));
     this.colorPanel.querySelectorAll<HTMLButtonElement>('button[data-color]').forEach((b) => {
       const i = Number(b.dataset.color);
       b.addEventListener('click', () => { this.closeColors(); ctx.on('color', String(i)); });
       b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !b.disabled) this.stage.setPreview({ i: ctx.stageIndex, hex: PALETTE[i].hex }); });
+      b.addEventListener('pointerleave', () => this.stage.setPreview(null));
+    });
+    this.colorPanel.querySelectorAll<HTMLButtonElement>('button[data-skin]').forEach((b) => {
+      const id = b.dataset.skin!;
+      // A skin keeps the Locker open (you might want to try a few); the model and the cards update in place.
+      b.addEventListener('click', () => { ctx.skin = id; ctx.on('skin', id); this.renderColors(); });
+      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.stage.setPreview({ i: ctx.stageIndex, skin: id }); });
       b.addEventListener('pointerleave', () => this.stage.setPreview(null));
     });
     this.placeColorPanel();
@@ -553,12 +584,15 @@ export class Hud {
     const btn = this.join.querySelector<HTMLElement>('.color-btn');
     if (!btn) return;
     const r = btn.getBoundingClientRect();
+    // On the front screen, keep your character (the preview) in view: beside it, not over it.
+    const model = btn.closest('.model')?.getBoundingClientRect();
     const p = this.colorPanel;
     const pw = p.offsetWidth, ph = p.offsetHeight;
     const vw = window.innerWidth, vh = window.innerHeight, m = 8;
     let left = r.left + r.width / 2 - pw / 2;
     let top = r.bottom + 8;
-    if (top + ph > vh - m) {
+    if (model && model.right + 12 + pw <= vw - m) { left = model.right + 12; top = model.top + model.height / 2 - ph / 2; }
+    else if (top + ph > vh - m) {
       // No room below (a phone on its side): beside the button if it fits, else above, else wherever it fits.
       if (r.right + 8 + pw <= vw - m) { left = r.right + 8; top = r.bottom - ph; }
       else top = r.top - ph - 8;
