@@ -20,7 +20,7 @@ card.innerHTML = `
   <canvas id="gl" width="${W * 2}" height="${H * 2}"></canvas>
   <div class="vignette"></div>
   <div class="copy">
-    <div class="kicker">You've been challenged</div>
+    ${joined > 0 ? '<div class="kicker">You\'ve been challenged</div>' : ''}
     <div class="logo">${logoSvg()}</div>
     <div class="tag">Fast-paced arena shooter.</div>
     ${joined > 0 ? `<div class="lobby"><span class="pips">${Array.from({ length: MAX_PLAYERS }, (_, i) => `<i class="${i < joined ? 'on' : ''}"></i>`).join('')}</span>
