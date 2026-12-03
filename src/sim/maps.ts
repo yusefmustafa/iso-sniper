@@ -403,7 +403,6 @@ export const SURGE: MoverDef = { ...WRESTLER, path: [], kind: 'bull', variant: 1
 const RING: MapDef = {
   id: 'ring', name: 'Wrestling Ring', big: 1.35, width: 36, depth: 24,
   boxes: sym([
-    { x: 0, z: 0, w: 2.4, d: 1.2, h: 1.6, kind: 'tablepile' },
     { x: -6, z: -4.4, w: 2.1, d: 0.8, h: 1.6, kind: 'table' },
     { x: -10.4, z: 4.8, w: 0.8, d: 2.1, h: 1.6, kind: 'tablev' },
     { x: -3.6, z: 5, w: 1.7, d: 1.0, h: 2.6, kind: 'ladder' },
