@@ -503,11 +503,14 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     add(u, ball(0.085, 0.08, 0.085, 10, 8), team, [-0.005, S + 0.05, 0.25]);
     add(u, ball(0.085, 0.08, 0.085, 10, 8), team, [-0.005, S + 0.05, -0.25]);
   } else if (V === 'fishbowl') {
-    // ---------- A retro tin robot: boxy enamel body, your color on the chest and shoulders, accordion arms,
-    // and a glass fishbowl for a head with a goldfish swimming in it.
-    const tin = metal(0xc9ced4, 0.32);
-    const dkTin = metal(0x5d636b, 0.4);
-    const rubber = std(0x3a3d43, 0.7);
+    // ---------- A gunmetal work robot: riveted plate body with your color on the chest, shoulders and shins,
+    // hydraulic arms and legs with brass pistons and dark joints, coolant hoses up to its head: a glass fishbowl
+    // with a goldfish swimming in it (the pilot).
+    const tin = metal(0x646b74, 0.38); // gunmetal plate
+    const dkTin = metal(0x34383e, 0.45); // joints, frame
+    const rubber = std(0x1e2024, 0.7);
+    const brass = metal(0xc39a44, 0.3);
+    const hose = std(0x2a2d33, 0.55);
     const glass = new THREE.MeshStandardMaterial({ color: 0xcfe8ff, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, envMapIntensity: 1.6 });
     glass.userData.noShadow = true;
     envMats.push(glass);
@@ -515,18 +518,27 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     water.userData.noShadow = true;
     const fish = std(0xff8a1e, 0.45, 0, { emissive: new THREE.Color(0xff6a00), emissiveIntensity: 0.25 });
     const lamp = std(0xffe08a, 0.4, 0, { emissive: new THREE.Color(0xffc040), emissiveIntensity: 1.2 });
+    const paint = std(0, 0.5, 0.35, { emissive: c, emissiveIntensity: 0.03 }); // your color as enamel on steel
+    const paintTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0x40444a), 0.18).multiplyScalar(0.7);
+    paint.color.copy(paintTint(color));
+    recolors.push((hex) => { paint.color.copy(paintTint(hex)); paint.emissive.setHex(hex); });
     add(u, tp(-PI, PI, 0.97, 1.6, 0, 0.0), tin);
-    add(u, tp(-0.75, 0.75, 1.2, 1.5, 0.012, 0.016), team); // chest panel in your color
-    add(u, tp(-0.42, 0.42, 1.25, 1.44, 0.03, 0.006), dkTin);
-    for (const [k, z] of [-0.05, 0, 0.05].entries()) add(u, new THREE.CylinderGeometry(0.014, 0.014, 0.012, 10).rotateZ(PI / 2), k === 1 ? glow : lamp, [torsoAt(P, 0, 1.4, 0.04)[0], 1.4, z]);
-    add(u, rbox(0.01, 0.03, 0.12, 0.004), glow, [torsoAt(P, 0, 1.3, 0.036)[0], 1.3, 0]); // the dial readout
+    add(u, tp(-0.85, 0.85, 1.18, 1.52, 0.014, 0.02), paint); // the chest plate in your color
+    add(u, tp(PI - 0.9, PI + 0.9, 1.2, 1.5, 0.014, 0.02), paint); // and the back plate
+    add(u, tp(-0.38, 0.38, 1.24, 1.36, 0.036, 0.008), dkTin); // vent grille
+    for (const y of [1.265, 1.29, 1.315, 1.34]) add(u, tp(-0.34, 0.34, y, y + 0.008, 0.046, 0.004), rubber);
+    for (const [k, z] of [-0.05, 0, 0.05].entries()) add(u, new THREE.CylinderGeometry(0.013, 0.013, 0.012, 10).rotateZ(PI / 2), k === 1 ? glow : lamp, [torsoAt(P, 0, 1.44, 0.036)[0], 1.44, z]);
+    for (const a of [-0.8, -0.5, 0.5, 0.8]) for (const y of [1.2, 1.5]) add(u, ball(0.009, 0.009, 0.009, 6, 4), brass, torsoAt(P, a, y, 0.034)); // rivets
     for (const y of [1.02, 1.06, 1.1, 1.14]) add(u, tp(-PI, PI, y, y + 0.022, 0.006, 0.008), dkTin); // ribbed waist
     add(u, tp(-PI, PI, 1.57, 1.63, 0.02, 0.02), dkTin); // neck collar
+    // Coolant hoses from the back up into the bowl's seat.
+    for (const s of [-1, 1]) add(u, cable([[-0.16, 1.4, s * 0.1], [-0.2, 1.58, s * 0.11], [-0.1, 1.7, s * 0.08], [-0.02, 1.68, s * 0.07]], 0.016, 8), hose);
     hipBand(-0.02, 0.12, 0.16, 0.215, tin, 0.02);
-    hipBand(0.08, 0.1, 0.165, 0.222, team, 0.01);
+    hipBand(0.08, 0.1, 0.165, 0.222, brass, 0.01);
     for (const s of [-1, 1]) {
-      add(u, rbox(0.18, 0.12, 0.13, 0.03), team, [-0.005, S + 0.07, s * 0.27]); // shoulder blocks
-      add(u, new THREE.CylinderGeometry(0.03, 0.03, 0.06, 12).rotateX(PI / 2), dkTin, [-0.005, S + 0.07, s * 0.35]);
+      add(u, rbox(0.19, 0.13, 0.14, 0.03), paint, [-0.005, S + 0.07, s * 0.275]); // shoulder blocks
+      add(u, rbox(0.2, 0.025, 0.15, 0.01), dkTin, [-0.005, S + 0.005, s * 0.275]);
+      add(u, new THREE.CylinderGeometry(0.03, 0.03, 0.04, 12).rotateX(PI / 2), brass, [-0.005, S + 0.07, s * 0.355]);
     }
     // The bowl: glass, water up to the brim's line, a goldfish, a pebble floor, a rim.
     const bc = at(0.0, 0.015, 0);
@@ -541,25 +553,29 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     for (let k = 0; k < 7; k++) add(h, ball(0.02, 0.012, 0.02, 6, 4), [std(0x6f8f5a, 0.9), std(0xb9a27a, 0.9), dkTin][k % 3], at(0.07 * Math.cos(k * 0.9), -0.11, 0.07 * Math.sin(k * 0.9)));
     add(h, taper(0.11, 0.12, 0.05, 20), dkTin, at(0, -0.135, 0)); // the bowl's seat
     buildLegs((leg, _side, thigh, shin) => {
-      thigh([0.07, 0.07, 0.07, 0.07, 0.07], -T + 0.06, -0.04, 0, 0, tin);
-      for (const y of [-0.06, -0.16, -0.26, -0.36]) add(leg.hip, taper(0.082, 0.082, 0.03, 14), dkTin, [0, y, 0]);
-      add(leg.knee, ball(0.07, 0.07, 0.07, 12, 9), rubber);
+      thigh([0.07, 0.07, 0.066, 0.062, 0.06], -T + 0.06, -0.04, 0, 0, dkTin);
+      thigh([0.09, 0.09, 0.084, 0.076, 0.07], -T + 0.12, -0.06, 0.004, 0.02, tin, 0); // thigh plate
+      add(leg.hip, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), brass, [-0.085, -0.22, 0]); // hydraulic piston
+      add(leg.hip, ball(0.08, 0.06, 0.08, 10, 8), dkTin);
+      add(leg.knee, ball(0.072, 0.072, 0.072, 12, 9), dkTin);
+      add(leg.knee, new THREE.CylinderGeometry(0.03, 0.03, 0.12, 12).rotateX(PI / 2), brass, [0, 0, 0]); // knee axle
       shin([0.06, 0.068, 0.072, 0.075, 0.078, 0.08], -SH + 0.06, -0.04, 0, 0, tin);
-      add(leg.knee, rbox(0.03, 0.12, 0.09, 0.01), team, [0.07, -0.2, 0]);
-      add(leg.ankle, rbox(0.26, 0.09, 0.14, 0.02), dkTin, [0.05, -0.04, 0]);
-      add(leg.ankle, rbox(0.08, 0.05, 0.142, 0.012), team, [0.14, -0.045, 0]);
+      add(leg.knee, rbox(0.035, 0.22, 0.1, 0.012), paint, [0.07, -0.2, 0]); // shin guard in your color
+      add(leg.ankle, rbox(0.27, 0.09, 0.15, 0.025), dkTin, [0.05, -0.04, 0]);
+      add(leg.ankle, rbox(0.1, 0.06, 0.152, 0.015), tin, [0.14, -0.04, 0]);
+      add(leg.ankle, ball(0.06, 0.05, 0.06, 10, 8), brass, [0, 0.02, 0]);
     });
     buildArms((_i, ua, fa, g) => {
-      // Accordion arms: rubber bellows with tin rings.
-      ua([0.05, 0.05, 0.05, 0.05], -UA / 2, UA / 2, 0, 0, rubber);
-      fa([0.045, 0.045, 0.045, 0.045], -FA / 2, FA / 2, 0, 0, rubber);
-      for (let k = 0; k < 5; k++) {
-        armKit.add(g.upper, taper(0.062, 0.062, 0.025, 12), tin, [0, -UA / 2 + 0.04 + k * 0.065, 0]);
-        armKit.add(g.fore, taper(0.056, 0.056, 0.025, 12), tin, [0, -FA / 2 + 0.04 + k * 0.065, 0]);
-      }
-      armKit.add(g.elbow, ball(0.06, 0.06, 0.06, 10, 8), dkTin);
-      armKit.add(g.hand, ball(0.05, 0.045, 0.052, 10, 8), dkTin);
-      armKit.add(g.hand, rbox(0.06, 0.02, 0.05, 0.006), tin, [0.03, -0.03, 0]); // pincer
+      // Hydraulic arms: a steel frame, a plate on each segment, a brass piston along it, claw hands.
+      ua([0.045, 0.045, 0.045, 0.045], -UA / 2, UA / 2, 0, 0, dkTin);
+      ua([0.064, 0.066, 0.06, 0.056], -UA / 2 + 0.05, UA / 2 - 0.05, 0.002, 0.016, tin);
+      fa([0.04, 0.04, 0.04, 0.04], -FA / 2, FA / 2, 0, 0, dkTin);
+      fa([0.054, 0.058, 0.062, 0.064], -FA / 2 + 0.05, FA / 2 - 0.03, 0.002, 0.016, paint);
+      armKit.add(g.upper, new THREE.CylinderGeometry(0.01, 0.01, UA * 0.8, 6), brass, [-0.07, 0, 0]);
+      armKit.add(g.fore, new THREE.CylinderGeometry(0.01, 0.01, FA * 0.7, 6), brass, [0.0, 0, -0.07]);
+      armKit.add(g.elbow, ball(0.058, 0.058, 0.058, 10, 8), dkTin);
+      armKit.add(g.hand, ball(0.045, 0.04, 0.048, 10, 8), dkTin);
+      for (const z of [-0.025, 0.025]) armKit.add(g.hand, rbox(0.07, 0.018, 0.016, 0.005), tin, [0.035, -0.02, z]); // claw fingers
     });
   } else {
     // ---------- Farmer: denim overalls over a shirt in your color, a straw hat, work boots, a stalk of wheat.

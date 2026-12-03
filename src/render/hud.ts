@@ -180,11 +180,14 @@ const colorButton = (current: number, label?: string) => {
     <i aria-hidden="true"></i>${label ? `<span>${label}</span><small aria-hidden="true">▾</small>` : ''}</button>`;
 };
 
-/** The skin button beside the color dot on the front screen: opens the same Locker panel. */
-const skinButton = (skin: string) => `<button class="skin-btn" data-id="colorpanel" aria-haspopup="dialog" title="Change your skin" aria-label="Change your skin (${escapeHtml(skinName(skin))})">
-    <span>${escapeHtml(skinName(skin))}</span><small aria-hidden="true">▾</small></button>`;
-/** A Locker card's picture: a small render of the skin (public/skins, made by tools/skin-shots.cjs). */
-const skinThumb = (id: string) => `<img src="skins/${id}.webp" alt="" draggable="false" loading="lazy" />`;
+/** Front screen: one button for your whole look, your color's dot and your skin's name. It opens the Locker. */
+const lookButton = (color: number, skin: string) => {
+  const c = PALETTE[color] ?? PALETTE[0];
+  return `<button class="color-btn look" data-id="colorpanel" style="--c:${hex(c.hex)}" aria-haspopup="dialog" title="Change your look"
+    aria-label="Change your look (${c.name}, ${escapeHtml(skinName(skin))})"><i aria-hidden="true"></i><span>${escapeHtml(skinName(skin))}</span><small aria-hidden="true">▾</small></button>`;
+};
+/** A Locker card's picture: the skin in your color (public/skins, made by tools/skin-thumbs.cjs). */
+const skinSrc = (id: string, color: number) => `skins/${id}-${PALETTE[color] ? color : 0}.webp`;
 
 /**
  * A round profile picture. Without a photo: the first letter of the name (or a
@@ -270,7 +273,7 @@ export class Hud {
     document.addEventListener('pointerdown', (e) => {
       if (!this.colorOpen) return;
       const t = e.target as HTMLElement;
-      if (this.colorPanel.contains(t) || t.closest?.('.color-btn, .skin-btn')) return;
+      if (this.colorPanel.contains(t) || t.closest?.('.color-btn')) return;
       this.closeColors();
     }, true);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.colorOpen) { e.preventDefault(); this.closeColors(); } });
@@ -322,7 +325,7 @@ export class Hud {
     // Front screen and invite: your character with its color button under it; photo (tap to change) and name beside it.
     const profileBox = (name: string, action: string, color: number, skin: string, photo: string | null) => `
       <div class="profile">
-        <div class="model"><div class="stage" style="--c:${hex(PALETTE[color]?.hex ?? 0xffffff)}"></div><div class="looks">${colorButton(color)}${skinButton(skin)}</div></div>
+        <div class="model"><div class="stage" style="--c:${hex(PALETTE[color]?.hex ?? 0xffffff)}"></div><div class="looks">${lookButton(color, skin)}</div></div>
         <div class="who">
           <label class="eyebrow" for="name">Your name</label>
           <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
@@ -534,44 +537,51 @@ export class Hud {
     if (!this.colorOpen) return;
     this.colorOpen = false;
     this.colorPanel.hidden = true;
-    this.join.querySelectorAll('.color-btn, .skin-btn').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+    this.join.querySelector('.color-btn')?.setAttribute('aria-expanded', 'false');
     this.stage.setPreview(null);
   }
 
   /**
-   * The Locker: your color (big swatches, names only in the tooltip; colors other players have are crossed
-   * out), your skin (a card per skin), and guns (locked until rifle customization lands). Hovering a color
-   * or a skin tries it on your character.
+   * The Locker, one control for your whole look: your color on top (big swatches, names in the tooltip, colors
+   * other players have crossed out), then every skin as a card drawn in that color, then guns (locked until
+   * rifle customization lands). Picking a color repaints the cards; hovering a color or a skin tries it on your
+   * character. Picks keep the Locker open; Done, Esc or a tap outside closes it.
    */
   private renderColors() {
     const ctx = this.colorCtx;
     if (!ctx) return;
     const scroll = this.colorPanel.querySelector('.locker-body')?.scrollTop ?? 0;
+    const cur = PALETTE[ctx.current] ?? PALETTE[0];
     const colors = `<div class="color-grid" role="radiogroup" aria-label="Your color">${PALETTE.map((c, i) => {
       const taken = ctx.taken.includes(i) && i !== ctx.current;
       return `<button data-color="${i}" style="--c:${hex(c.hex)}" role="radio" aria-checked="${i === ctx.current}" ${taken ? 'disabled' : ''}
         title="${c.name}${taken ? ' (taken)' : ''}" aria-label="${c.name}${taken ? ' (taken)' : ''}"><i></i></button>`;
     }).join('')}</div>`;
     const skins = `<div class="skin-grid" role="radiogroup" aria-label="Your skin">${SKINS.map((k) =>
-      `<button data-skin="${k.id}" role="radio" aria-checked="${k.id === ctx.skin}" title="${escapeHtml(k.blurb)}">${skinThumb(k.id)}<span>${escapeHtml(k.name)}</span></button>`).join('')}</div>`;
+      `<button data-skin="${k.id}" role="radio" aria-checked="${k.id === ctx.skin}" title="${escapeHtml(k.blurb)}"><img src="${skinSrc(k.id, ctx.current)}" alt="" draggable="false" /><span>${escapeHtml(k.name)}</span></button>`).join('')}</div>`;
     const guns = `<div class="skin-grid guns" aria-label="Guns (coming soon)">${GUNS.map((g) =>
       `<div class="gun${g.locked ? ' locked' : ''}" aria-disabled="${g.locked}" ${g.locked ? 'title="Gun skins are coming soon"' : 'aria-current="true"'}>${g.locked
         ? '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>'
         : '<svg class="rifle" viewBox="0 0 64 24" aria-hidden="true"><path d="M2 11h7l2-3h20l2-3h10v3h6v2h12v3H50v2h-6l-3 5h-6l2-5H22l-6 7H8l3-7H2z"/></svg>'}<span>${escapeHtml(g.name)}</span></div>`).join('')}</div>`;
-    this.colorPanel.innerHTML = `<div class="locker-body"><p class="eyebrow">Color</p>${colors}<p class="eyebrow">Skin</p>${skins}
+    this.colorPanel.style.setProperty('--c', hex(cur.hex));
+    this.colorPanel.innerHTML = `<div class="locker-head"><p class="locker-title">Your look</p><span class="locker-now"><i></i>${escapeHtml(cur.name)} · ${escapeHtml(skinName(ctx.skin))}</span>
+      <button class="locker-done" data-done>Done</button></div>
+      <div class="locker-body"><p class="eyebrow">Color</p>${colors}<p class="eyebrow">Skin</p>${skins}
       <p class="eyebrow">Gun <em class="soon">Coming soon</em></p>${guns}</div>`;
     this.colorPanel.querySelector('.locker-body')!.scrollTop = scroll;
     this.colorPanel.hidden = false;
-    this.join.querySelectorAll('.color-btn, .skin-btn').forEach((b) => b.setAttribute('aria-expanded', 'true'));
+    this.join.querySelector('.color-btn')?.setAttribute('aria-expanded', 'true');
+    this.colorPanel.querySelector('[data-done]')!.addEventListener('click', () => this.closeColors());
+    const cards = [...this.colorPanel.querySelectorAll<HTMLImageElement>('button[data-skin] img')];
+    const paintCards = (color: number) => cards.forEach((img) => { img.src = skinSrc(img.parentElement!.dataset.skin!, color); });
     this.colorPanel.querySelectorAll<HTMLButtonElement>('button[data-color]').forEach((b) => {
       const i = Number(b.dataset.color);
-      b.addEventListener('click', () => { this.closeColors(); ctx.on('color', String(i)); });
-      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !b.disabled) this.stage.setPreview({ i: ctx.stageIndex, hex: PALETTE[i].hex }); });
-      b.addEventListener('pointerleave', () => this.stage.setPreview(null));
+      b.addEventListener('click', () => { ctx.current = i; ctx.on('color', String(i)); this.renderColors(); });
+      b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && !b.disabled) { this.stage.setPreview({ i: ctx.stageIndex, hex: PALETTE[i].hex }); paintCards(i); } });
+      b.addEventListener('pointerleave', () => { this.stage.setPreview(null); paintCards(ctx.current); });
     });
     this.colorPanel.querySelectorAll<HTMLButtonElement>('button[data-skin]').forEach((b) => {
       const id = b.dataset.skin!;
-      // A skin keeps the Locker open (you might want to try a few); the model and the cards update in place.
       b.addEventListener('click', () => { ctx.skin = id; ctx.on('skin', id); this.renderColors(); });
       b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.stage.setPreview({ i: ctx.stageIndex, skin: id }); });
       b.addEventListener('pointerleave', () => this.stage.setPreview(null));
