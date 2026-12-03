@@ -633,9 +633,9 @@ function bumpPlayers(state: GameState, cfg: Config) {
     const at = moverAt(m, state.tick);
     for (const p of state.players) {
       if (p.hp <= 0 || (p.knockTicks > 0 && m.harmless)) continue;
-      const r = hitRadius(p, cfg) + 0.12;
-      const cx = Math.max(b.x - b.w / 2, Math.min(p.x, b.x + b.w / 2));
-      const cz = Math.max(b.z - b.d / 2, Math.min(p.z, b.z + b.d / 2));
+      const r = hitRadius(p, cfg) + 0.12, hw = (b.w / 2) * (m.danger ?? 1), hd = (b.d / 2) * (m.danger ?? 1);
+      const cx = Math.max(b.x - hw, Math.min(p.x, b.x + hw));
+      const cz = Math.max(b.z - hd, Math.min(p.z, b.z + hd));
       if ((p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz) > r * r) continue;
       // Out to the side of the vehicle the player is on (across its heading), and a little forward.
       const side = (p.x - b.x) * -at.hz + (p.z - b.z) * at.hx >= 0 ? 1 : -1;
