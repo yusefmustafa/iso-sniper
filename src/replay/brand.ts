@@ -1,6 +1,6 @@
-import { LOGO_VIEWBOX, logoSvg } from '../render/logo';
+import { LOGO_PATHS, LOGO_VIEWBOX } from '../render/logo';
 
-/** The SNIPEFIGHT wordmark as an image for canvases (the highlight reel, share cards). Width/height ratio: LOGO_RATIO. */
+/** The snipefight wordmark (with its red reticle) as an image for canvases (the highlight reel, share cards). Width/height ratio: LOGO_RATIO. */
 const [, , VW, VH] = LOGO_VIEWBOX.split(' ').map(Number);
 export const LOGO_RATIO = VW / VH;
 
@@ -9,8 +9,10 @@ const cache = new Map<string, Promise<HTMLImageElement | null>>();
 export function logoImage(color = '#ffffff'): Promise<HTMLImageElement | null> {
   let p = cache.get(color);
   if (p) return p;
-  const paths = [...logoSvg().matchAll(/<path class="l"[^>]* d="([^"]+)"/g)].map((m) => `<path d="${m[1]}"/>`).join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${LOGO_VIEWBOX}" width="${VW}" height="${VH}"><g fill="${color}">${paths}</g></svg>`;
+  const all = LOGO_PATHS();
+  const paths = all.slice(0, -1).map((d) => `<path d="${d}"/>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${LOGO_VIEWBOX}" width="${VW}" height="${VH}"><g fill="${color}">${paths}</g>`
+    + `<path fill="#e8202a" d="${all[all.length - 1]}"/></svg>`;
   p = new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve(img);

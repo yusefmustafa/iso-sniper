@@ -1,7 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@600;800&display=swap');
-@font-face { font-family: 'JBM'; font-weight: 800; src: url('../assets/fonts/jetbrains-mono-latin-800-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Jersey 10'; font-weight: 100 900; size-adjust: 125%; src: url('../assets/fonts/jersey-10-latin-400-normal.woff2') format('woff2'); }
 html, body { margin: 0; background: #0d0d0e; }
-#card { position: relative; width: 1200px; height: 630px; overflow: hidden; font-family: Inter, system-ui, sans-serif; color: #f4f4f4; }
+#card { position: relative; width: 1200px; height: 630px; overflow: hidden; font-family: 'Jersey 10', system-ui, sans-serif; color: #f4f4f4; }
 .bg { position: absolute; inset: 0;
   background:
     radial-gradient(520px 420px at 78% 52%, rgba(232, 32, 42, 0.30), transparent 70%),
@@ -21,10 +20,11 @@ html, body { margin: 0; background: #0d0d0e; }
   background: linear-gradient(90deg, rgba(8, 8, 10, 0.94) 0%, rgba(8, 8, 10, 0.6) 38%, transparent 58%),
               radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.5) 100%); }
 .copy { position: absolute; z-index: 4; left: 72px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
-.kicker { font-family: 'JBM', monospace; font-weight: 800; font-size: 22px; letter-spacing: 0.22em; text-transform: uppercase; color: #ff3b44; margin-bottom: 18px; }
+.kicker { font-weight: 800; font-size: 22px; letter-spacing: 0.22em; text-transform: uppercase; color: #ff3b44; margin-bottom: 18px; }
 .logo { width: 600px; filter: drop-shadow(0 5px 0 rgba(0,0,0,0.4)); }
 .logo .sf-logo { display: block; width: 100%; height: auto; color: #f4f4f4; }
 .logo .sf-logo .l { fill: currentColor; }
+.logo .sf-logo .ret path { fill: #e8202a; }
 .tag { margin-top: 22px; font-weight: 600; font-size: 28px; color: #c8c8cc; }
 .lobby { margin-top: 40px; display: inline-flex; align-items: center; gap: 18px; align-self: flex-start;
   padding: 16px 26px 16px 22px; border-radius: 999px; background: rgba(18, 18, 20, 0.88); border: 2px solid rgba(232, 32, 42, 0.6);
