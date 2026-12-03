@@ -123,8 +123,12 @@ const volumeUi = BOT ? null : new VolumeWidget(document.body); // bottom-left mu
 const loadingUi = BOT && !WATCH ? null : new LoadingScreen(document.body);
 if (BOT) readOnlyAudioPrefs();
 for (const ev of ['keydown', 'mousedown', 'touchstart', 'pointerdown'] as const) window.addEventListener(ev, () => { sfx.unlock(); music?.unlock(sfx.context); });
-/** The match music: which track, and the sim tick it started on (the same on every client, so everyone hears the same bar). */
-let musicCue: { track: number; tick: number; game: number } | null = null;
+/**
+ * The match music: which track and which Blitz game. Set once on FIGHT (and only for a new game), so a rollback,
+ * a desync repair or a replayed event can never restart the track. `id` makes each new match a new cue.
+ */
+let musicCue: { track: number; game: number; id: number } | null = null;
+let musicCues = 0;
 const BOT_HOST = BOT && params.has('host') ? Math.max(2, Math.min(MAX_PLAYERS, Number(params.get('host')) || MAX_PLAYERS)) : 0;
 const NETSTATS = params.has('netstats') || WATCH;
 const BOT_LEVELS: BotLevel[] = ['easy', 'normal', 'hard'];
@@ -617,12 +621,9 @@ function musicScene(over: boolean): MusicScene {
     return mode === 'lobby' && logoIntroBusy() ? { kind: 'silent' } : { kind: 'menu' }; // the logo intro plays on its own
   }
   // The practice sandbox has no countdown: its music starts with it.
-  if (!musicCue && state.sandbox && state.phase === 'playing') musicCue = { track: state.seed >>> 0, tick: state.tick, game: 0 };
+  if (!musicCue && state.sandbox && state.phase === 'playing') musicCue = { track: state.seed >>> 0, game: 0, id: ++musicCues };
   if (!musicCue) return { kind: 'countdown' };
-  return {
-    kind: 'match', track: musicCue.track, startTick: musicCue.tick, tick: state.tick, tickRate: config.tickRate,
-    duck: state.phase !== 'playing', strict: mode === 'online',
-  };
+  return { kind: 'match', track: musicCue.track, cue: `${musicCue.id}`, duck: state.phase !== 'playing' };
 }
 
 // ---------------------------------------------------------------- loading screen
@@ -1042,7 +1043,7 @@ function handleEvents(events: SimEvent[]) {
     if (e.type === 'countdown' && e.secondsLeft === 0) {
       // FIGHT: the match music starts now. HP rounds carry on with the same track; each Blitz game starts the next one.
       const game = state.series?.game ?? 0;
-      if (!musicCue || musicCue.game !== game) musicCue = { track: (state.seed >>> 0) + game, tick: state.tick, game };
+      if (!musicCue || musicCue.game !== game) musicCue = { track: (state.seed >>> 0) + game, game, id: ++musicCues };
     }
     if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? (state.eight ? 'BREAK' : 'FIGHT') : String(e.secondsLeft), '', e.secondsLeft === 0 ? 0.6 : 0.9);
     // Practice names the colors ("ORANGE WINS"); online uses the players' names.
