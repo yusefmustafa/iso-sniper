@@ -80,7 +80,9 @@ const { bank, bankSpot } = require('./lib.cjs');
     for (let i = 0; i < 10; i++) { const s = await st(); if (!s.step.includes('Kill the dummy')) break; if (s.pick && s[kind] === 0) { await grab(); continue; }
       if (kind === 'rico') { // Aim at the wall beside the dummy so the shot comes off it
         await bankSpot(page); await wait(200); let q = await bank(page); if (!q.alive) { await wait(800); continue; }
-        if (DEV === 'kbm') { await page.mouse.move(q.to.x, q.to.y); await page.mouse.down({ button: 'right' }); await wait(900); await page.mouse.move(q.to.x, q.to.y); await wait(200); await snap('ricochet-dots'); await fire(); await wait(150); await page.mouse.up({ button: 'right' }); }
+        if (DEV === 'kbm') { const m = { x: q.to.x, y: q.to.y }; await page.mouse.move(m.x, m.y); await page.mouse.down({ button: 'right' }); await wait(900);
+          for (let k = 0; k < 25; k++) { q = await bank(page); if (Math.abs(q.err) < 0.006) break; m.x += (q.to.x - q.at.x) * 0.6; m.y += (q.to.y - q.at.y) * 0.6; await page.mouse.move(m.x, m.y); await wait(90); } // (steer by the laser, as a player does by the dots)
+          await snap('ricochet-dots'); await fire(); await wait(150); await page.mouse.up({ button: 'right' }); }
         else { await tp(() => window.__btn(6, true)); let ang = Math.atan2(q.to.y - q.me.y, q.to.x - q.me.x);
           for (let k = 0; k < 30; k++) { await axes([0, 0, Math.cos(ang), Math.sin(ang)]); await wait(120); q = await bank(page); if (Math.abs(q.err) < 0.006) break; const cur = Math.atan2(q.at.y - q.me.y, q.at.x - q.me.x), want = Math.atan2(q.to.y - q.me.y, q.to.x - q.me.x); let d = want - cur; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; ang += d * 0.7; }
           await snap('ricochet-dots'); await btn(7); await wait(150); await tp(() => window.__btn(6, false)); await axes([0, 0, 0, 0]); }
