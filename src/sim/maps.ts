@@ -230,11 +230,13 @@ const HIGHWAY: MapDef = {
  * red for HELI.warn ticks before (render/maps/highrise.ts). A keyed mover that plays once a round
  * (MoverDef.once): off the map until the crash, then a short skid, then at rest (plain cover).
  */
-export const HELI = { crash: 180 + 20 * 60, skid: 24, warn: 3 * 60, size: 4.2, from: { x: -1.2, z: 0 }, period: 6 * 60 * 60 * 60 };
+export const HELI = { crash: 180 + 20 * 60, fall: 6 * 60, skid: 24, warn: 3 * 60, size: 4.2, from: { x: -1.2, z: 0 }, period: 6 * 60 * 60 * 60 };
 const HELI_OFF = { x: 0, z: -80 }; // out past the far side, off the roof: where its box waits
 export const HELI_WRECK: MoverDef = {
   kind: 'heli', len: HELI.size, wid: HELI.size, h: 2.4, closed: false, path: [], variant: 0, bump: 1.3, once: true,
   period: HELI.period, offset: 0,
+  // Heard: the stricken rotor as it starts spiralling in (HELI.fall before), then the crash.
+  sounds: [{ t: HELI.crash - HELI.fall, what: 'heliFall' }, { t: HELI.crash, what: 'heliCrash' }],
   keys: [
     { t: 0, ...HELI_OFF },
     { t: HELI.crash - 1, ...HELI_OFF },

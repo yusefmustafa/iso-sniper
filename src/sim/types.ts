@@ -211,6 +211,8 @@ export interface MoverDef {
    * the start of the round (resetRound re-times it), and is long enough to never come round again.
    */
   once?: boolean;
+  /** Ticks of the period something about it should be heard (the Highrise helicopter falling, then crashing). */
+  sounds?: { t: number; what: MoverSound }[];
   /** Keyed movers: ticks of the period it's struck (a clack) or comes off a cushion, for the sound. */
   hits?: { t: number; speed: number; cue: boolean }[];
 }
@@ -251,6 +253,9 @@ export interface Arena {
 
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
 
+/** A mover's sound cues: the Highrise helicopter starting its fall, and hitting the pad. */
+export type MoverSound = 'heliFall' | 'heliCrash';
+
 export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
       railshot?: boolean; // a Rail Gun: a huge lethal beam that went through cover
@@ -260,6 +265,7 @@ export type SimEvent =
   | { type: 'tripwire'; wire: number; player: number; ax: number; az: number; bx: number; bz: number } // a wire is strung (it then grows from a to b)
   | { type: 'railBurn'; player: number; owner: number; x: number; z: number } // someone ran into a Rail Gun's lingering trail
   | { type: 'tripped'; wire: number; player: number; owner: number; x: number; z: number } // someone walked into a wire and it snapped
+  | { type: 'mover'; what: MoverSound; x: number; z: number } // a mover's sound cue (MoverDef.sounds)
   | { type: 'bumped'; player: number; x: number; z: number; kind: string } // a moving vehicle shoved someone out of its way
   | { type: 'pickup'; player: number; kind: PowerupKind; x: number; z: number }
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
@@ -360,7 +366,7 @@ export interface MatchRules {
   hp: number; // HP mode: health per player (1, 3 or 5)
   minutes: number; // Blitz: length of each game, in 15 second steps (1 to 10 minutes)
   map?: string; // Blitz and HP: a map id from MAP_ORDER, or 'random' (picked from the match seed)
-  /** Blitz and HP: 0 (or missing) every player for themselves, else how many teams (2 or 3). See sim/teams.ts. */
+  /** Blitz and HP: 0 (or missing) every player for themselves, else Teams is on and players pick from this many (3). See sim/teams.ts. */
   teams?: number;
   /** Each player slot's team (0-based), set by the host when the match starts. */
   team?: number[];
@@ -386,9 +392,10 @@ export function cleanRules(r: unknown): MatchRules {
   const out: MatchRules = { mode, hp, minutes, map };
   // Teams: Blitz and HP only.
   const teams = Number(o.teams);
-  if ((mode === 'blitz' || mode === 'hp') && (teams === 2 || teams === 3)) {
-    out.teams = teams;
-    if (Array.isArray(o.team)) out.team = o.team.slice(0, MAX_PLAYERS).map((t) => (Number.isInteger(t) && t >= 0 && t < teams ? t : 0));
+  // Teams is on or off (yusef 2026-12-02): any count (1 from a URL, 2 or 3 saved by the first version) means on.
+  if ((mode === 'blitz' || mode === 'hp') && teams >= 1) {
+    out.teams = 3;
+    if (Array.isArray(o.team)) out.team = o.team.slice(0, MAX_PLAYERS).map((t) => (Number.isInteger(t) && t >= 0 && t < 3 ? t : 0));
   }
   return out;
 }

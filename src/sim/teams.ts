@@ -1,13 +1,18 @@
 import type { GameState, MatchRules } from './types';
 
 /**
- * Team play (yusef, 2026-12-02): 2 or 3 teams in Blitz and HP. MatchRules.teams is how many
- * (0 = free-for-all); MatchRules.team is each player slot's team, fixed when the match starts.
+ * Team play (yusef, 2026-12-02): Blitz and HP have Teams on or off (yusef: not a pick of 2 or 3).
+ * With Teams on (MatchRules.teams = TEAM_PICKS), every player picks Red, Blue or Green in the
+ * room; MatchRules.team is each player slot's team, fixed when the match starts. Only the teams
+ * someone is on take part, so 3v3, 2v2v2, 2v2 and even 4v2 all come out of the same switch.
  * Teammates can't hurt each other (yusef): bullets, Rail Gun beams and trails, tripwires and
  * grenades all pass through them. The map can still kill you (movers, The Bull...).
  * A team's score is its players' kills added up (Blitz) or a round won together (HP).
  */
-export const TEAM_COUNTS = [2, 3];
+/** How many teams a player can pick from (rules.teams when Teams is on). */
+export const TEAM_PICKS = 3;
+/** New seats are dealt between the first two teams (most rooms play two teams). */
+export const TEAM_DEAL = 2;
 /** Each team's color is the palette color of the same index (Red, Blue, Green). */
 export const TEAM_NAMES = ['Red', 'Blue', 'Green'];
 export const TEAM_COLOR = [0, 1, 2]; // indices into PALETTE
@@ -49,13 +54,14 @@ export function sideTotal(s: HasRules & Pick<GameState, 'players'>, side: number
  * Teams for a room's seats: everyone keeps the team they picked if it still exists, and anyone
  * without one joins the smallest team (the lowest numbered on a tie). `wanted` is by seat.
  */
-export function balanceTeams(wanted: (number | null | undefined)[], count: number): number[] {
+export function balanceTeams(wanted: (number | null | undefined)[], picks: number, deal = picks): number[] {
   const out: number[] = [];
-  const size = Array(count).fill(0);
-  wanted.forEach((w, i) => { if (Number.isInteger(w) && w! >= 0 && w! < count) { out[i] = w!; size[w!]++; } });
+  const size = Array(picks).fill(0);
+  wanted.forEach((w, i) => { if (Number.isInteger(w) && w! >= 0 && w! < picks) { out[i] = w!; size[w!]++; } });
   wanted.forEach((_, i) => {
     if (out[i] !== undefined) return;
-    const t = size.indexOf(Math.min(...size));
+    const dealt = size.slice(0, deal);
+    const t = dealt.indexOf(Math.min(...dealt));
     out[i] = t; size[t]++;
   });
   return out;

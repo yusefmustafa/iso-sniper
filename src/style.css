@@ -1232,3 +1232,11 @@ body.pad-nav { cursor: none; }
 .pad-btn.b { background: var(--red); color: #fff; }
 @media (max-height: 520px) { .pad-hints { bottom: 6px; padding: 4px 10px; } }
 @media (max-height: 520px) { body.pad-nav .settings-scrim { padding-bottom: 36px; } }
+/* Teams on (2026-12-02): each seat's team column, scrolled with arrows. */
+.join .slot .team-pick { flex: none; display: inline-flex; align-items: center; margin-left: 8px; border-radius: 999px; background: var(--t); }
+.join .slot .team-pick .team-chip { margin: 0; min-width: 4.2em; text-align: center; }
+.join .slot .team-pick .tp-arrow { width: auto; min-width: 0; margin: 0; padding: 0 6px; border: 0; background: transparent; color: #111; font-size: 15px; font-weight: 900; line-height: 1.4; cursor: pointer; }
+.join .slot .team-pick .tp-arrow:hover { background: rgba(0,0,0,0.15); }
+.join .slot .team-pick .tp-arrow:first-child { border-radius: 999px 0 0 999px; }
+.join .slot .team-pick .tp-arrow:last-child { border-radius: 0 999px 999px 0; }
+@media (max-width: 480px) { .join .slot .team-pick .team-chip { min-width: 3.4em; padding: 2px 4px; } .join .slot .team-pick .tp-arrow { padding: 0 4px; } }
