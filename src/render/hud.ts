@@ -68,7 +68,7 @@ function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
   });
 }
 import { formatCode } from '../net/roomCode';
-import { modeAllowed } from '../devTools';
+import { CAREER_STATS, modeAllowed } from '../devTools';
 import { isTouchDevice } from '../input/touch';
 import { LobbyStage } from './lobbyStage';
 import { ballCss } from './eightball';
@@ -335,7 +335,7 @@ export class Hud {
         </div>
       </div>
       <p class="name-error"></p>`;
-    const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button><button data-id="stats" class="linkish">Stats</button><button data-id="settings" class="linkish">Settings</button></div>`;
+    const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button>${CAREER_STATS ? '<button data-id="stats" class="linkish">Stats</button>' : ''}<button data-id="settings" class="linkish">Settings</button></div>`;
     let body = '';
     if (view.kind === 'menu') {
       body = `<p class="tag">Fast-paced arena sniping game.</p>
