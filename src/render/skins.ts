@@ -14,11 +14,13 @@ import { curve } from './ninja';
  *   wizard:   a floor-length robe and a tall bent hat, both covered in stars, a long white beard.
  *   fishbowl: a retro tin robot whose head is a glass fishbowl with a goldfish in it.
  *   farmer:   denim overalls over a shirt, a straw hat, a stalk of wheat in the mouth.
+ *   dino:     a scaly raptor-ish dinosaur in your color: long toothy snout, back spikes, a tail, clawed feet.
+ *   alien:    the classic big-head grey: huge black eyes, thin neck, long fingers, a flight suit in your color.
  * Every skin wears the player's color in a big readable piece (hat band, bandana, suit, robe, shirt...)
  * so teams and colors still read at game zoom, and a small glowing comm bead (the Rail Gun charge glow).
  * Model space as in character.ts: +X forward, +Y up, +Z the character's right.
  */
-export const SKIN_VARIANTS = ['cowboy', 'ape', 'hobo', 'santa', 'wizard', 'fishbowl', 'farmer'] as const;
+export const SKIN_VARIANTS = ['cowboy', 'ape', 'hobo', 'santa', 'wizard', 'fishbowl', 'farmer', 'dino', 'alien'] as const;
 export type SkinVariant = (typeof SKIN_VARIANTS)[number];
 
 type Bones = {
@@ -369,9 +371,19 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     add(u, tp(-0.55, 0.55, 1.39, 1.53, 0.006, 0.006), tank); // scoop neck front
     add(u, tp(PI - 0.6, PI + 0.6, 1.39, 1.58, 0.006, 0.006), tank);
     for (const s2 of [-1, 1]) add(u, patch((uu, vv, o) => torsoAt(P, s2 * lerp(0.45, 0.6, uu) + s2 * vv * 1.9, lerp(1.53, 1.62, Math.sin(vv * PI)) , o + 0.008), 2, 8, 0, 0.004), tank); // straps over the shoulders
-    for (const [a2, y2, w] of [[0.35, 1.2, 0.05], [-0.6, 1.1, 0.04], [2.6, 1.28, 0.05]] as V3[]) {
-      const o = onTorso(a2, y2, 0.014);
-      add(u, plate([[-w, 0], [-w * 0.3, w * 0.5], [w * 0.4, w * 0.3], [w, -w * 0.2], [0, -w * 0.6]], 0.004, 0), skin, o.p, o.r(a2)); // tears
+    // Holes all over it: skin showing through, each with a frayed dark edge so it reads at game zoom.
+    const fray = std(0, 0.9);
+    recolors.push((hex) => fray.color.copy(clothTint(hex)).multiplyScalar(0.35));
+    recolors[recolors.length - 1](color);
+    const hole = (w: number, k: number): P2[] => Array.from({ length: 9 }, (_, i) => {
+      const t = (i / 9) * PI * 2, r = w * (0.75 + 0.35 * Math.abs(Math.sin(i * 2.3 + k)));
+      return [Math.cos(t) * r * 1.15, Math.sin(t) * r * 0.85];
+    });
+    for (const [k, [a2, y2, w]] of ([[0.3, 1.22, 0.05], [-0.55, 1.08, 0.042], [0.75, 1.02, 0.03], [-0.2, 1.33, 0.034], [-1.35, 1.24, 0.045],
+      [1.4, 1.14, 0.04], [2.55, 1.27, 0.052], [-2.6, 1.1, 0.044], [PI, 1.36, 0.032]] as V3[]).entries()) {
+      const o = onTorso(a2, y2, 0.0125), i = onTorso(a2, y2, 0.0145);
+      add(u, plate(hole(w * 1.28, k), 0.003, 0), fray, o.p, o.r(k));
+      add(u, plate(hole(w, k), 0.003, 0), skin, i.p, i.r(k));
     }
     for (const [a2, y2] of [[0.9, 1.33], [-1.2, 1.05]] as [number, number][]) { const o = onTorso(a2, y2, 0.016); add(u, plate(star(0.03).map(([x, y]) => [x * 1.2, y * 0.7]), 0.003, 0), grime, o.p, o.r(1)); } // stains
     // Head: messy hair, stubble, bags under the eyes, a cigarette hanging from the lip.
@@ -585,6 +597,119 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
       armKit.add(g.hand, ball(0.045, 0.04, 0.048, 10, 8), dkTin);
       for (const z of [-0.025, 0.025]) armKit.add(g.hand, rbox(0.07, 0.018, 0.016, 0.005), tin, [0.035, -0.02, z]); // claw fingers
     });
+  } else if (V === 'dino') {
+    // ---------- A dinosaur: scaly hide in your color with a cream belly, a long toothy snout, spikes down the back,
+    // a heavy tail, clawed hands and big three-toed feet.
+    const hide = std(0, 0.7, 0, { flatShading: true, emissive: c, emissiveIntensity: 0.03 });
+    const hideTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0x2a3a20), 0.3).multiplyScalar(0.8);
+    hide.color.copy(hideTint(color));
+    recolors.push((hex) => { hide.color.copy(hideTint(hex)); hide.emissive.setHex(hex); });
+    const belly = std(0xd9cf9a, 0.8, 0, { flatShading: true });
+    const spike = std(0x3a3226, 0.6);
+    const tooth = std(0xf2ecd8, 0.5);
+    const eye = std(0xffcf3a, 0.3, 0, { emissive: new THREE.Color(0xffa000), emissiveIntensity: 0.4 });
+    const mouth = std(0x5a1a1a, 0.7);
+    add(u, tp(-PI, PI, 0.97, 1.63, 0, 0, 0, 0.006), hide);
+    add(u, tp(-0.75, 0.75, 0.98, 1.5, 0.008, 0.006, 0, 0.005), belly);
+    for (const y of [1.04, 1.12, 1.2, 1.28, 1.36, 1.44]) add(u, tp(-0.7, 0.7, y, y + 0.01, 0.016, 0.004), spike); // belly scales
+    for (let k = 0; k < 6; k++) { // back spikes, down the spine
+      const y = 1.62 - k * 0.11, h0 = 0.075 - k * 0.006;
+      const p = torsoAt(P, PI, y, 0.0);
+      add(u, plate([[0.035, 0], [0, h0], [-0.035, 0]], 0.022, 0.004), spike, [p[0] + 0.01, y, 0], [0, PI / 2, PI / 2 + 0.25]);
+    }
+    // Head: a long snout on a thick neck, a lower jaw with teeth, brow ridges, side eyes, nostrils.
+    add(u, taper(0.075, 0.095, 0.14, 12), hide, [0.01, 1.6, 0]);
+    add(h, ball(0.11, 0.105, 0.1, 16, 12), hide, at(-0.015, 0.0, 0));
+    add(h, rbox(0.2, 0.085, 0.15, 0.04), hide, at(0.12, 0.0, 0)); // upper snout
+    add(h, rbox(0.17, 0.04, 0.12, 0.018), hide, at(0.11, -0.065, 0), [0, 0, -0.12]); // jaw
+    add(h, rbox(0.15, 0.012, 0.115, 0.004), mouth, at(0.12, -0.045, 0), [0, 0, -0.06]);
+    for (const sd of [-1, 1]) {
+      for (let k = 0; k < 5; k++) add(h, taper(0, 0.008, 0.024, 4), tooth, at(0.05 + k * 0.04, -0.05, sd * 0.066), [PI, 0, 0]); // upper teeth
+      add(h, ball(0.022, 0.02, 0.012, 8, 6), eye, at(0.06, 0.05, sd * 0.07));
+      add(h, ball(0.008, 0.016, 0.006, 6, 4), dark, at(0.068, 0.05, sd * 0.081));
+      add(h, rbox(0.06, 0.02, 0.03, 0.008), hide, at(0.06, 0.075, sd * 0.06), [sd * 0.2, 0, 0]); // brow ridge
+      add(h, ball(0.008, 0.008, 0.008, 6, 4), dark, at(0.215, 0.03, sd * 0.03)); // nostril
+    }
+    for (let k = 0; k < 3; k++) add(h, plate([[0.025, 0], [0, 0.045 - k * 0.01], [-0.025, 0]], 0.016, 0.003), spike, at(-0.02 - k * 0.06, 0.1 - k * 0.025, 0), [0, PI / 2, 0.3 + k * 0.4]);
+    add(h, ball(0.013, 0.013, 0.013, 8, 6), glow, at(-0.02, -0.02, 0.1));
+    // The tail: thick at the hips, tapering back and down, with spikes along the top.
+    const tailPath = (t: number): V3 => [-0.12 - 0.62 * t, HY + 0.08 - 0.38 * t * t - 0.12 * t, 0];
+    add(m, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu), q = tailPath(vv), r = (0.13 + o) * (1 - vv) ** 0.85 + 0.012; return [q[0] - r * 0.25 * Math.sin(a), q[1] + r * Math.cos(a), q[2] + r * Math.sin(a)]; }, 14, 10, 0, 0, true), hide);
+    for (let k = 1; k < 6; k++) { const t = k / 6.5, q = tailPath(t), r = 0.13 * (1 - t) ** 0.85; add(m, plate([[0.03, 0], [0, 0.05 * (1 - t) + 0.015], [-0.03, 0]], 0.018, 0.003), spike, [q[0], q[1] + r - 0.005, 0], [0, 0, -0.5 * t]); }
+    hipBand(-0.02, 0.12, 0.16, 0.215, hide, 0.02);
+    buildLegs((leg, _side, thigh, shin) => {
+      thigh([0.12, 0.118, 0.1, 0.082, 0.07], -T, 0.03, 0, 0, hide, 0.004);
+      add(leg.knee, ball(0.075, 0.075, 0.075, 12, 9), hide);
+      shin([0.072, 0.074, 0.066, 0.058, 0.054, 0.056], -SH + 0.04, -0.01, 0, 0, hide, 0.004);
+      // Three-toed foot with claws.
+      add(leg.ankle, rbox(0.14, 0.07, 0.12, 0.03), hide, [0.02, -0.045, 0]);
+      for (const z of [-0.04, 0, 0.04]) {
+        add(leg.ankle, rbox(0.09, 0.045, 0.034, 0.014), hide, [0.12, -0.062, z], [0, z * 4, 0]);
+        add(leg.ankle, taper(0, 0.012, 0.04, 4).rotateZ(-PI / 2 - 0.4), spike, [0.18, -0.068, z * 1.2]);
+      }
+    });
+    buildArms((_i, ua, fa, g) => {
+      ua([0.058, 0.062, 0.054, 0.046], -UA / 2, UA / 2, 0, 0, hide, 0.003);
+      fa([0.046, 0.05, 0.044, 0.04], -FA / 2, FA / 2, 0, 0, hide, 0.003);
+      armKit.add(g.elbow, ball(0.052, 0.052, 0.052, 10, 8), hide);
+      armKit.add(g.hand, ball(0.045, 0.04, 0.046, 10, 8), hide);
+      for (const z of [-0.022, 0, 0.022]) armKit.add(g.hand, taper(0, 0.009, 0.035, 4).rotateZ(-PI / 2 - 0.6), spike, [0.04, -0.02, z]);
+    });
+    add(u, ball(0.08, 0.075, 0.08, 10, 8), hide, [-0.005, S + 0.05, 0.25]);
+    add(u, ball(0.08, 0.075, 0.08, 10, 8), hide, [-0.005, S + 0.05, -0.25]);
+  } else if (V === 'alien') {
+    // ---------- The classic grey: a huge bulbous head, big black almond eyes, a tiny mouth, a thin neck,
+    // long three-fingered hands, a skinny body in a flight suit in your color with a silver belt and collar.
+    const grey = std(0xa9b5ae, 0.55);
+    const eyeM = std(0x050607, 0.05, 0.3, { envMapIntensity: 2 });
+    envMats.push(eyeM);
+    const silver = metal(0xc7ccd3, 0.25);
+    add(u, tp(-PI, PI, 0.97, 1.6, -0.012, 0), team); // a slim flight suit
+    add(u, tp(-PI, PI, 1.56, 1.62, 0.0, 0.016), silver); // collar ring
+    add(u, tp(-0.06, 0.06, 1.05, 1.55, 0.004, 0.006), silver); // front seam
+    { const o = onTorso(-0.55, 1.42, 0.006); add(u, plate([[0, 0.03], [0.026, -0.016], [-0.026, -0.016]], 0.006, 0.002), glow, o.p, o.r(0)); } // chest emblem
+    add(u, taper(0.03, 0.036, 0.16, 10), grey, [0.012, 1.63, 0]); // thin neck
+    hipBand(0.05, 0.11, 0.15, 0.2, silver, 0.016);
+    hipBand(-0.02, 0.06, 0.148, 0.2, team, 0.012);
+    // The head: wide and tall at the crown, narrowing to a small chin; eyes wrap around the sides.
+    const hc2: V3 = at(0.0, 0.05, 0);
+    const headAt = (a: number, t: number, o: number): V3 => {
+      const st = Math.sin(t), ct = Math.cos(t);
+      const low = Math.max(0, -ct); // lower half narrows into the chin
+      const sx = 0.13 * (1 - 0.35 * low), sz = 0.13 * (1 - 0.55 * low * low), sy = ct > 0 ? 0.15 : 0.16;
+      return [hc2[0] + (sx + o) * st * Math.cos(a) + 0.02 * low * Math.max(0, Math.cos(a)), hc2[1] + (sy + o) * ct, hc2[2] + (sz + o) * st * Math.sin(a)];
+    };
+    add(h, patch((uu, vv, o) => headAt(lerp(-PI, PI, uu), lerp(0, PI, vv), o), 22, 16, 0, 0, true, true), grey);
+    // Big black almond eyes wrapping round the front, slanted up toward the sides.
+    for (const sd of [-1, 1]) {
+      add(h, patch((uu, vv, o) => {
+        const f = uu, a = sd * lerp(0.12, 1.05, f), mid = lerp(1.66, 1.48, f), half = 0.27 * Math.sin(PI * Math.min(1, f * 1.05)) ** 0.7 + 0.01;
+        return headAt(a, mid + lerp(-half, half, vv), o);
+      }, 12, 6, 0.008, 0.01), eyeM);
+      add(h, ball(0.004, 0.004, 0.004, 4, 3), dark, headAt(sd * 0.09, 2.0, 0.002)); // nostrils
+    }
+    add(h, rbox(0.006, 0.004, 0.024, 0.002), dark, headAt(0, 2.3, 0.002)); // tiny mouth
+    add(h, ball(0.012, 0.012, 0.012, 8, 6), glow, [hc2[0] - 0.01, hc2[1] - 0.06, 0.122]);
+    buildLegs((leg, _side, thigh, shin) => {
+      thigh([0.07, 0.068, 0.06, 0.052, 0.048], -T, 0.02, 0, 0, team);
+      add(leg.knee, ball(0.052, 0.052, 0.052, 12, 9), team);
+      shin([0.05, 0.052, 0.048, 0.044, 0.04, 0.04], -SH + 0.06, -0.01, 0, 0, team);
+      add(leg.ankle, taper(0.045, 0.05, 0.08, 10), silver, [0, 0.0, 0]); // boot cuff
+      add(leg.ankle, rbox(0.2, 0.06, 0.09, 0.028), silver, [0.045, -0.055, 0]);
+    });
+    buildArms((_i, ua, fa, g) => {
+      ua([0.044, 0.046, 0.04, 0.036], -UA / 2, UA / 2, 0, 0, team);
+      fa([0.034, 0.036, 0.032, 0.03], -FA / 2, FA / 2, 0, 0, grey);
+      armKit.add(g.fore, taper(0.042, 0.042, 0.03, 10), silver, [0, -FA / 2 + 0.03, 0]);
+      armKit.add(g.elbow, ball(0.042, 0.042, 0.042, 10, 8), team);
+      armKit.add(g.hand, ball(0.036, 0.03, 0.04, 10, 8), grey);
+      for (const z of [-0.022, 0, 0.022]) { // long fingers with round tips
+        armKit.add(g.hand, taper(0.007, 0.008, 0.075, 6).rotateZ(-PI / 2 - 0.3), grey, [0.05, -0.02, z]);
+        armKit.add(g.hand, ball(0.011, 0.011, 0.011, 6, 4), grey, [0.085, -0.032, z]);
+      }
+    });
+    add(u, ball(0.062, 0.058, 0.062, 10, 8), team, [-0.005, S + 0.04, 0.23]);
+    add(u, ball(0.062, 0.058, 0.062, 10, 8), team, [-0.005, S + 0.04, -0.23]);
   } else {
     // ---------- Farmer: denim overalls over a shirt in your color, a straw hat, work boots, a stalk of wheat.
     const denim = std(0x3f5f8c, 0.88);

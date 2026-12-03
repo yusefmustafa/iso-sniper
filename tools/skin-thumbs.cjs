@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const url = process.argv[2] || 'http://localhost:5173/poselab.html';
-const skins = ['raptor', 'cowboy', 'ape', 'hobo', 'santa', 'wizard', 'fishbowl', 'farmer'];
+const skins = ['raptor', 'cowboy', 'ape', 'hobo', 'santa', 'wizard', 'fishbowl', 'farmer', 'dino', 'alien'];
 const colors = [0xe8202a, 0x3dd6ff, 0x7ee05a, 0xff6fd8, 0xffd84a, 0xa98bff, 0x2ee6b8, 0xeef1f6, 0xff8a3d]; // src/colors.ts PALETTE
 (async () => {
   fs.mkdirSync('public/skins', { recursive: true });
