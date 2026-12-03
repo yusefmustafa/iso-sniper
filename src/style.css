@@ -120,12 +120,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .touchscreen .pu-pop img { width: 30px; height: 30px; }
 .touchscreen .pu-name { font-size: 17px; }
 
-/* Phones: "this is you" after a respawn or at the start of a game. A ring in your color closes in
-   on your feet twice, then fades (2 s, the respawn protection). */
+/* Every device: "this is you" after a respawn or at the start of a game. A white glowing ring closes
+   in on your feet twice, then fades (2 s, the respawn protection). */
 .you-ring { position: absolute; left: 0; top: 0; display: none; pointer-events: none; will-change: transform; }
-.touchscreen .you-ring.go { display: block; }
+.you-ring.go { display: block; }
 .you-ring::before, .you-ring::after { content: ''; position: absolute; left: 0; top: 0; width: 56px; height: 28px; margin: -14px 0 0 -28px;
-  border-radius: 50%; border: 3px solid var(--c); box-shadow: 0 0 10px var(--c), inset 0 0 8px var(--c); opacity: 0; }
+  border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 12px rgba(255,255,255,0.9), 0 0 24px rgba(255,255,255,0.45), inset 0 0 8px rgba(255,255,255,0.8); opacity: 0; }
 .you-ring.go::before { animation: you-ring 0.8s cubic-bezier(.3,.7,.4,1) 2 both; }
 .you-ring.go::after { animation: you-ring 0.8s cubic-bezier(.3,.7,.4,1) 0.4s 2 both; }
 .you-ring.go { animation: you-life 2s linear forwards; }
