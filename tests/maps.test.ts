@@ -278,7 +278,7 @@ describe('maps', () => {
 
   it('a wrestler comes through the ropes every 15 s, the lanes and directions taking turns', () => {
     const a = defaultArena(2, 'ring');
-    const ms = a.movers!;
+    const ms = a.movers!.filter((m) => m.kind === 'bull');
     const onMat = (m: MoverDef, t: number) => Math.abs(moverAt(m, t).x) < a.width / 2;
     const acts: { t: number; z: number; n: number }[] = [];
     for (let t = 1; t < 4 * 3600; t++) {
@@ -302,7 +302,7 @@ describe('maps', () => {
   it('in a fight they collide in the middle, and the winner throws the other out down the lane', async () => {
     const { RING_SHOW, FIGHT } = await import('../src/sim/maps');
     const a = defaultArena(2, 'ring');
-    const ms = a.movers!;
+    const ms = a.movers!.filter((m) => m.kind === 'bull');
     const f = RING_SHOW.find((x) => x.fight)!;
     const win = ms[f.who], lose = ms[1 - f.who];
     // They meet in the middle of the lane,
@@ -319,6 +319,27 @@ describe('maps', () => {
     // The winner flexes, then runs back out the way he came.
     expect(moverMoving(win, f.t + FIGHT.hold + 20)).toBe(false);
     expect(moverAt(win, f.t + FIGHT.out - 1).x * f.d).toBeLessThan(-a.width / 2 + 3);
+  });
+
+  it('the lighting rig drops onto the mat mid-round, kills whoever is under it, and stays as cover', async () => {
+    const { RIG } = await import('../src/sim/maps');
+    const g = createGame({ seed: 5, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'ring' } });
+    g.phase = 'playing';
+    const rig = g.arena.movers!.find((m) => m.kind === 'truss')!;
+    const land = rig.keys![2];
+    expect(land.t).toBe(RIG.fall);
+    const p = g.players[0];
+    g.players[1].x = 15; g.players[1].z = 8;
+    let died = false;
+    while (g.tick - (rig.offset ? -rig.offset : 0) < RIG.fall + 5 && !died) {
+      p.x = land.x; p.z = land.z + 0.1; p.invulnTicks = 0;
+      step(g, [emptyCommand(), emptyCommand()]);
+      if (g.events.some((e) => e.type === 'eliminated' && e.player === 0)) died = true;
+    }
+    expect(died).toBe(true);
+    // Afterwards it just sits there.
+    expect(moverMoving(rig, RIG.fall + 60)).toBe(false);
+    expect(moverAt(rig, RIG.fall + 3000).x).toBeCloseTo(land.x);
   });
 
   it('the wrestler show starts over each round', () => {
