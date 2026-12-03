@@ -17,7 +17,7 @@ describe('highlights', () => {
     const kills = [kill(1000, 0, 1), kill(1100, 0, 2), kill(1180, 0, 3), kill(5000, 1, 0)];
     expect(multiCount(kills, 2, 60)).toBe(3);
     expect(killTag(kills, 2, 60)).toMatch(/^TRIPLE KILL/);
-    const clips = pickHighlights(kills, 0, 60);
+    const clips = pickHighlights(kills, 60);
     expect(clips[0].kills.length).toBe(3);
     expect(clips[0].focus.sort()).toEqual([0, 1, 2, 3]);
   });
@@ -25,12 +25,22 @@ describe('highlights', () => {
   test('the match-winning kill is always in, and clips come in order', () => {
     const kills = Array.from({ length: 30 }, (_, i) => kill(1000 + i * 600, 0, 1, { how: i % 3 ? 'rail' : 'ricochet' }));
     kills.push(kill(30_000, 1, 0, { decider: 'match' }));
-    const clips = pickHighlights(kills, 0, 60, { maxSeconds: 12 });
+    const clips = pickHighlights(kills, 60, { maxSeconds: 12 });
     expect(clips.some((c) => c.kills.some((k) => k.decider === 'match'))).toBe(true);
     expect(clips.map((c) => c.start)).toEqual([...clips.map((c) => c.start)].sort((a, b) => a - b));
   });
 
-  test('no kills, no reel', () => { expect(pickHighlights([], 0, 60)).toEqual([]); });
+  test('a series reel takes the best play from every game, whoever made it', () => {
+    const kills = [
+      ...Array.from({ length: 8 }, (_, i) => kill(1000 + i * 900, 1, 2, { game: 0, how: 'ricochet' })),
+      kill(20_000, 2, 0, { game: 1, how: 'rail', dist: 20 }),
+      kill(30_000, 0, 1, { game: 2, decider: 'match' }),
+    ];
+    const clips = pickHighlights(kills, 60);
+    expect(new Set(clips.map((c) => c.kills[0].game))).toEqual(new Set([0, 1, 2]));
+  });
+
+  test('no kills, no reel', () => { expect(pickHighlights([], 60)).toEqual([]); });
 });
 
 describe('recorder', () => {
