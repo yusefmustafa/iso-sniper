@@ -322,20 +322,24 @@ export class Hud {
       <label class="name-label" for="name">Your name</label>
       <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
       <p class="name-error"></p>${btn(action, label, true)}`;
-    // Front screen and invite: your character with its color button under it; photo (tap to change) and name beside it.
+    // Front screen and invite: your character on the left; beside it your name, then your look (color + skin) and photo.
+    // The look and photo controls share one row when there's room (a phone on its side) and stack when there isn't.
     const profileBox = (name: string, action: string, color: number, skin: string, photo: string | null) => `
       <div class="profile">
-        <div class="model"><div class="stage" style="--c:${hex(PALETTE[color]?.hex ?? 0xffffff)}"></div><div class="looks">${lookButton(color, skin)}</div></div>
+        <div class="stage" style="--c:${hex(PALETTE[color]?.hex ?? 0xffffff)}"></div>
         <div class="who">
           <label class="eyebrow" for="name">Your name</label>
           <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
-          <div class="photo-line"><div class="me">${avatar(photo, name || '?', 'big pick', 'data-id="pickphoto" role="button" tabindex="0" title="Add or change your photo (optional)"')}
+          <div class="kit">${lookButton(color, skin)}
+            <div class="photo-line"><div class="me">${avatar(photo, name || '?', 'big pick', 'data-id="pickphoto" role="button" tabindex="0" title="Add or change your photo (optional)"')}
             ${photo ? '<button class="unphoto" data-id="removephoto" title="Remove photo" aria-label="Remove photo">✕</button>' : ''}</div>
             <span class="photo-hint" data-id="pickphoto" role="button" tabindex="0">${photo ? 'Change photo' : 'Add a photo<br><small>optional</small>'}</span></div>
+          </div>
         </div>
       </div>
       <p class="name-error"></p>`;
-    const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button><button data-id="stats" class="linkish">Stats</button><button data-id="settings" class="linkish">Settings</button></div>`;
+    // Settings is just a gear at the end of the link row.
+    const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button><button data-id="stats" class="linkish">Stats</button><button data-id="settings" class="linkish gear" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button></div>`;
     let body = '';
     if (view.kind === 'menu') {
       body = `<p class="tag">Fast-paced arena sniping game.</p>
@@ -596,7 +600,7 @@ export class Hud {
     if (!btn) return;
     const r = btn.getBoundingClientRect();
     // On the front screen, keep your character (the preview) in view: beside it, not over it.
-    const model = btn.closest('.model')?.getBoundingClientRect();
+    const model = btn.closest('.profile')?.querySelector('.stage')?.getBoundingClientRect();
     const p = this.colorPanel;
     const pw = p.offsetWidth, ph = p.offsetHeight;
     const vw = window.innerWidth, vh = window.innerHeight, m = 8;
