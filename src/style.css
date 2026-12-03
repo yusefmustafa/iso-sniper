@@ -648,7 +648,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .color-panel .locker-body { padding: 12px; max-height: min(560px, calc(100vh - 64px)); overflow-y: auto; overscroll-behavior: contain; width: 100%; }
 .color-panel .eyebrow + .color-grid, .color-panel .eyebrow + .skin-grid { margin-bottom: 12px; }
 .color-panel .eyebrow .soon { margin-left: 6px; font-style: normal; letter-spacing: 0.06em; color: var(--quiet); opacity: 0.8; }
-.color-panel .color-grid { grid-template-columns: repeat(8, 1fr); gap: 2px; }
+.color-panel .color-grid { grid-template-columns: repeat(9, 1fr); gap: 2px; }
 .color-panel .color-grid button { padding: 4px 0; }
 .color-panel .color-grid button i { width: 26px; height: 26px; }
 .skin-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
