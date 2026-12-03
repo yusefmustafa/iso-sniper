@@ -6,9 +6,9 @@ import { curve } from './ninja';
 /**
  * Character skins (the Locker): seven costumes over the same skeleton and animation as the Raptor,
  * each holding the sniper. Built from procedural pieces like the other looks (render/spartan.ts):
- *   cowboy:   High Noon, a gunslinger: wide-brim hat, long duster with a shoulder cape, a bandana mask
+ *   cowboy:   Cowboy, a gunslinger: wide-brim hat, long duster with a shoulder cape, a bandana mask
  *             and eyes that glow under the brim, heeled boots with spurs.
- *   ape:      a silverback gorilla with a bandolier and a headband.
+ *   ape:      a silverback gorilla with a bandolier, a headband and a banana in its teeth.
  *   hobo:     a patched long coat, a beanie, a scraggly beard and a bindle.
  *   santa:    the suit, the fur trim, the belly, the beard, the hat with the pom-pom.
  *   wizard:   a floor-length robe and a tall bent hat, both covered in stars, a long white beard.
@@ -233,7 +233,7 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
 
   // =========================================================================================
   if (V === 'cowboy') {
-    // ---------- High Noon: a long dark duster with a shoulder cape, a vest, a gun belt, heeled boots.
+    // ---------- Cowboy: a long dark duster with a shoulder cape, a vest, a gun belt, heeled boots.
     const duster = std(0x3a2a20, 0.72);
     const leather = std(0x5a3a24, 0.6);
     const felt = std(0x231b17, 0.85);
@@ -329,6 +329,15 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
       add(h, ball(0.02, 0.026, 0.012, 8, 6), hide, at(0.0, 0.0, s * 0.122)); // ears
     }
     add(h, ball(0.013, 0.013, 0.013, 8, 6), glow, at(0.0, -0.01, 0.13));
+    // A banana clamped crosswise in the teeth: curved up at both ends like a grin, with brown tips.
+    const banana = std(0xf2cf3a, 0.55);
+    const stem = std(0x5a4024, 0.8);
+    const bz = (t: number): V3 => at(0.158 - 0.035 * t * t, -0.082 + 0.045 * t * t, 0.15 * t);
+    add(h, patch((uu, vv, o) => {
+      const t = lerp(-1, 1, vv), a = lerp(0, 2 * PI, uu), r = 0.028 * Math.pow(Math.max(0, 1 - t * t), 0.45) + o, c = bz(t);
+      return [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a) * 0.9, c[2]];
+    }, 10, 12, 0, 0, true), banana);
+    for (const t of [-1, 1]) add(h, taper(0.006, 0.005, 0.03, 5), stem, bz(t * 1.02), [t * 0.5, 0, 0]);
     // Headband in your color with its tails.
     add(h, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu); return [hc[0] + (HR[0] + 0.012 + o) * Math.cos(a), hc[1] + lerp(0.045, 0.085, vv), hc[2] + (HR[2] + 0.012 + o) * Math.sin(a)]; }, 22, 1, 0, 0.008, true), team);
     for (const s of [-1, 1]) add(h, plate([[0, 0.02], [-0.1, 0.0], [-0.11, -0.03], [0, 0]], 0.01, 0.002), team, at(-0.12, 0.06, s * 0.02), [0, PI / 2, s * 0.35]);
