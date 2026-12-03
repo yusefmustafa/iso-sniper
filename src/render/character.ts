@@ -1,3 +1,4 @@
+import { bodyHex } from '../colors';
 import * as THREE from 'three';
 import { config } from '../config';
 import { settings } from '../settings';
@@ -159,7 +160,13 @@ export class Character {
    * `lite`: a body for a match (render/scene.ts). Built lighter (render/detail.ts) and casting its shadow
    * from a much lighter copy in one draw call. Close-ups (the lobby stage, the dev pose tools) leave it off.
    */
-  constructor(private color: number, glintTexture: THREE.Texture, private readonly lite = false) {
+  /** The body's color (dark palette picks stay dark); `fxColor` is the bright one for sparks, afterimages and the hot aura. */
+  private color: number;
+  private fxColor: number;
+
+  constructor(fx: number, glintTexture: THREE.Texture, private readonly lite = false) {
+    const color = bodyHex(fx);
+    this.color = color; this.fxColor = fx;
     const c = new THREE.Color(color);
     const shell = new THREE.MeshStandardMaterial({ color: 0xd4d8e0, roughness: 0.45, metalness: 0.25, emissive: c, emissiveIntensity: 0.12 });
     const accent = new THREE.MeshStandardMaterial({ color: c, roughness: 0.4, metalness: 0.3, emissive: c, emissiveIntensity: 0.6 });
@@ -176,13 +183,14 @@ export class Character {
     const visorMat = new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, metalness: 0.1, emissive: c, emissiveIntensity: 2.2 });
     const visorHalo = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
     this.materials = [{ mat: shell, base: 0.12, shimmer: 0 }, { mat: accent, base: 0.6, shimmer: 1 }, { mat: tShell, base: 0.04, shimmer: 0.25 }];
-    this.recolor = (hex: number) => {
-      this.color = hex; accent.color.setHex(hex); lens.emissive.setHex(hex); tShell.color.copy(tacTint(hex)); visorMat.color.setHex(hex); visorMat.emissive.setHex(hex); visorHalo.color.setHex(hex);
+    this.recolor = (fxHex: number) => {
+      const hex = bodyHex(fxHex);
+      this.color = hex; this.fxColor = fxHex; accent.color.setHex(hex); lens.emissive.setHex(hex); tShell.color.copy(tacTint(hex)); visorMat.color.setHex(hex); visorMat.emissive.setHex(hex); visorHalo.color.setHex(hex);
       this.cyber.recolor(hex);
       for (const mk of this.mechs) mk.look.recolor(hex);
       this.heavyRifle.recolor(hex);
-      this.sparkMat?.color.setHex(hex); this.markMat?.color.setHex(hex);
-      for (const gh of this.ghosts) gh.mat.color.setHex(hex);
+      this.sparkMat?.color.setHex(fxHex); this.markMat?.color.setHex(fxHex);
+      for (const gh of this.ghosts) gh.mat.color.setHex(fxHex);
     };
 
     this.root.add(this.body);
@@ -395,7 +403,7 @@ export class Character {
 
     // Phase afterimages: the whole body cloned (geometry shared) in one flat glowing material.
     for (let i = 0; i < GHOSTS; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+      const mat = new THREE.MeshBasicMaterial({ color: fx, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
       const root = new THREE.Group();
       const body = this.ghostBody(mat);
       root.add(body);
@@ -404,8 +412,8 @@ export class Character {
     }
 
     // Phase slide: sparks off the dragging knee and hand, and two skid marks on the floor.
-    this.sparkMat = new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.markMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.sparkMat = new THREE.MeshBasicMaterial({ color: fx, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.markMat = new THREE.MeshBasicMaterial({ color: fx, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
     const sparkGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
     for (let i = 0; i < 48; i++) {
       const mesh = new THREE.Mesh(sparkGeo, i % 3 ? this.sparkMat : _whiteSpark);
@@ -460,7 +468,7 @@ export class Character {
       });
       gh.root.position.set(t.fromX + (t.toX - t.fromX) * f * 0.92, 0, t.fromZ + (t.toZ - t.fromZ) * f * 0.92);
       gh.root.rotation.y = -yaw;
-      gh.mat.color.setHex(this.color);
+      gh.mat.color.setHex(this.fxColor);
       if (i === 0) {
         // The shell left behind: holds for a beat, white-hot, then fades.
         gh.mat.color.lerp(_white, 0.55);
@@ -1011,7 +1019,7 @@ export class Character {
     u.uTime.value = time;
     u.uAmt.value = this.hotAmt;
     if (this.hot > 0) u.uTier.value = this.hot;
-    (u.uColor.value as THREE.Color).setHex(this.color);
+    (u.uColor.value as THREE.Color).setHex(this.fxColor);
   }
 
   /** Image-based reflections for the cyber look's metal and glass (made by the renderer that draws this character). */
