@@ -12,7 +12,7 @@ export interface PostMatchJob {
   names: string[];
   light: boolean; // phone or tablet: a lighter reel
   summary: MatchSummary;
-  career: Career;
+  career: Career | null; // null: career stats are off (production, until sign-in)
   who: CardWho;
 }
 
@@ -159,13 +159,14 @@ export class PostMatchPanel {
     // Discord on a computer: a copied image pastes straight in. Phones get the share sheet.
     const cardBtns = job.light ? '<button data-pm="card">Share card</button>' : '<button data-pm="copycard">Copy card</button><button data-pm="savecard" class="linkish">Save card</button>';
     const m = job.summary;
-    const foe = m.versus.length === 1 ? rivalOf(job.career, m.versus[0].name) : null;
-    const career = `Career ${recordText(job.career)} · ${job.career.kills} kills${foe ? ` · vs ${escapeHtml(foe.name)} ${recordText(foe)}` : ''}`;
+    const c = job.career;
+    const foe = c && m.versus.length === 1 ? rivalOf(c, m.versus[0].name) : null;
+    const career = c ? `<p class="pm-career">Career ${recordText(c)} · ${c.kills} kills${foe ? ` · vs ${escapeHtml(foe.name)} ${recordText(foe)}` : ''}</p>` : '';
     this.root.innerHTML = `<div class="pm-reel">${reel}</div>
       <div class="pm-side"><p class="eyebrow">Highlights</p>
         <div class="pm-btns">${clipBtns}${cardBtns}</div>
         ${this.hint ? `<p class="pm-hint">${escapeHtml(this.hint)}</p>` : ''}
-        <p class="pm-career">${career}</p></div>`;
+        ${career}</div>`;
   }
 }
 
