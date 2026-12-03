@@ -23,6 +23,17 @@ export interface AudioView {
   /** The Blitz is over with this win (the whole series, not just one game). */
   seriesDone: boolean;
 }
+/** The logo intro's beats, in seconds of the intro video (logoIntro.ts fires them; timings from style.css x1.2). */
+export const INTRO_CUES = [
+  ['blinkIn', 0.2], // Phase blink in + SNIPE flashes in (0.18 s x1.2)
+  ['skid', 0.3],    // skating to a stop
+  ['charge', 0.72], // crosshair + Rail Gun charge (0.6 s)
+  ['shot', 1.56],   // the kneel shot (1.3 s)
+  ['impact', 1.66], // it hits SNIPE (1.38 s)
+  ['dashOut', 1.88], // Phase dash back out (1.57 s)
+] as const;
+export type IntroCue = (typeof INTRO_CUES)[number][0];
+
 export interface Placement { pan: number; near: number; offscreen: boolean }
 
 /** Full volume within this many metres of you... */
@@ -325,7 +336,8 @@ export class Sfx {
   }
 
   play(events: SimEvent[], view?: AudioView) {
-    if (sfxGain() === 0 || !this.ctx) return; // muted: don't build the nodes
+    // Muted, or not unlocked yet (a suspended context would only pile the sounds up and play them late): skip.
+    if (sfxGain() === 0 || !this.running) return;
     const me = view?.me ?? 0;
     for (const e of events) {
       // Place it: panned to where it is on screen, quieter further away, other players' a bit darker.
@@ -348,6 +360,122 @@ export class Sfx {
         this.rate = 1;
       }
     }
+  }
+
+  /** True once a gesture (or the browser's autoplay allowance) has the audio running. */
+  get running() { return !!this.ctx && (this.ctx.state === 'running' || (typeof OfflineAudioContext !== 'undefined' && this.ctx instanceof OfflineAudioContext)); }
+
+  /**
+   * Make the AudioContext without a gesture, to see whether the browser lets this page play sound already (Chrome
+   * for a site you use often, a per-site "allow audio" setting). Resolves true if it is running; else the context
+   * waits suspended and the first click resumes it (unlock).
+   */
+  tryAutoplay(): Promise<boolean> {
+    if (!this.ctx) { try { this.attach(new AudioContext()); } catch { return Promise.resolve(false); } }
+    const ctx = this.ctx;
+    if (!(ctx instanceof AudioContext)) return Promise.resolve(false);
+    if (ctx.state === 'running') return Promise.resolve(true);
+    // A blocked resume() never settles in some browsers: give it a moment.
+    return Promise.race([
+      ctx.resume().then(() => ctx.state === 'running', () => false),
+      new Promise<boolean>((r) => setTimeout(() => r(ctx.state === 'running'), 150)),
+    ]);
+  }
+
+  /**
+   * One beat of the logo intro (render/logoIntro.ts fires them off the video's clock), `delay` seconds from now.
+   * Timed to the CSS in style.css (.sf-logo.intro, --s 1.2): see INTRO_CUES there.
+   */
+  intro(cue: IntroCue, delay = 0) {
+    if (sfxGain() === 0 || !this.running) return; // suspended: it would only pile up and play late
+    this.out = this.bus(CENTRE, 1);
+    this.rate = 1;
+    const d = delay;
+    try {
+      switch (cue) {
+        case 'blinkIn':
+          // Phase-blinks in past the word: an electric zip rushing across, the shockwave thump, SNIPE punching in.
+          this.tone({ freq: 260, to: 2200, dur: 0.14, gain: 0.16, type: 'sawtooth', delay: d });
+          this.burst({ dur: 0.22, gain: 0.35, freq: 3200, q: 0.7, type: 'highpass', delay: d });
+          this.burst({ dur: 0.3, gain: 0.3, freq: 1100, q: 0.8, type: 'bandpass', delay: d + 0.02 });
+          this.tone({ freq: 110, to: 42, dur: 0.3, gain: 0.7, type: 'sine', delay: d + 0.02 });
+          this.burst({ dur: 0.18, gain: 0.3, freq: 380, q: 0.6, type: 'lowpass', delay: d + 0.02 });
+          break;
+        case 'skid':
+          // Skates to a stop: a grinding scrape that slows and drops.
+          this.slide(0.24, 0.22, 2600, 700, d);
+          break;
+        case 'charge':
+          // Kneels and charges the Rail Gun: a lock-on click, then a whine climbing all the way to the shot.
+          this.burst({ dur: 0.03, gain: 0.35, freq: 2400, q: 3, delay: d });
+          this.tone({ freq: 1200, to: 700, dur: 0.03, gain: 0.12, type: 'triangle', delay: d });
+          this.swell(0.84, 0.1, 180, 2400, 'sawtooth', d);
+          this.swell(0.84, 0.045, 360, 4800, 'sine', d + 0.02);
+          this.burst({ dur: 0.8, gain: 0.05, freq: 4500, q: 3, type: 'bandpass', delay: d + 0.04 }); // static building
+          break;
+        case 'shot':
+          // The Rail Gun fires: the same blast as in a match, a touch bigger.
+          this.tone({ freq: 220, to: 1400, dur: 0.12, gain: 0.25, type: 'sawtooth', delay: d });
+          this.burst({ dur: 0.08, gain: 0.7, freq: 3200, q: 0.7, type: 'highpass', delay: d });
+          this.tone({ freq: 120, to: 40, dur: 0.35, gain: 0.85, type: 'triangle', delay: d });
+          this.burst({ dur: 0.12, gain: 0.35, freq: 700, q: 0.8, type: 'lowpass', delay: d });
+          break;
+        case 'impact':
+          // It hits SNIPE: a crack into a deep boom, sparks crackling off, a long rumble under the shake.
+          this.burst({ dur: 0.06, gain: 0.9, freq: 2600, q: 0.6, type: 'highpass', delay: d });
+          this.tone({ freq: 75, to: 24, dur: 0.9, gain: 1, type: 'sine', delay: d });
+          this.burst({ dur: 1.0, gain: 0.5, freq: 450, q: 0.4, type: 'lowpass', delay: d + 0.01 });
+          for (let i = 0; i < 7; i++) this.burst({ dur: 0.025, gain: 0.16 * (1 - i / 9), freq: 3000 + Math.random() * 3000, q: 4, delay: d + 0.05 + i * 0.045 + Math.random() * 0.03 });
+          break;
+        case 'dashOut':
+          // Phase-dashes back out the way it came: a zip and a whoosh trailing off.
+          this.tone({ freq: 1800, to: 300, dur: 0.2, gain: 0.12, type: 'sawtooth', delay: d });
+          this.burst({ dur: 0.2, gain: 0.3, freq: 3000, q: 0.8, type: 'highpass', delay: d });
+          this.slide(0.4, 0.3, 1400, 400, d);
+          break;
+      }
+    } finally {
+      this.out = null;
+    }
+  }
+
+  /** Filtered noise whose band slides from `f0` to `f1` while it fades (a scrape, a passing rush). */
+  private slide(dur: number, gain: number, f0: number, f1: number, delay: number) {
+    const { ctx, noise } = this;
+    const out = this.out ?? this.master;
+    if (!ctx || !out || !noise) return;
+    const t = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 1.4;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(f).connect(g).connect(out);
+    src.start(t, Math.random() * 0.5, dur + 0.05);
+  }
+
+  /** A tone that swells in as it rises (a charge-up), cut off at the end rather than fading. */
+  private swell(dur: number, gain: number, f0: number, f1: number, type: OscillatorType, delay: number) {
+    const { ctx } = this;
+    const out = this.out ?? this.master;
+    if (!ctx || !out) return;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + dur * 0.95);
+    g.gain.linearRampToValueAtTime(0, t + dur + 0.02);
+    o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + dur + 0.05);
   }
 
   /** Centred and steady, for sounds about you (hit confirms, hurt, stings) layered on a placed one. */

@@ -5,11 +5,19 @@
 // Video has no portable alpha channel, so each frame is packed: colour (premultiplied) on top, alpha as grey below.
 // A small WebGL canvas recombines them, so the Ronin, glows and streaks are truly transparent over the menu and arena.
 
+// Sound: the intro's beats (INTRO_CUES) fire off the video's clock as it plays, so they stay on the picture. Browsers
+// mute a page until its first click unless they allow it autoplay; the intro never waits for one (yusef 2026-12-03):
+// where it starts muted, a click mid-intro brings the rest of its beats in.
+
 import { INTRO_FRAME, LOGO_VIEWBOX, logoSvg } from './logo';
+import { INTRO_CUES } from './audio';
+import { introAudio } from './introAudio';
 
 const SRC = 'logo/intro.mp4';
 const START_DELAY_MS = 400; // a short beat after the menu appears, so the eye is free
 const GIVE_UP_MS = 3000;    // if it hasn't started playing by then (slow network, Low Power Mode), skip it
+const CUE_LEAD = 0.05;  // fire a beat this early (scheduled exactly on the audio clock), so a frame's lag never makes it late
+const CUE_LATE = 0.35;  // a beat this far past (a long stall) is dropped rather than played off the picture
 
 const VERT = 'attribute vec2 p; varying vec2 uv; void main() { uv = vec2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5); gl_Position = vec4(p, 0.0, 1.0); }';
 const FRAG = 'precision mediump float; varying vec2 uv; uniform sampler2D t; void main() {'
@@ -69,9 +77,18 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 
+  const audio = introAudio();
+  let nextCue = 0;
+  const sound = (t: number) => {
+    while (audio && nextCue < INTRO_CUES.length && t >= INTRO_CUES[nextCue][1] - CUE_LEAD) {
+      const [name, at] = INTRO_CUES[nextCue++];
+      if (t - at <= CUE_LATE) audio.cue(name, Math.max(0, at - t));
+    }
+  };
   const draw = (mediaTime = video.currentTime) => {
     if (finished || video.readyState < 2) return;
     seek(mediaTime);
+    sound(mediaTime);
     if (canvas.width !== video.videoWidth) { canvas.width = video.videoWidth; canvas.height = video.videoHeight / 2; gl.viewport(0, 0, canvas.width, canvas.height); }
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -94,9 +111,12 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   seek(0);
   // Start a beat after the menu shows (play() waits for enough data; iOS only loads once play() is called). The
   // give-up clock only runs from the play() call, so a page busy booting (and firing timers late) doesn't skip it.
-  setTimeout(() => {
+  const start = () => setTimeout(() => {
     if (finished) return;
     const skip = setTimeout(finish, GIVE_UP_MS);
+    audio?.starting();
     video.play().then(() => { clearTimeout(skip); loop(); }, finish);
   }, START_DELAY_MS);
+  void audio?.ready(); // ask the browser now whether it allows sound without a click
+  start();
 }
