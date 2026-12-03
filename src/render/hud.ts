@@ -302,6 +302,7 @@ export class Hud {
 
   /** The front screen: name, create a match link or join one, the ready-up room, or practice. */
   showLobby(view: LobbyView) {
+    if (this.lobbyWrap.style.display !== 'flex') this.clearMatch();
     this.lobbyWrap.style.display = 'flex';
     this.join.classList.add('lobby');
     this.score.style.display = 'none';
@@ -949,7 +950,29 @@ export class Hud {
     this.net.classList.toggle('warn', warn);
   }
 
+  /**
+   * Takes down everything a match put up: the win/round banner and its sub line, the "Waiting for…" note,
+   * the streak banner, the kill feed, the respawn ring and the 8-Ball power meter. Only update() fades
+   * these out, and the menu never calls it, so leaving during one (say, right after winning a Blitz
+   * game) would leave it showing behind the menu, or flash it again at the start of the next match.
+   */
+  clearMatch() {
+    this.bannerUntil = 0;
+    this.banner.style.opacity = this.sub.style.opacity = '0';
+    this.banner.classList.remove('pop');
+    this.waitKey = '';
+    this.waitNote.textContent = '';
+    this.waitNote.style.opacity = '0';
+    this.streak.clear();
+    this.feedEl.replaceChildren();
+    this.youRing.classList.remove('go');
+    this.youAlive = false;
+    this.youPhase = null;
+    if (this.powerEl) this.powerEl.style.display = 'none';
+  }
+
   hideJoin() {
+    this.clearMatch();
     this.lobbyKey = '';
     this.scoreKey = '';
     this.feedEl.replaceChildren();
