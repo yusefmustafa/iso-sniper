@@ -15,7 +15,7 @@ import type { GameState, HordeState, PlayerState, ZombieState } from './types';
  *   - Climbing in they're harmless (you can shoot them on the sill).
  *   - Bumping into one doesn't hurt: you're shoved off. Up close it raises its arms (the tell) and
  *     swipes: 1 HP, as the map (a death from it is an environment death, -1 in Blitz).
- *   - Two bullets put one down; a Rail Gun beam goes through every one on its line; a grenade blast
+ *   - One bullet puts one down (yusef 2026-12-03); a Rail Gun beam goes through every one on its line; a grenade blast
  *     downs them too. They stop bullets like a body.
  *
  * Fixed slots (ZOMBIE.slots), so a zombie keeps its number for lock-on and the renderer. Everything
@@ -25,8 +25,8 @@ export const ZOMBIE = {
   slots: 8,
   radius: 0.4, // against cover
   body: 0.45, // what touches players and stops shots
-  speed: 2.31, // m/s (2.2 + 5%, yusef 2026-12-02): walk 4.7
-  hp: 2,
+  speed: 2.66, // m/s (2.31 + 15%, yusef 2026-12-03; was 2.2 + 5%): walk 4.7
+  hp: 1, // one shot (yusef 2026-12-03; was 2)
   climbTime: 1.6, // over the sill, from outside the wall to its foot inside
   climbIn: 1.1, // how far inside the wall it ends up
   first: 4, every: 3.2, // seconds: the first one, then one every this long while there's room
