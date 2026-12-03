@@ -34,8 +34,8 @@ function kill(g: GameState, a: number, b: number) {
 const blitz = (_n: number, extra: Partial<MatchRules> = {}): MatchRules => ({ mode: 'blitz', hp: 1, minutes: 5, map: 'range', ...extra });
 
 describe('hot streak', () => {
-  it('tiers come at 3, 4 and 5 kills in a row', () => {
-    expect([0, 1, 2, 3, 4, 5, 9].map((k) => tierFor(k, config))).toEqual([0, 0, 0, 1, 2, 3, 3]);
+  it('tiers come at 3, 5 and 7 kills in a row', () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7, 9].map((k) => tierFor(k, config))).toEqual([0, 0, 0, 1, 1, 2, 2, 3, 3]);
   });
 
   it('kills in a row heat you up; dying ends it', () => {
@@ -72,7 +72,7 @@ describe('hot streak', () => {
     expect(g.players[0].rollTotalTicks).toBe(T(config.rollTime / (1 + config.hotRoll)));
     expect(g.events.some((e) => e.type === 'phase')).toBe(false); // tier 1 rolls are still rolls
     for (let i = 0; i < T(1.5); i++) step(g, none(2));
-    g.players[0].streak = 5; // tier 3
+    g.players[0].streak = 7; // tier 3
     const f = none(2); f[0] = cmd({ aim: Math.PI, fire: true }); step(g, f);
     expect(g.players[0].boltTotalTicks).toBe(T(config.boltTime / (1 + 3 * config.hotReload)));
   });
@@ -81,7 +81,7 @@ describe('hot streak', () => {
     const g = createGame({ seed: 5, players: 2, rules: blitz(2) });
     play(g); lineUp(g);
     const p = g.players[0];
-    p.streak = 4; p.x = -12; p.z = 0;
+    p.streak = 5; p.x = -12; p.z = 0;
     const x0 = p.x;
     const r = none(2); r[0] = cmd({ moveX: 1, roll: true, aim: 0 }); step(g, r);
     expect(g.events.some((e) => e.type === 'phase')).toBe(true);
@@ -96,7 +96,7 @@ describe('hot streak', () => {
     const g = createGame({ seed: 9, players: 4, rules: blitz(4, { teams: 2, team: [0, 1, 0, 1] }) });
     play(g); lineUp(g);
     // The caller far away; an enemy with a teammate of the caller standing right beside them.
-    Object.assign(g.players[0], { x: -14, z: 0, streak: 5 });
+    Object.assign(g.players[0], { x: -14, z: 0, streak: 7 });
     Object.assign(g.players[1], { x: 6, z: 0 });
     Object.assign(g.players[2], { x: 6.3, z: 0.3 });
     Object.assign(g.players[3], { x: 14, z: 6 });
@@ -120,13 +120,13 @@ describe('hot streak', () => {
     expect(g.players[2].hp).toBeGreaterThan(0);
     expect(g.stats.kills[0]).toBeGreaterThan(0);
     expect(g.stats.deaths[0] + g.stats.deaths[2]).toBe(0);
-    expect(g.players[0].streak).toBeGreaterThan(5); // Zeus kills keep the streak going
+    expect(g.players[0].streak).toBeGreaterThan(7); // Zeus kills keep the streak going
   });
 
   it('the storm replays exactly (it is in the sync hash)', () => {
     const g = createGame({ seed: 11, players: 2, rules: blitz(2) });
     play(g); lineUp(g);
-    g.players[0].streak = 5;
+    g.players[0].streak = 7;
     for (let i = 0; i < T(1); i++) step(g, none(2));
     const copy = cloneState(g);
     for (let i = 0; i < T(3); i++) { step(g, none(2)); step(copy, none(2)); }
