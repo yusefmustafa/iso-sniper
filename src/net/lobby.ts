@@ -34,7 +34,16 @@ export interface LobbyCallbacks {
   onError(why: string, full?: boolean): void;
 }
 
-export const BOT_NAMES = ['Claude Bot', 'Claude Bot 2', 'Claude Bot 3', 'Claude Bot 4', 'Claude Bot 5', 'Claude Bot 6'];
+/** Bots get ordinary first names (yusef 2026-12-03); in a match they show as "Name (bot)". */
+export const BOT_NAMES = [
+  'Marcus', 'Jade', 'Tobi', 'Elena', 'Ravi', 'Nora', 'Diego', 'Mei', 'Sam', 'Priya', 'Owen', 'Lena',
+  'Kofi', 'Ines', 'Hugo', 'Zara', 'Felix', 'Amara', 'Theo', 'Yuki', 'Mateo', 'Sofia', 'Jonah', 'Leila',
+];
+/** A random bot name nobody in `taken` uses. */
+export const pickBotName = (taken: string[], rand: () => number = Math.random) => {
+  const free = BOT_NAMES.filter((n) => !taken.some((t) => sameName(t, n)));
+  return free.length ? free[Math.floor(rand() * free.length)] : `Bot ${taken.length + 1}`;
+};
 export const FULL_MESSAGE = 'This match already has six players. Ask for a new link, or create your own match.';
 export const PLAYING_MESSAGE = 'That match has already started. Ask for a new link, or create your own match.';
 
@@ -182,7 +191,7 @@ export class MatchLobby {
     if (!this.isHost || this.started) return;
     const i = this.state.slots.findIndex((s) => !s);
     if (i < 0) return;
-    const name = BOT_NAMES.find((n) => !this.state.slots.some((s) => s?.name && sameName(s.name, n)))!;
+    const name = pickBotName(this.state.slots.flatMap((s) => (s?.name ? [s.name] : [])));
     this.state.slots[i] = { name, peer: null, bot: level, ready: true, linked: true, color: freeColor(this.takenColors(i), i) };
     this.dealTeams();
     this.broadcast();

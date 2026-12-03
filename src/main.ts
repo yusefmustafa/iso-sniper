@@ -15,7 +15,7 @@ import { BRUSH_SEE, concealed, PRACTICE_MAPS, MAPS, rayToWorld } from './sim/are
 import { lockHook, type LockTarget } from './input/lockOn';
 import { targetX } from './sim/rangeTargets';
 import { broadcastMesh, type Mesh } from './net/mesh';
-import { FULL_MESSAGE, PLAYING_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from './net/lobby';
+import { FULL_MESSAGE, PLAYING_MESSAGE, MatchLobby, pickBotName, type LobbyState, type MatchSetup } from './net/lobby';
 import { cleanName, nameError, sameName } from './net/names';
 import { RollbackSession, type Takeover } from './net/rollback';
 import { unpackState } from './net/stateWire';
@@ -138,7 +138,7 @@ const levelOf = (v: string | null): BotLevel => (BOT_LEVELS.includes(v as BotLev
 type Mode = 'lobby' | 'practice' | 'online';
 let mode: Mode = 'lobby';
 const NAME_KEY = 'snipefight:name';
-let myName = BOT ? (params.get('name') && !nameError(params.get('name')!) ? cleanName(params.get('name')!) : 'Claude Bot') : (() => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } })();
+let myName = BOT ? (params.get('name') && !nameError(params.get('name')!) ? cleanName(params.get('name')!) : pickBotName([])) : (() => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } })();
 // The bot shares the player's browser storage when it runs in a popup: never overwrite their name.
 const COLOR_KEY = 'snipefight:color';
 let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ?? 0); return isColor(c) ? c : 0; } catch { return 0; } })();
@@ -730,7 +730,8 @@ function startOnline(s: MatchSetup, resume?: { state: GameState; takeovers: Take
   setup = s;
   savedConfig = { ...config };
   Object.assign(config, s.config);
-  names = s.slots.map((x) => x.name);
+  // In a match a bot seat reads "Name (bot)" everywhere: over its head, the score bar, the feed and the results.
+  names = s.slots.map((x) => (x.bot ? `${x.name} (bot)` : x.name));
   // A team match dresses each team in its color (Red, Blue, Green) so you can tell friend from foe.
   setPlayerSkins(s.slots.map((x) => cleanSkin(x.skin)));
   setPlayerColors(s.slots.map((x, i) => PALETTE[teamsOn(s.rules) ? TEAM_COLOR[s.rules.team![i]] ?? x.color : x.color]?.hex ?? PALETTE[0].hex));
@@ -1530,7 +1531,7 @@ function applyPowerupSettings() {
 
 let botStatusEl: HTMLElement | null = null;
 let botMenuSince = 0;
-let botRenames = 0;
+const botTried: string[] = []; // ?bot tab: names it already tried that were taken
 let botRoomSince = 0;
 // A hosting bot starts with whoever is there after `&wait=` seconds (default: wait for everyone).
 const BOT_WAIT = params.has('wait') ? Number(params.get('wait')) * 1000 : Infinity;
@@ -1557,7 +1558,7 @@ function botLobby(now: number) {
     if (lobby.kind === 'invite') onLobby('join', myName);
     else if (lobby.kind === 'room') {
       const me = lobby.local !== null ? lobby.slots[lobby.local] : null;
-      if (lobby.nameTaken) onLobby('rename', `Claude Bot ${++botRenames + 4}`);
+      if (lobby.nameTaken) { botTried.push(myName); myName = pickBotName(lobby.slots.flatMap((x) => (x?.name ? [x.name] : [])).concat(botTried)); onLobby('rename', myName); }
       else if (!lobby.isHost && me?.name && !me.ready) onLobby('ready');
       else if (lobby.isHost && BOT_HOST && params.has('fill') && room && room.filled < BOT_HOST) onLobby('addbot');
       else if (lobby.isHost && lobby.canStart && ((room?.filled ?? 0) >= Math.max(2, BOT_HOST) || now - botRoomSince > BOT_WAIT)) onLobby('start');

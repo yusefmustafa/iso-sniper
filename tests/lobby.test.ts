@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../src/config';
 import { loopbackMesh } from '../src/net/mesh';
-import { FULL_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from '../src/net/lobby';
+import { BOT_NAMES, FULL_MESSAGE, MatchLobby, type LobbyState, type MatchSetup } from '../src/net/lobby';
 import { nameError, sameName } from '../src/net/names';
 
 beforeEach(() => { vi.useFakeTimers(); });
@@ -101,10 +101,14 @@ describe('lobby', () => {
     lobbies[0].addBot('hard');
     lobbies[0].addBot('easy');
     run();
-    expect(namesOf(st[1])).toEqual(['Host', 'Ann', 'Claude Bot', 'Claude Bot 2', null, null]);
+    const [b1, b2] = namesOf(st[1]).slice(2, 4) as string[];
+    expect(BOT_NAMES).toContain(b1);
+    expect(BOT_NAMES).toContain(b2);
+    expect(b1).not.toBe(b2);
+    expect(namesOf(st[1])).toEqual(['Host', 'Ann', b1, b2, null, null]);
     lobbies[0].removeBot(2);
     run();
-    expect(namesOf(st[1])).toEqual(['Host', 'Ann', 'Claude Bot 2', null, null, null]);
+    expect(namesOf(st[1])).toEqual(['Host', 'Ann', b2, null, null, null]);
     lobbies[1].setReady(true);
     run();
     lobbies[0].start();
