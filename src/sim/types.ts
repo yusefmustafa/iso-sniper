@@ -535,6 +535,8 @@ export interface SandboxRules {
   respawnTicks: number[]; // by player slot: ticks until a knocked-out player returns
   /** Test power-ups (FPS Railgun) get a pad. Dev builds only; missing means yes. */
   testPads?: boolean;
+  /** Health a Practice dummy starts and respawns with. Missing means 1 (one shot). Bots and you keep maxHp. */
+  dummyHp?: number;
   /** Practice Range only: the pop-up targets you can shoot (sim/rangeTargets.ts). */
   targets?: RangeTarget[];
 }
