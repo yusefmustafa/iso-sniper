@@ -48,6 +48,7 @@ export class MatchLobby {
   readonly state: LobbyState = { local: null, slots: Array(MAX_PLAYERS).fill(null), nameTaken: false, hostFound: false, rules: { ...DEFAULT_RULES } };
   private hostId: string | null = null;
   private started = false;
+  private closed = false;
   private seed = (Math.random() * 2 ** 31) | 0;
   private links = new Map<string, string[]>(); // host: each guest's direct connections
   private gone = new Set<string>(); // host: guests that said go
@@ -56,11 +57,12 @@ export class MatchLobby {
   private name: string;
   private unsub: () => void;
 
-  constructor(private mesh: Mesh, private opts: { creator: boolean; name: string; config: Config; color?: number; rules?: MatchRules }, private cb: LobbyCallbacks) {
+  constructor(private mesh: Mesh, private opts: { creator: boolean; name: string; config: Config; color?: number; rules?: MatchRules; lateJoin?: boolean }, private cb: LobbyCallbacks) {
     this.name = cleanName(opts.name);
     this.unsub = mesh.onMessage((from, m) => this.receive(from, m));
-    mesh.onPeerJoin((id) => { this.hello(id); this.reportLinks(); if (this.isHost) this.broadcast(); });
-    mesh.onPeerLeave((id) => this.left(id));
+    // The mesh can't unsubscribe these, so a closed room ignores them (a rejoin closes the room and plays on).
+    mesh.onPeerJoin((id) => { if (this.closed) return; this.hello(id); this.reportLinks(); if (this.isHost) this.broadcast(); });
+    mesh.onPeerLeave((id) => { if (!this.closed) this.left(id); });
     if (opts.creator) {
       this.state.rules = cleanRules(opts.rules ?? DEFAULT_RULES);
       this.hostId = mesh.selfId;
@@ -88,7 +90,7 @@ export class MatchLobby {
 
   stop() { this.timers.forEach(clearInterval); this.timers = []; }
   /** Stop listening entirely (leaving the room). */
-  close() { this.stop(); this.unsub(); }
+  close() { this.closed = true; this.stop(); this.unsub(); }
 
   setReady(ready: boolean) {
     if (this.state.local === null || this.started || this.isHost || !this.hostId) return;
@@ -291,7 +293,8 @@ export class MatchLobby {
           }
           return;
         }
-        if (this.started) { this.mesh.sendReliable(from, { t: 'full', playing: true }); return; }
+        // A running match: main.ts offers a free seat (a rejoin) or turns them away.
+        if (this.started) { if (!this.opts.lateJoin) this.mesh.sendReliable(from, { t: 'full', playing: true }); return; }
         if (!this.state.slots.some((s) => s?.peer === from)) {
           const i = this.state.slots.findIndex((s) => !s);
           if (i < 0) { this.mesh.sendReliable(from, { t: 'full' }); return; }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { isTouchDevice } from '../input/touch';
 import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
-import { settings } from '../settings';
+import { settings, shakeScale } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
 import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, secToTicks, shotMods, shotOrigin, spawnIndex, traceShot } from '../sim/sim';
@@ -102,7 +102,7 @@ export class GameRenderer {
   private powerups = new PowerupFx(this.scene, PLAYER_COLORS);
   private rangeTargets = new RangeTargetsFx(this.scene);
   private grenades = new GrenadeFx(this.scene);
-  private rail = new RailFx(this.scene, typeof document !== 'undefined' ? document.body : null);
+  private rail: RailFx;
   private eight = new EightFx(this.scene);
   private hot = new HotAuraFx(this.scene, PLAYER_COLORS);
   private storm = new StormFx(this.scene);
@@ -147,11 +147,16 @@ export class GameRenderer {
 
   private fpsBg = new THREE.Color(0x2b3342); // first person: a lighter sky, so the horizon reads
 
-  constructor(private canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  /**
+   * `size`: draw off screen at a fixed size (the highlight reel, replay/reel.ts) instead of filling the window;
+   * it then never touches the page (no rail flash overlay, no resize listener).
+   */
+  constructor(private canvas: HTMLCanvasElement, private fixed: { w: number; h: number } | null = null) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: fixed ? 'default' : 'high-performance' });
+    this.rail = new RailFx(this.scene, !fixed && typeof document !== 'undefined' ? document.body : null);
     // Phones and tablets start lighter (fewer pixels, smaller shadow map); see also adaptQuality.
     this.light = isTouchDevice();
-    this.pixelRatio = Math.min(window.devicePixelRatio, this.light ? 1.5 : 2);
+    this.pixelRatio = fixed ? 1 : Math.min(window.devicePixelRatio, this.light ? 1.5 : 2);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -176,46 +181,117 @@ export class GameRenderer {
 
     for (let i = 0; i <= 32; i++) this.ringGeoms.push(new THREE.RingGeometry(0.55, 0.68, 40, 1, 0, Math.max(0.001, (i / 32) * Math.PI * 2)));
 
-    window.addEventListener('resize', () => this.resize());
+    if (!fixed) window.addEventListener('resize', () => this.resize());
     this.resize();
   }
+
+  /** The drawing size in CSS pixels: the window, or the fixed size of an off-screen renderer. */
+  private get vw(): number { return this.fixed?.w ?? window.innerWidth; }
+  private get vh(): number { return this.fixed?.h ?? window.innerHeight; }
 
   private light: boolean;
   private pixelRatio: number;
   /** Drawing the menu background clips (dev/reel.ts, tools/record-menu-reel.cjs): a slow, steady broadcast camera. */
   attract = false;
   private camSnap = false;
+  private cutNext = false;
+  /** Highlight reel: frame only these player slots (null: everyone, as in a match). */
+  focus: number[] | null = null;
+
+  /** Highlight reel: the next frame starts framed on the action, not gliding in from the last shot. */
+  cut() { this.camSnap = this.cutNext = true; }
+
+  /** World position to pixels on this renderer's own canvas (the highlight reel's name tags). */
+  project(x: number, y: number, z: number) {
+    const v = new THREE.Vector3(x, y, z).project(this.camera);
+    return { x: (v.x + 1) / 2 * this.vw, y: (1 - v.y) / 2 * this.vh };
+  }
+
+  /** Free the GPU (an off-screen highlight renderer is done). */
+  dispose() {
+    this.theme?.dispose();
+    this.spare?.theme.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
 
   private slowFrames = 0;
   private sampledFrames = 0;
+  /** How many quality steps adaptQuality has taken (see stepQualityDown); null once there are none left. */
+  qualityStep: number | null = 0;
+  private shadowHalved = false;
+  /** The extra point lights (muzzle flash, blasts, map lamps) are left out of the lighting. */
+  private extraLightsOff = false;
 
   /**
-   * Called every frame during a match: if the frame rate stays low (a weak phone or laptop),
-   * render fewer pixels. Steps down at most twice, to 1x, and never back up.
+   * Called every frame during a match: if the frame rate stays low (a weak phone or laptop), take the
+   * next step down (stepQualityDown). Each step needs its own slow stretch, and it never steps back up.
    */
   adaptQuality(dt: number) {
-    if (this.pixelRatio <= 1 || dt <= 0 || dt > 0.25) return; // a long pause is a hitch, not a slow GPU
+    if (this.qualityStep === null || dt <= 0 || dt > 0.25) return; // a long pause is a hitch, not a slow GPU
     this.sampledFrames++;
     if (dt > 1 / 45) this.slowFrames++;
     if (this.sampledFrames < 120) return;
     const slow = this.slowFrames > this.sampledFrames * 0.4;
     this.sampledFrames = this.slowFrames = 0;
-    if (!slow) return;
-    this.pixelRatio = this.pixelRatio > 1.25 ? Math.max(1, this.pixelRatio - 0.5) : 1;
-    this.resize();
+    if (slow) this.stepQualityDown();
+  }
+
+  /**
+   * One step lighter, cheapest loss first: fewer pixels (down to 1x, in up to two steps), then a shadow map
+   * half the size (softer shadow edges), then no extra point lights (each one is paid for by every lit
+   * pixel, even when it is dark), then no shadows. Returns what it changed, or null at the bottom.
+   */
+  stepQualityDown(): string | null {
+    let did: string | null = null;
+    if (this.pixelRatio > 1) {
+      this.pixelRatio = this.pixelRatio > 1.25 ? Math.max(1, this.pixelRatio - 0.5) : 1;
+      this.resize();
+      did = `pixels ${this.pixelRatio}x`;
+    } else if (!this.shadowHalved && this.sun.castShadow) {
+      this.shadowHalved = true;
+      const size = Math.max(512, this.sun.shadow.mapSize.x / 2);
+      this.sun.shadow.mapSize.set(size, size);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null; // made again at the new size on the next draw
+      did = `shadow map ${size}`;
+    } else if (!this.extraLightsOff) {
+      this.extraLightsOff = true;
+      this.hideExtraLights();
+      did = 'extra lights off';
+    } else if (this.sun.castShadow) {
+      this.sun.castShadow = false; // the shaders are rebuilt once without shadows
+      this.renderer.shadowMap.enabled = false;
+      did = 'shadows off';
+    }
+    if (!did) { this.qualityStep = null; return null; }
+    this.qualityStep = (this.qualityStep ?? 0) + 1;
+    console.info(`[quality] ${did}`);
+    return did;
+  }
+
+  /**
+   * Point and spot lights are put on a layer the camera doesn't see, which leaves them out of the lighting
+   * (the maps that turn a lamp on and off with .visible can't bring it back). Called again for each new map.
+   */
+  private hideExtraLights() {
+    if (!this.extraLightsOff) return;
+    this.scene.traverse((o) => { if ((o as THREE.PointLight).isPointLight || (o as THREE.SpotLight).isSpotLight) o.layers.set(31); });
   }
 
   private resize() {
-    const w = window.innerWidth, h = window.innerHeight;
+    const w = this.vw, h = this.vh;
     if (this.renderer.getPixelRatio() !== this.pixelRatio) this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.setSize(w, h, false);
-    this.canvas.style.width = `${w}px`;
-    this.canvas.style.height = `${h}px`;
+    if (!this.fixed) {
+      this.canvas.style.width = `${w}px`;
+      this.canvas.style.height = `${h}px`;
+    }
     this.applyZoom();
   }
 
   private applyZoom() {
-    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const aspect = this.vw / Math.max(1, this.vh);
     const halfH = this.zoom / 2;
     this.camera.left = -halfH * aspect; this.camera.right = halfH * aspect;
     this.camera.top = halfH; this.camera.bottom = -halfH;
@@ -229,7 +305,7 @@ export class GameRenderer {
    * instead (input/aimPick.ts); `from` is the aiming player, whose own body is skipped.
    */
   screenToWorld = (clientX: number, clientY: number, from?: { x: number; z: number }) => {
-    const ndc = new THREE.Vector2((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
+    const ndc = new THREE.Vector2((clientX / this.vw) * 2 - 1, -(clientY / this.vh) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
     if (camTune.mouseAim === 'body' && from && this.aimBodies.length) {
       let bodies = this.aimBodies, self = -1, best = Infinity;
@@ -244,7 +320,7 @@ export class GameRenderer {
 
   /** The point on the floor (y = 0) under a screen position: where a lobbed grenade would land. */
   screenToFloor = (clientX: number, clientY: number) => {
-    const ndc = new THREE.Vector2((clientX / window.innerWidth) * 2 - 1, -(clientY / window.innerHeight) * 2 + 1);
+    const ndc = new THREE.Vector2((clientX / this.vw) * 2 - 1, -(clientY / this.vh) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
     const hit = new THREE.Vector3();
     return this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit) ? { x: hit.x, z: hit.z } : null;
@@ -253,7 +329,7 @@ export class GameRenderer {
   /** World position to screen pixels through the isometric camera, even while in first person. */
   isoToScreen(x: number, y: number, z: number) {
     const v = new THREE.Vector3(x, y, z).project(this.camera);
-    return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight };
+    return { x: (v.x + 1) / 2 * this.vw, y: (1 - v.y) / 2 * this.vh };
   }
 
   /** World position to screen pixels, used to place HUD elements over heads. */
@@ -264,10 +340,10 @@ export class GameRenderer {
       if (Math.hypot(x - c.x, z - c.z) < 1.5) return { x: -9999, y: -9999 };
       const v = new THREE.Vector3(x, y, z).project(this.fpsCamera);
       if (v.z > 1) return { x: -9999, y: -9999 };
-      return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight };
+      return { x: (v.x + 1) / 2 * this.vw, y: (1 - v.y) / 2 * this.vh };
     }
     const v = new THREE.Vector3(x, y, z).project(this.camera);
-    return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight };
+    return { x: (v.x + 1) / 2 * this.vw, y: (1 - v.y) / 2 * this.vh };
   }
 
   /** Light the world for a map: sky, fog, the sun and the sky light. */
@@ -390,7 +466,7 @@ export class GameRenderer {
   private buildPlayer(i: number): PlayerView {
     const color = new THREE.Color(PLAYER_COLORS[i]);
     this.glintTexture ??= makeGlintTexture();
-    const char = new Character(PLAYER_COLORS[i], this.glintTexture);
+    const char = new Character(PLAYER_COLORS[i], this.glintTexture, true);
     char.setEnvironment(characterEnv(this.renderer));
     const root = char.root;
 
@@ -660,6 +736,7 @@ export class GameRenderer {
     if (key === this.arenaKey) return;
     this.arenaKey = key;
     this.buildArena(state);
+    this.hideExtraLights();
     this.camSnap = true;
   }
 
@@ -781,7 +858,7 @@ export class GameRenderer {
     }
     if (me && scoped) {
       const o = shotOrigin(positions[me.id].x, positions[me.id].z, me.aim);
-      const s = this.trauma * this.trauma * 0.03, t = this.time * 60;
+      const s = this.trauma * this.trauma * 0.03 * shakeScale(), t = this.time * 60;
       this.fpsCamera.position.set(o.x, FPS_EYE, o.z);
       const yaw = me.aim + Math.sin(t * 1.3) * s, pitch = Math.sin(t * 1.7 + 1) * s;
       this.fpsCamera.lookAt(o.x + Math.cos(yaw) * 10, FPS_EYE + pitch * 10, o.z + Math.sin(yaw) * 10);
@@ -950,7 +1027,9 @@ export class GameRenderer {
     // Frame both players, leaning a little toward where each one aims.
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     // Players knocked out of a free-for-all round drop out of the shot.
-    const inShot = state.players.some((p) => p.hp > 0) ? state.players.filter((p) => p.hp > 0) : state.players;
+    // The highlight reel frames just the players in the moment (alive or not), when it says who.
+    const focus = this.focus?.map((i) => state.players[i]).filter(Boolean);
+    const inShot = focus?.length ? focus : state.players.some((p) => p.hp > 0) ? state.players.filter((p) => p.hp > 0) : state.players;
     pos = inShot.map((p) => pos[p.id]);
     inShot.forEach((p, i) => {
       const lead = p.ads ? 2.5 : 1.2;
@@ -962,7 +1041,7 @@ export class GameRenderer {
     // Power-ups on the floor stay in the shot while they're up, so nobody forgets the one across
     // the map (practice pads don't count: they're always there). The players always come first:
     // a power-up too far away to fit alongside them is left out.
-    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const aspect = this.vw / Math.max(1, this.vh);
     const maxZoom = state.players.length > 2 ? 36 : 30;
     const extra: { x: number; z: number }[] = [];
     if (settings.cameraPowerups === 'on') {
@@ -1003,7 +1082,8 @@ export class GameRenderer {
       ? Math.max(state.arena.depth * 0.65 + 2.5, (state.arena.width + 0.5) / aspect)
       : viewHeight(sw, sh, aspect, maxZoom, settings.cameraView, CAMERA_ZOOM[settings.cameraZoom]);
     const zoomTo = this.attract ? Math.max(want, 19) + Math.sin(this.time * 0.11) : want; // never a close-up behind the menu, breathing slowly
-    if (this.attract && this.camSnap) {
+    if ((this.attract || this.cutNext) && this.camSnap) {
+      this.cutNext = false;
       // A new map in the reel: start framed, not gliding in from the last one.
       this.camSnap = false;
       this.camTarget.x = cx; this.camTarget.z = cz; this.camVel.set(0, 0, 0);
@@ -1014,7 +1094,7 @@ export class GameRenderer {
 
     // Shake from trauma (squared for a punchy falloff)
     this.trauma = Math.max(0, this.trauma - dt * 1.8);
-    const s = this.trauma * this.trauma * (this.attract ? 0.15 : 0.45);
+    const s = this.trauma * this.trauma * (this.attract ? 0.15 : 0.45) * shakeScale();
     const t = this.time * 60;
     const shake = new THREE.Vector3(Math.sin(t * 1.1) * s, Math.sin(t * 1.7 + 1) * s * 0.5, Math.sin(t * 1.3 + 2) * s);
     this.camera.position.copy(this.camTarget).add(CAM_OFFSET).add(shake);

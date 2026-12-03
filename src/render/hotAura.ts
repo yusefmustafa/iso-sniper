@@ -3,7 +3,7 @@ import { config } from '../config';
 import { hotTier } from '../sim/hot';
 import type { GameState } from '../sim/types';
 import { settings } from '../settings';
-import { LightningField } from './lightning';
+import { CALM, LightningField } from './lightning';
 
 /**
  * Hot streak aura (yusef, 2026-12-02: "almost super saiyan like"). Look only: it reads the sim's
@@ -238,7 +238,7 @@ export class HotAuraFx {
     ring.geometry = this.ringGeo;
     const buff = flat(BUFF_FRAG, { uAmt: { value: 0 }, uTime: { value: 0 }, uTier: { value: 1 }, uColor: { value: new THREE.Color() } });
     buff.geometry = this.buffGeo;
-    const bolts = new LightningField(this.scene);
+    const bolts = new LightningField(this.scene, CALM);
     shell.visible = glow.visible = ring.visible = buff.visible = false;
     this.scene.add(pts, shell, glow, ring, buff);
     return {
@@ -274,8 +274,9 @@ export class HotAuraFx {
     if (kind === 'leap') { a1 = a0 + (this.rnd() - 0.5) * 0.9; r1 = 0.8 + (0.25 * tier + (big ? 0.6 : 0)) * this.rnd(); y1 = y0 + (this.rnd() - 0.3) * 0.9; }
     if (kind === 'ground') { a1 = a0 + (this.rnd() - 0.5) * 0.7; r1 = 0.7 + 0.35 * this.rnd() + 0.12 * tier + (big ? 0.4 : 0); y1 = 0.02; }
     const a = [Math.cos(a0) * r0, y0, Math.sin(a0) * r0], b = [Math.cos(a1) * r1, y1, Math.sin(a1) * r1];
-    const width = (kind === 'body' ? 0.16 : 0.23) + 0.03 * tier + (big ? 0.08 : 0);
-    f.bolts.strike(a, b, width, 0.1 + 0.1 * this.rnd() + (big ? 0.1 : 0), kind === 'body' ? {} : { depth: 6, forks: 2 + Math.floor(this.rnd() * 2), subForks: big });
+    // Crisp, thin bolts (yusef 2026-12-03: no thick lightning around the player), finely jagged, few forks.
+    const width = (kind === 'body' ? 0.065 : 0.085) + 0.008 * tier + (big ? 0.02 : 0);
+    f.bolts.strike(a, b, width, 0.09 + 0.09 * this.rnd() + (big ? 0.08 : 0), { depth: 6 });
     if (kind === 'ground') for (let n = 0; n < 5; n++) this.spark(f, x + b[0], 0.05, z + b[2]);
   }
 

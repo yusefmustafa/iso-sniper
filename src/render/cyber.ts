@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { seg } from './detail';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
@@ -80,11 +81,11 @@ export const frontPlate = (pts: P2[], depth: number, bevel = 0.006) => plate(pts
 /** Mirror a profile left-right (x -> -x). */
 export const mirror = (pts: P2[]): P2[] => pts.map(([x, y]) => [-x, y]);
 export const lathe = (pts: P2[], seg = 16) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
-export const taper = (top: number, bottom: number, h: number, sides = 14) => new THREE.CylinderGeometry(top, bottom, h, sides);
+export const taper = (top: number, bottom: number, h: number, sides = 14) => new THREE.CylinderGeometry(top, bottom, h, seg(sides, 8));
 export const alongX = (g: THREE.BufferGeometry) => g.rotateZ(-Math.PI / 2);
 export const alongZ = (g: THREE.BufferGeometry) => g.rotateX(Math.PI / 2);
 export const box = (x: number, y: number, z: number) => new THREE.BoxGeometry(x, y, z);
-export const ball = (rx: number, ry: number, rz: number, w = 12, h = 9) => new THREE.SphereGeometry(1, w, h).scale(rx, ry, rz);
+export const ball = (rx: number, ry: number, rz: number, w = 12, h = 9) => new THREE.SphereGeometry(1, seg(w, 8), seg(h, 6)).scale(rx, ry, rz);
 /** A ring lying flat (in the XZ plane), radius r, tube t. */
 export const ring = (r: number, t: number, sides = 20, arc = Math.PI * 2) => new THREE.TorusGeometry(r, t, 5, sides, arc).rotateX(Math.PI / 2);
 /** A thick shell cap: a dome of radius r and thickness th from the pole down to angle a1 (from a0). Axis +Y. */
