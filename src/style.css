@@ -55,6 +55,35 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .streak-hud canvas { position: absolute; left: -16px; top: -16px; }
 .touchscreen .streak-hud span { font-size: 15px; }
 .touchscreen .streak-hud[data-tier='3'] span { font-size: 17px; }
+.streak-hud .st-win { position: relative; }
+.streak-hud .st-old { position: absolute; left: 0; right: 0; top: 0; text-align: center; }
+/* Level-up looks (dev toggle "Streak tag level-up"). Reel: the words roll upward to the new tier. */
+.streak-hud .st-win.reeling { clip-path: inset(0 -60px 0 -60px); }
+.streak-hud .st-win.reeling > span:not(.st-old) { animation: st-reel-in 0.45s cubic-bezier(0.25, 1.35, 0.45, 1) both; }
+.streak-hud .st-win.reeling > .st-old { animation: st-reel-out 0.45s cubic-bezier(0.25, 1.35, 0.45, 1) both; }
+@keyframes st-reel-in { 0% { transform: translateY(100%); } 100% { transform: translateY(0); } }
+@keyframes st-reel-out { 0% { transform: translateY(0); } 100% { transform: translateY(-100%); } }
+.streak-hud .st-fx { position: absolute; inset: 0; pointer-events: none; }
+.streak-hud .st-fx i { position: absolute; display: block; }
+.streak-hud .st-fx svg { display: block; width: 100%; height: 100%; fill: #fff; filter: drop-shadow(0 0 3px var(--c)) drop-shadow(0 1px 2px rgba(0,0,0,0.9)); }
+.streak-hud .st-arrow-shot { bottom: 0; width: calc(12px * var(--hs, 1)); height: calc(16px * var(--hs, 1)); animation: st-shoot 0.7s cubic-bezier(0.15, 0.7, 0.4, 1) both; }
+@keyframes st-shoot { 0% { transform: translateY(14px) scaleY(1.6); opacity: 0; } 15% { opacity: 1; } 60% { opacity: 1; } 100% { transform: translateY(-30px) scaleY(1); opacity: 0; } }
+/* Rising arrows: chevrons keep floating up out of the tag. */
+.streak-hud .st-chev-rise { bottom: 70%; width: calc(14px * var(--hs, 1)); height: calc(9px * var(--hs, 1)); margin-left: -7px; animation: st-rise 0.9s ease-out both; }
+@keyframes st-rise { 0% { transform: translateY(6px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-30px); opacity: 0; } }
+.streak-hud .st-win.bump > span { animation: st-bump 0.35s ease-out; }
+@keyframes st-bump { 0% { transform: translateY(8px) scale(0.85); } 60% { transform: translateY(-3px) scale(1.08); } 100% { transform: none; } }
+/* Rocket: the tag launches up off the head, stretches, flashes and settles; chevrons fire upward. */
+.streak-hud.rocket .st-win { animation: st-rocket 0.55s cubic-bezier(0.2, 1.2, 0.4, 1) both; }
+@keyframes st-rocket { 0% { transform: translateY(36px) scale(0.5, 1.5); opacity: 0; filter: brightness(3); } 35% { opacity: 1; transform: translateY(-8px) scale(1.12, 0.92); } 70% { filter: brightness(1.6); transform: translateY(1px) scale(0.98, 1.02); } 100% { transform: none; filter: none; } }
+.streak-hud .st-chev-fire { bottom: 60%; width: calc(14px * var(--hs, 1)); height: calc(9px * var(--hs, 1)); margin-left: -7px; animation: st-fire 0.6s cubic-bezier(0.1, 0.8, 0.3, 1) both; }
+@keyframes st-fire { 0% { transform: translateY(10px); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-40px); opacity: 0; } }
+/* Rank chevrons: 1/2/3 stacked chevrons beside the words like a rank badge; the new one slides in. */
+.streak-hud .st-rank { position: absolute; right: calc(100% + 2px); bottom: 0; top: 0; display: flex; flex-direction: column-reverse; justify-content: center; }
+.streak-hud .st-rank svg { display: block; width: calc(13px * var(--hs, 1)); height: calc(7px * var(--hs, 1)); margin-top: -1px; fill: #fff; filter: drop-shadow(0 0 3px var(--c)) drop-shadow(0 1px 2px rgba(0,0,0,0.9)); }
+.streak-hud .st-rank.ranked svg:last-child { animation: st-rank-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+@keyframes st-rank-in { 0% { transform: translateY(14px); opacity: 0; filter: brightness(3); } 100% { transform: none; opacity: 1; } }
+
 
 /* Pickup pop-up over a head: the badge and name spring up, hang for a beat, then float off. */
 .pu-pop { position: absolute; left: 50%; bottom: calc(100% + calc(6px * var(--hs))); display: none; flex-direction: column; align-items: center;
