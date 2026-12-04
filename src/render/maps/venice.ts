@@ -196,6 +196,16 @@ function gelato(k: Kit, b: Box) {
   });
 }
 
+/** A small stone footbridge over the outer canal, along local z (turned by ry). Decor only. */
+function outerBridge(k: Kit, x: number, z: number, span: number, ry: number) {
+  const bw = 2.2, len = span + 0.8;
+  k.at(x, 0, z, ry, () => {
+    for (let i = 0; i < 8; i++) { const t = (i + 0.5) / 8, zz = -len / 2 + t * len, y = Math.sin(t * Math.PI) * 0.3; k.box(0, y - 0.14, zz, bw, 0.14, len / 8 + 0.01, shade(ISTRIA, i % 2 ? 0.9 : 0.96), { mat: 'rough' }); }
+    k.box(0, WATER_Y, 0, bw - 0.2, -WATER_Y - 0.15, span * 0.5, BRICK, { mat: 'rough', shadow: false });
+    for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) { const t = (i + 0.5) / 6, zz = -len / 2 + t * len, y = Math.sin(t * Math.PI) * 0.3; k.box(sx * (bw / 2 - 0.08), y, zz, 0.14, 0.7, len / 6 + 0.01, ISTRIA, { mat: 'rough' }); }
+  });
+}
+
 /** A green newsstand: magazines racked on its sides, a little roof. */
 function kiosk(k: Kit, b: Box, seed: number) {
   const r = rng(seed), G = 0x2e5a3e;
@@ -231,7 +241,7 @@ function crates(k: Kit, b: Box, seed: number) {
  * Each house: plaster in its own colour, stone string courses, pointed windows with green
  * shutters, flower boxes, a balcony, a tiled roof and the funnel chimneys Venice is known for.
  */
-function palazzi(k: Kit, x0: number, z0: number, x1: number, z1: number, seed: number, skip?: (u: number) => boolean) {
+function palazzi(k: Kit, x0: number, z0: number, x1: number, z1: number, seed: number, skip?: (u: number) => boolean, o: { floors?: number; shops?: boolean; base?: number } = {}) {
   const r = rng(seed);
   const len = Math.hypot(x1 - x0, z1 - z0), ry = -Math.atan2(z1 - z0, x1 - x0);
   k.at(x0, 0, z0, ry, () => {
@@ -240,12 +250,20 @@ function palazzi(k: Kit, x0: number, z0: number, x1: number, z1: number, seed: n
       const w = Math.min(len - u, 5 + Math.floor(r() * 4)), x = u + w / 2;
       u += w;
       if (skip?.(x)) continue;
-      const floors = 3 + Math.floor(r() * 2), fh = 2.9, H = floors * fh + 0.6, D = 8;
+      const floors = o.floors ?? 3 + Math.floor(r() * 2), fh = 2.9, H = floors * fh + 0.6, D = 8, y0 = o.base ?? WATER_Y;
       const col = PLASTERS[Math.floor(r() * PLASTERS.length)];
       const zf = D / 2; // the front is at +z in this frame (toward the arena)
-      k.box(x, WATER_Y, 0, w - 0.04, H - WATER_Y, D, col, { mat: 'rough' });
-      k.box(x, WATER_Y, zf + 0.02, w, 0.9, 0.06, shade(BRICK, 0.8), { mat: 'rough', shadow: false }); // tide-stained base
-      k.box(x, WATER_Y, zf + 0.03, w, 0.35, 0.07, 0x3e5a40, { mat: 'rough', shadow: false });
+      k.box(x, y0, 0, w - 0.04, H - y0, D, col, { mat: 'rough' });
+      k.box(x, y0, zf + 0.02, w, 0.9 + WATER_Y - y0, 0.06, shade(BRICK, 0.8), { mat: 'rough', shadow: false }); // stained base
+      if (y0 < 0) k.box(x, y0, zf + 0.03, w, 0.35, 0.07, 0x3e5a40, { mat: 'rough', shadow: false });
+      if (o.shops) {
+        // Shop fronts on the ground floor: big windows under striped awnings.
+        const aw = [0xc8202a, 0x1a6a4a, 0x2a4a8a, 0x6a1a2a, 0xd88a20][Math.floor(r() * 5)];
+        k.box(x, 0.2, zf + 0.03, w - 0.8, 2.2, 0.05, 0x3a3028, { shadow: false });
+        for (let i = 0; i < Math.round(w / 1.4); i++) k.box(x - w / 2 + 0.7 + i * 1.4, 0.5, zf + 0.06, 1.0, 1.5, 0.02, 0xf0d8a8, { mat: 'glow', emissive: 0xc8a878, shadow: false });
+        const stripes = Math.round(w / 0.5);
+        for (let i = 0; i < stripes; i++) k.box(x - w / 2 + 0.25 + i * ((w - 0.5) / stripes) + (w - 0.5) / stripes / 2, 2.55, zf + 0.45, (w - 0.5) / stripes + 0.005, 0.05, 0.95, i % 2 ? 0xf4f0e8 : aw, { mat: 'satin', rx: 0.35 });
+      }
       for (let f = 1; f < floors; f++) k.box(x, f * fh + 0.2, zf + 0.04, w, 0.14, 0.12, ISTRIA, { mat: 'rough', shadow: false });
       const nwin = Math.max(2, Math.round(w / 1.6)), gothic = r() < 0.5, shutters = r() < 0.6;
       for (let f = 0; f < floors; f++) {
@@ -253,6 +271,7 @@ function palazzi(k: Kit, x0: number, z0: number, x1: number, z1: number, seed: n
         const balcony = f === 1 && r() < 0.6;
         for (let i = 0; i < nwin; i++) {
           const wx = x - w / 2 + (i + 0.5) * (w / nwin);
+          if (f === 0 && o.shops) continue;
           if (f === 0 && i === Math.floor(nwin / 2)) { k.box(wx, 0, zf + 0.03, 1.1, 2.2, 0.05, 0x3a2418, { shadow: false }); continue; } // the door
           k.box(wx, wy, zf + 0.03, 0.62, wh, 0.05, 0x2a2420, { shadow: false });
           k.box(wx, wy - 0.06, zf + 0.05, 0.76, 0.08, 0.1, ISTRIA, { shadow: false });
@@ -354,15 +373,53 @@ export const venice: ThemeFn = (ctx) => {
   const lagoon = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), waterMat);
   lagoon.rotation.x = -Math.PI / 2; lagoon.position.y = WATER_Y; lagoon.receiveShadow = true;
   group.add(lagoon);
+  // Outside the map it's city, not open sea (yusef 2026-12-04: "a lot of water on the bottom... looks
+  // like you're in an ocean"). A narrow canal runs round the near edges, both water streets run on out
+  // between the houses, and everywhere else is paved fondamenta and low houses with shop fronts.
+  const FAR = 120, STRIP = 3, QUAY = 2.5;
+  const outWater = [
+    { x0: -FAR, x1: FAR, z0: hz, z1: hz + STRIP }, { x0: hx, x1: hx + STRIP, z0: -FAR, z1: FAR },
+    { x0: hx, x1: FAR, z0: -cz, z1: cz }, { x0: -FAR, x1: -hx, z0: -cz, z1: cz },
+    { x0: -rx, x1: rx, z0: hz, z1: FAR }, { x0: -rx, x1: rx, z0: -FAR, z1: -hz },
+    { x0: -hx - 1.5, x1: -hx, z0: -FAR, z1: FAR },
+  ];
+  const outWet = (x: number, z: number) => outWater.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
+  const groundOut = (x: number, z: number) => Math.abs(x) <= FAR && Math.abs(z) <= FAR && !inside(x, z) && !outWet(x, z);
+  {
+    const uniq = (v: number[]) => [...new Set(v.map((n) => Math.round(n * 1000) / 1000))].sort((a, b) => a - b);
+    const xs = uniq([-FAR, FAR, -hx, hx, ...outWater.flatMap((q) => [q.x0, q.x1])]);
+    const zs = uniq([-FAR, FAR, -hz, hz, ...outWater.flatMap((q) => [q.z0, q.z1])]);
+    const paveTex = canvasTex(256, 256, (g, w, h) => {
+      speckle(g, w, h, 0x958d80, [{ color: 0x7c766c, n: 1200, size: [1, 2], alpha: 0.5 }], 13);
+      const r = rng(8);
+      for (let y = 0; y < 4; y++) for (let x = 0; x < 3; x++) { g.fillStyle = css(shade(0xa49d90, 0.86 + r() * 0.22)); g.fillRect(x * (w / 3) + (y % 2) * (w / 6) + 2, y * (h / 4) + 2, w / 3 - 4, h / 4 - 4); g.fillRect(x * (w / 3) + (y % 2) * (w / 6) + 2 - w, y * (h / 4) + 2, w / 3 - 4, h / 4 - 4); }
+    }, [1, 1]);
+    const geos: THREE.BufferGeometry[] = [];
+    for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
+      const x0 = xs[i], x1 = xs[i + 1], z0 = zs[j], z1 = zs[j + 1];
+      if (!groundOut((x0 + x1) / 2, (z0 + z1) / 2)) continue;
+      const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
+      geo.rotateX(-Math.PI / 2);
+      geo.translate((x0 + x1) / 2, -0.01, (z0 + z1) / 2);
+      const pos = geo.attributes.position as THREE.BufferAttribute, uv = geo.attributes.uv as THREE.BufferAttribute;
+      for (let k = 0; k < pos.count; k++) uv.setXY(k, pos.getX(k) / 2.7, pos.getZ(k) / 2.4);
+      geos.push(geo);
+    }
+    paveTex.wrapS = paveTex.wrapT = THREE.RepeatWrapping;
+    const m = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ map: paveTex, roughness: 0.92, color: 0xf0ece4 }));
+    for (const g of geos) g.dispose();
+    m.receiveShadow = true;
+    group.add(m);
+  }
+
   // Sun sparkle on the water.
   const glints: THREE.Sprite[] = [];
   {
     const r = rng(21);
     let n = 0;
     for (let i = 0; i < 400 && n < (low ? 24 : 50); i++) {
-      const x = (r() * 2 - 1) * (hx + 8), z = (r() * 2 - 1) * (hz + 8);
-      if (inside(x, z) && !wet(x, z)) continue;
-      if (z < -hz - 1) continue; // the far side is buildings
+      const x = (r() * 2 - 1) * (hx + 10), z = (r() * 2 - 1) * (hz + 10);
+      if (!wet(x, z) && !outWet(x, z)) continue;
       const s = glowSprite(x, WATER_Y + 0.03, z, 0.4 + r() * 0.5, 0xffffff, 0.0);
       s.userData.ph = r() * 6; glints.push(s); group.add(s); n++;
     }
@@ -416,6 +473,23 @@ export const venice: ThemeFn = (ctx) => {
       });
     }
   }
+
+  // The outer canals' walls, on the city side (the map's own edge has its quay above).
+  for (const q of outWater) {
+    const near = 40; // walls far out of sight aren't worth drawing
+    const L = Math.max(q.x0, -near), Rr = Math.min(q.x1, near), T = Math.max(q.z0, -near), B = Math.min(q.z1, near), o = 0.05;
+    for (const [z, s] of [[T, -1], [B, 1]] as const) runs(L, z + s * o, Rr, z + s * o, groundOut, (a, b) => {
+      const xa = L + (Rr - L) * a, xb = L + (Rr - L) * b;
+      wall((xa + xb) / 2, z + s * 0.1, xb - xa, 0.2); kerb((xa + xb) / 2, z + s * 0.2, xb - xa, 0.42);
+    });
+    for (const [x, s] of [[L, -1], [Rr, 1]] as const) runs(x + s * o, T, x + s * o, B, groundOut, (a, b) => {
+      const za = T + (B - T) * a, zb = T + (B - T) * b;
+      wall(x + s * 0.1, (za + zb) / 2, 0.2, zb - za); kerb(x + s * 0.2, (za + zb) / 2, 0.42, zb - za);
+    });
+  }
+  // Bridges over the outer canal where each campo's lane would carry on (decor: the map ends at the water).
+  for (const bx of [-hx * 0.55, hx * 0.5]) outerBridge(kit, bx, hz + STRIP / 2, STRIP, 0);
+  for (const bz of [-hz * 0.5, hz * 0.55]) outerBridge(kit, hx + STRIP / 2, bz, STRIP, Math.PI / 2);
 
   // The bridges: a stone deck with a gentle hump, an arch below, white balustrades along both sides.
   // Built along local z (the way you walk over), turned for the rio's bridges.
@@ -488,12 +562,10 @@ export const venice: ThemeFn = (ctx) => {
   };
   const bx1 = VENICE.bridgeX * sc + VENICE.bridgeHalf * sc;
   for (const s of [-1, 1]) addGondola(s * (bx1 + 4.1), s * (cz - 1.1), s > 0 ? 0 : Math.PI, false, undefined, s > 0 ? 0x8a1c26 : 0x1a3a8a);
-  addGondola(0, hz + 2.4, Math.PI / 2, false, undefined, 0x1a6a4a); // nosing out of the rio
-  addGondola(-hx * 0.5, hz + 1.6, 0, false);
-  addGondola(hx * 0.45, hz + 1.6, Math.PI, false, undefined, 0x2a4a8a);
-  addGondola(hx + 2.2, -hz * 0.55, Math.PI / 2, false);
-  addGondola(0, hz + 6, 0, true, { x0: -hx - 10, x1: hx + 10, z: hz + 6, sp: 1.1 });
-  addGondola(hx + 3.2, hz * 0.5, Math.PI / 2, false, undefined, 0xe8c040);
+  addGondola(0, hz + 9, Math.PI / 2, false, undefined, 0x1a6a4a); // up the rio, between the houses
+  addGondola(hx + 1.5, -hz * 0.15, Math.PI / 2, false, undefined, 0x2a4a8a);
+  addGondola(hx + 1.5, hz * 0.2 + 3, -Math.PI / 2, false, undefined, 0xe8c040);
+  addGondola(-hx - 10, hz + 1.5, 0, true, { x0: -hx - 14, x1: hx - 2, z: hz + 1.5, sp: 1.1 });
 
   // Far sides: palazzi along the back (with a gap where the rio runs out between them) and down the
   // far end either side of the Grand Canal, standing in the water; a campanile over the far corner;
@@ -523,6 +595,24 @@ export const venice: ThemeFn = (ctx) => {
     };
     for (const lx of [-hx - 2.5, -hx - 3.8]) washing(lx, -cz - 1.5, lx, cz + 1.5, 6.4 + (lx + hx) * 0.15);
     for (const lz of [-hz - 2.4, -hz - 4]) washing(-rx - 3.5, lz, rx + 3.5, lz, 6.2 + (lz + hz) * 0.15);
+  }
+
+  // The near sides: a quay, café tables under white parasols, then a row of low houses with shop
+  // fronts (one storey, so the camera still sees into the map over them).
+  {
+    const zc = hz + STRIP + QUAY + 4, xc = hx + STRIP + QUAY + 4;
+    palazzi(kit, hx + 60, zc, -hx - 60, zc, 31, (u) => { const x = hx + 60 - u; return Math.abs(x) < rx + 3 || x > hx - 1; }, { floors: 1, shops: true, base: 0 });
+    palazzi(kit, xc, -hz - 60, xc, hz + 60, 37, (u) => Math.abs(-hz - 60 + u) < cz + 3, { floors: 1, shops: true, base: 0 });
+    const r = rng(57);
+    const cafe = (x: number, z: number) => {
+      kit.cyl(x, 0, z, 0.35, 0.74, 0x2a2a2a, { seg: 10, r2: 0.06, mat: 'metal' });
+      kit.cyl(x, 0.72, z, 0.38, 0.04, 0xf4f0e8, { seg: 14 });
+      for (let i = 0; i < 2; i++) { const a = r() * Math.PI; kit.box(x + Math.cos(a) * (i ? -0.6 : 0.6), 0, z + Math.sin(a) * (i ? -0.6 : 0.6), 0.4, 0.45, 0.4, 0x3a3a3a, { mat: 'metal' }); }
+      kit.cyl(x, 0.74, z, 0.03, 1.3, 0xd8d8d8, { seg: 6 });
+      kit.part(new THREE.ConeGeometry(1.0, 0.35, 8, 1, true), 0xf4f0e8, x, 2.2, z, { mat: 'satin' });
+    };
+    for (const x of [-hx + 3, -hx + 6, -hx + 9, 5, 8, 11]) cafe(x, hz + STRIP + 1.3);
+    for (const z of [-9, -6, 6, 9.5]) cafe(hx + STRIP + 1.3, z);
   }
 
   // Pigeons in the campi: they peck about, and burst up and circle off when someone comes close.
