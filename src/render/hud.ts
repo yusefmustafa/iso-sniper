@@ -10,6 +10,9 @@ import { StreakHud } from './streakHud';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE, swatchHex } from '../colors';
+import { isUnlocked, killsFor, markUnlocksSeen, totalKills, unseenSkins } from '../unlocks';
+
+const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>';
 import { GUNS, SKINS, skinName } from '../skins';
 import { photoFromFile } from '../profile';
 import { logoSvg } from './logo';
@@ -66,7 +69,7 @@ function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
   });
 }
 import { formatCode } from '../net/roomCode';
-import { CAREER_STATS, modeAllowed } from '../devTools';
+import { CAREER_STATS, modeAllowed, UNLOCKS } from '../devTools';
 import { isTouchDevice } from '../input/touch';
 import { LobbyStage } from './lobbyStage';
 import { ballCss } from './eightball';
@@ -184,8 +187,9 @@ const colorButton = (current: number, label?: string) => {
 /** Front screen: one button for your whole look, your color's dot and your skin's name. It opens the Locker. */
 const lookButton = (color: number, skin: string) => {
   const c = PALETTE[color] ?? PALETTE[0];
+  const fresh = unseenSkins().length > 0; // a character unlocked since you last opened the Locker
   return `<button class="color-btn look" data-id="colorpanel" style="--c:${hex(c.hex)};--s:${hex(swatchHex(color))}" aria-haspopup="dialog" title="Change your look"
-    aria-label="Change your look (${c.name}, ${escapeHtml(skinName(skin))})"><i aria-hidden="true"></i><span>${escapeHtml(skinName(skin))}</span><small aria-hidden="true">▾</small></button>`;
+    aria-label="Change your look (${c.name}, ${escapeHtml(skinName(skin))})"><i aria-hidden="true"></i><span>${escapeHtml(skinName(skin))}</span><small aria-hidden="true">▾</small>${fresh ? '<b class="new-dot" title="New character unlocked"></b>' : ''}</button>`;
 };
 /** A Locker card's picture: the skin in your color (public/skins, made by tools/skin-thumbs.cjs). */
 const skinSrc = (id: string, color: number) => `skins/${id}-${PALETTE[color] ? color : 0}.webp`;
@@ -539,6 +543,8 @@ export class Hud {
   private closeColors() {
     if (!this.colorOpen) return;
     this.colorOpen = false;
+    // New characters have been seen now: the dots go.
+    if (unseenSkins().length) { markUnlocksSeen(); this.join.querySelectorAll('.color-btn .new-dot').forEach((d) => d.remove()); }
     this.colorPanel.hidden = true;
     this.join.querySelector('.color-btn')?.setAttribute('aria-expanded', 'false');
     this.stage.setPreview(null);
@@ -560,11 +566,20 @@ export class Hud {
       return `<button data-color="${i}" style="--c:${hex(c.hex)};--s:${hex(swatchHex(i))}" role="radio" aria-checked="${i === ctx.current}" ${taken ? 'disabled' : ''}
         title="${c.name}${taken ? ' (taken)' : ''}" aria-label="${c.name}${taken ? ' (taken)' : ''}"><i></i></button>`;
     }).join('')}</div>`;
-    const skins = `<div class="skin-grid" role="radiogroup" aria-label="Your skin">${SKINS.map((k) =>
-      `<button data-skin="${k.id}" role="radio" aria-checked="${k.id === ctx.skin}" title="${escapeHtml(k.blurb)}"><img src="${skinSrc(k.id, ctx.current)}" alt="" draggable="false" /><span>${escapeHtml(k.name)}</span></button>`).join('')}</div>`;
+    const fresh = unseenSkins();
+    const kills = UNLOCKS ? totalKills() : 0;
+    const order = UNLOCKS ? [...SKINS].sort((a, b) => killsFor(a.id) - killsFor(b.id)) : SKINS; // unlock order
+    const skins = `<div class="skin-grid" role="radiogroup" aria-label="Your skin">${order.map((k) => {
+      if (!isUnlocked(k.id, kills)) {
+        const need = killsFor(k.id);
+        return `<button data-skin="${k.id}" class="locked" disabled title="Unlocks at ${need} total kills (you have ${kills})" aria-label="${escapeHtml(k.name)}, locked: ${need} kills">
+          <img src="${skinSrc(k.id, ctx.current)}" alt="" draggable="false" />${LOCK_SVG}<span>${need} kills</span></button>`;
+      }
+      return `<button data-skin="${k.id}" role="radio" aria-checked="${k.id === ctx.skin}" title="${escapeHtml(k.blurb)}"><img src="${skinSrc(k.id, ctx.current)}" alt="" draggable="false" /><span>${escapeHtml(k.name)}</span>${fresh.includes(k.id) ? '<b class="new-dot" title="New"></b>' : ''}</button>`;
+    }).join('')}</div>`;
     const guns = `<div class="skin-grid guns" aria-label="Guns (coming soon)">${GUNS.map((g) =>
       `<div class="gun${g.locked ? ' locked' : ''}" aria-disabled="${g.locked}" ${g.locked ? 'title="Gun skins are coming soon"' : 'aria-current="true"'}>${g.locked
-        ? '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>'
+        ? LOCK_SVG
         : '<svg class="rifle" viewBox="0 0 64 24" aria-hidden="true"><path d="M2 11h7l2-3h20l2-3h10v3h6v2h12v3H50v2h-6l-3 5h-6l2-5H22l-6 7H8l3-7H2z"/></svg>'}<span>${escapeHtml(g.name)}</span></div>`).join('')}</div>`;
     this.colorPanel.style.setProperty('--c', hex(cur.hex));
     this.colorPanel.style.setProperty('--s', hex(swatchHex(ctx.current)));
@@ -586,6 +601,7 @@ export class Hud {
     });
     this.colorPanel.querySelectorAll<HTMLButtonElement>('button[data-skin]').forEach((b) => {
       const id = b.dataset.skin!;
+      if (b.disabled) return;
       b.addEventListener('click', () => { ctx.skin = id; ctx.on('skin', id); this.renderColors(); });
       b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.stage.setPreview({ i: ctx.stageIndex, skin: id }); });
       b.addEventListener('pointerleave', () => this.stage.setPreview(null));

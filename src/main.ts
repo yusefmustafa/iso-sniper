@@ -44,6 +44,7 @@ import { LoadingScreen } from './render/loading';
 import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
 import { cleanSkin, DEFAULT_SKIN, isSkin, loadSkin, saveSkin } from './skins';
+import { isUnlocked, usableSkin } from './unlocks';
 import { GameRenderer } from './render/scene';
 import { blockIfSoftwareRendering } from './render/hwaccel';
 import { MatchRecorder, type MatchRecording } from './replay/recorder';
@@ -160,7 +161,7 @@ const COLOR_KEY = 'snipefight:color';
 const RETIRED_COLORS: Record<number, number> = { 9: 1, 10: 2, 11: 0, 12: 5, 13: 8, 14: 4, 15: 7 };
 let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ?? 0); return isColor(c) ? c : RETIRED_COLORS[c] ?? 0; } catch { return 0; } })();
 /** Your skin (the Locker, src/skins.ts): kept in this browser, sent to the room. */
-let mySkin = BOT ? DEFAULT_SKIN : loadSkin();
+let mySkin = BOT ? DEFAULT_SKIN : usableSkin(loadSkin()); // a skin still locked (dev unlocks) falls back to the default
 const saveColor = (c: number) => { myColor = c; if (BOT) return; try { localStorage.setItem(COLOR_KEY, String(c)); } catch { /* not saved */ } };
 const saveName = (n: string) => {
   myName = cleanName(n);
@@ -314,7 +315,7 @@ function onLobby(id: string, value?: string) {
     saveColor(Number(value));
     if (room) room.setColor(myColor);
     else if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, color: myColor };
-  } else if (id === 'skin' && isSkin(value)) {
+  } else if (id === 'skin' && isSkin(value) && isUnlocked(value)) {
     mySkin = value;
     saveSkin(mySkin);
     track('skin_picked', { skin: mySkin });
