@@ -67,6 +67,8 @@ export interface RollbackOptions {
   dropAfterStall?: number;
   /** Seconds without a packet before a player is dropped. */
   dropAfterSilence?: number;
+  /** The same for a player who said their app went to the background (a phone suspends the page). */
+  dropAfterAway?: number;
   /** Seconds at the start of a match when nobody is dropped for being slow (browsers are still loading). */
   dropGrace?: number;
   /** Rejoining a running match: the seat list the host sent. The initial state is the host's, at its tick. */
@@ -118,6 +120,7 @@ interface Peer {
   late: boolean; // joined mid-match (a rejoin): dropped if it goes silent, even in a duel
   badFrame: number | null; // newest hash frame where our states differed (host <-> this peer)
   resyncAt: number; // host: when we last sent this peer a state
+  away: boolean; // said its app went to the background
 }
 
 const keyOf = (frame: number, e: SimEvent) => `${frame}:${e.type}:${'player' in e ? e.player : ''}`;
@@ -142,6 +145,11 @@ export class RollbackSession {
   drops: [number, number][] = [];
   /** Every seat change so far, as the host announced them. */
   takeovers: Takeover[] = [];
+  /** The last time this tab stopped running for a while (a frozen or suspended page, a long block): how long, and when it woke. */
+  lastFreeze: { ms: number; at: number } | null = null;
+  /** Host: nobody is dropped for being slow or silent (the results are up and every browser is making its highlight reel). */
+  holdDrops = false;
+  private lastTickAt = 0;
 
   private n: number;
   private cfg: Config;
@@ -237,7 +245,7 @@ export class RollbackSession {
     if (id === this.self || this.peers.has(id)) return;
     this.peers.set(id, {
       id, ack: Array(this.n).fill(ack), d: known ? 0 : -1, frame: 0, frameAt: 0, ts: 0, tsAt: 0, rtt: 0,
-      heardAt: this.clock(), advantage: 0, hashes: new Map(), inputDelay: this.inputDelay, known, late: !known, badFrame: null, resyncAt: -1e9,
+      heardAt: this.clock(), advantage: 0, hashes: new Map(), inputDelay: this.inputDelay, known, late: !known, badFrame: null, resyncAt: -1e9, away: false,
     });
   }
 
@@ -410,6 +418,7 @@ export class RollbackSession {
   tick(localCommand: Command, botFor?: (slot: number) => Command): SimEvent[] {
     const now = this.clock();
     const events: SimEvent[] = [];
+    this.noteFreeze(now);
     this.updateLiveness(now);
 
     // 1. Roll back if a confirmed input contradicted a prediction (or a drop rewrote the past).
@@ -450,6 +459,28 @@ export class RollbackSession {
 
   /** A peer left the room (see peerGone). */
   peerLeft(id: string) { this.peerGone(id); }
+
+  /**
+   * Our own tab stopped for a while (the page was frozen or suspended, or the main thread was busy).
+   * Nothing could arrive in that time, so the others' silence during it doesn't count against them:
+   * only the part before our freeze does.
+   */
+  private noteFreeze(now: number) {
+    const last = this.lastTickAt;
+    this.lastTickAt = now;
+    const gap = now - last;
+    if (!last || gap < 1000) return;
+    for (const p of this.peers.values()) if (p.heardAt < last) p.heardAt = Math.min(now, p.heardAt + gap);
+    this.lastFreeze = { ms: gap, at: now };
+  }
+
+  /** The peer said its app is in the background. */
+  isAway(id: string): boolean { return !!this.peers.get(id)?.away; }
+
+  /** Host: a bot takes over a player who went silent for too long. They stay linked, so they hear it and can rejoin. */
+  dropSilent(id: string) {
+    if (this.isHost && id !== this.self && !this.gone.has(id)) this.dropPeer(id);
+  }
 
   /** The remote slot whose confirmed inputs are furthest behind. */
   private slowestRemote(): [number | null, number] {
@@ -599,6 +630,11 @@ export class RollbackSession {
       if (from === this.host && !this.isHost) this.applyRepair(m.f, m.s);
       return;
     }
+    if (m.t === 'away') {
+      const p = this.peers.get(from);
+      if (p) { p.away = !!m.on; p.heardAt = Math.max(p.heardAt, this.clock()); }
+      return;
+    }
     if (m.t !== 'in') return;
     const peer = this.peers.get(from);
     if (!peer || this.gone.has(from)) return;
@@ -696,9 +732,12 @@ export class RollbackSession {
    * With `laggers` off (a duel), only a player who rejoined and then went silent is dropped.
    */
   private checkLaggers(now: number, laggers: boolean) {
-    const silence = (this.opts.dropAfterSilence ?? 2.5) * 1000;
+    if (this.holdDrops) { this.stallScore.fill(0); return; }
+    const base = (this.opts.dropAfterSilence ?? 2.5) * 1000;
+    const away = (this.opts.dropAfterAway ?? 10) * 1000;
+    const limitFor = (p: Peer) => Math.max(p.away ? away : base, p.late ? 5000 : 0);
     if (!laggers) {
-      for (const p of this.livePeers()) if (p.late && now - p.heardAt > Math.max(silence, 5000)) this.dropPeer(p.id);
+      for (const p of this.livePeers()) if (p.late && now - p.heardAt > limitFor(p)) this.dropPeer(p.id);
       return;
     }
     const grace = (this.opts.dropGrace ?? 10) * 1000;
@@ -724,10 +763,13 @@ export class RollbackSession {
     for (let s = 0; s < this.n; s++) {
       const owner = this.current(s).owner;
       if (!playing(s)) { this.stallScore[s] = 0; continue; }
-      const toBlame = slowBy[s] > this.maxPrediction && slowBy[s] > worst - this.maxPrediction;
-      this.stallScore[s] = toBlame ? this.stallScore[s] + 1 : Math.max(0, this.stallScore[s] - 0.25);
       const peer = this.peers.get(owner);
-      const silent = peer && now - peer.heardAt > (peer.late ? Math.max(silence, 5000) : silence);
+      // A player we haven't heard from at all (a frozen page, a phone app in the background) is judged by
+      // the silence rule, which gives them longer: the stall rule is for a link that keeps sending, late.
+      const quiet = !!peer && now - peer.heardAt > 500;
+      const toBlame = !quiet && slowBy[s] > this.maxPrediction && slowBy[s] > worst - this.maxPrediction;
+      this.stallScore[s] = toBlame ? this.stallScore[s] + 1 : quiet ? this.stallScore[s] : Math.max(0, this.stallScore[s] - 0.25);
+      const silent = peer && now - peer.heardAt > limitFor(peer);
       if (this.stallScore[s] > limit || silent) this.dropPeer(owner);
     }
   }

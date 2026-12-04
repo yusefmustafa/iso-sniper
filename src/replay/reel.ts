@@ -120,8 +120,9 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
     frameNo++;
     opts.onProgress?.(Math.min(0.97, frameNo / totalFrames));
     while (encoder.encodeQueueSize > 4) { await sleep(4); check(); }
-    // Give the page room to breathe (phones most of all): the results screen stays smooth.
-    if (frameNo % (opts.light ? 1 : 3) === 0) await sleep(opts.light ? 12 : 0);
+    // Give the page room to breathe after every frame (phones most of all): the results screen stays smooth,
+    // and the match keeps talking to the others (a long block looks like a lost connection to them).
+    await sleep(opts.light ? 12 : 0);
     check();
   };
 
@@ -129,6 +130,7 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
     let last: GameState | null = null;
     for (const clip of clips) {
       check();
+      await sleep(0);
       const s = rec.stateAt(clip.start - PREROLL);
       // Build this map out of sight first, a piece at a time.
       for (const stepFn of renderer.prepareSteps(s)) { await stepFn(); await sleep(0); check(); }
@@ -141,7 +143,8 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
         prev = s.players.map((p) => ({ x: p.x, z: p.z }));
         step(s, rec.commandsAt(f), rec.config);
         renderer.onEvents(s.events, s);
-        if (f % 2 === 0) renderer.render(s, prev, 1, 2 / tickRate, s.hitstop > 0);
+        // Draw every other frame, and let the page (and the match's network) breathe between them.
+        if (f % 2 === 0) { renderer.render(s, prev, 1, 2 / tickRate, s.hitstop > 0); await sleep(0); check(); }
       }
       // Each kill's caption is just the name of who got it (yusef, 2026-12-03). The map getting someone has none.
       // The player making the play: their name stays up for the whole clip (yusef, 2026-12-03), no pop per kill.

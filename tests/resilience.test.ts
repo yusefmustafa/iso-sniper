@@ -168,3 +168,49 @@ describe('rejoin', () => {
     expect(common).toBeGreaterThan(5);
   });
 });
+
+describe('pauses and silence', () => {
+  it('a player whose page stops for 3 s in a 3+ match is waited for, not dropped', () => {
+    const { sessions, run } = setup(3, 0, { dropLaggers: true, dropAfterSilence: 5 });
+    run(700); // past the start grace
+    run(180, new Set([2])); // slot 2's page is frozen (a phone locking, a long block)
+    run(400);
+    const [host, , frozen] = sessions as RollbackSession[];
+    expect(host.drops).toEqual([]);
+    expect(frozen.stats.droppedSelf).toBe(false);
+    expect(frozen.lastFreeze?.ms).toBeGreaterThan(2900);
+    expect(frozen.stats.desyncFrame).toBeNull();
+    expect(Math.abs(frozen.frame - host.frame)).toBeLessThan(15);
+  });
+
+  it('one silent past the limit is dropped and finds out; one who said it went to the background gets longer', () => {
+    const { net, sessions, run } = setup(4, 0, { dropLaggers: true, dropAfterSilence: 5, dropAfterAway: 10 });
+    run(700);
+    net.meshes[3].sendReliable(net.ids[0], { t: 'away', on: true });
+    run(420, new Set([2, 3])); // both stop for 7 s
+    const host = sessions[0]!;
+    expect(host.isAway(net.ids[3])).toBe(true);
+    expect(host.droppedSlots()).toEqual([2]);
+    run(60);
+    expect(sessions[2]!.stats.droppedSelf).toBe(true); // it hears the seat list and can rejoin
+    expect(sessions[3]!.stats.droppedSelf).toBe(false);
+  });
+
+  it('nobody is dropped while drops are held (the results are up)', () => {
+    const { sessions, run } = setup(3, 0, { dropLaggers: true, dropAfterSilence: 5 });
+    run(700);
+    sessions[0]!.holdDrops = true;
+    run(600, new Set([2]));
+    expect(sessions[0]!.drops).toEqual([]);
+  });
+
+  it('a duel host can drop a silent guest; the guest hears it when it wakes', () => {
+    const { sessions, run } = setup(2, 0);
+    run(400);
+    run(30, new Set([1]));
+    sessions[0]!.dropSilent(sessions[1]!.self);
+    expect(sessions[0]!.isBot(1)).toBe(true);
+    run(60);
+    expect(sessions[1]!.stats.droppedSelf).toBe(true);
+  });
+});
