@@ -44,34 +44,58 @@ describe('Venice', () => {
     }
   });
 
-  it('the ferry: step on from a bank, ride it through the crossing, step off on the far side', () => {
+  it('the ferry: walk out on a dock, step aboard, stuck on it the whole crossing, step off at the far docks', () => {
     const g = createGame({ seed: 3, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 5, map: 'venice' } });
     g.phase = 'playing';
     const F = VENICE_FERRY;
-    // Wait for it to be docked at the near-left landing, then walk on from the south bank.
     const p = g.players[0], q = g.players[1];
+    const walk = (n: number, mx: number, mz: number) => { for (let i = 0; i < n; i++) { const c = emptyCommand(); c.moveX = mx; c.moveZ = mz; p.invulnTicks = 999; q.invulnTicks = 999; step(g, [c, emptyCommand()]); } };
     q.x = 18; q.z = 11; // out of the way
+    // Wait for it to be docked at the near-left landing, then walk down the dock and aboard (beside the felze).
     while (moverPhase(g.arena.movers![0], g.tick + 1) !== 10) step(g, [emptyCommand(), emptyCommand()]);
-    p.x = -F.dock + 2; p.z = VENICE.canal + 1.2; // on the bank beside it
-    for (let i = 0; i < 40; i++) { const c = emptyCommand(); c.moveZ = -1; p.invulnTicks = 999; step(g, [c, emptyCommand()]); }
-    expect(Math.abs(p.z)).toBeLessThan(VENICE.canal); // on the deck, over the water
-    const z0 = p.z;
-    // Stand still: it carries you all the way across.
+    p.x = -F.dock; p.z = VENICE.canal + 1.2;
+    walk(40, 0, -1);
+    expect(Math.abs(p.z)).toBeLessThan(F.beam / 2); // on the deck
+    // It pulls away: try to jump ship sideways, back toward the bank. The water holds you aboard.
+    while (moverPhase(g.arena.movers![0], g.tick + 1) < F.wait + 20) step(g, [emptyCommand(), emptyCommand()]);
+    walk(60, 0, 1);
+    expect(p.z).toBeLessThanOrEqual(F.beam / 2 + 1e-6);
     let wet = false;
-    for (let t = 0; t < F.cruise + F.wait; t++) {
+    while (moverPhase(g.arena.movers![0], g.tick + 1) < F.wait + F.cruise + 10) {
       p.invulnTicks = 999;
       step(g, [emptyCommand(), emptyCommand()]);
       if ((liveHoles(g.arena) ?? []).some((h) => Math.abs(p.x - h.x) < h.w / 2 && Math.abs(p.z - h.z) < h.d / 2)) wet = true;
     }
     expect(wet).toBe(false);
-    expect(Math.abs(p.x - (F.dock + 2))).toBeLessThan(0.3);
-    expect(Math.abs(p.z - z0)).toBeLessThan(0.3); // it carries you straight along (you only slide to a stop)
-    // You can't walk off its open end into the water: it holds you on the deck.
-    for (let i = 0; i < 60; i++) { const c = emptyCommand(); c.moveX = 1; p.invulnTicks = 999; step(g, [c, emptyCommand()]); }
+    expect(Math.abs(p.x - F.dock)).toBeLessThan(0.4); // carried to the far landing
+    // The open ends hold you aboard too.
+    walk(60, 1, 0);
     expect(p.x).toBeLessThanOrEqual(F.dock + F.len / 2 + 1e-6);
-    // Step off onto the north bank.
-    for (let i = 0; i < 60; i++) { const c = emptyCommand(); c.moveZ = -1; p.invulnTicks = 999; step(g, [c, emptyCommand()]); }
-    expect(p.z).toBeLessThan(-VENICE.canal);
+    // Back beside the felze and off down the far landing's dock onto the bank.
+    walk(60, -1, 0);
+    p.x = F.dock;
+    walk(60, 0, 1);
+    expect(p.z).toBeGreaterThan(VENICE.canal);
+  });
+
+  it('the docks stay put: with the ferry away, the end of a dock is the end of the line', () => {
+    const arena = defaultArena(2, 'venice');
+    const F = VENICE_FERRY;
+    // The ferry is moored at -dock: the far landing's docks lead only to water.
+    updateMovers(arena, 0);
+    for (const sz of [-1, 1]) {
+      const p = { x: F.dock, z: sz * (F.beam / 2 - 0.3) }; // step off the dock's end
+      resolveCircle(arena, p, R);
+      expect(Math.abs(p.z)).toBeGreaterThanOrEqual(F.beam / 2 + R - 1e-6); // pushed back onto it
+      expect(wet(arena, p.x, p.z)).toBe(false);
+    }
+    // Mid-crossing the banks are cut off from it all along.
+    updateMovers(arena, F.wait + F.cruise / 2);
+    for (const x of [-4, -3, 3, 4]) for (const sz of [-1, 1]) {
+      const p = { x, z: sz * (VENICE.canal - 0.1) };
+      resolveCircle(arena, p, R);
+      expect(Math.abs(p.z)).toBeGreaterThanOrEqual(VENICE.canal + R - 1e-6);
+    }
   });
 
   it('the ferry deck is floor, not cover; its cabin is cover; it never hurts anyone and sounds its horn', () => {
@@ -79,7 +103,7 @@ describe('Venice', () => {
     const [deck, cabin] = arena.movers!;
     expect(deck.raft && deck.ghost && deck.harmless).toBe(true);
     expect(cabin.harmless).toBe(true);
-    expect(deck.wid).toBeCloseTo(2 * VENICE.canal); // its sides touch both banks
+    expect(deck.wid).toBeLessThan(2 * VENICE.canal - 1); // open water down both sides
     for (let t = 0; t < deck.period; t++) {
       const at = moverAt(deck, t);
       expect(Math.abs(at.x) + deck.len / 2).toBeLessThan(VENICE.bridgeX - VENICE.bridgeHalf); // short of the bridges
