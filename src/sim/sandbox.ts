@@ -31,7 +31,7 @@ export function createSandbox(seed: number, cfg: Config = defaultConfig, testPad
   };
   state.players.push(newPlayer(0, state, false, cfg));
   // The first dummy stands in the middle of the Arena (8 m ahead of you on a themed map), slid out of any cover.
-  addPlayer(state, map.practice ? { x: you.x + 8, z: you.z } : FIRST_DUMMY, true, cfg);
+  addPlayer(state, map.practice ? { x: you.x + (map.dummyAhead ?? 8), z: you.z } : FIRST_DUMMY, true, cfg);
   return state;
 }
 
@@ -49,7 +49,7 @@ export function addPlayer(state: GameState, at: { x: number; z: number }, dummy:
   state.arena.spawns = [...state.arena.spawns, { ...spot, aim }];
   state.players.push(newPlayer(id, state, dummy, cfg));
   state.score.push(0);
-  for (const k of ['shots', 'hits', 'charged', 'longest', 'kills'] as const) state.stats[k].push(0);
+  for (const k of ['shots', 'hits', 'charged', 'longest', 'kills', 'deaths', 'pickups'] as const) state.stats[k].push(0);
   state.sandbox.respawnTicks.push(0);
   return id;
 }
@@ -61,7 +61,7 @@ export function removePlayer(state: GameState, id: number): boolean {
   state.players.forEach((p, i) => (p.id = i));
   state.arena.spawns = state.arena.spawns.filter((_, i) => i !== id);
   state.score.splice(id, 1);
-  for (const k of ['shots', 'hits', 'charged', 'longest', 'kills'] as const) state.stats[k].splice(id, 1);
+  for (const k of ['shots', 'hits', 'charged', 'longest', 'kills', 'deaths', 'pickups'] as const) state.stats[k].splice(id, 1);
   state.sandbox.respawnTicks.splice(id, 1);
   // Their wires go with them; later owners move down a slot like the players did.
   state.wires = state.wires.filter((w) => w.owner !== id);

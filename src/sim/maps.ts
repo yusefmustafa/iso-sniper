@@ -479,6 +479,7 @@ const AIRPORT: MapDef = {
   respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -12.2, z: -1.6 }, { x: 0, z: -11.6 }, { x: -3.6, z: -2.6 }, { x: -13.8, z: 12 }]),
   powerSpots: symPts([{ x: 0, z: -3 }, { x: -13.2, z: 3.6 }, { x: -7.4, z: -12 }]),
   practice: { x: -16.5, z: 3 },
+  dummyAhead: 5, // 8 m ahead is the baggage buggies' loop (x = -9.2): it was run over every lap
 };
 
 // ---------------------------------------------------------------- Diner

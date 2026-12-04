@@ -526,6 +526,9 @@ export class GameRenderer {
   /** React to sim events with one-off effects. */
   onEvents(events: SimEvent[], state: GameState) {
     for (const e of events) {
+      // A player with no view yet (rejoining a running match: the sim runs while the map and bodies load) has
+      // nothing to show it on.
+      if ('player' in e && typeof e.player === 'number' && !this.views[e.player]) continue;
       if (e.type === 'shot' && e.railshot) {
         // Whoever it hit (to see them go down), else where it stopped (to see the miss).
         const hit = e.hits.map((id) => state.players[id]).filter(Boolean).map((o) => ({ x: o.x, z: o.z }));
@@ -698,6 +701,7 @@ export class GameRenderer {
 
   /** Recoil, muzzle flash and shake for a rifle shot. The Rail Gun hits much harder. */
   private shotKick(player: number, fx: number, fz: number, charged: boolean, railshot: boolean) {
+    if (!this.views[player]) return;
     this.views[player].char.recoil = railshot ? 2.2 : charged ? 1.6 : 1;
     this.muzzleLight.position.set(fx, AIM_HEIGHT + 0.2, fz);
     this.muzzleLight.intensity = railshot ? 110 : charged ? 40 : 25;

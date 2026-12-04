@@ -358,6 +358,9 @@ export class Tutorial {
    * mouse, A or Start on a controller, and on a touch screen nothing but tapping the card itself.
    * Never ROLL / Space, and the press must begin after the card has been up a moment.
    */
+  /** The game is paused over the tutorial (menu, Settings): a press held now must be let go before it closes a card. */
+  holdPress() { this.prevPress = true; }
+
   frozenTick(cmd: Command, dt: number) {
     if (this.finished) return;
     this.cardT += dt;

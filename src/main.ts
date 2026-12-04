@@ -86,7 +86,9 @@ if (TOUCH) {
   turn.className = 'rotate';
   // The rotation lock icon (a padlock inside a circling arrow) as phones show it in their quick settings.
   const lockIcon = '<svg class="rot-lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 9.5A8 8 0 1 0 20 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M21.8 7.2 19.9 10.4 16.8 8.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="8.6" y="11" width="6.8" height="5.2" rx="1" fill="currentColor"/><path d="M10 11V9.6a2 2 0 0 1 4 0V11" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-  turn.innerHTML = `<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn't turn, switch off rotation lock ${lockIcon}.</span>`;
+  turn.innerHTML = `<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn't turn, switch off rotation lock ${lockIcon}.</span><button type="button" class="rot-leave">Leave</button>`;
+  // A way out without turning the phone (rotation lock on and no idea where to switch it off).
+  turn.querySelector('.rot-leave')!.addEventListener('click', () => leaveMatch());
   document.body.append(turn);
 }
 /** A phone still in portrait holds the match's first countdown for everyone until it turns (the sim keeps it in sync). */
@@ -153,7 +155,17 @@ type Mode = 'lobby' | 'practice' | 'online';
 let mode: Mode = 'lobby';
 const NAME_KEY = 'snipefight:name';
 // Players who already had a name saved before the tutorial existed have played: don't send them through it.
-if (!BOT) { try { if (!tutorialSeen() && localStorage.getItem('snipefight:name')) markTutorialSeen('done'); } catch { /* no storage */ } }
+// Once per browser only: run on every load, it also marked it done for anyone who typed a name (joining a link, or
+// a reload mid-tutorial), so a new player who was invited never got the tutorial.
+if (!BOT) {
+  try {
+    const MIGRATED = 'snipefight:tutorial-migrated';
+    if (!localStorage.getItem(MIGRATED)) {
+      if (!tutorialSeen() && localStorage.getItem('snipefight:name')) markTutorialSeen('done');
+      localStorage.setItem(MIGRATED, '1');
+    }
+  } catch { /* no storage */ }
+}
 let myName = BOT ? (params.get('name') && !nameError(params.get('name')!) ? cleanName(params.get('name')!) : pickBotName([])) : (() => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } })();
 // The bot shares the player's browser storage when it runs in a popup: never overwrite their name.
 const COLOR_KEY = 'snipefight:color';
@@ -924,9 +936,13 @@ function startTutorial(then?: () => void) {
     const next = afterTutorial;
     afterTutorial = null;
     menuOpen = false;
-    if (state.sandbox) { state.sandbox.botHp = undefined; applySandboxRules(); }
     if (next) { practiceEnded(); next(); }
-    else rangeHint(); // the Firing Range carries on: its panel comes back
+    else {
+      // The Firing Range carries on as a normal one: a fresh range (pop-up targets, test pads, the dummy), not the
+      // tutorial's leftovers (its one-shot bots, no targets, the streak it was teaching).
+      startPractice(true);
+      rangeHint(); // its panel comes back
+    }
   });
   startPractice(true);
   // The tutorial's own rules: everyone takes damage, dummies and bots go down in one shot, no pop-up targets.
@@ -1456,6 +1472,10 @@ function tick() {
     if (playAgain) { cmd.start = true; playAgain = false; }
     if (nextPick) { cmd.next = nextPick; nextPick = 0; }
     input.endTick();
+    // Offline play pauses while the menu or Settings is open, or a phone is held in portrait behind the "turn your
+    // phone" card (online can't: the others keep playing). A tutorial card under the menu can't be closed unseen
+    // by the press that works the menu (Enter, a controller's Start).
+    if (menuOpen || settingsUi.open || portrait?.matches) { tutorial?.holdPress(); return; }
     // A tutorial card is up: the game holds still until it's closed.
     if (tutorial?.frozen) { tutorial.frozenTick(cmd, 1 / config.tickRate); return; }
     // New targets spawn at the cursor (while the game has the mouse), or 8 m ahead on a controller.
@@ -1524,8 +1544,17 @@ function advance(now: number): number {
 
 let botResultsTicks = 0;
 
+/**
+ * Every frame. One exception must never stop the game for good (a rejoin once threw in here and froze the page on
+ * the loading card): the next frame is always asked for, and the error still reaches the console and the stats.
+ */
 function frame(now: number) {
-  if (BOT && !WATCH) { botFrame(now); requestAnimationFrame(frame); return; }
+  try { frameBody(now); } catch (e) { setTimeout(() => { throw e; }); }
+  requestAnimationFrame(frame);
+}
+
+function frameBody(now: number) {
+  if (BOT && !WATCH) { botFrame(now); return; }
   if (mode === 'lobby') cancelLoading();
   const blocked = mode !== 'lobby' && loadStep(now);
   // Practice waits for its loading screen; online the match keeps time (it's in its countdown).
@@ -1598,7 +1627,6 @@ function frame(now: number) {
   document.body.classList.toggle('in-tutorial', !!tutorial);
   updateNetHud();
   menuNav?.update(now);
-  requestAnimationFrame(frame);
 }
 
 // The empowered shot's F2 style is a game rule too. Online matches always use the shipped
