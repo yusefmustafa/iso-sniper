@@ -8,6 +8,8 @@ import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
 import { blastZombies, hurtZombie, newHorde, rayToZombies, tickHorde, ZOMBIE, type HordeHooks } from './zombies';
 import { BEAST, beastLoose, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
+import { hazardClock, hazardCue, laserDist, laserNow, roundTick } from './hazards';
+import { HEIST_LASER } from './maps';
 import { countKill, lightningDash, hotDashes, hotReload, hotRoll, hotRun, tickStorms } from './hot';
 import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
 import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
@@ -252,6 +254,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   separatePlayers(state, cfg);
   if (state.sandbox?.targets) tickTargets(state);
   if (state.arena.movers) bumpPlayers(state, cfg);
+  if (state.phase === 'playing') tickHazards(state, cfg);
   if (state.phase === 'playing' && state.pool) tickPool(state, cfg, timeScale(state, cfg) / cfg.tickRate, true);
   if (state.eight) { if (state.phase === 'playing') tickEight(state, cfg); return; } // eight: no wires or power-ups
   if (state.phase === 'playing') tickRails(state, cfg);
@@ -649,6 +652,33 @@ function bumpPlayers(state: GameState, cfg: Config) {
       // takes a point off them (applyHit). Respawn protection and a shield still save you.
       if (!m.harmless && p.invulnTicks <= 0 && applyHit(state, p, p, false, ox / ol, oz / ol, cfg, m.bump * BUMP_DIST, p.hp)) return;
     }
+  }
+}
+
+/**
+ * The Garden Maze and the Heist laser (sim/hazards.ts): their cues, and the laser burning anyone
+ * it touches while it's on. A laser death is the map's (the player is their own killer: -1 in
+ * Blitz), like any hazard; respawn protection and a Shield still save you.
+ */
+function tickHazards(state: GameState, cfg: Config) {
+  const h = hazardClock(state.arena);
+  if (!h) return;
+  const cue = hazardCue(h.kind, roundTick(h.m, state.tick));
+  if (cue) state.events.push({ type: 'mover', what: cue, x: 0, z: 0 });
+  if (h.kind !== 'laser') return;
+  const l = laserNow(state.arena, h.m, state.tick);
+  if (l.state !== 'on') return;
+  for (const p of state.players) {
+    if (p.hp <= 0 || p.invulnTicks > 0) continue;
+    const r = hitRadius(p, cfg) + HEIST_LASER.half;
+    const line = l.lines.find((q) => laserDist(q, p.x, p.z) < r);
+    if (!line) continue;
+    // Thrown off it the way it's turning (out of its path), and burnt.
+    const lx = line.bx - line.ax, lz = line.bz - line.az, ll = Math.sqrt(lx * lx + lz * lz) || 1;
+    const side = (p.x - line.ax) * -lz + (p.z - line.az) * lx >= 0 ? 1 : -1;
+    const nx = (-lz / ll) * side, nz = (lx / ll) * side;
+    state.events.push({ type: 'mover', what: 'laserZap', x: p.x, z: p.z });
+    if (applyHit(state, p, p, false, nx, nz, cfg, cfg.knockback, p.hp)) return;
   }
 }
 

@@ -1,4 +1,4 @@
-import type { SimEvent } from '../sim/types';
+import type { MoverSound, SimEvent } from '../sim/types';
 import { onAudioPrefs, sfxGain } from '../audioPrefs';
 import { HELI } from '../sim/maps';
 
@@ -287,6 +287,46 @@ export class Sfx {
     // The fire catching: a crackle that fades under the rumble.
     for (let i = 0; i < 10; i++) this.burst({ dur: 0.03, gain: 0.15 * (1 - i / 12), freq: 2500 + Math.random() * 2000, q: 4, delay: 0.6 + i * 0.12 + Math.random() * 0.06 });
     this.burst({ dur: 2.2, gain: 0.25, freq: 120, q: 0.5, type: 'lowpass', delay: 0.4 });
+  }
+
+  /**
+   * The Garden Maze and the Heist laser: a leafy rustle as the hedges start to shake, a soft
+   * whump and swish as they sink, a rising rustle as the next ones grow; the vault's warning
+   * chirps, the laser powering up into its hum, powering down, and the zap of it burning someone.
+   */
+  private hazard(what: MoverSound) {
+    switch (what) {
+      case 'hedgeWarn':
+        for (let i = 0; i < 10; i++) this.burst({ dur: 0.12, gain: 0.08, freq: 3200 + Math.random() * 1500, q: 1.5, type: 'bandpass', delay: i * 0.18 + Math.random() * 0.05 });
+        break;
+      case 'hedgeDown':
+        this.tone({ freq: 110, to: 50, dur: 0.45, gain: 0.35, type: 'sine' });
+        this.whoosh(0.6, 0.3);
+        this.burst({ dur: 0.5, gain: 0.25, freq: 2600, q: 0.8, type: 'bandpass' });
+        break;
+      case 'hedgeUp':
+        this.whoosh(0.45, 0.28);
+        this.burst({ dur: 0.4, gain: 0.2, freq: 3000, q: 1, type: 'bandpass', delay: 0.05 });
+        this.tone({ freq: 60, to: 95, dur: 0.35, gain: 0.25, type: 'sine' });
+        break;
+      case 'laserWarn':
+        for (let i = 0; i < 4; i++) this.tone({ freq: 1320, dur: 0.12, gain: 0.07, type: 'square', delay: i * 0.5 });
+        break;
+      case 'laserOn':
+        this.tone({ freq: 90, to: 440, dur: 0.35, gain: 0.18, type: 'sawtooth' });
+        this.tone({ freq: 880, to: 1760, dur: 0.3, gain: 0.05, type: 'square', delay: 0.05 });
+        this.tone({ freq: 120, dur: 1.2, gain: 0.08, type: 'sawtooth', delay: 0.3 });
+        break;
+      case 'laserOff':
+        this.tone({ freq: 440, to: 70, dur: 0.4, gain: 0.12, type: 'sawtooth' });
+        break;
+      case 'laserZap':
+        this.tone({ freq: 2400, to: 300, dur: 0.18, gain: 0.25, type: 'sawtooth' });
+        this.burst({ dur: 0.15, gain: 0.35, freq: 3000, q: 0.7, type: 'highpass' });
+        break;
+      default:
+        break;
+    }
   }
 
   /** You got hit: the whole mix goes muffled for a moment, like your ears are ringing. */
@@ -718,7 +758,8 @@ export class Sfx {
           break;
         case 'mover':
           if (e.what === 'heliFall') this.heliFall(HELI_FALL_S);
-          else this.heliCrash();
+          else if (e.what === 'heliCrash') this.heliCrash();
+          else this.hazard(e.what);
           break;
         case 'gunDrop':
           this.burst({ dur: 0.06, gain: 0.3, freq: 2200, q: 6, delay: 0.35 });
