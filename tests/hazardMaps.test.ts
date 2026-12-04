@@ -32,7 +32,7 @@ function reach(arena: Arena, from: { x: number; z: number }, r = 0.4) {
 
 describe('new maps', () => {
   it('Garden Maze and Heist are dev-build maps until yusef okays them', () => {
-    expect(DEV_ONLY_MAPS).toEqual(['garden', 'heist']);
+    expect(DEV_ONLY_MAPS).toEqual(['garden', 'heist', 'highway']); // Highway back to dev only (yusef 2026-12-04)
     expect(MAP_IDS).toContain('garden'); // tests run as a dev build
     expect(MAP_IDS).toContain('heist');
     expect(MAP_IDS).not.toContain('slums'); // yusef 2026-12-04: Slums is gone
