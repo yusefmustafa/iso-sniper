@@ -25,6 +25,9 @@ const STICK_R = 64; // px from the stick's center to its edge
 const MOVE_DEAD = 0.18;
 const AIM_DEAD = 0.28; // a little drag before it aims, so a tap doesn't turn you
 const SPRINT_AT = 0.92;
+// A held stick with no finger within this of where it was last seen has lost its lift (see reconcile). Generous: a
+// thumb flicking fast can be well ahead of the last pointermove.
+const RECONCILE_PX = 140;
 // AIM is free aim, like a trackpad: the laser starts on the hipfire crosshair, and every pixel the
 // thumb moves moves the laser's aim point by aimGain pixels (times the sensitivity). Letting the thumb
 // rest holds it still; there is no spring back to the middle and no drift.
@@ -142,34 +145,43 @@ export class TouchControls implements InputDevice {
     // "held" with no thumb on it, and since a held stick ignores new presses it never fired again).
     // So a stick never trusts its own pointerup alone:
     //  - a new press on SHOOT, AIM or ROLL always takes the button over;
-    //  - every pointer that goes down or up anywhere on the page is tracked here, and a press on the move
-    //    side while it is held by a pointer that is no longer down takes it over (`stale`);
+    //  - a press on the move side always takes the move stick over;
+    //  - a new finger anywhere checks every held stick still has a finger near it (`reconcile`);
     //  - when the last finger leaves the screen, anything still "held" a moment later is let go;
     //  - leaving the page (app switcher, lock screen, another tab) lets go of everything.
-    const live = this.live;
-    window.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') live.add(e.pointerId); }, true);
-    const gone = (e: PointerEvent) => { live.delete(e.pointerId); };
-    window.addEventListener('pointerup', gone, true);
-    window.addEventListener('pointercancel', gone, true);
     const noFingers = (e: TouchEvent) => {
       if (e.touches.length > 0) return;
       // (After the pointer events for this lift have had their turn: a real lift still shoots.)
       const seq = ++this.touchSeq;
-      setTimeout(() => { if (seq !== this.touchSeq) return; live.clear(); if (this.anyHeld()) this.releaseAll(); }, 80);
+      setTimeout(() => { if (seq !== this.touchSeq) return; if (this.anyHeld()) this.releaseAll(); }, 80);
     };
-    window.addEventListener('touchstart', () => { this.touchSeq++; }, { capture: true, passive: true }); // a new finger: that check is off
+    window.addEventListener('touchstart', (e) => { this.touchSeq++; this.reconcile(e); }, { capture: true, passive: true }); // a new finger: that check is off
     window.addEventListener('touchend', noFingers, { capture: true, passive: true });
     window.addEventListener('touchcancel', noFingers, { capture: true, passive: true });
     window.addEventListener('blur', () => this.releaseAll());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseAll(); });
   }
 
-  private readonly live = new Set<number>();
+  /**
+   * A new finger landed: every stick still "held" must have a finger near where it was last seen. One with no
+   * finger anywhere near lost its lift, so let it go without a shot (a lost SHOOT or AIM lift kept the laser and
+   * the slow Aim walk on while you moved with the other thumb).
+   */
+  private reconcile(e: TouchEvent) {
+    const near = (s: Stick) => { for (const t of Array.from(e.touches)) if (Math.hypot(t.clientX - s.x, t.clientY - s.y) < RECONCILE_PX) return true; return false; };
+    if (this.move.id !== null && !near(this.move)) { this.move.id = null; this.moveEl.classList.remove('on'); }
+    for (const [s, b] of [[this.fire, this.fireEl], [this.ads, this.adsEl]] as const) {
+      if (s.id === null || near(s)) continue;
+      s.id = null;
+      b.classList.remove('down', 'hot');
+      this.knob(b, 0, 0);
+      if (b === this.adsEl) { this.el.classList.remove('ads-on'); this.rollLatched = false; }
+    }
+  }
+
   private touchSeq = 0;
   /** Undo for each plain button's own "held" state (ROLL, the menu button). */
   private readonly drops: (() => void)[] = [];
-  /** This pointer holds a stick, but its finger is no longer on the screen. */
-  private stale(id: number) { return !this.live.has(id); }
   private anyHeld() { return this.move.id !== null || this.fire.id !== null || this.ads.id !== null || this.rollHeld; }
 
   /** How many times farther than 1:1 a thumb move of `d` px at time `now` moves the laser (acceleration). */
@@ -211,7 +223,8 @@ export class TouchControls implements InputDevice {
   /** A stick that appears where the thumb lands (move, on the left half). */
   private bindFloating(zone: HTMLElement, s: Stick, v: HTMLElement) {
     zone.addEventListener('pointerdown', (e) => {
-      if (s.id !== null && !this.stale(s.id)) return;
+      // There is one move stick: a second press on the left half means the first one's lift went missing
+      // (or it is a fresh thumb anyway), so it always takes over.
       e.preventDefault();
       try { zone.setPointerCapture?.(e.pointerId); } catch { /* already gone */ }
       s.id = e.pointerId; s.ox = s.x = e.clientX; s.oy = s.y = e.clientY;
