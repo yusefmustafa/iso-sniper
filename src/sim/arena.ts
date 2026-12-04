@@ -345,6 +345,8 @@ export function moverMoving(m: MoverDef, t: number, tickRate = 60): boolean {
 }
 
 /** Put every mover's box where its path has it at this tick. Called at the start of each sim step. */
+/** Where a ghost mover's box waits (MoverDef.ghost): far off any map. */
+const GHOST_PARK = 900;
 export function updateMovers(arena: Arena, tick: number): void {
   const ms = arena.movers;
   if (!ms) return;
@@ -353,6 +355,7 @@ export function updateMovers(arena: Arena, tick: number): void {
     const at = moverAt(ms[i], tick);
     const b = arena.boxes[base + i];
     b.x = at.x; b.z = at.z; b.w = at.w; b.d = at.d;
+    if (ms[i].ghost) { b.x = GHOST_PARK; b.z = GHOST_PARK + i * 4; } // not cover (MoverDef.ghost)
   }
 }
 
