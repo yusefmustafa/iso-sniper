@@ -73,7 +73,7 @@ export function mapForPlayers(map: MapDef, players: number): MapDef {
     ...(map.movers ? { movers: map.movers.map((v) => v.keys
       // A struck ball keeps its timing: the bigger table, and the ball, are scaled with it (it rolls a touch faster).
       ? { ...v, len: q(v.len), wid: q(v.wid), h: q(v.h), keys: v.keys.map((k) => ({ ...k, x: Math.round(k.x * s * 1000) / 1000 || 0, z: Math.round(k.z * s * 1000) / 1000 || 0 })) }
-      : { ...v, path: v.path.map(pt), period: Math.round(v.period * s) }) } : {}),
+      : { ...v, path: v.path.map(pt), period: Math.round(v.period * s), ...(v.sounds ? { sounds: v.sounds.map((c) => ({ ...c, t: Math.round(c.t * s) })) } : {}) }) } : {}),
   };
   bigMaps.set(map.id, m);
   return m;
