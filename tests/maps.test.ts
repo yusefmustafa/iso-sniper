@@ -85,14 +85,15 @@ describe('maps', () => {
         const until = Math.max(1400, ...a.movers.map((m) => (m.once ? 3000 : m.period))); // a once-a-round mover is at rest long before its period ends
         for (let t = 0; t < until; t += 3) {
           updateMovers(a, t);
+          // (Checked first, asserted only on a miss: the Garden Maze has ~70 hedges.)
           for (const b of a.boxes.slice(a.moverBase)) {
             for (const p of points) {
               const cx = Math.max(b.x - b.w / 2, Math.min(p.x, b.x + b.w / 2)), cz = Math.max(b.z - b.d / 2, Math.min(p.z, b.z + b.d / 2));
-              expect(Math.hypot(p.x - cx, p.z - cz) > R + 0.3, `${map.id} mover over ${p.x},${p.z} at ${t}`).toBe(true);
+              if (Math.hypot(p.x - cx, p.z - cz) <= R + 0.3) expect.fail(`${map.id} mover over ${p.x},${p.z} at ${t}`);
             }
             for (const f of fixed) {
               const hit = Math.abs(f.x - b.x) < (f.w + b.w) / 2 + 0.9 && Math.abs(f.z - b.z) < (f.d + b.d) / 2 + 0.9;
-              expect(hit, `${map.id} mover near ${f.kind} at ${t}`).toBe(false);
+              if (hit) expect.fail(`${map.id} mover near ${f.kind} at ${t}`);
             }
           }
         }

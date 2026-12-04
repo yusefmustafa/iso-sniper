@@ -885,4 +885,209 @@ const MANSION: MapDef = {
   practice: { x: -12.6, z: 1.6 },
 };
 
-export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL, MANSION];
+
+// ---------------------------------------------------------------- Garden Maze
+
+/**
+ * Garden Maze (yusef 2026-12-04): a hedge maze that sinks into the lawn every so often, leaves the
+ * garden bare for 3 s, then a different maze grows up. Four layouts, in turn, each up for the same
+ * share of a 1:15 Blitz game (then round again for longer games).
+ *
+ * The maze is drawn on a grid with a 4 m pitch: cells (where you stand) and the lines between them
+ * (where hedges grow). In each layout below a row of the grid is a string: even rows and columns are
+ * cells, odd ones hedge lines; '#' is hedge. Only rows 0 to 6 are written; rows 7 to 12 are the
+ * first ones turned 180 degrees, so every layout is fair. Hedges never grow on a cell's middle, so
+ * spawns, respawns and power-up spots (all on cell middles) are never covered. A hedge growing up
+ * under someone pushes them out to the nearer side; it never hurts.
+ */
+export const MAZE = {
+  pitch: 4, cols: 19, rows: 13, thick: 0.8, h: 1.6,
+  /** Ticks one layout lasts, its 3 s gap included: a 75 s game split four ways. */
+  cycle: 1125,
+  /** Ticks of bare lawn between one maze sinking and the next rising. */
+  gap: 180,
+  /** The countdown: the first maze is already up through it, and its time counts from play. */
+  lead: 180,
+  /** Ticks before a maze sinks that it starts to shake and shed leaves (render; and a rustle). */
+  warn: 120,
+  /** Layout windows a round's keys run for before going round again (100 x 18.75 s, over half an hour). */
+  windows: 100,
+};
+const HALF_LAYOUTS: string[][] = [
+  // 0, Rings: three nested hedge rings around the middle, two ways through each.
+  [
+    '...................',
+    '.#######.#########.',
+    '.#...............#.',
+    '.#.#.###########.#.',
+    '.#.#...........#...',
+    '.#.#.#####.###.#.#.',
+    '.#...............#.',
+  ],
+  // 1, Lanes: long hedges across the garden, gaps staggered, long sightlines down the rows.
+  [
+    '...................',
+    '...#####...#####...',
+    '...................',
+    '##.#######.########',
+    '.......#.......#...',
+    '.....#####.........',
+    '...#.....#.....#...',
+  ],
+  // 2, Crosses: open lawn dotted with plus-shaped hedges.
+  [
+    '...................',
+    '...................',
+    '.....#...#...#.....',
+    '....###.###.###....',
+    '.....#...#...#.....',
+    '####.....#.........',
+    '.........#.........',
+  ],
+  // 3, Stairs: two long staircase hedges stepping across the garden from corner to corner.
+  [
+    '...............#...',
+    '...#####.......#...',
+    '.......#.......#...',
+    '.......##.##.......',
+    '...........#.......',
+    '...#.......#####...',
+    '...#...........#...',
+  ],
+];
+/** The four layouts, every row (13 strings of 19). */
+export const MAZE_LAYOUTS: string[][] = HALF_LAYOUTS.map((half) => [...half, ...half.slice(0, 6).reverse().map((r) => [...r].reverse().join(''))]);
+
+/** A hedge: the box it fills (four-player meters). */
+function mazeBoxes(rows: string[]): { x: number; z: number; w: number; d: number }[] {
+  const P = MAZE.pitch, C = MAZE.cols, R = MAZE.rows, t = MAZE.thick / 2;
+  const hx = ((C + 1) / 2) * P / 2, hz = ((R + 1) / 2) * P / 2; // 20, 14
+  const pos = (i: number, _n: number, half: number) => -half + P / 2 + i * (P / 2);
+  // How far a grid square reaches either way: a cell to the next hedge line (or the edge), a line its thickness.
+  const lo = (i: number, n: number, half: number) => (i % 2 ? pos(i, n, half) - t : i === 0 ? -half : pos(i, n, half) - (P / 2 - t));
+  const hi = (i: number, n: number, half: number) => (i % 2 ? pos(i, n, half) + t : i === n - 1 ? half : pos(i, n, half) + (P / 2 - t));
+  const out: { x: number; z: number; w: number; d: number }[] = [];
+  const wall = (r: number, c: number) => rows[r][c] === '#';
+  // Runs along the hedge rows (odd r) that pass at least one cell column, and down the hedge columns.
+  for (let r = 1; r < R; r += 2) {
+    for (let c = 0; c < C;) {
+      if (!wall(r, c)) { c++; continue; }
+      let e = c; while (e + 1 < C && wall(r, e + 1)) e++;
+      let cell = false; for (let k = c; k <= e; k++) if (k % 2 === 0) cell = true;
+      if (cell) { const x0 = lo(c, C, hx), x1 = hi(e, C, hx); out.push({ x: (x0 + x1) / 2, z: pos(r, R, hz), w: x1 - x0, d: 2 * t }); }
+      c = e + 1;
+    }
+  }
+  for (let c = 1; c < C; c += 2) {
+    for (let r = 0; r < R;) {
+      if (!wall(r, c)) { r++; continue; }
+      let e = r; while (e + 1 < R && wall(e + 1, c)) e++;
+      let cell = false; for (let k = r; k <= e; k++) if (k % 2 === 0) cell = true;
+      if (cell) { const z0 = lo(r, R, hz), z1 = hi(e, R, hz); out.push({ x: pos(c, C, hx), z: (z0 + z1) / 2, w: 2 * t, d: z1 - z0 }); }
+      r = e + 1;
+    }
+  }
+  return out.map((b) => ({ x: Math.round(b.x * 1000) / 1000 || 0, z: Math.round(b.z * 1000) / 1000 || 0, w: Math.round(b.w * 1000) / 1000, d: Math.round(b.d * 1000) / 1000 }));
+}
+export const MAZE_HEDGES = MAZE_LAYOUTS.map(mazeBoxes);
+
+/**
+ * Which layout is up at round tick `t` (ticks since the round's countdown began), or -1 in a gap,
+ * and the window it belongs to: `left` ticks until it sinks (or, in a gap, until the next rises).
+ */
+export function mazeAt(t: number): { layout: number; next: number; up: boolean; left: number; since: number } {
+  const M = MAZE, period = M.lead + M.windows * M.cycle;
+  t = ((t % period) + period) % period;
+  // Window n covers lead + n*cycle .. lead + (n+1)*cycle; window 0 also has the countdown before it.
+  const n = t < M.lead ? 0 : Math.min(M.windows - 1, Math.floor((t - M.lead) / M.cycle));
+  const start = n === 0 ? 0 : M.lead + n * M.cycle, end = M.lead + (n + 1) * M.cycle, drop = end - M.gap;
+  const layout = n % 4, next = (n + 1) % 4;
+  return t < drop ? { layout, next, up: true, left: drop - t, since: t - start } : { layout: -1, next, up: false, left: end - t, since: t - drop };
+}
+
+/** One keyed mover per hedge, parked far off the lawn except while its layout is up (MoverDef.once: timed from each round). */
+const MAZE_PARK = { x: 0, z: -90 };
+const mazeMovers: MoverDef[] = MAZE_HEDGES.flatMap((hedges, k) => hedges.map((b): MoverDef => {
+  const M = MAZE, period = M.lead + M.windows * M.cycle;
+  const keys: { t: number; x: number; z: number }[] = [];
+  const at = (t: number, up: boolean) => keys.push({ t, ...(up ? { x: b.x, z: b.z } : MAZE_PARK) });
+  if (k !== 0) at(0, false);
+  for (let n = k; n < M.windows; n += 4) {
+    const s = n === 0 ? 0 : M.lead + n * M.cycle, e = M.lead + (n + 1) * M.cycle - M.gap;
+    if (s > 0) at(s - 1, false);
+    at(s, true); at(e - 1, true); at(e, false);
+  }
+  if (keys[keys.length - 1].t < period - 1) at(period - 1, false);
+  return { kind: 'hedge', len: b.w, wid: b.d, h: M.h, closed: false, path: [], variant: k, once: true, period, offset: 0, keys };
+}));
+
+const GARDEN: MapDef = {
+  id: 'garden', name: 'Garden Maze', big: 1.2, width: 40, depth: 28,
+  boxes: [],
+  movers: mazeMovers,
+  duel: duelAt(18),
+  corners: [{ x: -18, z: -8 }, { x: 18, z: 8 }, { x: 6, z: -12 }, { x: -6, z: 12 }], // out of each other's sight in the first maze
+  respawns: symPts([{ x: -18, z: 0 }, { x: -18, z: -12 }, { x: -18, z: 12 }, { x: -10, z: -8 }, { x: -10, z: 8 }, { x: -6, z: 0 }, { x: -2, z: -12 }, { x: -14, z: 4 }]),
+  powerSpots: symPts([{ x: -2, z: 0 }, { x: -10, z: -4 }, { x: -6, z: 12 }]),
+  practice: { x: -14, z: 0 },
+};
+
+// ---------------------------------------------------------------- Heist
+
+/**
+ * Heist (yusef 2026-12-04): inside a bank vault. A laser grid in the middle of the floor, a
+ * pylon that throws a red laser fence out both ways to the walls, now and then powers on and
+ * slowly turns a quarter of the way round, like a revolving door: it splits the vault in two and
+ * whoever is in front of it has to keep walking. It's lethal to touch (an environment death, -1 in
+ * Blitz). Cover stops it: a player tucked behind something is in its shadow.
+ *
+ * Timed from each round: first power-on HEIST_LASER.first ticks in (with HEIST_LASER.warn of
+ * flicker before it), then one every HEIST_LASER.cycle. Each run turns it `sweep` radians, from
+ * where the last one stopped, so the runs take turns sweeping the left-right and front-back halves.
+ * The far end moves at most ~4.2 m/s (the corners): a walk (4.7) stays ahead of it.
+ */
+export const HEIST_LASER = {
+  first: 180 + 5 * 60, warn: 120, on: 9 * 60, cycle: 18 * 60,
+  sweep: Math.PI / 2, start: Math.PI / 4,
+  /** The pylon in the middle (its cover box is this wide) and where the beam leaves it. */
+  hub: 1.8, from: 1.35,
+  /** Half the beam's thickness: a body this close to it is caught. */
+  half: 0.05,
+};
+
+/** The laser at round tick t: off, flickering a warning, or on; and where it points (radians, a line both ways). */
+export function laserAt(t: number): { state: 'off' | 'warn' | 'on'; angle: number; run: number; u: number } {
+  const L = HEIST_LASER, g = t - L.first;
+  if (g < 0) return { state: 'off', angle: L.start, run: -1, u: 0 };
+  const n = Math.floor(g / L.cycle), u = g - n * L.cycle;
+  const a = L.start + n * L.sweep;
+  if (u < L.warn) return { state: 'warn', angle: a, run: n, u: u / L.warn };
+  if (u < L.warn + L.on) { const k = (u - L.warn) / L.on; return { state: 'on', angle: a + L.sweep * k, run: n, u: k }; }
+  return { state: 'off', angle: a + L.sweep, run: n, u: 0 };
+}
+
+/** The pylon: cover in the middle that never moves; a once mover only so the laser can be timed from the round (moverPhase). */
+export const LASER_HUB: MoverDef = {
+  kind: 'laserhub', len: HEIST_LASER.hub, wid: HEIST_LASER.hub, h: 1.6, closed: false, path: [], once: true, variant: 0,
+  period: 6 * 60 * 60 * 60, offset: 0, keys: [{ t: 0, x: 0, z: 0 }],
+};
+
+const HEIST: MapDef = {
+  id: 'heist', name: 'Heist', big: 1.2, width: 40, depth: 26,
+  boxes: sym([
+    { x: -8.4, z: -4.6, w: 2.4, d: 1.4, h: 1.5, kind: 'gold' }, // a pallet of gold bars
+    { x: -13.6, z: 3.8, w: 1.4, d: 2.6, h: 1.6, kind: 'cart' }, // a cash cart
+    { x: -4.4, z: 7.4, w: 2.6, d: 1.2, h: 1.5, kind: 'cash' }, // shrink-wrapped bricks of notes
+    { x: -16.8, z: -7.4, w: 1.4, d: 1.4, h: 1.6, kind: 'safe' },
+    { x: -5.6, z: -11.6, w: 4.4, d: 1.2, h: 2.6, kind: 'deposit' }, // safe deposit boxes on the back wall
+    { x: -13.8, z: 11.6, w: 1.2, d: 1.2, h: 1.6, kind: 'safe' },
+  ]).map((b) => (b.kind === 'deposit' && b.z > 0 ? { ...b, kind: 'teller', h: 1.5 } : b)),
+  movers: [LASER_HUB],
+  duel: duelAt(17),
+  corners: [{ x: -18.4, z: -11.4 }, { x: 18.4, z: 11.4 }, { x: 7, z: -11.4 }, { x: -7, z: 11.4 }], // out of each other's sight at the start
+  respawns: symPts([{ x: -17, z: 0 }, { x: -17.6, z: -10.6 }, { x: -17.6, z: 10.6 }, { x: -10, z: -9.6 }, { x: -10.6, z: 8.6 }, { x: -6, z: 0 }, { x: 0, z: -8 }, { x: -12, z: -2 }]),
+  powerSpots: symPts([{ x: 0, z: -5 }, { x: -10.4, z: 0.4 }, { x: -9, z: 11 }]),
+  practice: { x: -14, z: 0 },
+};
+
+export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL, MANSION, GARDEN, HEIST];
