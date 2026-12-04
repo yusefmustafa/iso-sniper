@@ -2,6 +2,8 @@ import { allies } from '../sim/teams';
 import { config as defaultConfig, type Config } from '../config';
 import { BRUSH_SEE, concealed, moverAt, moverMoving, rayToWorld } from '../sim/arena';
 import { rayToBalls } from '../sim/pool';
+import { hazardClock, laserLines, roundTick } from '../sim/hazards';
+import { HEIST_LASER, laserAt } from '../sim/maps';
 import { EightBot } from './eightball';
 import { emptyMask, flowTo, markBox, markSegment, navGrid, steerAlong, walkable, type NavGrid } from './nav';
 import { aimThrough, grenadeFlightTicks, gunUp, hitRadius, holdsRailGun, isCharged, shotMods, shotOrigin, shotPath } from '../sim/sim';
@@ -296,6 +298,9 @@ export class BotBrain {
       mx += ex * w; mz += ez * w;
       if (!urgent || d.t < urgent.t) urgent = { x: ex, z: ez, t: d.t };
     }
+    // The Heist laser coming round: keep walking ahead of it.
+    const sweepEsc = this.laserEscape(state, p);
+    if (sweepEsc) { mx += sweepEsc.x * sweepEsc.w; mz += sweepEsc.z * sweepEsc.w; }
     // Lethal lines nearby push us off them.
     for (const l of lines) {
       const lx = l.bx - l.ax, lz = l.bz - l.az, l2 = lx * lx + lz * lz;
@@ -369,6 +374,11 @@ export class BotBrain {
         this.startRoll(esc.x, esc.z, 2);
         this.toPlan('reposition');
       }
+    }
+    // The Heist laser a few seconds off: drop the fight and walk ahead of it (sprinting if it's close).
+    if (sweepEsc && sweepEsc.w > 2) {
+      c.moveX = sweepEsc.x; c.moveZ = sweepEsc.z; c.sprint = sweepEsc.w > 2.8 && p.stance !== 'roll';
+      if (this.plan !== 'reposition') this.toPlan('reposition');
     }
     // Someone is focusing at us. Roll across their laser now and then (more often with Phase).
     const threatened = state.players.some((q) => {
@@ -587,6 +597,7 @@ export class BotBrain {
       if (w.owner === p.id) continue;
       markSegment(g, mask, w.ax, w.az, w.bx, w.bz, ENEMY_WIRE_MARGIN);
     }
+    for (const l of this.heistLaser(state)) markSegment(g, mask, l.ax, l.az, l.bx, l.bz, ENEMY_WIRE_MARGIN);
         // Things that move changed the way: plan it again soon.
     if (ms || state.wires.length || this.mask?.some((v) => v)) this.flowT = Math.min(this.flowT, 0.05);
     this.mask = mask;
@@ -651,7 +662,45 @@ export class BotBrain {
     const out: Line[] = [];
     for (const w of state.wires) if (w.owner !== p.id) out.push({ ax: w.ax, az: w.az, bx: w.bx, bz: w.bz });
     for (const r of state.rails) if (r.owner !== p.id) out.push({ ax: r.ax, az: r.az, bx: r.bx, bz: r.bz });
+    for (const l of this.heistLaser(state)) out.push(l);
     return out;
+  }
+
+  /**
+   * The Heist laser as lines to keep off: where it is while it warns or burns, and while it burns,
+   * where it'll be a moment from now too (it turns).
+   */
+  private heistLaser(state: GameState): Line[] {
+    const h = hazardClock(state.arena);
+    if (h?.kind !== 'laser') return [];
+    const t = roundTick(h.m, state.tick), s = h.m.len / HEIST_LASER.hub;
+    const out: Line[] = [];
+    for (const ahead of [0, 30]) {
+      const l = laserAt(t + ahead);
+      if (l.state === 'off' || (ahead > 0 && l.state !== 'on')) continue;
+      out.push(...laserLines(state.arena, l.angle, s));
+    }
+    return out;
+  }
+
+  /** The Heist laser sweeping round toward us: which way to walk to stay ahead of it (round the middle, the way it turns). */
+  private laserEscape(state: GameState, p: PlayerState): { x: number; z: number; w: number } | null {
+    const h = hazardClock(state.arena);
+    if (h?.kind !== 'laser') return null;
+    const l = laserAt(roundTick(h.m, state.tick) + 20);
+    if (l.state !== 'on' && !(l.state === 'warn' && l.u > 0.6)) return null;
+    const r = Math.hypot(p.x, p.z);
+    if (r < 0.5) return null;
+    const phi = Math.atan2(p.z, p.x);
+    const left = l.state === 'on' ? HEIST_LASER.sweep * (1 - l.u) : HEIST_LASER.sweep;
+    let rel = (phi - l.angle) % Math.PI; if (rel < 0) rel += Math.PI;
+    if (rel > left) return null; // it stops before it reaches us
+    // Seconds until it reaches us, and how fast it moves out here (faster the further from the pylon).
+    const omega = (HEIST_LASER.sweep / HEIST_LASER.on) * 60, eta = rel / omega, speed = omega * r;
+    if (eta > 4) return null; // still far off
+    // Urgent when it's close, and always worth a sprint once it's out-walking us.
+    const w = Math.max(3.2 * (1 - eta / 4) + 0.6, speed > 3.6 ? 3 : 0);
+    return { x: -p.z / r, z: p.x / r, w };
   }
 
   /** Where moving vehicles will be over the next moment that our body is (or will be) too. */

@@ -1,21 +1,32 @@
 import { HOT_NAMES } from '../sim/hot';
+import { settings } from '../settings';
 /**
- * Hot streak announcements, top middle under the score (yusef 2026-12-03: a big game announcement,
- * "this guy is on an X streak!"): the tier's name (OVERCHARGED, STATIC SURGE, STORMBRINGER) with the player's name under it, for everyone, in the HUD's own font, no pop
- * or float. While it's up, thin crisp lightning crackles around the text in short spazzing bursts. Look only.
+ * A hot player's tier over their head (yusef 2026-12-04): "AMPED UP!", "UNSTOPPABLE!" or "DESTRUCTIVE!"
+ * sits on their name tag for as long as they're at that tier, for everyone, in the HUD's own font,
+ * Thin crisp lightning crackles around it in short spazzing bursts. Look only.
+ * A level up animates per the dev toggle settings.streakTagAnim (yusef wanted it to read as "levelling up"):
+ * reel (words roll upward to the new tier + an arrow shoots up), arrows (chevrons keep rising out of it),
+ * rocket (tag launches up off the head), rank (1/2/3 stacked chevrons beside it), off.
  */
-const PAD = 22; // canvas margin around the text, room for the crackle
-
-const SHOW_MS = 3200; // how long an announcement stays up
+const PAD = 16; // canvas margin around the text, room for the crackle
+const CHEVRON = '<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M0 8 L6 1.6 L12 8 L12 5.4 L6 0 L0 5.4Z"/></svg>';
+const ARROW = '<svg viewBox="0 0 12 16" aria-hidden="true"><path d="M6 0 L12 7 H8.2 V16 H3.8 V7 H0Z"/></svg>';
+const reduced = () => {
+  if (settings.reduceMotion === 'on') return true;
+  try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+};
 
 export class StreakHud {
   readonly el: HTMLDivElement;
   private text: HTMLSpanElement;
+  private win: HTMLDivElement; // the words' window (clipped while a reel rolls)
+  private rank: HTMLDivElement;
+  private fx: HTMLDivElement; // short-lived arrows
+  private nextArrow = 0;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D | null;
   private tier = 0;
   private color = '#fff';
-  private until = 0; // ms timestamp the current announcement ends
   private nextBurst = 0; // ms timestamps
   private burstEnd = 0;
   private lastDraw = 0;
@@ -25,38 +36,89 @@ export class StreakHud {
     this.el.className = 'streak-hud';
     this.canvas = document.createElement('canvas');
     this.text = document.createElement('span');
-    this.el.append(this.canvas, this.text);
+    this.win = document.createElement('div');
+    this.win.className = 'st-win';
+    this.win.append(this.text);
+    this.rank = document.createElement('div');
+    this.rank.className = 'st-rank';
+    this.fx = document.createElement('div');
+    this.fx.className = 'st-fx';
+    this.el.append(this.canvas, this.rank, this.win, this.fx);
     parent.appendChild(this.el);
     this.ctx = this.canvas.getContext('2d');
   }
 
-  /** A game announcement for everyone: "<NAME> IS ON A 3 STREAK!" (or "YOU'RE ON A..."), for a few seconds. */
-  announce(name: string, you: boolean, kills: number, tier: number, color: string) {
-    const now = performance.now();
+  /** Show this tier (0 hides it). A new, higher tier crackles straight away. */
+  set(tier: number, color: string) {
+    if (tier === this.tier) return;
+    const up = tier > this.tier, was = this.tier;
     this.tier = tier;
     this.color = color;
-    // The tier's name big (yusef: Overcharged / Static Surge / Stormbringer), the player's name under it a little smaller.
-    void you; void kills;
-    this.text.innerHTML = `<em>${escape(HOT_NAMES[tier] ?? '').toUpperCase()}</em><b>${escape(name.toUpperCase())}</b>`;
     this.el.style.setProperty('--c', color);
     this.el.dataset.tier = String(tier);
-    this.el.style.display = 'block';
-    this.until = now + SHOW_MS;
-    this.burst(now, 450); // crackles the moment it lands
+    this.el.style.display = tier > 0 ? 'block' : 'none';
+    this.el.parentElement?.classList.toggle('hot-tag', tier > 0); // a pickup pop-up goes above it
+    if (tier <= 0) { this.clearCanvas(); this.fx.textContent = ''; this.win.querySelector('.st-old')?.remove(); return; }
+    const oldText = this.text.textContent ?? '';
+    this.text.textContent = `${(HOT_NAMES[tier] ?? '').toUpperCase()}!`;
+    const anim = reduced() ? 'off' : settings.streakTagAnim;
+    this.el.dataset.anim = anim;
+    this.rank.innerHTML = anim === 'rank' ? CHEVRON.repeat(tier) : '';
+    if (up) { this.burst(performance.now(), 420); this.levelUp(anim, was > 0 ? oldText : ''); }
   }
 
-  clear() { this.until = 0; this.el.style.display = 'none'; }
+  /** Restart a CSS animation class on an element. */
+  private replay(el: HTMLElement, cls: string) {
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
 
-  update(top: number) {
-    const now = performance.now();
-    if (now >= this.until) { if (this.el.style.display !== 'none') this.clear(); return; }
-    // Never under the tutorial's task panel (top left): on a narrow window, drop below it.
-    const panel = document.querySelector<HTMLElement>('.tutorial .tut-card:not(.big)');
-    if (panel && panel.offsetParent) {
-      const r = panel.getBoundingClientRect(), w = this.text.offsetWidth;
-      if (window.innerWidth / 2 - w / 2 < r.right + 8 && top < r.bottom) top = r.bottom + 10;
+  /** A short-lived arrow or chevron in the fx layer, removed when its animation ends. */
+  private spawn(svg: string, cls: string, x: string, delay = 0) {
+    const a = document.createElement('i');
+    a.className = cls;
+    a.innerHTML = svg;
+    a.style.left = x;
+    if (delay) a.style.animationDelay = `${delay}ms`;
+    a.addEventListener('animationend', () => a.remove());
+    this.fx.append(a);
+  }
+
+  private levelUp(anim: string, oldText: string) {
+    if (anim === 'reel') {
+      // Slot reel: the old words roll up and out, the new ones roll up in from below. From nothing, just the new ones.
+      this.win.querySelector('.st-old')?.remove();
+      if (oldText) {
+        const old = document.createElement('span');
+        old.className = 'st-old';
+        old.textContent = oldText;
+        old.addEventListener('animationend', () => old.remove());
+        this.win.append(old);
+      }
+      this.replay(this.win, 'reeling');
+      this.spawn(ARROW, 'st-arrow-shot', 'calc(100% + 2px)', 60);
+    } else if (anim === 'rocket') {
+      this.replay(this.el, 'rocket');
+      for (let k = 0; k < 3; k++) this.spawn(CHEVRON, 'st-chev-fire', `${30 + 20 * k}%`, 120 + 70 * k);
+    } else if (anim === 'rank') {
+      this.replay(this.rank, 'ranked');
+    } else if (anim === 'arrows') {
+      this.nextArrow = 0;
+      this.replay(this.win, 'bump');
     }
-    this.el.style.top = `${top}px`;
+  }
+
+  clear() { this.set(0, this.color); }
+
+  update() {
+    if (this.tier <= 0) return;
+    const now = performance.now();
+    if (this.el.dataset.anim === 'arrows' && now >= this.nextArrow) {
+      // Chevrons keep floating up out of the tag, more often and more of them the hotter you are.
+      this.nextArrow = now + (1100 - 220 * this.tier) * (0.7 + 0.6 * Math.random());
+      for (let k = 0; k < this.tier; k++) this.spawn(CHEVRON, 'st-chev-rise', `${10 + Math.random() * 80}%`, k * 110);
+    }
     if (now >= this.nextBurst && now > this.burstEnd) this.burst(now, 200 + 140 * Math.random());
     if (now < this.burstEnd) {
       if (now - this.lastDraw > 45) { this.lastDraw = now; this.draw(this.color); } // spazz: a new shape every few frames
@@ -66,7 +128,7 @@ export class StreakHud {
   private burst(now: number, ms: number) {
     this.burstEnd = now + ms;
     // Quiet for a bit, more often the hotter you are.
-    this.nextBurst = this.burstEnd + (1100 - 150 * this.tier) * (0.6 + 0.8 * Math.random());
+    this.nextBurst = this.burstEnd + (2200 - 400 * this.tier) * (0.6 + 0.8 * Math.random());
     this.lastDraw = 0;
   }
 
@@ -77,7 +139,7 @@ export class StreakHud {
   private draw(color: string) {
     const ctx = this.ctx;
     if (!ctx) return;
-    const w = this.text.offsetWidth + PAD * 2, h = this.text.offsetHeight + PAD * 2;
+    const w = this.win.offsetWidth + PAD * 2, h = this.win.offsetHeight + PAD * 2;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
       this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
@@ -87,7 +149,7 @@ export class StreakHud {
     ctx.clearRect(0, 0, w, h);
     // The text's box, a little inset: bolts start on its edge and jump outward or along it.
     const x0 = PAD + 6, y0 = PAD + 2, x1 = w - PAD - 6, y1 = h - PAD - 2; // hug the letters
-    const n = 4 + 2 * this.tier + Math.floor(Math.random() * 4);
+    const n = 2 + this.tier + Math.floor(Math.random() * 3);
     ctx.lineJoin = 'miter';
     ctx.lineCap = 'round';
     for (let b = 0; b < n; b++) {
@@ -99,7 +161,7 @@ export class StreakHud {
       else if ((t -= y1 - y0) < x1 - x0) { sx = x1 - t; sy = y1; nx = 0; ny = 1; }
       else { t -= x1 - x0; sx = x0; sy = y1 - t; nx = -1; ny = 0; }
       const pts: [number, number][] = [[sx, sy]];
-      const len = 10 + Math.random() * 18, segs = 3 + Math.floor(Math.random() * 3);
+      const len = 6 + Math.random() * 10, segs = 3 + Math.floor(Math.random() * 3);
       // Mostly outward, partly along the edge, zigzagging.
       const along = Math.random() < 0.5 ? 1 : -1;
       let x = sx, y = sy;
@@ -119,6 +181,3 @@ export class StreakHud {
   }
 }
 
-function escape(t: string) {
-  return t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-}

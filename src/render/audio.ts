@@ -1,4 +1,4 @@
-import type { SimEvent } from '../sim/types';
+import type { MoverSound, SimEvent } from '../sim/types';
 import { onAudioPrefs, sfxGain } from '../audioPrefs';
 import { HELI } from '../sim/maps';
 
@@ -235,6 +235,41 @@ export class Sfx {
     src.start(t, Math.random() * 0.5, dur + 0.05);
   }
 
+  /** A vehicle tearing past: an engine note and road noise that swell in, then the pitch falls away (Doppler). */
+  private roar(dur: number, gain: number, f0: number, f1: number) {
+    const { ctx, noise } = this;
+    const out = this.out ?? this.master;
+    if (!ctx || !out || !noise) return;
+    const t = ctx.currentTime, peak = t + dur * 0.55;
+    const env = () => {
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(1, peak);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      return g;
+    };
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f0 * 0.9 * this.rate, t);
+    o.frequency.linearRampToValueAtTime(f0 * this.rate, peak);
+    o.frequency.exponentialRampToValueAtTime(f1 * this.rate, peak + dur * 0.2);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 700 * this.rate;
+    const og = ctx.createGain(); og.gain.value = gain * 0.6;
+    o.connect(lp).connect(og).connect(env()).connect(out);
+    o.start(t); o.stop(t + dur + 0.05);
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.Q.value = 0.7;
+    f.frequency.setValueAtTime(500 * this.rate, t);
+    f.frequency.exponentialRampToValueAtTime(1600 * this.rate, peak);
+    f.frequency.exponentialRampToValueAtTime(400 * this.rate, t + dur);
+    const ng = ctx.createGain(); ng.gain.value = gain;
+    src.connect(f).connect(ng).connect(env()).connect(out);
+    src.start(t, Math.random() * 0.5, dur + 0.05);
+  }
+
   /**
    * Breaking glass, retro style: `n` little high pings (each a bright square-ish tink with a sine
    * partial) scattered over `spread` seconds, thinning out as they settle.
@@ -289,6 +324,116 @@ export class Sfx {
     this.burst({ dur: 2.2, gain: 0.25, freq: 120, q: 0.5, type: 'lowpass', delay: 0.4 });
   }
 
+  /**
+   * The Garden Maze and the Heist laser: a leafy rustle as the hedges start to shake, a soft
+   * whump and swish as they sink, a rising rustle as the next ones grow; the vault's warning
+   * chirps, the laser powering up into its hum, powering down, and the zap of it burning someone.
+   */
+  private hazard(what: MoverSound) {
+    switch (what) {
+      case 'hedgeWarn':
+        for (let i = 0; i < 10; i++) this.burst({ dur: 0.12, gain: 0.08, freq: 3200 + Math.random() * 1500, q: 1.5, type: 'bandpass', delay: i * 0.18 + Math.random() * 0.05 });
+        break;
+      case 'hedgeDown':
+        this.tone({ freq: 110, to: 50, dur: 0.45, gain: 0.35, type: 'sine' });
+        this.whoosh(0.6, 0.3);
+        this.burst({ dur: 0.5, gain: 0.25, freq: 2600, q: 0.8, type: 'bandpass' });
+        break;
+      case 'hedgeUp':
+        this.whoosh(0.45, 0.28);
+        this.burst({ dur: 0.4, gain: 0.2, freq: 3000, q: 1, type: 'bandpass', delay: 0.05 });
+        this.tone({ freq: 60, to: 95, dur: 0.35, gain: 0.25, type: 'sine' });
+        break;
+      case 'bagWarn': // the carousel's jam horn, and the belt racing and rattling
+        for (let i = 0; i < 3; i++) {
+          this.tone({ freq: 392, dur: 0.32, gain: 0.09, type: 'square', delay: i * 0.6 });
+          this.tone({ freq: 494, dur: 0.32, gain: 0.05, type: 'square', delay: i * 0.6 });
+        }
+        this.tone({ freq: 70, to: 160, dur: 1.8, gain: 0.07, type: 'sawtooth' });
+        for (let i = 0; i < 14; i++) this.burst({ dur: 0.04, gain: 0.12, freq: 900 + Math.random() * 600, q: 3, delay: 0.3 + i * 0.11 + Math.random() * 0.04 });
+        break;
+      case 'bagThrow': // flung off the belt: a clunk and a rush of air
+        this.burst({ dur: 0.08, gain: 0.45, freq: 260, q: 1, type: 'lowpass' });
+        this.whoosh(0.5, 0.3);
+        break;
+      case 'bagBurst': // it slams into the wall, the shell cracks, the zip gives, clothes flap out
+        this.tone({ freq: 95, to: 38, dur: 0.35, gain: 0.7, type: 'sine' });
+        this.burst({ dur: 0.18, gain: 0.6, freq: 700, q: 0.7, type: 'lowpass' });
+        this.burst({ dur: 0.05, gain: 0.4, freq: 2600, q: 1.5, type: 'bandpass', delay: 0.01 });
+        for (let i = 0; i < 9; i++) this.burst({ dur: 0.02, gain: 0.12, freq: 3800 + i * 120, q: 6, delay: 0.05 + i * 0.018 }); // the zip
+        for (let i = 0; i < 6; i++) this.burst({ dur: 0.09, gain: 0.07, freq: 1400 + Math.random() * 800, q: 0.9, type: 'bandpass', delay: 0.15 + i * 0.09 + Math.random() * 0.05 }); // cloth
+        break;
+      case 'laserWarn':
+        for (let i = 0; i < 4; i++) this.tone({ freq: 1320, dur: 0.12, gain: 0.07, type: 'square', delay: i * 0.5 });
+        break;
+      case 'laserOn':
+        this.tone({ freq: 90, to: 440, dur: 0.35, gain: 0.18, type: 'sawtooth' });
+        this.tone({ freq: 880, to: 1760, dur: 0.3, gain: 0.05, type: 'square', delay: 0.05 });
+        this.tone({ freq: 120, dur: 1.2, gain: 0.08, type: 'sawtooth', delay: 0.3 });
+        break;
+      case 'laserOff':
+        this.tone({ freq: 440, to: 70, dur: 0.4, gain: 0.12, type: 'sawtooth' });
+        break;
+      case 'trainPass':
+        this.trainPass();
+        break;
+      case 'laserZap':
+        this.tone({ freq: 2400, to: 300, dur: 0.18, gain: 0.25, type: 'sawtooth' });
+        this.burst({ dur: 0.15, gain: 0.35, freq: 3000, q: 0.7, type: 'highpass' });
+        break;
+      // Highway traffic coming down the lane (sim/maps.ts): the engine swells up, then the
+      // pitch drops as it tears past. The truck leans on its air horn first.
+      case 'carPass':
+        this.roar(1.5, 0.16, 150, 70);
+        break;
+      case 'truckPass':
+        this.tone({ freq: 233, dur: 0.55, gain: 0.07, type: 'sawtooth' });
+        this.tone({ freq: 294, dur: 0.55, gain: 0.06, type: 'sawtooth' });
+        this.roar(1.8, 0.2, 95, 48);
+        break;
+      default:
+        break;
+    }
+  }
+
+  /**
+   * Bullet Train: an oncoming bullet train screams past on the next track. Its horn first (two
+   * high notes, the second bent down as it passes), then a roar of air that swells for a second,
+   * peaks as it goes by and is gone in a moment, its pitch dropping (Doppler).
+   */
+  private trainPass() {
+    const { ctx, noise } = this;
+    const out = this.out ?? this.master;
+    if (!ctx || !out || !noise) return;
+    const t = ctx.currentTime;
+    this.tone({ freq: 1180, dur: 0.32, gain: 0.07, type: 'sawtooth' });
+    this.tone({ freq: 1180, to: 900, dur: 0.6, gain: 0.07, type: 'sawtooth', delay: 0.36 });
+    this.tone({ freq: 590, dur: 0.3, gain: 0.05, type: 'square' });
+    this.tone({ freq: 590, to: 450, dur: 0.55, gain: 0.05, type: 'square', delay: 0.36 });
+    // The rush: filtered noise, swelling in, then fading as the pitch drops.
+    for (const [freq, q, gain] of [[900, 0.6, 0.55], [220, 0.8, 0.6]] as const) {
+      const src = ctx.createBufferSource();
+      src.buffer = noise;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.Q.value = q;
+      f.frequency.setValueAtTime(freq * 1.5 * this.rate, t + 0.5);
+      f.frequency.exponentialRampToValueAtTime(freq * this.rate, t + 1.15);
+      f.frequency.exponentialRampToValueAtTime(freq * 0.45 * this.rate, t + 2.3);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.setValueAtTime(0.0001, t + 0.45);
+      g.gain.exponentialRampToValueAtTime(gain, t + 1.05);
+      g.gain.setValueAtTime(gain, t + 1.25);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 2.4);
+      src.connect(f).connect(g).connect(out);
+      src.start(t, Math.random() * 0.5);
+      src.stop(t + 2.5);
+    }
+    this.tone({ freq: 55, to: 35, dur: 1.4, gain: 0.25, type: 'sine', delay: 0.9 }); // the thump of air
+  }
+
   /** You got hit: the whole mix goes muffled for a moment, like your ears are ringing. */
   private muffle() {
     const { ctx, hurtTone } = this;
@@ -316,6 +461,35 @@ export class Sfx {
       // The thunder rolls on: a few lower rumbles trailing off.
       for (let i = 0; i < 3; i++) this.burst({ dur: 1.1 + 0.4 * i, gain: (0.2 - 0.05 * i) * big, freq: 140 - 25 * i, q: 0.4, type: 'lowpass', delay: delay + 0.35 + i * (0.3 + Math.random() * 0.25) });
     }
+  }
+
+  /**
+   * A hot level-up (yusef 2026-12-04): no melody (the arpeggio was "too mobile game"). A short
+   * electric charge-up, filtered noise sweeping up with a buzzing undertone, that lands on a low
+   * power-on thump. Each tier sweeps a little higher and lands a little heavier. `k` scales it.
+   */
+  private levelUp(tier: number, k: number) {
+    const { ctx, noise } = this;
+    const out = this.out ?? this.master;
+    if (!ctx || !out || !noise) return;
+    const t = ctx.currentTime, up = 0.22 + 0.04 * tier, top = (2400 + 900 * tier) * this.rate;
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 4;
+    f.frequency.setValueAtTime(500 * this.rate, t);
+    f.frequency.exponentialRampToValueAtTime(top, t + up);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.22 * k, t + up * 0.9);
+    g.gain.exponentialRampToValueAtTime(0.001, t + up + 0.08);
+    src.connect(f).connect(g).connect(out);
+    src.start(t, Math.random() * 0.5, up + 0.12);
+    // The buzz under it, rising with the sweep, low and quiet.
+    this.tone({ freq: 55, to: 110 + 20 * tier, dur: up, gain: 0.05 * k, type: 'sawtooth' });
+    // The landing: a low power-on thump.
+    this.tone({ freq: 120 + 15 * tier, to: 45, dur: 0.22 + 0.04 * tier, gain: (0.3 + 0.08 * tier) * k, type: 'sine', delay: up });
   }
 
   /** Where an event happens, for placing it (null: it's about the match, play it centred). */
@@ -608,6 +782,7 @@ export class Sfx {
           // Heating up: a lightning crash, bigger each tier (tier 3 gets the full thunder).
           this.lightning(0.25 + 0.25 * e.tier);
           this.tone({ freq: 90, to: 200 + 60 * e.tier, dur: 0.35, gain: 0.18, type: 'sawtooth' });
+          this.levelUp(e.tier, e.player === me ? 1 : 0.5);
           break;
         case 'stormMark':
           // A strike takes aim: a rising electric whine under the mark.
@@ -718,7 +893,8 @@ export class Sfx {
           break;
         case 'mover':
           if (e.what === 'heliFall') this.heliFall(HELI_FALL_S);
-          else this.heliCrash();
+          else if (e.what === 'heliCrash') this.heliCrash();
+          else this.hazard(e.what);
           break;
         case 'gunDrop':
           this.burst({ dur: 0.06, gain: 0.3, freq: 2200, q: 6, delay: 0.35 });

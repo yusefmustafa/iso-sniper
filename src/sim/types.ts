@@ -204,6 +204,12 @@ export interface MoverDef {
    */
   danger?: number;
   /**
+   * Not cover: a hazard that flies past (the Airport's thrown suitcases, 2026-12-04). Its box in
+   * arena.boxes waits far off the map, so shots and players pass where it is; it only runs into
+   * players (from where moverAt has it).
+   */
+  ghost?: boolean;
+  /**
    * Instead of a steady speed along `path`, where it is at given ticks of the period (the first
    * at tick 0), in between in a straight line. A pool ball struck by an unseen cue (Pool Hall):
    * resting, then rolling fast and slowing to a stop. `path` is unused then. A keyed mover only
@@ -258,7 +264,7 @@ export interface Arena {
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
 
 /** A mover's sound cues: the Highrise helicopter starting its fall, and hitting the pad. */
-export type MoverSound = 'heliFall' | 'heliCrash';
+export type MoverSound = 'bagWarn' | 'bagThrow' | 'bagBurst' | 'heliFall' | 'heliCrash' | 'hedgeWarn' | 'hedgeDown' | 'hedgeUp' | 'laserWarn' | 'laserOn' | 'laserOff' | 'laserZap' | 'carPass' | 'truckPass' | 'trainPass';
 
 export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
@@ -291,7 +297,7 @@ export type SimEvent =
   | { type: 'kneel'; player: number }
   | { type: 'roundStart'; round: number }
   | { type: 'countdown'; secondsLeft: number }
-  | { type: 'eliminated'; player: number; by: number; left: number } // left = players still standing
+  | { type: 'eliminated'; player: number; by: number; left: number; cause?: string } // left = players still standing; cause = what on the map did it (by === player), for the kill feed
   | { type: 'roundWon'; player: number; score: number[] }
   | { type: 'matchWon'; player: number; timeUp?: boolean }
   | { type: 'respawn'; player: number }
@@ -411,8 +417,9 @@ export function cleanRules(r: unknown): MatchRules {
  */
 export const PRACTICE_MAP = 'yard';
 /** Maps only the dev build offers until yusef okays them (the same list on every peer of a build). */
-export const DEV_ONLY_MAPS: readonly string[] = []; // Haunted Manor went live 2026-12-02 (yusef)
-export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', ...(DEV_TOOLS ? DEV_ONLY_MAPS : [])];
+export const DEV_ONLY_MAPS: readonly string[] = ['garden', 'heist']; // Garden Maze and Heist (2026-12-04) until yusef okays them; Haunted Manor went live 2026-12-02
+/** Slums, Forest and the Wrestling Ring were removed from play (yusef 2026-12-04): their layouts stay in sim/maps.ts but no room, rotation or menu reel offers them. */
+export const MAP_IDS: readonly string[] = ['range', 'barn', 'highway', 'highrise', 'concert', 'airport', 'diner', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', ...(DEV_TOOLS ? DEV_ONLY_MAPS : [])];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {

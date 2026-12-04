@@ -14,7 +14,8 @@ describe('start corners', () => {
   for (const m of MAP_ORDER) {
     it(`${m.id}: the four-player corners ${OPEN.includes(m.id) ? 'mostly ' : ''}can't see each other at the start`, () => {
       const full = defaultArena(4, m.id);
-      const a = { ...full, boxes: full.boxes.slice(0, full.moverBase ?? full.boxes.length) };
+      // The Garden Maze's first maze is already up at the start, so its hedges count.
+      const a = { ...full, boxes: full.boxes.filter((b, i) => i < (full.moverBase ?? full.boxes.length) || (b.kind === 'hedge' && Math.abs(b.z) < full.depth)) };
       let seen = 0;
       for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) if (sees(a, m.corners[i], m.corners[j])) seen++;
       expect(seen).toBeLessThanOrEqual(OPEN.includes(m.id) ? 2 : 0);

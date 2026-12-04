@@ -186,31 +186,44 @@ const FOREST: MapDef = {
 // ---------------------------------------------------------------- Highway
 
 /**
- * Traffic (yusef 2026-11-30: faster, less often): 20 m/s, one vehicle through each lane every 7 s,
- * a car and then a truck. The road runs 140 m off each end, so most of the time the lanes are clear
- * and you can cross, if you time it. The two lanes run opposite ways, in step, so the map stays
- * symmetric. Getting hit kills you, and in Blitz costs you a point.
+ * An interstate pile-up (yusef 2026-12-04: "more like an interstate accident with some cars speeding
+ * by"). The middle lanes are a wreck field (a jackknifed semi, a car on its roof, a rear-ender, spilled
+ * cargo) while the outer lanes stay open and traffic still screams through them: per lane, every
+ * HIGHWAY_TRAFFIC.lap ticks, a pair of cars nose to tail and then a truck, at 26 m/s. Cars and lanes run
+ * opposite ways in step, so the map stays symmetric. A vehicle is telegraphed: its headlights wash down
+ * the lane and glare at the edge it comes in from (render/maps/highway.ts), and you hear it coming
+ * (MoverDef.sounds). Getting hit kills you, and in Blitz costs you a point.
  */
-const LANE_Z = 9.6;
-const ROAD_END = 140; // the path runs from -140 to 140: 280 m
-const LANE_SPEED = 20;
-const LANE_PERIOD = Math.round(((2 * ROAD_END) / LANE_SPEED) * 60); // 840 ticks: 14 s, two vehicles a lap
-const traffic: MoverDef[] = [0, 1].flatMap((k) => {
-  const kind = k === 1 ? 'truck' : 'car';
-  const len = kind === 'truck' ? 6.4 : 4.3;
-  const base = { kind, len, wid: 2, h: kind === 'truck' ? 2.6 : 1.5, closed: false, period: LANE_PERIOD, offset: k * (LANE_PERIOD / 2), variant: k, bump: 1 };
+export const HIGHWAY_LANE_Z = 9.6;
+const ROAD_END = 156; // the path runs from -156 to 156: 312 m
+export const HIGHWAY_SPEED = 26;
+const LANE_PERIOD = Math.round(((2 * ROAD_END) / HIGHWAY_SPEED) * 60); // 720 ticks: 12 s a lap
+/** The lead car, its tailgater 0.9 s behind it, and the truck half a lap later (ticks behind the lead). */
+const PLATOON = [{ kind: 'car', lag: 0, v: 0 }, { kind: 'car', lag: 54, v: 1 }, { kind: 'truck', lag: LANE_PERIOD / 2, v: 0 }];
+/** Ticks into a vehicle's run when it reaches the arena edge (four-player size): the swell of its engine leads that a little. */
+const ENTER = Math.round(((ROAD_END - 22) / HIGHWAY_SPEED) * 60);
+const traffic: MoverDef[] = PLATOON.flatMap((v) => {
+  const len = v.kind === 'truck' ? 6.4 : 4.3;
+  const base = {
+    kind: v.kind, len, wid: 2, h: v.kind === 'truck' ? 2.6 : 1.5, closed: false, period: LANE_PERIOD, offset: (LANE_PERIOD - v.lag) % LANE_PERIOD, variant: v.v, bump: 1,
+    // Heard: a lead car or the truck roaring up the lane (once per lane pair: both lanes run in step).
+    ...(v.v === 0 ? { sounds: [{ t: ENTER - 40, what: v.kind === 'truck' ? 'truckPass' as const : 'carPass' as const }] } : {}),
+  };
   return [
-    { ...base, path: [{ x: ROAD_END, z: -LANE_Z }, { x: -ROAD_END, z: -LANE_Z }] },
-    { ...base, path: [{ x: -ROAD_END, z: LANE_Z }, { x: ROAD_END, z: LANE_Z }] },
+    { ...base, path: [{ x: ROAD_END, z: -HIGHWAY_LANE_Z }, { x: -ROAD_END, z: -HIGHWAY_LANE_Z }] },
+    { ...base, path: [{ x: -ROAD_END, z: HIGHWAY_LANE_Z }, { x: ROAD_END, z: HIGHWAY_LANE_Z }], sounds: undefined },
   ];
 });
 
 const HIGHWAY: MapDef = {
   id: 'highway', name: 'Highway', big: 1.3, width: 44, depth: 26,
   boxes: sym([
-    { x: 0, z: 0, w: 5, d: 0.6, h: 1.6, kind: 'barrier' },
-    { x: -5.4, z: -4.4, w: 4.3, d: 2, h: 1.6, kind: 'wreck' },
-    { x: 6, z: -4.9, w: 7, d: 2.5, h: 2.9, kind: 'boxtruck' },
+    { x: 0, z: 0, w: 5, d: 0.6, h: 1.6, kind: 'barrier' }, // a median barrier shoved across the lanes
+    { x: -5.4, z: -4.4, w: 4.3, d: 2, h: 1.6, kind: 'flipped' }, // a car on its roof, burning
+    { x: 6, z: -4.9, w: 7, d: 2.5, h: 2.9, kind: 'trailer' }, // the jackknifed semi's trailer (doors toward the middle),
+    { x: 10.7, z: -6, w: 2.4, d: 3.3, h: 2.4, kind: 'cab' }, // and its cab, folded off the front toward the traffic
+    { x: -12.2, z: -5.4, w: 4.3, d: 2, h: 1.6, kind: 'wreck' }, // the rear-ender, crumpled into the pile
+    { x: 13, z: -1.4, w: 1.6, d: 1.6, h: 1.6, kind: 'cargo' }, // pallets spilled out where the trailer's side split
   ]),
   movers: traffic,
   duel: duelAt(18.5),
@@ -269,6 +282,32 @@ const HIGHRISE: MapDef = {
 
 // ---------------------------------------------------------------- Concert
 
+/**
+ * The falling lighting rig (yusef 2026-12-03: "the stage catwalk, lights area, fall from above onto
+ * the stage, making new barriers to play around"; 2026-12-04: "wayyy more destruction and
+ * barriers"; then moved from the Wrestling Ring to the Concert). The whole rig over the field comes
+ * down RIG.fall ticks into each round, a cascade of pieces a beat apart, and the wreckage lies there
+ * for the rest of the round as cover. Landing on you kills you; the floor flashes red under each
+ * piece for RIG.warn ticks before, while the rig sways and sparks up above (render/maps/rig.ts).
+ * Keyed, once-a-round movers like the Highrise helicopter: parked out of sight until they land.
+ * Each piece and its partner turned 180 degrees land together.
+ */
+export const RIG = { fall: 180 + 35 * 60, warn: 3 * 60, drop: 24, h: 1.6, hang: 7.5 };
+/** One pair of rig pieces: where one lands (its partner at -x, -z), its footprint, and ticks after RIG.fall. */
+export interface RigPiece { x: number; z: number; len: number; wid: number; at: number }
+function rigPiece(p: RigPiece, side: 1 | -1, i: number): MoverDef {
+  const t = RIG.fall + p.at + (side > 0 ? 6 : 0);
+  const off = { x: side * 80, z: -80 - i * 4 };
+  const x = side * -p.x, z = side * -p.z; // side -1 is the piece as listed
+  return {
+    kind: 'truss', len: p.len, wid: p.wid, h: RIG.h, closed: false, path: [], variant: i, bump: 1.3, once: true,
+    period: 2 * 60 * 60 * 60, offset: 0, // two hours: a round never comes round again
+    sounds: [{ t, what: 'heliCrash' }],
+    keys: [{ t: 0, ...off }, { t: t - 1, ...off }, { t, x, z }, { t: 2 * 60 * 60 * 60 - 1, x, z }],
+  };
+}
+export const rigMovers = (pieces: RigPiece[]): MoverDef[] => pieces.flatMap((p, i) => [rigPiece(p, -1, i * 2), rigPiece(p, 1, i * 2 + 1)]);
+
 const CONCERT: MapDef = {
   id: 'concert', name: 'Concert', width: 42, depth: 26,
   boxes: sym([
@@ -281,6 +320,14 @@ const CONCERT: MapDef = {
     { x: -4.2, z: -4.6, w: 1.6, d: 1.0, h: 1.5, kind: 'case' },
     { x: -10.6, z: 1.8, w: 1.0, d: 1.6, h: 1.5, kind: 'case' },
     { x: -2.6, z: 10.4, w: 2.2, d: 1.2, h: 1.5, kind: 'case' },
+  ]),
+  // The lighting rig over the field comes down mid-round (yusef 2026-12-04): long spans either
+  // side of the sound desk, sections by the barricades, lamp banks out by the speakers.
+  movers: rigMovers([
+    { x: -15, z: -6, len: 1.2, wid: 1.2, at: 0 }, // lamp banks
+    { x: -8.6, z: -4.2, len: 0.8, wid: 3.4, at: 14 },
+    { x: -2, z: 7, len: 3.6, wid: 0.8, at: 26 },
+    { x: -5.4, z: 0, len: 5.6, wid: 0.8, at: 40 }, // the main spans, either side of the sound desk
   ]),
   duel: duelAt(17.6),
   corners: [{ x: -19.5, z: -10.5 }, { x: 19.5, z: 10.5 }, { x: -6.5, z: 11.5 }, { x: 6.5, z: -11.5 }], // hidden from each other at the start (2026-12-01)
@@ -401,27 +448,6 @@ const WRESTLER = { len: 1.5, wid: 1.3, h: 2.3, closed: true, bump: 1.3, path: []
 export const BULL: MoverDef = { ...WRESTLER, path: [], kind: 'bull', variant: 0, keys: ringKeys(0) };
 export const SURGE: MoverDef = { ...WRESTLER, path: [], kind: 'bull', variant: 1, keys: ringKeys(1) };
 
-/**
- * The lighting rig (yusef 2026-12-03: "the stage catwalk, lights area, fall from above onto the
- * stage, making new barriers to play around"). Two sections of the truss over the ring, lamps and a
- * SNIPEFIGHT banner on them, come down RIG.fall ticks into each round, one a beat after the other,
- * and lie across the middle of the mat for the rest of the round: a wall either side of a gap in the
- * centre, clear of the wrestlers' lanes. Landing on you kills you; the mat flashes red under each
- * for RIG.warn ticks before, while the rig sways and sparks up above (render/maps/ring.ts). Keyed,
- * once-a-round movers like the Highrise helicopter: parked out of sight until they land.
- */
-export const RIG = { fall: 180 + 35 * 60, stagger: 36, warn: 3 * 60, drop: 24, len: 5.6, wid: 0.8, h: 1.6, x: 3.6, hang: 7.5 };
-function rigPiece(side: 1 | -1): MoverDef {
-  const t = RIG.fall + (side > 0 ? RIG.stagger : 0);
-  const off = { x: side * 70, z: -70 };
-  return {
-    kind: 'truss', len: RIG.len, wid: RIG.wid, h: RIG.h, closed: false, path: [], variant: side > 0 ? 1 : 0, bump: 1.3, once: true,
-    period: RING_PERIOD, offset: 0,
-    sounds: [{ t, what: 'heliCrash' }],
-    keys: [{ t: 0, ...off }, { t: t - 1, ...off }, { t, x: side * RIG.x, z: 0 }, { t: RING_PERIOD - 1, x: side * RIG.x, z: 0 }],
-  };
-}
-export const RIG_A = rigPiece(-1), RIG_B = rigPiece(1);
 
 const RING: MapDef = {
   id: 'ring', name: 'Wrestling Ring', big: 1.35, width: 36, depth: 24,
@@ -434,7 +460,7 @@ const RING: MapDef = {
     { x: -2.8, z: -8.6, w: 3, d: 0.9, h: 1.6, kind: 'announce' },
     { x: -15.6, z: 6.8, w: 1.0, d: 1.0, h: 1.6, kind: 'chairs' },
   ]),
-  movers: [BULL, SURGE, RIG_A, RIG_B],
+  movers: [BULL, SURGE],
   duel: duelAt(14.8),
   corners: [{ x: -16.5, z: -6.5 }, { x: 16.5, z: 6.5 }, { x: -1.5, z: -10.5 }, { x: 1.5, z: 10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -14.8, z: 0 }, { x: -14.6, z: -8.6 }, { x: -14.6, z: 8.6 }, { x: -6.4, z: -10 }, { x: -7.4, z: 0 }, { x: 0, z: -4.4 }, { x: -12.6, z: 9.8 }]),
@@ -445,39 +471,113 @@ const RING: MapDef = {
 // ---------------------------------------------------------------- Airport (inside the terminal)
 
 /**
- * Inside the terminal (yusef, 2026-11-30: indoors, not the apron). A security checkpoint in the
- * middle, gate seating, check-in desks, duty free, big columns. Two electric passenger carts
- * loop the concourse, half a lap apart so the map is symmetric at every tick.
+ * Inside the terminal at sunset (yusef, 2026-11-30: indoors, not the apron). The middle is
+ * baggage claim (yusef 2026-12-04: "a bit boring, especially the center"; the circling carts are
+ * gone): a big carousel, its steel feed island in the middle with the chute and the claim board.
+ * The belt round the island is a drop (Arena.holes): you can't walk on it, shots fly over it, so the
+ * island is the only cover in the middle and you fight round it.
+ *
+ * The carousel jams and throws luggage. Every BAGS.every ticks its beacon spins, the buzzer goes,
+ * and a lane lights up on the floor from the belt out to whatever stops it (a wall or cover) for
+ * BAGS.warn ticks; then a hard-shell suitcase is flung off the belt down that lane, and its twin
+ * (turned 180 degrees) down the opposite one. Each slides fast, slowing, until it slams into
+ * whatever ended its lane and bursts open. A flying suitcase kills (an environment death, -1 in
+ * Blitz), but it isn't cover (MoverDef.ghost): it's knee high, so shots fly over it. Keyed, once-a-round movers like the Highrise helicopter: parked out of sight between
+ * throws, counted from the start of each round, so it is a pure function of the tick.
  */
-const CART_PATH: P[] = [
-  { x: -7.5, z: -6.6 }, { x: 7.5, z: -6.6 }, { x: 9.2, z: -4.9 }, { x: 9.2, z: 4.9 },
-  { x: 7.5, z: 6.6 }, { x: -7.5, z: 6.6 }, { x: -9.2, z: 4.9 }, { x: -9.2, z: -4.9 },
+export const CAROUSEL = { hw: 4.6, hd: 1.75, island: { w: 6.2, d: 1.0, h: 1.6 } };
+export const BAGS = {
+  every: 8 * 60, // ticks between throws
+  warn: 2 * 60, // the lane lights up, the beacon spins and the buzzer goes this long before
+  first: 180 + 4 * 60, // the first throw: 4 s after the 3 s countdown
+  v0: 16, v1: 8, // m/s off the belt, and when it hits what stops it
+  size: 1.0, // its box (square: it tumbles)
+  danger: 1.3, // what it runs into: 1.3x its box, like the helicopter
+};
+
+/** The lanes, one side's (each throw also sends a twin down the lane turned 180 degrees). */
+const BAG_LANES: { from: P; dir: P }[] = [
+  { from: { x: -2.2, z: -(CAROUSEL.hd + 0.6) }, dir: { x: 0, z: -1 } }, // straight out at the glass
+  { from: { x: -(CAROUSEL.hw + 0.6), z: 0 }, dir: { x: -1, z: 0 } }, // off the end, into the big column
+  { from: { x: 3.4, z: -(CAROUSEL.hd + 0.6) }, dir: { x: 0.6, z: -0.8 } }, // off the corner, at the far windows
+  { from: { x: -(CAROUSEL.hw + 0.4), z: 1.2 }, dir: { x: -0.8, z: 0.6 } }, // off the other corner, at the gate seats
 ];
-const CART_LEN = 2 * 15 + 2 * 9.8 + 4 * Math.SQRT2 * 1.7;
-const CART_PERIOD = Math.round((CART_LEN / 2.6) * 60); // 2.6 m/s, beeping
-const carts: MoverDef[] = [0, 1].map((k): MoverDef => ({
-  kind: 'buggy', len: 2.8, wid: 1.4, h: 1.6, path: CART_PATH, closed: true, period: CART_PERIOD,
-  offset: k * Math.round(CART_PERIOD / 2), variant: k, bump: 1,
+
+const AIRPORT_BOXES: Box[] = sym([
+  { x: -14.2, z: 0.2, w: 1.2, d: 1.2, h: 5, kind: 'pillar' },
+  { x: -8.2, z: -4.8, w: 2.4, d: 0.8, h: 1.6, kind: 'kiosk' },
+  { x: -9.4, z: 5.4, w: 4.0, d: 1.4, h: 1.5, kind: 'seats' },
+  { x: -14.8, z: -9.6, w: 4.4, d: 1.2, h: 1.5, kind: 'checkin' },
+  { x: -19.6, z: -6.4, w: 0.8, d: 3, h: 1.9, kind: 'shelves' },
+  { x: -6.4, z: -10.6, w: 1.6, d: 0.9, h: 1.5, kind: 'bags' },
+  { x: -15.2, z: 7.6, w: 4.4, d: 1.4, h: 1.5, kind: 'seats' },
+  { x: -3.6, z: 10.4, w: 2.4, d: 0.9, h: 1.5, kind: 'planter' },
+]);
+
+/** How far a square of half-size `r` slides from `from` along unit `dir` before it meets a box or a wall. */
+function slideTo(boxes: Box[], width: number, depth: number, from: P, dir: P, r: number): number {
+  let best = Infinity;
+  const ax = width / 2 - r, az = depth / 2 - r;
+  if (dir.x > 1e-9) best = Math.min(best, (ax - from.x) / dir.x);
+  if (dir.x < -1e-9) best = Math.min(best, (-ax - from.x) / dir.x);
+  if (dir.z > 1e-9) best = Math.min(best, (az - from.z) / dir.z);
+  if (dir.z < -1e-9) best = Math.min(best, (-az - from.z) / dir.z);
+  for (const b of boxes) {
+    // The box grown by the suitcase's half-size: where its middle can't go.
+    let t0 = 0, t1 = Infinity;
+    for (const [o, d, lo, hi] of [[from.x, dir.x, b.x - b.w / 2 - r, b.x + b.w / 2 + r], [from.z, dir.z, b.z - b.d / 2 - r, b.z + b.d / 2 + r]] as const) {
+      if (Math.abs(d) < 1e-9) { if (o <= lo || o >= hi) { t0 = Infinity; break; } continue; }
+      const a = (lo - o) / d, c = (hi - o) / d;
+      t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c));
+    }
+    if (t0 < t1 && t0 > 0) best = Math.min(best, t0);
+  }
+  return best;
+}
+
+export interface BagLane { from: P; to: P; dir: P; len: number; at: number; ticks: number }
+const AIRPORT_W = 46, AIRPORT_D = 28;
+/** Every throw in one cycle, both sides: where it starts and stops, and when (ticks of the cycle). */
+export const BAG_THROWS: BagLane[][] = BAG_LANES.map((l, i) => {
+  const dl = Math.sqrt(l.dir.x * l.dir.x + l.dir.z * l.dir.z);
+  const dir = { x: l.dir.x / dl, z: l.dir.z / dl };
+  const len = slideTo(AIRPORT_BOXES, AIRPORT_W, AIRPORT_D, l.from, dir, BAGS.size / 2);
+  const ticks = Math.round((2 * len / (BAGS.v0 + BAGS.v1)) * 60);
+  const at = BAGS.first + i * BAGS.every;
+  const one = { from: l.from, to: { x: l.from.x + dir.x * len, z: l.from.z + dir.z * len }, dir, len, at, ticks };
+  return [one, { ...one, from: rot(one.from), to: rot(one.to), dir: rot(one.dir) }];
+});
+export const BAG_PERIOD = BAG_LANES.length * BAGS.every;
+
+const bagMovers: MoverDef[] = BAG_THROWS.flatMap((pair, i) => pair.map((l, side): MoverDef => {
+  const q = (v: number) => Math.round(v * 1000) / 1000 || 0;
+  const park = { x: (side ? 1 : -1) * (40 + i * 3), z: 90 };
+  const T = l.ticks, a = (BAGS.v0 * BAGS.v0 - BAGS.v1 * BAGS.v1) / (2 * l.len);
+  const keys: NonNullable<MoverDef['keys']> = [{ t: 0, ...park }, { t: l.at - 1, ...park }];
+  for (let k = 0; k <= T; k += 3) {
+    const tau = Math.min(k, T) / 60, s = Math.min(l.len, BAGS.v0 * tau - (a * tau * tau) / 2);
+    keys.push({ t: l.at + k, x: q(l.from.x + l.dir.x * s), z: q(l.from.z + l.dir.z * s) });
+  }
+  if (keys[keys.length - 1].t < l.at + T) keys.push({ t: l.at + T, x: q(l.to.x), z: q(l.to.z) });
+  keys.push({ t: l.at + T + 1, ...park });
+  return {
+    kind: 'bag', len: BAGS.size, wid: BAGS.size, h: 0.9, closed: false, path: [], variant: i * 2 + side, bump: 1.3,
+    once: true, ghost: true, danger: BAGS.danger, period: BAG_PERIOD, offset: 0, keys,
+    // Heard once a throw (the twins are in step): the buzzer, the fling, the slam.
+    ...(side ? {} : { sounds: [{ t: l.at - BAGS.warn, what: 'bagWarn' }, { t: l.at, what: 'bagThrow' }, { t: l.at + T, what: 'bagBurst' }] }),
+  };
 }));
 
 const AIRPORT: MapDef = {
-  id: 'airport', name: 'Airport', big: 1.15, width: 46, depth: 28,
-  boxes: sym([
-    { x: -2.6, z: 0, w: 3.2, d: 0.9, h: 1.5, kind: 'xray' },
-    { x: -5.2, z: -3.4, w: 1.2, d: 1.2, h: 5, kind: 'pillar' },
-    { x: -3.8, z: 3.2, w: 4.0, d: 1.4, h: 1.5, kind: 'seats' },
-    { x: -14.8, z: -9.6, w: 4.4, d: 1.2, h: 1.5, kind: 'checkin' },
-    { x: -14.2, z: 0.2, w: 1.2, d: 1.2, h: 5, kind: 'pillar' },
-    { x: -19.6, z: -6.4, w: 0.8, d: 3, h: 1.9, kind: 'shelves' },
-    { x: -4.4, z: -10.6, w: 1.6, d: 0.9, h: 1.5, kind: 'bags' },
-    { x: -15.2, z: 7.6, w: 4.4, d: 1.4, h: 1.5, kind: 'seats' },
-    { x: -8.6, z: 11.2, w: 2.4, d: 0.9, h: 1.5, kind: 'planter' },
-  ]),
-  movers: carts,
+  id: 'airport', name: 'Airport', big: 1.15, width: AIRPORT_W, depth: AIRPORT_D,
+  // The claim island in the middle of the carousel (kept once: it sits on the middle).
+  boxes: [{ x: 0, z: 0, ...CAROUSEL.island, kind: 'claim' }, ...AIRPORT_BOXES],
+  holes: [{ x: 0, z: 0, w: 2 * CAROUSEL.hw, d: 2 * CAROUSEL.hd, h: 0, kind: 'carousel' }],
+  movers: bagMovers,
   duel: duelAt(19.2),
   corners: [{ x: -21.5, z: -8.5 }, { x: 21.5, z: 8.5 }, { x: -6.5, z: 12.5 }, { x: 6.5, z: -12.5 }], // hidden from each other at the start (2026-12-01)
-  respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -12.2, z: -1.6 }, { x: 0, z: -11.6 }, { x: -3.6, z: -2.6 }, { x: -13.8, z: 12 }]),
-  powerSpots: symPts([{ x: 0, z: -3 }, { x: -13.2, z: 3.6 }, { x: -7.4, z: -12 }]),
+  respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -11.8, z: -2.6 }, { x: 1.4, z: -11.6 }, { x: -6.2, z: -2.8 }, { x: -13.8, z: 12 }]),
+  powerSpots: symPts([{ x: 0, z: -3.6 }, { x: -12.6, z: 3.4 }, { x: -9.6, z: -12 }]),
   practice: { x: -16.5, z: 3 },
 };
 
@@ -533,7 +633,7 @@ const SLUMS: MapDef = {
 // ---------------------------------------------------------------- Train roof
 
 /**
- * Two freight trains side by side, flat out. Each car's roof is 5.6 m wide; between the two
+ * Two trains side by side, flat out (bullet trains since 2026-12-04, render/maps/train.ts). Each car's roof is 5.6 m wide; between the two
  * trains is a 3.2 m drop with planks across in three places, and between cars a narrow
  * coupling. Symmetric under a 180 degree turn (one train's car gaps are the other's mirrored).
  */
@@ -557,8 +657,33 @@ const trainWalk = (() => {
   return r;
 })();
 
+/**
+ * Bullet Train (yusef 2026-12-04: "make this a bullet train(s)"): the two trains are bullet trains
+ * now. Every TRAIN_PASS.period an oncoming bullet train screams past on the next track out, beyond
+ * the far train: off the roofs, so it never touches anyone (harmless) and it's only there for the
+ * look, the horn and the rush of air. It's a keyed mover so its timing doesn't stretch on the
+ * bigger six-player map (keys keep their ticks), and its horn (sounds) lands just before it arrives.
+ * At rest it waits far off one end; it flies past at TRAIN_PASS.speed from `go` and stays off the
+ * other end until the period comes round.
+ */
+export const TRAIN_PASS = { z: -11, from: 170, len: 140, wid: 5.2, go: 90, speed: 130, period: 14 * 60 };
+const passTicks = Math.round(((2 * TRAIN_PASS.from) / TRAIN_PASS.speed) * 60);
+export const TRAIN_PASS_MOVER: MoverDef = {
+  kind: 'passtrain', len: TRAIN_PASS.len, wid: TRAIN_PASS.wid, h: 3, closed: false, path: [], variant: 0, bump: 1, harmless: true,
+  period: TRAIN_PASS.period, offset: 0,
+  keys: [
+    { t: 0, x: TRAIN_PASS.from, z: TRAIN_PASS.z },
+    { t: TRAIN_PASS.go, x: TRAIN_PASS.from, z: TRAIN_PASS.z },
+    { t: TRAIN_PASS.go + passTicks, x: -TRAIN_PASS.from, z: TRAIN_PASS.z },
+    { t: TRAIN_PASS.period - 1, x: -TRAIN_PASS.from, z: TRAIN_PASS.z },
+  ],
+  // The horn about a second before its nose reaches the middle of the map.
+  sounds: [{ t: TRAIN_PASS.go + Math.round(((TRAIN_PASS.from - TRAIN_PASS.len / 2) / TRAIN_PASS.speed) * 60) - 60, what: 'trainPass' }],
+};
+
 const TRAIN: MapDef = {
-  id: 'train', name: 'Train', width: TRAIN_W, depth: TRAIN_D,
+  id: 'train', name: 'Bullet Train', width: TRAIN_W, depth: TRAIN_D,
+  movers: [TRAIN_PASS_MOVER],
   boxes: sym([
     { x: -9, z: -4.4, w: 6, d: 2.6, h: 2.6, kind: 'container' },
     { x: -20.4, z: -3.4, w: 1.3, d: 1.3, h: 1.7, kind: 'crate' },
@@ -884,4 +1009,211 @@ const MANSION: MapDef = {
   practice: { x: -12.6, z: 1.6 },
 };
 
-export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL, MANSION];
+
+// ---------------------------------------------------------------- Garden Maze
+
+/**
+ * Garden Maze (yusef 2026-12-04): a hedge maze that sinks into the lawn every so often, leaves the
+ * garden bare for 3 s, then a different maze grows up. Four layouts, in turn, each up for the same
+ * share of a 1:15 Blitz game (then round again for longer games).
+ *
+ * The maze is drawn on a grid with a 4 m pitch: cells (where you stand) and the lines between them
+ * (where hedges grow). In each layout below a row of the grid is a string: even rows and columns are
+ * cells, odd ones hedge lines; '#' is hedge. Only rows 0 to 6 are written; rows 7 to 12 are the
+ * first ones turned 180 degrees, so every layout is fair. Hedges never grow on a cell's middle, so
+ * spawns, respawns and power-up spots (all on cell middles) are never covered. A hedge growing up
+ * under someone pushes them out to the nearer side; it never hurts.
+ */
+export const MAZE = {
+  pitch: 4, cols: 19, rows: 13, thick: 0.8, h: 1.6,
+  /** Ticks one layout lasts, its 3 s gap included: a 75 s game split four ways. */
+  cycle: 1125,
+  /** Ticks of bare lawn between one maze sinking and the next rising. */
+  gap: 180,
+  /** The countdown: the first maze is already up through it, and its time counts from play. */
+  lead: 180,
+  /** Ticks before a maze sinks that it starts to shake and shed leaves (render; and a rustle). */
+  warn: 120,
+  /** Layout windows a round's keys run for before going round again (100 x 18.75 s, over half an hour). */
+  windows: 100,
+};
+const HALF_LAYOUTS: string[][] = [
+  // 0, Rings: three nested hedge rings around the middle, two ways through each.
+  [
+    '...................',
+    '.#######.#########.',
+    '.#...............#.',
+    '.#.#.###########.#.',
+    '.#.#...........#...',
+    '.#.#.#####.###.#.#.',
+    '.#...............#.',
+  ],
+  // 1, Lanes: long hedges across the garden, gaps staggered, long sightlines down the rows.
+  [
+    '...................',
+    '...#####...#####...',
+    '...................',
+    '##.#######.########',
+    '.......#.......#...',
+    '.....#####.........',
+    '...#.....#.....#...',
+  ],
+  // 2, Crosses: open lawn dotted with plus-shaped hedges.
+  [
+    '...................',
+    '...................',
+    '.....#...#...#.....',
+    '....###.###.###....',
+    '.....#...#...#.....',
+    '####.....#.........',
+    '.........#.........',
+  ],
+  // 3, Stairs: two long staircase hedges stepping across the garden from corner to corner.
+  [
+    '...............#...',
+    '...#####.......#...',
+    '.......#.......#...',
+    '.......##.##.......',
+    '...........#.......',
+    '...#.......#####...',
+    '...#...........#...',
+  ],
+];
+/** The four layouts, every row (13 strings of 19). */
+export const MAZE_LAYOUTS: string[][] = HALF_LAYOUTS.map((half) => [...half, ...half.slice(0, 6).reverse().map((r) => [...r].reverse().join(''))]);
+
+/** A hedge: the box it fills (four-player meters). */
+function mazeBoxes(rows: string[]): { x: number; z: number; w: number; d: number }[] {
+  const P = MAZE.pitch, C = MAZE.cols, R = MAZE.rows, t = MAZE.thick / 2;
+  const hx = ((C + 1) / 2) * P / 2, hz = ((R + 1) / 2) * P / 2; // 20, 14
+  const pos = (i: number, _n: number, half: number) => -half + P / 2 + i * (P / 2);
+  // How far a grid square reaches either way: a cell to the next hedge line (or the edge), a line its thickness.
+  const lo = (i: number, n: number, half: number) => (i % 2 ? pos(i, n, half) - t : i === 0 ? -half : pos(i, n, half) - (P / 2 - t));
+  const hi = (i: number, n: number, half: number) => (i % 2 ? pos(i, n, half) + t : i === n - 1 ? half : pos(i, n, half) + (P / 2 - t));
+  const out: { x: number; z: number; w: number; d: number }[] = [];
+  const wall = (r: number, c: number) => rows[r][c] === '#';
+  // Runs along the hedge rows (odd r) that pass at least one cell column, and down the hedge columns.
+  for (let r = 1; r < R; r += 2) {
+    for (let c = 0; c < C;) {
+      if (!wall(r, c)) { c++; continue; }
+      let e = c; while (e + 1 < C && wall(r, e + 1)) e++;
+      let cell = false; for (let k = c; k <= e; k++) if (k % 2 === 0) cell = true;
+      if (cell) { const x0 = lo(c, C, hx), x1 = hi(e, C, hx); out.push({ x: (x0 + x1) / 2, z: pos(r, R, hz), w: x1 - x0, d: 2 * t }); }
+      c = e + 1;
+    }
+  }
+  for (let c = 1; c < C; c += 2) {
+    for (let r = 0; r < R;) {
+      if (!wall(r, c)) { r++; continue; }
+      let e = r; while (e + 1 < R && wall(e + 1, c)) e++;
+      let cell = false; for (let k = r; k <= e; k++) if (k % 2 === 0) cell = true;
+      if (cell) { const z0 = lo(r, R, hz), z1 = hi(e, R, hz); out.push({ x: pos(c, C, hx), z: (z0 + z1) / 2, w: 2 * t, d: z1 - z0 }); }
+      r = e + 1;
+    }
+  }
+  return out.map((b) => ({ x: Math.round(b.x * 1000) / 1000 || 0, z: Math.round(b.z * 1000) / 1000 || 0, w: Math.round(b.w * 1000) / 1000, d: Math.round(b.d * 1000) / 1000 }));
+}
+export const MAZE_HEDGES = MAZE_LAYOUTS.map(mazeBoxes);
+
+/**
+ * Which layout is up at round tick `t` (ticks since the round's countdown began), or -1 in a gap,
+ * and the window it belongs to: `left` ticks until it sinks (or, in a gap, until the next rises).
+ */
+export function mazeAt(t: number): { layout: number; next: number; up: boolean; left: number; since: number } {
+  const M = MAZE, period = M.lead + M.windows * M.cycle;
+  t = ((t % period) + period) % period;
+  // Window n covers lead + n*cycle .. lead + (n+1)*cycle; window 0 also has the countdown before it.
+  const n = t < M.lead ? 0 : Math.min(M.windows - 1, Math.floor((t - M.lead) / M.cycle));
+  const start = n === 0 ? 0 : M.lead + n * M.cycle, end = M.lead + (n + 1) * M.cycle, drop = end - M.gap;
+  const layout = n % 4, next = (n + 1) % 4;
+  return t < drop ? { layout, next, up: true, left: drop - t, since: t - start } : { layout: -1, next, up: false, left: end - t, since: t - drop };
+}
+
+/** One keyed mover per hedge, parked far off the lawn except while its layout is up (MoverDef.once: timed from each round). */
+const MAZE_PARK = { x: 0, z: -90 };
+const mazeMovers: MoverDef[] = MAZE_HEDGES.flatMap((hedges, k) => hedges.map((b): MoverDef => {
+  const M = MAZE, period = M.lead + M.windows * M.cycle;
+  const keys: { t: number; x: number; z: number }[] = [];
+  const at = (t: number, up: boolean) => keys.push({ t, ...(up ? { x: b.x, z: b.z } : MAZE_PARK) });
+  if (k !== 0) at(0, false);
+  for (let n = k; n < M.windows; n += 4) {
+    const s = n === 0 ? 0 : M.lead + n * M.cycle, e = M.lead + (n + 1) * M.cycle - M.gap;
+    if (s > 0) at(s - 1, false);
+    at(s, true); at(e - 1, true); at(e, false);
+  }
+  if (keys[keys.length - 1].t < period - 1) at(period - 1, false);
+  return { kind: 'hedge', len: b.w, wid: b.d, h: M.h, closed: false, path: [], variant: k, once: true, period, offset: 0, keys };
+}));
+
+const GARDEN: MapDef = {
+  id: 'garden', name: 'Garden Maze', big: 1.2, width: 40, depth: 28,
+  boxes: [],
+  movers: mazeMovers,
+  duel: duelAt(18),
+  corners: [{ x: -18, z: -8 }, { x: 18, z: 8 }, { x: 6, z: -12 }, { x: -6, z: 12 }], // out of each other's sight in the first maze
+  respawns: symPts([{ x: -18, z: 0 }, { x: -18, z: -12 }, { x: -18, z: 12 }, { x: -10, z: -8 }, { x: -10, z: 8 }, { x: -6, z: 0 }, { x: -2, z: -12 }, { x: -14, z: 4 }]),
+  powerSpots: symPts([{ x: -2, z: 0 }, { x: -10, z: -4 }, { x: -6, z: 12 }]),
+  practice: { x: -14, z: 0 },
+};
+
+// ---------------------------------------------------------------- Heist
+
+/**
+ * Heist (yusef 2026-12-04): inside a bank vault. A laser grid in the middle of the floor, a
+ * pylon that throws a red laser fence out both ways to the walls, now and then powers on and
+ * slowly turns a quarter of the way round, like a revolving door: it splits the vault in two and
+ * whoever is in front of it has to keep walking. It's lethal to touch (an environment death, -1 in
+ * Blitz). Cover stops it: a player tucked behind something is in its shadow.
+ *
+ * Timed from each round: first power-on HEIST_LASER.first ticks in (with HEIST_LASER.warn of
+ * flicker before it), then one every HEIST_LASER.cycle. Each run turns it `sweep` radians, from
+ * where the last one stopped, so the runs take turns sweeping the left-right and front-back halves.
+ * The far end moves at most ~4.2 m/s (the corners): a walk (4.7) stays ahead of it.
+ */
+export const HEIST_LASER = {
+  // yusef 2026-12-04: faster and on for longer. A half turn (the whole vault, as it's a line both
+  // ways) in 12 s = 15 deg/s (was a quarter turn in 9 s = 10 deg/s); then 5 s off and 2 s of warning.
+  first: 180 + 5 * 60, warn: 120, on: 12 * 60, cycle: 19 * 60,
+  sweep: Math.PI, start: Math.PI / 4,
+  /** The pylon in the middle (its cover box is this wide) and where the beam leaves it. */
+  hub: 1.8, from: 1.35,
+  /** Half the beam's thickness: a body this close to it is caught. */
+  half: 0.05,
+};
+
+/** The laser at round tick t: off, flickering a warning, or on; and where it points (radians, a line both ways). */
+export function laserAt(t: number): { state: 'off' | 'warn' | 'on'; angle: number; run: number; u: number } {
+  const L = HEIST_LASER, g = t - L.first;
+  if (g < 0) return { state: 'off', angle: L.start, run: -1, u: 0 };
+  const n = Math.floor(g / L.cycle), u = g - n * L.cycle;
+  const a = L.start + n * L.sweep;
+  if (u < L.warn) return { state: 'warn', angle: a, run: n, u: u / L.warn };
+  if (u < L.warn + L.on) { const k = (u - L.warn) / L.on; return { state: 'on', angle: a + L.sweep * k, run: n, u: k }; }
+  return { state: 'off', angle: a + L.sweep, run: n, u: 0 };
+}
+
+/** The pylon: cover in the middle that never moves; a once mover only so the laser can be timed from the round (moverPhase). */
+export const LASER_HUB: MoverDef = {
+  kind: 'laserhub', len: HEIST_LASER.hub, wid: HEIST_LASER.hub, h: 1.6, closed: false, path: [], once: true, variant: 0,
+  period: 6 * 60 * 60 * 60, offset: 0, keys: [{ t: 0, x: 0, z: 0 }],
+};
+
+const HEIST: MapDef = {
+  id: 'heist', name: 'Heist', big: 1.2, width: 40, depth: 26,
+  boxes: sym([
+    { x: -8.4, z: -4.6, w: 2.4, d: 1.4, h: 1.5, kind: 'gold' }, // a pallet of gold bars
+    { x: -13.6, z: 3.8, w: 1.4, d: 2.6, h: 1.6, kind: 'cart' }, // a cash cart
+    { x: -4.4, z: 7.4, w: 2.6, d: 1.2, h: 1.5, kind: 'cash' }, // shrink-wrapped bricks of notes
+    { x: -16.8, z: -7.4, w: 1.4, d: 1.4, h: 1.6, kind: 'safe' },
+    { x: -5.6, z: -11.6, w: 4.4, d: 1.2, h: 2.6, kind: 'deposit' }, // safe deposit boxes on the back wall
+    { x: -13.8, z: 11.6, w: 1.2, d: 1.2, h: 1.6, kind: 'safe' },
+  ]).map((b) => (b.kind === 'deposit' && b.z > 0 ? { ...b, kind: 'teller', h: 1.5 } : b)),
+  movers: [LASER_HUB],
+  duel: duelAt(17),
+  corners: [{ x: -18.4, z: -11.4 }, { x: 18.4, z: 11.4 }, { x: 7, z: -11.4 }, { x: -7, z: 11.4 }], // out of each other's sight at the start
+  respawns: symPts([{ x: -17, z: 0 }, { x: -17.6, z: -10.6 }, { x: -17.6, z: 10.6 }, { x: -10, z: -9.6 }, { x: -10.6, z: 8.6 }, { x: -6, z: 0 }, { x: 0, z: -8 }, { x: -12, z: -2 }]),
+  powerSpots: symPts([{ x: 0, z: -5 }, { x: -10.4, z: 0.4 }, { x: -9, z: 11 }]),
+  practice: { x: -14, z: 0 },
+};
+
+export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL, MANSION, GARDEN, HEIST];

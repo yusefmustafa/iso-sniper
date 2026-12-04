@@ -15,10 +15,10 @@ const { execFileSync } = require('child_process');
 const URL = process.env.URL || 'http://localhost:5181/reel.html';
 const OUT = path.join(__dirname, '..', 'public', 'reel');
 const TMP = path.join(require('os').tmpdir(), 'sf-reel');
-const MAPS = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'slums', 'train', 'temple', 'west', 'lab', 'pool', 'mansion'];
-const FFA = new Set(['concert', 'airport', 'slums']); // a few four-way free-for-alls among the duels
+const MAPS = ['range', 'barn', 'highway', 'highrise', 'concert', 'airport', 'diner', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', 'garden', 'heist'];
+const FFA = new Set(['concert', 'airport']); // a few four-way free-for-alls among the duels
 const FPS = 30, CLIP = 8, SEEDS = 8, SCOUT = 45, W = 1920, H = 1080; // drawn at 1080p; phones get a 540p copy
-const WEIGHT = { kill: 10, pickup: 3, blast: 3, phase: 2, shieldBreak: 3, tripped: 3, railWindup: 2, roll: 0.6, shot: 1 };
+const WEIGHT = { trainPass: 8, kill: 10, pickup: 3, blast: 3, phase: 2, shieldBreak: 3, tripped: 3, railWindup: 2, roll: 0.6, shot: 1 };
 const only = process.argv.slice(2);
 
 /**

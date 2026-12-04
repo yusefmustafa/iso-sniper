@@ -1,4 +1,7 @@
 import { accuracy, kd, loadCareer, recordText, rivalOf, type Career, type MatchSummary } from '../career';
+import { PALETTE } from '../colors';
+import { skinName } from '../skins';
+import { nextUnlock, unlockedBetween } from '../unlocks';
 import { escapeHtml } from '../net/names';
 import { canShareFile, careerCard, copyImage, download, matchCard, shareFile, type CardWho } from '../replay/card';
 import { siteUrl } from '../replay/brand';
@@ -118,17 +121,24 @@ export class PostMatchPanel {
       const f = this.file();
       if (!f) return;
       const r = await shareFile(f, this.shareText());
+      if (this.job !== job) return;
       if (r === 'failed') { download(this.reel!.blob, f.name); this.hint = 'Saved instead. Drop the video into a Discord chat to share it.'; }
     } else if (id === 'card' || id === 'copycard' || id === 'savecard') {
+      let card: Blob;
       try {
-        this.card ??= await matchCard(job.who, job.summary, job.career, this.reel?.poster ?? null);
-      } catch { this.hint = 'Could not draw the card.'; this.draw(); return; }
+        card = this.card ?? await matchCard(job.who, job.summary, job.career, this.reel?.poster ?? null);
+      } catch { if (this.job === job) { this.hint = 'Could not draw the card.'; this.draw(); } return; }
+      // Left or started another match while it drew: it belongs to that old match, not to whatever is showing now.
+      if (this.job !== job) return;
+      this.card = card;
       const f = new File([this.card], `snipefight-${stamp()}.png`, { type: 'image/png' });
       if (id === 'card' && canShareFile(f)) {
         const r = await shareFile(f, this.shareText());
         if (r !== 'failed') return;
       }
-      if (id !== 'savecard' && await copyImage(this.card)) this.hint = 'Card copied. Paste it into Discord with Ctrl+V (⌘V on a Mac).';
+      const copied = id !== 'savecard' && await copyImage(this.card);
+      if (this.job !== job) return;
+      if (copied) this.hint = 'Card copied. Paste it into Discord with Ctrl+V (⌘V on a Mac).';
       else { download(this.card, f.name); this.hint = 'Card saved. Drop it into a Discord chat to share it.'; }
     } else if (id === 'retry') {
       this.start(job);
@@ -162,11 +172,18 @@ export class PostMatchPanel {
     const c = job.career;
     const foe = c && m.versus.length === 1 ? rivalOf(c, m.versus[0].name) : null;
     const career = c ? `<p class="pm-career">Career ${recordText(c)} · ${c.kills} kills${foe ? ` · vs ${escapeHtml(foe.name)} ${recordText(foe)}` : ''}</p>` : '';
+    // Character unlocks (dev): anyone this match opened up, then how far to the next one.
+    const before = c ? c.kills - m.kills : 0;
+    const fresh = c ? unlockedBetween(before, c.kills) : [];
+    const ci = Math.max(0, PALETTE.findIndex((p) => p.hex === job.who.color));
+    const next = c ? nextUnlock(c.kills) : null;
+    const unlocks = fresh.map((id) => `<div class="pm-unlock"><img src="skins/${id}-${ci}.webp" alt="" /><div><b>New character unlocked</b><span>${escapeHtml(skinName(id))}</span><small>Pick it in Your look on the menu</small></div></div>`).join('')
+      + (next ? `<p class="pm-next">Next: ${escapeHtml(skinName(next.skin))} at ${next.kills} kills (${next.kills - (c?.kills ?? 0)} to go)</p>` : '');
     this.root.innerHTML = `<div class="pm-reel">${reel}</div>
       <div class="pm-side"><p class="eyebrow">Highlights</p>
         <div class="pm-btns">${clipBtns}${cardBtns}</div>
         ${this.hint ? `<p class="pm-hint">${escapeHtml(this.hint)}</p>` : ''}
-        ${career}</div>`;
+        ${unlocks}${career}</div>`;
   }
 }
 

@@ -24,7 +24,7 @@ html, body { margin: 0; background: #0d0d0e; }
 .logo { width: 600px; filter: drop-shadow(0 5px 0 rgba(0,0,0,0.4)); }
 .logo .sf-logo { display: block; width: 100%; height: auto; color: #f4f4f4; }
 .logo .sf-logo .l { fill: currentColor; }
-.logo .sf-logo .ret path { fill: #e8202a; }
+.logo .sf-logo .ret path, .logo .sf-logo .alpha { fill: #e8202a; }
 .tag { margin-top: 22px; font-weight: 600; font-size: 28px; color: #c8c8cc; }
 .lobby { margin-top: 40px; display: inline-flex; align-items: center; gap: 18px; align-self: flex-start;
   padding: 16px 26px 16px 22px; border-radius: 999px; background: rgba(18, 18, 20, 0.88); border: 2px solid rgba(232, 32, 42, 0.6);

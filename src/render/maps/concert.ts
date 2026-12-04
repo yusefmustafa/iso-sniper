@@ -3,6 +3,7 @@ import type { Box } from '../../sim/types';
 import { beamCone, canvasTex, css, floorMesh, glowSprite, Kit, lightPool, rng, speckle } from './kit';
 import { shade } from './props';
 import type { ThemeFn } from './theme';
+import { rigRenderer } from './rig';
 
 /**
  * Concert: the pit of an open-air festival at night. The stage glows up the back with a
@@ -251,13 +252,17 @@ export const concert: ThemeFn = (ctx) => {
     group.add(m); lasers.push(m);
   }
   // A soft white wash over the field so the fight reads between the sweeping colors.
-  for (const [x, z] of [[-11, -5], [11, 5], [-11, 6], [11, -6], [0, 0]] as const) group.add(lightPool(x, z, 9, 0xfff0e0, 0.1, 0.025));
+  const washes = ([[-11, -5], [11, 5], [-11, 6], [11, -6], [0, 0]] as const).map(([x, z]) => { const p = lightPool(x, z, 9, 0xfff0e0, 0.1, 0.025); group.add(p); return p; });
+  // The lighting rig over the field, which comes down mid-round (sim/maps.ts RIG).
+  const rig = rigRenderer(group, low);
   // Soft glow at the foot of the screen and a haze over the stage.
   group.add(lightPool(0, SZ + 2, 14, 0xff3a8a, 0.18, 1.76));
 
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
   const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
   return {
+    mover: (m, i) => rig.mover(m, i) ?? new THREE.Group(),
+    rumble: () => rig.rumble(),
     look: { bg: 0x0a0814, fog: [0x140e26, 50, 115], hemi: [0xb8b0e8, 0x2a2438, 1.35], sun: [0xc8d0ff, 1.6], sunPos: [-10, 26, 14], exposure: 1.3, fpsBg: 0x16102a },
     update: (f) => {
       const t = f.time, beat = t * (128 / 60) * Math.PI * 2;
@@ -281,6 +286,11 @@ export const concert: ThemeFn = (ctx) => {
         (h.beam.material as THREE.ShaderMaterial).uniforms.uColor.value.setHex(col);
         (h.pool.material as THREE.MeshBasicMaterial).color.setHex(col);
       }
+      // The rig: and while it comes down, the house lights stutter.
+      rig.update(f);
+      const fl = rig.flicker(), dim = fl > 0 && Math.sin(t * 47) * Math.sin(t * 13) > 0;
+      for (const w of washes) (w.material as THREE.MeshBasicMaterial).opacity = dim ? 0.03 : 0.1;
+      for (const h of heads) h.beam.visible = !dim;
       lasers.forEach((l, i) => { l.rotation.z = Math.sin(t * 0.8 + i * 0.4) * 1.1; l.rotation.x = 0.7 + Math.sin(t * 0.6 + i) * 0.25; l.visible = Math.sin(t * 0.9) > -0.2; });
     },
   };

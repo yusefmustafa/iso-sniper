@@ -3,7 +3,7 @@ import { blocksShots, concealed, defaultArena, MAP_ORDER, MAPS, PRACTICE_MAPS, r
 import { createGame, resetRound, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
-import { CREEK, HELI, POOL_HALL } from '../src/sim/maps';
+import { BAG_THROWS, BAGS, CREEK, HELI, POOL_HALL } from '../src/sim/maps';
 import { cellIndex, flowTo, navGrid } from '../src/bot/nav';
 import { hashState, cloneState } from '../src/net/snapshot';
 import { emptyCommand, MAP_IDS, cleanRules, type Arena, type MoverDef } from '../src/sim/types';
@@ -85,14 +85,15 @@ describe('maps', () => {
         const until = Math.max(1400, ...a.movers.map((m) => (m.once ? 3000 : m.period))); // a once-a-round mover is at rest long before its period ends
         for (let t = 0; t < until; t += 3) {
           updateMovers(a, t);
+          // (Checked first, asserted only on a miss: the Garden Maze has ~70 hedges.)
           for (const b of a.boxes.slice(a.moverBase)) {
             for (const p of points) {
               const cx = Math.max(b.x - b.w / 2, Math.min(p.x, b.x + b.w / 2)), cz = Math.max(b.z - b.d / 2, Math.min(p.z, b.z + b.d / 2));
-              expect(Math.hypot(p.x - cx, p.z - cz) > R + 0.3, `${map.id} mover over ${p.x},${p.z} at ${t}`).toBe(true);
+              if (Math.hypot(p.x - cx, p.z - cz) <= R + 0.3) expect.fail(`${map.id} mover over ${p.x},${p.z} at ${t}`);
             }
             for (const f of fixed) {
               const hit = Math.abs(f.x - b.x) < (f.w + b.w) / 2 + 0.9 && Math.abs(f.z - b.z) < (f.d + b.d) / 2 + 0.9;
-              expect(hit, `${map.id} mover near ${f.kind} at ${t}`).toBe(false);
+              if (hit) expect.fail(`${map.id} mover near ${f.kind} at ${t}`);
             }
           }
         }
@@ -119,7 +120,7 @@ describe('maps', () => {
           expect(blocksShots(b)).toBe(true);
           expect(b.h, `${map.id} ${b.kind} at ${b.x},${b.z} is ${b.h} m`).toBeGreaterThanOrEqual(TALL_COVER);
         }
-        for (const m of map.movers ?? []) expect(m.h, `${map.id} ${m.kind}`).toBeGreaterThanOrEqual(TALL_COVER);
+        for (const m of (map.movers ?? []).filter((m) => !m.ghost)) expect(m.h, `${map.id} ${m.kind}`).toBeGreaterThanOrEqual(TALL_COVER);
       });
 
       it('practice sets up there with every pad in the clear', () => {
@@ -289,6 +290,40 @@ describe('maps', () => {
     expect(g.score[0]).toBe(0);
   });
 
+  // yusef 2026-12-04: the Airport's middle lacked character, and the circling carts had to go.
+  it('Airport: the carousel throws a suitcase pair every 8 s down lanes clear of spawns, and they aren\'t cover', () => {
+    for (const players of [2, 6]) {
+      const a = defaultArena(players, 'airport');
+      const s = a.width / 46;
+      expect(a.movers!.every((m) => m.kind === 'bag' && m.ghost)).toBe(true);
+      // Throws land every BAGS.every ticks, two at a time (a lane and its twin turned 180 degrees).
+      const flying = (t: number) => a.movers!.filter((m) => moverMoving(m, t) && Math.abs(moverAt(m, t).x) < a.width / 2).length;
+      const starts: number[] = [];
+      for (let t = 1; t < 4 * BAGS.every + BAGS.first; t++) if (flying(t) && !flying(t - 1)) starts.push(t);
+      expect(starts[0]).toBe(BAGS.first);
+      for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i - 1]).toBe(BAGS.every);
+      for (const t of starts) expect(flying(t + 2)).toBe(2);
+      // Spawns, respawns, start corners and power-up spots sit well off every lane.
+      const pts = [...a.spawns, ...a.respawns, ...(a.powerSpots ?? []), ...defaultArena(4, 'airport').spawns.map((p) => ({ x: p.x * s, z: p.z * s }))];
+      for (const l of BAG_THROWS.flat()) {
+        const fx = l.from.x * s, fz = l.from.z * s, len = l.len * s;
+        for (const p of pts) {
+          const u = Math.max(0, Math.min(len, (p.x - fx) * l.dir.x + (p.z - fz) * l.dir.z));
+          expect(Math.hypot(p.x - fx - l.dir.x * u, p.z - fz - l.dir.z * u), `${p.x},${p.z}`).toBeGreaterThan(2);
+        }
+      }
+      // Shots fly over the belt and a flying suitcase, but not through the island; nobody walks on the belt.
+      updateMovers(a, starts[0] + 10);
+      expect(rayToWorld(a, -2.8 * s, 4 * s, 0, -1, 8 * s)).toBeLessThan(4 * s);
+      expect(rayToWorld(a, -4.0 * s, 4 * s, 0, -1, 8 * s)).toBeGreaterThan(7.9 * s);
+      const at = moverAt(a.movers![0], starts[0] + 10);
+      expect(rayToWorld(a, at.x - 3, at.z, 1, 0, 6)).toBeGreaterThan(5.9);
+      const p = { x: -4 * s, z: 0.3 * s };
+      resolveCircle(a, p, 0.4);
+      expect(Math.abs(p.x) > 4.6 * s || Math.abs(p.z) > 1.75 * s).toBe(true);
+    }
+  });
+
   it('a wrestler comes through the ropes every 15 s, the lanes and directions taking turns', () => {
     const a = defaultArena(2, 'ring');
     const ms = a.movers!.filter((m) => m.kind === 'bull');
@@ -334,9 +369,9 @@ describe('maps', () => {
     expect(moverAt(win, f.t + FIGHT.out - 1).x * f.d).toBeLessThan(-a.width / 2 + 3);
   });
 
-  it('the lighting rig drops onto the mat mid-round, kills whoever is under it, and stays as cover', async () => {
+  it('the Concert lighting rig drops onto the field mid-round, kills whoever is under it, and stays as cover', async () => {
     const { RIG } = await import('../src/sim/maps');
-    const g = createGame({ seed: 5, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'ring' } });
+    const g = createGame({ seed: 5, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'concert' } });
     g.phase = 'playing';
     const rig = g.arena.movers!.find((m) => m.kind === 'truss')!;
     const land = rig.keys![2];
@@ -433,6 +468,24 @@ describe('maps', () => {
       expect(heard.filter((h) => h.startsWith('clack')), heard.join(' ')).toHaveLength(3); // the 3 and the 11, then the 8
       expect(heard.some((h) => h.startsWith('cushion'))).toBe(true);
     });
+  });
+
+  it('the Bullet Train\'s oncoming train stays off the roofs, flies by fast and sounds its horn once a pass', () => {
+    for (const players of [2, 6]) {
+      const a = defaultArena(players, 'train');
+      const m = a.movers!.find((v) => v.kind === 'passtrain')!;
+      expect(m.harmless).toBe(true);
+      let horns = 0, fastest = 0;
+      for (let t = 0; t < m.period; t++) {
+        const at = moverAt(m, t), was = moverAt(m, t - 1);
+        expect(Math.abs(at.z) - at.d / 2).toBeGreaterThan(a.depth / 2); // beyond the far train, never on the play floor
+        if (Math.abs(at.x - was.x) < 50) fastest = Math.max(fastest, Math.abs(at.x - was.x) * 60);
+      }
+      const g = createGame({ seed: 3, players, rules: { mode: 'hp', hp: 3, minutes: 5, map: 'train' } });
+      for (let i = 0; i < 2 * m.period; i++) { step(g, [...Array(players)].map(() => emptyCommand())); horns += g.events.filter((e) => e.type === 'mover' && e.what === 'trainPass').length; }
+      expect(horns).toBeGreaterThanOrEqual(1); // none while the countdown holds play
+      expect(fastest).toBeGreaterThan(100); // m/s
+    }
   });
 
   it('players never end up inside a drop', () => {

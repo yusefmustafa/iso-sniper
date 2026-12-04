@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Box, MoverDef } from '../../sim/types';
 import { moverAt, moverPhase } from '../../sim/arena';
-import { BULL_Z, FIGHT, RIG, RING_SHOW, RUN_TICKS, ringPose } from '../../sim/maps';
+import { BULL_Z, FIGHT, RING_SHOW, RUN_TICKS, ringPose } from '../../sim/maps';
 import { canvasTex, css, floorMesh, glowSprite, Kit, lightPool, rng, softGlow, speckle } from './kit';
 
 import { shade } from './props';
@@ -192,53 +192,6 @@ function cardGirl() {
     card.add(m);
   }
   return { obj, hips, torso, legs, arms, card };
-}
-
-/**
- * A section of the lighting rig (sim/maps.ts RIG): a box truss with lamps clamped along its top
- * chord and a black SNIPEFIGHT banner laced down both faces, so lying on the mat it reads as the
- * solid wall it is. Long along x, its bottom at y 0.
- */
-function trussSection() {
-  const obj = new THREE.Group();
-  const k = new Kit(obj);
-  const L = RIG.len, H = RIG.h, Wd = RIG.wid, STEEL = 0xc4c8d0;
-  for (const y of [0.06, H - 0.06]) for (const z of [-1, 1]) k.rod(0, y, z * (Wd / 2 - 0.05), 0.045, L, STEEL, { mat: 'metal', seg: 8 });
-  const n = 7, step = L / n;
-  for (let i = 0; i <= n; i++) {
-    const x = -L / 2 + i * step;
-    for (const z of [-1, 1]) k.box(x, 0.06, z * (Wd / 2 - 0.05), 0.05, H - 0.12, 0.05, STEEL, { mat: 'metal' }); // uprights
-    k.box(x, H - 0.08, 0, 0.05, 0.05, Wd - 0.1, STEEL, { mat: 'metal' });
-    if (i < n) for (const z of [-1, 1]) k.atR(x + step / 2, H / 2, z * (Wd / 2 - 0.05), 0, 0, (i % 2 ? 1 : -1) * Math.atan2(H - 0.12, step), () => k.box(0, -Math.hypot(H - 0.12, step) / 2, 0, 0.04, Math.hypot(H - 0.12, step), 0.04, STEEL, { mat: 'metal' }));
-  }
-  // Lamps on the top chord, cans tipped out to either side.
-  for (let i = 0; i < 4; i++) {
-    const x = -L / 2 + L * (i + 0.5) / 4, z = i % 2 ? 1 : -1;
-    k.box(x, H, 0, 0.08, 0.12, 0.08, 0x2a2a30, { mat: 'metal' }); // the clamp
-    k.atR(x, H + 0.22, z * 0.1, z * 0.7, 0, 0, () => {
-      k.cyl(0, -0.16, 0, 0.13, 0.36, 0x18181c, { seg: 12, mat: 'satin' }); // the can
-      k.cyl(0, 0.2, 0, 0.11, 0.02, 0xfff1c8, { seg: 12, mat: 'glow' }); // its lens
-    });
-  }
-  k.flush();
-  // The banner, both faces.
-  const tex = canvasTex(1024, 256, (g, w, h) => {
-    g.fillStyle = '#0e0e12'; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#c8202c'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10);
-    const sc = (w * 0.7) / LOGO_W;
-    g.save(); g.translate(w * 0.15, h / 2 - (LOGO_H * sc) / 2); g.scale(sc, sc);
-    LOGO_PATHS().forEach((d, i) => { g.fillStyle = i < 5 ? '#f2f2f2' : '#ff4650'; g.fill(new Path2D(d)); });
-    g.restore();
-  });
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
-  for (const z of [-1, 1]) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(L - 0.2, H - 0.3), mat);
-    m.position.set(0, H / 2, z * (Wd / 2 - 0.08));
-    if (z < 0) m.rotation.y = Math.PI;
-    m.castShadow = true;
-    obj.add(m);
-  }
-  return obj;
 }
 
 const DROP = 1.4; // the ring is this far above the arena floor
@@ -501,20 +454,7 @@ export const ring: ThemeFn = (ctx) => {
   });
   // The Bull and his tag partner, The Surge.
   const views: (ReturnType<typeof bull> & { m: MoverDef; i: number; was: string })[] = [];
-  // The lighting rig: hidden up in the dark until it starts to go, then it falls and stays.
-  const rigs: { obj: THREE.Group; m: MoverDef; i: number; warn: THREE.Mesh; sparks: { s: THREE.Sprite; t: number; x: number; vy: number }[]; down: boolean }[] = [];
   const mover = (m: MoverDef, i: number) => {
-    if (m.kind === 'truss') {
-      const obj = trussSection();
-      obj.visible = false;
-      const warn = new THREE.Mesh(new THREE.PlaneGeometry(RIG.len + 0.6, RIG.wid + 0.6), new THREE.MeshBasicMaterial({ color: 0xff2a20, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
-      warn.rotation.x = -Math.PI / 2;
-      warn.renderOrder = 3;
-      group.add(warn);
-      const sparks = Array.from({ length: 10 }, () => { const sp = glowSprite(0, 0, 0, 0.3, 0xffd27a, 0); group.add(sp); return { s: sp, t: -1, x: 0, vy: 0 }; });
-      rigs.push({ obj, m, i, warn, sparks, down: false });
-      return obj;
-    }
     if (m.kind !== 'bull') return new THREE.Group();
     const v = { ...bull(m.variant ?? 0), m, i, was: 'off' };
     views.push(v);
@@ -665,45 +605,6 @@ export const ring: ThemeFn = (ctx) => {
           }
         }
       }
-      // The lighting rig: it sways and sparks up above while the mat under it flashes, then drops.
-      for (const g of rigs) {
-        const now = f.movers?.[g.i];
-        if (now?.kind === g.m.kind) g.m = now;
-        const ks = g.m.keys!, land = ks[2], p = moverPhase(g.m, f.tick), hit = land.t;
-        const warnK = (p - (hit - RIG.warn)) / RIG.warn; // 0..1 through the warning
-        const shown = warnK >= 0;
-        g.obj.visible = shown;
-        const down = p >= hit;
-        if (down && !g.down && p - hit < 30) { slam = 1; for (let i = 0; i < 14; i++) { const dd = dust[dustI++ % dust.length]; dd.life = 0; dd.x = land.x + (r() - 0.5) * RIG.len; dd.z = land.z + (r() - 0.5) * 1.6; dd.vx = (r() - 0.5) * 3; dd.vz = (dd.z - land.z) * 3; dd.vy = 0.8 + r() * 1.4; } }
-        g.down = down;
-        (g.warn.material as THREE.MeshBasicMaterial).opacity = shown && !down ? 0.25 + 0.3 * Math.max(0, Math.sin(f.time * (8 + warnK * 18))) : 0;
-        g.warn.position.set(land.x, 0.03, land.z);
-        if (!shown) continue;
-        g.obj.position.set(land.x, 0, land.z);
-        g.obj.rotation.set(0, 0, 0);
-        if (down) { g.obj.rotation.z = (g.m.variant ? 1 : -1) * 0.02; continue; } // lies where it fell
-        const fall = (p - (hit - RIG.drop)) / RIG.drop;
-        if (fall < 0) {
-          // Hanging, creaking: a sway that grows, one end slipping.
-          g.obj.position.y = RIG.hang;
-          g.obj.rotation.x = Math.sin(f.time * 3.1) * 0.05 * warnK;
-          g.obj.rotation.z = (g.m.variant ? 1 : -1) * 0.12 * warnK * warnK;
-          for (const sp of g.sparks) {
-            if (sp.t < 0 && r() < 0.03 + warnK * 0.1) { sp.t = 0; sp.x = land.x + (r() - 0.5) * RIG.len; sp.vy = r() * 1.5; }
-          }
-        } else {
-          g.obj.position.y = RIG.hang * (1 - fall * fall);
-          g.obj.rotation.z = (g.m.variant ? 1 : -1) * 0.12 * (1 - fall);
-        }
-      }
-      for (const g of rigs) for (const sp of g.sparks) {
-        if (sp.t < 0) continue;
-        sp.t += f.dt;
-        const y = RIG.hang - 0.1 + sp.vy * sp.t - 9 * sp.t * sp.t;
-        if (y < 0) { sp.t = -1; (sp.s.material as THREE.SpriteMaterial).opacity = 0; continue; }
-        sp.s.position.set(sp.x, y, (g.m.keys![2].z) + (sp.t * 0.6));
-        (sp.s.material as THREE.SpriteMaterial).opacity = 1 - sp.t;
-      }
       // The card girl: shows the card round while the round starts, tosses it into the crowd, strolls out.
       if (phase >= 0) {
         const p = phase, end = G.toss + ((hz + 0.8) / G.walk) * 60;
@@ -765,7 +666,7 @@ export const ring: ThemeFn = (ctx) => {
         }
         // The ground shakes while he's on the mat, and hard as he comes through the ropes.
         slam = Math.max(0, slam - f.dt * 2.5);
-        rumbleNow = anyOnMat ? Math.max(0.5, slam) : slam; // the rig coming down shakes it too
+        rumbleNow = anyOnMat ? Math.max(0.5, slam) : 0;
         const next = phase >= 0 ? nextAct(phase) : null;
         for (const l of lanes) {
           const on = next && next.side === l.side ? next : null;

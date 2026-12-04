@@ -10,8 +10,9 @@ import { GameRenderer, setPlayerColors } from '../render/scene';
 
 const cfg: Config = { ...config, pickupFirstDelay: 3, pickupInterval: 6, pickupMax: 2, powerups: 1 };
 const renderer = new GameRenderer(document.querySelector<HTMLCanvasElement>('#game')!);
-renderer.attract = true; // the slow broadcast camera
+renderer.attract = !location.search.includes('cam=game'); // the slow broadcast camera (?cam=game: the in-match camera, for screenshots)
 renderer.viewer = null;
+if (location.search.includes('cam=wide')) renderer.shotZoom = 30;
 
 let state: GameState | null = null;
 let prev: { x: number; z: number }[] = [];
@@ -50,6 +51,7 @@ const COLORS = { 2: [0, 7], 4: [0, 7, 1, 4] } as Record<number, number[]>;
       }
       for (const e of g.events) {
         if (e.type === 'eliminated') moments.push({ tick: g.tick, type: e.type, kill: e.by !== e.player });
+        else if (e.type === 'mover' && e.what === 'trainPass') moments.push({ tick: g.tick + cfg.tickRate, type: 'trainPass' }); // it goes by about a second after its horn
         else if (['shot', 'pickup', 'roll', 'blast', 'phase', 'shieldBreak', 'tripped', 'railWindup'].includes(e.type)) moments.push({ tick: g.tick, type: e.type });
       }
     }

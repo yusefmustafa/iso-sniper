@@ -18,9 +18,10 @@ import { curve } from './ninja';
  *   alien:    the classic big-head grey: huge black eyes, thin neck, long fingers, a flight suit in your color.
  * Every skin wears the player's color in a big readable piece (hat band, bandana, suit, robe, shirt...)
  * so teams and colors still read at game zoom, and a small glowing comm bead (the Rail Gun charge glow).
+ *   ratking:  a big sewer rat in a royal robe and cape in your color, ermine trim, a gold crown, a long pink tail.
  * Model space as in character.ts: +X forward, +Y up, +Z the character's right.
  */
-export const SKIN_VARIANTS = ['cowboy', 'ape', 'hobo', 'santa', 'wizard', 'fishbowl', 'farmer', 'dino', 'alien'] as const;
+export const SKIN_VARIANTS = ['cowboy', 'ape', 'hobo', 'santa', 'wizard', 'fishbowl', 'farmer', 'dino', 'alien', 'ratking'] as const;
 export type SkinVariant = (typeof SKIN_VARIANTS)[number];
 
 type Bones = {
@@ -719,6 +720,81 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     });
     add(u, ball(0.062, 0.058, 0.062, 10, 8), team, [-0.005, S + 0.04, 0.23]);
     add(u, ball(0.062, 0.058, 0.062, 10, 8), team, [-0.005, S + 0.04, -0.23]);
+  } else if (V === 'ratking') {
+    // ---------- The Rat King: a big sewer rat in a royal robe and cape in your color with ermine trim, a gold crown
+    // between his ears, a pointed snout with whiskers and buck teeth, and a long bare pink tail.
+    const fur = std(0x6f6760, 0.92, 0, { flatShading: true });
+    const furDk = std(0x544d48, 0.92, 0, { flatShading: true });
+    const pink = std(0xd99aa0, 0.6);
+    const ermine = std(0xf1ede4, 0.9);
+    const gold = metal(0xd8a93a, 0.28);
+    const jewel = std(0xd01a2a, 0.2, 0, { emissive: new THREE.Color(0x900010), emissiveIntensity: 0.5 });
+    const tooth = std(0xf2e6b8, 0.4);
+    const whisker = std(0x2a2624, 0.6);
+    const eyeM = std(0x08090a, 0.08, 0.3);
+    const crease = std(0xc4848c, 0.6);
+    // The robe in your color, open down the front over his furry belly, with an ermine edge.
+    add(u, tp(-PI, PI, 0.97, 1.625, 0, 0), team);
+    add(u, tp(-0.32, 0.32, 0.98, 1.5, 0.006, 0.006, 0, 0.006), fur);
+    for (const sd of [-1, 1]) {
+      add(u, tp(sd > 0 ? 0.3 : -0.42, sd > 0 ? 0.42 : -0.3, 0.97, 1.56, 0.012, 0.01), ermine);
+      for (const y of [1.08, 1.24, 1.4]) add(u, ball(0.007, 0.012, 0.007, 5, 4), dark, torsoAt(P, sd * 0.36, y, 0.02));
+    }
+    // The ermine mantle over the shoulders, spotted.
+    add(u, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu), y = lerp(1.63, 1.47, vv); return torsoAt(P, a, y, o + 0.03 + 0.035 * vv); }, 26, 4, 0, 0.014, true), ermine);
+    for (let k = 0; k < 12; k++) { const a = -PI + (k + 0.5) * PI / 6; add(u, ball(0.008, 0.014, 0.008, 5, 4), dark, torsoAt(P, a, 1.5 + 0.04 * (k % 2), 0.068 - 0.012 * (k % 2))); }
+    // The royal cape down the back to mid-thigh, flaring, hemmed in ermine.
+    const capeAt = (uu: number, vv: number, o: number): V3 => { const a = lerp(PI - 1.35, PI + 1.35, uu), y = lerp(1.52, 0.62, vv); return torsoAt(P, a, y, o + 0.04 + 0.13 * vv * vv + 0.02 * Math.sin(uu * PI * 5) * vv); };
+    add(u, patch(capeAt, 18, 10, 0, 0.012), team);
+    add(u, patch((uu, vv, o) => capeAt(uu, lerp(0.93, 1.0, vv), o + 0.004), 18, 1, 0, 0.016), ermine);
+    // Head: a furry skull, a long pointed snout with a pink nose, buck teeth, whiskers, beady eyes, big round ears.
+    add(u, taper(0.06, 0.075, 0.12, 12), fur, [0.01, 1.6, 0]);
+    add(h, ball(0.1, 0.098, 0.092, 16, 12), fur, at(0, 0.005, 0));
+    add(h, taper(0.022, 0.075, 0.17, 12).rotateZ(-PI / 2), fur, at(0.12, -0.025, 0));
+    add(h, ball(0.065, 0.03, 0.06, 10, 6), furDk, at(0.1, -0.06, 0)); // chin
+    add(h, ball(0.022, 0.019, 0.024, 8, 6), pink, at(0.207, -0.022, 0)); // nose
+    for (const sd of [-1, 1]) {
+      add(h, rbox(0.012, 0.03, 0.013, 0.004), tooth, at(0.18, -0.058, sd * 0.008)); // buck teeth
+      add(h, ball(0.014, 0.016, 0.012, 8, 6), eyeM, at(0.085, 0.032, sd * 0.052));
+      add(h, ball(0.004, 0.004, 0.004, 4, 3), ermine, at(0.096, 0.038, sd * 0.054)); // eye glint
+      // Big round ears: fur outside, pink inside.
+      add(h, ball(0.016, 0.062, 0.056, 10, 8), fur, at(-0.015, 0.1, sd * 0.078), [sd * 0.45, 0.35 * sd, 0]);
+      add(h, ball(0.008, 0.046, 0.04, 10, 8), pink, at(-0.003, 0.1, sd * 0.082), [sd * 0.45, 0.35 * sd, 0]);
+      for (const k of [-1, 0, 1]) add(h, cable([at(0.175, -0.03, sd * 0.03), at(0.19, -0.03 + k * 0.012, sd * 0.09), at(0.2, -0.035 + k * 0.03, sd * 0.15)], 0.0018, 3), whisker);
+    }
+    add(h, ball(0.013, 0.013, 0.013, 8, 6), glow, at(-0.01, -0.035, 0.092));
+    // The crown: a gold band between the ears with five points, a red jewel at the front, a velvet cap in your color.
+    const CR = 0.062, cy = 0.085;
+    add(h, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu); return [hc[0] + 0.005 + (CR + o) * Math.cos(a), hc[1] + cy + lerp(0, 0.04, vv), hc[2] + (CR + o) * Math.sin(a)]; }, 20, 1, 0, 0.008, true), gold);
+    add(h, ball(CR - 0.004, 0.035, CR - 0.004, 12, 6), team, at(0.005, cy + 0.035, 0));
+    for (let k = 0; k < 5; k++) { const a = k * 2 * PI / 5; add(h, taper(0, 0.016, 0.05, 4), gold, [hc[0] + 0.005 + CR * Math.cos(a), hc[1] + cy + 0.06, hc[2] + CR * Math.sin(a)]); add(h, ball(0.008, 0.008, 0.008, 6, 4), gold, [hc[0] + 0.005 + CR * Math.cos(a), hc[1] + cy + 0.087, hc[2] + CR * Math.sin(a)]); }
+    add(h, ball(0.012, 0.014, 0.008, 8, 6), jewel, at(0.005 + CR + 0.006, cy + 0.02, 0));
+    // The tail: bare and pink, from under the cape back and down to the floor, curling to one side.
+    const tailPath = (t: number): V3 => { const drop = Math.min(1, t / 0.7), curl = Math.max(0, t - 0.65) / 0.35; return [-0.16 - 0.75 * Math.min(t, 0.7) - 0.12 * Math.sin(curl * 2.2), Math.max(0.03, HY - 0.12 - (HY - 0.15) * drop ** 1.4), 0.04 * t + 0.18 * (1 - Math.cos(curl * 2.2))]; };
+    add(m, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu), q = tailPath(vv), r = (0.024 + o) * (1 - vv * 0.8); return [q[0], q[1] + r * Math.cos(a), q[2] + r * Math.sin(a)]; }, 8, 20, 0, 0, true), pink);
+    for (let k = 1; k < 10; k++) { const q = tailPath(k / 10); add(m, taper(0.024 * (1 - k * 0.08) + 0.002, 0.024 * (1 - k * 0.08) + 0.002, 0.004, 8).rotateZ(PI / 2), crease, q); } // ring creases
+    // The robe's skirt, one half per thigh, to mid-thigh.
+    hipBand(-0.02, 0.1, 0.165, 0.225, team, 0.016);
+    buildLegs((leg, side, thigh, shin) => {
+      thigh(LEG_T, -T, 0.02, 0, 0, fur, 0.006);
+      skirt(leg.hip, side, 0.0, -0.32, [0.17, 0.23], [0.205, 0.255], team);
+      add(leg.hip, patch((uu, vv, o) => { const a = side * lerp(0.02, PI - 0.02, uu), y = lerp(-0.3, -0.34, vv); return [(0.208 + o) * Math.cos(a), y, (0.258 + o) * Math.sin(a) - side * 0.11]; }, 14, 1, 0.004, 0.014), ermine);
+      add(leg.knee, ball(0.066, 0.066, 0.066, 12, 9), fur);
+      shin([0.066, 0.07, 0.062, 0.052, 0.045, 0.045], -SH + 0.05, -0.01, 0, 0, fur, 0.005);
+      // Long pink rat feet with little toes and claws.
+      add(leg.ankle, rbox(0.2, 0.045, 0.085, 0.02), pink, [0.05, -0.06, 0]);
+      for (const z of [-0.028, -0.01, 0.01, 0.028]) add(leg.ankle, ball(0.016, 0.012, 0.011, 6, 4), pink, [0.155, -0.068, z]);
+    });
+    buildArms((_i, ua, fa, g) => {
+      ua(ARM_U, -UA / 2, UA / 2, 0.016, 0, team); // robe sleeves
+      fa(ARM_F, -FA / 2, FA / 2, 0, 0, fur, 0.004);
+      fa([0.062, 0.066, 0.06, 0.056], -FA / 2, -FA / 2 + 0.05, 0.012, 0.016, ermine); // ermine cuffs
+      armKit.add(g.elbow, ball(0.062, 0.062, 0.062, 10, 8), team);
+      armKit.add(g.hand, ball(0.042, 0.036, 0.044, 10, 8), pink);
+      for (const z of [-0.02, 0, 0.02]) armKit.add(g.hand, taper(0, 0.006, 0.025, 4).rotateZ(-PI / 2 - 0.5), tooth, [0.045, -0.02, z]);
+    });
+    add(u, ball(0.08, 0.075, 0.08, 10, 8), team, [-0.005, S + 0.05, 0.25]);
+    add(u, ball(0.08, 0.075, 0.08, 10, 8), team, [-0.005, S + 0.05, -0.25]);
   } else {
     // ---------- Farmer: denim overalls over a shirt in your color, a straw hat, work boots, a stalk of wheat.
     const denim = std(0x3f5f8c, 0.88);

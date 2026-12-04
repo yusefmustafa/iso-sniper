@@ -8,6 +8,8 @@ import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
 import { blastZombies, hurtZombie, newHorde, rayToZombies, tickHorde, ZOMBIE, type HordeHooks } from './zombies';
 import { BEAST, beastLoose, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
+import { hazardClock, hazardCue, laserDist, laserNow, roundTick } from './hazards';
+import { HEIST_LASER } from './maps';
 import { countKill, lightningDash, hotDashes, hotReload, hotRoll, hotRun, tickStorms } from './hot';
 import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
 import { emptyStats, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
@@ -252,6 +254,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   separatePlayers(state, cfg);
   if (state.sandbox?.targets) tickTargets(state);
   if (state.arena.movers) bumpPlayers(state, cfg);
+  if (state.phase === 'playing') tickHazards(state, cfg);
   if (state.phase === 'playing' && state.pool) tickPool(state, cfg, timeScale(state, cfg) / cfg.tickRate, true);
   if (state.eight) { if (state.phase === 'playing') tickEight(state, cfg); return; } // eight: no wires or power-ups
   if (state.phase === 'playing') tickRails(state, cfg);
@@ -629,8 +632,8 @@ function bumpPlayers(state: GameState, cfg: Config) {
     if (m.hits) poolSounds(state, m, i);
     if (m.sounds) moverSounds(state, m);
     if (m.keys && !moverMoving(m, state.tick, cfg.tickRate)) continue; // a pool ball at rest is just cover
-    const b = state.arena.boxes[base + i];
     const at = moverAt(m, state.tick);
+    const b = m.ghost ? at : state.arena.boxes[base + i]; // a ghost's box waits off the map (MoverDef.ghost)
     for (const p of state.players) {
       if (p.hp <= 0 || (p.knockTicks > 0 && m.harmless)) continue;
       const r = hitRadius(p, cfg) + 0.12, hw = (b.w / 2) * (m.danger ?? 1), hd = (b.d / 2) * (m.danger ?? 1);
@@ -647,10 +650,40 @@ function bumpPlayers(state: GameState, cfg: Config) {
       state.events.push({ type: 'bumped', player: p.id, x: p.x, z: p.z, kind: m.kind });
       // Moving things kill outright (yusef 2026-11-30): the player is their own killer, so Blitz
       // takes a point off them (applyHit). Respawn protection and a shield still save you.
-      if (!m.harmless && p.invulnTicks <= 0 && applyHit(state, p, p, false, ox / ol, oz / ol, cfg, m.bump * BUMP_DIST, p.hp)) return;
+      if (!m.harmless && p.invulnTicks <= 0 && applyHit(state, p, p, false, ox / ol, oz / ol, cfg, m.bump * BUMP_DIST, p.hp, moverCause(m))) return;
     }
   }
 }
+
+/**
+ * The Garden Maze and the Heist laser (sim/hazards.ts): their cues, and the laser burning anyone
+ * it touches while it's on. A laser death is the map's (the player is their own killer: -1 in
+ * Blitz), like any hazard; respawn protection and a Shield still save you.
+ */
+function tickHazards(state: GameState, cfg: Config) {
+  const h = hazardClock(state.arena);
+  if (!h) return;
+  const cue = hazardCue(h.kind, roundTick(h.m, state.tick));
+  if (cue) state.events.push({ type: 'mover', what: cue, x: 0, z: 0 });
+  if (h.kind !== 'laser') return;
+  const l = laserNow(state.arena, h.m, state.tick);
+  if (l.state !== 'on') return;
+  for (const p of state.players) {
+    if (p.hp <= 0 || p.invulnTicks > 0) continue;
+    const r = hitRadius(p, cfg) + HEIST_LASER.half;
+    const line = l.lines.find((q) => laserDist(q, p.x, p.z) < r);
+    if (!line) continue;
+    // Thrown off it the way it's turning (out of its path), and burnt.
+    const lx = line.bx - line.ax, lz = line.bz - line.az, ll = Math.sqrt(lx * lx + lz * lz) || 1;
+    const side = (p.x - line.ax) * -lz + (p.z - line.az) * lx >= 0 ? 1 : -1;
+    const nx = (-lz / ll) * side, nz = (lx / ll) * side;
+    state.events.push({ type: 'mover', what: 'laserZap', x: p.x, z: p.z });
+    if (applyHit(state, p, p, false, nx, nz, cfg, cfg.knockback, p.hp, 'laser')) return;
+  }
+}
+
+/** What the kill feed calls a mover that killed someone (The Ring's two wrestlers share the 'bull' kind). */
+export const moverCause = (m: MoverDef) => (m.kind === 'bull' && m.variant === 1 ? 'surge' : m.kind);
 
 /** A mover's sound cues (the Highrise helicopter), heard over the pad (the middle of the map). */
 function moverSounds(state: GameState, m: MoverDef) {
@@ -1139,7 +1172,7 @@ function tickGrenades(state: GameState, cfg: Config) {
       const nx = ed > 1e-3 ? ex / ed : fx / fd, nz = ed > 1e-3 ? ez / ed : fz / fd;
       // The Lab creature's acid (no owner) is the map's: an environment death.
       // Its acid kills in one hit whatever your HP (yusef 2026-12-02).
-      if (applyHit(state, owner ?? o, o, false, nx, nz, cfg, cfg.grenadeKnockback, owner ? undefined : o.hp)) return; // the round or match just ended
+      if (applyHit(state, owner ?? o, o, false, nx, nz, cfg, cfg.grenadeKnockback, owner ? undefined : o.hp, owner ? undefined : 'acid')) return; // the round or match just ended
     }
   }
 }
@@ -1157,7 +1190,7 @@ export function killPlayer(state: GameState, id: number, cfg: Config = defaultCo
 }
 
 function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boolean, dx: number, dz: number, cfg: Config, knockback = cfg.knockback,
-  damage = charged ? cfg.chargedDamage : 1): boolean {
+  damage = charged ? cfg.chargedDamage : 1, cause?: string): boolean {
   // Shield: the bubble takes the hit instead (any hit, empowered shots and tripwires too) and
   // breaks. You keep your HP, aim and footing; the shot only nudges you.
   if (o.shield > 0) {
@@ -1202,12 +1235,12 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
     // Blitz: a kill is a point, and the player comes back after a moment. In overtime, the kill that breaks the tie wins.
     state.score[p.id] += self ? -1 : 1;
     bz.respawnTicks[o.id] = secToTicks(cfg.respawnTime, cfg);
-    state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length });
+    state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length, ...(self && cause ? { cause } : {}) });
     const w = bz.overtime ? soleLeader(state) : null;
     if (w !== null) { endBlitz(state, w, cfg, false); return true; }
     return false;
   }
-  state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length });
+  state.events.push({ type: 'eliminated', player: o.id, by: p.id, left: standing.length, ...(self && cause ? { cause } : {}) });
   // Teams: the round goes on while two teams have someone standing.
   if (new Set(standing.map((q) => sideOf(state, q.id))).size > 1) return false;
   const winner = standing[0]?.id ?? p.id;
@@ -1313,7 +1346,7 @@ function beastHooks(state: GameState, cfg: Config): BeastHooks {
     kill: (o) => {
       const b = state.beast!;
       const ex = o.x - b.x, ez = o.z - b.z, ed = dhypot(ex, ez) || 1;
-      return applyHit(state, o, o, false, ex / ed, ez / ed, cfg, cfg.grenadeKnockback, o.hp);
+      return applyHit(state, o, o, false, ex / ed, ez / ed, cfg, cfg.grenadeKnockback, o.hp, b.phase === 3 ? 'mutantBoom' : 'mutant'); // phase 3: it blew up
     },
     spit: (ox, oz, tx, tz) => {
       const ticks = Math.round(grenadeFlightTicks(dhypot(tx - ox, tz - oz), cfg) * BEAST.spitSlow);
@@ -1326,7 +1359,7 @@ function beastHooks(state: GameState, cfg: Config): BeastHooks {
 
 function hordeHooks(state: GameState, cfg: Config): HordeHooks {
   return {
-    hurt: (o, dx, dz) => applyHit(state, o, o, false, dx, dz, cfg, ZOMBIE.swipeKnock, 1),
+    hurt: (o, dx, dz) => applyHit(state, o, o, false, dx, dz, cfg, ZOMBIE.swipeKnock, 1, 'zombie'),
     hitRadius: (o) => hitRadius(o, cfg),
     settle: (o) => resolveCircle(state.arena, o, cfg.playerRadius),
   };

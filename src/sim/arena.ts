@@ -35,6 +35,8 @@ export interface MapDef {
   powerDrops?: boolean;
   /** Practice: where you stand. The power-up pads run in a row from here (see practicePads). */
   practice?: { x: number; z: number };
+  /** Practice: how far ahead of you the first dummy stands (default 8 m), for a map whose movers drive past 8 m. */
+  dummyAhead?: number;
   /** How the two halves match up: turned 180 degrees (default), or mirrored across x = 0 or z = 0. */
   symmetry?: 'rot' | 'mirrorX' | 'mirrorZ';
   /** With BIG_FROM or more players the whole map grows by this much each way (default BIG_SCALE). */
@@ -71,7 +73,7 @@ export function mapForPlayers(map: MapDef, players: number): MapDef {
     ...(map.movers ? { movers: map.movers.map((v) => v.keys
       // A struck ball keeps its timing: the bigger table, and the ball, are scaled with it (it rolls a touch faster).
       ? { ...v, len: q(v.len), wid: q(v.wid), h: q(v.h), keys: v.keys.map((k) => ({ ...k, x: Math.round(k.x * s * 1000) / 1000 || 0, z: Math.round(k.z * s * 1000) / 1000 || 0 })) }
-      : { ...v, path: v.path.map(pt), period: Math.round(v.period * s) }) } : {}),
+      : { ...v, path: v.path.map(pt), period: Math.round(v.period * s), ...(v.sounds ? { sounds: v.sounds.map((c) => ({ ...c, t: Math.round(c.t * s) })) } : {}) }) } : {}),
   };
   bigMaps.set(map.id, m);
   return m;
@@ -343,6 +345,8 @@ export function moverMoving(m: MoverDef, t: number, tickRate = 60): boolean {
 }
 
 /** Put every mover's box where its path has it at this tick. Called at the start of each sim step. */
+/** Where a ghost mover's box waits (MoverDef.ghost): far off any map. */
+const GHOST_PARK = 900;
 export function updateMovers(arena: Arena, tick: number): void {
   const ms = arena.movers;
   if (!ms) return;
@@ -351,6 +355,7 @@ export function updateMovers(arena: Arena, tick: number): void {
     const at = moverAt(ms[i], tick);
     const b = arena.boxes[base + i];
     b.x = at.x; b.z = at.z; b.w = at.w; b.d = at.d;
+    if (ms[i].ghost) { b.x = GHOST_PARK; b.z = GHOST_PARK + i * 4; } // not cover (MoverDef.ghost)
   }
 }
 

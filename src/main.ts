@@ -44,6 +44,7 @@ import { LoadingScreen } from './render/loading';
 import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
 import { cleanSkin, DEFAULT_SKIN, isSkin, loadSkin, saveSkin } from './skins';
+import { isUnlocked, usableSkin } from './unlocks';
 import { GameRenderer } from './render/scene';
 import { blockIfSoftwareRendering } from './render/hwaccel';
 import { MatchRecorder, type MatchRecording } from './replay/recorder';
@@ -54,6 +55,7 @@ import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sand
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
 import { markTutorialSeen, Tutorial, tutorialSeen, type TutorialWorld } from './tutorial';
+import { envDeathLine } from './killFeed';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -85,7 +87,9 @@ if (TOUCH) {
   turn.className = 'rotate';
   // The rotation lock icon (a padlock inside a circling arrow) as phones show it in their quick settings.
   const lockIcon = '<svg class="rot-lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 9.5A8 8 0 1 0 20 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M21.8 7.2 19.9 10.4 16.8 8.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="8.6" y="11" width="6.8" height="5.2" rx="1" fill="currentColor"/><path d="M10 11V9.6a2 2 0 0 1 4 0V11" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-  turn.innerHTML = `<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn't turn, switch off rotation lock ${lockIcon}.</span>`;
+  turn.innerHTML = `<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn't turn, switch off rotation lock ${lockIcon}.</span><button type="button" class="rot-leave">Leave</button>`;
+  // A way out without turning the phone (rotation lock on and no idea where to switch it off).
+  turn.querySelector('.rot-leave')!.addEventListener('click', () => leaveMatch());
   document.body.append(turn);
 }
 /** A phone still in portrait holds the match's first countdown for everyone until it turns (the sim keeps it in sync). */
@@ -152,7 +156,17 @@ type Mode = 'lobby' | 'practice' | 'online';
 let mode: Mode = 'lobby';
 const NAME_KEY = 'snipefight:name';
 // Players who already had a name saved before the tutorial existed have played: don't send them through it.
-if (!BOT) { try { if (!tutorialSeen() && localStorage.getItem('snipefight:name')) markTutorialSeen('done'); } catch { /* no storage */ } }
+// Once per browser only: run on every load, it also marked it done for anyone who typed a name (joining a link, or
+// a reload mid-tutorial), so a new player who was invited never got the tutorial.
+if (!BOT) {
+  try {
+    const MIGRATED = 'snipefight:tutorial-migrated';
+    if (!localStorage.getItem(MIGRATED)) {
+      if (!tutorialSeen() && localStorage.getItem('snipefight:name')) markTutorialSeen('done');
+      localStorage.setItem(MIGRATED, '1');
+    }
+  } catch { /* no storage */ }
+}
 let myName = BOT ? (params.get('name') && !nameError(params.get('name')!) ? cleanName(params.get('name')!) : pickBotName([])) : (() => { try { return localStorage.getItem(NAME_KEY) ?? ''; } catch { return ''; } })();
 // The bot shares the player's browser storage when it runs in a popup: never overwrite their name.
 const COLOR_KEY = 'snipefight:color';
@@ -160,7 +174,7 @@ const COLOR_KEY = 'snipefight:color';
 const RETIRED_COLORS: Record<number, number> = { 9: 1, 10: 2, 11: 0, 12: 5, 13: 8, 14: 4, 15: 7 };
 let myColor = (() => { try { const c = Number(localStorage.getItem(COLOR_KEY) ?? 0); return isColor(c) ? c : RETIRED_COLORS[c] ?? 0; } catch { return 0; } })();
 /** Your skin (the Locker, src/skins.ts): kept in this browser, sent to the room. */
-let mySkin = BOT ? DEFAULT_SKIN : loadSkin();
+let mySkin = BOT ? DEFAULT_SKIN : usableSkin(loadSkin()); // a skin still locked (dev unlocks) falls back to the default
 const saveColor = (c: number) => { myColor = c; if (BOT) return; try { localStorage.setItem(COLOR_KEY, String(c)); } catch { /* not saved */ } };
 const saveName = (n: string) => {
   myName = cleanName(n);
@@ -199,6 +213,16 @@ let seatHolder: string[] = []; // per seat: who held it, as last seen
 /** Everyone else left: when, and who left last. The match waits a while for someone to rejoin. */
 let alone: { since: number; who: string } | null = null;
 const REJOIN_WAIT_MS = 60_000; // reconnecting over WebRTC can take 10-20 s
+/** A player silent this long has lost their connection: a bot takes their seat and they can rejoin. */
+const SILENCE_MS = 10_000;
+/** The same, for a player who said their app is in the background (a phone suspends the page). */
+const AWAY_SILENCE_MS = 20_000;
+/** The same while the results are up (every browser is busy making its highlight reel). */
+const RESULTS_SILENCE_MS = 30_000;
+/** Our own page stopped this long: the others may have given up on us. If we then hear nobody, we rejoin. */
+const SELF_FREEZE_MS = 8_000;
+/** When we were put back into the match on our own (a dropped connection), so that it can't loop. */
+let autoRejoins: number[] = [];
 let menuOpen = false; // the Esc menu during a match
 let playAgain = false; // the results card's Play again button: sent as Start on the next tick
 let nextPick = 0; // Blitz, between games: the Next map button (1) or a map picked from the list (2 + its MAP_IDS index)
@@ -248,8 +272,11 @@ const offsets = Array.from({ length: MAX_PLAYERS }, () => ({ x: 0, z: 0 }));
 
 // ---------------------------------------------------------------- lobby
 
-const roomFromHash = () => (/^#([a-z0-9]{4,32})$/.exec(location.hash)?.[1] ?? null);
-const linkFor = (room: string) => `${location.origin}${location.pathname}${location.search}#${room}`;
+// A code in the link in any case or with dashes (as people read it out: ABCD-EFGH) is the same room.
+const roomFromHash = () => { const h = location.hash.slice(1); return parseCode(h) ?? (/^[a-z0-9]{4,32}$/.test(h) ? h : null); };
+const HOST_WAIT_MS = 20000;
+/** The room this tab created (kept for a reload), or null; storage can be blocked (privacy settings), so never throw. */
+const createdRoom = () => { try { return sessionStorage.getItem('snipefight:created'); } catch { return null; } };
 /** The link to send: snipefight.com/N/#room, where N is how many are in the room now (1..5). Link previews
  *  never see the #room part, so the path picks the card ("N/6 players joined"); public/N/ goes straight on to the game. */
 const shareLinkFor = (room: string, joined: number) => {
@@ -260,7 +287,7 @@ const shareLinkFor = (room: string, joined: number) => {
 function createRoom() {
   const r = newRoomId();
   history.replaceState(null, '', `#${r}`);
-  sessionStorage.setItem('snipefight:created', r);
+  try { sessionStorage.setItem('snipefight:created', r); } catch { /* storage blocked: a reload just won't rejoin as host */ }
   goOnline(r, true);
   track('room_created', { mode: myRules.mode, map: myRules.map ?? 'random', teams: myRules.teams ?? 0, minutes: myRules.minutes });
 }
@@ -281,7 +308,7 @@ function onLobby(id: string, value?: string) {
       const r = roomFromHash();
       // A popup copies the opener's sessionStorage, so the bot would think it created the room.
       joinVia = 'link';
-      if (r) goOnline(r, !BOT && sessionStorage.getItem('snipefight:created') === r);
+      if (r) goOnline(r, !BOT && createdRoom() === r);
     }
   } else if (id === 'joincode' && value !== undefined) {
     const r = parseCode(value);
@@ -314,7 +341,7 @@ function onLobby(id: string, value?: string) {
     saveColor(Number(value));
     if (room) room.setColor(myColor);
     else if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, color: myColor };
-  } else if (id === 'skin' && isSkin(value)) {
+  } else if (id === 'skin' && isSkin(value) && isUnlocked(value)) {
     mySkin = value;
     saveSkin(mySkin);
     track('skin_picked', { skin: mySkin });
@@ -370,7 +397,7 @@ function onLobby(id: string, value?: string) {
 function roomView(s: LobbyState): LobbyView {
   const copied = lobby.kind === 'room' ? lobby.copied : false;
   return {
-    kind: 'room', link: roomId ? linkFor(roomId) : null, code: roomId, local: s.local, slots: s.slots, hostFound: s.hostFound,
+    kind: 'room', link: roomId ? shareLinkFor(roomId, s.slots.filter(Boolean).length) : null, code: roomId, local: s.local, slots: s.slots, hostFound: s.hostFound,
     isHost: !!room?.isHost, canStart: !!room?.canStart, nameTaken: s.nameTaken, name: myName, copied, message: roomMessage, on: onLobby,
     photos: s.slots.map((x) => (x && !x.bot ? photos?.get(x.peer) ?? null : null)), rules: s.rules,
   };
@@ -391,6 +418,13 @@ function goOnline(r: string, isCreator: boolean, message?: string) {
   const role = isCreator ? 'host' : 'guest';
   const failed = (reason: string) => { track('connect_failed', { reason, role, ms: Math.round(performance.now() - connectStart) }); analytics.soon(); };
 
+  // A link whose host is gone (or a mistyped code) would say "Looking for the match host…" forever: after a while, say so.
+  const lookingFor = () => (performance.now() - connectStart > HOST_WAIT_MS
+    ? 'Still looking for the host. They may have left, or the link is old. Check the code with them, or go Back.'
+    : 'Looking for the match host…');
+  if (!isCreator) setTimeout(() => {
+    if (roomId === r && mode === 'lobby' && room && !room.state.hostFound && lobby.kind === 'connecting') lobby = { kind: 'connecting', status: lookingFor(), on: onLobby };
+  }, HOST_WAIT_MS + 50);
   const m = LOCAL_NET ? broadcastMesh(r) : connectMesh(r, (status) => {
     if (status === 'full') { failed('full'); endOnline(FULL_MESSAGE); }
     // The host keeps its room open: someone who couldn't reach it may not be the last to try.
@@ -418,7 +452,7 @@ function goOnline(r: string, isCreator: boolean, message?: string) {
         joinedReported = true;
         track('room_joined', { via: joinVia, players: st.slots.filter(Boolean).length, ms: Math.round(performance.now() - connectStart) });
       }
-      if (mode === 'lobby' && room) lobby = st.hostFound ? roomView(st) : { kind: 'connecting', status: 'Looking for the match host…', on: onLobby };
+      if (mode === 'lobby' && room) lobby = st.hostFound ? roomView(st) : { kind: 'connecting', status: lookingFor(), on: onLobby };
     },
     onStart: (s) => startOnline(s),
     onError: (why) => {
@@ -456,13 +490,14 @@ function giveUpWaiting(who: string) {
 function lateHello(from: string, msg: Extract<NetMessage, { t: 'hello' }>) {
   if (mode !== 'online' || !session || !setup || !mesh || !session.isHost || from === mesh.selfId) return;
   if (msg.v !== PROTOCOL_VERSION) return; // their lobby tells them about the version
-  if (session.humanPeers().has(from) || session.takeovers.some((t) => t[2] === from)) return; // already in
+  if (setup.slots.some((_, i) => session!.holder(i) === from)) return; // already in (or coming back in)
   const free = setup.slots.map((_, i) => i).filter((i) => !setup!.slots[i].bot && session!.isBot(i));
   const name = typeof msg.name === 'string' ? cleanName(msg.name) : '';
   const slot = free.find((i) => sameName(names[i], name)) ?? free[0];
   if (slot === undefined) { mesh.sendReliable(from, { t: 'full', playing: true }); return; }
   const offer = session.admit(from, slot);
   if (!offer) return;
+  gone.delete(from); // back in: if they leave again, that's news again
   mesh.sendReliable(from, {
     t: 'rejoin', v: PROTOCOL_VERSION, seed: setup.seed, config: setup.config, rules: setup.rules, slots: setup.slots, host: session.self, local: slot,
     base: offer.base, state: offer.state, takeovers: offer.takeovers,
@@ -526,6 +561,8 @@ window.addEventListener('pointerup', (e) => {
 });
 
 // Sticks and touch lock onto the player you point at (input/lockOn.ts). Mouse aim never does.
+/** F2 "Touch lock trail": seconds the always-on touch lock takes to catch up with a moving target. */
+const LOCK_TRAIL: Record<string, number> = { off: 0, light: 0.05, normal: 0.08, strong: 0.13 };
 lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   if (settings.lockOn !== 'on' || mode === 'lobby') { lockHook.lock.clear(); return null; }
   if (laser) return null; // the laser is aimed by hand; the lock waits
@@ -541,6 +578,7 @@ lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   // Touch hip fire is always locked onto someone (F2 "Touch hip lock"). In the Practice Range the
   // pop-up targets are lockable too, for touch and controllers alike, and so is the Lab's mutant.
   const always = touchHip && settings.touchLock === 'always';
+  lockHook.lock.trail = LOCK_TRAIL[settings.touchLockTrail] ?? 0;
   for (const t of state.sandbox?.targets ?? []) players.push({ x: targetX(t, state.tick), z: t.z, alive: t.down === 0, minor: true });
   // The Lab's mutant, once it's out: a full target (it can be shot down, and it's the biggest threat around).
   if (state.beast) players.push({ x: state.beast.x, z: state.beast.z, alive: state.beast.phase === 2 });
@@ -737,6 +775,8 @@ function toMenu(message?: string) {
   mode = 'lobby';
   setPlaying(false);
   lobby = menu(message);
+  // A join link opened in this tab while you were in the Firing Range or tutorial: offer it now, don't drop it.
+  if (!message && roomFromHash() && !BOT) showInvite();
 }
 
 function endOnline(message: string) {
@@ -773,7 +813,7 @@ function startOnline(s: MatchSetup, resume?: { state: GameState; takeovers: Take
   const humans = new Set(s.slots.filter((x) => !x.bot).map((x) => x.owner)).size;
   const delay = FIXED_DELAY === null ? { inputDelay: 2, maxInputDelay: 4, maxSelfDelay: 7 } : { inputDelay: FIXED_DELAY, maxInputDelay: FIXED_DELAY, maxSelfDelay: FIXED_DELAY };
   session = new RollbackSession(state, { self: s.self, host: s.host, owners: s.slots.map((x) => x.owner), local: s.local, bots: s.slots.map((x) => !!x.bot) }, mesh, config,
-    { ...delay, dropLaggers: humans >= 3, ...(resume ? { resume: { takeovers: resume.takeovers } } : {}) });
+    { ...delay, dropLaggers: humans >= 3, dropAfterSilence: 5, dropAfterAway: 10, ...(resume ? { resume: { takeovers: resume.takeovers } } : {}) });
   // The highlight recorder reads each frame's inputs once every player's are in (and drops them, unless ?debug).
   session.history = new Map();
   // A rejoin records from the state it came back into.
@@ -923,9 +963,13 @@ function startTutorial(then?: () => void) {
     const next = afterTutorial;
     afterTutorial = null;
     menuOpen = false;
-    if (state.sandbox) { state.sandbox.botHp = undefined; applySandboxRules(); }
     if (next) { practiceEnded(); next(); }
-    else rangeHint(); // the Firing Range carries on: its panel comes back
+    else {
+      // The Firing Range carries on as a normal one: a fresh range (pop-up targets, test pads, the dummy), not the
+      // tutorial's leftovers (its one-shot bots, no targets, the streak it was teaching).
+      startPractice(true);
+      rangeHint(); // its panel comes back
+    }
   });
   startPractice(true);
   // The tutorial's own rules: everyone takes damage, dummies and bots go down in one shot, no pop-up targets.
@@ -1129,7 +1173,7 @@ window.addEventListener('keydown', (e) => {
   if (a) { e.preventDefault(); sandboxAction(a); }
 });
 
-const tag = (i: number) => `<b style="--c:#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}">${escapeHtml(names[i] ?? '')}</b>`;
+const tag = (i: number) => `<b style="--c:#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}">${escapeHtml(labels[i] ?? names[i] ?? '')}</b>`;
 
 const earSpot = new Vector3();
 /** Where the sounds are heard from: pan by screen position, falloff by distance from you. */
@@ -1189,8 +1233,7 @@ function handleEvents(events: SimEvent[]) {
     const teams = teamsOn(state.rules);
     const who = ('player' in e ? e.player : 0) as number;
     const winner = teams && (e.type === 'roundWon' || e.type === 'matchWon') ? `${TEAM_NAMES[sideOf(state, who)]?.toUpperCase()} TEAM` : names[who]?.toUpperCase();
-    if (e.type === 'bumped') lastBumpedBy[e.player] = e.kind;
-    if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(e.by === e.player ? `${tag(e.player)} ${ENV_DEATH[lastBumpedBy[e.player] ?? ''] ?? 'got run over'}${blitz ? ' (−1)' : ''}` : `${tag(e.by)} eliminated ${tag(e.player)}`);
+    if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(e.by === e.player ? `${tag(e.player)} ${envDeathLine(e.cause)}${blitz ? ' (−1)' : ''}` : `${tag(e.by)} eliminated ${tag(e.player)}`);
     if (e.type === 'overtime') hud.flash('OVERTIME', pool ? 'TIED ON POINTS · NEXT POINT WINS' : 'TIED ON KILLS · NEXT KILL THAT BREAKS THE TIE WINS', 2.2);
     if (e.type === 'roundWon') hud.flash(`${winner} WINS`, teams ? 'LAST TEAM STANDING' : ffa ? 'LAST ONE STANDING' : `${e.score[0]} - ${e.score[1]}`, 2);
     if (e.type === 'matchWon' && state.eight) hud.flash(`${winner} WINS THE RACK`, '', 2.8);
@@ -1229,9 +1272,6 @@ function matchStats(what: 'start' | 'won', winner = 0) {
   analytics.soon();
 }
 
-/** How the kill feed puts it when something on the map kills you (the sim's bumped kind). */
-const ENV_DEATH: Record<string, string> = { horse: 'got trampled', bull: 'got flattened by The Bull', buggy: 'got run over by a cart', eightball: 'got flattened by the 8-ball', ball: 'got flattened by a pool ball' };
-const lastBumpedBy: Record<number, string> = {};
 const FOUL_TEXT: Record<EightFoul, string> = {
   scratch: 'SCRATCH', miss: 'MISSED EVERY BALL', noHit: 'HIT NOTHING', wrongFirst: 'WRONG BALL FIRST', objectFirst: 'SHOT THE WRONG BALL', time: 'OUT OF TIME',
 };
@@ -1281,7 +1321,7 @@ function checkDrops() {
   if (session.stats.droppedSelf) {
     track('lag_drop', { who: 'self', rtt: Math.round(session.stats.rttMs), players: setup?.slots.length ?? 0, frame: session.frame });
     analytics.soon();
-    endOnline('Your connection fell too far behind the others, so a bot took over your player.'); return; }
+    rejoinMatch('Your connection dropped, so a bot took over your player.'); return; }
   // Seats changing hands: a player who left or lagged out (a bot takes over), or one who came back.
   for (let i = 0; i < seatBot.length; i++) {
     const bot = session.isBot(i), was = seatHolder[i];
@@ -1302,7 +1342,73 @@ function checkDrops() {
     }
   }
   if (alone && session.humanPeers().size >= 2) alone = null; // someone came back
+  if (checkSilence()) return;
   if (alone && performance.now() - alone.since > REJOIN_WAIT_MS) { const who = alone.who; alone = null; giveUpWaiting(who); }
+}
+
+/**
+ * Players we haven't heard from in a while. A match doesn't end over it any more: the host puts a bot in
+ * a silent player's seat (they can rejoin with the link, and do so by themselves when their page wakes),
+ * and a silent host is replaced by the next player. Returns true when this tab left the match.
+ */
+function checkSilence(): boolean {
+  if (!session || !setup || BOT) return false;
+  const sess = session;
+  const now = performance.now();
+  const f = sess.lastFreeze;
+  if (f && f.ms >= SELF_FREEZE_MS && sess.humanPeers().size >= 2) {
+    // Our page stopped long enough for the others to give up on us. Packets that queued up while we were
+    // stopped arrive first; after that, anyone still playing with us is heard all the time. If nobody is,
+    // they've moved on without us: rejoin.
+    if (now - f.at < 3000) return false;
+    sess.lastFreeze = null;
+    if (sess.peerStats().every((p) => p.lastHeardMs > 1500)) { rejoinMatch('Your game was paused for a while, so the others played on.'); return true; }
+  }
+  const limit = (id: string) => (state.phase === 'matchEnd' ? RESULTS_SILENCE_MS : sess.isAway(id) ? AWAY_SILENCE_MS : SILENCE_MS);
+  for (const p of sess.peerStats()) {
+    if (p.lastHeardMs <= limit(p.id)) continue;
+    if (sess.isHost) {
+      const slot = setup.slots.findIndex((x, i) => !x.bot && sess.holder(i) === p.id);
+      sess.dropSilent(p.id);
+      if (sess.humanPeers().size < 2 && !alone) alone = { since: now, who: slot >= 0 ? names[slot] : 'A player' };
+    } else if (p.id === sess.host) peerLeft(p.id); // everyone left picks the same new host
+  }
+  return false;
+}
+
+/**
+ * We lost our place in the match (a bot took over, or the others moved on while our page was stopped).
+ * The link to the others usually still works: ask the match host for our seat back over it, like opening
+ * the link again. If nobody answers, open the link again for real (a fresh connection can take a while).
+ * Not over and over: after a few, back to the menu.
+ */
+function rejoinMatch(why: string) {
+  const r = roomId, m = mesh;
+  const now = performance.now();
+  autoRejoins = autoRejoins.filter((t) => now - t < 120_000);
+  if (!r || !m || BOT || autoRejoins.length >= 3) { endOnline(why); return; }
+  autoRejoins.push(now);
+  cancelLoading();
+  matchLive = false;
+  // Out of the match, but keep the connection (and the room link).
+  alone = null;
+  session?.stop(); session = null;
+  setup = null; recorder = null; postMatchFor = null; postMatch.reset();
+  gone.clear();
+  if (savedConfig) { Object.assign(config, savedConfig); savedConfig = null; }
+  mode = 'lobby';
+  setPlaying(false);
+  const status = `${why} Getting you back in…`;
+  lobby = { kind: 'connecting', status, on: onLobby };
+  const waiting = () => mesh === m && mode === 'lobby' && lobby.kind === 'connecting' && lobby.status === status;
+  const t0 = performance.now();
+  const ask = () => {
+    if (!waiting()) return;
+    if (performance.now() - t0 > 8000) { goOnline(r, false); lobby = { kind: 'connecting', status, on: onLobby }; return; }
+    for (const p of m.peers()) m.sendReliable(p, { t: 'hello', v: PROTOCOL_VERSION, host: false, name: myName, color: myColor, skin: mySkin });
+    setTimeout(ask, 1000);
+  };
+  ask();
 }
 
 // Esc frees the mouse (browser pointer lock) and opens the menu; Resume captures it again.
@@ -1335,6 +1441,8 @@ function menuLayer(): Layer | null {
   if (settingsUi.open) {
     return { root: document.querySelector<HTMLElement>('.settings-panel')!, back: click('.settings-x'), tabs: (by) => settingsUi.cycleTab(by) };
   }
+  const maps = document.querySelector<HTMLElement>('.map-picker');
+  if (maps && !maps.hidden) return { root: maps, back: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) };
   const colors = document.querySelector<HTMLElement>('.color-panel');
   if (colors && !colors.hidden) return { root: colors, back: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) };
   const wrap = document.querySelector<HTMLElement>('.lobby-wrap');
@@ -1429,6 +1537,7 @@ function tick() {
     const frameBefore = session.frame;
     const rollbacksBefore = session.stats.rollbacks;
     const sess = session;
+    session.holdDrops = state.phase === 'matchEnd'; // the results: everyone's busy making a highlight reel
     const events = session.tick(cmd, (slot) => botCommand(slot, sess.state));
     state = session.state;
     feedRecorder(session);
@@ -1455,6 +1564,10 @@ function tick() {
     if (playAgain) { cmd.start = true; playAgain = false; }
     if (nextPick) { cmd.next = nextPick; nextPick = 0; }
     input.endTick();
+    // Offline play pauses while the menu or Settings is open, or a phone is held in portrait behind the "turn your
+    // phone" card (online can't: the others keep playing). A tutorial card under the menu can't be closed unseen
+    // by the press that works the menu (Enter, a controller's Start).
+    if (menuOpen || settingsUi.open || portrait?.matches) { tutorial?.holdPress(); return; }
     // A tutorial card is up: the game holds still until it's closed.
     if (tutorial?.frozen) { tutorial.frozenTick(cmd, 1 / config.tickRate); return; }
     // New targets spawn at the cursor (while the game has the mouse), or 8 m ahead on a controller.
@@ -1501,7 +1614,6 @@ function updateNetHud() {
   else if (s.lastHeardMs > 1500) hud.setNet('Connection lost… waiting', true);
   else if (s.stalled) hud.setNet(`${Math.round(s.rttMs)} ms · waiting for ${s.waitingFor !== null ? names[s.waitingFor] : 'the others'}`, true);
   else hud.setNet(settings.showPing === 'off' ? '' : `Ping ${Math.round(s.rttMs)} ms`, s.rttMs > 150);
-  if (s.lastHeardMs > 10000) endOnline('Lost connection to the other players.');
 }
 
 /** Run the fixed-tick sim up to `now`. Safe to call from more than one clock. */
@@ -1523,8 +1635,18 @@ function advance(now: number): number {
 
 let botResultsTicks = 0;
 
+/**
+ * Every frame. One exception must never stop the game for good (a rejoin once threw in here and froze the page on
+ * the loading card): the next frame is always asked for, and the error still reaches the console and the stats.
+ */
 function frame(now: number) {
-  if (BOT && !WATCH) { botFrame(now); requestAnimationFrame(frame); return; }
+  document.getElementById('boot')?.remove(); // the loading spinner from index.html: the game draws now
+  try { frameBody(now); } catch (e) { setTimeout(() => { throw e; }); }
+  requestAnimationFrame(frame);
+}
+
+function frameBody(now: number) {
+  if (BOT && !WATCH) { botFrame(now); return; }
   if (mode === 'lobby') cancelLoading();
   const blocked = mode !== 'lobby' && loadStep(now);
   // Practice waits for its loading screen; online the match keeps time (it's in its countdown).
@@ -1597,7 +1719,6 @@ function frame(now: number) {
   document.body.classList.toggle('in-tutorial', !!tutorial);
   updateNetHud();
   menuNav?.update(now);
-  requestAnimationFrame(frame);
 }
 
 // The empowered shot's F2 style is a game rule too. Online matches always use the shipped
@@ -1737,11 +1858,16 @@ const showInvite = () => { lobby = { kind: 'invite', name: myName, color: myColo
 if (roomFromHash() && BOT_HOST) goOnline(roomFromHash()!, true);
 else if (roomFromHash()) {
   // The creator reloading their own tab goes straight back to waiting.
-  if (!BOT && sessionStorage.getItem('snipefight:created') === roomFromHash() && !nameError(myName)) goOnline(roomFromHash()!, true);
+  if (!BOT && createdRoom() === roomFromHash() && !nameError(myName)) goOnline(roomFromHash()!, true);
   else showInvite();
 }
 window.addEventListener('hashchange', () => {
   if (roomFromHash() && mode === 'lobby' && !mesh) showInvite();
+});
+
+// A phone app going to the background stops the page: say so, and the others wait longer before a bot takes over.
+document.addEventListener('visibilitychange', () => {
+  if (mesh && mode === 'online') for (const p of mesh.peers()) mesh.sendReliable(p, { t: 'away', on: document.hidden });
 });
 
 // Tell the others right away when this tab closes.

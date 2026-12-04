@@ -132,8 +132,9 @@ export class RailFx {
 
   /** The blast itself, for one straight leg of the beam (a ricochet calls this per leg). */
   blast(ax: number, az: number, bx: number, bz: number, muzzle: boolean) {
-    // The column: swells out fat, then collapses into the trail. Sized for a 0.4 m beam, scaled to the real one.
-    const k = Math.max(0.3, config.railshotBeamRadius / 0.4);
+    // The column: swells out, then collapses into the trail. Its outer glow peaks exactly at the lethal
+    // width (railshotBeamRadius), so anyone the visible blast touches is hit (2026-12-04, yusef).
+    const k = config.railshotBeamRadius / 0.95;
     for (const [color, r0, r1, life, peak] of [[GLOW, 0.95, 0.25, 0.38, 0.6], [HOT, 0.42, 0.08, 0.3, 1], [0xffffff, 0.2, 0.04, 0.22, 1]] as const) {
       const m = new THREE.Mesh(this.rod, this.mat(color, peak));
       this.place(m, ax, az, bx, bz, Y, r0 * k);
@@ -182,11 +183,13 @@ export class RailFx {
       const f = Math.max(0, t.life / Math.max(1, t.total)); // 1 fresh .. 0 gone
       const ease = f * f * (3 - 2 * f);
       const crackle = 0.85 + 0.15 * Math.sin(this.time * 70 + t.id * 3) + (Math.random() - 0.5) * 0.2;
-      this.place(v.glow, t.ax, t.az, t.bx, t.bz, Y, beam * (0.6 + 0.6 * ease) * crackle);
+      // Never drawn wider than the lethal width: what you see touch you is what kills you.
+      const lit = Math.min(1, crackle);
+      this.place(v.glow, t.ax, t.az, t.bx, t.bz, Y, beam * (0.5 + 0.5 * ease) * lit);
       this.place(v.core, t.ax, t.az, t.bx, t.bz, Y, 0.06 * (0.4 + 0.6 * ease));
       // The floor strip is the lethal width: touch it with your body and you die.
       this.place(v.floor, t.ax, t.az, t.bx, t.bz, 0.04, beam);
-      for (const [e, x, z] of [[v.edgeA, t.ax, t.az], [v.edgeB, t.bx, t.bz]] as const) { e.position.set(x, Y, z); e.scale.setScalar(beam * (0.8 + 0.6 * ease) * crackle); }
+      for (const [e, x, z] of [[v.edgeA, t.ax, t.az], [v.edgeB, t.bx, t.bz]] as const) { e.position.set(x, Y, z); e.scale.setScalar(beam * (0.7 + 0.3 * ease) * lit); }
       (v.glow.material as THREE.MeshBasicMaterial).opacity = 0.65 * ease * crackle;
       (v.core.material as THREE.MeshBasicMaterial).opacity = Math.min(1, 1.2 * ease);
       (v.floor.material as THREE.MeshBasicMaterial).opacity = 0.55 * ease;

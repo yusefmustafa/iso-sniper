@@ -207,6 +207,8 @@ export class GameRenderer {
   private pixelRatio: number;
   /** Drawing the menu background clips (dev/reel.ts, tools/record-menu-reel.cjs): a slow, steady broadcast camera. */
   attract = false;
+  /** Dev screenshots (reel.html?cam=wide): hold the camera on the middle at this zoom; 0 = off. */
+  shotZoom = 0;
   private camSnap = false;
   private cutNext = false;
   /** Highlight reel: frame only these player slots (null: everyone, as in a match). */
@@ -526,6 +528,9 @@ export class GameRenderer {
   /** React to sim events with one-off effects. */
   onEvents(events: SimEvent[], state: GameState) {
     for (const e of events) {
+      // A player with no view yet (rejoining a running match: the sim runs while the map and bodies load) has
+      // nothing to show it on.
+      if ('player' in e && typeof e.player === 'number' && !this.views[e.player]) continue;
       if (e.type === 'shot' && e.railshot) {
         // Whoever it hit (to see them go down), else where it stopped (to see the miss).
         const hit = e.hits.map((id) => state.players[id]).filter(Boolean).map((o) => ({ x: o.x, z: o.z }));
@@ -698,6 +703,7 @@ export class GameRenderer {
 
   /** Recoil, muzzle flash and shake for a rifle shot. The Rail Gun hits much harder. */
   private shotKick(player: number, fx: number, fz: number, charged: boolean, railshot: boolean) {
+    if (!this.views[player]) return;
     this.views[player].char.recoil = railshot ? 2.2 : charged ? 1.6 : 1;
     this.muzzleLight.position.set(fx, AIM_HEIGHT + 0.2, fz);
     this.muzzleLight.intensity = railshot ? 110 : charged ? 40 : 25;
@@ -1122,6 +1128,7 @@ export class GameRenderer {
       const nv = (v + hoo * (target - x)) * detInv;
       return [nx, nv];
     };
+    if (this.shotZoom) { this.camTarget.set(0, this.camTarget.y, 0); this.camVel.set(0, 0, 0); this.zoom = this.shotZoom; this.zoomVel = 0; this.applyZoom(); this.camera.position.copy(this.camTarget).add(CAM_OFFSET); this.camera.lookAt(0, 0, 0); return; }
     [this.camTarget.x, this.camVel.x] = spring(this.camTarget.x, this.camVel.x, cx);
     [this.camTarget.z, this.camVel.z] = spring(this.camTarget.z, this.camVel.z, cz);
 

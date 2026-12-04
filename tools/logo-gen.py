@@ -65,7 +65,23 @@ for k, ch in enumerate(TEXT):
     letters.append((d, b))
     if dt: dots[k] = dt
     x += GS[CMAP[ord(ch)]].width * S
-VW, VH = x + PAD, base + DESC + PAD
+# "alpha" (yusef 2026-12-04: the game is officially Snipefight alpha): a small red tag under the right end of the word,
+# right-aligned to the t, in the same face. Sits below "ht", clear of the g's descender.
+ALPHA_S = S * 0.3
+_ax, _ad = 0, []
+for ch in 'alpha':
+    _ad.append((ch, _ax)); _ax += GS[CMAP[ord(ch)]].width * ALPHA_S
+ALPHA_TOP = base + 7                       # just under the baseline
+ALPHA_BASE = ALPHA_TOP + 750 * ALPHA_S     # its ascenders (l, h) start at ALPHA_TOP
+def _alpha_path():
+    x0 = letters[-1][1][2] - _ax           # right edge on the t's right edge
+    out = []
+    for ch, ox in _ad:
+        pen = SVGPathPen(GS, ntos=r1); GS[CMAP[ord(ch)]].draw(TransformPen(pen, (ALPHA_S, 0, 0, -ALPHA_S, x0 + ox, ALPHA_BASE)))
+        out.append(pen.getCommands())
+    return ''.join(out)
+ALPHA_D = _alpha_path()
+VW, VH = x + PAD, max(base + DESC, ALPHA_BASE + 150 * ALPHA_S) + PAD
 RX = (dots[2][0] + dots[2][2]) / 2       # the reticle's centre
 RY = base - RET_LIFT
 
@@ -180,6 +196,8 @@ const LETTERS: [string, number][] = {json.dumps(LT)};
 // The reticle that is the first i's dot: [centre x, centre y], and its outline at that spot (for canvases).
 export const LOGO_RETICLE = {json.dumps([round(RX, 1), round(RY, 1)])};
 const RETICLE = {json.dumps(RETICLE)};
+// "alpha", the small red tag under the right end of the word (the game is officially Snipefight alpha).
+const ALPHA = {json.dumps(f'<path class="alpha" d="{ALPHA_D}"/>')};
 const RETICLE_AT_DOT = {json.dumps(reticle_path(RX, RY))};
 const SPARKS = {json.dumps(SPARKS)};
 // The flipbook's stepped keyframes (generated from the film's timing).
@@ -200,7 +218,7 @@ export const LOGO_PATHS = (): string[] => [...LETTERS.map(([d]) => d), RETICLE_A
 export function logoSvg(intro: boolean | 'actors' | 'overlay' = false): string {{
   const letter = ([d, t]: [string, number]) => `<path class="l" style="--t:${{t}}s" d="${{d}}"/>`;
   const word = `<g class="snipe">${{LETTERS.slice(0, 5).map(letter).join('')}}</g><g class="fight">${{LETTERS.slice(5).map(letter).join('')}}</g>`;
-  if (!intro) return `<svg class="sf-logo" viewBox="${{LOGO_VIEWBOX}}" role="img" aria-label="Snipefight"><g class="word">${{word}}</g>${{RETICLE}}</svg>`;
+  if (!intro) return `<svg class="sf-logo" viewBox="${{LOGO_VIEWBOX}}" role="img" aria-label="Snipefight alpha"><g class="word">${{word}}</g>${{RETICLE}}${{ALPHA}}</svg>`;
   // Drawn under the word, so the Ronin stands behind the letters.
   const actors = `<style>${{FLIP_CSS}}</style><defs><filter id="sf-shell" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0"/><feGaussianBlur stdDeviation="1"/></filter>`
     + `<filter id="sf-phase" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0.75  0 0 0 0 0.97  0 0 0 0 1  0 0 0 0.85 0"/><feGaussianBlur stdDeviation="2 0.6"/></filter></defs>`
@@ -216,9 +234,9 @@ export function logoSvg(intro: boolean | 'actors' | 'overlay' = false): string {
     + `<g class="sparks">${{SPARKS.map((d) => `<path d="${{d}}" pathLength="1"/>`).join('')}}</g>`
     + `<circle class="burst" cx="{r1(SX)}" cy="{r1(CY)}" r="20"/>`
     + `<circle class="wave" cx="{r1(SX)}" cy="{r1(CY)}" r="30"/>`;
-  const body = intro === 'actors' ? actors : intro === 'overlay' ? `<g class="word">${{word}}</g>${{fx}}${{RETICLE}}` : `${{actors}}<g class="word">${{word}}</g>${{fx}}${{RETICLE}}`;
+  const body = intro === 'actors' ? actors : intro === 'overlay' ? `<g class="word">${{word}}</g>${{fx}}${{RETICLE}}${{ALPHA}}` : `${{actors}}<g class="word">${{word}}</g>${{fx}}${{RETICLE}}${{ALPHA}}`;
   const cls = intro === true ? 'intro' : `intro ${{intro}}`;
-  return `<svg class="sf-logo ${{cls}}" viewBox="${{LOGO_VIEWBOX}}" role="img" aria-label="Snipefight"><g class="cam">${{body}}</g></svg>`;
+  return `<svg class="sf-logo ${{cls}}" viewBox="${{LOGO_VIEWBOX}}" role="img" aria-label="Snipefight alpha"><g class="cam">${{body}}</g></svg>`;
 }}
 """
 open(f'{REPO}/src/render/logo.ts', 'w').write(ts)
