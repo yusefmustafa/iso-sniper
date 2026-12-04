@@ -374,6 +374,9 @@ export class Sfx {
       case 'laserOff':
         this.tone({ freq: 440, to: 70, dur: 0.4, gain: 0.12, type: 'sawtooth' });
         break;
+      case 'trainPass':
+        this.trainPass();
+        break;
       case 'laserZap':
         this.tone({ freq: 2400, to: 300, dur: 0.18, gain: 0.25, type: 'sawtooth' });
         this.burst({ dur: 0.15, gain: 0.35, freq: 3000, q: 0.7, type: 'highpass' });
@@ -391,6 +394,44 @@ export class Sfx {
       default:
         break;
     }
+  }
+
+  /**
+   * Bullet Train: an oncoming bullet train screams past on the next track. Its horn first (two
+   * high notes, the second bent down as it passes), then a roar of air that swells for a second,
+   * peaks as it goes by and is gone in a moment, its pitch dropping (Doppler).
+   */
+  private trainPass() {
+    const { ctx, noise } = this;
+    const out = this.out ?? this.master;
+    if (!ctx || !out || !noise) return;
+    const t = ctx.currentTime;
+    this.tone({ freq: 1180, dur: 0.32, gain: 0.07, type: 'sawtooth' });
+    this.tone({ freq: 1180, to: 900, dur: 0.6, gain: 0.07, type: 'sawtooth', delay: 0.36 });
+    this.tone({ freq: 590, dur: 0.3, gain: 0.05, type: 'square' });
+    this.tone({ freq: 590, to: 450, dur: 0.55, gain: 0.05, type: 'square', delay: 0.36 });
+    // The rush: filtered noise, swelling in, then fading as the pitch drops.
+    for (const [freq, q, gain] of [[900, 0.6, 0.55], [220, 0.8, 0.6]] as const) {
+      const src = ctx.createBufferSource();
+      src.buffer = noise;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.Q.value = q;
+      f.frequency.setValueAtTime(freq * 1.5 * this.rate, t + 0.5);
+      f.frequency.exponentialRampToValueAtTime(freq * this.rate, t + 1.15);
+      f.frequency.exponentialRampToValueAtTime(freq * 0.45 * this.rate, t + 2.3);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.setValueAtTime(0.0001, t + 0.45);
+      g.gain.exponentialRampToValueAtTime(gain, t + 1.05);
+      g.gain.setValueAtTime(gain, t + 1.25);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 2.4);
+      src.connect(f).connect(g).connect(out);
+      src.start(t, Math.random() * 0.5);
+      src.stop(t + 2.5);
+    }
+    this.tone({ freq: 55, to: 35, dur: 1.4, gain: 0.25, type: 'sine', delay: 0.9 }); // the thump of air
   }
 
   /** You got hit: the whole mix goes muffled for a moment, like your ears are ringing. */
