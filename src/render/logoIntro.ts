@@ -25,6 +25,17 @@ const FRAG = 'precision mediump float; varying vec2 uv; uniform sampler2D t; voi
   + ' gl_FragColor = vec4(min(c, vec3(a)), a); }';
 
 /**
+ * The intro video index.html already started loading (window.__sfIntro), alongside the game's script instead of after
+ * it, so a slow connection still has it ready in time. Taken once; null if the page didn't make one.
+ */
+function takeEarlyVideo(): HTMLVideoElement | null {
+  const w = window as Window & { __sfIntro?: HTMLVideoElement };
+  const v = w.__sfIntro ?? null;
+  delete w.__sfIntro;
+  return v instanceof HTMLVideoElement && v.getAttribute('src') === SRC ? v : null;
+}
+
+/**
  * Plays the intro over `wrap` (a .sf-logo-wrap holding the plain SVG logo, hidden by its .playing class), then calls
  * `done`. Any failure (no WebGL, no video, autoplay refused) just calls `done` and the plain logo shows.
  */
@@ -62,12 +73,14 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   const [, , vw, vh] = LOGO_VIEWBOX.split(' ').map(Number);
   const [x0, y0, x1, y1] = INTRO_FRAME;
   Object.assign(canvas.style, { left: `${(x0 / vw) * 100}%`, top: `${(y0 / vh) * 100}%`, width: `${((x1 - x0) / vw) * 100}%`, aspectRatio: `${x1 - x0} / ${y1 - y0}` });
-  const video = document.createElement('video');
+  // index.html starts loading the video before the game's script has even downloaded (takeEarlyVideo).
+  const early = takeEarlyVideo();
+  const video = early ?? document.createElement('video');
   video.className = 'sf-intro-src';
   video.muted = true; video.playsInline = true; video.preload = 'auto';
   video.setAttribute('muted', ''); video.setAttribute('playsinline', '');
   noMediaChrome(video);
-  video.src = SRC;
+  if (!early) video.src = SRC;
   const finish = () => {
     if (finished) return;
     finished = true;
@@ -76,7 +89,7 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
     done();
   };
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
-  if (!gl) { finish(); return; }
+  if (!gl || video.error) { finish(); return; }
   const shader = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const prog = gl.createProgram()!;
   gl.attachShader(prog, shader(gl.VERTEX_SHADER, VERT));

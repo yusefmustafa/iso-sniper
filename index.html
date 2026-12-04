@@ -35,6 +35,20 @@
     <meta name="twitter:image" content="https://snipefight.com/og.jpg" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <!-- Preloading: what the first screen needs starts downloading now, alongside the game's script, not after it.
+         The game's font (the same file style.css uses), and the logo intro's video (render/logoIntro.ts picks this
+         element up; skipped where the intro won't play: reduced motion, bot tabs). -->
+    <link rel="preload" href="/src/assets/fonts/jersey-10-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      try {
+        if (!/[?&]bot(=|&|$)/.test(location.search) && !matchMedia('(prefers-reduced-motion: reduce)').matches && !/"reduceMotion":"on"/.test(localStorage.getItem('snipefight:settings:v16') || '')) {
+          var v = document.createElement('video');
+          v.muted = true; v.playsInline = true; v.preload = 'auto';
+          v.setAttribute('src', 'logo/intro.mp4');
+          window.__sfIntro = v;
+        }
+      } catch (e) { /* the intro loads its own */ }
+    </script>
   </head>
   <body>
     <!-- Shown until the game's script has loaded and drawn (a slow connection was a black screen for half a minute). -->

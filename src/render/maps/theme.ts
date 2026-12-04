@@ -185,6 +185,9 @@ export class ThemeInstance {
     this.build.update?.({ time: this.time, dt, tick, players, beast, horde, movers });
   }
 
+  /** The cover's materials that turn see-through when a player is behind it (GameRenderer compiles that look ahead). */
+  seeThroughMats(): THREE.Material[] { return this.occluders.flatMap((o) => o.mats).filter((m) => !m.transparent); }
+
   bump(x: number, z: number, kind: string) { this.build.onBump?.(x, z, kind); }
   beastEvent(e: Extract<SimEvent, { type: 'beast' }>) { this.build.onBeast?.(e); }
   zombieEvent(e: Extract<SimEvent, { type: 'zombie' }>) { this.build.onZombie?.(e); }

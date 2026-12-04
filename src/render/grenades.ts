@@ -176,6 +176,17 @@ export class GrenadeFx {
     this.lightT = 0.3;
   }
 
+  /**
+   * One of everything (a grenade and the creature's acid in the air with their landing markers, both blasts), so the
+   * shaders compile behind the loading screen (GameRenderer.prewarm). `clear` takes it all away again.
+   */
+  warm(arena: Arena) {
+    for (const owner of [0, -1]) {
+      this.add({ id: -1 + owner * 1000, owner, ox: 0, oz: 0, tx: 1, tz: 0, ticks: 10, total: 20 }, arena);
+      this.blast(0, 0, arena, owner < 0);
+    }
+  }
+
   /** New round: nothing in the air, no leftover smoke. */
   clear() {
     for (const id of [...this.views.keys()]) this.remove(id);

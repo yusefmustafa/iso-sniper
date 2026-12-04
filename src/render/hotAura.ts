@@ -255,6 +255,9 @@ export class HotAuraFx {
     this.flames[id].ringT = 0;
   }
 
+  /** Build one aura ahead of time (hidden), so its shaders compile behind the loading screen, not on the first streak. */
+  warm() { if (!this.flames.length) this.flames.push(this.build()); }
+
   /** Remove every aura (a new round). */
   clear() {
     for (const f of this.flames) { f.age.fill(1); f.amt = 0; f.tier = 0; f.flare = 0; f.ringT = 1; f.bolts.clear(); }
