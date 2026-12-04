@@ -104,7 +104,7 @@ export class FpsTouch {
     const knob = vis.querySelector('i') as HTMLElement;
     this.knobs[i] = knob;
     zone.addEventListener('pointerdown', (e) => {
-      if (s.id !== null) return;
+      // A new press always takes the stick over: if one is still "held", its lift went missing (iOS can lose it).
       e.preventDefault();
       s.id = e.pointerId; s.ox = e.clientX; s.oy = e.clientY; s.x = 0;
       const r = zone.getBoundingClientRect();
@@ -127,6 +127,11 @@ export class FpsTouch {
     };
     zone.addEventListener('pointerup', up);
     zone.addEventListener('pointercancel', up);
+    zone.addEventListener('lostpointercapture', up);
+    // Leaving the page (app switcher, lock screen) lets go, so the view doesn't keep turning on return.
+    const drop = () => { s.id = null; s.x = 0; vis.classList.remove('on'); knob.style.transform = ''; };
+    window.addEventListener('blur', drop);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) drop(); });
   }
 
   /** -1..1 horizontal push of the look stick. */

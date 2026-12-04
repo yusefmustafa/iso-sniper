@@ -1,4 +1,4 @@
-import { audioPrefs, onAudioPrefs, setAudioPrefs } from '../audioPrefs';
+import { audioPrefs, onAudioPrefs, setAudioPrefs, AUDIO_DEFAULTS } from '../audioPrefs';
 
 /** Who made the music, shown with the volume control and in Settings (CC0 needs no credit, but they deserve one). */
 export const MUSIC_CREDIT = 'Music: "Families" and "Breath" by HoliznaCC0 (CC0)';
@@ -19,7 +19,11 @@ export class VolumeWidget {
     this.el.innerHTML = '<button class="vol-mute" type="button"></button><input type="range" min="0" max="100" step="5" aria-label="Music volume">';
     this.mute = this.el.querySelector('button')!;
     this.slider = this.el.querySelector('input')!;
-    this.mute.addEventListener('click', () => setAudioPrefs({ musicMuted: !audioPrefs.musicMuted }));
+    this.mute.addEventListener('click', () => {
+      // At 0 the button reads "Unmute": bring the slider back up too, or the click would change nothing you can hear.
+      if (audioPrefs.musicMuted || audioPrefs.music === 0) setAudioPrefs({ musicMuted: false, music: audioPrefs.music === 0 ? AUDIO_DEFAULTS.music : audioPrefs.music });
+      else setAudioPrefs({ musicMuted: true });
+    });
     // Moving the slider turns the music back on (and dragging it to 0 is as good as muting).
     this.slider.addEventListener('input', () => setAudioPrefs({ music: Number(this.slider.value) / 100, musicMuted: false }));
     // Keys pressed on the control shouldn't reach the game (arrow keys nudge the slider).
