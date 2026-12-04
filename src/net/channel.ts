@@ -48,4 +48,6 @@ export type NetMessage =
   | { t: 'state'; f: number; s: string }
   // The match host lets a player back into a running match (same link): everything startOnline needs, plus the state.
   | { t: 'rejoin'; v: number; seed: number; config: Config; rules: MatchRules; slots: StartSlot[]; host: string; local: number; base: number; state: string; takeovers: [number, number, string, number][] }
+  // The sender's app went to the background (a phone that suspends the page) or came back: give it longer before a drop.
+  | { t: 'away'; on: boolean }
   | { t: 'bye' };
