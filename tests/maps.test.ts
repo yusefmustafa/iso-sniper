@@ -436,6 +436,24 @@ describe('maps', () => {
     });
   });
 
+  it('the Bullet Train\'s oncoming train stays off the roofs, flies by fast and sounds its horn once a pass', () => {
+    for (const players of [2, 6]) {
+      const a = defaultArena(players, 'train');
+      const m = a.movers!.find((v) => v.kind === 'passtrain')!;
+      expect(m.harmless).toBe(true);
+      let horns = 0, fastest = 0;
+      for (let t = 0; t < m.period; t++) {
+        const at = moverAt(m, t), was = moverAt(m, t - 1);
+        expect(Math.abs(at.z) - at.d / 2).toBeGreaterThan(a.depth / 2); // beyond the far train, never on the play floor
+        if (Math.abs(at.x - was.x) < 50) fastest = Math.max(fastest, Math.abs(at.x - was.x) * 60);
+      }
+      const g = createGame({ seed: 3, players, rules: { mode: 'hp', hp: 3, minutes: 5, map: 'train' } });
+      for (let i = 0; i < 2 * m.period; i++) { step(g, [...Array(players)].map(() => emptyCommand())); horns += g.events.filter((e) => e.type === 'mover' && e.what === 'trainPass').length; }
+      expect(horns).toBeGreaterThanOrEqual(1); // none while the countdown holds play
+      expect(fastest).toBeGreaterThan(100); // m/s
+    }
+  });
+
   it('players never end up inside a drop', () => {
     const a = defaultArena(2, 'train');
     const p = { x: 0, z: 0.2 };

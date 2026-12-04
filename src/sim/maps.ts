@@ -547,7 +547,7 @@ const SLUMS: MapDef = {
 // ---------------------------------------------------------------- Train roof
 
 /**
- * Two freight trains side by side, flat out. Each car's roof is 5.6 m wide; between the two
+ * Two trains side by side, flat out (bullet trains since 2026-12-04, render/maps/train.ts). Each car's roof is 5.6 m wide; between the two
  * trains is a 3.2 m drop with planks across in three places, and between cars a narrow
  * coupling. Symmetric under a 180 degree turn (one train's car gaps are the other's mirrored).
  */
@@ -571,8 +571,33 @@ const trainWalk = (() => {
   return r;
 })();
 
+/**
+ * Bullet Train (yusef 2026-12-04: "make this a bullet train(s)"): the two trains are bullet trains
+ * now. Every TRAIN_PASS.period an oncoming bullet train screams past on the next track out, beyond
+ * the far train: off the roofs, so it never touches anyone (harmless) and it's only there for the
+ * look, the horn and the rush of air. It's a keyed mover so its timing doesn't stretch on the
+ * bigger six-player map (keys keep their ticks), and its horn (sounds) lands just before it arrives.
+ * At rest it waits far off one end; it flies past at TRAIN_PASS.speed from `go` and stays off the
+ * other end until the period comes round.
+ */
+export const TRAIN_PASS = { z: -11, from: 170, len: 140, wid: 5.2, go: 90, speed: 130, period: 14 * 60 };
+const passTicks = Math.round(((2 * TRAIN_PASS.from) / TRAIN_PASS.speed) * 60);
+export const TRAIN_PASS_MOVER: MoverDef = {
+  kind: 'passtrain', len: TRAIN_PASS.len, wid: TRAIN_PASS.wid, h: 3, closed: false, path: [], variant: 0, bump: 1, harmless: true,
+  period: TRAIN_PASS.period, offset: 0,
+  keys: [
+    { t: 0, x: TRAIN_PASS.from, z: TRAIN_PASS.z },
+    { t: TRAIN_PASS.go, x: TRAIN_PASS.from, z: TRAIN_PASS.z },
+    { t: TRAIN_PASS.go + passTicks, x: -TRAIN_PASS.from, z: TRAIN_PASS.z },
+    { t: TRAIN_PASS.period - 1, x: -TRAIN_PASS.from, z: TRAIN_PASS.z },
+  ],
+  // The horn about a second before its nose reaches the middle of the map.
+  sounds: [{ t: TRAIN_PASS.go + Math.round(((TRAIN_PASS.from - TRAIN_PASS.len / 2) / TRAIN_PASS.speed) * 60) - 60, what: 'trainPass' }],
+};
+
 const TRAIN: MapDef = {
-  id: 'train', name: 'Train', width: TRAIN_W, depth: TRAIN_D,
+  id: 'train', name: 'Bullet Train', width: TRAIN_W, depth: TRAIN_D,
+  movers: [TRAIN_PASS_MOVER],
   boxes: sym([
     { x: -9, z: -4.4, w: 6, d: 2.6, h: 2.6, kind: 'container' },
     { x: -20.4, z: -3.4, w: 1.3, d: 1.3, h: 1.7, kind: 'crate' },

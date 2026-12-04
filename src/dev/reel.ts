@@ -51,6 +51,7 @@ const COLORS = { 2: [0, 7], 4: [0, 7, 1, 4] } as Record<number, number[]>;
       }
       for (const e of g.events) {
         if (e.type === 'eliminated') moments.push({ tick: g.tick, type: e.type, kill: e.by !== e.player });
+        else if (e.type === 'mover' && e.what === 'trainPass') moments.push({ tick: g.tick + cfg.tickRate, type: 'trainPass' }); // it goes by about a second after its horn
         else if (['shot', 'pickup', 'roll', 'blast', 'phase', 'shieldBreak', 'tripped', 'railWindup'].includes(e.type)) moments.push({ tick: g.tick, type: e.type });
       }
     }
