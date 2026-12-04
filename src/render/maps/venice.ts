@@ -19,7 +19,7 @@ import type { ThemeFn } from './theme';
  * cruises the Grand Canal through the crossing and turns round at each landing.
  */
 
-const ISTRIA = 0xf2ede2, TRACHYTE = 0x8a877f, BRICK = 0xa8523a, WATER = 0x2a8cc0, MAHOGANY = 0x7a3a1e;
+const ISTRIA = 0xf2ede2, TRACHYTE = 0x8a877f, BRICK = 0xa8523a, WATER = 0x2a8cc0;
 const PLASTERS = [0xe8925a, 0xf0c070, 0xe4908a, 0xf2dcbc, 0xd8664a, 0xf2b08a, 0xe8c898, 0xc84a3a, 0xf0d8a0];
 const WATER_Y = -0.55;
 
@@ -663,28 +663,55 @@ export const venice: ThemeFn = (ctx) => {
       outer.add(hull);
       const k = new Kit(hull);
       if (m.kind === 'ferry') {
-        // A broad, flat-bottomed traghetto: varnished hull to the water, a planked deck flush with the
-        // quays, white gunwales, low rails across both ends (the sides are open to the banks).
-        const L = m.len, B = m.wid - 0.08, top = -0.04;
-        k.box(0, WATER_Y - 0.25, 0, L, top - (WATER_Y - 0.25) - 0.1, B - 0.3, MAHOGANY, { mat: 'glossy' });
-        for (const e of [-1, 1]) k.box(e * (L / 2 + 0.12), WATER_Y - 0.2, 0, 0.24, top - WATER_Y + 0.05, B - 0.5, shade(MAHOGANY, 0.85), { mat: 'glossy' }); // the blunt ends
-        const planks = Math.round(B / 0.32);
-        for (let i = 0; i < planks; i++) k.box(0, top - 0.1, -B / 2 + (i + 0.5) * (B / planks), L - 0.1, 0.1, B / planks - 0.03, shade(0xb88a58, 0.92 + (i % 3) * 0.05), { mat: 'satin' });
-        for (const e of [-1, 1]) {
-          k.box(e * (L / 2 - 0.08), top, 0, 0.16, 0.12, B, ISTRIA, { mat: 'satin' });
-          for (let z = -B / 2 + 0.2; z <= B / 2 - 0.15; z += 0.45) k.cyl(e * (L / 2 - 0.1), top, z, 0.035, 0.75, 0xd8d8d8, { seg: 6, mat: 'metal' });
-          k.box(e * (L / 2 - 0.1), top + 0.75, 0, 0.06, 0.06, B - 0.2, 0xd8d8d8, { mat: 'metal' });
-          k.box(e * (L / 2 - 0.1), top + 0.4, 0, 0.04, 0.04, B - 0.2, 0xd8d8d8, { mat: 'metal', shadow: false });
-          // Life rings on the end rails.
-          k.part(new THREE.TorusGeometry(0.22, 0.06, 6, 12), 0xe84a2a, e * (L / 2 - 0.02), top + 0.5, B / 2 - 0.6, { ry: Math.PI / 2 });
+        // A traghetto (yusef 2026-12-04: "go for the more iconic look"): a big black gondola, ends
+        // sweeping up into the steel ferro at one end and the curl at the other, a gondolier standing
+        // on each, passengers on the boards between. Wide boarding planks fold out from both sides
+        // to the quays, so it's plain where you step on and off.
+        const L = m.len, B = m.wid, beam = 3.0, top = -0.04, BLACK = 0x121216, len = L + 2.3;
+        k.part(hullGeo(len, beam, 0.55, 1), BLACK, 0, WATER_Y - 0.12, 0, { mat: 'glossy' });
+        k.part(hullGeo(len - 0.3, beam - 0.2, 0.06, 1), 0x2a2a30, 0, top - 0.06, 0, { mat: 'glossy' }); // black gunwale band
+        // The boards passengers stand on.
+        const planks = 8;
+        for (let i = 0; i < planks; i++) k.box(0, top - 0.08, -beam / 2 + 0.25 + (i + 0.5) * ((beam - 0.5) / planks), L, 0.08, (beam - 0.5) / planks - 0.03, shade(0x8a5a32, 0.92 + (i % 3) * 0.06), { mat: 'satin' });
+        // The ends rise in a long sweep (beyond the boards: you can't walk there).
+        for (const e of [-1, 1]) for (let i = 0; i < 9; i++) {
+          const u = i / 8, x = e * (L / 2 + u * 1.2), y = top - 0.1 + u * u * 1.1, w = (beam - 0.4) * (1 - u * 0.85);
+          k.box(x, y, 0, 0.18, 0.24, Math.max(0.12, w), BLACK, { mat: 'glossy' });
         }
-        // Yellow and black edging along the open sides: mind the gap.
-        for (const sz of [-1, 1]) for (let x = -L / 2 + 0.15; x < L / 2 - 0.15; x += 0.5) k.box(x + 0.125, top - 0.005, sz * (B / 2 - 0.06), 0.25, 0.012, 0.1, 0xf4c020, { shadow: false });
+        // The ferro at the bow: the comb of six teeth under a rounded blade. A small curl at the stern.
+        const fx = L / 2 + 1.25;
+        k.box(fx, top + 0.85, 0, 0.12, 0.9, 0.06, 0xdcdcdc, { mat: 'metal' });
+        k.sphere(fx + 0.05, top + 1.8, 0, 0.16, 0xdcdcdc, { seg: 8, sy: 1.3, mat: 'metal' });
+        for (let i = 0; i < 6; i++) k.box(fx + 0.12, top + 0.95 + i * 0.12, 0, 0.26, 0.05, 0.06, 0xdcdcdc, { mat: 'metal', shadow: false });
+        k.part(new THREE.TorusGeometry(0.16, 0.05, 6, 10, Math.PI * 1.4), BLACK, -fx, top + 1.2, 0, { mat: 'glossy' });
+        // Gilded sea horses on the gunwales, and red cushioned benches along the sides.
+        for (const sz of [-1, 1]) {
+          k.box(0, top, sz * (beam / 2 - 0.18), L * 0.5, 0.3, 0.14, 0xc8a040, { mat: 'metal' });
+          for (const ex of [-1, 1]) k.box(ex * (L / 2 - 0.6), top, sz * (beam / 2 - 0.3), 0.9, 0.36, 0.34, 0x8a1c26, { mat: 'satin' });
+        }
+        // A gondolier on each end, in the striped shirt and straw boater, leaning on a long oar.
+        for (const e of [-1, 1]) {
+          const x = e * (L / 2 + 0.5), y = top + 0.06;
+          k.box(x, y, 0, 0.22, 0.72, 0.3, 0x1a1a22);
+          for (let i = 0; i < 4; i++) k.box(x, y + 0.72 + i * 0.13, 0, 0.32, 0.07, 0.38, i % 2 ? 0xf4f4f4 : 0x1a2a6a);
+          k.sphere(x, y + 1.4, 0, 0.13, 0xe0a882, { seg: 8 });
+          k.cyl(x, y + 1.49, 0, 0.27, 0.04, 0xe8d08a, { seg: 12 });
+          k.cyl(x, y + 1.53, 0, 0.16, 0.11, 0xe8d08a, { seg: 12 });
+          k.cyl(x, y + 1.55, 0, 0.165, 0.035, 0xc8202a, { seg: 12, shadow: false });
+          k.part(new THREE.CylinderGeometry(0.03, 0.03, 3.6, 6), 0xc8a878, x - e * 0.4, y + 0.9, 0.9, { rx: 0.6, rz: e * 0.35, mat: 'satin' });
+        }
+        // Boarding planks folding out to both quays, the full length of the boards, with lit edges.
+        for (const sz of [-1, 1]) {
+          const z0 = beam / 2 - 0.1, z1 = B / 2 + 0.05, zc = sz * (z0 + z1) / 2;
+          k.box(0, top - 0.06, zc, L - 0.2, 0.06, z1 - z0, 0xa87a4a, { mat: 'satin' });
+          for (let x = -L / 2 + 0.3; x < L / 2 - 0.2; x += 0.45) k.box(x, top - 0.005, zc, 0.04, 0.01, z1 - z0, 0x6a4a2a, { shadow: false });
+          k.box(0, top - 0.001, sz * (z1 - 0.06), L - 0.2, 0.012, 0.1, 0xf4c020, { shadow: false });
+        }
         k.flush();
         const wakes = [-1, 1].map((e) => {
-          const w = new THREE.Mesh(new THREE.PlaneGeometry(4, B + 0.4), new THREE.MeshBasicMaterial({ map: foam, transparent: true, depthWrite: false, opacity: 0 }));
+          const w = new THREE.Mesh(new THREE.PlaneGeometry(4, beam + 0.4), new THREE.MeshBasicMaterial({ map: foam, transparent: true, depthWrite: false, opacity: 0 }));
           w.rotation.x = -Math.PI / 2; w.rotation.z = e > 0 ? Math.PI : 0;
-          w.position.set(e * (L / 2 + 1.9), WATER_Y + 0.03, 0);
+          w.position.set(e * (len / 2 + 1.9), WATER_Y + 0.03, 0);
           hull.add(w);
           return w;
         });
@@ -692,17 +719,21 @@ export const venice: ThemeFn = (ctx) => {
         return outer;
       }
       if (m.kind === 'cabin') {
-        // The cabin: varnished base, cream sides with windows all round, a white roof, a flag.
-        const top = m.h;
-        k.box(0, 0, 0, m.len, 0.5, m.wid, MAHOGANY, { mat: 'glossy' });
-        k.box(0, 0.5, 0, m.len, top - 0.62, m.wid, 0xe8dcc0, { mat: 'satin' });
-        for (const sz of [-1, 1]) for (let i = 0; i < 3; i++) k.box(-m.len / 2 + 0.45 + i * ((m.len - 0.9) / 2), top - 0.95, sz * (m.wid / 2 + 0.01), 0.5, 0.42, 0.02, 0x2a3a48, { mat: 'glossy', shadow: false });
-        for (const e of [-1, 1]) k.box(e * (m.len / 2 + 0.01), top - 0.95, 0, 0.02, 0.42, m.wid * 0.7, 0x2a3a48, { mat: 'glossy', shadow: false });
-        k.box(0, top - 0.12, 0, m.len + 0.2, 0.12, m.wid + 0.2, 0xf4f0e8, { mat: 'satin' });
-        k.cyl(0, top, 0, 0.03, 0.7, 0xd8d8d8, { seg: 6, mat: 'metal' });
-        k.box(0.17, top + 0.48, 0, 0.26, 0.18, 0.02, 0x2a8a3a, { shadow: false });
-        k.box(0.43, top + 0.48, 0, 0.26, 0.18, 0.02, 0xf4f0e8, { shadow: false });
-        k.box(0.69, top + 0.48, 0, 0.26, 0.18, 0.02, 0xc8202a, { shadow: false });
+        // The felze: the gondola's little black cabin, cloth over a wooden frame with a rounded roof,
+        // small windows and gilt trim (the cover that rides along).
+        const top = m.h, F = 0x16161c;
+        k.box(0, 0, 0, m.len, top - 0.4, m.wid, F, { mat: 'satin' });
+        k.part(new THREE.CylinderGeometry(m.wid / 2, m.wid / 2, m.len, 16), F, 0, top - 0.4, 0, { rz: Math.PI / 2, mat: 'satin' }); // the rounded roof (its lower half sits in the box)
+        for (const sz of [-1, 1]) for (let i = 0; i < 2; i++) {
+          k.box(-m.len / 4 + i * (m.len / 2), top - 1.0, sz * (m.wid / 2 + 0.01), 0.5, 0.36, 0.02, 0x3a4a58, { mat: 'glossy', shadow: false });
+          k.box(-m.len / 4 + i * (m.len / 2), top - 1.04, sz * (m.wid / 2 + 0.015), 0.6, 0.04, 0.02, 0xc8a040, { mat: 'metal', shadow: false });
+        }
+        for (const e of [-1, 1]) {
+          k.box(e * (m.len / 2 + 0.01), 0.3, 0, 0.02, top - 0.9, m.wid * 0.5, 0x2a1a1a, { shadow: false }); // the door
+          k.box(e * (m.len / 2 + 0.015), top - 0.5, 0, 0.02, 0.06, m.wid, 0xc8a040, { mat: 'metal', shadow: false });
+        }
+        for (const sz of [-1, 1]) k.box(0, top - 0.44, sz * (m.wid / 2 + 0.02), m.len + 0.04, 0.05, 0.03, 0xc8a040, { mat: 'metal', shadow: false });
+        k.sphere(0, top + 0.32, 0, 0.09, 0xc8a040, { seg: 8, mat: 'metal' });
         k.flush();
         ferry.push({ obj: outer, hull, wakes: [], m });
         return outer;
