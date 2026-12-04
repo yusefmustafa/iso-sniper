@@ -79,7 +79,7 @@ export const config = {
   phaseTime: 0.21, // the slide's length in time (Slight 0.12, Short 0.16, Long 0.34; it still counts as a roll for the kneel)
   phaseCooldown: 0.35, // between blinks (a roll's cooldown is rollCooldown)
   railshotShots: 1, // Rail Gun: this many charged shots (Aim kneels and charges) as huge lethal beams through cover
-  railshotBeamRadius: 0.25, // (was 0.4; cut to the old Rail Shot's width 2026-11-30) Rail Gun: hits (and its trail burns) anyone within this many meters of the line
+  railshotBeamRadius: 0.6, // Rail Gun: hits (and its trail burns) anyone within this many meters of the line. 2026-12-04 yusef: the whole visible blast kills (was 0.25 since 2026-11-30, 0.4 before); the blast glow is drawn exactly this wide
   railTrailTime: 0.25, // (was 0.5, cut 2026-11-30) Rail Gun: seconds its line stays lethal after the blast (0 = no trail)
   // Grenade Launcher (replaced the Shotgun 2026-12-01). Lobs grenades in a high arc, over cover,
   // to where you point; each one blows up where it lands. The landing marker shows the whole time
