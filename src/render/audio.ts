@@ -344,6 +344,25 @@ export class Sfx {
         this.burst({ dur: 0.4, gain: 0.2, freq: 3000, q: 1, type: 'bandpass', delay: 0.05 });
         this.tone({ freq: 60, to: 95, dur: 0.35, gain: 0.25, type: 'sine' });
         break;
+      case 'bagWarn': // the carousel's jam horn, and the belt racing and rattling
+        for (let i = 0; i < 3; i++) {
+          this.tone({ freq: 392, dur: 0.32, gain: 0.09, type: 'square', delay: i * 0.6 });
+          this.tone({ freq: 494, dur: 0.32, gain: 0.05, type: 'square', delay: i * 0.6 });
+        }
+        this.tone({ freq: 70, to: 160, dur: 1.8, gain: 0.07, type: 'sawtooth' });
+        for (let i = 0; i < 14; i++) this.burst({ dur: 0.04, gain: 0.12, freq: 900 + Math.random() * 600, q: 3, delay: 0.3 + i * 0.11 + Math.random() * 0.04 });
+        break;
+      case 'bagThrow': // flung off the belt: a clunk and a rush of air
+        this.burst({ dur: 0.08, gain: 0.45, freq: 260, q: 1, type: 'lowpass' });
+        this.whoosh(0.5, 0.3);
+        break;
+      case 'bagBurst': // it slams into the wall, the shell cracks, the zip gives, clothes flap out
+        this.tone({ freq: 95, to: 38, dur: 0.35, gain: 0.7, type: 'sine' });
+        this.burst({ dur: 0.18, gain: 0.6, freq: 700, q: 0.7, type: 'lowpass' });
+        this.burst({ dur: 0.05, gain: 0.4, freq: 2600, q: 1.5, type: 'bandpass', delay: 0.01 });
+        for (let i = 0; i < 9; i++) this.burst({ dur: 0.02, gain: 0.12, freq: 3800 + i * 120, q: 6, delay: 0.05 + i * 0.018 }); // the zip
+        for (let i = 0; i < 6; i++) this.burst({ dur: 0.09, gain: 0.07, freq: 1400 + Math.random() * 800, q: 0.9, type: 'bandpass', delay: 0.15 + i * 0.09 + Math.random() * 0.05 }); // cloth
+        break;
       case 'laserWarn':
         for (let i = 0; i < 4; i++) this.tone({ freq: 1320, dur: 0.12, gain: 0.07, type: 'square', delay: i * 0.5 });
         break;

@@ -632,8 +632,8 @@ function bumpPlayers(state: GameState, cfg: Config) {
     if (m.hits) poolSounds(state, m, i);
     if (m.sounds) moverSounds(state, m);
     if (m.keys && !moverMoving(m, state.tick, cfg.tickRate)) continue; // a pool ball at rest is just cover
-    const b = state.arena.boxes[base + i];
     const at = moverAt(m, state.tick);
+    const b = m.ghost ? at : state.arena.boxes[base + i]; // a ghost's box waits off the map (MoverDef.ghost)
     for (const p of state.players) {
       if (p.hp <= 0 || (p.knockTicks > 0 && m.harmless)) continue;
       const r = hitRadius(p, cfg) + 0.12, hw = (b.w / 2) * (m.danger ?? 1), hd = (b.d / 2) * (m.danger ?? 1);
