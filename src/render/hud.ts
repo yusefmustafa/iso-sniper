@@ -1147,7 +1147,7 @@ export class Hud {
       }
     });
     this.lastHeld.length = n;
-    // Hot players wear their tier over their head ("AMPED UP!", "UNSTOPPABLE!", "DESTRUCTIVE!").
+    // Hot players wear their tier over their head ("AMPED UP!", "OVERCHARGED!", "STORM SURGER!").
     this.streaks.forEach((s, i) => {
       const p = i < n ? state.players[i] : undefined;
       const tier = p && p.hp > 0 ? hotTier(p, config) : 0;
