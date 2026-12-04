@@ -1184,13 +1184,14 @@ const veniceWater: Box[] = (() => {
   ];
 })();
 /**
- * The ferry (yusef 2026-12-04: "make it bigger and you can get on it, it just moves you across"): a
- * flat-decked boat as wide as the Grand Canal, so its sides touch both banks the whole way. Step on
+ * The ferry (yusef 2026-12-04: "make it bigger and you can get on it, it just moves you across";
+ * then "go for the more iconic look": a traghetto, a big gondola with boarding planks): a deck as
+ * wide as the Grand Canal, so its sides touch both banks the whole way. Step on
  * from either bank, ride it through the crossing, step off on the far side. It waits 3 s at each
- * landing (x = +-dock, 0.5 m short of the bridges) and crosses in 5 s: 16 s a round trip. A small
- * cabin in the middle of the deck is cover that rides along; the deck itself is floor, not cover.
+ * landing (x = +-dock; the gondola's tips stop just short of the bridges) and crosses in 5 s: 16 s a round trip. A small
+ * felze (the gondola's black cabin) in the middle is cover that rides along; the deck itself is floor, not cover.
  */
-export const VENICE_FERRY = { dock: 7, wait: 180, cruise: 300, len: 6, cabin: { len: 2.4, wid: 1.4, h: 1.8 } };
+export const VENICE_FERRY = { dock: 6.6, wait: 180, cruise: 300, len: 5.6, cabin: { len: 2.4, wid: 1.4, h: 1.8 } };
 const VF = VENICE_FERRY, VF_PERIOD = 2 * (VF.wait + VF.cruise);
 const ferryKeys = [
   { t: 0, x: -VF.dock, z: 0 }, { t: VF.wait, x: -VF.dock, z: 0 },
