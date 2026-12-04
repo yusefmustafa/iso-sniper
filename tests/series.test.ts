@@ -35,12 +35,15 @@ describe('Blitz series', () => {
   it('maps: the Firing Range, then different online maps from the seed, enough for the longest Blitz', () => {
     expect(SERIES_WINS).toBe(3);
     expect(SERIES_MAX_GAMES).toBe(2 * MAX_PLAYERS + 1);
-    expect(ROTATION_MAPS.length).toBeGreaterThanOrEqual(SERIES_MAX_GAMES - 1);
+    // With fewer maps than the longest series (yusef cut the list to 9 on 2026-12-04), it goes round
+    // the shuffled list again: every map once before any repeats.
+    const fresh = Math.min(SERIES_MAX_GAMES, ROTATION_MAPS.length + 1);
     for (const seed of [1, 2, 3, 99, 12345]) {
       const maps = seriesMaps('range', seed, SERIES_MAX_GAMES);
       expect(maps).toHaveLength(SERIES_MAX_GAMES);
       expect(maps[0]).toBe('range');
-      expect(new Set(maps).size).toBe(SERIES_MAX_GAMES);
+      expect(new Set(maps.slice(0, fresh)).size).toBe(fresh);
+      for (let i = fresh; i < maps.length; i++) expect(maps[i]).toBe(maps[i - ROTATION_MAPS.length]);
       for (const m of maps.slice(1)) expect(ROTATION_MAPS).toContain(m);
       expect(seriesMaps('range', seed, SERIES_MAX_GAMES)).toEqual(maps); // every peer draws the same
     }

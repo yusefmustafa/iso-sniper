@@ -8,8 +8,8 @@ import type { ThemeFn } from './theme';
 
 /**
  * Bullet Train (yusef 2026-12-04: "make this a bullet train(s)"; then sunset, a bullet-train country
- * that isn't Japan): two Italian red bullet trains racing side by side along a high viaduct through
- * Tuscany at sunset, fighting on the roofs. Sleek rounded cars (red, silver and graphite roofs), long duckbill noses out ahead, rubber gangways between cars,
+ * that isn't Japan): two Japanese bullet trains racing side by side along a high viaduct over
+ * rice paddies at sunset (briefly Italy, then Japan again by yusef's call), fighting on the roofs. Sleek rounded cars (pearl white and silver, red stripes), long duckbill noses out ahead, rubber gangways between cars,
  * steel bridge plates clamped across between the trains. Rooftop cover is the trains' own gear:
  * equipment pods, insulator cabinets and AC units.
  *
@@ -27,11 +27,10 @@ const SPEED = 72; // m/s the world rushes by (about 260 km/h)
 type Span = { x0: number; x1: number; z0: number; z1: number };
 /** A livery: body, the dark window band, the stripe under it and a pinstripe. */
 type Livery = { body: number; band: number; stripe: number; pin: number; skirt: number; roof?: number };
-// Italian high-speed red (yusef 2026-12-04: sunset, a bullet-train country that isn't Japan): red sides,
-// a dark window band with a silver line, a dark skirt. The roofs, where players stand, are silver
-// (far train) and graphite (near train), so the two trains read apart and a red player never stands on red.
-const ROSSO: Livery = { body: 0xc4122a, band: 0x15171c, stripe: 0xc8ccd2, pin: 0x2a2d33, skirt: 0x2e3036, roof: 0xbfc4cb };
-const CREMISI: Livery = { body: 0xa80f26, band: 0x121418, stripe: 0xc8ccd2, pin: 0xe4e4e4, skirt: 0x2a2c32, roof: 0x62676f };
+// Japanese bullet trains at sunset (yusef 2026-12-04: "Actually, make it Japanese themed", keeping the
+// sunset and the narrower map): the far train pearl white with a red stripe, the near one silver.
+const PEARL: Livery = { body: 0xf2f1ee, band: 0x141821, stripe: 0xd21f2b, pin: 0xd21f2b, skirt: 0x8c9097 };
+const SILVER: Livery = { body: 0x7a828c, band: 0x101216, stripe: 0xd21f2b, pin: 0xf4f4f4, skirt: 0x50545b };
 const NIGHT: Livery = { body: 0x2b2e35, band: 0x0b0c0f, stripe: 0xd21f2b, pin: 0xe8e8e8, skirt: 0x1c1e22 };
 
 // ---------------------------------------------------------------- lofted shapes
@@ -324,24 +323,22 @@ function passingTrain(k: Kit, m: MoverDef) {
 
 // ---------------------------------------------------------------- the world rushing by
 
-/** Motion-blurred Tuscan fields far below in the low sun: wheat, vineyard rows, sunflowers, ploughed earth. */
+/** Motion-blurred rice paddies far below at sunset: green and gold paddies, the flooded ones catching the orange sky. */
 function fieldsTex() {
   return canvasTex(512, 512, (g, w, h) => {
     const r = rng(3);
-    g.fillStyle = css(0xb89a4a); g.fillRect(0, 0, w, h);
+    g.fillStyle = css(0x5e8a34); g.fillRect(0, 0, w, h);
     let y = 0;
     while (y < h) {
-      const bh = 34 + r() * 80;
+      const bh = 30 + r() * 70;
       const kind = r();
-      const base = kind < 0.3 ? 0xd8b260 : kind < 0.55 ? 0x7a8a3a : kind < 0.72 ? 0xa8683e : kind < 0.85 ? 0xe0b030 : 0x8c9a48;
-      g.fillStyle = css(shade(base, 0.85 + r() * 0.25)); g.fillRect(0, y, w, bh);
-      // Vineyard rows and furrows run with the track: blurred lines.
-      const rows = kind < 0.55 && kind >= 0.3 ? 9 : 4;
-      for (let i = 0; i < bh / rows; i++) { g.fillStyle = css(kind < 0.55 && kind >= 0.3 ? 0x3e4a22 : 0x6a4a28, 0.35); g.fillRect(0, y + i * rows, w, 1.5); }
-      g.fillStyle = css(0x6a5034, 0.6); g.fillRect(0, y + bh - 3, w, 3); // a track between fields
+      g.fillStyle = kind < 0.16 ? css(shade(0xd89a80, 0.9 + r() * 0.15)) : kind < 0.75 ? css(shade(0x5e8a34, 0.85 + r() * 0.3)) : css(shade(0x9a9a40, 0.85 + r() * 0.3));
+      g.fillRect(0, y, w, bh);
+      for (let i = 0; i < 40; i++) { g.fillStyle = css(0x3a3a22, 0.1 + r() * 0.15); g.fillRect(0, y + r() * bh, w, 1 + r() * 2); }
+      g.fillStyle = css(0x5a4232, 0.7); g.fillRect(0, y + bh - 3, w, 3); // the bank between paddies
       y += bh;
     }
-    for (let i = 0; i < 260; i++) { g.fillStyle = css(r() < 0.5 ? 0x5a4a2a : 0xf0d090, 0.18 + r() * 0.25); g.fillRect(r() * w, r() * h, 40 + r() * 160, 1 + r() * 2); }
+    for (let i = 0; i < 260; i++) { g.fillStyle = css(r() < 0.5 ? 0x3c4a2a : 0xf0c090, 0.18 + r() * 0.28); g.fillRect(r() * w, r() * h, 40 + r() * 160, 1 + r() * 2); }
   });
 }
 
@@ -365,10 +362,41 @@ function barrierTex() {
   });
 }
 
-/** A Tuscan cypress: a tall, slim dark spire. */
-function cypress(k: Kit, x: number, y: number, z: number, h: number, r: () => number) {
-  k.cyl(x, y, z, 0.16, 0.8, 0x4a3a2a, { seg: 5, mat: 'rough' });
-  k.part(new THREE.SphereGeometry(1, 8, 8).scale(0.75 + r() * 0.2, h / 2, 0.75 + r() * 0.2), shade(0x2e4022, 0.85 + r() * 0.3), x, y + 0.5 + h / 2, z, { mat: 'matte' });
+/** A Japanese black pine: a crooked trunk, flat dark pads of needles. */
+function pine(k: Kit, x: number, y: number, z: number, h: number, r: () => number) {
+  k.cyl(x, y, z, 0.22, h * 0.8, 0x4a3a2e, { seg: 6, mat: 'rough', rz: (r() - 0.5) * 0.25 });
+  for (let i = 0; i < 3; i++) {
+    const py = y + h * (0.5 + i * 0.2), dx = (r() - 0.5) * 2.4, dz = (r() - 0.5) * 2.4;
+    k.sphere(x + dx, py, z + dz, 1.6 - i * 0.3, shade(0x2e4228, 0.85 + r() * 0.25), { seg: 8, sy: 0.4, mat: 'matte' });
+  }
+}
+
+/** A maple in autumn red, or a round green tree. */
+function maple(k: Kit, x: number, y: number, z: number, r: () => number, leafMat: THREE.Material) {
+  k.cyl(x, y, z, 0.18, 1.6, 0x4a3a2e, { seg: 6, mat: 'rough' });
+  const c = r() < 0.55 ? [0xc8442a, 0xd86a2a, 0xb83a2e][Math.floor(r() * 3)] : 0x5a6a34;
+  k.sphere(x, y + 2.6, z, 1.7 + r() * 0.8, shade(c, 0.85 + r() * 0.2), { seg: 8, sy: 0.8, mat: leafMat });
+}
+
+/** A farmhouse with a dark tiled hip roof (flared eaves) and a white plaster wall. */
+function minka(k: Kit, x: number, y: number, z: number, w: number, d: number, h: number) {
+  k.box(x, y, z, w, h, d, 0xe8e0d0, { mat: 'rough' });
+  for (let i = 0; i <= 4; i++) k.box(x - w / 2 + (i * w) / 4, y, z + d / 2 + 0.02, 0.18, h, 0.05, 0x4a3a2e, { mat: 'rough', shadow: false });
+  k.box(x, y + h, z, w + 1.4, 0.18, d + 1.4, 0x2a2e36, { mat: 'satin' }); // the eaves
+  k.part(new THREE.CylinderGeometry(0.01, 1, 1.8, 4, 1).scale(w * 0.62, 1, d * 0.62), 0x2e323c, x, y + h + 1.0, z, { ry: Math.PI / 4, mat: 'satin' });
+  k.box(x, y + h + 1.7, z, w * 0.5, 0.2, 0.3, 0x24282e, { mat: 'satin' }); // ridge
+}
+
+/** A five-storey pagoda, each roof a little smaller. */
+function pagoda(k: Kit, x: number, y: number, z: number) {
+  let yy = y;
+  for (let i = 0; i < 5; i++) {
+    const s = 5 - i * 0.6;
+    k.box(x, yy, z, s * 0.6, 2.2, s * 0.6, 0x9a3020, { mat: 'rough' });
+    k.box(x, yy + 2.2, z, s + 0.6, 0.3, s + 0.6, 0x2a2e36, { mat: 'satin' });
+    yy += 2.5;
+  }
+  k.cyl(x, yy, z, 0.12, 4, 0xb89040, { seg: 6, mat: 'metal' });
 }
 
 /** One stretch of passing country, built at local x in [-L/2, L/2]: the viaduct's piers, masts, farms. */
@@ -389,31 +417,18 @@ function countryTile(k: Kit, L: number, seed: number, leafMat: THREE.Material, d
     k.cyl(x, G + 5.1, deck.pass, 0.05, 0.5, 0x5a5e64, { seg: 6, mat: 'metal' });
     for (let i = 0; i < 3; i++) k.cyl(x, G + 5.6 + i * 0.1, z + 0.4, 0.11, 0.06, 0xe8e6e0, { seg: 10, mat: 'glossy' });
   }
-  // Far side, below: stone farmhouses with terracotta roofs, a squat tower now and then.
+  // Far side, below: farmhouses with dark tiled roofs, pines, maples in autumn red, bamboo, now and then a pagoda.
   const nf = low ? 3 : 5;
-  for (let i = 0; i < nf; i++) {
-    const x = -L / 2 + r() * L, z = deck.z0 - 18 - r() * 30, w = 7 + r() * 5, d = 5 + r() * 3, h = 3.4 + r() * 1.6;
-    const wall = [0xd8c0a0, 0xc8a47a, 0xe0ccb0][i % 3];
-    k.box(x, ground, z, w, h, d, wall, { mat: 'rough' });
-    k.part(new THREE.CylinderGeometry(0.01, 1, 1.4, 4, 1).scale(w * 0.72, 1, d * 0.72), 0xb4573a, x, ground + h + 0.7, z, { ry: Math.PI / 4, mat: 'rough' });
-    for (let j = 0; j < 3; j++) k.box(x - w * 0.3 + j * w * 0.3, ground + h * 0.55, z + d / 2 + 0.02, 0.6, 0.9, 0.04, 0x4a3a2a, { mat: 'rough', shadow: false });
-    if (r() < 0.5) {
-      const tx = x + w / 2 + 1.4;
-      k.box(tx, ground, z, 2.6, h + 3, 2.6, shade(wall, 0.92), { mat: 'rough' });
-      k.part(new THREE.CylinderGeometry(0.01, 2.2, 1.1, 4, 1), 0xa84e34, tx, ground + h + 3.55, z, { ry: Math.PI / 4, mat: 'rough' });
-    }
-    // A row of cypresses up the drive.
-    for (let j = 0; j < 5; j++) cypress(k, x - w / 2 - 3, ground, z + 4 + j * 3.2, 7 + r() * 2, r);
-  }
-  // Cypress lines along the field edges, olive trees dotted between.
-  for (let i = 0; i < (low ? 6 : 14); i++) cypress(k, -L / 2 + r() * L, ground, deck.z0 - 6 - r() * 36, 6 + r() * 4, r);
-  for (let i = 0; i < (low ? 4 : 10); i++) {
-    const x = -L / 2 + r() * L, z = deck.z0 - 8 - r() * 36;
-    k.cyl(x, ground, z, 0.22, 1.4, 0x5a4a3a, { seg: 6, mat: 'rough' });
-    k.sphere(x, ground + 2.1, z, 1.5 + r() * 0.6, shade(0x7a8a5a, 0.85 + r() * 0.2), { seg: 8, sy: 0.7, mat: leafMat });
+  for (let i = 0; i < nf; i++) minka(k, -L / 2 + r() * L, ground, deck.z0 - 18 - r() * 30, 7 + r() * 4, 5 + r() * 2, 2.8 + r());
+  if (seed % 2 === 0) pagoda(k, (r() - 0.5) * L * 0.6, ground, deck.z0 - 40);
+  for (let i = 0; i < (low ? 5 : 10); i++) pine(k, -L / 2 + r() * L, ground, deck.z0 - 6 - r() * 36, 5 + r() * 3, r);
+  for (let i = 0; i < (low ? 5 : 12); i++) maple(k, -L / 2 + r() * L, ground, deck.z0 - 8 - r() * 36, r, leafMat);
+  for (let i = 0; i < (low ? 2 : 5); i++) {
+    const bx = -L / 2 + r() * L, bz = deck.z0 - 10 - r() * 30;
+    for (let j = 0; j < 9; j++) k.cyl(bx + (r() - 0.5) * 3, ground, bz + (r() - 0.5) * 3, 0.1, 6 + r() * 3, shade(0x6a8a3a, 0.85 + r() * 0.3), { seg: 5, mat: leafMat });
   }
   // Near side, below: a river catching the sunset and a few trees on its bank (all well under the roofs).
-  k.flat(0, ground + 0.04, deck.z1 + 16, L, 8, 0xd89a6a, { mat: 'glossy' });
+  k.flat(0, ground + 0.04, deck.z1 + 16, L, 8, 0xe0946a, { mat: 'glossy' });
   for (let i = 0; i < (low ? 4 : 9); i++) {
     const x = -L / 2 + r() * L, z = deck.z1 + 6 + r() * 6;
     k.sphere(x, ground + 1.4, z, 1.4 + r() * 1.2, shade(0x6a7a3a, 0.8 + r() * 0.4), { seg: 8, sy: 0.75, mat: leafMat });
@@ -467,7 +482,7 @@ export const train: ThemeFn = (ctx) => {
   const gap = 1.2 * sc;
   for (const side of [-1, 1]) {
     const s = ctx.sub();
-    const liv = side < 0 ? ROSSO : CREMISI;
+    const liv = side < 0 ? PEARL : SILVER;
     const z0 = side < 0 ? -hz : 1.6 * sc, z1 = side < 0 ? -1.6 * sc : hz, zc = (z0 + z1) / 2, hw = (z1 - z0) / 2;
     const spans = walk.filter((w) => Math.sign(w.z0 + w.z1) === side).sort((a, b) => a.x0 - b.x0);
     spans.forEach((sp, i) => car(s.kit, { x0: sp.x0, x1: sp.x1, z0, z1 }, liv, 40 + i + side * 10));
@@ -506,23 +521,19 @@ export const train: ThemeFn = (ctx) => {
     tiles.push(s.obj);
   }
 
-  // Rolling Tuscan hills, hazy in the sunset, drifting slowly (parallax), a hill town on one.
+  // Mountains in the sunset haze, drifting slowly (parallax), one great snow-capped cone.
   const hills = ctx.sub();
   {
     const r = rng(5);
-    for (const [row, zz, col] of [[0, -95, 0x9a6a5a], [1, -130, 0x8a5a60], [2, -165, 0x7a5266]] as const) {
-      for (let i = 0; i < 14; i++) {
-        const x = -170 + i * 26 + r() * 12 + row * 9, rad = 22 + r() * 16;
-        hills.kit.sphere(x, G - DROP - 4, zz - r() * 12, rad, shade(col, 0.9 + r() * 0.15), { seg: 14, sy: 0.38 + row * 0.04, mat: 'matte', shadow: false });
-      }
+    for (let i = 0; i < 12; i++) {
+      const x = -150 + i * 26 + r() * 10, z = -110 - r() * 30, h = 22 + r() * 18;
+      hills.kit.cone(x, G - DROP - 2, z, h * 1.4, h, shade(0x7a5a6e, 0.85 + r() * 0.2), { seg: 7, mat: 'matte', shadow: false });
     }
-    // A hill town: a huddle of stone houses and a bell tower on the nearest ridge.
-    for (let i = 0; i < 9; i++) hills.kit.box(-12 + i * 2.6 + r(), G - DROP + 3.4, -92 - r() * 4, 2.4, 3 + r() * 2.5, 2.4, shade(0xc8a07a, 0.8 + r() * 0.2), { mat: 'rough', shadow: false });
-    hills.kit.box(0, G - DROP + 3.4, -95, 2, 11, 2, 0xb8906a, { mat: 'rough', shadow: false });
-    for (let i = 0; i < 7; i++) hills.kit.part(new THREE.SphereGeometry(1, 8, 8).scale(0.9, 4, 0.9), 0x3a4428, -18 + i * 5, G - DROP + 6, -88, { mat: 'matte', shadow: false });
+    hills.kit.cone(30, G - DROP - 2, -160, 80, 66, 0x6a4e66, { seg: 28, mat: 'matte', shadow: false });
+    hills.kit.cone(30, G - DROP + 43.6, -160, 26.6, 22, 0xf4d8cc, { seg: 28, mat: 'matte', shadow: false });
   }
   // The sun, low over the hills.
-  const sunDisc = glowSprite(-150, 22, -230, 60, 0xffc070, 0.95);
+  const sunDisc = glowSprite(-60, 18, -240, 60, 0xffb060, 0.95);
   sunDisc.renderOrder = -1;
   group.add(sunDisc);
   hills.kit.flush();
