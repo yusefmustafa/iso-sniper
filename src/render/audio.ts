@@ -235,6 +235,41 @@ export class Sfx {
     src.start(t, Math.random() * 0.5, dur + 0.05);
   }
 
+  /** A vehicle tearing past: an engine note and road noise that swell in, then the pitch falls away (Doppler). */
+  private roar(dur: number, gain: number, f0: number, f1: number) {
+    const { ctx, noise } = this;
+    const out = this.out ?? this.master;
+    if (!ctx || !out || !noise) return;
+    const t = ctx.currentTime, peak = t + dur * 0.55;
+    const env = () => {
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(1, peak);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      return g;
+    };
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(f0 * 0.9 * this.rate, t);
+    o.frequency.linearRampToValueAtTime(f0 * this.rate, peak);
+    o.frequency.exponentialRampToValueAtTime(f1 * this.rate, peak + dur * 0.2);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 700 * this.rate;
+    const og = ctx.createGain(); og.gain.value = gain * 0.6;
+    o.connect(lp).connect(og).connect(env()).connect(out);
+    o.start(t); o.stop(t + dur + 0.05);
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.Q.value = 0.7;
+    f.frequency.setValueAtTime(500 * this.rate, t);
+    f.frequency.exponentialRampToValueAtTime(1600 * this.rate, peak);
+    f.frequency.exponentialRampToValueAtTime(400 * this.rate, t + dur);
+    const ng = ctx.createGain(); ng.gain.value = gain;
+    src.connect(f).connect(ng).connect(env()).connect(out);
+    src.start(t, Math.random() * 0.5, dur + 0.05);
+  }
+
   /**
    * Breaking glass, retro style: `n` little high pings (each a bright square-ish tink with a sine
    * partial) scattered over `spread` seconds, thinning out as they settle.
@@ -323,6 +358,16 @@ export class Sfx {
       case 'laserZap':
         this.tone({ freq: 2400, to: 300, dur: 0.18, gain: 0.25, type: 'sawtooth' });
         this.burst({ dur: 0.15, gain: 0.35, freq: 3000, q: 0.7, type: 'highpass' });
+        break;
+      // Highway traffic coming down the lane (sim/maps.ts): the engine swells up, then the
+      // pitch drops as it tears past. The truck leans on its air horn first.
+      case 'carPass':
+        this.roar(1.5, 0.16, 150, 70);
+        break;
+      case 'truckPass':
+        this.tone({ freq: 233, dur: 0.55, gain: 0.07, type: 'sawtooth' });
+        this.tone({ freq: 294, dur: 0.55, gain: 0.06, type: 'sawtooth' });
+        this.roar(1.8, 0.2, 95, 48);
         break;
       default:
         break;

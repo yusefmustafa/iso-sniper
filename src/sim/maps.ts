@@ -186,31 +186,44 @@ const FOREST: MapDef = {
 // ---------------------------------------------------------------- Highway
 
 /**
- * Traffic (yusef 2026-11-30: faster, less often): 20 m/s, one vehicle through each lane every 7 s,
- * a car and then a truck. The road runs 140 m off each end, so most of the time the lanes are clear
- * and you can cross, if you time it. The two lanes run opposite ways, in step, so the map stays
- * symmetric. Getting hit kills you, and in Blitz costs you a point.
+ * An interstate pile-up (yusef 2026-12-04: "more like an interstate accident with some cars speeding
+ * by"). The middle lanes are a wreck field (a jackknifed semi, a car on its roof, a rear-ender, spilled
+ * cargo) while the outer lanes stay open and traffic still screams through them: per lane, every
+ * HIGHWAY_TRAFFIC.lap ticks, a pair of cars nose to tail and then a truck, at 26 m/s. Cars and lanes run
+ * opposite ways in step, so the map stays symmetric. A vehicle is telegraphed: its headlights wash down
+ * the lane and glare at the edge it comes in from (render/maps/highway.ts), and you hear it coming
+ * (MoverDef.sounds). Getting hit kills you, and in Blitz costs you a point.
  */
-const LANE_Z = 9.6;
-const ROAD_END = 140; // the path runs from -140 to 140: 280 m
-const LANE_SPEED = 20;
-const LANE_PERIOD = Math.round(((2 * ROAD_END) / LANE_SPEED) * 60); // 840 ticks: 14 s, two vehicles a lap
-const traffic: MoverDef[] = [0, 1].flatMap((k) => {
-  const kind = k === 1 ? 'truck' : 'car';
-  const len = kind === 'truck' ? 6.4 : 4.3;
-  const base = { kind, len, wid: 2, h: kind === 'truck' ? 2.6 : 1.5, closed: false, period: LANE_PERIOD, offset: k * (LANE_PERIOD / 2), variant: k, bump: 1 };
+export const HIGHWAY_LANE_Z = 9.6;
+const ROAD_END = 156; // the path runs from -156 to 156: 312 m
+export const HIGHWAY_SPEED = 26;
+const LANE_PERIOD = Math.round(((2 * ROAD_END) / HIGHWAY_SPEED) * 60); // 720 ticks: 12 s a lap
+/** The lead car, its tailgater 0.9 s behind it, and the truck half a lap later (ticks behind the lead). */
+const PLATOON = [{ kind: 'car', lag: 0, v: 0 }, { kind: 'car', lag: 54, v: 1 }, { kind: 'truck', lag: LANE_PERIOD / 2, v: 0 }];
+/** Ticks into a vehicle's run when it reaches the arena edge (four-player size): the swell of its engine leads that a little. */
+const ENTER = Math.round(((ROAD_END - 22) / HIGHWAY_SPEED) * 60);
+const traffic: MoverDef[] = PLATOON.flatMap((v) => {
+  const len = v.kind === 'truck' ? 6.4 : 4.3;
+  const base = {
+    kind: v.kind, len, wid: 2, h: v.kind === 'truck' ? 2.6 : 1.5, closed: false, period: LANE_PERIOD, offset: (LANE_PERIOD - v.lag) % LANE_PERIOD, variant: v.v, bump: 1,
+    // Heard: a lead car or the truck roaring up the lane (once per lane pair: both lanes run in step).
+    ...(v.v === 0 ? { sounds: [{ t: ENTER - 40, what: v.kind === 'truck' ? 'truckPass' as const : 'carPass' as const }] } : {}),
+  };
   return [
-    { ...base, path: [{ x: ROAD_END, z: -LANE_Z }, { x: -ROAD_END, z: -LANE_Z }] },
-    { ...base, path: [{ x: -ROAD_END, z: LANE_Z }, { x: ROAD_END, z: LANE_Z }] },
+    { ...base, path: [{ x: ROAD_END, z: -HIGHWAY_LANE_Z }, { x: -ROAD_END, z: -HIGHWAY_LANE_Z }] },
+    { ...base, path: [{ x: -ROAD_END, z: HIGHWAY_LANE_Z }, { x: ROAD_END, z: HIGHWAY_LANE_Z }], sounds: undefined },
   ];
 });
 
 const HIGHWAY: MapDef = {
   id: 'highway', name: 'Highway', big: 1.3, width: 44, depth: 26,
   boxes: sym([
-    { x: 0, z: 0, w: 5, d: 0.6, h: 1.6, kind: 'barrier' },
-    { x: -5.4, z: -4.4, w: 4.3, d: 2, h: 1.6, kind: 'wreck' },
-    { x: 6, z: -4.9, w: 7, d: 2.5, h: 2.9, kind: 'boxtruck' },
+    { x: 0, z: 0, w: 5, d: 0.6, h: 1.6, kind: 'barrier' }, // a median barrier shoved across the lanes
+    { x: -5.4, z: -4.4, w: 4.3, d: 2, h: 1.6, kind: 'flipped' }, // a car on its roof, burning
+    { x: 6, z: -4.9, w: 7, d: 2.5, h: 2.9, kind: 'trailer' }, // the jackknifed semi's trailer (doors toward the middle),
+    { x: 10.7, z: -6, w: 2.4, d: 3.3, h: 2.4, kind: 'cab' }, // and its cab, folded off the front toward the traffic
+    { x: -12.2, z: -5.4, w: 4.3, d: 2, h: 1.6, kind: 'wreck' }, // the rear-ender, crumpled into the pile
+    { x: 13, z: -1.4, w: 1.6, d: 1.6, h: 1.6, kind: 'cargo' }, // pallets spilled out where the trailer's side split
   ]),
   movers: traffic,
   duel: duelAt(18.5),
