@@ -2,12 +2,14 @@ import { HOT_NAMES } from '../sim/hot';
 import { settings } from '../settings';
 /**
  * A hot player's tier over their head (yusef 2026-12-04): "AMPED UP!", "UNSTOPPABLE!" or "DESTRUCTIVE!"
- * sits on their name tag for as long as they're at that tier, for everyone, in the HUD's own font,
- * Thin crisp lightning crackles around it in short spazzing bursts. Look only.
+ * pops up on their name tag when they reach that tier, for everyone, rolls up to it, stays ~2 s and fades
+ * (yusef: show the level up, don't keep the status on the player). Thin crisp lightning crackles around it. Look only.
  * A level up animates per the dev toggle settings.streakTagAnim (yusef wanted it to read as "levelling up"):
  * reel (words roll upward to the new tier + an arrow shoots up), arrows (chevrons keep rising out of it),
  * rocket (tag launches up off the head), rank (1/2/3 stacked chevrons beside it), off.
  */
+const SHOW_MS = 2000; // how long the tag stays up after a level up
+const FADE_MS = 350;
 const PAD = 16; // canvas margin around the text, room for the crackle
 const CHEVRON = '<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M0 8 L6 1.6 L12 8 L12 5.4 L6 0 L0 5.4Z"/></svg>';
 const ARROW = '<svg viewBox="0 0 12 16" aria-hidden="true"><path d="M6 0 L12 7 H8.2 V16 H3.8 V7 H0Z"/></svg>';
@@ -23,6 +25,8 @@ export class StreakHud {
   private rank: HTMLDivElement;
   private fx: HTMLDivElement; // short-lived arrows
   private nextArrow = 0;
+  private visible = false;
+  private shownUntil = 0;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D | null;
   private tier = 0;
@@ -48,7 +52,7 @@ export class StreakHud {
     this.ctx = this.canvas.getContext('2d');
   }
 
-  /** Show this tier (0 hides it). A new, higher tier crackles straight away. */
+  /** This tier (0 hides it). A new, higher tier shows the tag for SHOW_MS, rolling up to it, then it fades. */
   set(tier: number, color: string) {
     if (tier === this.tier) return;
     const up = tier > this.tier, was = this.tier;
@@ -56,9 +60,10 @@ export class StreakHud {
     this.color = color;
     this.el.style.setProperty('--c', color);
     this.el.dataset.tier = String(tier);
-    this.el.style.display = tier > 0 ? 'block' : 'none';
-    this.el.parentElement?.classList.toggle('hot-tag', tier > 0); // a pickup pop-up goes above it
-    if (tier <= 0) { this.clearCanvas(); this.fx.textContent = ''; this.win.querySelector('.st-old')?.remove(); return; }
+    // Only a level up shows it, briefly (yusef 2026-12-04: don't keep the status on the player).
+    this.show(up && tier > 0);
+    if (up) this.shownUntil = performance.now() + SHOW_MS;
+    if (tier <= 0 || !up) { this.clearCanvas(); this.fx.textContent = ''; this.win.querySelector('.st-old')?.remove(); return; }
     const oldText = this.text.textContent ?? '';
     this.text.textContent = `${(HOT_NAMES[tier] ?? '').toUpperCase()}!`;
     const anim = reduced() ? 'off' : settings.streakTagAnim;
@@ -111,9 +116,20 @@ export class StreakHud {
 
   clear() { this.set(0, this.color); }
 
+  private show(on: boolean) {
+    this.visible = on;
+    this.el.classList.remove('leaving');
+    this.el.style.display = on ? 'block' : 'none';
+    this.el.parentElement?.classList.toggle('hot-tag', on); // a pickup pop-up goes above it
+    if (!on) { this.clearCanvas(); this.lastDraw = 0; }
+  }
+
   update() {
-    if (this.tier <= 0) return;
+    if (this.tier <= 0 || !this.visible) return;
     const now = performance.now();
+    // Up for a beat after the level up, then it fades away.
+    if (now > this.shownUntil + FADE_MS) { this.show(false); return; }
+    if (now > this.shownUntil) this.el.classList.add('leaving');
     if (this.el.dataset.anim === 'arrows' && now >= this.nextArrow) {
       // Chevrons keep floating up out of the tag, more often and more of them the hotter you are.
       this.nextArrow = now + (1100 - 220 * this.tier) * (0.7 + 0.6 * Math.random());
