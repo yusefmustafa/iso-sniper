@@ -70,27 +70,15 @@ function gondola(k: Kit, oarsman: boolean, cushion = 0x8a1c26) {
   }
 }
 
-/** A striped mooring pole rising out of the water, its square box fully inside the round. */
-function palina(k: Kit, b: Box, color: number) {
-  const R = Math.max(b.w, b.d) * 0.74, H = b.h - WATER_Y, bands = 7;
-  for (let i = 0; i < bands; i++) k.cyl(b.x, WATER_Y + (i * H) / bands, b.z, R, H / bands, i % 2 ? ISTRIA : color, { seg: 12, mat: 'satin' });
-  k.sphere(b.x, b.h, b.z, R * 1.05, 0xd8b040, { seg: 10, sy: 0.7, mat: 'metal' });
-  k.cyl(b.x, WATER_Y - 0.05, b.z, R * 1.2, 0.3, 0x3a5a3a, { seg: 12 }); // weed at the waterline
-}
-
-/** A stone planter of oleander along the water: a trough the size of the box, dense pink bushes to the top. */
-function planter(k: Kit, b: Box, seed: number) {
-  const r = rng(seed);
-  k.box(b.x, 0, b.z, b.w, 0.62, b.d, ISTRIA, { mat: 'rough' });
-  k.box(b.x, 0.6, b.z, b.w + 0.06, 0.06, b.d + 0.06, shade(ISTRIA, 0.92), { mat: 'rough' });
-  // A solid hedge core (it's cover), then leafy lumps and blossom over it.
-  k.box(b.x, 0.66, b.z, b.w - 0.12, b.h - 0.86, b.d - 0.12, 0x3a6a32, { mat: 'matte' });
-  const n = Math.round(b.w * 7);
-  for (let i = 0; i < n; i++) {
-    const x = b.x + (r() - 0.5) * (b.w - 0.3), z = b.z + (r() - 0.5) * (b.d - 0.25), y = 0.85 + r() * (b.h - 1.0);
-    k.sphere(x, y, z, 0.2 + r() * 0.12, shade(0x467a3a, 0.85 + r() * 0.3), { seg: 7 });
-    if (r() < 0.75) k.sphere(x + (r() - 0.5) * 0.2, y + 0.12, z + (r() - 0.5) * 0.2, 0.08 + r() * 0.05, [0xf06a9a, 0xf890b4, 0xe84a7a, 0xfbe8ee][Math.floor(r() * 4)], { seg: 6, shadow: false });
-  }
+/**
+ * A stone bench block (sim kind 'planter'; yusef 2026-12-04: plants read as see-through, cover must
+ * plainly be cover): solid Istrian stone the full size of the box, a plinth, a carved panel, a cap.
+ */
+function planter(k: Kit, b: Box) {
+  k.box(b.x, 0, b.z, b.w + 0.08, 0.16, b.d + 0.08, shade(ISTRIA, 0.82), { mat: 'rough' });
+  k.box(b.x, 0.16, b.z, b.w, b.h - 0.28, b.d, ISTRIA, { mat: 'rough' });
+  k.box(b.x, b.h - 0.12, b.z, b.w + 0.06, 0.12, b.d + 0.06, shade(ISTRIA, 0.94), { mat: 'rough' });
+  for (const sz of [-1, 1]) k.box(b.x, 0.45, b.z + sz * (b.d / 2 + 0.005), b.w - 0.4, b.h - 0.9, 0.01, shade(ISTRIA, 0.86), { mat: 'rough', shadow: false });
 }
 
 /** The winged lion of St Mark on his column: a square stone pedestal (the cover), shaft, capital, lion. */
@@ -115,22 +103,18 @@ function column(k: Kit, b: Box) {
 function stall(k: Kit, b: Box, seed: number) {
   const r = rng(seed), along = b.w >= b.d, L = Math.max(b.w, b.d), T = Math.min(b.w, b.d);
   k.at(b.x, 0, b.z, along ? 0 : Math.PI / 2, () => {
-    for (const sx of [-1, 1]) k.cyl(sx * (L / 2 - 0.35), 0.32, T / 2 - 0.02, 0.32, 0.08, 0x4a3020, { seg: 14, rx: Math.PI / 2 });
-    k.box(0, 0.12, 0, L, 1.0, T, 0x6a4a30, { mat: 'rough' });
-    for (let x = -L / 2 + 0.1; x < L / 2; x += 0.22) for (const sz of [-1, 1]) k.box(x, 0.16, sz * (T / 2 + 0.005), 0.16, 0.92, 0.01, shade(0x8a6040, 0.9 + r() * 0.2), { mat: 'rough', shadow: false });
-    // Tilted crates of produce on top.
+    // A solid wooden stall the full size of its cover, boards up the sides, produce crates on both faces.
+    k.box(0, 0, 0, L, b.h - 0.3, T, 0x6a4a30, { mat: 'rough' });
+    for (let x = -L / 2 + 0.1; x < L / 2; x += 0.22) for (const sz of [-1, 1]) k.box(x, 0.05, sz * (T / 2 + 0.005), 0.16, 0.9, 0.01, shade(0x8a6040, 0.9 + r() * 0.2), { mat: 'rough', shadow: false });
     const fruit = [0xf08a20, 0xd82a20, 0xf4d040, 0x5aa040, 0x8a2a6a, 0xe86a30];
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
-      const cx = -L / 2 + 0.35 + i * ((L - 0.7) / 3), cz = (j - 0.5) * (T * 0.48), c = fruit[(i * 2 + j) % fruit.length];
-      k.box(cx, 1.12, cz, 0.6, 0.16, T * 0.45, 0x9a7040, { mat: 'rough', rx: j ? -0.12 : 0.12 });
-      for (let n = 0; n < 7; n++) k.sphere(cx + (r() - 0.5) * 0.45, 1.3 + r() * 0.12, cz + (r() - 0.5) * T * 0.35, 0.07 + r() * 0.03, shade(c, 0.9 + r() * 0.2), { seg: 6, mat: 'satin', shadow: false });
+    for (const sz of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const cx = -L / 2 + 0.35 + i * ((L - 0.7) / 3), c = fruit[(i * 2 + (sz > 0 ? 1 : 0)) % fruit.length];
+      k.box(cx, 1.05, sz * (T / 2 + 0.01), 0.6, 0.5, 0.02, 0x9a7040, { mat: 'rough', shadow: false });
+      k.box(cx, 1.3, sz * (T / 2 + 0.02), 0.5, 0.2, 0.02, c, { mat: 'satin', shadow: false });
     }
-    // Back board up to the cover height, then poles and the striped awning.
-    k.box(0, 1.12, -T / 2 + 0.04, L, 0.42, 0.08, 0x6a4a30, { mat: 'rough' });
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (L / 2 - 0.05), 1.12, sz * (T / 2 - 0.05), 0.06, b.h - 1.12, 0.06, 0x3a2a1a);
+    // The striped awning on top, no wider than the stall.
     const stripes = 9;
-    for (let i = 0; i < stripes; i++) k.box(-L / 2 - 0.15 + (i + 0.5) * ((L + 0.3) / stripes), b.h - 0.02, 0.1, (L + 0.3) / stripes + 0.005, 0.05, T + 0.7, i % 2 ? 0xf4f0e8 : 0xc8202a, { mat: 'satin', rx: 0.16 });
-    for (let i = 0; i < stripes; i++) k.box(-L / 2 - 0.15 + (i + 0.5) * ((L + 0.3) / stripes), b.h - 0.36, T / 2 + 0.43, (L + 0.3) / stripes + 0.005, 0.28, 0.03, i % 2 ? 0xf4f0e8 : 0xc8202a, { mat: 'satin', shadow: false });
+    for (let i = 0; i < stripes; i++) k.box(-L / 2 + (i + 0.5) * (L / stripes), b.h - 0.3, 0, L / stripes + 0.005, 0.3, T, i % 2 ? 0xf4f0e8 : 0xc8202a, { mat: 'satin' });
   });
 }
 
@@ -154,23 +138,16 @@ function well(k: Kit, b: Box) {
 function maskStall(k: Kit, b: Box, seed: number) {
   const r = rng(seed), along = b.w >= b.d, L = Math.max(b.w, b.d), T = Math.min(b.w, b.d);
   k.at(b.x, 0, b.z, along ? 0 : Math.PI / 2, () => {
-    k.box(0, 0, 0, L, 1.0, T, 0x5a2a3a, { mat: 'satin' });
-    k.box(0, 1.0, 0, L + 0.06, 0.06, T + 0.06, 0xc8a040, { mat: 'metal' });
-    // The mask board: both faces hung with masks (it's the cover above the cart).
-    k.box(0, 1.06, 0, L - 0.1, b.h - 1.36, 0.14, 0x2a1a22, { mat: 'satin' });
+    // A solid cabinet the full size of its cover, hung with masks on both faces, a striped top.
+    k.box(0, 0, 0, L, b.h - 0.25, T, 0x5a2a3a, { mat: 'satin' });
+    k.box(0, 1.0, 0, L + 0.04, 0.05, T + 0.04, 0xc8a040, { mat: 'metal' });
     const faces = [0xf4f0e8, 0xe8c040, 0xc8202a, 0x1a1a1a, 0xf4f0e8, 0x2a5ac8];
     for (const sz of [-1, 1]) for (let row = 0; row < 2; row++) for (let i = 0; i < 5; i++) {
-      const x = -L / 2 + 0.35 + i * ((L - 0.7) / 4), y = 1.35 + row * 0.42, z = sz * 0.09;
-      const c = faces[Math.floor(r() * faces.length)];
-      k.sphere(x, y, z, 0.15, c, { seg: 8, sy: 1.2, mat: 'glossy', shadow: false });
-      k.box(x, y + 0.03, z + sz * 0.12, 0.2, 0.05, 0.02, 0x1a1a1a, { shadow: false }); // eye slot
-      if (r() < 0.5) k.cone(x + 0.1, y + 0.16, z, 0.04, 0.3, [0xe8c040, 0xc8202a, 0x2a5ac8][Math.floor(r() * 3)], { seg: 5, rz: -0.5, shadow: false }); // a feather
+      const x = -L / 2 + 0.35 + i * ((L - 0.7) / 4), y = 1.3 + row * 0.4, z = sz * (T / 2);
+      k.sphere(x, y, z, 0.14, faces[Math.floor(r() * faces.length)], { seg: 8, sy: 1.2, mat: 'glossy', shadow: false });
     }
-    // Masks on sticks laid out on the counter.
-    for (let i = 0; i < 6; i++) k.sphere(-L / 2 + 0.3 + i * ((L - 0.6) / 5), 1.08, T / 2 - 0.2, 0.11, faces[i], { seg: 7, sy: 0.5, mat: 'glossy', shadow: false });
-    for (const sx of [-1, 1]) k.box(sx * (L / 2 - 0.05), 1.0, 0, 0.08, b.h - 1.0, 0.08, 0xc8a040, { mat: 'metal' });
     const stripes = 9;
-    for (let i = 0; i < stripes; i++) k.box(-L / 2 - 0.15 + (i + 0.5) * ((L + 0.3) / stripes), b.h - 0.02, 0, (L + 0.3) / stripes + 0.005, 0.06, T + 0.5, i % 2 ? 0xe8c040 : 0x5a1a3a, { mat: 'satin' });
+    for (let i = 0; i < stripes; i++) k.box(-L / 2 + (i + 0.5) * (L / stripes), b.h - 0.25, 0, L / stripes + 0.005, 0.25, T, i % 2 ? 0xe8c040 : 0x5a1a3a, { mat: 'satin' });
   });
 }
 
@@ -178,21 +155,14 @@ function maskStall(k: Kit, b: Box, seed: number) {
 function gelato(k: Kit, b: Box) {
   const along = b.w >= b.d, L = Math.max(b.w, b.d), T = Math.min(b.w, b.d);
   k.at(b.x, 0, b.z, along ? 0 : Math.PI / 2, () => {
-    for (const sx of [-1, 1]) k.cyl(sx * (L / 2 - 0.3), 0.28, T / 2 - 0.02, 0.28, 0.08, 0x3a3a3a, { seg: 14, rx: Math.PI / 2 });
-    k.box(0, 0.1, 0, L, 1.2, T, 0xf4f0e8, { mat: 'glossy' });
-    k.box(0, 0.5, T / 2 + 0.005, L * 0.9, 0.3, 0.01, 0x8ad0e0, { shadow: false });
-    k.box(0, 1.3, 0, L, 0.1, T, 0xc0c4c8, { mat: 'metal' });
-    // A glass hood over the tubs, then the tubs: pistachio, strawberry, lemon, chocolate, blue, stracciatella.
-    k.box(0, 1.4, 0, L - 0.1, 0.3, T - 0.1, 0x2a3a48, { mat: 'glossy' });
+    // A solid white cart the full size of its cover: a blue band, a dark glass hood with the tubs
+    // showing through its faces, a striped lid. No parasol (it read as cover where there was none).
+    k.box(0, 0, 0, L, 1.3, T, 0xf4f0e8, { mat: 'glossy' });
+    for (const sz of [-1, 1]) k.box(0, 0.5, sz * (T / 2 + 0.005), L * 0.9, 0.3, 0.01, 0x8ad0e0, { shadow: false });
+    k.box(0, 1.3, 0, L, b.h - 1.5, T, 0x2a3a48, { mat: 'glossy' });
     const tubs = [0x9ac870, 0xf28aa8, 0xf6e27a, 0x6a3a22, 0x6ab8f0, 0xf4f0e0];
-    for (let i = 0; i < 6; i++) k.sphere(-L / 2 + 0.3 + (i % 3) * ((L - 0.6) / 2), 1.62, (Math.floor(i / 3) - 0.5) * T * 0.45, 0.17, tubs[i], { seg: 8, sy: 0.6, mat: 'satin', shadow: false });
-    // Cover reads to chest height; the parasol stands above.
-    k.box(0, 1.4, 0, L, 0.4, 0.06, 0xf4f0e8, { mat: 'glossy' });
-    k.cyl(0, 1.4, 0, 0.04, b.h + 0.6 - 1.4, 0xd8d8d8, { seg: 6, mat: 'metal' });
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      k.part(new THREE.ConeGeometry(1.4, 0.45, 3, 1, true, a, Math.PI / 4), i % 2 ? 0xf4f0e8 : 0x3a9ad8, 0, b.h + 0.75, 0, { mat: 'satin', shadow: i % 2 === 0 });
-    }
+    for (const sz of [-1, 1]) for (let i = 0; i < 6; i++) k.box(-L / 2 + 0.2 + (i + 0.5) * ((L - 0.4) / 6), 1.36, sz * (T / 2 + 0.005), (L - 0.4) / 6 - 0.05, 0.14, 0.01, tubs[i], { shadow: false });
+    for (let i = 0; i < 8; i++) k.box(-L / 2 + (i + 0.5) * (L / 8), b.h - 0.2, 0, L / 8 + 0.005, 0.2, T, i % 2 ? 0xf4f0e8 : 0x3a9ad8, { mat: 'satin' });
   });
 }
 
@@ -217,8 +187,8 @@ function kiosk(k: Kit, b: Box, seed: number) {
       k.box(x, 0.7 + row * 0.38, z, nz ? 0.3 : 0.02, 0.34, nx ? 0.3 : 0.02, [0xe84a3a, 0xf4f0e8, 0x2a6ac8, 0xf4c040, 0x1a1a1a][Math.floor(r() * 5)], { shadow: false });
     }
   }
-  k.box(b.x, b.h - 0.3, b.z, b.w + 0.5, 0.1, b.d + 0.5, shade(G, 0.85), { mat: 'satin' });
-  k.box(b.x, b.h - 0.2, b.z, b.w + 0.2, 0.2, b.d + 0.2, shade(G, 0.95), { mat: 'satin' });
+  k.box(b.x, b.h - 0.3, b.z, b.w + 0.1, 0.1, b.d + 0.1, shade(G, 0.85), { mat: 'satin' });
+  k.box(b.x, b.h - 0.2, b.z, b.w, 0.2, b.d, shade(G, 0.95), { mat: 'satin' });
   k.box(b.x, b.h - 0.62, b.z + b.d / 2 + 0.03, b.w * 0.8, 0.18, 0.02, 0xf4f0e8, { mat: 'glow', emissive: 0xfff4dc, shadow: false });
 }
 
@@ -313,8 +283,8 @@ export const venice: ThemeFn = (ctx) => {
   const wet = (x: number, z: number) => water.some((h) => Math.abs(x - h.x) < h.w / 2 && Math.abs(z - h.z) < h.d / 2);
   const inside = (x: number, z: number) => Math.abs(x) < hx && Math.abs(z) < hz;
 
-  // The paving: big grey trachyte slabs in rows, white Istrian stone along the water and in lines
-  // across the campi, worn paler where feet go.
+  // The paving: big grey trachyte slabs in rows, white Istrian stone along the water. Kept calm
+  // (yusef 2026-12-04: "remove the noise").
   const tex = canvasTex(2048, Math.round(2048 * (D / W)), (g, w, h) => {
     const px = (x: number) => ((x + hx) / W) * w, pz = (z: number) => ((z + hz) / D) * h;
     speckle(g, w, h, 0x958d80, [{ color: 0x7c766c, n: 9000, size: [1, 2], alpha: 0.5 }, { color: 0xa8a49a, n: 6000, size: [1, 2], alpha: 0.5 }], 11);
@@ -324,16 +294,6 @@ export const venice: ThemeFn = (ctx) => {
       for (let x = -hx - off; x < hx; x += sw) {
         g.fillStyle = css(shade(r() < 0.12 ? 0xb8a890 : 0xa49d90, 0.88 + r() * 0.2)); g.fillRect(px(x) + 1.5, pz(z) + 1.5, (sw / W) * w - 3, (sd / D) * h - 3);
       }
-    }
-    // Istrian stone guide lines across each campo, in a big square pattern.
-    g.fillStyle = css(ISTRIA);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const x0 = sx > 0 ? rx : -hx, x1 = sx > 0 ? hx : -rx, z0 = sz > 0 ? cz : -hz, z1 = sz > 0 ? hz : -cz;
-      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-      g.fillRect(px(mx) - 3, pz(z0), 6, pz(z1) - pz(z0));
-      g.fillRect(px(x0), pz(mz) - 3, px(x1) - px(x0), 6);
-      g.strokeStyle = css(ISTRIA); g.lineWidth = 5;
-      g.strokeRect(px(mx - 2.6), pz(mz - 2.2), px(mx + 2.6) - px(mx - 2.6), pz(mz + 2.2) - pz(mz - 2.2));
     }
     // The white kerb all along the water.
     for (const q of water) g.fillRect(px(q.x - q.w / 2 - 0.45), pz(q.z - q.d / 2 - 0.45), px(q.x + q.w / 2 + 0.45) - px(q.x - q.w / 2 - 0.45), pz(q.z + q.d / 2 + 0.45) - pz(q.z - q.d / 2 - 0.45));
@@ -457,7 +417,7 @@ export const venice: ThemeFn = (ctx) => {
       wall(x + s * 0.1, (za + zb) / 2, 0.2, zb - za); kerb(x + s * 0.2, (za + zb) / 2, 0.42, zb - za);
     });
   }
-  // The map's edges: a quay dropping to the lagoon, iron bollards (the water openings left open).
+  // The map's edges: a quay dropping to the lagoon (the water openings left open).
   {
     const ground = (x: number, z: number) => !wet(x, z);
     for (const s of [-1, 1]) {
@@ -465,13 +425,11 @@ export const venice: ThemeFn = (ctx) => {
         const xa = -hx + W * a, xb = -hx + W * b;
         wall((xa + xb) / 2, s * (hz + 0.1), xb - xa, 0.2);
         if (s > 0) kerb((xa + xb) / 2, s * (hz - 0.1), xb - xa, 0.42);
-        if (s > 0) for (let x = xa + 1.5; x < xb - 0.5; x += 4) kit.cyl(x, 0, hz - 0.15, 0.1, 0.5, 0x2a2a2a, { seg: 8, mat: 'metal' });
       });
       runs(s * (hx - 0.05), -hz, s * (hx - 0.05), hz, ground, (a, b) => {
         const za = -hz + D * a, zb = -hz + D * b;
         wall(s * (hx + 0.1), (za + zb) / 2, 0.2, zb - za);
         if (s > 0) kerb(s * (hx - 0.1), (za + zb) / 2, 0.42, zb - za);
-        if (s > 0) for (let z = za + 1.5; z < zb - 0.5; z += 4) kit.cyl(hx - 0.15, 0, z, 0.1, 0.5, 0x2a2a2a, { seg: 8, mat: 'metal' });
       });
     }
   }
@@ -493,7 +451,7 @@ export const venice: ThemeFn = (ctx) => {
   for (const bx of [-hx * 0.55, hx * 0.5]) outerBridge(kit, bx, hz + STRIP / 2, STRIP, 0);
   for (const bz of [-hz * 0.5, hz * 0.55]) outerBridge(kit, hx + STRIP / 2, bz, STRIP, Math.PI / 2);
 
-  // The bridges: a stone deck with a gentle hump, an arch below, white balustrades along both sides.
+  // The bridges: a stone deck with a gentle hump, an arch below, white edges along both sides.
   // Built along local z (the way you walk over), turned for the rio's bridges.
   for (const b of bridges) {
     const turn = b.along === 'x';
@@ -507,22 +465,11 @@ export const venice: ThemeFn = (ctx) => {
         const t = (i + 0.5) / 10, z = -span / 2 + t * span, y = -0.3 - (1 - Math.sin(t * Math.PI)) * 0.6;
         kit.box(0, y, z, bw - 0.1, -0.12 - y, span / 10 + 0.02, BRICK, { mat: 'rough', shadow: false });
       }
-      for (const sx of [-1, 1]) {
-        const x = sx * (bw / 2 - 0.1);
-        for (let z = -len / 2 + 0.25; z <= len / 2 - 0.2; z += 0.28) {
-          const y = Math.sin(((z + len / 2) / len) * Math.PI) * 0.12;
-          kit.cyl(x, y, z, 0.06, 0.68, ISTRIA, { seg: 6, r2: 0.045, mat: 'rough' });
-        }
-        for (let i = 0; i < 8; i++) {
-          const t0 = i / 8, t1 = (i + 1) / 8, z = -len / 2 + ((t0 + t1) / 2) * len, y = Math.sin(((t0 + t1) / 2) * Math.PI) * 0.12 + 0.66;
-          kit.box(x, y, z, 0.2, 0.1, len / 8 + 0.02, ISTRIA, { mat: 'rough', rx: -Math.cos(((t0 + t1) / 2) * Math.PI) * 0.03 });
-        }
-        for (const sz of [-1, 1]) {
-          kit.box(x, 0, sz * (len / 2 - 0.12), 0.26, 0.88, 0.26, ISTRIA, { mat: 'rough' });
-          kit.sphere(x, 0.98, sz * (len / 2 - 0.12), 0.11, ISTRIA, { seg: 8, mat: 'rough' });
-          // A flower pot on each end post.
-          kit.sphere(x, 1.12, sz * (len / 2 - 0.12), 0.1, [0xe83a5a, 0xf08a2a][(sx + 1) / 2], { seg: 6, shadow: false });
-        }
+      // No balustrades (yusef 2026-12-04: they looked like barriers and weren't): a flush white edge
+      // along each side, so the deck's edge still reads.
+      for (const sx of [-1, 1]) for (let i = 0; i < steps; i++) {
+        const t = (i + 0.5) / steps, z = -len / 2 + t * len, y = Math.sin(t * Math.PI) * 0.12;
+        kit.box(sx * (bw / 2 - 0.1), y - 0.005, z, 0.2, 0.02, len / steps + 0.01, 0xfafaf6, { mat: 'rough', shadow: false });
       }
     });
   }
@@ -530,8 +477,7 @@ export const venice: ThemeFn = (ctx) => {
   // Cover.
   const seen = new Set<string>();
   const uniq = (bs: Box[]) => bs.filter((b) => { const key = `${b.kind}:${b.x}:${b.z}`; if (seen.has(key)) return false; seen.add(key); return true; });
-  uniq(ctx.boxes('planter')).forEach((b, i) => planter(kit, b, 30 + i));
-  uniq(ctx.boxes('palina')).forEach((b, i) => palina(kit, b, [0xc8202a, 0x1a3a8a, 0x1a7a4a][i % 3]));
+  uniq(ctx.boxes('planter')).forEach((b) => planter(kit, b));
   uniq(ctx.boxes('well')).forEach((b) => well(kit, b));
   uniq(ctx.boxes('crates')).forEach((b, i) => crates(kit, b, 60 + i));
   for (const b of uniq(ctx.boxes('column'))) {
@@ -548,12 +494,12 @@ export const venice: ThemeFn = (ctx) => {
   });
   tall('stall', stall);
   tall('masks', maskStall);
-  tall('gelato', gelato, 1.4);
+  tall('gelato', gelato);
   tall('kiosk', kiosk, 0);
 
   // The ferry docks (yusef 2026-12-04: "keep the wooden part stationary so the boat leaves and goes
   // between them... a point of entry"): a small timber jetty from each bank at each landing, on
-  // piles, with a yellow edge where you step aboard and a lamp-topped mooring post either side.
+  // piles, with a yellow edge where you step aboard.
   for (const pr of VENICE_PIERS) {
     const x = pr.x * sc, z = pr.z * sc, w = pr.w * sc, d = pr.d * sc, sz = Math.sign(z);
     const zIn = z - sz * d / 2, zOut = z + sz * d / 2 + 0.35; // boat side, and a little over the kerb
@@ -564,14 +510,10 @@ export const venice: ThemeFn = (ctx) => {
     for (const ex of [-1, 1]) {
       kit.box(x + ex * (w / 2 - 0.12), top - 0.12, zc, 0.12, 0.14, dd, 0x5a3c22, { mat: 'satin' }); // side beams
       for (const f of [0.15, 0.85]) kit.cyl(x + ex * (w / 2 + 0.12), WATER_Y - 0.4, zIn + sz * dd * f, 0.12, -WATER_Y + 0.38, 0x4a3220, { seg: 8, mat: 'satin' }); // piles
-      // A striped mooring post on the outer corner, a lantern on top.
-      const px = x + ex * (w / 2 + 0.25), pz = zIn + sz * 0.1;
-      for (let i = 0; i < 4; i++) kit.cyl(px, WATER_Y + i * 0.35, pz, 0.09, 0.35, i % 2 ? ISTRIA : 0x1a3a8a, { seg: 10, mat: 'satin' });
-      kit.cyl(px, WATER_Y + 1.4, pz, 0.12, 0.06, 0x2a2a2a, { seg: 10, mat: 'metal' });
     }
   }
 
-  // Gondolas moored at the poles, along the quay and in the rio; one rowing along the lagoon.
+  // Gondolas moored outside the map, up the rio and along the quay; one rowing along the lagoon.
   const boats: { obj: THREE.Group; ph: number; drift?: { x0: number; x1: number; z: number; sp: number } }[] = [];
   const addGondola = (x: number, z: number, ry: number, oarsman: boolean, drift?: { x0: number; x1: number; z: number; sp: number }, cushion?: number) => {
     const g = new THREE.Group();
@@ -582,8 +524,6 @@ export const venice: ThemeFn = (ctx) => {
     group.add(g);
     boats.push({ obj: g, ph: x * 0.7 + z, drift });
   };
-  const bx1 = VENICE.bridgeX * sc + VENICE.bridgeHalf * sc;
-  for (const s of [-1, 1]) addGondola(s * (bx1 + 4.1), s * (cz - 1.1), s > 0 ? 0 : Math.PI, false, undefined, s > 0 ? 0x8a1c26 : 0x1a3a8a);
   addGondola(0, hz + 9, Math.PI / 2, false, undefined, 0x1a6a4a); // up the rio, between the houses
   addGondola(hx + 1.5, -hz * 0.15, Math.PI / 2, false, undefined, 0x2a4a8a);
   addGondola(hx + 1.5, hz * 0.2 + 3, -Math.PI / 2, false, undefined, 0xe8c040);
@@ -635,36 +575,6 @@ export const venice: ThemeFn = (ctx) => {
     };
     for (const x of [-hx + 3, -hx + 6, -hx + 9, 5, 8, 11]) cafe(x, hz + STRIP + 1.3);
     for (const z of [-9, -6, 6, 9.5]) cafe(hx + STRIP + 1.3, z);
-  }
-
-  // Pigeons in the campi: they peck about, and burst up and circle off when someone comes close.
-  const FLOCK_R = 2.6;
-  const flocks: { x: number; z: number; birds: THREE.Group[]; up: number; t: number; ph: number[] }[] = [];
-  {
-    const r = rng(44);
-    const spots = [{ x: -10.6, z: 10.4 }, { x: 11.6, z: 5.8 }, { x: -3.6, z: 8.4 }, { x: 13.6, z: 9.6 }];
-    const birdGeo = (() => {
-      const g = new THREE.Group();
-      const k = new Kit(g);
-      k.sphere(0, 0.12, 0, 0.09, 0x7a7e88, { seg: 6, sy: 0.8, shadow: false });
-      k.sphere(0.09, 0.2, 0, 0.05, 0x5a6070, { seg: 6, shadow: false });
-      k.box(-0.11, 0.1, 0, 0.1, 0.03, 0.06, 0x5a5e68, { shadow: false });
-      k.box(0, 0.15, 0, 0.08, 0.02, 0.28, 0x8a8e98, { shadow: false }); // wings
-      k.flush();
-      return g;
-    })();
-    for (const sp of spots) for (const s of [1, -1]) {
-      const x = sp.x * s * (W / 40), z = sp.z * s * (D / 26);
-      const birds: THREE.Group[] = [], ph: number[] = [];
-      for (let i = 0; i < (low ? 5 : 9); i++) {
-        const b = birdGeo.clone();
-        b.position.set(x + (r() - 0.5) * 2, 0, z + (r() - 0.5) * 1.6);
-        b.rotation.y = r() * Math.PI * 2;
-        b.userData.home = b.position.clone();
-        group.add(b); birds.push(b); ph.push(r() * 6);
-      }
-      flocks.push({ x, z, birds, up: 0, t: 0, ph });
-    }
   }
 
   // The ferry: a flat deck as wide as the canal that you walk onto (a raft mover) and a cabin on it
@@ -778,29 +688,6 @@ export const venice: ThemeFn = (ctx) => {
         v.hull.position.y = Math.sin(f.time * 1.6) * 0.015;
         v.hull.rotation.x = Math.sin(f.time * 1.2) * 0.006;
         v.wakes.forEach((w, i) => { (w.material as THREE.MeshBasicMaterial).opacity = (i === 0 ? (vx > 0 ? 1 : 0) : (vx < 0 ? 1 : 0)) * moving * 0.7; });
-      }
-      // Pigeons.
-      for (const fl of flocks) {
-        const near = f.players.some((p) => p.alive && Math.hypot(p.x - fl.x, p.z - fl.z) < FLOCK_R);
-        if (near && fl.up === 0) { fl.up = 1; fl.t = 0; }
-        if (fl.up) fl.t += f.dt;
-        if (fl.up && fl.t > 7 && !near) { fl.up = 0; fl.t = 0; }
-        fl.birds.forEach((b, i) => {
-          const home = b.userData.home as THREE.Vector3;
-          if (!fl.up) {
-            // Back home (landing), pecking.
-            b.position.lerp(home, Math.min(1, f.dt * 3));
-            b.position.y = Math.max(0, b.position.y - f.dt * 3);
-            b.rotation.x = Math.sin(f.time * 6 + fl.ph[i]) > 0.6 ? 0.5 : 0;
-          } else {
-            const t = fl.t, a = fl.ph[i] + t * 1.6, rad = 2 + t * 1.2;
-            const tx = fl.x + Math.cos(a) * rad, tz = fl.z + Math.sin(a) * rad * 0.7, ty = Math.min(9, 0.6 + t * 2.2 + Math.sin(t * 8 + i) * 0.2);
-            b.position.lerp(new THREE.Vector3(tx, ty, tz), Math.min(1, f.dt * 4));
-            b.rotation.y = -a - Math.PI / 2;
-            b.rotation.x = 0;
-            b.rotation.z = Math.sin(f.time * 30 + i) * 0.5; // flapping
-          }
-        });
       }
     },
   };

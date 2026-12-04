@@ -1232,27 +1232,22 @@ export const VENICE_CABIN_MOVER: MoverDef = {
 const VENICE_MAP: MapDef = {
   id: 'venice', name: 'Venice', big: 1.2, width: VENICE.width, depth: VENICE.depth,
   boxes: sym([
-    // The near-left campo: the winged lion, the Carnival mask stall, oleanders, wine crates.
+    // The near-left campo: the winged lion, the Carnival mask stall, a stone bench, wine crates.
     { x: -8, z: 6.2, w: 1.0, d: 1.0, h: 4.2, kind: 'column' },
     { x: -14, z: 9.4, w: 2.8, d: 1.3, h: 2.3, kind: 'masks' },
-    { x: -16.2, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
+    { x: -16.2, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' }, // a stone bench block
     { x: -4.6, z: 11.2, w: 1.6, d: 1.2, h: 1.6, kind: 'crates' },
-    // The near-right campo: the well, a gelato cart, a fruit stall, the newsstand, oleanders.
+    // The near-right campo: the well, a gelato cart, a fruit stall, the newsstand, a stone bench.
     { x: 8.4, z: 8.2, w: 1.4, d: 1.4, h: 1.5, kind: 'well' },
     { x: 15, z: 5.2, w: 2.0, d: 1.2, h: 2.0, kind: 'gelato' },
     { x: 5, z: 11.2, w: 2.8, d: 1.3, h: 2.3, kind: 'stall' },
     { x: 17.6, z: 11, w: 1.6, d: 1.6, h: 2.3, kind: 'kiosk' },
     { x: 4.6, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
-    // Striped mooring poles in the water along the banks (thin cover over it).
-    { x: 16, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
-    { x: 17.2, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
-    { x: 1.4, z: 4.6, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
-    { x: -1.4, z: 11.4, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
   ]),
   holes: veniceWater,
   movers: [VENICE_FERRY_MOVER, VENICE_CABIN_MOVER],
   duel: [{ x: -17, z: 7, aim: -0.39 }, { x: 17, z: -7, aim: Math.PI - 0.39 }],
-  corners: [{ x: -19, z: 12.2 }, { x: 19, z: -12.2 }, { x: 17, z: 5 }, { x: -17, z: -5 }], // out of each other's sight at the start
+  corners: [{ x: -19, z: 12.2 }, { x: 19, z: -12.2 }, { x: 14, z: 11.5 }, { x: -14, z: -11.5 }], // out of each other's sight at the start
   respawns: symPts([{ x: -17, z: 7 }, { x: -18.4, z: 12 }, { x: -11, z: 4.4 }, { x: -9.6, z: 11.6 }, { x: -4.2, z: 6.4 }, { x: 4.2, z: 7.4 }, { x: 11.4, z: 11.6 }, { x: 11.4, z: 4.6 }, { x: 18.4, z: 7.6 }]),
   powerSpots: symPts([{ x: VENICE.bridgeX, z: 0 }, { x: 0, z: VENICE.bridgeZ }, { x: -11, z: 7.6 }, { x: 11.6, z: 8.2 }]),
   practice: { x: -14, z: 6.2 },
