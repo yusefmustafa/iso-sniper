@@ -204,6 +204,12 @@ export interface MoverDef {
    */
   danger?: number;
   /**
+   * Not cover: a hazard that flies past (the Airport's thrown suitcases, 2026-12-04). Its box in
+   * arena.boxes waits far off the map, so shots and players pass where it is; it only runs into
+   * players (from where moverAt has it).
+   */
+  ghost?: boolean;
+  /**
    * Instead of a steady speed along `path`, where it is at given ticks of the period (the first
    * at tick 0), in between in a straight line. A pool ball struck by an unseen cue (Pool Hall):
    * resting, then rolling fast and slowing to a stop. `path` is unused then. A keyed mover only
@@ -258,7 +264,7 @@ export interface Arena {
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
 
 /** A mover's sound cues: the Highrise helicopter starting its fall, and hitting the pad. */
-export type MoverSound = 'heliFall' | 'heliCrash' | 'hedgeWarn' | 'hedgeDown' | 'hedgeUp' | 'laserWarn' | 'laserOn' | 'laserOff' | 'laserZap' | 'carPass' | 'truckPass' | 'trainPass';
+export type MoverSound = 'bagWarn' | 'bagThrow' | 'bagBurst' | 'heliFall' | 'heliCrash' | 'hedgeWarn' | 'hedgeDown' | 'hedgeUp' | 'laserWarn' | 'laserOn' | 'laserOff' | 'laserZap' | 'carPass' | 'truckPass' | 'trainPass';
 
 export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
