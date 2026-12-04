@@ -155,7 +155,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
     check: (t) => t.me.hp > 0 && t.me.streak >= goal,
   });
   steps.push(
-    { section: 1, card: true, title: 'Get hot', text: `Kills in a row make you ${HOT_NAMES[1].toLowerCase()} at ${tiers[0]}, ${HOT_NAMES[2].toLowerCase()} at ${tiers[1]} and ${HOT_NAMES[3].toLowerCase()} at ${tiers[2]}.`,
+    { section: 1, card: true, title: 'Get hot', text: `Kills in a row level you up: ${HOT_NAMES[1]} at ${tiers[0]}, ${HOT_NAMES[2]} at ${tiers[1]}, ${HOT_NAMES[3]} at ${tiers[2]}.`,
       enter: (w) => {
         w.clearTargets();
         const me = w.state.players[0];
@@ -164,11 +164,11 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
         w.addBots([a, row(me, 16, [-6, 0, 6])[1], b]);
       } },
     streakTask(tiers[0], 0),
-    { section: 1, card: true, title: `You're ${HOT_NAMES[1].toLowerCase()}!`, text: `${tiers[0]} in a row. You run faster and reload quicker.` },
+    { section: 1, card: true, title: HOT_NAMES[1], text: `${tiers[0]} in a row. You run faster and reload quicker.` },
     streakTask(tiers[1], tiers[0]),
-    { section: 1, card: true, title: `You're ${HOT_NAMES[2].toLowerCase()}!`, text: { kbm: `${tiers[1]} in a row. Your roll is now a Phase dash. Space to dash.`, pad: `${tiers[1]} in a row. Your roll is now a Phase dash. A to dash.`, touch: `${tiers[1]} in a row. Your roll is now a Phase dash. ROLL to dash.` } },
+    { section: 1, card: true, title: HOT_NAMES[2], text: { kbm: `${tiers[1]} in a row. Your roll is now a Phase dash. Space to dash.`, pad: `${tiers[1]} in a row. Your roll is now a Phase dash. A to dash.`, touch: `${tiers[1]} in a row. Your roll is now a Phase dash. ROLL to dash.` } },
     streakTask(tiers[2], tiers[1]),
-    { section: 1, card: true, title: `You're ${HOT_NAMES[3].toLowerCase()}!`, text: `${tiers[2]} in a row. Every dash now calls a lightning blast on the nearest enemy.` },
+    { section: 1, card: true, title: HOT_NAMES[3], text: `${tiers[2]} in a row. Every dash now calls a lightning blast on the nearest enemy.` },
     // The top reward, used for real (yusef 2026-12-03): a lightning kill before moving on.
     { section: 1, title: 'Get a lightning kill', text: { kbm: `Dash with ${dash.kbm} near an enemy.`, pad: `Dash with ${dash.pad} near an enemy.`, touch: `Dash with ${dash.touch} near an enemy.` },
       watch: keepStreak(tiers[2]),

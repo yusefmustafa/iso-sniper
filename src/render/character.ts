@@ -993,6 +993,21 @@ export class Character {
     this.updateHotSkin(frozen ? 0 : dt, time);
   }
 
+  /** The hot streak's electric copy of the body, built (hidden) the first time it's needed. */
+  private buildHotSkin(): THREE.Group {
+    if (!this.hotSkin) {
+      this.hotSkin = this.ghostBody(this.hotMat);
+      this.hotSkin.traverse((o) => { if (o instanceof THREE.Mesh) o.renderOrder = 4; });
+      this.hotSkinParts = flatten(this.hotSkin);
+      this.hotSkin.visible = false;
+      this.root.add(this.hotSkin);
+    }
+    return this.hotSkin;
+  }
+
+  /** Build the effects this body only makes on first use (the hot streak's electric copy), so their shaders compile behind the loading screen. */
+  warmFx() { this.buildHotSkin(); }
+
   /**
    * Hot streak (Surge): electric veins crawl over the body's surface, white-hot in your colour,
    * thicker and busier each tier. Drawn by a copy of the body (built the first time) that takes
@@ -1002,19 +1017,14 @@ export class Character {
     const want = this.hot > 0 && this.hotSurge && this.root.visible ? 1 : 0;
     this.hotAmt += (want - this.hotAmt) * Math.min(1, dt * (want ? 10 : 6));
     if (this.hotAmt < 0.01 && !want) { this.hotAmt = 0; if (this.hotSkin) this.hotSkin.visible = false; return; }
-    if (!this.hotSkin) {
-      this.hotSkin = this.ghostBody(this.hotMat);
-      this.hotSkin.traverse((o) => { if (o instanceof THREE.Mesh) o.renderOrder = 4; });
-      this.hotSkinParts = flatten(this.hotSkin);
-      this.root.add(this.hotSkin);
-    }
+    const skin = this.buildHotSkin();
     const src = flatten(this.body);
     this.hotSkinParts.forEach((o, j) => {
       const q = src[j];
       if (!q) return;
       o.position.copy(q.position); o.quaternion.copy(q.quaternion); o.scale.copy(q.scale); o.visible = q.visible;
     });
-    this.hotSkin.visible = true;
+    skin.visible = true;
     const u = this.hotMat.uniforms;
     u.uTime.value = time;
     u.uAmt.value = this.hotAmt;

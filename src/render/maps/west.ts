@@ -5,10 +5,12 @@ import { crate, fence, shade } from './props';
 import type { ThemeFn } from './theme';
 
 /**
- * Wild West (yusef 2026-12-02: "dust balls, the whole shebang"): a frontier main street at high
- * noon. A broken-down stagecoach in the middle of the street; barrels, crates, hay, a water tank,
- * saguaros. False-front storefronts (saloon, bank, sheriff, general store, hotel) on a boardwalk
- * along the far sides, a windmill and a water tower, mesas on the horizon; a low rail fence and
+ * Old West (yusef 2026-12-02: "dust balls, the whole shebang"; renamed from Wild West 2026-12-04):
+ * a frontier main street at high noon. A broken-down stagecoach in the middle of the street;
+ * barrels, crates, hay, a water tank, saguaros. False-front storefronts (saloon, bank, sheriff,
+ * general store, hotel) along the far sides, their boardwalks under the porch roofs part of the
+ * floor (yusef 2026-12-04: "allow the player to go under"; no posts or rails, so it's clear you
+ * shoot and get shot under there), a windmill and a water tower, mesas on the horizon; a low rail fence and
  * open desert on the near sides. Tumbleweeds bounce across the street and dust blows through
  * (render only: they're harmless).
  */
@@ -249,12 +251,14 @@ export const west: ThemeFn = (ctx) => {
   for (const [i, b] of ctx.boxes('cactus').entries()) { const s = ctx.sub(); saguaro(s.kit, b, 700 + i * 17); s.kit.flush(); ctx.occluder(s.obj, b, b.h + 1.2); }
 
   // ---------------------------------------------------------------- the town (far sides)
-  // A boardwalk along the back edge and the left edge, false-front stores on it facing the street.
-  const walkD = 2.2;
-  kit.box(0, 0, -hz - walkD / 2 - 0.05, W + walkD * 2 + 0.2, 0.32, walkD, WOOD, { mat: 'rough' });
-  kit.box(-hx - walkD / 2 - 0.05, 0, walkD / 2 - 0.05, walkD, 0.32, D + 0.1, WOOD, { mat: 'rough' });
-  for (let x = -hx - walkD; x < hx + walkD; x += 0.3) kit.box(x, 0.32, -hz - walkD / 2 - 0.05, 0.02, 0.005, walkD, WOOD_D, { shadow: false });
-  for (let z = -hz; z < hz; z += 0.3) kit.box(-hx - walkD / 2 - 0.05, 0.32, z, walkD, 0.005, 0.02, WOOD_D, { shadow: false });
+  // The store fronts stand on the back edge and the left edge (the arena's walls there), each with a
+  // boardwalk under a porch roof that is part of the floor: walk under, shoot and get shot there.
+  // The boards sit nearly flush (players walk at floor height) and nothing stands at the street edge.
+  const walkD = 2.2, BW = 0.05;
+  kit.box(-6, 0, -hz + walkD / 2, W + 12, BW, walkD, WOOD, { mat: 'rough' });
+  kit.box(-hx + walkD / 2, 0, walkD / 2, walkD, BW, D - walkD, WOOD, { mat: 'rough' });
+  for (let x = -hx - 12; x < hx; x += 0.3) kit.box(x, BW, -hz + walkD / 2, 0.02, 0.005, walkD, WOOD_D, { shadow: false });
+  for (let z = -hz + walkD; z < hz; z += 0.3) kit.box(-hx + walkD / 2, BW, z, walkD, 0.005, 0.02, WOOD_D, { shadow: false });
   const signs: { text: string; bg: number; fg: number }[] = [
     { text: 'SALOON', bg: 0x2a1a10, fg: 0xe8c060 }, { text: 'BANK', bg: 0xe8dcc0, fg: 0x2a2018 }, { text: 'GENERAL STORE', bg: 0x7a2a1e, fg: 0xf0e0c0 },
     { text: 'SHERIFF', bg: 0x1e2a3a, fg: 0xe8c060 }, { text: 'HOTEL', bg: 0xd8c8a0, fg: 0x6a1e16 }, { text: 'BARBER', bg: 0xf0e8d8, fg: 0x2a4a8a },
@@ -272,6 +276,7 @@ export const west: ThemeFn = (ctx) => {
     const h = two ? 6.2 + r() * 0.6 : 4.2 + r() * 0.8, front = h + 1.2 + r() * 0.6, deep = 6;
     const ry = face === 'z' ? 0 : Math.PI / 2; // local +z is the street side
     const ox = face === 'z' ? cx : base, oz = face === 'z' ? base : cx;
+    const porch = ctx.sub();
     kit.at(ox, 0, oz, ry, () => {
       // Body, set back from the boardwalk; the false front stands up past the roof line.
       kit.box(0, 0, -deep / 2, w - 0.1, h, deep, shade(paint, 0.78), { mat: 'rough' });
@@ -279,30 +284,30 @@ export const west: ThemeFn = (ctx) => {
       for (let t = -w / 2 + 0.15; t < w / 2; t += 0.22) kit.box(t, 0, 0.012, 0.015, front, 0.02, shade(paint, 0.82), { shadow: false }); // siding
       kit.box(0, front - 0.18, 0.02, w + 0.2, 0.22, 0.2, shade(paint, 0.6), { mat: 'rough' }); // cornice
       kit.box(0, front - 0.34, 0.04, w + 0.1, 0.06, 0.14, 0xe8dcc0, { mat: 'rough' });
-      // The porch roof on posts out over the boardwalk.
-      kit.box(0, 3.1, walkD / 2, w + 0.04, 0.1, walkD + 0.2, WOOD_D, { mat: 'rough', rx: 0.08 });
-      for (const px of [-w / 2 + 0.15, w / 2 - 0.15, ...(w > 6 ? [0] : [])]) kit.box(px, 0.32, walkD - 0.15, 0.14, 2.75, 0.14, WOOD, { mat: 'rough' });
-      kit.box(0, 0.32 + 0.85, walkD - 0.15, w - 0.3, 0.06, 0.05, WOOD, { mat: 'rough' }); // hitching rail
       // Door and windows.
-      kit.box(0, 0.32, 0.04, 1.1, 2.2, 0.05, 0x1a120c);
+      kit.box(0, BW, 0.04, 1.1, 2.2, 0.05, 0x1a120c);
       for (const sx of [-1, 1]) {
         const wx = sx * Math.min(w / 2 - 0.9, 1.6);
         kit.box(wx, 1.0, 0.04, 1.0, 1.3, 0.04, 0x2a3a40, { mat: 'glossy' });
         kit.box(wx, 0.95, 0.06, 1.14, 0.08, 0.06, 0xe8dcc0, { mat: 'rough' });
         kit.box(wx, 1.0, 0.07, 0.04, 1.3, 0.03, 0xe8dcc0, { mat: 'rough' });
       }
-      if (two) {
-        // Upstairs: windows and a balcony with a rail.
-        for (const sx of [-1, 0, 1]) kit.box(sx * (w / 3.2), 3.8, 0.04, 0.8, 1.2, 0.04, 0x3a3a3a, { mat: 'glossy' });
-        kit.box(0, 3.25, walkD / 2 - 0.3, w, 0.06, walkD - 0.8, WOOD, { mat: 'rough' });
-        kit.box(0, 3.3, walkD - 1.1, w, 0.9, 0.05, WOOD_L, { mat: 'rough' });
-        for (let t = -w / 2; t <= w / 2; t += 0.3) kit.box(t, 3.3, walkD - 1.1, 0.04, 0.9, 0.04, WOOD, { mat: 'rough' });
-      }
+      if (two) for (const sx of [-1, 0, 1]) kit.box(sx * (w / 3.2), 3.8, 0.04, 0.8, 1.2, 0.04, 0x3a3a3a, { mat: 'glossy' }); // upstairs windows
       // Wanted posters, a bench, a barrel by the door.
       if (r() < 0.6) kit.box(w / 2 - 0.6, 1.4, 0.06, 0.4, 0.55, 0.01, 0xe8dcb0, { shadow: false });
-      if (r() < 0.5) { kit.box(-w / 2 + 0.9, 0.32, 0.4, 1.2, 0.45, 0.35, WOOD_D, { mat: 'rough' }); }
-      else cask(kit, -w / 2 + 0.7, 0.32, 0.5, 0.3, 0.8, idx);
+      if (r() < 0.5) { kit.box(-w / 2 + 0.9, BW, 0.25, 1.2, 0.45, 0.3, WOOD_D, { mat: 'rough' }); }
+      else cask(kit, -w / 2 + 0.7, BW, 0.25, 0.22, 0.8, idx);
     });
+    // The porch roof, held off the wall by angled brackets (no posts): it fades when someone's under it.
+    porch.kit.at(ox, 0, oz, ry, () => {
+      porch.kit.box(0, 3.1, walkD / 2, w + 0.04, 0.1, walkD + 0.2, WOOD_D, { mat: 'rough', rx: 0.08 });
+      for (const px of [-w / 2 + 0.2, w / 2 - 0.2, ...(w > 6 ? [0] : [])]) {
+        porch.kit.box(px, 2.3, 0.1, 0.12, 0.12, 1.7, WOOD, { mat: 'rough', rx: -0.6 });
+        porch.kit.box(px, 2.9, 0.12, 0.12, 0.08, 1.2, WOOD, { mat: 'rough' });
+      }
+    });
+    porch.kit.flush();
+    ctx.occluder(porch.obj, face === 'z' ? { x: cx, z: base + walkD / 2, w, d: walkD } : { x: base + walkD / 2, z: cx, w: walkD, d: w }, 3.3);
     // The sign across the false front.
     const m = sign(s.text, Math.min(w - 0.6, 4.8), 0.75, s.bg, s.fg);
     const sy = front - 0.95;
@@ -329,10 +334,10 @@ export const west: ThemeFn = (ctx) => {
   };
   // The back row (x along the far edge) and the left row (z along the left edge).
   {
-    let x = -hx - walkD, i = 0;
-    while (x < hx + walkD - 3) { const w = Math.min(hx + walkD - x, 5.2 + r() * 3); building(x, x + w, 'z', -hz - walkD - 0.05, i++); x += w + (r() < 0.25 ? 1.6 : 0.05); }
-    let z = -hz + 1.4;
-    while (z < hz - 3) { const w = Math.min(hz - z, 5 + r() * 2.6); building(z, z + w, 'x', -hx - walkD - 0.05, i++); z += w + (r() < 0.3 ? 1.4 : 0.05); }
+    let x = -hx - 6, i = 0;
+    while (x < hx + walkD - 3) { const w = Math.min(hx + walkD - x, 5.2 + r() * 3); building(x, x + w, 'z', -hz - 0.05, i++); x += w + 0.05; }
+    let z = -hz + walkD + 0.05;
+    while (z < hz - 3) { const w = Math.min(hz + 0.4 - z, 5 + r() * 2.6); building(z, z + w, 'x', -hx - 0.05, i++); z += w + 0.05; }
   }
 
   // A water tower and a windmill behind the left row; telegraph poles along the back; mesas far off.

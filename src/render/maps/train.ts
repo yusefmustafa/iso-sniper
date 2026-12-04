@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { moverAt } from '../../sim/arena';
-import { TRAIN_PASS } from '../../sim/maps';
+import { TRAIN_PASS, TRAIN_PLANKS } from '../../sim/maps';
 import type { Box, MoverDef } from '../../sim/types';
 import { canvasTex, css, glowSprite, Kit, rng, tickWind, windMat } from './kit';
-import { shade, tree } from './props';
+import { shade } from './props';
 import type { ThemeFn } from './theme';
 
 /**
- * Bullet Train (yusef 2026-12-04: "make this a bullet train(s)"): two bullet trains racing side
- * by side along a high viaduct, fighting on the roofs. Sleek rounded cars (one pearl white, one
- * silver, both with a red stripe), long duckbill noses out ahead, rubber gangways between cars,
+ * Bullet Train (yusef 2026-12-04: "make this a bullet train(s)"; then sunset, a bullet-train country
+ * that isn't Japan): two Japanese bullet trains racing side by side along a high viaduct over
+ * rice paddies at sunset (briefly Italy, then Japan again by yusef's call), fighting on the roofs. Sleek rounded cars (pearl white and silver, red stripes), long duckbill noses out ahead, rubber gangways between cars,
  * steel bridge plates clamped across between the trains. Rooftop cover is the trains' own gear:
  * equipment pods, insulator cabinets and AC units.
  *
@@ -26,9 +26,11 @@ const SPEED = 72; // m/s the world rushes by (about 260 km/h)
 
 type Span = { x0: number; x1: number; z0: number; z1: number };
 /** A livery: body, the dark window band, the stripe under it and a pinstripe. */
-type Livery = { body: number; band: number; stripe: number; pin: number; skirt: number };
+type Livery = { body: number; band: number; stripe: number; pin: number; skirt: number; roof?: number };
+// Japanese bullet trains at sunset (yusef 2026-12-04: "Actually, make it Japanese themed", keeping the
+// sunset and the narrower map): the far train pearl white with a red stripe, the near one silver.
 const PEARL: Livery = { body: 0xf2f1ee, band: 0x141821, stripe: 0xd21f2b, pin: 0xd21f2b, skirt: 0x8c9097 };
-const SILVER: Livery = { body: 0x8d959f, band: 0x101216, stripe: 0xd21f2b, pin: 0xf4f4f4, skirt: 0x50545b };
+const SILVER: Livery = { body: 0x7a828c, band: 0x101216, stripe: 0xd21f2b, pin: 0xf4f4f4, skirt: 0x50545b };
 const NIGHT: Livery = { body: 0x2b2e35, band: 0x0b0c0f, stripe: 0xd21f2b, pin: 0xe8e8e8, skirt: 0x1c1e22 };
 
 // ---------------------------------------------------------------- lofted shapes
@@ -162,17 +164,20 @@ function car(k: Kit, s: Span, liv: Livery, seed: number, roofDetail = true) {
     k.part(loft([{ x: s.x0, hw, top: 0, bot: BODY_BOT, r: 0.62 }, { x: s.x1, hw, top: 0, bot: BODY_BOT, r: 0.62 }]), liv.body, 0, 0, 0, { mat: 'satin' });
   });
   sides(k, s.x0, s.x1, zc, hw, liv, len > 7, seed);
+  // The roof panel, flat over the walkable top between the shoulders.
+  if (liv.roof !== undefined) k.box(xc, -0.006, zc, len - 0.15, 0.012, hw * 2 - 1.0, liv.roof, { mat: 'satin', shadow: false });
   // Under the body: the equipment skirt between the bogies, the bogies.
   k.box(xc, BODY_BOT - 0.45, zc, Math.max(0.5, len - 7.4), 0.5, hw * 1.6, liv.skirt, { mat: 'satin' });
   if (len > 5) for (const bx of [s.x0 + 2.4, s.x1 - 2.4]) bogie(k, bx, zc, hw * 2);
   if (!roofDetail) return;
+  const top = liv.roof ?? liv.body;
   // The roof: panel seams across, a darker strip down each shoulder, little vents. All flat.
-  for (let x = s.x0 + 2.2; x < s.x1 - 1; x += 3.6 + r() * 1.2) k.box(x, -0.004, zc, 0.05, 0.012, hw * 2 - 1.3, shade(liv.body, 0.8), { mat: 'satin', shadow: false });
-  for (const sz of [-1, 1]) k.box(xc, -0.004, zc + sz * (hw - 0.9), len - 0.6, 0.012, 0.06, liv.pin, { mat: 'satin', shadow: false });
+  for (let x = s.x0 + 2.2; x < s.x1 - 1; x += 3.6 + r() * 1.2) k.box(x, -0.004, zc, 0.05, 0.012, hw * 2 - 1.3, shade(top, 0.8), { mat: 'satin', shadow: false });
+  for (const sz of [-1, 1]) k.box(xc, -0.004, zc + sz * (hw - 0.9), len - 0.6, 0.012, 0.06, shade(top, 0.72), { mat: 'satin', shadow: false });
   for (let i = 0; i < 2; i++) {
     const vx = s.x0 + 2 + r() * (len - 4), vz = zc + (r() - 0.5) * hw * 0.9;
-    k.box(vx, -0.003, vz, 1.1, 0.012, 0.5, shade(liv.body, 0.62), { mat: 'metal', shadow: false });
-    for (let j = -2; j <= 2; j++) k.box(vx + j * 0.2, 0.006, vz, 0.05, 0.006, 0.42, shade(liv.body, 0.42), { mat: 'metal', shadow: false });
+    k.box(vx, -0.003, vz, 1.1, 0.012, 0.5, shade(top, 0.62), { mat: 'metal', shadow: false });
+    for (let j = -2; j <= 2; j++) k.box(vx + j * 0.2, 0.006, vz, 0.05, 0.006, 0.42, shade(top, 0.42), { mat: 'metal', shadow: false });
   }
 }
 
@@ -318,24 +323,22 @@ function passingTrain(k: Kit, m: MoverDef) {
 
 // ---------------------------------------------------------------- the world rushing by
 
-/** Motion-blurred fields far below: rows of rice and crops streaked along the way we're going. */
+/** Motion-blurred rice paddies far below at sunset: green and gold paddies, the flooded ones catching the orange sky. */
 function fieldsTex() {
   return canvasTex(512, 512, (g, w, h) => {
     const r = rng(3);
-    g.fillStyle = css(0x6f9440); g.fillRect(0, 0, w, h);
-    // Paddies: wide bands across, each its own green; some flooded, catching the sky.
+    g.fillStyle = css(0x5e8a34); g.fillRect(0, 0, w, h);
     let y = 0;
     while (y < h) {
       const bh = 30 + r() * 70;
       const kind = r();
-      g.fillStyle = kind < 0.2 ? css(0x8fb0c0) : kind < 0.55 ? css(shade(0x6f9440, 0.85 + r() * 0.3)) : css(shade(0x9aac4e, 0.85 + r() * 0.3));
+      g.fillStyle = kind < 0.16 ? css(shade(0xd89a80, 0.9 + r() * 0.15)) : kind < 0.75 ? css(shade(0x5e8a34, 0.85 + r() * 0.3)) : css(shade(0x9a9a40, 0.85 + r() * 0.3));
       g.fillRect(0, y, w, bh);
-      for (let i = 0; i < 40; i++) { g.fillStyle = css(0x3a4a26, 0.12 + r() * 0.15); g.fillRect(0, y + r() * bh, w, 1 + r() * 2); }
-      g.fillStyle = css(0x5a4a34, 0.7); g.fillRect(0, y + bh - 3, w, 3); // the bank between paddies
+      for (let i = 0; i < 40; i++) { g.fillStyle = css(0x3a3a22, 0.1 + r() * 0.15); g.fillRect(0, y + r() * bh, w, 1 + r() * 2); }
+      g.fillStyle = css(0x5a4232, 0.7); g.fillRect(0, y + bh - 3, w, 3); // the bank between paddies
       y += bh;
     }
-    // Streaks of everything blurred by speed.
-    for (let i = 0; i < 260; i++) { g.fillStyle = css(r() < 0.5 ? 0x3c5a2a : 0xb8c890, 0.2 + r() * 0.3); g.fillRect(r() * w, r() * h, 40 + r() * 160, 1 + r() * 2); }
+    for (let i = 0; i < 260; i++) { g.fillStyle = css(r() < 0.5 ? 0x3c4a2a : 0xf0c090, 0.18 + r() * 0.28); g.fillRect(r() * w, r() * h, 40 + r() * 160, 1 + r() * 2); }
   });
 }
 
@@ -359,6 +362,43 @@ function barrierTex() {
   });
 }
 
+/** A Japanese black pine: a crooked trunk, flat dark pads of needles. */
+function pine(k: Kit, x: number, y: number, z: number, h: number, r: () => number) {
+  k.cyl(x, y, z, 0.22, h * 0.8, 0x4a3a2e, { seg: 6, mat: 'rough', rz: (r() - 0.5) * 0.25 });
+  for (let i = 0; i < 3; i++) {
+    const py = y + h * (0.5 + i * 0.2), dx = (r() - 0.5) * 2.4, dz = (r() - 0.5) * 2.4;
+    k.sphere(x + dx, py, z + dz, 1.6 - i * 0.3, shade(0x2e4228, 0.85 + r() * 0.25), { seg: 8, sy: 0.4, mat: 'matte' });
+  }
+}
+
+/** A maple in autumn red, or a round green tree. */
+function maple(k: Kit, x: number, y: number, z: number, r: () => number, leafMat: THREE.Material) {
+  k.cyl(x, y, z, 0.18, 1.6, 0x4a3a2e, { seg: 6, mat: 'rough' });
+  const c = r() < 0.55 ? [0xc8442a, 0xd86a2a, 0xb83a2e][Math.floor(r() * 3)] : 0x5a6a34;
+  k.sphere(x, y + 2.6, z, 1.7 + r() * 0.8, shade(c, 0.85 + r() * 0.2), { seg: 8, sy: 0.8, mat: leafMat });
+}
+
+/** A farmhouse with a dark tiled hip roof (flared eaves) and a white plaster wall. */
+function minka(k: Kit, x: number, y: number, z: number, w: number, d: number, h: number) {
+  k.box(x, y, z, w, h, d, 0xe8e0d0, { mat: 'rough' });
+  for (let i = 0; i <= 4; i++) k.box(x - w / 2 + (i * w) / 4, y, z + d / 2 + 0.02, 0.18, h, 0.05, 0x4a3a2e, { mat: 'rough', shadow: false });
+  k.box(x, y + h, z, w + 1.4, 0.18, d + 1.4, 0x2a2e36, { mat: 'satin' }); // the eaves
+  k.part(new THREE.CylinderGeometry(0.01, 1, 1.8, 4, 1).scale(w * 0.62, 1, d * 0.62), 0x2e323c, x, y + h + 1.0, z, { ry: Math.PI / 4, mat: 'satin' });
+  k.box(x, y + h + 1.7, z, w * 0.5, 0.2, 0.3, 0x24282e, { mat: 'satin' }); // ridge
+}
+
+/** A five-storey pagoda, each roof a little smaller. */
+function pagoda(k: Kit, x: number, y: number, z: number) {
+  let yy = y;
+  for (let i = 0; i < 5; i++) {
+    const s = 5 - i * 0.6;
+    k.box(x, yy, z, s * 0.6, 2.2, s * 0.6, 0x9a3020, { mat: 'rough' });
+    k.box(x, yy + 2.2, z, s + 0.6, 0.3, s + 0.6, 0x2a2e36, { mat: 'satin' });
+    yy += 2.5;
+  }
+  k.cyl(x, yy, z, 0.12, 4, 0xb89040, { seg: 6, mat: 'metal' });
+}
+
 /** One stretch of passing country, built at local x in [-L/2, L/2]: the viaduct's piers, masts, farms. */
 function countryTile(k: Kit, L: number, seed: number, leafMat: THREE.Material, deck: { z0: number; z1: number; pass: number; tracks: number[] }, low: boolean) {
   const r = rng(seed);
@@ -377,30 +417,22 @@ function countryTile(k: Kit, L: number, seed: number, leafMat: THREE.Material, d
     k.cyl(x, G + 5.1, deck.pass, 0.05, 0.5, 0x5a5e64, { seg: 6, mat: 'metal' });
     for (let i = 0; i < 3; i++) k.cyl(x, G + 5.6 + i * 0.1, z + 0.4, 0.11, 0.06, 0xe8e6e0, { seg: 10, mat: 'glossy' });
   }
-  // Far side, below: farmhouses with dark tiled roofs, orchards, bamboo, a road.
-  const nf = low ? 3 : 6;
-  for (let i = 0; i < nf; i++) {
-    const x = -L / 2 + r() * L, z = deck.z0 - 18 - r() * 30, w = 6 + r() * 5, d = 5 + r() * 3, h = 3 + r() * 1.5;
-    k.box(x, ground, z, w, h, d, r() < 0.5 ? 0xe8e2d6 : 0xb89a74, { mat: 'rough' });
-    k.part(new THREE.CylinderGeometry(0.01, Math.max(w, d) * 0.78, 2.4, 4, 1), 0x2e3440, x, ground + h + 1.2, z, { ry: Math.PI / 4, mat: 'satin' });
-    k.box(x, ground + h - 0.1, z, w + 0.6, 0.2, d + 0.6, 0x2e3440, { mat: 'satin' });
+  // Far side, below: farmhouses with dark tiled roofs, pines, maples in autumn red, bamboo, now and then a pagoda.
+  const nf = low ? 3 : 5;
+  for (let i = 0; i < nf; i++) minka(k, -L / 2 + r() * L, ground, deck.z0 - 18 - r() * 30, 7 + r() * 4, 5 + r() * 2, 2.8 + r());
+  if (seed % 2 === 0) pagoda(k, (r() - 0.5) * L * 0.6, ground, deck.z0 - 40);
+  for (let i = 0; i < (low ? 5 : 10); i++) pine(k, -L / 2 + r() * L, ground, deck.z0 - 6 - r() * 36, 5 + r() * 3, r);
+  for (let i = 0; i < (low ? 5 : 12); i++) maple(k, -L / 2 + r() * L, ground, deck.z0 - 8 - r() * 36, r, leafMat);
+  for (let i = 0; i < (low ? 2 : 5); i++) {
+    const bx = -L / 2 + r() * L, bz = deck.z0 - 10 - r() * 30;
+    for (let j = 0; j < 9; j++) k.cyl(bx + (r() - 0.5) * 3, ground, bz + (r() - 0.5) * 3, 0.1, 6 + r() * 3, shade(0x6a8a3a, 0.85 + r() * 0.3), { seg: 5, mat: leafMat });
   }
-  for (let i = 0; i < (low ? 6 : 14); i++) {
-    const x = -L / 2 + r() * L, z = deck.z0 - 6 - r() * 40;
-    k.at(0, ground, 0, 0, () => tree(k, x, z, 5 + r() * 6, seed * 31 + i, { pine: r() < 0.35, leaf: [0x4f7a34, 0x5e8a3a, 0x3f6b2e][i % 3], leafMat }));
-  }
-  // Near side, below: a river and a few trees on its bank (all well under the roofs).
-  k.flat(0, ground + 0.04, deck.z1 + 16, L, 8, 0x6a94a8, { mat: 'glossy' });
+  // Near side, below: a river catching the sunset and a few trees on its bank (all well under the roofs).
+  k.flat(0, ground + 0.04, deck.z1 + 16, L, 8, 0xe0946a, { mat: 'glossy' });
   for (let i = 0; i < (low ? 4 : 9); i++) {
     const x = -L / 2 + r() * L, z = deck.z1 + 6 + r() * 6;
-    k.sphere(x, ground + 1.4, z, 1.4 + r() * 1.2, shade(0x4f7a34, 0.8 + r() * 0.4), { seg: 8, sy: 0.75, mat: leafMat });
+    k.sphere(x, ground + 1.4, z, 1.4 + r() * 1.2, shade(0x6a7a3a, 0.8 + r() * 0.4), { seg: 8, sy: 0.75, mat: leafMat });
     k.cyl(x, ground, z, 0.16, 1.2, 0x5a4634, { seg: 6, mat: 'rough' });
-  }
-  // A high-voltage pylon far off on the far side now and then.
-  if (seed % 2 === 0) {
-    const x = (r() - 0.5) * L * 0.6, z = deck.z0 - 46;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(x + sx * 1.6, ground, z + sz * 1.6, 0.25, 26, 0.25, 0x9aa0a6, { mat: 'metal', rz: -sx * 0.05, rx: sz * 0.05 });
-    for (const y of [16, 21, 25]) k.box(x, ground + y, z, 0.3, 0.3, 11 - (y - 16) * 0.4, 0x9aa0a6, { mat: 'metal' });
   }
 }
 
@@ -470,7 +502,7 @@ export const train: ThemeFn = (ctx) => {
     s.kit.flush();
   }
   // The bridge plates across between the trains.
-  for (const x of [-11, 0, 11]) bridgePlate(kit, x * sc);
+  for (const x of TRAIN_PLANKS) bridgePlate(kit, x * sc);
 
   // Rooftop gear: the cover.
   for (const b of ctx.boxes('container')) { const s = ctx.sub(); pod(s.kit, b, b.z < 0 ? 0x8a9099 : 0x3c4048, 0xd21f2b); s.kit.flush(); ctx.occluder(s.obj, b, b.h); }
@@ -489,17 +521,21 @@ export const train: ThemeFn = (ctx) => {
     tiles.push(s.obj);
   }
 
-  // Distant mountains, drifting slowly (parallax), one with snow.
+  // Mountains in the sunset haze, drifting slowly (parallax), one great snow-capped cone.
   const hills = ctx.sub();
   {
     const r = rng(5);
     for (let i = 0; i < 12; i++) {
-      const x = -150 + i * 26 + r() * 10, z = -110 - r() * 30, h = 26 + r() * 22;
-      hills.kit.cone(x, G - DROP - 2, z, h * 1.3, h, shade(0x5e7a8a, 0.85 + r() * 0.25), { seg: 7, mat: 'matte', shadow: false });
+      const x = -150 + i * 26 + r() * 10, z = -110 - r() * 30, h = 22 + r() * 18;
+      hills.kit.cone(x, G - DROP - 2, z, h * 1.4, h, shade(0x7a5a6e, 0.85 + r() * 0.2), { seg: 7, mat: 'matte', shadow: false });
     }
-    hills.kit.cone(20, G - DROP - 2, -150, 70, 62, 0x6a8090, { seg: 24, mat: 'matte', shadow: false });
-    hills.kit.cone(20, G - DROP + 41.4, -150, 24.3, 18.6, 0xf2f4f6, { seg: 24, mat: 'matte', shadow: false });
+    hills.kit.cone(30, G - DROP - 2, -160, 80, 66, 0x6a4e66, { seg: 28, mat: 'matte', shadow: false });
+    hills.kit.cone(30, G - DROP + 43.6, -160, 26.6, 22, 0xf4d8cc, { seg: 28, mat: 'matte', shadow: false });
   }
+  // The sun, low over the hills.
+  const sunDisc = glowSprite(-60, 18, -240, 60, 0xffb060, 0.95);
+  sunDisc.renderOrder = -1;
+  group.add(sunDisc);
   hills.kit.flush();
 
   // Wind streaks whipping past the roofs.
@@ -521,7 +557,7 @@ export const train: ThemeFn = (ctx) => {
 
   let scroll = 0, rumbleNow = 0;
   return {
-    look: { bg: 0xa4cbe6, fog: [0xb6d4ea, 70, 210], hemi: [0xeaf4ff, 0x5a6a4a, 1.25], sun: [0xfff2dc, 2.8], sunPos: [-16, 30, 12], exposure: 1.02 },
+    look: { bg: 0xe89a6a, fog: [0xe0a07a, 80, 230], hemi: [0xffe0c8, 0x5a4048, 1.3], sun: [0xffb878, 2.6], sunPos: [-24, 16, -14], exposure: 1.05 },
     mover: (m) => {
       if (m.kind !== 'passtrain') return new THREE.Group();
       const s = new Kit(new THREE.Group());

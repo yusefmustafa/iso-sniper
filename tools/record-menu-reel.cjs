@@ -1,7 +1,7 @@
 // Records the menu background clips (public/reel/<map>.mp4 + public/reel/poster.jpg): bots playing Blitz on each map.
 // Run `npx vite --port 5181` first, then:
 //   node tools/record-menu-reel.cjs              (every map)
-//   node tools/record-menu-reel.cjs range barn   (just these)
+//   node tools/record-menu-reel.cjs range west   (just these)
 // For each map it plays a few seeded games unseen (dev page reel.html), picks the 8 s with the most action
 // (kills first, then power-ups, blasts, phases, rolls, shots), replays exactly that stretch and screenshots it at
 // 30 fps one frame at a time (smooth even where WebGL runs at a few fps). ffmpeg bakes in a slight dim (no blur: yusef 2026-12-02 wanted them sharp);
@@ -15,8 +15,8 @@ const { execFileSync } = require('child_process');
 const URL = process.env.URL || 'http://localhost:5181/reel.html';
 const OUT = path.join(__dirname, '..', 'public', 'reel');
 const TMP = path.join(require('os').tmpdir(), 'sf-reel');
-const MAPS = ['range', 'barn', 'highway', 'highrise', 'concert', 'airport', 'diner', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', 'garden', 'heist'];
-const FFA = new Set(['concert', 'airport']); // a few four-way free-for-alls among the duels
+const MAPS = ['range', 'highway', 'highrise', 'airport', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', 'garden', 'heist', 'venice'];
+const FFA = new Set(['airport']); // a few four-way free-for-alls among the duels
 const FPS = 30, CLIP = 8, SEEDS = 8, SCOUT = 45, W = 1920, H = 1080; // drawn at 1080p; phones get a 540p copy
 const WEIGHT = { trainPass: 8, kill: 10, pickup: 3, blast: 3, phase: 2, shieldBreak: 3, tripped: 3, railWindup: 2, roll: 0.6, shot: 1 };
 const only = process.argv.slice(2);

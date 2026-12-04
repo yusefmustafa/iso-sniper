@@ -210,6 +210,12 @@ export interface MoverDef {
    */
   ghost?: boolean;
   /**
+   * A floating deck players can stand on and ride (the Venice ferry, yusef 2026-12-04: "you can get
+   * on it and it just moves you across"). Not cover (it's a ghost too); wherever it is, the drops
+   * under it are floor, and anyone standing on it is carried along with it. Never runs into anyone.
+   */
+  raft?: boolean;
+  /**
    * Instead of a steady speed along `path`, where it is at given ticks of the period (the first
    * at tick 0), in between in a straight line. A pool ball struck by an unseen cue (Pool Hall):
    * resting, then rolling fast and slowing to a stop. `path` is unused then. A keyed mover only
@@ -242,6 +248,8 @@ export interface Arena {
   map?: string;
   /** Drops: open air (off a train roof, a wing). Players can't walk into them; shots fly over. */
   holes?: Box[];
+  /** Where each raft mover's deck is this tick (set by updateMovers): floor over the drops. */
+  rafts?: Box[];
   /** Moving cover. Their boxes are arena.boxes[moverBase + i]. */
   movers?: MoverDef[];
   moverBase?: number;
@@ -264,7 +272,7 @@ export interface Arena {
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
 
 /** A mover's sound cues: the Highrise helicopter starting its fall, and hitting the pad. */
-export type MoverSound = 'bagWarn' | 'bagThrow' | 'bagBurst' | 'heliFall' | 'heliCrash' | 'hedgeWarn' | 'hedgeDown' | 'hedgeUp' | 'laserWarn' | 'laserOn' | 'laserOff' | 'laserZap' | 'carPass' | 'truckPass' | 'trainPass';
+export type MoverSound = 'bagWarn' | 'bagThrow' | 'bagBurst' | 'heliFall' | 'heliCrash' | 'hedgeWarn' | 'hedgeDown' | 'hedgeUp' | 'laserWarn' | 'laserOn' | 'laserOff' | 'laserZap' | 'carPass' | 'truckPass' | 'trainPass' | 'boatHorn';
 
 export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
@@ -417,9 +425,9 @@ export function cleanRules(r: unknown): MatchRules {
  */
 export const PRACTICE_MAP = 'yard';
 /** Maps only the dev build offers until yusef okays them (the same list on every peer of a build). */
-export const DEV_ONLY_MAPS: readonly string[] = ['garden', 'heist', 'highway']; // Garden Maze and Heist (2026-12-04) until yusef okays them; Highway back to dev only (yusef 2026-12-04: the pile-up traffic is too crazy); Haunted Manor went live 2026-12-02
-/** Slums, Forest and the Wrestling Ring were removed from play (yusef 2026-12-04): their layouts stay in sim/maps.ts but no room, rotation or menu reel offers them. */
-export const MAP_IDS: readonly string[] = ['range', 'barn', 'highrise', 'concert', 'airport', 'diner', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', ...(DEV_TOOLS ? DEV_ONLY_MAPS : [])];
+export const DEV_ONLY_MAPS: readonly string[] = ['garden', 'heist', 'highway', 'venice']; // Garden Maze and Heist (2026-12-04) until yusef okays them; Highway back to dev only (yusef 2026-12-04: the pile-up traffic is too crazy); Haunted Manor went live 2026-12-02
+/** Slums, Forest, the Wrestling Ring, Barn, Concert and Diner were removed from play (yusef 2026-12-04): their layouts stay in sim/maps.ts but no room, rotation or menu reel offers them. */
+export const MAP_IDS: readonly string[] = ['range', 'highrise', 'airport', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', ...(DEV_TOOLS ? DEV_ONLY_MAPS : [])];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {

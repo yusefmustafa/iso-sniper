@@ -205,9 +205,9 @@ describe('match rules', () => {
     const { host, guest, st, started, run } = pair('Yusef', 'Rival');
     run();
     expect(st[1]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 1.25, map: 'range' }); // Blitz by default
-    host.setRules({ mode: 'hp', hp: 5, minutes: 4, map: 'barn' });
+    host.setRules({ mode: 'hp', hp: 5, minutes: 4, map: 'west' });
     run();
-    expect(st[1]!.rules).toEqual({ mode: 'hp', hp: 5, minutes: 4, map: 'barn' });
+    expect(st[1]!.rules).toEqual({ mode: 'hp', hp: 5, minutes: 4, map: 'west' });
     host.setRules({ mode: 'blitz', hp: 7, minutes: 99 }); // out of range: cleaned up
     run();
     expect(st[1]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 10, map: 'range' });

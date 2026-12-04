@@ -477,31 +477,11 @@ const RING: MapDef = {
  * The belt round the island is a drop (Arena.holes): you can't walk on it, shots fly over it, so the
  * island is the only cover in the middle and you fight round it.
  *
- * The carousel jams and throws luggage. Every BAGS.every ticks its beacon spins, the buzzer goes,
- * and a lane lights up on the floor from the belt out to whatever stops it (a wall or cover) for
- * BAGS.warn ticks; then a hard-shell suitcase is flung off the belt down that lane, and its twin
- * (turned 180 degrees) down the opposite one. Each slides fast, slowing, until it slams into
- * whatever ended its lane and bursts open. A flying suitcase kills (an environment death, -1 in
- * Blitz), but it isn't cover (MoverDef.ghost): it's knee high, so shots fly over it. Keyed, once-a-round movers like the Highrise helicopter: parked out of sight between
- * throws, counted from the start of each round, so it is a pure function of the tick.
+ * yusef 2026-12-04: no more thrown suitcases; the carousel is a grand one instead, like the big
+ * international-arrivals belts (long, with a tall feed tower in the island sending bags down a
+ * chute). Render only: the belt is still a drop, the island the cover.
  */
-export const CAROUSEL = { hw: 4.6, hd: 1.75, island: { w: 6.2, d: 1.0, h: 1.6 } };
-export const BAGS = {
-  every: 8 * 60, // ticks between throws
-  warn: 2 * 60, // the lane lights up, the beacon spins and the buzzer goes this long before
-  first: 180 + 4 * 60, // the first throw: 4 s after the 3 s countdown
-  v0: 16, v1: 8, // m/s off the belt, and when it hits what stops it
-  size: 1.0, // its box (square: it tumbles)
-  danger: 1.3, // what it runs into: 1.3x its box, like the helicopter
-};
-
-/** The lanes, one side's (each throw also sends a twin down the lane turned 180 degrees). */
-const BAG_LANES: { from: P; dir: P }[] = [
-  { from: { x: -2.2, z: -(CAROUSEL.hd + 0.6) }, dir: { x: 0, z: -1 } }, // straight out at the glass
-  { from: { x: -(CAROUSEL.hw + 0.6), z: 0 }, dir: { x: -1, z: 0 } }, // off the end, into the big column
-  { from: { x: 3.4, z: -(CAROUSEL.hd + 0.6) }, dir: { x: 0.6, z: -0.8 } }, // off the corner, at the far windows
-  { from: { x: -(CAROUSEL.hw + 0.4), z: 1.2 }, dir: { x: -0.8, z: 0.6 } }, // off the other corner, at the gate seats
-];
+export const CAROUSEL = { hw: 6.4, hd: 2.3, island: { w: 8.4, d: 1.2, h: 1.6 } };
 
 const AIRPORT_BOXES: Box[] = sym([
   { x: -14.2, z: 0.2, w: 1.2, d: 1.2, h: 5, kind: 'pillar' },
@@ -514,69 +494,16 @@ const AIRPORT_BOXES: Box[] = sym([
   { x: -3.6, z: 10.4, w: 2.4, d: 0.9, h: 1.5, kind: 'planter' },
 ]);
 
-/** How far a square of half-size `r` slides from `from` along unit `dir` before it meets a box or a wall. */
-function slideTo(boxes: Box[], width: number, depth: number, from: P, dir: P, r: number): number {
-  let best = Infinity;
-  const ax = width / 2 - r, az = depth / 2 - r;
-  if (dir.x > 1e-9) best = Math.min(best, (ax - from.x) / dir.x);
-  if (dir.x < -1e-9) best = Math.min(best, (-ax - from.x) / dir.x);
-  if (dir.z > 1e-9) best = Math.min(best, (az - from.z) / dir.z);
-  if (dir.z < -1e-9) best = Math.min(best, (-az - from.z) / dir.z);
-  for (const b of boxes) {
-    // The box grown by the suitcase's half-size: where its middle can't go.
-    let t0 = 0, t1 = Infinity;
-    for (const [o, d, lo, hi] of [[from.x, dir.x, b.x - b.w / 2 - r, b.x + b.w / 2 + r], [from.z, dir.z, b.z - b.d / 2 - r, b.z + b.d / 2 + r]] as const) {
-      if (Math.abs(d) < 1e-9) { if (o <= lo || o >= hi) { t0 = Infinity; break; } continue; }
-      const a = (lo - o) / d, c = (hi - o) / d;
-      t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c));
-    }
-    if (t0 < t1 && t0 > 0) best = Math.min(best, t0);
-  }
-  return best;
-}
-
-export interface BagLane { from: P; to: P; dir: P; len: number; at: number; ticks: number }
 const AIRPORT_W = 46, AIRPORT_D = 28;
-/** Every throw in one cycle, both sides: where it starts and stops, and when (ticks of the cycle). */
-export const BAG_THROWS: BagLane[][] = BAG_LANES.map((l, i) => {
-  const dl = Math.sqrt(l.dir.x * l.dir.x + l.dir.z * l.dir.z);
-  const dir = { x: l.dir.x / dl, z: l.dir.z / dl };
-  const len = slideTo(AIRPORT_BOXES, AIRPORT_W, AIRPORT_D, l.from, dir, BAGS.size / 2);
-  const ticks = Math.round((2 * len / (BAGS.v0 + BAGS.v1)) * 60);
-  const at = BAGS.first + i * BAGS.every;
-  const one = { from: l.from, to: { x: l.from.x + dir.x * len, z: l.from.z + dir.z * len }, dir, len, at, ticks };
-  return [one, { ...one, from: rot(one.from), to: rot(one.to), dir: rot(one.dir) }];
-});
-export const BAG_PERIOD = BAG_LANES.length * BAGS.every;
-
-const bagMovers: MoverDef[] = BAG_THROWS.flatMap((pair, i) => pair.map((l, side): MoverDef => {
-  const q = (v: number) => Math.round(v * 1000) / 1000 || 0;
-  const park = { x: (side ? 1 : -1) * (40 + i * 3), z: 90 };
-  const T = l.ticks, a = (BAGS.v0 * BAGS.v0 - BAGS.v1 * BAGS.v1) / (2 * l.len);
-  const keys: NonNullable<MoverDef['keys']> = [{ t: 0, ...park }, { t: l.at - 1, ...park }];
-  for (let k = 0; k <= T; k += 3) {
-    const tau = Math.min(k, T) / 60, s = Math.min(l.len, BAGS.v0 * tau - (a * tau * tau) / 2);
-    keys.push({ t: l.at + k, x: q(l.from.x + l.dir.x * s), z: q(l.from.z + l.dir.z * s) });
-  }
-  if (keys[keys.length - 1].t < l.at + T) keys.push({ t: l.at + T, x: q(l.to.x), z: q(l.to.z) });
-  keys.push({ t: l.at + T + 1, ...park });
-  return {
-    kind: 'bag', len: BAGS.size, wid: BAGS.size, h: 0.9, closed: false, path: [], variant: i * 2 + side, bump: 1.3,
-    once: true, ghost: true, danger: BAGS.danger, period: BAG_PERIOD, offset: 0, keys,
-    // Heard once a throw (the twins are in step): the buzzer, the fling, the slam.
-    ...(side ? {} : { sounds: [{ t: l.at - BAGS.warn, what: 'bagWarn' }, { t: l.at, what: 'bagThrow' }, { t: l.at + T, what: 'bagBurst' }] }),
-  };
-}));
 
 const AIRPORT: MapDef = {
   id: 'airport', name: 'Airport', big: 1.15, width: AIRPORT_W, depth: AIRPORT_D,
   // The claim island in the middle of the carousel (kept once: it sits on the middle).
   boxes: [{ x: 0, z: 0, ...CAROUSEL.island, kind: 'claim' }, ...AIRPORT_BOXES],
   holes: [{ x: 0, z: 0, w: 2 * CAROUSEL.hw, d: 2 * CAROUSEL.hd, h: 0, kind: 'carousel' }],
-  movers: bagMovers,
   duel: duelAt(19.2),
   corners: [{ x: -21.5, z: -8.5 }, { x: 21.5, z: 8.5 }, { x: -6.5, z: 12.5 }, { x: 6.5, z: -12.5 }], // hidden from each other at the start (2026-12-01)
-  respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -11.8, z: -2.6 }, { x: 1.4, z: -11.6 }, { x: -6.2, z: -2.8 }, { x: -13.8, z: 12 }]),
+  respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -11.8, z: -2.6 }, { x: 1.4, z: -11.6 }, { x: -7.6, z: -3.2 }, { x: -13.8, z: 12 }]),
   powerSpots: symPts([{ x: 0, z: -3.6 }, { x: -12.6, z: 3.4 }, { x: -9.6, z: -12 }]),
   practice: { x: -16.5, z: 3 },
 };
@@ -637,11 +564,14 @@ const SLUMS: MapDef = {
  * trains is a 3.2 m drop with planks across in three places, and between cars a narrow
  * coupling. Symmetric under a 180 degree turn (one train's car gaps are the other's mirrored).
  */
-const TRAIN_W = 48, TRAIN_D = 14.4;
+// Narrowed from 48 m to 38 m (yusef 2026-12-04: "the map feels very... wide"): the same layout, pulled in toward the middle.
+const TRAIN_W = 38, TRAIN_D = 14.4;
+/** Where the bridge plates cross between the two trains (render/maps/train.ts draws them). */
+export const TRAIN_PLANKS = [-8.6, 0, 8.6];
 const trainWalk = (() => {
   const hx = TRAIN_W / 2, hz = TRAIN_D / 2;
   const r: { x0: number; x1: number; z0: number; z1: number }[] = [];
-  const gapsA = [-15, -3, 9]; // car gaps on the train at -z; the +z train has them at -x
+  const gapsA = [-12, -2.4, 7.2]; // car gaps on the train at -z; the +z train has them at -x
   for (const [side, gaps] of [[-1, gapsA], [1, gapsA.map((g) => -g)]] as const) {
     const z0 = side < 0 ? -hz : 1.6, z1 = side < 0 ? -1.6 : hz;
     const cuts = [-hx, ...[...gaps].sort((a, b) => a - b), hx];
@@ -653,7 +583,7 @@ const trainWalk = (() => {
     const mid = (z0 + z1) / 2;
     for (const g of gaps) r.push({ x0: g - 0.7, x1: g + 0.7, z0: mid - 0.75, z1: mid + 0.75 });
   }
-  for (const x of [-11, 0, 11]) r.push({ x0: x - 0.85, x1: x + 0.85, z0: -1.7, z1: 1.7 }); // planks
+  for (const x of TRAIN_PLANKS) r.push({ x0: x - 0.85, x1: x + 0.85, z0: -1.7, z1: 1.7 }); // planks
   return r;
 })();
 
@@ -685,17 +615,17 @@ const TRAIN: MapDef = {
   id: 'train', name: 'Bullet Train', width: TRAIN_W, depth: TRAIN_D,
   movers: [TRAIN_PASS_MOVER],
   boxes: sym([
-    { x: -9, z: -4.4, w: 6, d: 2.6, h: 2.6, kind: 'container' },
-    { x: -20.4, z: -3.4, w: 1.3, d: 1.3, h: 1.7, kind: 'crate' },
-    { x: 3.2, z: -5.4, w: 1.3, d: 1.3, h: 1.7, kind: 'crate' },
-    { x: 15.4, z: -4.6, w: 2.6, d: 1.6, h: 1.7, kind: 'crate2' },
+    { x: -7.2, z: -4.4, w: 6, d: 2.6, h: 2.6, kind: 'container' },
+    { x: -16.2, z: -3.4, w: 1.3, d: 1.3, h: 1.7, kind: 'crate' },
+    { x: 2.6, z: -5.4, w: 1.3, d: 1.3, h: 1.7, kind: 'crate' },
+    { x: 12.2, z: -4.6, w: 2.6, d: 1.6, h: 1.7, kind: 'crate2' },
   ]),
   holes: holesFrom(trainWalk, TRAIN_W, TRAIN_D),
-  duel: [{ x: -20.6, z: -5.4, aim: 0 }, { x: 20.6, z: 5.4, aim: Math.PI }],
-  corners: [{ x: -6.5, z: 3.3 }, { x: 6.5, z: -3.3 }, { x: 20.5, z: -5.7 }, { x: -20.5, z: 5.7 }], // hidden from each other at the start (2026-12-01)
-  respawns: symPts([{ x: -20.6, z: -5.4 }, { x: 20.6, z: -5.4 }, { x: -12.8, z: -2.6 }, { x: -5.8, z: -6.2 }, { x: 1.4, z: -2.6 }, { x: 12, z: -6.2 }, { x: 6.4, z: -4.4 }]),
-  powerSpots: symPts([{ x: 0, z: 0 }, { x: -9, z: -2.4 }, { x: 18.6, z: -2.6 }]),
-  practice: { x: -12, z: 4.4 },
+  duel: [{ x: -16.6, z: -5.4, aim: 0 }, { x: 16.6, z: 5.4, aim: Math.PI }],
+  corners: [{ x: -5.2, z: 3.3 }, { x: 5.2, z: -3.3 }, { x: 16.6, z: -5.7 }, { x: -16.6, z: 5.7 }], // hidden from each other at the start (2026-12-01)
+  respawns: symPts([{ x: -16.6, z: -5.4 }, { x: 16.6, z: -5.4 }, { x: -10.2, z: -2.6 }, { x: -4.6, z: -6.2 }, { x: 1.1, z: -2.6 }, { x: 9.6, z: -6.2 }, { x: 5, z: -4.4 }]),
+  powerSpots: symPts([{ x: 0, z: 0 }, { x: -7.2, z: -2.4 }, { x: 15, z: -2.6 }]),
+  practice: { x: -9.6, z: 4.4 },
 };
 
 // ---------------------------------------------------------------- Temple
@@ -717,7 +647,7 @@ const templePonds: Box[] = [-1, 1].flatMap((s) => {
 });
 
 const TEMPLE: MapDef = {
-  id: 'temple', name: 'Temple', width: 46, depth: 32, symmetry: 'mirrorZ',
+  id: 'temple', name: 'Sakura', width: 46, depth: 32, symmetry: 'mirrorZ',
   boxes: sym([
     // The back: the purification fountain's pavilion on the lane, stone lanterns, the bell tower.
     { x: -17, z: 0, w: 2.6, d: 2.2, h: 2.4, kind: 'chozuya' },
@@ -746,7 +676,7 @@ const TEMPLE: MapDef = {
   practice: { x: -11, z: -1.6 },
 };
 
-// ---------------------------------------------------------------- Wild West
+// ---------------------------------------------------------------- Old West
 
 /**
  * A frontier main street at high noon (yusef 2026-12-02: "dust balls, the whole shebang"). A
@@ -756,7 +686,7 @@ const TEMPLE: MapDef = {
  * across the street but they're harmless (render only).
  */
 const WEST: MapDef = {
-  id: 'west', name: 'Wild West', big: 1.2, width: 40, depth: 26,
+  id: 'west', name: 'Old West', big: 1.2, width: 40, depth: 26,
   boxes: sym([
     { x: 0, z: 0, w: 3.6, d: 1.6, h: 2.4, kind: 'stagecoach' },
     { x: -6.2, z: -4.4, w: 1.4, d: 1.4, h: 1.6, kind: 'barrels' },
@@ -1150,8 +1080,9 @@ const GARDEN: MapDef = {
   boxes: [],
   movers: mazeMovers,
   duel: duelAt(18),
-  corners: [{ x: -18, z: -8 }, { x: 18, z: 8 }, { x: 6, z: -12 }, { x: -6, z: 12 }], // out of each other's sight in the first maze
-  respawns: symPts([{ x: -18, z: 0 }, { x: -18, z: -12 }, { x: -18, z: 12 }, { x: -10, z: -8 }, { x: -10, z: 8 }, { x: -6, z: 0 }, { x: -2, z: -12 }, { x: -14, z: 4 }]),
+  // Inside the maze, not on the lawn around it (yusef 2026-12-04: it felt like you only ever spawned outside).
+  corners: [{ x: -14, z: -8 }, { x: 14, z: 8 }, { x: 10, z: -4 }, { x: -10, z: 4 }], // out of each other's sight in the first maze
+  respawns: symPts([{ x: -18, z: 0 }, { x: -14, z: -8 }, { x: -14, z: 8 }, { x: -10, z: -8 }, { x: -10, z: 8 }, { x: -6, z: 0 }, { x: -2, z: -8 }, { x: -14, z: 4 }]),
   powerSpots: symPts([{ x: -2, z: 0 }, { x: -10, z: -4 }, { x: -6, z: 12 }]),
   practice: { x: -14, z: 0 },
 };
@@ -1216,4 +1147,115 @@ const HEIST: MapDef = {
   practice: { x: -14, z: 0 },
 };
 
-export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL, MANSION, GARDEN, HEIST];
+// ---------------------------------------------------------------- Venice
+
+/**
+ * Venice (yusef 2026-12-04: "a Venice themed map with the water streets"; v2 the same day: "too
+ * plain, bluer water, a brighter day, at least 2 streets of water"). A bright summer day where the
+ * Grand Canal (along x) crosses a narrower rio (along z) in the middle, cutting the map into four
+ * campi. You can't swim but you can shoot over the water; four stone bridges, one over each arm, are
+ * the only ways across, so the campi join in a ring. Each campo has its own landmark: the winged
+ * lion, a Carnival mask stall, the well, a gelato cart, a fruit stall, a newsstand.
+ *
+ * A ferry plies the Grand Canal between its bridges, through the crossing: board it from the small
+ * docks at either landing and ride it across (VENICE_FERRY). Turned 180 degrees about the middle.
+ */
+export const VENICE = {
+  width: 40, depth: 26,
+  canal: 2.6, // half the Grand Canal's width (along x)
+  rio: 1.8, // half the rio's width (along z)
+  bridgeX: 12, // the Grand Canal's bridges, at x = +-12
+  bridgeZ: 7.5, // the rio's bridges, at z = +-7.5
+  bridgeHalf: 1.5, // every bridge is 3 m wide
+};
+/** The bridges: walkable decks over the water. `along` is the way you walk over it. */
+export const VENICE_BRIDGES: { x: number; z: number; w: number; d: number; along: 'x' | 'z' }[] = [
+  ...[-1, 1].map((s) => ({ x: s * VENICE.bridgeX, z: 0, w: 2 * VENICE.bridgeHalf, d: 2 * VENICE.canal, along: 'z' as const })),
+  ...[-1, 1].map((s) => ({ x: 0, z: s * VENICE.bridgeZ, w: 2 * VENICE.rio, d: 2 * VENICE.bridgeHalf, along: 'x' as const })),
+];
+/**
+ * The ferry (yusef 2026-12-04: "make it bigger and you can get on it, it just moves you across";
+ * "go for the more iconic look": a traghetto, a big gondola; then "keep the wooden part stationary
+ * so the boat leaves and goes between them... a point of entry. Then you're stuck on the boat till
+ * it reaches the other side"). Narrower than the Grand Canal, so open water runs down both its
+ * sides; a small wooden dock juts out from each bank at each landing (x = +-dock) to meet it. Walk
+ * out onto a dock and step aboard while it waits (3 s); once it pulls away you ride it the whole
+ * crossing (5 s, through the crossing: 16 s a round trip) and step off onto the far landing's docks.
+ * A small felze (the gondola's black cabin) in the middle is cover that rides along; the deck
+ * itself is floor, not cover. The gondola's tips stop just short of the bridges.
+ */
+export const VENICE_FERRY = { dock: 6.6, wait: 180, cruise: 300, len: 5.6, beam: 3.6, pier: 2.6, cabin: { len: 2.4, wid: 1.2, h: 1.8 } };
+const VF = VENICE_FERRY, VF_PERIOD = 2 * (VF.wait + VF.cruise);
+/** The fixed wooden docks, two at each landing (one from each bank), reaching from the bank to the moored boat's side. */
+export const VENICE_PIERS: Box[] = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => ({
+  x: sx * VF.dock, z: sz * (VF.beam / 2 + VENICE.canal) / 2, w: VF.pier, d: VENICE.canal - VF.beam / 2, h: 0, kind: 'pier',
+})));
+/** The water, as drops: the Grand Canal in three pieces (the middle one takes in the crossing), the rio's four arms. */
+export const VENICE_WATER: Box[] = (() => {
+  const V = VENICE, hx = V.width / 2, hz = V.depth / 2, bx0 = V.bridgeX - V.bridgeHalf, bx1 = V.bridgeX + V.bridgeHalf;
+  const bz0 = V.bridgeZ - V.bridgeHalf, bz1 = V.bridgeZ + V.bridgeHalf;
+  const r = (x0: number, x1: number, z0: number, z1: number, kind: string): Box => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, h: 0, kind });
+  return [
+    r(-hx, -bx1, -V.canal, V.canal, 'canal'), r(-bx0, bx0, -V.canal, V.canal, 'canal'), r(bx1, hx, -V.canal, V.canal, 'canal'),
+    r(-V.rio, V.rio, -hz, -bz1, 'rio'), r(-V.rio, V.rio, -bz0, -V.canal, 'rio'), r(-V.rio, V.rio, V.canal, bz0, 'rio'), r(-V.rio, V.rio, bz1, hz, 'rio'),
+  ];
+})();
+/** A drop less a rectangle: up to four drops round it. */
+function cutRect(h: Box, r: Box): Box[] {
+  const hx0 = h.x - h.w / 2, hx1 = h.x + h.w / 2, hz0 = h.z - h.d / 2, hz1 = h.z + h.d / 2;
+  const rx0 = r.x - r.w / 2, rx1 = r.x + r.w / 2, rz0 = r.z - r.d / 2, rz1 = r.z + r.d / 2;
+  if (rx0 >= hx1 || rx1 <= hx0 || rz0 >= hz1 || rz1 <= hz0) return [h];
+  const out: Box[] = [];
+  const add = (x0: number, x1: number, z0: number, z1: number) => { if (x1 - x0 > 1e-6 && z1 - z0 > 1e-6) out.push({ ...h, x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 }); };
+  add(hx0, rx0, hz0, hz1); add(rx1, hx1, hz0, hz1);
+  const cx0 = Math.max(hx0, rx0), cx1 = Math.min(hx1, rx1);
+  add(cx0, cx1, hz0, rz0); add(cx0, cx1, rz1, hz1);
+  return out;
+}
+/** The drops the sim uses: the water less the docks (you can walk out on those). */
+const veniceWater: Box[] = VENICE_PIERS.reduce((hs, p) => hs.flatMap((h) => cutRect(h, p)), VENICE_WATER);
+const ferryKeys = [
+  { t: 0, x: -VF.dock, z: 0 }, { t: VF.wait, x: -VF.dock, z: 0 },
+  { t: VF.wait + VF.cruise, x: VF.dock, z: 0 }, { t: 2 * VF.wait + VF.cruise, x: VF.dock, z: 0 },
+];
+export const VENICE_FERRY_MOVER: MoverDef = {
+  kind: 'ferry', len: VF.len, wid: VF.beam, h: 0, closed: true, path: [], variant: 0, harmless: true, ghost: true, raft: true,
+  period: VF_PERIOD, offset: 0, keys: ferryKeys,
+  // Two toots as it pulls away from each landing.
+  sounds: [{ t: VF.wait - 20, what: 'boatHorn' }, { t: 2 * VF.wait + VF.cruise - 20, what: 'boatHorn' }],
+};
+export const VENICE_CABIN_MOVER: MoverDef = {
+  kind: 'cabin', len: VF.cabin.len, wid: VF.cabin.wid, h: VF.cabin.h, closed: true, path: [], variant: 0, harmless: true,
+  period: VF_PERIOD, offset: 0, keys: ferryKeys,
+};
+
+const VENICE_MAP: MapDef = {
+  id: 'venice', name: 'Venice', big: 1.2, width: VENICE.width, depth: VENICE.depth,
+  boxes: sym([
+    // The near-left campo: the winged lion, the Carnival mask stall, oleanders, wine crates.
+    { x: -8, z: 6.2, w: 1.0, d: 1.0, h: 4.2, kind: 'column' },
+    { x: -14, z: 9.4, w: 2.8, d: 1.3, h: 2.3, kind: 'masks' },
+    { x: -16.2, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
+    { x: -4.6, z: 11.2, w: 1.6, d: 1.2, h: 1.6, kind: 'crates' },
+    // The near-right campo: the well, a gelato cart, a fruit stall, the newsstand, oleanders.
+    { x: 8.4, z: 8.2, w: 1.4, d: 1.4, h: 1.5, kind: 'well' },
+    { x: 15, z: 5.2, w: 2.0, d: 1.2, h: 2.0, kind: 'gelato' },
+    { x: 5, z: 11.2, w: 2.8, d: 1.3, h: 2.3, kind: 'stall' },
+    { x: 17.6, z: 11, w: 1.6, d: 1.6, h: 2.3, kind: 'kiosk' },
+    { x: 4.6, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
+    // Striped mooring poles in the water along the banks (thin cover over it).
+    { x: 16, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
+    { x: 17.2, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
+    { x: 1.4, z: 4.6, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
+    { x: -1.4, z: 11.4, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
+  ]),
+  holes: veniceWater,
+  movers: [VENICE_FERRY_MOVER, VENICE_CABIN_MOVER],
+  duel: [{ x: -17, z: 7, aim: -0.39 }, { x: 17, z: -7, aim: Math.PI - 0.39 }],
+  corners: [{ x: -19, z: 12.2 }, { x: 19, z: -12.2 }, { x: 17, z: 5 }, { x: -17, z: -5 }], // out of each other's sight at the start
+  respawns: symPts([{ x: -17, z: 7 }, { x: -18.4, z: 12 }, { x: -11, z: 4.4 }, { x: -9.6, z: 11.6 }, { x: -4.2, z: 6.4 }, { x: 4.2, z: 7.4 }, { x: 11.4, z: 11.6 }, { x: 11.4, z: 4.6 }, { x: 18.4, z: 7.6 }]),
+  powerSpots: symPts([{ x: VENICE.bridgeX, z: 0 }, { x: 0, z: VENICE.bridgeZ }, { x: -11, z: 7.6 }, { x: 11.6, z: 8.2 }]),
+  practice: { x: -14, z: 6.2 },
+};
+
+export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL, MANSION, GARDEN, HEIST, VENICE_MAP];
