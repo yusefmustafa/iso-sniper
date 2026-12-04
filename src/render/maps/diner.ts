@@ -5,19 +5,22 @@ import { carBody, shade } from './props';
 import type { ThemeFn } from './theme';
 
 /**
- * Diner: a roomy 90s diner at night. Black and white checker floor, a chrome counter with red
- * stools, high-backed vinyl booths under the windows, a glowing jukebox, a pair of arcade
- * cabinets, a glass-block divider. Neon hums in the windows, a convertible sits at the curb.
+ * Diner: a roomy all-night waffle joint (yusef 2026-12-04: the checker floor was distracting, make it
+ * feel like a 24-hour roadside waffle diner; no real chain's name or logo). A plain warm quarry-tile
+ * floor, a wood-laminate counter with burgundy stools in front of the open grill, brown and mustard
+ * vinyl booths under the windows, wood-panelled walls with a yellow band and a lit yellow letter-tile
+ * sign, a jukebox, a pair of arcade cabinets, a glass-block divider. A yellow OPEN 24 HRS sign outside.
  */
 
-const RED = 0xc8283a, TEAL = 0x2ab0a8, CHROME = 0xd8dde2, CREAM = 0xf2ead8, PINK = 0xff4aa0, CYAN = 0x3ae8ff;
+const RED = 0xc8283a, CHROME = 0xd8dde2, CREAM = 0xf2ead8, PINK = 0xff4aa0, CYAN = 0x3ae8ff;
+const WOOD = 0x5a3420, LAMINATE = 0xd8c8a4, MUSTARD = 0xf2c21a, BURGUNDY = 0x6e2418, TAN = 0x9a6a32;
 
 function counter(k: Kit, b: Box) {
   const body = 1.05, bd = b.d - 0.5;
   k.box(b.x, 0, b.z, b.w, 0.14, bd, 0x2a2a2e, { mat: 'metal' }); // kick plate
-  k.box(b.x, 0.14, b.z, b.w, body - 0.2, bd, RED, { mat: 'glossy' });
+  k.box(b.x, 0.14, b.z, b.w, body - 0.2, bd, WOOD, { mat: 'satin' });
   for (const y of [0.32, 0.58, 0.84]) for (const s of [-1, 1]) k.box(b.x, y, b.z + s * (bd / 2 + 0.005), b.w, 0.04, 0.01, CHROME, { mat: 'metal' });
-  k.box(b.x, body - 0.06, b.z, b.w + 0.1, 0.07, bd + 0.16, CREAM, { mat: 'glossy' });
+  k.box(b.x, body - 0.06, b.z, b.w + 0.1, 0.07, bd + 0.16, LAMINATE, { mat: 'glossy' });
   k.box(b.x, body - 0.08, b.z, b.w + 0.12, 0.03, bd + 0.18, CHROME, { mat: 'metal' });
   // The pass-through shelf down the middle: a stainless wall up to chest height, order tickets on it.
   k.box(b.x, body, b.z, b.w - 0.3, b.h - body, 0.22, 0xb8bec4, { mat: 'metal' });
@@ -41,7 +44,7 @@ function counter(k: Kit, b: Box) {
     const z = b.z + s * (b.d / 2 - 0.13);
     k.cyl(b.x + x, 0, z, 0.16, 0.03, CHROME, { seg: 12, mat: 'metal' });
     k.cyl(b.x + x, 0.03, z, 0.035, 0.6, CHROME, { seg: 8, mat: 'metal' });
-    k.cyl(b.x + x, 0.63, z, 0.16, 0.1, RED, { seg: 14, mat: 'glossy' });
+    k.cyl(b.x + x, 0.63, z, 0.16, 0.1, BURGUNDY, { seg: 14, mat: 'glossy' });
     k.cyl(b.x + x, 0.62, z, 0.165, 0.02, CHROME, { seg: 14, mat: 'metal' });
   }
 }
@@ -150,20 +153,26 @@ export const diner: ThemeFn = (ctx) => {
   const W = arena.width, D = arena.depth, hx = W / 2, hz = D / 2;
   const r = rng(91);
 
-  // Floor: big black and white checks with a red border, polished.
+  // Floor: plain warm quarry tile, low contrast so it never fights the players (yusef: the checks were distracting).
   const tex = canvasTex(1024, Math.round(1024 * (D / W)), (g, w, h) => {
-    const ppm = w / W, t = 2 * ppm; // big tiles (were 0.8 m; yusef: too many, disorienting)
-    for (let x = 0, i = 0; x < w; x += t, i++) for (let y = 0, j = 0; y < h; y += t, j++) {
-      g.fillStyle = (i + j) % 2 ? '#e8e2d6' : '#3a3a44'; g.fillRect(x, y, t + 0.5, t + 0.5);
-    }
-    g.strokeStyle = css(RED); g.lineWidth = 0.35 * ppm; g.strokeRect(0.5 * ppm, 0.5 * ppm, w - ppm, h - ppm);
-    g.fillStyle = 'rgba(255,255,255,0.05)';
+    const ppm = w / W, t = 0.6 * ppm;
+    g.fillStyle = '#5c3a2c'; g.fillRect(0, 0, w, h);
     const rr = rng(4);
-    for (let i = 0; i < 30; i++) g.fillRect(rr() * w, rr() * h, 3 * ppm, 0.6 * ppm);
+    // Each tile a hair lighter or darker, then faint grout.
+    for (let x = 0; x < w; x += t) for (let y = 0; y < h; y += t) { g.fillStyle = `rgba(${rr() < 0.5 ? '0,0,0' : '255,220,190'},${0.008 + rr() * 0.012})`; g.fillRect(x, y, t, t); }
+    g.strokeStyle = 'rgba(30,14,8,0.06)'; g.lineWidth = Math.max(1, 0.025 * ppm);
+    g.beginPath();
+    for (let x = 0; x <= w; x += t) { g.moveTo(x, 0); g.lineTo(x, h); }
+    for (let y = 0; y <= h; y += t) { g.moveTo(0, y); g.lineTo(w, y); }
+    g.stroke();
+    // Worn paths in front of the counter and the booths: a slightly lighter, soft wash.
+    const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * 0.45);
+    gr.addColorStop(0, 'rgba(255,220,190,0.06)'); gr.addColorStop(1, 'rgba(255,220,190,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
   });
-  group.add(floorMesh(W, D, tex, 0xffffff, 0.35));
+  group.add(floorMesh(W, D, tex, 0xffffff, 0.55));
 
-  // Walls: windows along the far side, a pink and teal tiled wall with the neon sign on the left,
+  // Walls: windows along the far side, a wood-panelled wall with a yellow band and the letter-tile sign on the left,
   // knee-high on the near sides so you can see in.
   const WH = 3.4;
   const night = canvasTex(512, 128, (g, w, h) => {
@@ -172,43 +181,48 @@ export const diner: ThemeFn = (ctx) => {
     const rr = rng(13);
     for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(255,${180 + rr() * 60 | 0},${120 + rr() * 100 | 0},${0.2 + rr() * 0.3})`; g.fillRect(rr() * w, h * 0.55 + rr() * h * 0.3, 2 + rr() * 6, 2 + rr() * 3); }
   }, [4, 1]);
-  kit.box(0, 0, -hz - 0.25, W + 1, 0.95, 0.5, TEAL, { mat: 'glossy' });
+  kit.box(0, 0, -hz - 0.25, W + 1, 0.95, 0.5, WOOD, { mat: 'satin' });
   kit.box(0, 0.95, -hz - 0.25, W + 1, 0.06, 0.52, CHROME, { mat: 'metal' });
-  kit.box(0, WH - 0.4, -hz - 0.25, W + 1, 0.4, 0.5, CREAM, { mat: 'satin' });
+  kit.box(0, WH - 0.4, -hz - 0.25, W + 1, 0.4, 0.5, MUSTARD, { mat: 'satin' });
   for (let x = -hx; x <= hx; x += 3.4) kit.box(x, 1.0, -hz - 0.25, 0.12, WH - 1.4, 0.4, CHROME, { mat: 'metal' });
   const win = new THREE.Mesh(new THREE.PlaneGeometry(W + 1, WH - 1.4), new THREE.MeshBasicMaterial({ map: night }));
   win.position.set(0, 1.0 + (WH - 1.4) / 2, -hz - 0.3);
   group.add(win);
-  const tiles = canvasTex(128, 128, (g, w, h) => {
-    for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) { g.fillStyle = (x + y) % 2 ? '#f6c8d8' : '#bfe8e4'; g.fillRect(x * 16, y * 16, 16, 16); }
-    g.strokeStyle = 'rgba(255,255,255,0.6)'; for (let i = 0; i <= 8; i++) { g.beginPath(); g.moveTo(i * 16, 0); g.lineTo(i * 16, h); g.moveTo(0, i * 16); g.lineTo(w, i * 16); g.stroke(); }
-  }, [D / 2.4, WH / 2.4]);
+  // Wood panelling (vertical boards) below, a yellow band above.
+  const tiles = canvasTex(256, 128, (g, w, h) => {
+    g.fillStyle = '#5a3420'; g.fillRect(0, 0, w, h * 0.72);
+    const rr = rng(21);
+    for (let x = 0; x < w; x += 16) { g.fillStyle = `rgba(0,0,0,${0.08 + rr() * 0.12})`; g.fillRect(x, 0, 2, h * 0.72); g.fillStyle = `rgba(255,200,150,${rr() * 0.05})`; g.fillRect(x + 2, 0, 14, h * 0.72); }
+    g.fillStyle = '#f2c21a'; g.fillRect(0, h * 0.72, w, h * 0.28);
+    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, h * 0.72, w, 2);
+  }, [D / 4.8, 1]);
   kit.box(-hx - 0.25, 0, 0, 0.5, WH, D + 1, CREAM, { mat: 'satin' });
   const tw = new THREE.Mesh(new THREE.PlaneGeometry(D, WH), new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.4 }));
   tw.position.set(-hx + 0.005, WH / 2, 0); tw.rotation.y = Math.PI / 2;
   group.add(tw);
   kit.box(-hx + 0.03, 1.0, 0, 0.04, 0.06, D, CHROME, { mat: 'metal' });
-  // The neon sign: script "Diner" and a coffee cup, on the tiled wall.
-  const sign = canvasTex(512, 160, (g, w, h) => {
+  // The sign: lit yellow square tiles, one black block letter each (a generic all-night waffle joint).
+  const sign = canvasTex(896, 160, (g, w, h) => {
     g.clearRect(0, 0, w, h);
-    g.shadowColor = '#ff4aa0'; g.shadowBlur = 18; g.strokeStyle = '#ffd0e8'; g.lineWidth = 7;
-    g.font = 'italic 700 110px "Brush Script MT", "Segoe Script", cursive'; g.textAlign = 'center';
-    g.strokeText('Diner', w * 0.42, 118);
-    g.shadowColor = '#3ae8ff'; g.strokeStyle = '#c8faff'; g.lineWidth = 6;
-    g.strokeRect(w * 0.78, 50, 70, 70); g.beginPath(); g.arc(w * 0.78 + 80, 85, 18, -1.4, 1.4); g.stroke();
+    const word = 'WAFFLES', n = word.length, cell = w / n;
+    g.font = '900 104px Impact, "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let i = 0; i < n; i++) {
+      g.shadowColor = '#ffd84a'; g.shadowBlur = 16; g.fillStyle = '#ffd21e'; g.fillRect(i * cell + 5, 14, cell - 10, h - 28);
+      g.shadowBlur = 0; g.fillStyle = '#141414'; g.fillText(word[i], i * cell + cell / 2, h / 2 + 4);
+    }
   });
   const signMat = new THREE.MeshBasicMaterial({ map: sign, transparent: true, toneMapped: false, depthWrite: false });
-  const signM = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.55), signMat);
+  const signM = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 1.0), signMat);
   signM.position.set(-hx + 0.04, 2.35, -1); signM.rotation.y = Math.PI / 2;
   group.add(signM);
-  // A neon tube running round the top of the walls.
-  kit.box(0, WH - 0.5, -hz + 0.02, W, 0.05, 0.05, PINK, { mat: 'glow' });
-  kit.box(-hx + 0.04, WH - 0.5, 0, 0.05, 0.05, D, CYAN, { mat: 'glow' });
+  // A warm light strip running round the top of the walls.
+  kit.box(0, WH - 0.5, -hz + 0.02, W, 0.05, 0.05, 0xffd060, { mat: 'glow' });
+  kit.box(-hx + 0.04, WH - 0.5, 0, 0.05, 0.05, D, 0xffd060, { mat: 'glow' });
   // A wall clock.
   kit.cyl(-hx + 0.05, 2.4, 5.2, 0.4, 0.04, CHROME, { rz: Math.PI / 2, seg: 20, mat: 'metal' });
   kit.cyl(-hx + 0.08, 2.4, 5.2, 0.34, 0.02, CREAM, { rz: Math.PI / 2, seg: 20 });
   for (const [x, z, w, d] of [[0, hz + 0.2, W + 1, 0.4], [hx + 0.2, 0, 0.4, D + 1]] as const) {
-    kit.box(x, 0, z, w, 0.55, d, TEAL, { mat: 'glossy' });
+    kit.box(x, 0, z, w, 0.55, d, WOOD, { mat: 'satin' });
     kit.box(x, 0.55, z, w + 0.06, 0.06, d + 0.06, CHROME, { mat: 'metal' });
   }
 
@@ -219,9 +233,10 @@ export const diner: ThemeFn = (ctx) => {
   kit.at(-6, 0, -hz - 4, 0, () => carBody(kit, 4.6, 1.9, 0x3ac8c0));
   kit.at(9, 0, -hz - 4.2, Math.PI, () => carBody(kit, 4.3, 1.8, 0xd8486a));
   kit.box(12, 0, -hz - 2.6, 0.2, 6, 0.2, 0x3a3a42, { mat: 'metal' });
-  const eat = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.3), new THREE.MeshBasicMaterial({ map: canvasTex(256, 112, (g, w, h) => {
-    g.fillStyle = '#2a1a2a'; g.fillRect(0, 0, w, h); g.shadowColor = '#ff3a3a'; g.shadowBlur = 16; g.fillStyle = '#ffd0c8';
-    g.font = '900 86px Impact, sans-serif'; g.textAlign = 'center'; g.fillText('EAT', w / 2, 92);
+  const eat = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.3), new THREE.MeshBasicMaterial({ map: canvasTex(288, 116, (g, w, h) => {
+    g.fillStyle = '#ffd21e'; g.fillRect(0, 0, w, h); g.fillStyle = '#141414';
+    g.font = '900 50px Impact, "Arial Black", sans-serif'; g.textAlign = 'center';
+    g.fillText('OPEN', w / 2, 52); g.fillText('24 HRS', w / 2, 102);
   }), toneMapped: false }));
   eat.position.set(12, 5.6, -hz - 2.5);
   group.add(eat);
@@ -229,7 +244,7 @@ export const diner: ThemeFn = (ctx) => {
   // Cover.
   ctx.boxes('counter').forEach((b) => counter(kit, b));
   ctx.boxes('piecase').forEach((b) => pieCase(kit, b));
-  ctx.boxes('booth').forEach((b, i) => booth(kit, b, i % 2 ? TEAL : RED));
+  ctx.boxes('booth').forEach((b, i) => booth(kit, b, i % 2 ? TAN : BURGUNDY));
   ctx.boxes('planter').forEach((b) => glassBlocks(kit, b));
   const leaf = windMat('satin', 0.02, 0.8);
   ctx.boxes('plant').forEach((b, i) => plant(kit, b, leaf, 120 + i));
@@ -241,7 +256,7 @@ export const diner: ThemeFn = (ctx) => {
 
   // Light: warm pools under pendant lamps, pink and teal spill from the neon.
   for (const b of [...ctx.boxes('booth'), ...ctx.boxes('counter')]) group.add(lightPool(b.x, b.z, 2.6, 0xffe0b0, 0.22));
-  group.add(lightPool(-hx + 1.5, -1, 4, PINK, 0.25));
+  group.add(lightPool(-hx + 1.5, -1, 4, 0xffd060, 0.22));
   for (const b of ctx.boxes('jukebox')) group.add(lightPool(b.x + (b.x < 0 ? 1 : -1), b.z, 2.2, 0xffa0d0, 0.35));
   const pendants: THREE.Sprite[] = [];
   for (const b of [...ctx.boxes('booth'), ...ctx.boxes('counter')]) {
@@ -255,11 +270,11 @@ export const diner: ThemeFn = (ctx) => {
 
   let blip = 0;
   return {
-    look: { bg: 0x16121e, fog: [0x221a2a, 40, 90], hemi: [0xffe8d8, 0x4a3448, 1.35], sun: [0xffe0c8, 2.2], sunPos: [-6, 30, 10], exposure: 1.12, fpsBg: 0x221a2a },
+    look: { bg: 0x17110c, fog: [0x241a12, 40, 90], hemi: [0xfff0d8, 0x4a3828, 1.35], sun: [0xffe0c8, 2.2], sunPos: [-6, 30, 10], exposure: 1.12, fpsBg: 0x221a2a },
     update: (f) => {
       tickWind(f.time);
-      // Neon flicker now and then; the jukebox tubes cycle.
-      signMat.opacity = Math.sin(f.time * 37) > 0.97 ? 0.4 : 1;
+      // The jukebox tubes cycle.
+      void signMat;
       glows.forEach((m, i) => { (m.material as THREE.MeshBasicMaterial).color.setHSL(((f.time * 0.15 + i * 0.12) % 1), 0.9, 0.6); });
       for (const p of pendants) (p.material as THREE.SpriteMaterial).opacity = 0.5 + Math.sin(f.time * 2 + p.position.x) * 0.05;
       for (const s of steam) {
