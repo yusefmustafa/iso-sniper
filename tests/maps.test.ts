@@ -3,7 +3,7 @@ import { blocksShots, concealed, defaultArena, MAP_ORDER, MAPS, PRACTICE_MAPS, r
 import { createGame, resetRound, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
-import { BAG_THROWS, BAGS, CREEK, HELI, POOL_HALL } from '../src/sim/maps';
+import { CAROUSEL, CREEK, HELI, POOL_HALL } from '../src/sim/maps';
 import { cellIndex, flowTo, navGrid } from '../src/bot/nav';
 import { hashState, cloneState } from '../src/net/snapshot';
 import { emptyCommand, MAP_IDS, cleanRules, type Arena, type MoverDef } from '../src/sim/types';
@@ -226,7 +226,7 @@ describe('maps', () => {
   });
 
   it('moving cover is a pure function of the tick, so rollback replays it exactly', () => {
-    for (const id of ['highway', 'airport']) {
+    for (const id of ['highway', 'pool']) {
       const g = createGame({ seed: 7, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: id } });
       expect(g.arena.map).toBe(id);
       const cmds = [emptyCommand(), emptyCommand()];
@@ -274,7 +274,7 @@ describe('maps', () => {
   }
 
   // yusef, 2026-11-30: every moving thing kills (cars, horses, terminal carts, The Bull).
-  for (const id of ['highway', 'barn', 'airport', 'ring']) {
+  for (const id of ['highway', 'barn', 'ring']) {
     it(`on ${id}, what moves kills a player it hits, and in Blitz that costs them a point`, () => {
       const { g, p, died } = standInFront(id, 0);
       expect(died).toBe(true);
@@ -291,37 +291,17 @@ describe('maps', () => {
     expect(g.score[0]).toBe(0);
   });
 
-  // yusef 2026-12-04: the Airport's middle lacked character, and the circling carts had to go.
-  it('Airport: the carousel throws a suitcase pair every 8 s down lanes clear of spawns, and they aren\'t cover', () => {
+  // yusef 2026-12-04: no thrown suitcases any more; a grand carousel (a drop) round a steel island (cover).
+  it('Airport: nothing moves; shots fly over the belt but not through the island, and nobody walks on the belt', () => {
     for (const players of [2, 6]) {
       const a = defaultArena(players, 'airport');
       const s = a.width / 46;
-      expect(a.movers!.every((m) => m.kind === 'bag' && m.ghost)).toBe(true);
-      // Throws land every BAGS.every ticks, two at a time (a lane and its twin turned 180 degrees).
-      const flying = (t: number) => a.movers!.filter((m) => moverMoving(m, t) && Math.abs(moverAt(m, t).x) < a.width / 2).length;
-      const starts: number[] = [];
-      for (let t = 1; t < 4 * BAGS.every + BAGS.first; t++) if (flying(t) && !flying(t - 1)) starts.push(t);
-      expect(starts[0]).toBe(BAGS.first);
-      for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i - 1]).toBe(BAGS.every);
-      for (const t of starts) expect(flying(t + 2)).toBe(2);
-      // Spawns, respawns, start corners and power-up spots sit well off every lane.
-      const pts = [...a.spawns, ...a.respawns, ...(a.powerSpots ?? []), ...defaultArena(4, 'airport').spawns.map((p) => ({ x: p.x * s, z: p.z * s }))];
-      for (const l of BAG_THROWS.flat()) {
-        const fx = l.from.x * s, fz = l.from.z * s, len = l.len * s;
-        for (const p of pts) {
-          const u = Math.max(0, Math.min(len, (p.x - fx) * l.dir.x + (p.z - fz) * l.dir.z));
-          expect(Math.hypot(p.x - fx - l.dir.x * u, p.z - fz - l.dir.z * u), `${p.x},${p.z}`).toBeGreaterThan(2);
-        }
-      }
-      // Shots fly over the belt and a flying suitcase, but not through the island; nobody walks on the belt.
-      updateMovers(a, starts[0] + 10);
+      expect(a.movers ?? []).toHaveLength(0);
       expect(rayToWorld(a, -2.8 * s, 4 * s, 0, -1, 8 * s)).toBeLessThan(4 * s);
-      expect(rayToWorld(a, -4.0 * s, 4 * s, 0, -1, 8 * s)).toBeGreaterThan(7.9 * s);
-      const at = moverAt(a.movers![0], starts[0] + 10);
-      expect(rayToWorld(a, at.x - 3, at.z, 1, 0, 6)).toBeGreaterThan(5.9);
-      const p = { x: -4 * s, z: 0.3 * s };
+      expect(rayToWorld(a, -(CAROUSEL.island.w / 2 + 0.8) * s, 4 * s, 0, -1, 8 * s)).toBeGreaterThan(7.9 * s);
+      const p = { x: -5 * s, z: 1.2 * s };
       resolveCircle(a, p, 0.4);
-      expect(Math.abs(p.x) > 4.6 * s || Math.abs(p.z) > 1.75 * s).toBe(true);
+      expect(Math.abs(p.x) > CAROUSEL.hw * s || Math.abs(p.z) > CAROUSEL.hd * s).toBe(true);
     }
   });
 

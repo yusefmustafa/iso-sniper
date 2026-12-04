@@ -477,31 +477,11 @@ const RING: MapDef = {
  * The belt round the island is a drop (Arena.holes): you can't walk on it, shots fly over it, so the
  * island is the only cover in the middle and you fight round it.
  *
- * The carousel jams and throws luggage. Every BAGS.every ticks its beacon spins, the buzzer goes,
- * and a lane lights up on the floor from the belt out to whatever stops it (a wall or cover) for
- * BAGS.warn ticks; then a hard-shell suitcase is flung off the belt down that lane, and its twin
- * (turned 180 degrees) down the opposite one. Each slides fast, slowing, until it slams into
- * whatever ended its lane and bursts open. A flying suitcase kills (an environment death, -1 in
- * Blitz), but it isn't cover (MoverDef.ghost): it's knee high, so shots fly over it. Keyed, once-a-round movers like the Highrise helicopter: parked out of sight between
- * throws, counted from the start of each round, so it is a pure function of the tick.
+ * yusef 2026-12-04: no more thrown suitcases; the carousel is a grand one instead, like the big
+ * international-arrivals belts (long, with a tall feed tower in the island sending bags down a
+ * chute). Render only: the belt is still a drop, the island the cover.
  */
-export const CAROUSEL = { hw: 4.6, hd: 1.75, island: { w: 6.2, d: 1.0, h: 1.6 } };
-export const BAGS = {
-  every: 8 * 60, // ticks between throws
-  warn: 2 * 60, // the lane lights up, the beacon spins and the buzzer goes this long before
-  first: 180 + 4 * 60, // the first throw: 4 s after the 3 s countdown
-  v0: 16, v1: 8, // m/s off the belt, and when it hits what stops it
-  size: 1.0, // its box (square: it tumbles)
-  danger: 1.3, // what it runs into: 1.3x its box, like the helicopter
-};
-
-/** The lanes, one side's (each throw also sends a twin down the lane turned 180 degrees). */
-const BAG_LANES: { from: P; dir: P }[] = [
-  { from: { x: -2.2, z: -(CAROUSEL.hd + 0.6) }, dir: { x: 0, z: -1 } }, // straight out at the glass
-  { from: { x: -(CAROUSEL.hw + 0.6), z: 0 }, dir: { x: -1, z: 0 } }, // off the end, into the big column
-  { from: { x: 3.4, z: -(CAROUSEL.hd + 0.6) }, dir: { x: 0.6, z: -0.8 } }, // off the corner, at the far windows
-  { from: { x: -(CAROUSEL.hw + 0.4), z: 1.2 }, dir: { x: -0.8, z: 0.6 } }, // off the other corner, at the gate seats
-];
+export const CAROUSEL = { hw: 6.4, hd: 2.3, island: { w: 8.4, d: 1.2, h: 1.6 } };
 
 const AIRPORT_BOXES: Box[] = sym([
   { x: -14.2, z: 0.2, w: 1.2, d: 1.2, h: 5, kind: 'pillar' },
@@ -514,69 +494,16 @@ const AIRPORT_BOXES: Box[] = sym([
   { x: -3.6, z: 10.4, w: 2.4, d: 0.9, h: 1.5, kind: 'planter' },
 ]);
 
-/** How far a square of half-size `r` slides from `from` along unit `dir` before it meets a box or a wall. */
-function slideTo(boxes: Box[], width: number, depth: number, from: P, dir: P, r: number): number {
-  let best = Infinity;
-  const ax = width / 2 - r, az = depth / 2 - r;
-  if (dir.x > 1e-9) best = Math.min(best, (ax - from.x) / dir.x);
-  if (dir.x < -1e-9) best = Math.min(best, (-ax - from.x) / dir.x);
-  if (dir.z > 1e-9) best = Math.min(best, (az - from.z) / dir.z);
-  if (dir.z < -1e-9) best = Math.min(best, (-az - from.z) / dir.z);
-  for (const b of boxes) {
-    // The box grown by the suitcase's half-size: where its middle can't go.
-    let t0 = 0, t1 = Infinity;
-    for (const [o, d, lo, hi] of [[from.x, dir.x, b.x - b.w / 2 - r, b.x + b.w / 2 + r], [from.z, dir.z, b.z - b.d / 2 - r, b.z + b.d / 2 + r]] as const) {
-      if (Math.abs(d) < 1e-9) { if (o <= lo || o >= hi) { t0 = Infinity; break; } continue; }
-      const a = (lo - o) / d, c = (hi - o) / d;
-      t0 = Math.max(t0, Math.min(a, c)); t1 = Math.min(t1, Math.max(a, c));
-    }
-    if (t0 < t1 && t0 > 0) best = Math.min(best, t0);
-  }
-  return best;
-}
-
-export interface BagLane { from: P; to: P; dir: P; len: number; at: number; ticks: number }
 const AIRPORT_W = 46, AIRPORT_D = 28;
-/** Every throw in one cycle, both sides: where it starts and stops, and when (ticks of the cycle). */
-export const BAG_THROWS: BagLane[][] = BAG_LANES.map((l, i) => {
-  const dl = Math.sqrt(l.dir.x * l.dir.x + l.dir.z * l.dir.z);
-  const dir = { x: l.dir.x / dl, z: l.dir.z / dl };
-  const len = slideTo(AIRPORT_BOXES, AIRPORT_W, AIRPORT_D, l.from, dir, BAGS.size / 2);
-  const ticks = Math.round((2 * len / (BAGS.v0 + BAGS.v1)) * 60);
-  const at = BAGS.first + i * BAGS.every;
-  const one = { from: l.from, to: { x: l.from.x + dir.x * len, z: l.from.z + dir.z * len }, dir, len, at, ticks };
-  return [one, { ...one, from: rot(one.from), to: rot(one.to), dir: rot(one.dir) }];
-});
-export const BAG_PERIOD = BAG_LANES.length * BAGS.every;
-
-const bagMovers: MoverDef[] = BAG_THROWS.flatMap((pair, i) => pair.map((l, side): MoverDef => {
-  const q = (v: number) => Math.round(v * 1000) / 1000 || 0;
-  const park = { x: (side ? 1 : -1) * (40 + i * 3), z: 90 };
-  const T = l.ticks, a = (BAGS.v0 * BAGS.v0 - BAGS.v1 * BAGS.v1) / (2 * l.len);
-  const keys: NonNullable<MoverDef['keys']> = [{ t: 0, ...park }, { t: l.at - 1, ...park }];
-  for (let k = 0; k <= T; k += 3) {
-    const tau = Math.min(k, T) / 60, s = Math.min(l.len, BAGS.v0 * tau - (a * tau * tau) / 2);
-    keys.push({ t: l.at + k, x: q(l.from.x + l.dir.x * s), z: q(l.from.z + l.dir.z * s) });
-  }
-  if (keys[keys.length - 1].t < l.at + T) keys.push({ t: l.at + T, x: q(l.to.x), z: q(l.to.z) });
-  keys.push({ t: l.at + T + 1, ...park });
-  return {
-    kind: 'bag', len: BAGS.size, wid: BAGS.size, h: 0.9, closed: false, path: [], variant: i * 2 + side, bump: 1.3,
-    once: true, ghost: true, danger: BAGS.danger, period: BAG_PERIOD, offset: 0, keys,
-    // Heard once a throw (the twins are in step): the buzzer, the fling, the slam.
-    ...(side ? {} : { sounds: [{ t: l.at - BAGS.warn, what: 'bagWarn' }, { t: l.at, what: 'bagThrow' }, { t: l.at + T, what: 'bagBurst' }] }),
-  };
-}));
 
 const AIRPORT: MapDef = {
   id: 'airport', name: 'Airport', big: 1.15, width: AIRPORT_W, depth: AIRPORT_D,
   // The claim island in the middle of the carousel (kept once: it sits on the middle).
   boxes: [{ x: 0, z: 0, ...CAROUSEL.island, kind: 'claim' }, ...AIRPORT_BOXES],
   holes: [{ x: 0, z: 0, w: 2 * CAROUSEL.hw, d: 2 * CAROUSEL.hd, h: 0, kind: 'carousel' }],
-  movers: bagMovers,
   duel: duelAt(19.2),
   corners: [{ x: -21.5, z: -8.5 }, { x: 21.5, z: 8.5 }, { x: -6.5, z: 12.5 }, { x: 6.5, z: -12.5 }], // hidden from each other at the start (2026-12-01)
-  respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -11.8, z: -2.6 }, { x: 1.4, z: -11.6 }, { x: -6.2, z: -2.8 }, { x: -13.8, z: 12 }]),
+  respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -11.8, z: -2.6 }, { x: 1.4, z: -11.6 }, { x: -7.6, z: -3.2 }, { x: -13.8, z: 12 }]),
   powerSpots: symPts([{ x: 0, z: -3.6 }, { x: -12.6, z: 3.4 }, { x: -9.6, z: -12 }]),
   practice: { x: -16.5, z: 3 },
 };

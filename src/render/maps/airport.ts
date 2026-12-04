@@ -1,7 +1,5 @@
 import * as THREE from 'three';
-import { moverPhase } from '../../sim/arena';
-import { BAG_THROWS, BAGS, type BagLane } from '../../sim/maps';
-import type { Box, MoverDef } from '../../sim/types';
+import type { Box } from '../../sim/types';
 import { canvasTex, css, floorMesh, glowSprite, Kit, lightPool, rng, speckle, tickWind, windMat } from './kit';
 import { jet, shade } from './props';
 import type { ThemeFn } from './theme';
@@ -9,10 +7,10 @@ import type { ThemeFn } from './theme';
 /**
  * Airport: inside the terminal at sunset (yusef 2026-12-02: the bright morning was too bright).
  * Baggage claim in the middle (yusef 2026-12-04: the middle had no character): a big carousel
- * whose belt keeps turning with bags riding it, round a steel feed island with the claim board on
- * top. It jams and throws suitcases (sim/maps.ts BAG_THROWS): the beacons spin, the buzzer goes,
- * a suitcase rattles in the rubber flaps and the lane it will take lights up red; then it's flung
- * across the floor, tumbling, and bursts open against whatever stops it, clothes everywhere.
+ * whose belt keeps turning with bags riding it, round a steel island. yusef 2026-12-04: no thrown
+ * suitcases, and make it grand, like the big international-arrivals carousels: a long sloped-plate
+ * belt, two steep feed belts dropping bags down from a bulkhead in the ceiling onto the island, a big
+ * claim board hung over it.
  * Round it: gate seating, check-in desks, a duty free shop, big columns. A wall of glass on the far
  * side looks out on jets at their gates and jets passing low (visual only).
  */
@@ -118,9 +116,7 @@ function planter(k: Kit, b: Box, mat: THREE.Material, seed: number) {
 
 // ------------------------------------------------ baggage claim
 
-const LANE = 0xff4a2a, AMBER = 0xffa21a;
-/** Bright hard-shell colors for the thrown suitcases (no red: red is the warning). */
-const SHELLS = [0xf2c230, 0x2ab8c8, 0x7a4ad8, 0xe8e8ec, 0xff8a1a, 0x3a8ae8, 0x4ac86a, 0xe86ab0];
+const AMBER = 0xffa21a;
 
 /** The belt's middle line round the island: a rounded rectangle, `u` meters along it (0 at +x, going round). */
 function beltPath(hw: number, hd: number, r: number) {
@@ -147,49 +143,38 @@ function beltPath(hw: number, hd: number, r: number) {
   return { total, at };
 }
 
-/** The island in the middle of the carousel: a steel feed housing, rubber flaps where the bags come out, the claim board on a post. */
-function claimIsland(k: Kit, b: Box, throws: BagLane[]) {
+/** The island in the middle of the carousel: a long stainless housing with rubber flaps on its sides and the feed belts' landings at its ends. */
+function claimIsland(k: Kit, b: Box) {
   const STAINLESS = 0xe4e8ec;
   k.box(b.x, 0, b.z, b.w, b.h - 0.08, b.d, STAINLESS, { mat: 'satin' });
   k.box(b.x, b.h - 0.08, b.z, b.w + 0.06, 0.08, b.d + 0.06, 0xaab2bc, { mat: 'metal' });
   k.box(b.x, 0, b.z, b.w + 0.04, 0.16, b.d + 0.04, DARKSTEEL, { mat: 'metal' });
-  // Ribs down the sides, and a black-and-yellow kick band.
   for (let x = -b.w / 2 + 0.3; x < b.w / 2 - 0.1; x += 0.6) for (const s of [-1, 1]) k.box(b.x + x, 0.16, b.z + s * (b.d / 2 + 0.01), 0.04, b.h - 0.3, 0.02, 0x9aa2aa, { mat: 'metal' });
-  // Lit strips along the top and the foot, so it reads from across the hall.
   for (const s of [-1, 1]) {
     k.box(b.x, b.h - 0.2, b.z + s * (b.d / 2 + 0.015), b.w - 0.1, 0.06, 0.02, 0xfff0d0, { mat: 'glow' });
     k.box(b.x, 0.18, b.z + s * (b.d / 2 + 0.025), b.w - 0.1, 0.05, 0.02, AMBER, { mat: 'glow' });
   }
-  // The flaps: a dark mouth hung with rubber strips, where the luggage comes out.
-  const flap = (x: number, z: number, ry: number, w: number) => k.at(b.x + x, 0, b.z + z, ry, () => {
-    k.box(0, 0.45, 0.01, w + 0.16, 0.86, 0.04, 0x2a2e34, { mat: 'metal' });
-    k.box(0, 0.5, 0.03, w, 0.74, 0.02, 0x0c0d10, { mat: 'matte' });
-    for (let i = 0; i < 6; i++) k.box(-w / 2 + (i + 0.5) * (w / 6), 0.52, 0.05, w / 6 - 0.02, 0.7, 0.015, 0x1a1c20, { mat: 'satin' });
-    k.box(0, 1.3, 0.03, w + 0.16, 0.06, 0.02, AMBER, { mat: 'glow' });
+  // Rubber flaps on the long sides, where bags come up from below.
+  for (const s of [-1, 1]) for (const fx of [-b.w * 0.22, b.w * 0.22]) k.at(b.x + fx * s, 0, b.z + s * (b.d / 2), s > 0 ? 0 : Math.PI, () => {
+    k.box(0, 0.45, 0.01, 1.16, 0.86, 0.04, 0x2a2e34, { mat: 'metal' });
+    k.box(0, 0.5, 0.03, 1.0, 0.74, 0.02, 0x0c0d10, { mat: 'matte' });
+    for (let i = 0; i < 6; i++) k.box(-0.5 + (i + 0.5) * (1 / 6), 0.52, 0.05, 1 / 6 - 0.02, 0.7, 0.015, 0x1a1c20, { mat: 'satin' });
   });
-  const done = new Set<string>();
-  for (const t of throws) {
-    const f = flapAt(t, b), key = `${f.x.toFixed(2)},${f.z.toFixed(2)}`;
-    if (done.has(key)) continue;
-    done.add(key);
-    flap(f.x - b.x, f.z - b.z, f.ry, f.w);
-  }
-  // The claim board on a post over the middle: both faces lit (drawn on a texture by the caller).
-  k.box(b.x, b.h, b.z, 0.3, 0.9, 0.3, DARKSTEEL, { mat: 'metal' });
-  k.box(b.x, b.h + 0.9, b.z, 3.3, 1.4, 0.22, 0x1a1c22, { mat: 'satin' });
-  // Beacon posts at the ends.
-  for (const s of [-1, 1]) {
-    k.box(b.x + s * (b.w / 2 - 0.3), b.h, b.z, 0.08, 0.32, 0.08, DARKSTEEL, { mat: 'metal' });
-    k.cyl(b.x + s * (b.w / 2 - 0.3), b.h + 0.32, b.z, 0.13, 0.22, 0x8a5a10, { mat: 'glossy', seg: 14 });
-  }
 }
 
-/** Where a throw's flap is on the island face nearest its lane: its middle, facing, width. */
-function flapAt(t: BagLane, b: Box) {
-  const endish = Math.abs(t.from.x) > b.w / 2 + 0.6;
-  if (endish) { const s = Math.sign(t.from.x); return { x: b.x + s * (b.w / 2), z: b.z, ry: s > 0 ? Math.PI / 2 : -Math.PI / 2, w: 0.86, out: { x: s, z: 0 } }; }
-  const s = Math.sign(t.from.z);
-  return { x: t.from.x, z: b.z + s * (b.d / 2), ry: s > 0 ? 0 : Math.PI, w: 1.0, out: { x: 0, z: s } };
+/** A steep feed belt from the ceiling bulkhead down onto the island: steel side walls, a dark belt, a hood at the top. Runs from (x0, y0) high to (x1, y1) low, along x. */
+function feedBelt(k: Kit, x0: number, y0: number, x1: number, y1: number, z: number, w: number) {
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  k.box(mx, my - 0.05, z, L, 0.1, w, 0x22252a, { mat: 'satin', rz: a });
+  for (const s of [-1, 1]) {
+    k.box(mx, my - 0.12, z + s * (w / 2 + 0.04), L, 0.42, 0.06, 0xd8dde2, { mat: 'satin', rz: a });
+    k.box(mx, my + 0.12, z + s * (w / 2 + 0.04), L, 0.04, 0.08, AMBER, { mat: 'glow', rz: a });
+  }
+  k.box(mx, my - 0.3, z, L, 0.16, w * 0.5, DARKSTEEL, { mat: 'metal', rz: a });
+  // The hood where it comes out of the ceiling.
+  k.box(x0, y0 - 0.2, z, 1.2, 1.1, w + 0.5, 0xd8dde2, { mat: 'satin' });
+  k.box(x0 + Math.sign(dx) * 0.61, y0 - 0.35, z, 0.02, 0.7, w, 0x0c0d10, { mat: 'matte' });
 }
 
 /** The carousel round the island: a stainless skirt, a dark belt of overlapping plates (built separately: it turns). */
@@ -223,36 +208,6 @@ function suitcase(k: Kit, color: number, L = 0.95, W = 0.66, H = 0.42) {
   k.box(0.2, H + 0.01, W / 2 + 0.02, 0.12, 0.08, 0.01, 0xfff4d8, { mat: 'satin', ry: 0.3 });
 }
 
-/** The lit lane on the floor: a ribbon with chevrons running the way the suitcase will go (like the Pool Hall's routes). */
-const laneMat = () => new THREE.ShaderMaterial({
-  uniforms: { uOn: { value: 0 }, uTime: { value: 0 }, uPassed: { value: -10 }, uColor: { value: new THREE.Color(LANE) } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform float uOn; uniform float uTime; uniform float uPassed; uniform vec3 uColor; varying vec2 vUv;
-    void main(){
-      float v = vUv.y, u = vUv.x;
-      float side = min(v, 1.0 - v);
-      float border = 1.0 - smoothstep(0.05, 0.11, side);
-      float ch = fract((u - uTime * 7.0) / 1.6 + abs(v - 0.5) * 0.9);
-      float chev = smoothstep(0.0, 0.04, ch) * (1.0 - smoothstep(0.26, 0.31, ch));
-      float a = (0.3 + 0.7 * chev + 0.85 * border) * uOn;
-      a *= smoothstep(uPassed - 0.4, uPassed + 1.2, u);
-      vec3 c = mix(uColor * 1.25, vec3(1.0, 0.92, 0.85), border * 0.7 + chev * 0.2);
-      gl_FragColor = vec4(c, a);
-    }`,
-  transparent: true, depthWrite: false, toneMapped: false,
-});
-function laneGeometry(a: { x: number; z: number }, b: { x: number; z: number }, width: number): THREE.BufferGeometry {
-  const len = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / len, dz = (b.z - a.z) / len, nx = -dz * width / 2, nz = dx * width / 2;
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([a.x + nx, 0, a.z + nz, a.x - nx, 0, a.z - nz, b.x + nx, 0, b.z + nz, b.x - nx, 0, b.z - nz], 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 1, len, 0, len, 1], 2));
-  g.setIndex([0, 2, 1, 1, 2, 3]);
-  return g;
-}
-
-/** Clothes for a burst suitcase: shirts, jeans, socks, a towel, a rubber duck's worth of color. */
-const CLOTHES = [0xf2f2f4, 0x2a4a8a, 0x3a5a9a, 0xe86a4a, 0x2a2a30, 0xf2c230, 0x5ac88a, 0xe86ab0, 0x8a6a4a, 0x6ac8f2];
-
 export const airport: ThemeFn = (ctx) => {
   const { arena, kit, group, low } = ctx;
   const W = arena.width, D = arena.depth, hx = W / 2, hz = D / 2;
@@ -260,7 +215,6 @@ export const airport: ThemeFn = (ctx) => {
   const S = W / 46; // a bigger lobby's map is this much bigger each way
   const hole = arena.holes!.find((b) => b.kind === 'carousel')!;
   const island = ctx.boxes('claim')[0];
-  const throws = BAG_THROWS.map((pair) => pair.map((t) => ({ ...t, from: { x: t.from.x * S, z: t.from.z * S }, to: { x: t.to.x * S, z: t.to.z * S } })));
 
   // Floor: polished terrazzo; a slate claim area round the carousel with a yellow stand-back line.
   const tex = canvasTex(1024, Math.round(1024 * (D / W)), (g, w, h) => {
@@ -351,51 +305,49 @@ export const airport: ThemeFn = (ctx) => {
   ctx.boxes('planter').forEach((b, i) => planter(kit, b, leaf, 90 + i));
   // ------------------------------------------------ baggage claim: the carousel, the island, the claim board
   carousel(kit, hole);
-  { const s = ctx.sub(); claimIsland(s.kit, island, throws.flat()); s.kit.flush(); ctx.occluder(s.obj, island, island.h + 2.3); }
-  // The claim board's two faces.
-  const boardFace = (alarm: boolean) => canvasTex(512, 200, (g, w, h) => {
-    g.fillStyle = alarm ? '#3a0a08' : '#0e1218'; g.fillRect(0, 0, w, h);
-    g.fillStyle = alarm ? '#ff4a2a' : '#f2c230'; g.fillRect(0, 0, 120, h);
-    g.fillStyle = alarm ? '#ffffff' : '#0e1218'; g.font = '700 150px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('3', 60, h / 2 + 8);
-    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-    if (alarm) {
-      g.fillStyle = '#ff6a4a'; g.font = '700 52px monospace'; g.fillText('STAND', 150, 88); g.fillText('CLEAR', 150, 150);
-    } else {
-      g.fillStyle = '#e8eef4'; g.font = '700 34px monospace'; g.fillText('BAGGAGE CLAIM', 140, 50);
+  const FEED_TOP = 5.4, FEED_X0 = island.w / 2 + 1.6 * S, FEED_X1 = island.w * 0.18;
+  {
+    const s = ctx.sub();
+    claimIsland(s.kit, island);
+    // Two steep feed belts, one from each end, out of a long bulkhead hung from the ceiling.
+    for (const sx of [-1, 1]) feedBelt(s.kit, island.x + sx * FEED_X0, FEED_TOP, island.x + sx * FEED_X1, island.h, island.z, 0.9);
+    s.kit.box(island.x, FEED_TOP + 0.3, island.z, 2 * FEED_X0 + 1.6, 0.6, 1.3, 0xe8eaec, { mat: 'satin' });
+    for (const sz of [-1, 1]) s.kit.box(island.x, FEED_TOP + 0.26, island.z + sz * 0.66, 2 * FEED_X0 + 1.6, 0.1, 0.02, 0x7ab0ff, { mat: 'glow' });
+    for (const sx of [-1, -0.33, 0.33, 1]) s.kit.box(island.x + sx * FEED_X0, FEED_TOP + 0.9, island.z, 0.06, 4, 0.06, DARKSTEEL, { mat: 'metal' }); // hung from the roof
+    // The big claim board hung from the bulkhead over the middle.
+    for (const sx of [-1, 1]) s.kit.box(island.x + sx * 1.6, FEED_TOP - 0.6, island.z, 0.06, 0.6, 0.06, DARKSTEEL, { mat: 'metal' });
+    s.kit.box(island.x, FEED_TOP - 2.0, island.z, 4.6, 1.5, 0.26, 0x1a1c22, { mat: 'satin' });
+    s.kit.flush();
+    ctx.occluder(s.obj, { x: island.x, z: island.z, w: 2 * FEED_X0 + 1.6, d: 1.4 }, FEED_TOP + 0.6);
+    // The board's two faces.
+    const face = canvasTex(640, 200, (g, w, h) => {
+      g.fillStyle = '#0e1218'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#f2c230'; g.fillRect(0, 0, 130, h);
+      g.fillStyle = '#0e1218'; g.font = '700 150px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('3', 65, h / 2 + 8);
+      g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+      g.fillStyle = '#e8eef4'; g.font = '700 36px monospace'; g.fillText('INTERNATIONAL ARRIVALS', 150, 50);
       g.font = '26px monospace';
-      for (const [i, l] of ['SF 714  OSAKA', 'SF 220  LIMA', 'SF 093  OSLO'].entries()) g.fillText(l, 140, 98 + i * 36);
-      g.fillStyle = '#5ae88a'; for (let i = 0; i < 3; i++) g.fillText(i ? 'ON BELT' : 'ARRIVED', 360, 98 + i * 36);
+      for (const [i, l] of ['SF 714  OSAKA', 'SF 220  LIMA', 'SF 093  OSLO'].entries()) g.fillText(l, 150, 98 + i * 36);
+      g.fillStyle = '#5ae88a'; for (let i = 0; i < 3; i++) g.fillText(i ? 'ON BELT' : 'ARRIVED', 440, 98 + i * 36);
+    });
+    const faceMat = new THREE.MeshBasicMaterial({ map: face, toneMapped: false });
+    for (const sz of [-1, 1]) {
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.38), faceMat);
+      f.position.set(island.x, FEED_TOP - 1.25, island.z + sz * 0.135);
+      f.rotation.y = sz > 0 ? 0 : Math.PI;
+      group.add(f);
     }
-  });
-  const faceCalm = boardFace(false), faceAlarm = boardFace(true);
-  const faceMat = new THREE.MeshBasicMaterial({ map: faceCalm, toneMapped: false });
-  for (const sz of [-1, 1]) {
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(3.16, 1.26), faceMat);
-    f.position.set(island.x, island.h + 0.9 + 0.7, island.z + sz * 0.115);
-    f.rotation.y = sz > 0 ? 0 : Math.PI;
-    group.add(f);
   }
-  // Beacons at the ends of the island: dark until it jams, then spinning amber.
-  const beacons = [-1, 1].map((sx) => {
-    const x = island.x + sx * (island.w / 2 - 0.3), y = island.h + 0.43;
-    const core = glowSprite(x, y, island.z, 0.6, AMBER, 0);
-    const beams = [0, 1].map(() => glowSprite(x, y, island.z, 1.4, AMBER, 0));
-    group.add(core, ...beams);
-    return { x, y, core, beams };
-  });
-  const claimGlow = lightPool(hole.x, hole.z, hole.w * 0.75, AMBER, 0);
-  group.add(claimGlow);
 
   // The belt: overlapping plates going round, tilted in toward the island, bags riding it.
   const bhw = (island.w / 2 + hole.w / 2 - 0.16) / 2 + 0.03, bhd = (island.d / 2 + hole.d / 2 - 0.16) / 2 + 0.03;
-  const belt = beltPath(bhw, bhd, Math.min(bhd, 0.6 * S));
+  const belt = beltPath(bhw, bhd, Math.min(bhd, 0.9 * S));
   const slatN = Math.floor(belt.total / 0.3);
   const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.03, Math.min(bhd - island.d / 2, bhw - island.w / 2) * 2 + 0.1), new THREE.MeshStandardMaterial({ color: 0x8a929c, roughness: 0.35, metalness: 0.6 }), slatN);
   slats.receiveShadow = true;
   group.add(slats);
   const dummy = new THREE.Object3D();
-  const RIDERS = low ? 6 : 11;
-  const riders = Array.from({ length: RIDERS }, (_, i) => {
+  const bag = (i: number) => {
     const g = new THREE.Group();
     const k = new Kit(g);
     const rr = rng(40 + i);
@@ -406,9 +358,18 @@ export const airport: ThemeFn = (ctx) => {
     } else suitcase(k, c, 0.6 + rr() * 0.15, 0.42, 0.24 + rr() * 0.06);
     k.flush();
     group.add(g);
-    return { g, u: (i / RIDERS) * belt.total + rr() * 0.4, ry: (rr() - 0.5) * 0.5 };
+    return { g, rr };
+  };
+  const RIDERS = low ? 10 : 20;
+  const riders = Array.from({ length: RIDERS }, (_, i) => {
+    const { g, rr } = bag(i);
+    return { g, u: (i / RIDERS) * belt.total + rr() * 0.6, ry: (rr() - 0.5) * 0.5 };
   });
-  let beltU = 0;
+  // Bags sliding down the feed belts, one after another.
+  const DROPS = low ? 2 : 3;
+  const drops = [-1, 1].flatMap((sx) => Array.from({ length: DROPS }, (_, i) => ({ ...bag(30 + i * 2 + (sx > 0 ? 1 : 0)), sx, off: i / DROPS + (sx > 0 ? 0.17 : 0) })));
+  const feedA = Math.atan2(FEED_TOP - island.h, FEED_X0 - FEED_X1);
+  let beltU = 0, feedT = 0;
   const placeBelt = () => {
     for (let i = 0; i < slatN; i++) {
       const p = belt.at(beltU + (i / slatN) * belt.total);
@@ -423,126 +384,15 @@ export const airport: ThemeFn = (ctx) => {
       r.g.position.set(hole.x + p.x, 0.43, hole.z + p.z);
       r.g.rotation.set(0.2, -p.a + r.ry, 0, 'YXZ');
     }
+    for (const d of drops) {
+      const u = (feedT * 0.16 + d.off) % 1; // 0 at the top, 1 landing on the island
+      const x = d.sx * (FEED_X0 + (FEED_X1 - FEED_X0) * u), y = FEED_TOP + (island.h - FEED_TOP) * u;
+      d.g.position.set(island.x + x, y + 0.02, island.z);
+      d.g.rotation.set(0, d.sx > 0 ? Math.PI : 0, -feedA, 'YXZ');
+      d.g.visible = u > 0.04 && u < 0.97;
+    }
   };
   placeBelt();
-
-  // The lanes: lit on the floor before and while a suitcase flies down them, and a ring where it will hit.
-  const laneW = BAGS.size * BAGS.danger * S;
-  const lanes = throws.flat().map((t, i) => {
-    const mat = laneMat();
-    const mesh = new THREE.Mesh(laneGeometry(t.from, t.to, laneW), mat);
-    mesh.position.y = 0.035 + i * 0.0006;
-    mesh.renderOrder = 4;
-    mesh.visible = false;
-    group.add(mesh);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(laneW * 0.5, laneW * 0.66, 32), new THREE.MeshBasicMaterial({ color: LANE, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(t.to.x, 0.045, t.to.z);
-    ring.renderOrder = 5;
-    ring.visible = false;
-    group.add(ring);
-    return { mat, mesh, ring };
-  });
-
-  // Bursts: the shell splits in two and the clothes go everywhere, settle and fade.
-  const CLOTH_N = low ? 14 : 26, BURSTS = 4;
-  const cloth = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.03, 0.38), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), CLOTH_N * BURSTS);
-  cloth.castShadow = !low;
-  cloth.frustumCulled = false;
-  group.add(cloth);
-  const cr = rng(77);
-  const pieces = Array.from({ length: CLOTH_N * BURSTS }, (_, i) => {
-    cloth.setColorAt(i, new THREE.Color(CLOTHES[Math.floor(cr() * CLOTHES.length)]));
-    return { p: new THREE.Vector3(0, -50, 0), v: new THREE.Vector3(), r: new THREE.Euler(), w: new THREE.Vector3(), sx: 0.6 + cr() * 0.9, sz: 0.6 + cr() * 0.8, life: -1 };
-  });
-  cloth.instanceColor!.needsUpdate = true;
-  const shellMat = () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.1 });
-  const bursts = Array.from({ length: BURSTS }, () => {
-    const halves = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.95 * S, 0.2, 0.66 * S), shellMat()); m.castShadow = true; m.visible = false; group.add(m); return { m, v: new THREE.Vector3(), w: new THREE.Vector3(), life: -1 }; });
-    const flash = glowSprite(0, 0.6, 0, 3.2 * S, 0xfff0d0, 0);
-    const dust = glowSprite(0, 0.4, 0, 2 * S, 0xe8dcc8, 0);
-    group.add(flash, dust);
-    return { halves, flash, dust, t: -1 };
-  });
-  let burstI = 0;
-  let rumbleNow = 0;
-  const burst = (at: { x: number; z: number }, dir: { x: number; z: number }, color: number) => {
-    const b = bursts[burstI % BURSTS];
-    const base = (burstI % BURSTS) * CLOTH_N;
-    burstI++;
-    b.t = 0;
-    b.flash.position.set(at.x, 0.6, at.z);
-    b.dust.position.set(at.x, 0.4, at.z);
-    rumbleNow = Math.max(rumbleNow, 0.35);
-    // It bounces back off what stopped it: everything flies back the way it came, fanned out.
-    const bx = -dir.x, bz = -dir.z, nx = -bz, nz = bx;
-    b.halves.forEach((h, i) => {
-      (h.m.material as THREE.MeshStandardMaterial).color.setHex(color);
-      h.m.position.set(at.x, 0.3 + i * 0.2, at.z);
-      h.m.rotation.set(0, Math.atan2(-dir.z, dir.x), 0);
-      const side = i ? 1 : -1;
-      h.v.set((bx * 3 + nx * side * 2.2) * S, 4 + i * 1.5, (bz * 3 + nz * side * 2.2) * S);
-      h.w.set(side * 6, (cr() - 0.5) * 6, side * 4);
-      h.life = 0;
-      h.m.visible = true;
-    });
-    for (let i = 0; i < CLOTH_N; i++) {
-      const c = pieces[base + i];
-      const sp = (1.5 + cr() * 5) * S, side = (cr() - 0.5) * 2.4;
-      c.p.set(at.x + (cr() - 0.5) * 0.4, 0.4 + cr() * 0.3, at.z + (cr() - 0.5) * 0.4);
-      c.v.set((bx + nx * side) * sp, 3 + cr() * 5, (bz + nz * side) * sp);
-      c.r.set(cr() * 6, cr() * 6, cr() * 6);
-      c.w.set((cr() - 0.5) * 16, (cr() - 0.5) * 10, (cr() - 0.5) * 16);
-      c.life = 0;
-    }
-  };
-  const tickBursts = (dt: number) => {
-    for (const b of bursts) {
-      if (b.t < 0) continue;
-      b.t += dt;
-      (b.flash.material as THREE.SpriteMaterial).opacity = Math.max(0, 1 - b.t / 0.18);
-      const k = Math.min(1, b.t / 0.9);
-      b.dust.scale.setScalar((1.5 + k * 3.5) * S);
-      (b.dust.material as THREE.SpriteMaterial).opacity = 0.5 * (1 - k);
-      for (const h of b.halves) {
-        if (h.life < 0) continue;
-        h.life += dt;
-        if (h.m.position.y > 0.1 || h.v.y > 0) {
-          h.v.y -= 16 * dt;
-          h.m.position.addScaledVector(h.v, dt);
-          h.m.rotation.x += h.w.x * dt; h.m.rotation.y += h.w.y * dt; h.m.rotation.z += h.w.z * dt;
-          if (h.m.position.y < 0.1) { h.m.position.y = 0.1; h.v.multiplyScalar(0.35); h.v.y = Math.abs(h.v.y) > 1.5 ? -h.v.y * 0.4 : 0; h.w.multiplyScalar(0.4); if (h.v.y === 0) { h.m.rotation.x = Math.round(h.m.rotation.x / Math.PI) * Math.PI; h.m.rotation.z = Math.round(h.m.rotation.z / Math.PI) * Math.PI; } }
-        } else { h.v.multiplyScalar(Math.max(0, 1 - dt * 6)); h.m.position.addScaledVector(h.v, dt); }
-        const fade = h.life > 3 ? Math.max(0, 1 - (h.life - 3) / 0.5) : 1;
-        h.m.scale.setScalar(Math.max(0.001, fade));
-        if (fade <= 0) { h.life = -1; h.m.visible = false; }
-      }
-      if (b.t > 4) b.t = -1;
-    }
-    let any = false;
-    for (let i = 0; i < pieces.length; i++) {
-      const c = pieces[i];
-      if (c.life < 0) continue;
-      any = true;
-      c.life += dt;
-      if (c.p.y > 0.02 || c.v.y > 0) {
-        // Cloth flutters: it falls slowly and drifts, turning over.
-        c.v.y = Math.max(-2.6, c.v.y - 12 * dt);
-        c.v.x *= Math.max(0, 1 - dt * 1.6); c.v.z *= Math.max(0, 1 - dt * 1.6);
-        c.p.addScaledVector(c.v, dt);
-        c.r.x += c.w.x * dt; c.r.y += c.w.y * dt; c.r.z += c.w.z * dt;
-        if (c.p.y <= 0.02) { c.p.y = 0.02; c.r.x = 0; c.r.z = 0; c.v.set(c.v.x * 0.3, 0, c.v.z * 0.3); }
-      } else { c.v.multiplyScalar(Math.max(0, 1 - dt * 5)); c.p.addScaledVector(c.v, dt); }
-      const fade = c.life > 3.2 ? Math.max(0, 1 - (c.life - 3.2) / 0.6) : 1;
-      dummy.position.copy(c.p); dummy.rotation.copy(c.r); dummy.scale.set(c.sx * fade * S, 1, c.sz * fade * S);
-      if (fade <= 0) { c.life = -1; dummy.position.y = -50; }
-      dummy.updateMatrix();
-      cloth.setMatrixAt(i, dummy.matrix);
-    }
-    dummy.scale.set(1, 1, 1);
-    if (any) cloth.instanceMatrix.needsUpdate = true;
-  };
-  for (let i = 0; i < pieces.length; i++) { dummy.position.set(0, -50, 0); dummy.updateMatrix(); cloth.setMatrixAt(i, dummy.matrix); }
 
   // Low sun through the glass: long warm patches on the floor, and the sun itself on the horizon.
   for (let x = -hx + 1.5; x < hx; x += 6) group.add(lightPool(x + 2, -hz + 4.5, 3.6, 0xffa860, 0.14));
@@ -567,33 +417,10 @@ export const airport: ThemeFn = (ctx) => {
   });
   void low;
 
-  // The thrown suitcases: one model each, in its own color; hidden while parked off the map.
-  interface BagView { idx: number; obj: THREE.Group; inner: THREE.Group; t: BagLane; lane: (typeof lanes)[number]; flap: ReturnType<typeof flapAt>; color: number; lastD: number; spin: number }
-  const views: BagView[] = [];
-  const HOP = 12; // ticks: the hop from the flaps, over the belt, to the start of its lane
-  const mover = (m: MoverDef, index: number) => {
-    const obj = new THREE.Group();
-    const inner = new THREE.Group();
-    const k = new Kit(inner);
-    const v = m.variant ?? 0, pair = Math.floor(v / 2), side = v % 2;
-    const color = SHELLS[v % SHELLS.length];
-    suitcase(k, color);
-    k.flush();
-    inner.scale.setScalar(S);
-    obj.add(inner);
-    obj.visible = false;
-    const t = throws[pair][side];
-    const f = flapAt(t, island);
-    views.push({ idx: index, obj, inner, t, lane: lanes[pair * 2 + side], flap: f, color, lastD: -1e9, spin: side ? 1 : -1 });
-    return obj;
-  };
-
   let boardT = 0;
   return {
     // Sunset: a low warm sun from the far side, through the glass; a dusky fill.
     look: { bg: 0xd8875e, fog: [0xc8805e, 70, 180], hemi: [0xffe2cc, 0x4a4250, 1.15], sun: [0xffb070, 2.3], sunPos: [-18, 12, -26], exposure: 1.0 },
-    mover,
-    rumble: () => rumbleNow,
     update: (f) => {
       tickWind(f.time);
       for (const fl of jets) {
@@ -611,68 +438,10 @@ export const airport: ThemeFn = (ctx) => {
         }
         (fl.strobe.material as THREE.SpriteMaterial).opacity = (f.time * 1.3 + fl.off) % 1 < 0.08 ? 1 : 0;
       }
-      // Baggage claim: the belt, the lanes, the suitcases, the bursts.
-      rumbleNow = Math.max(0, rumbleNow - f.dt * 3);
-      let jam = 0;
-      for (const v of views) {
-        const mm = f.movers?.[v.idx];
-        if (!mm || mm.kind !== 'bag') continue;
-        const t = v.t;
-        let d = moverPhase(mm, f.tick) - t.at; // ticks since it was thrown
-        if (d > mm.period / 2) d -= mm.period;
-        if (d < -mm.period / 2) d += mm.period;
-        const heading = Math.atan2(-t.dir.z, t.dir.x);
-        // Its lane: chevrons pulse while it rattles in the flaps, then fill behind it as it goes.
-        let on = 0, passed = -10;
-        if (d >= -BAGS.warn && d < 0) { on = Math.min(1, (d + BAGS.warn) / 18) * (0.72 + 0.28 * Math.sin(f.time * 14)); jam = Math.max(jam, Math.min(1, (d + BAGS.warn) / 12)); }
-        else if (d >= 0 && d <= t.ticks + 20) on = d <= t.ticks ? 1 : 1 - (d - t.ticks) / 20;
-        const obj = v.obj, inner = v.inner;
-        obj.visible = false;
-        if (d >= -BAGS.warn && d < -HOP) { // rattling in the flaps, working its way out
-          const out = 0.12 + 0.3 * Math.min(1, (d + BAGS.warn) / (BAGS.warn - HOP));
-          obj.position.set(v.flap.x + v.flap.out.x * out * S, 0.45, v.flap.z + v.flap.out.z * out * S);
-          inner.position.set(0, Math.abs(Math.sin(f.time * 38)) * 0.04, 0);
-          inner.rotation.set(Math.sin(f.time * 29) * 0.05, heading - obj.rotation.y + Math.sin(f.time * 23) * 0.08, 0);
-          obj.visible = true;
-        } else if (d >= -HOP && d < 0) { // flung over the belt
-          const k = (d + HOP) / HOP, sx = v.flap.x + v.flap.out.x * 0.42 * S, sz = v.flap.z + v.flap.out.z * 0.42 * S;
-          obj.position.set(sx + (t.from.x - sx) * k, 0.45 * (1 - k) + 0.5 * Math.sin(k * Math.PI), sz + (t.from.z - sz) * k);
-          inner.position.set(0, 0, 0);
-          inner.rotation.set(0, heading - obj.rotation.y + v.spin * k * 0.6, -0.4 * Math.sin(k * Math.PI));
-          obj.visible = true;
-        } else if (d >= 0 && d < t.ticks) { // sliding and tumbling down the lane (where the sim has it)
-          const along = Math.hypot(obj.position.x - t.from.x, obj.position.z - t.from.z);
-          passed = along / S;
-          const left = Math.max(0, 1 - along / (t.len * S));
-          obj.position.y = 0;
-          inner.position.set(0, 0.22 * Math.abs(Math.sin(along * 1.3)) * (0.4 + 0.6 * left), 0);
-          inner.rotation.set(0.25 * Math.sin(along * 2.6) * left, heading - obj.rotation.y + v.spin * (0.6 + along * 0.7), 0.15 * Math.sin(along * 1.9));
-          obj.visible = true;
-        }
-        v.lane.mat.uniforms.uOn.value = on;
-        v.lane.mat.uniforms.uTime.value = f.time;
-        v.lane.mat.uniforms.uPassed.value = passed;
-        v.lane.mesh.visible = v.lane.ring.visible = on > 0.001;
-        (v.lane.ring.material as THREE.MeshBasicMaterial).opacity = Math.min(1, on * 1.2);
-        // It slams into what stopped it and bursts open.
-        if (v.lastD < t.ticks && d >= t.ticks && d - v.lastD < 30) burst({ x: t.to.x + t.dir.x * 0.5 * S, z: t.to.z + t.dir.z * 0.5 * S }, t.dir, v.color);
-        v.lastD = d;
-      }
-      tickBursts(f.dt);
-      // It jams: the belt races, the beacons spin, the board says stand clear, the claim area glows amber.
-      beltU += f.dt * (0.45 + 1.6 * jam);
+      // Baggage claim: the belt turns, bags slide down the feed belts.
+      beltU += f.dt * 0.45;
+      feedT += f.dt;
       placeBelt();
-      for (const b of beacons) {
-        (b.core.material as THREE.SpriteMaterial).opacity = jam * (0.75 + 0.25 * Math.sin(f.time * 20));
-        b.beams.forEach((s, i) => {
-          const a = f.time * 9 + i * Math.PI;
-          s.position.set(b.x + Math.cos(a) * 0.45, b.y, island.z + Math.sin(a) * 0.45);
-          (s.material as THREE.SpriteMaterial).opacity = jam * 0.8 * Math.max(0, Math.cos(a - 0.6));
-        });
-      }
-      (claimGlow.material as THREE.MeshBasicMaterial).opacity = jam * (0.18 + 0.1 * Math.sin(f.time * 18));
-      const face = jam > 0 && Math.sin(f.time * 9) > -0.3 ? faceAlarm : faceCalm;
-      if (faceMat.map !== face) { faceMat.map = face; faceMat.needsUpdate = true; }
       boardT += f.dt;
       if (Math.floor(boardT) !== Math.floor(boardT - f.dt) && Math.floor(boardT) % 2 === 0) drawBoard(boardT);
     },
