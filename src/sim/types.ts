@@ -210,6 +210,12 @@ export interface MoverDef {
    */
   ghost?: boolean;
   /**
+   * A floating deck players can stand on and ride (the Venice ferry, yusef 2026-12-04: "you can get
+   * on it and it just moves you across"). Not cover (it's a ghost too); wherever it is, the drops
+   * under it are floor, and anyone standing on it is carried along with it. Never runs into anyone.
+   */
+  raft?: boolean;
+  /**
    * Instead of a steady speed along `path`, where it is at given ticks of the period (the first
    * at tick 0), in between in a straight line. A pool ball struck by an unseen cue (Pool Hall):
    * resting, then rolling fast and slowing to a stop. `path` is unused then. A keyed mover only
@@ -242,6 +248,8 @@ export interface Arena {
   map?: string;
   /** Drops: open air (off a train roof, a wing). Players can't walk into them; shots fly over. */
   holes?: Box[];
+  /** Where each raft mover's deck is this tick (set by updateMovers): floor over the drops. */
+  rafts?: Box[];
   /** Moving cover. Their boxes are arena.boxes[moverBase + i]. */
   movers?: MoverDef[];
   moverBase?: number;

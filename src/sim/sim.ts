@@ -1,5 +1,5 @@
 import { config as defaultConfig, type Config } from '../config';
-import { defaultArena, moverAt, moverMoving, moverPhase, pickMap, seriesMaps, rayHitWorld, updateMovers, rayToCircle, rayToWorld, resolveCircle } from './arena';
+import { carryRiders, defaultArena, moverAt, moverMoving, moverPhase, pickMap, seriesMaps, rayHitWorld, updateMovers, rayToCircle, rayToWorld, resolveCircle } from './arena';
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { shotHitsTarget, targetX, tickTargets, TARGET_DOWN_TIME, TARGET_RADIUS } from './rangeTargets';
@@ -168,6 +168,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   state.events = [];
   state.tick++;
   updateMovers(state.arena, state.tick); // moving cover is where this tick puts it, on every peer
+  if (state.arena.rafts) carryRiders(state.arena, state.tick, state.players); // riders move with the Venice ferry
 
   if (state.slowmoTicks > 0) state.slowmoTicks--;
 
@@ -628,7 +629,7 @@ function bumpPlayers(state: GameState, cfg: Config) {
   const ms = state.arena.movers!, base = state.arena.moverBase ?? 0;
   for (let i = 0; i < ms.length; i++) {
     const m = ms[i];
-    if (!m.bump) continue;
+    if (!m.bump) { if (m.raft && m.sounds) moverSounds(state, m); continue; } // a raft never shoves; its horn still sounds
     if (m.hits) poolSounds(state, m, i);
     if (m.sounds) moverSounds(state, m);
     if (m.keys && !moverMoving(m, state.tick, cfg.tickRate)) continue; // a pool ball at rest is just cover

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { moverPhase } from '../../sim/arena';
+import { moverAt } from '../../sim/arena';
 import type { Box, MoverDef } from '../../sim/types';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { VENICE, VENICE_BRIDGES } from '../../sim/maps';
@@ -645,48 +645,68 @@ export const venice: ThemeFn = (ctx) => {
     }
   }
 
-  let taxi: { obj: THREE.Object3D; hull: THREE.Group; wake: THREE.Mesh; m: MoverDef } | null = null;
+  // The ferry: a flat deck as wide as the canal that you walk onto (a raft mover) and a cabin on it
+  // (cover, its own mover on the same keys). Double ended, so it never turns: it just runs back and forth.
+  const ferry: { obj: THREE.Object3D; hull: THREE.Group; wakes: THREE.Mesh[]; m: MoverDef }[] = [];
+  const foam = canvasTex(128, 64, (g, w, h) => {
+    const gr = g.createLinearGradient(w, 0, 0, 0);
+    gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.beginPath(); g.moveTo(w, h * 0.1); g.lineTo(0, 0); g.lineTo(0, h); g.lineTo(w, h * 0.9); g.fill();
+  });
 
   return {
-    // A bright summer day (yusef 2026-12-04 v2): high sun, blue sky, the water a clear Venetian blue.
     look: { bg: 0x8ec8ee, fog: [0xb8def4, 90, 240], hemi: [0xe8f4ff, 0x9a8a70, 1.3], sun: [0xfff4e2, 2.9], sunPos: [-14, 30, 12], exposure: 1.0 },
     mover: (m) => {
-      if (m.kind !== 'taxi') return new THREE.Group();
-      // The water taxi: a varnished mahogany runabout with a cream cabin. Its hull sits low on the
-      // water; the cabin (the cover box, m.len x m.wid) stands up to m.h.
       const outer = new THREE.Group();
       const hull = new THREE.Group();
       outer.add(hull);
       const k = new Kit(hull);
-      const L = m.len * 1.5, B = m.wid * 1.15, base = WATER_Y - 0.15;
-      k.part(hullGeo(L, B, 0.62, 0.25), MAHOGANY, 0, base, 0, { mat: 'glossy' });
-      k.part(hullGeo(L + 0.04, B + 0.04, 0.05, 0.25), ISTRIA, 0, base + 0.6, 0, { mat: 'satin', shadow: false }); // the white gunwale
-      for (let i = 0; i < 6; i++) k.part(hullGeo(L - 0.3 - i * 0.02, B - 0.2, 0.012, 0.25), shade(MAHOGANY, 0.8), 0, base + 0.1 + i * 0.085, 0, { shadow: false }); // varnished planks
-      k.box(-L / 2 + 0.18, base, 0, 0.2, 0.5, B * 0.7, 0x1a1a1a);
-      // The cabin: varnished base, cream sides, a row of windows, a white roof with a little mast.
-      const cx = -L * 0.06, top = m.h;
-      k.box(cx, base + 0.6, 0, m.len, top - base - 0.6 - 0.12, m.wid, 0xe8dcc0, { mat: 'satin' });
-      k.box(cx, base + 0.6, 0, m.len + 0.02, 0.5, m.wid + 0.02, MAHOGANY, { mat: 'glossy' });
-      for (const sz of [-1, 1]) for (let i = 0; i < 4; i++) k.box(cx - m.len / 2 + 0.45 + i * ((m.len - 0.9) / 3), top - 0.85, sz * (m.wid / 2 + 0.01), 0.55, 0.42, 0.02, 0x2a3a48, { mat: 'glossy', shadow: false });
-      k.box(cx + m.len / 2 + 0.01, top - 0.85, 0, 0.02, 0.42, m.wid * 0.8, 0x2a3a48, { mat: 'glossy', shadow: false });
-      k.box(cx, top - 0.12, 0, m.len + 0.12, 0.12, m.wid + 0.12, 0xf4f0e8, { mat: 'satin' });
-      k.cyl(cx + m.len / 2 - 0.2, top, 0, 0.03, 0.6, 0xd8d8d8, { seg: 6, mat: 'metal' });
-      k.box(cx + m.len / 2 - 0.2, top + 0.5, 0.08, 0.02, 0.18, 0.26, 0x2a8a3a, { shadow: false }); // a little Italian flag
-      k.box(cx + m.len / 2 - 0.2, top + 0.5, 0.34, 0.02, 0.18, 0.26, 0xf4f0e8, { shadow: false });
-      k.box(cx + m.len / 2 - 0.2, top + 0.5, 0.6, 0.02, 0.18, 0.26, 0xc8202a, { shadow: false });
-      k.box(L / 2 - 0.6, base + 0.64, 0, 0.5, 0.06, 0.3, 0xd8d8d8, { mat: 'metal' }); // bow cleat
-      k.flush();
-      // The wake: a pale V of foam behind the stern while it moves.
-      const foam = canvasTex(128, 64, (g, w, h) => {
-        const gr = g.createLinearGradient(w, 0, 0, 0);
-        gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = gr;
-        g.beginPath(); g.moveTo(w, h * 0.35); g.lineTo(0, 0); g.lineTo(0, h); g.lineTo(w, h * 0.65); g.fill();
-      });
-      const wake = new THREE.Mesh(new THREE.PlaneGeometry(5, 2.6), new THREE.MeshBasicMaterial({ map: foam, transparent: true, depthWrite: false, opacity: 0 }));
-      wake.rotation.x = -Math.PI / 2; wake.position.set(-L / 2 - 2.4, WATER_Y + 0.03, 0);
-      hull.add(wake);
-      taxi = { obj: outer, hull, wake, m };
+      if (m.kind === 'ferry') {
+        // A broad, flat-bottomed traghetto: varnished hull to the water, a planked deck flush with the
+        // quays, white gunwales, low rails across both ends (the sides are open to the banks).
+        const L = m.len, B = m.wid - 0.08, top = -0.04;
+        k.box(0, WATER_Y - 0.25, 0, L, top - (WATER_Y - 0.25) - 0.1, B - 0.3, MAHOGANY, { mat: 'glossy' });
+        for (const e of [-1, 1]) k.box(e * (L / 2 + 0.12), WATER_Y - 0.2, 0, 0.24, top - WATER_Y + 0.05, B - 0.5, shade(MAHOGANY, 0.85), { mat: 'glossy' }); // the blunt ends
+        const planks = Math.round(B / 0.32);
+        for (let i = 0; i < planks; i++) k.box(0, top - 0.1, -B / 2 + (i + 0.5) * (B / planks), L - 0.1, 0.1, B / planks - 0.03, shade(0xb88a58, 0.92 + (i % 3) * 0.05), { mat: 'satin' });
+        for (const e of [-1, 1]) {
+          k.box(e * (L / 2 - 0.08), top, 0, 0.16, 0.12, B, ISTRIA, { mat: 'satin' });
+          for (let z = -B / 2 + 0.2; z <= B / 2 - 0.15; z += 0.45) k.cyl(e * (L / 2 - 0.1), top, z, 0.035, 0.75, 0xd8d8d8, { seg: 6, mat: 'metal' });
+          k.box(e * (L / 2 - 0.1), top + 0.75, 0, 0.06, 0.06, B - 0.2, 0xd8d8d8, { mat: 'metal' });
+          k.box(e * (L / 2 - 0.1), top + 0.4, 0, 0.04, 0.04, B - 0.2, 0xd8d8d8, { mat: 'metal', shadow: false });
+          // Life rings on the end rails.
+          k.part(new THREE.TorusGeometry(0.22, 0.06, 6, 12), 0xe84a2a, e * (L / 2 - 0.02), top + 0.5, B / 2 - 0.6, { ry: Math.PI / 2 });
+        }
+        // Yellow and black edging along the open sides: mind the gap.
+        for (const sz of [-1, 1]) for (let x = -L / 2 + 0.15; x < L / 2 - 0.15; x += 0.5) k.box(x + 0.125, top - 0.005, sz * (B / 2 - 0.06), 0.25, 0.012, 0.1, 0xf4c020, { shadow: false });
+        k.flush();
+        const wakes = [-1, 1].map((e) => {
+          const w = new THREE.Mesh(new THREE.PlaneGeometry(4, B + 0.4), new THREE.MeshBasicMaterial({ map: foam, transparent: true, depthWrite: false, opacity: 0 }));
+          w.rotation.x = -Math.PI / 2; w.rotation.z = e > 0 ? Math.PI : 0;
+          w.position.set(e * (L / 2 + 1.9), WATER_Y + 0.03, 0);
+          hull.add(w);
+          return w;
+        });
+        ferry.push({ obj: outer, hull, wakes, m });
+        return outer;
+      }
+      if (m.kind === 'cabin') {
+        // The cabin: varnished base, cream sides with windows all round, a white roof, a flag.
+        const top = m.h;
+        k.box(0, 0, 0, m.len, 0.5, m.wid, MAHOGANY, { mat: 'glossy' });
+        k.box(0, 0.5, 0, m.len, top - 0.62, m.wid, 0xe8dcc0, { mat: 'satin' });
+        for (const sz of [-1, 1]) for (let i = 0; i < 3; i++) k.box(-m.len / 2 + 0.45 + i * ((m.len - 0.9) / 2), top - 0.95, sz * (m.wid / 2 + 0.01), 0.5, 0.42, 0.02, 0x2a3a48, { mat: 'glossy', shadow: false });
+        for (const e of [-1, 1]) k.box(e * (m.len / 2 + 0.01), top - 0.95, 0, 0.02, 0.42, m.wid * 0.7, 0x2a3a48, { mat: 'glossy', shadow: false });
+        k.box(0, top - 0.12, 0, m.len + 0.2, 0.12, m.wid + 0.2, 0xf4f0e8, { mat: 'satin' });
+        k.cyl(0, top, 0, 0.03, 0.7, 0xd8d8d8, { seg: 6, mat: 'metal' });
+        k.box(0.17, top + 0.48, 0, 0.26, 0.18, 0.02, 0x2a8a3a, { shadow: false });
+        k.box(0.43, top + 0.48, 0, 0.26, 0.18, 0.02, 0xf4f0e8, { shadow: false });
+        k.box(0.69, top + 0.48, 0, 0.26, 0.18, 0.02, 0xc8202a, { shadow: false });
+        k.flush();
+        ferry.push({ obj: outer, hull, wakes: [], m });
+        return outer;
+      }
       return outer;
     },
     update: (f) => {
@@ -701,20 +721,15 @@ export const venice: ThemeFn = (ctx) => {
         b.obj.position.y = Math.sin(f.time * 1.3 + b.ph) * 0.04;
         b.obj.rotation.z = Math.sin(f.time * 1.1 + b.ph) * 0.025;
       }
-      // The taxi turns round at each landing (the sim's box stays put while it waits) and leaves a wake.
-      const tm = f.movers?.find((m) => m.kind === 'taxi') ?? taxi?.m;
-      if (taxi && tm?.keys && tm.keys.length >= 4) {
-        const ks = tm.keys, ph = moverPhase(tm, f.tick), w1 = ks[1].t, c1 = ks[2].t, w2 = ks[3].t, P = tm.period;
-        const turn = (u: number) => { const k = Math.min(1, Math.max(0, (u - 0.2) / 0.6)); return k * k * (3 - 2 * k); };
-        let heading: number, moving = 0;
-        if (ph < w1) heading = Math.PI + Math.PI * turn(ph / w1); // at the first landing: from facing back to facing out
-        else if (ph < c1) { heading = 0; moving = Math.min(1, (ph - w1) / 40, (c1 - ph) / 40); }
-        else if (ph < w2) heading = Math.PI * turn((ph - c1) / (w2 - c1));
-        else { heading = Math.PI; moving = Math.min(1, (ph - w2) / 40, (P - ph) / 40); }
-        taxi.obj.rotation.y = heading;
-        taxi.hull.position.y = Math.sin(f.time * 1.6) * 0.035;
-        taxi.hull.rotation.z = Math.sin(f.time * 1.2) * 0.02 + moving * 0.03;
-        (taxi.wake.material as THREE.MeshBasicMaterial).opacity = moving * 0.7;
+      // The ferry and its cabin: always square to the canal, bobbing together, a wake off the stern.
+      for (const v of ferry) {
+        v.obj.rotation.y = 0;
+        const now = f.movers?.find((m) => m.kind === v.m.kind) ?? v.m;
+        const a = moverAt(now, f.tick), b = moverAt(now, f.tick - 6);
+        const vx = (a.x - b.x) * 10, moving = Math.min(1, Math.abs(vx) / 2.5);
+        v.hull.position.y = Math.sin(f.time * 1.6) * 0.015;
+        v.hull.rotation.x = Math.sin(f.time * 1.2) * 0.006;
+        v.wakes.forEach((w, i) => { (w.material as THREE.MeshBasicMaterial).opacity = (i === 0 ? (vx > 0 ? 1 : 0) : (vx < 0 ? 1 : 0)) * moving * 0.7; });
       }
       // Pigeons.
       for (const fl of flocks) {
