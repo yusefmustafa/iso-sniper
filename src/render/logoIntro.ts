@@ -28,6 +28,23 @@ const FRAG = 'precision mediump float; varying vec2 uv; uniform sampler2D t; voi
  * Plays the intro over `wrap` (a .sf-logo-wrap holding the plain SVG logo, hidden by its .playing class), then calls
  * `done`. Any failure (no WebGL, no video, autoplay refused) just calls `done` and the plain logo shows.
  */
+/**
+ * Keep a decorative video from ever looking like a video: no controls, no picture in picture, no AirPlay, no
+ * lock-screen or media-session entry (yusef 2026-12-04: on an iPhone the logo intro showed with video player
+ * controls over it).
+ */
+export function noMediaChrome(v: HTMLVideoElement) {
+  v.controls = false;
+  v.removeAttribute('controls');
+  v.disablePictureInPicture = true;
+  v.setAttribute('disablepictureinpicture', '');
+  (v as HTMLVideoElement & { disableRemotePlayback?: boolean }).disableRemotePlayback = true;
+  v.setAttribute('disableremoteplayback', '');
+  v.setAttribute('x-webkit-airplay', 'deny');
+  v.setAttribute('aria-hidden', 'true');
+  v.tabIndex = -1;
+}
+
 export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   let finished = false;
   // The live layer: starts at the intro's first frame (nothing shown yet), then follows the video's clock.
@@ -49,6 +66,7 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   video.className = 'sf-intro-src';
   video.muted = true; video.playsInline = true; video.preload = 'auto';
   video.setAttribute('muted', ''); video.setAttribute('playsinline', '');
+  noMediaChrome(video);
   video.src = SRC;
   const finish = () => {
     if (finished) return;
