@@ -971,19 +971,19 @@ const HALF_LAYOUTS: string[][] = [
   // 0, Rings: three nested hedge rings around the middle, two ways through each.
   [
     '...................',
-    '.#######.#########.',
+    '.####.##.####.####.',
     '.#...............#.',
-    '.#.#.###########.#.',
+    '...#.######.####.#.',
     '.#.#...........#...',
-    '.#.#.#####.###.#.#.',
+    '.#.#.##.##.###.#.#.',
     '.#...............#.',
   ],
   // 1, Lanes: long hedges across the garden, gaps staggered, long sightlines down the rows.
   [
     '...................',
-    '...#####...#####...',
+    '...##.##...##.##...',
     '...................',
-    '##.#######.########',
+    '##.##.####.##.#####',
     '.......#.......#...',
     '.....#####.........',
     '...#.....#.....#...',
@@ -995,17 +995,17 @@ const HALF_LAYOUTS: string[][] = [
     '.....#...#...#.....',
     '....###.###.###....',
     '.....#...#...#.....',
-    '####.....#.........',
+    '#.##...............',
     '.........#.........',
   ],
   // 3, Stairs: two long staircase hedges stepping across the garden from corner to corner.
   [
     '...............#...',
-    '...#####.......#...',
+    '...##.##...........',
     '.......#.......#...',
     '.......##.##.......',
     '...........#.......',
-    '...#.......#####...',
+    '...#.......##.##...',
     '...#...........#...',
   ],
 ];
@@ -1021,14 +1021,19 @@ function mazeBoxes(rows: string[]): { x: number; z: number; w: number; d: number
   const lo = (i: number, n: number, half: number) => (i % 2 ? pos(i, n, half) - t : i === 0 ? -half : pos(i, n, half) - (P / 2 - t));
   const hi = (i: number, n: number, half: number) => (i % 2 ? pos(i, n, half) + t : i === n - 1 ? half : pos(i, n, half) + (P / 2 - t));
   const out: { x: number; z: number; w: number; d: number }[] = [];
-  const wall = (r: number, c: number) => rows[r][c] === '#';
+  const wall = (r: number, c: number) => rows[r]?.[c] === '#';
+  // A slit: a single hedge-line junction left open between two hedges in line. Each hedge stops
+  // SLIT short of it, so the slit is 2 x (thick/2 + SLIT) wide (1.2 m; yusef 2026-12-04: a bit bigger).
+  const SLIT = 0.2;
+  const slit = (r: number, c: number) => r % 2 === 1 && c % 2 === 1 && !wall(r, c)
+    && ((wall(r, c - 1) && wall(r, c + 1) && !wall(r - 1, c) && !wall(r + 1, c)) || (wall(r - 1, c) && wall(r + 1, c) && !wall(r, c - 1) && !wall(r, c + 1)));
   // Runs along the hedge rows (odd r) that pass at least one cell column, and down the hedge columns.
   for (let r = 1; r < R; r += 2) {
     for (let c = 0; c < C;) {
       if (!wall(r, c)) { c++; continue; }
       let e = c; while (e + 1 < C && wall(r, e + 1)) e++;
       let cell = false; for (let k = c; k <= e; k++) if (k % 2 === 0) cell = true;
-      if (cell) { const x0 = lo(c, C, hx), x1 = hi(e, C, hx); out.push({ x: (x0 + x1) / 2, z: pos(r, R, hz), w: x1 - x0, d: 2 * t }); }
+      if (cell) { const x0 = lo(c, C, hx) + (slit(r, c - 1) ? SLIT : 0), x1 = hi(e, C, hx) - (slit(r, e + 1) ? SLIT : 0); out.push({ x: (x0 + x1) / 2, z: pos(r, R, hz), w: x1 - x0, d: 2 * t }); }
       c = e + 1;
     }
   }
@@ -1037,7 +1042,7 @@ function mazeBoxes(rows: string[]): { x: number; z: number; w: number; d: number
       if (!wall(r, c)) { r++; continue; }
       let e = r; while (e + 1 < R && wall(e + 1, c)) e++;
       let cell = false; for (let k = r; k <= e; k++) if (k % 2 === 0) cell = true;
-      if (cell) { const z0 = lo(r, R, hz), z1 = hi(e, R, hz); out.push({ x: pos(c, C, hx), z: (z0 + z1) / 2, w: 2 * t, d: z1 - z0 }); }
+      if (cell) { const z0 = lo(r, R, hz) + (slit(r - 1, c) ? SLIT : 0), z1 = hi(e, R, hz) - (slit(e + 1, c) ? SLIT : 0); out.push({ x: pos(c, C, hx), z: (z0 + z1) / 2, w: 2 * t, d: z1 - z0 }); }
       r = e + 1;
     }
   }
