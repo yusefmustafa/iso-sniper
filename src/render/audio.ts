@@ -464,25 +464,32 @@ export class Sfx {
   }
 
   /**
-   * A hot level-up sting (yusef 2026-12-04), one per tier: a charged riser into a quick climbing
-   * arpeggio that lands on a ringing top note. Each tier starts higher and climbs further, so
-   * AMPED UP, UNSTOPPABLE and DESTRUCTIVE are told apart by ear. `k` scales it (softer for others).
+   * A hot level-up (yusef 2026-12-04): no melody (the arpeggio was "too mobile game"). A short
+   * electric charge-up, filtered noise sweeping up with a buzzing undertone, that lands on a low
+   * power-on thump. Each tier sweeps a little higher and lands a little heavier. `k` scales it.
    */
   private levelUp(tier: number, k: number) {
-    const roots = [0, 440, 554.37, 659.25]; // A4, C#5, E5: each tier a step up
-    const root = roots[Math.max(1, Math.min(3, tier))];
-    // The charge: a rising electric swell under the crash.
-    this.tone({ freq: root / 4, to: root, dur: 0.22, gain: 0.07 * k, type: 'sawtooth' });
-    this.burst({ dur: 0.22, gain: 0.05 * k, freq: 3800, q: 3, type: 'bandpass' });
-    // The climb: major arpeggio, one more note per tier.
-    const steps = [1, 1.25, 1.5, 2, 2.5, 3].slice(0, 2 + tier);
-    this.notes(steps.map((m) => root * m), 0.055, 0.16, 0.16 * k, 'square', 0.16);
-    // The landing: a bright held top note with a shimmer an octave up.
-    const top = root * steps[steps.length - 1];
-    const land = 0.16 + steps.length * 0.055;
-    this.tone({ freq: top, dur: 0.45 + 0.15 * tier, gain: 0.14 * k, type: 'triangle', delay: land });
-    this.tone({ freq: top * 2, dur: 0.35 + 0.1 * tier, gain: 0.05 * k, type: 'sine', delay: land + 0.01 });
-    this.tone({ freq: top * 1.005, dur: 0.45 + 0.15 * tier, gain: 0.06 * k, type: 'sawtooth', delay: land });
+    const { ctx, noise } = this;
+    const out = this.out ?? this.master;
+    if (!ctx || !out || !noise) return;
+    const t = ctx.currentTime, up = 0.22 + 0.04 * tier, top = (2400 + 900 * tier) * this.rate;
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 4;
+    f.frequency.setValueAtTime(500 * this.rate, t);
+    f.frequency.exponentialRampToValueAtTime(top, t + up);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.22 * k, t + up * 0.9);
+    g.gain.exponentialRampToValueAtTime(0.001, t + up + 0.08);
+    src.connect(f).connect(g).connect(out);
+    src.start(t, Math.random() * 0.5, up + 0.12);
+    // The buzz under it, rising with the sweep, low and quiet.
+    this.tone({ freq: 55, to: 110 + 20 * tier, dur: up, gain: 0.05 * k, type: 'sawtooth' });
+    // The landing: a low power-on thump.
+    this.tone({ freq: 120 + 15 * tier, to: 45, dur: 0.22 + 0.04 * tier, gain: (0.3 + 0.08 * tier) * k, type: 'sine', delay: up });
   }
 
   /** Where an event happens, for placing it (null: it's about the match, play it centred). */
