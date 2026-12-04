@@ -234,8 +234,7 @@ export class Hud {
   private heldEl: HTMLElement; // your power-ups, bottom center
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
-  private streak: StreakHud;
-  private lastTier: number[] = []; // per player hot streak tier, to announce a new one
+  private streaks: StreakHud[] = []; // per player: their hot streak tier over their head
   /** "This is you" after a respawn or a fresh start, a white ring that closes in on your feet. */
   private youRing!: HTMLElement;
   private youAlive = false;
@@ -257,7 +256,6 @@ export class Hud {
     } catch { /* no storage */ }
     this.root = el('div', 'hud', parent);
     this.score = el('div', 'score', this.root);
-    this.streak = new StreakHud(this.root);
     this.banner = el('div', 'banner', this.root);
     this.sub = el('div', 'banner-sub', this.root);
     this.waitNote = el('div', 'wait-note', this.root);
@@ -301,6 +299,7 @@ export class Hud {
       el('div', 'who', row);
       el('div', 'pips', t);
       el('div', 'buffs', t);
+      this.streaks.push(new StreakHud(t)); // "AMPED UP!" etc. over their head while hot
       const pop = el('div', 'pu-pop', t);
       // Done once it has played: a tag hidden while you're dead would replay it on respawn.
       pop.addEventListener('animationend', (e) => { if (e.target === pop) pop.classList.remove('go'); });
@@ -322,7 +321,6 @@ export class Hud {
     this.tags.forEach((p) => (p.style.display = 'none'));
     this.heldEl.style.display = 'none';
     this.lastHeld = [];
-    this.lastTier = [];
     this.net.style.display = 'none';
     this.stage.tick(performance.now());
     // Re-render only when something other than the typed name changes, so the text box keeps focus.
@@ -1015,7 +1013,7 @@ export class Hud {
 
   /**
    * Takes down everything a match put up: the win/round banner and its sub line, the "Waiting for…" note,
-   * the streak banner, the kill feed, the respawn ring and the 8-Ball power meter. Only update() fades
+   * the streak tags, the kill feed, the respawn ring and the 8-Ball power meter. Only update() fades
    * these out, and the menu never calls it, so leaving during one (say, right after winning a Blitz
    * game) would leave it showing behind the menu, or flash it again at the start of the next match.
    */
@@ -1026,7 +1024,7 @@ export class Hud {
     this.waitKey = '';
     this.waitNote.textContent = '';
     this.waitNote.style.opacity = '0';
-    this.streak.clear();
+    for (const s of this.streaks) s.clear();
     this.feedEl.replaceChildren();
     this.youRing.classList.remove('go');
     this.youAlive = false;
@@ -1147,17 +1145,12 @@ export class Hud {
       }
     });
     this.lastHeld.length = n;
-    // A player reached a new hot streak tier (3, 5, 7 in a row): announce it to everyone, top middle.
-    state.players.forEach((p, i) => {
-      const tier = p.hp > 0 ? hotTier(p, config) : 0;
-      const was = this.lastTier[i];
-      this.lastTier[i] = tier;
-      if (was === undefined || tier <= was) return;
-      const kills = [0, config.hotKills1, config.hotKills2, config.hotKills3][tier] ?? p.streak;
-      this.streak.announce(labels[i] || `Player ${i + 1}`, i === me, kills, tier, hex(PLAYER_COLORS[i]));
+    // Hot players wear their tier over their head ("AMPED UP!", "UNSTOPPABLE!", "DESTRUCTIVE!").
+    this.streaks.forEach((s, i) => {
+      const p = i < n ? state.players[i] : undefined;
+      s.set(p && p.hp > 0 ? hotTier(p, config) : 0, hex(PLAYER_COLORS[i]));
+      s.update();
     });
-    this.lastTier.length = n;
-    this.streak.update(this.score.style.display === 'none' ? 30 : this.score.offsetTop + this.score.offsetHeight + 10);
     this.updateYou(state, toScreen, me);
     this.updateHeld(me !== null ? state.players[me] : undefined);
   }

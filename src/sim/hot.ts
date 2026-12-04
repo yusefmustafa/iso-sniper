@@ -12,7 +12,7 @@ import { dcos, dhypot, dsin } from './dmath';
  */
 export const HOT_TIERS = 3;
 /** What players see for each tier (yusef 2026-12-03). */
-export const HOT_NAMES = ['', 'Overcharged', 'Static Surge', 'Stormbringer'];
+export const HOT_NAMES = ['', 'Amped up', 'Unstoppable', 'Destructive'];
 
 /** 0 (not hot) to 3 for this many kills in a row. */
 export function tierFor(streak: number, cfg: Config): number {
