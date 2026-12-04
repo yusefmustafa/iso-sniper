@@ -463,6 +463,28 @@ export class Sfx {
     }
   }
 
+  /**
+   * A hot level-up sting (yusef 2026-12-04), one per tier: a charged riser into a quick climbing
+   * arpeggio that lands on a ringing top note. Each tier starts higher and climbs further, so
+   * AMPED UP, UNSTOPPABLE and DESTRUCTIVE are told apart by ear. `k` scales it (softer for others).
+   */
+  private levelUp(tier: number, k: number) {
+    const roots = [0, 440, 554.37, 659.25]; // A4, C#5, E5: each tier a step up
+    const root = roots[Math.max(1, Math.min(3, tier))];
+    // The charge: a rising electric swell under the crash.
+    this.tone({ freq: root / 4, to: root, dur: 0.22, gain: 0.07 * k, type: 'sawtooth' });
+    this.burst({ dur: 0.22, gain: 0.05 * k, freq: 3800, q: 3, type: 'bandpass' });
+    // The climb: major arpeggio, one more note per tier.
+    const steps = [1, 1.25, 1.5, 2, 2.5, 3].slice(0, 2 + tier);
+    this.notes(steps.map((m) => root * m), 0.055, 0.16, 0.16 * k, 'square', 0.16);
+    // The landing: a bright held top note with a shimmer an octave up.
+    const top = root * steps[steps.length - 1];
+    const land = 0.16 + steps.length * 0.055;
+    this.tone({ freq: top, dur: 0.45 + 0.15 * tier, gain: 0.14 * k, type: 'triangle', delay: land });
+    this.tone({ freq: top * 2, dur: 0.35 + 0.1 * tier, gain: 0.05 * k, type: 'sine', delay: land + 0.01 });
+    this.tone({ freq: top * 1.005, dur: 0.45 + 0.15 * tier, gain: 0.06 * k, type: 'sawtooth', delay: land });
+  }
+
   /** Where an event happens, for placing it (null: it's about the match, play it centred). */
   private static where(e: SimEvent, view: AudioView): { x: number; z: number } | null {
     if (UI_SOUNDS.has(e.type)) return null;
@@ -753,6 +775,7 @@ export class Sfx {
           // Heating up: a lightning crash, bigger each tier (tier 3 gets the full thunder).
           this.lightning(0.25 + 0.25 * e.tier);
           this.tone({ freq: 90, to: 200 + 60 * e.tier, dur: 0.35, gain: 0.18, type: 'sawtooth' });
+          this.levelUp(e.tier, e.player === me ? 1 : 0.5);
           break;
         case 'stormMark':
           // A strike takes aim: a rising electric whine under the mark.
