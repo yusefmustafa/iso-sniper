@@ -1441,6 +1441,8 @@ function menuLayer(): Layer | null {
   if (settingsUi.open) {
     return { root: document.querySelector<HTMLElement>('.settings-panel')!, back: click('.settings-x'), tabs: (by) => settingsUi.cycleTab(by) };
   }
+  const maps = document.querySelector<HTMLElement>('.map-picker');
+  if (maps && !maps.hidden) return { root: maps, back: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) };
   const colors = document.querySelector<HTMLElement>('.color-panel');
   if (colors && !colors.hidden) return { root: colors, back: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) };
   const wrap = document.querySelector<HTMLElement>('.lobby-wrap');

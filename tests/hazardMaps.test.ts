@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BotBrain } from '../src/bot/brain';
 import { config } from '../src/config';
 import { cloneState, hashState } from '../src/net/snapshot';
@@ -250,6 +250,12 @@ describe('Heist', () => {
   });
 
   it('bots mostly keep ahead of it', () => {
+    // Bots roll dice with Math.random; seed it so the count is the same on every run.
+    let r = 0x9e3779b9;
+    const spy = vi.spyOn(Math, 'random').mockImplementation(() => {
+      r = (r + 0x6d2b79f5) | 0; let x = Math.imul(r ^ (r >>> 15), 1 | r);
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    });
     let burns = 0, games = 0;
     for (const seed of [3, 4]) {
       const g = createGame({ seed, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1.25, map: 'heist' } });
@@ -261,6 +267,7 @@ describe('Heist', () => {
       }
       games++;
     }
+    spy.mockRestore();
     console.log('heist bot laser burns over', games, 'games:', burns);
     expect(burns).toBeLessThanOrEqual(4);
   });
