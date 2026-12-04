@@ -412,8 +412,8 @@ export function cleanRules(r: unknown): MatchRules {
 export const PRACTICE_MAP = 'yard';
 /** Maps only the dev build offers until yusef okays them (the same list on every peer of a build). */
 export const DEV_ONLY_MAPS: readonly string[] = ['garden', 'heist']; // Garden Maze and Heist (2026-12-04) until yusef okays them; Haunted Manor went live 2026-12-02
-/** Slums was removed from play (yusef 2026-12-04): its layout stays in sim/maps.ts but no room, rotation or menu reel offers it. */
-export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'ring', 'airport', 'diner', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', ...(DEV_TOOLS ? DEV_ONLY_MAPS : [])];
+/** Slums and the Wrestling Ring were removed from play (yusef 2026-12-04): its layout stays in sim/maps.ts but no room, rotation or menu reel offers it. */
+export const MAP_IDS: readonly string[] = ['range', 'barn', 'forest', 'highway', 'highrise', 'concert', 'airport', 'diner', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', ...(DEV_TOOLS ? DEV_ONLY_MAPS : [])];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {

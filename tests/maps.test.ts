@@ -335,9 +335,9 @@ describe('maps', () => {
     expect(moverAt(win, f.t + FIGHT.out - 1).x * f.d).toBeLessThan(-a.width / 2 + 3);
   });
 
-  it('the lighting rig drops onto the mat mid-round, kills whoever is under it, and stays as cover', async () => {
+  it('the Concert lighting rig drops onto the field mid-round, kills whoever is under it, and stays as cover', async () => {
     const { RIG } = await import('../src/sim/maps');
-    const g = createGame({ seed: 5, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'ring' } });
+    const g = createGame({ seed: 5, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'concert' } });
     g.phase = 'playing';
     const rig = g.arena.movers!.find((m) => m.kind === 'truss')!;
     const land = rig.keys![2];
