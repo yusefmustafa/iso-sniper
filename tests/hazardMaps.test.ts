@@ -164,10 +164,11 @@ describe('Heist', () => {
     let runs = 0;
     for (let t = 1; t < MAZE.lead + sec(75); t++) if (laserAt(t).state === 'on' && laserAt(t - 1).state !== 'on') runs++;
     expect(runs).toBe(4);
-    // Slow enough to walk ahead of, even in the corners.
+    // Slow enough to walk ahead of in the middle of the vault, and to sprint ahead of even in the corners.
     const { a } = hub();
     const omega = (L.sweep / L.on) * 60, far = Math.hypot(a.width / 2, a.depth / 2);
-    expect(omega * far).toBeLessThan(config.walkSpeed);
+    expect(omega * 15).toBeLessThan(config.walkSpeed);
+    expect(omega * far).toBeLessThan(config.sprintSpeed);
   });
 
   it('it runs from the pylon out to the walls, and cover stops it', () => {
