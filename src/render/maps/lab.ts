@@ -809,7 +809,9 @@ export const lab: ThemeFn = (ctx) => {
     beast.eyes.color.setHex(caged && phase === 0 ? 0x8a7a3a : 0xffd23a);
     if (phase === 3 && !dead) blowUp(tx, tz); // missed the event (a rollback, a late join)
     beast.root.visible = !dead;
-    beastLight.visible = beastPool.visible = !dead;
+    // Out by its intensity, never .visible: a light coming or going recompiles every shader in the scene (a stall).
+    beastPool.visible = !dead;
+    if (dead) beastLight.intensity = 0;
     // Health bar.
     const showBar = phase === 2 && !!b && b.hpMax > 0;
     bar.visible = showBar;

@@ -38,7 +38,7 @@ import { stickDistance } from './render/stickAim';
 import { settings, SettingsUi } from './settings';
 import { analytics, track } from './analytics';
 import { escapeHtml } from './net/names';
-import { Hud, rulesSummary, type LobbyView } from './render/hud';
+import { Hud, logoIntroBusy, rulesSummary, type LobbyView } from './render/hud';
 import { AttractReel } from './render/attract';
 import { LoadingScreen } from './render/loading';
 import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './render/scene';
@@ -758,6 +758,29 @@ function loadingText(): [string, string] {
   const n = state.players.length;
   const sub = `${rulesSummary(state.rules).title} · ${n === 2 ? '1v1' : `${n} players`}`;
   return [map, state.series ? `${sub} · Game 1` : sub];
+}
+
+/**
+ * While the menu sits idle (after the logo intro), build the Firing Range and the players and compile every shader a
+ * match needs, one piece at a time with a breather between pieces so the menu stays smooth. The first loading screen
+ * into a match then has almost nothing left to do. Picking a match part way through is fine: its loading screen
+ * does whatever is left. `?warm=off` skips it (measuring).
+ */
+let menuWarm: (() => void | Promise<unknown>)[] | null = BOT || params.get('warm') === 'off' ? [] : null;
+let menuWarmBusy = false;
+const MENU_WARM_AFTER_MS = 600; // after the intro (or the menu's first paint), so neither stutters
+let menuIdleSince = 0;
+function menuWarmStep(now: number) {
+  if (menuWarm?.length === 0 || menuWarmBusy) return;
+  if (logoIntroBusy() || document.hidden || loadingUi?.visible) { menuIdleSince = 0; return; }
+  if (!menuIdleSince) { menuIdleSince = now; return; }
+  if (now - menuIdleSince < MENU_WARM_AFTER_MS) return;
+  menuWarm ??= renderer.warmSteps(state, 'yard', 2); // 'yard' is the Firing Range
+  const step = menuWarm.shift();
+  if (!step) return;
+  menuWarmBusy = true;
+  const next = () => setTimeout(() => { menuWarmBusy = false; }, 60);
+  try { void Promise.resolve(step()).finally(next); } catch (e) { next(); throw e; }
 }
 
 /** Between Blitz games, build the next map out of sight while the standings are up (and the first map again after the final). */
@@ -1660,7 +1683,7 @@ function frameBody(now: number) {
     hud.showLobby(lobby);
     cursor.clear();
     renderer.viewer = renderer.fpsPlayer = null;
-    if (attract) attract.frame(); // the clips cover the game canvas: nothing to draw under them
+    if (attract) { attract.frame(); menuWarmStep(now); } // the clips cover the game canvas: nothing to draw under them
     else renderer.render(state, prev, 1, dt, false);
   } else if (blocked) {
     attract?.leave(); // the clips stop as soon as the loading screen covers them

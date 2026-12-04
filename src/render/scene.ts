@@ -11,7 +11,7 @@ import { RailFx } from './rail';
 import { GrenadeFx } from './grenades';
 import { PoolFx } from './pool';
 import { POWERUP_COLORS } from './powerIcons';
-import { MAX_PLAYERS, type Arena, type GameState, type PlayerState, type SimEvent } from '../sim/types';
+import { MAX_PLAYERS, POWERUP_KINDS, type Arena, type GameState, type PlayerState, type SimEvent } from '../sim/types';
 import { Character, makeGlintTexture, SHOULDER_HEIGHT } from './character';
 import { characterEnv } from './cyber';
 import { DeathFx } from './death';
@@ -673,26 +673,67 @@ export class GameRenderer {
    * Compile every shader the effects use before the match, so the first glint,
    * tracer or death doesn't stall a frame while the browser compiles it.
    */
-  private prewarm() {
-    this.spawnTracer(0, 0, 1, 0, true, 0);
-    this.spawnSparks(0, 0, 0xffffff, 1);
-    this.deaths.spawn(0, 0, PLAYER_COLORS[0], 1, 0);
-    for (const v of this.views) { v.char.glint.visible = true; v.char.showGhosts(true); }
-    this.powerups.setWarm(true);
+  /**
+   * Make sure every shader a match can need gets compiled with the match (yusef 2026-12-04: "any shader preloading"),
+   * so nothing stalls the first time it shows up mid-fight: one of every one-off effect is set off once (shot, ricochet,
+   * sparks, death, Phase, grenades in the air and their blasts, pickups, wires, Rail Gun, a lightning strike), and a
+   * hidden copy of each is kept in `fxSamples`; the effects that live on (the shield, the hot streak's aura and electric
+   * body, the Phase afterimages) are built ahead. three.js compiles hidden objects too, so every compile of the scene
+   * (each loading screen's, with that map's lights: they're part of every shader's recipe) covers them all.
+   */
+  private prewarm(state: GameState) {
+    this.warmed = true;
+    const before = new Set(this.scene.children);
+    const x = 0, z = 0;
+    this.spawnTracer(x, z, 1, 0, true, 0);
+    this.spawnTracer(x, z, 1, 0, false, 0, 'ricochet');
+    this.spawnSparks(x, z, 0xffffff, 1);
+    this.deaths.spawn(x, z, PLAYER_COLORS[0], 1, 0);
+    for (const v of this.views) v.char.warmFx();
     this.rail.warm(true);
+    this.rail.burn(x, z);
     this.pool.setWarm(true);
-    this.powerups.phase(0, 0, 1, 0, PLAYER_COLORS[0]);
-    this.renderer.compile(this.scene, this.camera);
+    this.powerups.phase(x, z, 1, 0, PLAYER_COLORS[0]);
+    for (const k of POWERUP_KINDS) this.powerups.pickup(k, x, z);
+    this.powerups.bounce(x, z);
+    this.powerups.wireShot(x, z);
+    this.powerups.snap(-1, x, z);
+    this.powerups.shieldBreak(x, z);
+    this.grenades.warm(state.arena);
+    this.hot.warm();
+    this.storm.onEvent({ type: 'stormMark', strike: -1, owner: 0, x, z, ticks: 30 });
+    this.storm.onEvent({ type: 'stormStrike', strike: -1, owner: 0, x, z, hits: [] });
+    this.storm.onEvent({ type: 'stormMark', strike: -2, owner: 0, x, z, ticks: 30 }); // and a mark still waiting
+    for (const o of [...this.scene.children]) if (!before.has(o)) this.fxSamples.add(hiddenCopy(o));
     this.pool.setWarm(false);
-    for (const v of this.views) { v.char.glint.visible = false; v.char.showGhosts(false); }
-    this.powerups.setWarm(false);
     this.powerups.clear();
     this.rail.warm(false);
+    this.grenades.clear();
+    this.hot.clear();
+    this.storm.clear();
     for (const t of this.tracers) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); (t.mesh.material as THREE.Material).dispose(); }
     for (const sp of this.sparks) { this.scene.remove(sp.mesh); sp.mesh.geometry.dispose(); (sp.mesh.material as THREE.Material).dispose(); }
     this.tracers = []; this.sparks = [];
     this.deaths.clear();
+    this.muzzleLight.intensity = 0;
+    this.trauma = 0;
   }
+
+  /** Hidden copies of the one-off effects, kept so their shaders are compiled with the scene (prewarm). Never drawn. */
+  private fxSamples = (() => { const g = new THREE.Group(); g.visible = false; this.scene.add(g); return g; })();
+
+  /**
+   * Keep every shader program once it's compiled. three.js deletes a program when the last material using it is
+   * disposed, and the one-off effects (tracers, sparks, rings, blasts) dispose theirs as they fade: the next one then
+   * compiled the same shader all over again, mid-fight. A few dozen programs is nothing to keep.
+   */
+  private pinPrograms() {
+    const progs = this.renderer.info.programs as unknown as { usedTimes: number }[] | null;
+    if (!progs || progs.length === this.pinnedCount) return;
+    for (const p of progs) if (!PINNED.has(p)) { PINNED.add(p); p.usedTimes++; }
+    this.pinnedCount = progs.length;
+  }
+  private pinnedCount = 0;
 
   private addTrauma(t: number) { this.trauma = Math.min(1, this.trauma + t); }
 
@@ -768,13 +809,56 @@ export class GameRenderer {
   prepareSteps(state: GameState): (() => void | Promise<unknown>)[] {
     const steps: (() => void | Promise<unknown>)[] = [() => this.syncArena(state)];
     for (let i = this.views.length; i < MAX_PLAYERS; i++) steps.push(() => { if (this.views.length < MAX_PLAYERS) this.views.push(this.buildPlayer(this.views.length)); });
-    if (!this.warmed) steps.push(() => { if (!this.warmed) { this.prewarm(); this.warmed = true; } });
+    if (!this.warmed) steps.push(() => { if (!this.warmed) this.prewarm(state); });
     steps.push(() => this.views.forEach((v, i) => v.char.wear(PLAYER_SKINS[i]))); // build the skins being worn before compiling
     steps.push(() => this.compileAll(this.scene));
+    steps.push(() => this.compileSeeThrough());
     // One draw out of sight: without parallel shader compiling (Firefox, software GL) the browser finishes
     // linking the shaders and uploads the textures on the first draw, so that stall happens here too.
-    steps.push(() => this.renderer.render(this.scene, this.camera));
+    steps.push(() => { this.renderer.render(this.scene, this.camera); this.pinPrograms(); });
     return steps;
+  }
+
+  /**
+   * The menu's warm-up (main.ts runs it a step at a time while the menu sits idle): build the first map (the Firing
+   * Range: Practice, the tutorial and every Blitz series start there) and all the players, and compile it all with
+   * that map's lights, so the loading screen into the first match has almost nothing left to do.
+   */
+  warmSteps(state: GameState, map: string, players: number): (() => void | Promise<unknown>)[] {
+    const steps: (() => void | Promise<unknown>)[] = [() => this.prefetchMap(map, players)];
+    for (let i = this.views.length; i < MAX_PLAYERS; i++) steps.push(() => { if (this.views.length < MAX_PLAYERS) this.views.push(this.buildPlayer(this.views.length)); });
+    steps.push(() => this.views.forEach((v, i) => v.char.wear(PLAYER_SKINS[i])));
+    steps.push(() => { if (!this.warmed) this.prewarm(state); });
+    steps.push(() => {
+      // The players and effects, lit as on that map: its group joins the scene just while the shaders are picked
+      // (the menu doesn't draw the scene; only the theme is left out when a match takes over).
+      const spare = this.spare?.theme;
+      if (this.theme) return; // a match has been on since: its own loading screen compiled for it
+      if (spare) this.scene.add(spare.group);
+      const done = Promise.all([this.compileAll(this.scene), this.compileSeeThrough(spare)]);
+      if (spare) this.scene.remove(spare.group);
+      return done;
+    });
+    return steps;
+  }
+
+  /**
+   * The see-through looks: cover a player stands behind, and a faded body. Going see-through is a different shader
+   * (three.js builds opaque and transparent apart), which was compiled the first time it happened, a stall right as
+   * the match began. Each material is flipped just while its shaders are picked, then put back (both stay cached).
+   */
+  private compileSeeThrough(theme = this.theme): Promise<unknown> {
+    const mats = new Set<THREE.Material>(theme?.seeThroughMats() ?? []);
+    for (const v of this.views) {
+      v.char.root.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        for (const mm of Array.isArray(m) ? m : m ? [m] : []) if (mm instanceof THREE.MeshStandardMaterial && !mm.transparent) mats.add(mm);
+      });
+    }
+    for (const m of mats) { m.transparent = true; m.needsUpdate = true; }
+    const done = this.compileAll(this.scene);
+    for (const m of mats) { m.transparent = false; m.needsUpdate = true; }
+    return done;
   }
 
   /** Compile every shader `obj` needs (lit as the scene is), without blocking where the browser can do it in parallel. Gives up waiting after 2 s. */
@@ -788,7 +872,7 @@ export class GameRenderer {
    * Build a map ahead of time, out of sight, and compile its shaders: the next Blitz map while the standings
    * are up, so the next game doesn't open on a stall. Used when the match gets there; replaced by another call.
    */
-  prefetchMap(map: string, players: number) {
+  prefetchMap(map: string, players: number): Promise<unknown> | undefined {
     const themeFn = THEMES[map];
     if (!themeFn) return;
     const key = arenaKeyOf(defaultArena(players, map));
@@ -796,7 +880,7 @@ export class GameRenderer {
     this.spare?.theme.dispose();
     const theme = new ThemeInstance(themeFn, defaultArena(players, map), this.light, () => this.yaw, () => this.pitch);
     this.spare = { key, theme };
-    void this.compileAll(theme.group);
+    return this.compileAll(theme.group);
   }
 
   /**
@@ -825,7 +909,8 @@ export class GameRenderer {
     // All four players are built up front (and their shaders prewarmed); the ones not in this match are hidden.
     // The loading screen normally did this already (prepareSteps).
     while (this.views.length < MAX_PLAYERS) this.views.push(this.buildPlayer(this.views.length));
-    if (!this.warmed) { this.prewarm(); this.warmed = true; }
+    if (!this.warmed) { this.prewarm(state); this.renderer.compile(this.scene, this.camera); }
+    this.pinPrograms();
     this.views.forEach((v, i) => {
       v.char.wear(PLAYER_SKINS[i]);
       if (v.color === PLAYER_COLORS[i]) return;
@@ -1183,6 +1268,25 @@ export class GameRenderer {
 }
 
 /** Which map the floor, cover and walls were built for. Moving cover changes every tick, so only the fixed cover counts. */
+/**
+ * A copy of `o` for GameRenderer.fxSamples: its own materials (the effect disposes its own as it fades), no lights
+ * (a light changes every shader's recipe).
+ */
+function hiddenCopy(o: THREE.Object3D): THREE.Object3D {
+  const c = o.clone(true);
+  const lights: THREE.Object3D[] = [];
+  c.traverse((n) => {
+    if ((n as THREE.Light).isLight) { lights.push(n); return; }
+    const m = (n as THREE.Mesh).material;
+    if (m) (n as THREE.Mesh).material = Array.isArray(m) ? m.map((x) => x.clone()) : m.clone();
+  });
+  for (const l of lights) l.removeFromParent();
+  return c;
+}
+
+/** Shader programs kept for good (GameRenderer.pinPrograms). */
+const PINNED = new WeakSet<object>();
+
 function arenaKeyOf(a: Arena) {
   return `${a.map ?? ''}:${a.width}x${a.depth}:${JSON.stringify(a.moverBase !== undefined ? a.boxes.slice(0, a.moverBase) : a.boxes)}:${a.table ? 'eight' : ''}`;
 }
