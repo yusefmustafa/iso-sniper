@@ -403,25 +403,35 @@ export const SURGE: MoverDef = { ...WRESTLER, path: [], kind: 'bull', variant: 1
 
 /**
  * The lighting rig (yusef 2026-12-03: "the stage catwalk, lights area, fall from above onto the
- * stage, making new barriers to play around"). Two sections of the truss over the ring, lamps and a
- * SNIPEFIGHT banner on them, come down RIG.fall ticks into each round, one a beat after the other,
- * and lie across the middle of the mat for the rest of the round: a wall either side of a gap in the
- * centre, clear of the wrestlers' lanes. Landing on you kills you; the mat flashes red under each
- * for RIG.warn ticks before, while the rig sways and sparks up above (render/maps/ring.ts). Keyed,
- * once-a-round movers like the Highrise helicopter: parked out of sight until they land.
+ * stage, making new barriers to play around"; 2026-12-04: "wayyy more destruction and barriers").
+ * The whole rig over the ring comes down RIG.fall ticks into each round, a cascade of sections a
+ * beat apart (outside in), and the wreckage lies on the mat for the rest of the round: two long
+ * sections across the middle (a gap in the centre), two along the sides, two at the ends and two
+ * lamp banks, all clear of the wrestlers' lanes, the spawns and the power-up spots. Landing on you
+ * kills you; the mat flashes red under each for RIG.warn ticks before, while the rig sways and
+ * sparks up above (render/maps/ring.ts). Keyed, once-a-round movers like the Highrise helicopter:
+ * parked out of sight until they land. Each piece and its partner turned 180 degrees land together.
  */
-export const RIG = { fall: 180 + 35 * 60, stagger: 36, warn: 3 * 60, drop: 24, len: 5.6, wid: 0.8, h: 1.6, x: 3.6, hang: 7.5 };
-function rigPiece(side: 1 | -1): MoverDef {
-  const t = RIG.fall + (side > 0 ? RIG.stagger : 0);
-  const off = { x: side * 70, z: -70 };
+export const RIG = { fall: 180 + 35 * 60, warn: 3 * 60, drop: 24, h: 1.6, hang: 7.5 };
+/** Each pair: where one lands (its partner at -x, -z), its footprint, and ticks after RIG.fall. */
+const RIG_PIECES = [
+  { x: -11, z: -5.2, len: 0.8, wid: 3.4, at: 0 }, // along the sides
+  { x: -7, z: 7, len: 3.6, wid: 0.8, at: 14 }, // by the ladders
+  { x: -4, z: -6.6, len: 1.2, wid: 1.2, at: 26 }, // lamp banks
+  { x: -3.6, z: 0, len: 5.6, wid: 0.8, at: 40 }, // the main spans, across the middle
+];
+function rigPiece(p: (typeof RIG_PIECES)[number], side: 1 | -1, i: number): MoverDef {
+  const t = RIG.fall + p.at + (side > 0 ? 6 : 0);
+  const off = { x: side * 70, z: -70 - i * 4 };
+  const x = side * -p.x, z = side * -p.z; // side -1 is the piece as listed
   return {
-    kind: 'truss', len: RIG.len, wid: RIG.wid, h: RIG.h, closed: false, path: [], variant: side > 0 ? 1 : 0, bump: 1.3, once: true,
+    kind: 'truss', len: p.len, wid: p.wid, h: RIG.h, closed: false, path: [], variant: i, bump: 1.3, once: true,
     period: RING_PERIOD, offset: 0,
     sounds: [{ t, what: 'heliCrash' }],
-    keys: [{ t: 0, ...off }, { t: t - 1, ...off }, { t, x: side * RIG.x, z: 0 }, { t: RING_PERIOD - 1, x: side * RIG.x, z: 0 }],
+    keys: [{ t: 0, ...off }, { t: t - 1, ...off }, { t, x, z }, { t: RING_PERIOD - 1, x, z }],
   };
 }
-export const RIG_A = rigPiece(-1), RIG_B = rigPiece(1);
+export const RIG_MOVERS: MoverDef[] = RIG_PIECES.flatMap((p, i) => [rigPiece(p, -1, i * 2), rigPiece(p, 1, i * 2 + 1)]);
 
 const RING: MapDef = {
   id: 'ring', name: 'Wrestling Ring', big: 1.35, width: 36, depth: 24,
@@ -434,7 +444,7 @@ const RING: MapDef = {
     { x: -2.8, z: -8.6, w: 3, d: 0.9, h: 1.6, kind: 'announce' },
     { x: -15.6, z: 6.8, w: 1.0, d: 1.0, h: 1.6, kind: 'chairs' },
   ]),
-  movers: [BULL, SURGE, RIG_A, RIG_B],
+  movers: [BULL, SURGE, ...RIG_MOVERS],
   duel: duelAt(14.8),
   corners: [{ x: -16.5, z: -6.5 }, { x: 16.5, z: 6.5 }, { x: -1.5, z: -10.5 }, { x: 1.5, z: 10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -14.8, z: 0 }, { x: -14.6, z: -8.6 }, { x: -14.6, z: 8.6 }, { x: -6.4, z: -10 }, { x: -7.4, z: 0 }, { x: 0, z: -4.4 }, { x: -12.6, z: 9.8 }]),
