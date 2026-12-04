@@ -297,7 +297,7 @@ export type SimEvent =
   | { type: 'kneel'; player: number }
   | { type: 'roundStart'; round: number }
   | { type: 'countdown'; secondsLeft: number }
-  | { type: 'eliminated'; player: number; by: number; left: number } // left = players still standing
+  | { type: 'eliminated'; player: number; by: number; left: number; cause?: string } // left = players still standing; cause = what on the map did it (by === player), for the kill feed
   | { type: 'roundWon'; player: number; score: number[] }
   | { type: 'matchWon'; player: number; timeUp?: boolean }
   | { type: 'respawn'; player: number }

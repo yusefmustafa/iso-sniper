@@ -55,6 +55,7 @@ import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sand
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
 import { markTutorialSeen, Tutorial, tutorialSeen, type TutorialWorld } from './tutorial';
+import { envDeathLine } from './killFeed';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -1229,8 +1230,7 @@ function handleEvents(events: SimEvent[]) {
     const teams = teamsOn(state.rules);
     const who = ('player' in e ? e.player : 0) as number;
     const winner = teams && (e.type === 'roundWon' || e.type === 'matchWon') ? `${TEAM_NAMES[sideOf(state, who)]?.toUpperCase()} TEAM` : names[who]?.toUpperCase();
-    if (e.type === 'bumped') lastBumpedBy[e.player] = e.kind;
-    if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(e.by === e.player ? `${tag(e.player)} ${ENV_DEATH[lastBumpedBy[e.player] ?? ''] ?? 'got run over'}${blitz ? ' (−1)' : ''}` : `${tag(e.by)} eliminated ${tag(e.player)}`);
+    if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(e.by === e.player ? `${tag(e.player)} ${envDeathLine(e.cause)}${blitz ? ' (−1)' : ''}` : `${tag(e.by)} eliminated ${tag(e.player)}`);
     if (e.type === 'overtime') hud.flash('OVERTIME', pool ? 'TIED ON POINTS · NEXT POINT WINS' : 'TIED ON KILLS · NEXT KILL THAT BREAKS THE TIE WINS', 2.2);
     if (e.type === 'roundWon') hud.flash(`${winner} WINS`, teams ? 'LAST TEAM STANDING' : ffa ? 'LAST ONE STANDING' : `${e.score[0]} - ${e.score[1]}`, 2);
     if (e.type === 'matchWon' && state.eight) hud.flash(`${winner} WINS THE RACK`, '', 2.8);
@@ -1269,9 +1269,6 @@ function matchStats(what: 'start' | 'won', winner = 0) {
   analytics.soon();
 }
 
-/** How the kill feed puts it when something on the map kills you (the sim's bumped kind). */
-const ENV_DEATH: Record<string, string> = { horse: 'got trampled', bull: 'got flattened by The Bull', bag: 'got hit by flying luggage', eightball: 'got flattened by the 8-ball', ball: 'got flattened by a pool ball' };
-const lastBumpedBy: Record<number, string> = {};
 const FOUL_TEXT: Record<EightFoul, string> = {
   scratch: 'SCRATCH', miss: 'MISSED EVERY BALL', noHit: 'HIT NOTHING', wrongFirst: 'WRONG BALL FIRST', objectFirst: 'SHOT THE WRONG BALL', time: 'OUT OF TIME',
 };
