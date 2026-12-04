@@ -246,6 +246,8 @@ export class Hud {
   private colorPanel: HTMLElement;
   private colorOpen = false;
   private colorCtx: { current: number; skin: string; taken: number[]; stageIndex: number; on: On } | null = null;
+  /** The map picker: a modal of map thumbnails for the room's (first) map (yusef 2026-12-04). */
+  private mapPicker: HTMLElement;
 
   constructor(parent: HTMLElement) {
     if (isTouchDevice()) this.scheme = 'touch';
@@ -283,6 +285,12 @@ export class Hud {
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.colorOpen) { e.preventDefault(); this.closeColors(); } });
     window.addEventListener('resize', () => { if (this.colorOpen) this.placeColorPanel(); });
     this.lobbyWrap.addEventListener('scroll', () => { if (this.colorOpen) this.placeColorPanel(); }, { passive: true });
+    this.mapPicker = el('div', 'map-picker', this.lobbyWrap);
+    this.mapPicker.setAttribute('role', 'dialog');
+    this.mapPicker.setAttribute('aria-modal', 'true');
+    this.mapPicker.hidden = true;
+    this.mapPicker.addEventListener('click', (e) => { if (e.target === this.mapPicker) this.closeMapPicker(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.mapPicker.hidden) { e.preventDefault(); this.closeMapPicker(); } });
     this.net = el('div', 'net', this.root);
     this.pause = el('div', 'pause', this.root);
     this.results = el('div', 'results', this.root);
@@ -308,6 +316,7 @@ export class Hud {
   showLobby(view: LobbyView) {
     if (this.lobbyWrap.style.display !== 'flex') this.clearMatch();
     this.lobbyWrap.style.display = 'flex';
+    if (view.kind !== 'room' || !view.isHost || !(view.rules.mode === 'blitz' || view.rules.mode === 'hp')) this.closeMapPicker();
     this.join.classList.add('lobby');
     this.score.style.display = 'none';
     this.tags.forEach((p) => (p.style.display = 'none'));
@@ -451,6 +460,7 @@ export class Hud {
       if (b.dataset.id === 'controls') { this.lobbyWrap.classList.add('show-controls'); return; }
       if (b.dataset.id === 'colorpanel') { if (this.colorOpen) this.closeColors(); else this.openColors(); return; }
       if (b.dataset.id === 'customize') { this.rulesOpen = !this.rulesOpen; this.lobbyKey = ''; this.showLobby(view); return; }
+      if (b.dataset.id === 'mappicker' && view.kind === 'room') { this.openMapPicker(view); return; }
       if (b.dataset.id?.startsWith('rule-') && view.kind === 'room') { view.on('rules', JSON.stringify(nextRules(view.rules, b.dataset.id, b.dataset.slot!))); return; }
       const name = this.join.querySelector<HTMLInputElement>('input.name')?.value;
       view.on(b.dataset.id!, b.dataset.slot ?? name);
@@ -501,7 +511,7 @@ export class Hud {
       const mapField = r.mode === 'blitz' || r.mode === 'hp'
         ? `<div class="field"><span>${r.mode === 'blitz' ? 'First map' : 'Map'}</span><div class="stepper map-step">
             <button data-id="rule-map" data-slot="-1" aria-label="Previous map">‹</button>
-            <button data-id="rule-map" data-slot="1" class="value" title="Tap for the next map">${escapeHtml(mapName(r.map))}</button>
+            <button data-id="mappicker" class="value" title="Choose the map" aria-haspopup="dialog">${mapTile(r.map ?? 'random', 'mini')}<span>${escapeHtml(mapName(r.map))}</span></button>
             <button data-id="rule-map" data-slot="1" aria-label="Next map">›</button></div></div>`
         : '';
       // Blitz and HP: Teams off (every player for themselves) or on (everyone picks a team in their row).
@@ -539,6 +549,35 @@ export class Hud {
     if (host) this.stage.mount(host);
     if (!this.colorCtx || !this.join.querySelector('.color-btn')) this.closeColors();
     else if (this.colorOpen) this.renderColors();
+  }
+
+  /** The map picker: every map as a thumbnail card (Random first), the current one marked. Picking one sets it and closes. */
+  private openMapPicker(view: Extract<LobbyView, { kind: 'room' }>) {
+    const r = view.rules;
+    const ids = ['random', ...MAP_IDS];
+    this.mapPicker.setAttribute('aria-label', r.mode === 'blitz' ? 'Choose the first map' : 'Choose the map');
+    this.mapPicker.innerHTML = `<div class="sheet"><div class="map-picker-head"><p class="title">${r.mode === 'blitz' ? 'First map' : 'Map'}</p>
+      ${r.mode === 'blitz' ? '<p class="note">The series starts here; the next maps are picked at random.</p>' : ''}
+      <button class="map-picker-x" data-close aria-label="Close">✕</button></div>
+      <div class="map-grid" role="radiogroup" aria-label="Maps">${ids.map((id) =>
+        `<button data-map="${id}" role="radio" aria-checked="${id === r.map}">${mapTile(id)}<span>${escapeHtml(id === 'random' ? 'Random' : mapName(id))}</span></button>`).join('')}</div></div>`;
+    this.mapPicker.hidden = false;
+    this.mapPicker.querySelector('[data-close]')!.addEventListener('click', () => this.closeMapPicker());
+    this.mapPicker.querySelectorAll<HTMLButtonElement>('button[data-map]').forEach((b) => b.addEventListener('click', () => {
+      const map = b.dataset.map!;
+      this.closeMapPicker();
+      if (map !== view.rules.map) view.on('rules', JSON.stringify({ ...view.rules, map }));
+    }));
+    const cur = this.mapPicker.querySelector<HTMLButtonElement>('[aria-checked="true"]');
+    cur?.focus({ preventScroll: true });
+    cur?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private closeMapPicker() {
+    if (this.mapPicker.hidden) return;
+    this.mapPicker.hidden = true;
+    this.mapPicker.innerHTML = '';
+    this.join.querySelector<HTMLElement>('[data-id="mappicker"]')?.focus({ preventScroll: true });
   }
 
   private openColors() {
@@ -1207,6 +1246,11 @@ export class Hud {
 
 /** A map's small picture for the Next map button and the map list (public/maps/, made by tools/map-thumbs.cjs). */
 export const mapThumb = (id: string) => `${import.meta.env.BASE_URL}maps/${id}.jpg`;
+/** A map's picture for the pickers; Random gets a big red question mark instead. */
+function mapTile(id: string, cls = '') {
+  return id === 'random' ? `<i class="map-tile random ${cls}" aria-hidden="true">?</i>`
+    : `<img class="map-tile ${cls}" src="${mapThumb(id)}" alt="" loading="lazy" draggable="false" onerror="this.style.visibility='hidden'" />`;
+}
 
 /** Blitz standings: most games won, then most kills, then fewest deaths. */
 export function seriesOrder(sr: SeriesState, n: number): number[] {
