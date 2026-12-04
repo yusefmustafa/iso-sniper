@@ -686,30 +686,32 @@ export const venice: ThemeFn = (ctx) => {
       const k = new Kit(hull);
       if (m.kind === 'ferry') {
         // A traghetto (yusef 2026-12-04: "go for the more iconic look"; then, with the docks apart
-        // from it, "make the boat a singular color like white"): a big all-white gondola, ends
+        // from it, "a singular color like white"; then "give it its own color, but keep it Venice"): a big
+        // gondola in the classic glossy black, thin gold trim and the steel ferro, ends
         // sweeping up into the steel ferro at one end and the curl at the other, a gondolier standing
         // on each, passengers on the boards between. You board it from the fixed docks at each landing.
-        const L = m.len, beam = m.wid, top = -0.04, WHITE = 0xf2f2ee, EDGE = 0xdcdcd6, len = L + 2.3;
-        k.part(hullGeo(len, beam, 0.55, 1), WHITE, 0, WATER_Y - 0.12, 0, { mat: 'glossy' });
-        k.part(hullGeo(len - 0.3, beam - 0.2, 0.06, 1), EDGE, 0, top - 0.06, 0, { mat: 'glossy' }); // gunwale band
+        const L = m.len, beam = m.wid, top = -0.04, BLACK = 0x141418, GOLD = 0xc8a040, STEEL = 0xdcdcdc, len = L + 2.3;
+        k.part(hullGeo(len, beam, 0.55, 1), BLACK, 0, WATER_Y - 0.12, 0, { mat: 'glossy' });
+        k.part(hullGeo(len - 0.3, beam - 0.2, 0.06, 1), 0x1c1c22, 0, top - 0.06, 0, { mat: 'glossy' }); // the gunwale band
         // The boards passengers stand on.
         const planks = 8;
-        for (let i = 0; i < planks; i++) k.box(0, top - 0.08, -beam / 2 + 0.25 + (i + 0.5) * ((beam - 0.5) / planks), L, 0.08, (beam - 0.5) / planks - 0.03, shade(WHITE, 0.94 + (i % 2) * 0.05), { mat: 'satin' });
+        for (let i = 0; i < planks; i++) k.box(0, top - 0.08, -beam / 2 + 0.25 + (i + 0.5) * ((beam - 0.5) / planks), L, 0.08, (beam - 0.5) / planks - 0.03, shade(0x26262c, 0.94 + (i % 2) * 0.08), { mat: 'satin' });
         // The ends rise in a long sweep (beyond the boards: you can't walk there).
         for (const e of [-1, 1]) for (let i = 0; i < 9; i++) {
           const u = i / 8, x = e * (L / 2 + u * 1.2), y = top - 0.1 + u * u * 1.1, w = (beam - 0.4) * (1 - u * 0.85);
-          k.box(x, y, 0, 0.18, 0.24, Math.max(0.12, w), WHITE, { mat: 'glossy' });
+          k.box(x, y, 0, 0.18, 0.24, Math.max(0.12, w), BLACK, { mat: 'glossy' });
         }
         // The ferro at the bow: the comb of six teeth under a rounded blade. A small curl at the stern.
         const fx = L / 2 + 1.25;
-        k.box(fx, top + 0.85, 0, 0.12, 0.9, 0.06, WHITE, { mat: 'glossy' });
-        k.sphere(fx + 0.05, top + 1.8, 0, 0.16, WHITE, { seg: 8, sy: 1.3, mat: 'glossy' });
-        for (let i = 0; i < 6; i++) k.box(fx + 0.12, top + 0.95 + i * 0.12, 0, 0.26, 0.05, 0.06, WHITE, { mat: 'glossy', shadow: false });
-        k.part(new THREE.TorusGeometry(0.16, 0.05, 6, 10, Math.PI * 1.4), WHITE, -fx, top + 1.2, 0, { mat: 'glossy' });
-        // Raised rails on the gunwales and benches along the sides, all the same white.
+        k.box(fx, top + 0.85, 0, 0.12, 0.9, 0.06, STEEL, { mat: 'metal' });
+        k.sphere(fx + 0.05, top + 1.8, 0, 0.16, STEEL, { seg: 8, sy: 1.3, mat: 'metal' });
+        for (let i = 0; i < 6; i++) k.box(fx + 0.12, top + 0.95 + i * 0.12, 0, 0.26, 0.05, 0.06, STEEL, { mat: 'metal', shadow: false });
+        k.part(new THREE.TorusGeometry(0.16, 0.05, 6, 10, Math.PI * 1.4), BLACK, -fx, top + 1.2, 0, { mat: 'glossy' });
+        // Raised black rails with a gold cap on the gunwales, black benches along the sides.
         for (const sz of [-1, 1]) {
-          k.box(0, top, sz * (beam / 2 - 0.18), L * 0.5, 0.3, 0.14, EDGE, { mat: 'glossy' });
-          for (const ex of [-1, 1]) k.box(ex * (L / 2 - 0.6), top, sz * (beam / 2 - 0.3), 0.9, 0.36, 0.34, EDGE, { mat: 'satin' });
+          k.box(0, top, sz * (beam / 2 - 0.18), L * 0.5, 0.3, 0.14, BLACK, { mat: 'glossy' });
+          k.box(0, top + 0.3, sz * (beam / 2 - 0.18), L * 0.5, 0.03, 0.15, GOLD, { mat: 'metal', shadow: false });
+          for (const ex of [-1, 1]) k.box(ex * (L / 2 - 0.6), top, sz * (beam / 2 - 0.3), 0.9, 0.36, 0.34, BLACK, { mat: 'satin' });
         }
         // A gondolier on each end, in the striped shirt and straw boater, leaning on a long oar.
         for (const e of [-1, 1]) {
@@ -734,20 +736,20 @@ export const venice: ThemeFn = (ctx) => {
         return outer;
       }
       if (m.kind === 'cabin') {
-        // The felze: the gondola's little cabin, in the boat's white, with a rounded roof and small
-        // windows (the cover that rides along).
-        const top = m.h, F = 0xf2f2ee, T = 0xdcdcd6;
+        // The felze: the gondola's little cabin, black like the boat, with a rounded roof, small
+        // windows and thin gold trim (the cover that rides along).
+        const top = m.h, F = 0x16161c, T = 0xc8a040;
         k.box(0, 0, 0, m.len, top - 0.4, m.wid, F, { mat: 'satin' });
         k.part(new THREE.CylinderGeometry(m.wid / 2, m.wid / 2, m.len, 16), F, 0, top - 0.4, 0, { rz: Math.PI / 2, mat: 'satin' }); // the rounded roof (its lower half sits in the box)
         for (const sz of [-1, 1]) for (let i = 0; i < 2; i++) {
-          k.box(-m.len / 4 + i * (m.len / 2), top - 1.0, sz * (m.wid / 2 + 0.01), 0.5, 0.36, 0.02, 0x9ab4c4, { mat: 'glossy', shadow: false });
-          k.box(-m.len / 4 + i * (m.len / 2), top - 1.04, sz * (m.wid / 2 + 0.015), 0.6, 0.04, 0.02, T, { mat: 'satin', shadow: false });
+          k.box(-m.len / 4 + i * (m.len / 2), top - 1.0, sz * (m.wid / 2 + 0.01), 0.5, 0.36, 0.02, 0x3a4a58, { mat: 'glossy', shadow: false });
+          k.box(-m.len / 4 + i * (m.len / 2), top - 1.04, sz * (m.wid / 2 + 0.015), 0.6, 0.04, 0.02, T, { mat: 'metal', shadow: false });
         }
         for (const e of [-1, 1]) {
-          k.box(e * (m.len / 2 + 0.01), 0.3, 0, 0.02, top - 0.9, m.wid * 0.5, T, { shadow: false }); // the door
-          k.box(e * (m.len / 2 + 0.015), top - 0.5, 0, 0.02, 0.06, m.wid, T, { mat: 'satin', shadow: false });
+          k.box(e * (m.len / 2 + 0.01), 0.3, 0, 0.02, top - 0.9, m.wid * 0.5, 0x2a1a1a, { shadow: false }); // the door
+          k.box(e * (m.len / 2 + 0.015), top - 0.5, 0, 0.02, 0.06, m.wid, T, { mat: 'metal', shadow: false });
         }
-        for (const sz of [-1, 1]) k.box(0, top - 0.44, sz * (m.wid / 2 + 0.02), m.len + 0.04, 0.05, 0.03, T, { mat: 'satin', shadow: false });
+        for (const sz of [-1, 1]) k.box(0, top - 0.44, sz * (m.wid / 2 + 0.02), m.len + 0.04, 0.05, 0.03, T, { mat: 'metal', shadow: false });
         k.sphere(0, top + 0.32, 0, 0.09, T, { seg: 8, mat: 'metal' });
         k.flush();
         ferry.push({ obj: outer, hull, wakes: [], m });
