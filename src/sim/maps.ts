@@ -1157,8 +1157,8 @@ const HEIST: MapDef = {
  * the only ways across, so the campi join in a ring. Each campo has its own landmark: the winged
  * lion, a Carnival mask stall, the well, a gelato cart, a fruit stall, a newsstand.
  *
- * A ferry plies the Grand Canal between its bridges, through the crossing: as wide as the canal, so
- * you can step on from either bank and ride it across (VENICE_FERRY). Turned 180 degrees about the middle.
+ * A ferry plies the Grand Canal between its bridges, through the crossing: board it from the small
+ * docks at either landing and ride it across (VENICE_FERRY). Turned 180 degrees about the middle.
  */
 export const VENICE = {
   width: 40, depth: 26,
@@ -1173,8 +1173,25 @@ export const VENICE_BRIDGES: { x: number; z: number; w: number; d: number; along
   ...[-1, 1].map((s) => ({ x: s * VENICE.bridgeX, z: 0, w: 2 * VENICE.bridgeHalf, d: 2 * VENICE.canal, along: 'z' as const })),
   ...[-1, 1].map((s) => ({ x: 0, z: s * VENICE.bridgeZ, w: 2 * VENICE.rio, d: 2 * VENICE.bridgeHalf, along: 'x' as const })),
 ];
+/**
+ * The ferry (yusef 2026-12-04: "make it bigger and you can get on it, it just moves you across";
+ * "go for the more iconic look": a traghetto, a big gondola; then "keep the wooden part stationary
+ * so the boat leaves and goes between them... a point of entry. Then you're stuck on the boat till
+ * it reaches the other side"). Narrower than the Grand Canal, so open water runs down both its
+ * sides; a small wooden dock juts out from each bank at each landing (x = +-dock) to meet it. Walk
+ * out onto a dock and step aboard while it waits (3 s); once it pulls away you ride it the whole
+ * crossing (5 s, through the crossing: 16 s a round trip) and step off onto the far landing's docks.
+ * A small felze (the gondola's black cabin) in the middle is cover that rides along; the deck
+ * itself is floor, not cover. The gondola's tips stop just short of the bridges.
+ */
+export const VENICE_FERRY = { dock: 6.6, wait: 180, cruise: 300, len: 5.6, beam: 3.6, pier: 2.6, cabin: { len: 2.4, wid: 1.2, h: 1.8 } };
+const VF = VENICE_FERRY, VF_PERIOD = 2 * (VF.wait + VF.cruise);
+/** The fixed wooden docks, two at each landing (one from each bank), reaching from the bank to the moored boat's side. */
+export const VENICE_PIERS: Box[] = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => ({
+  x: sx * VF.dock, z: sz * (VF.beam / 2 + VENICE.canal) / 2, w: VF.pier, d: VENICE.canal - VF.beam / 2, h: 0, kind: 'pier',
+})));
 /** The water, as drops: the Grand Canal in three pieces (the middle one takes in the crossing), the rio's four arms. */
-const veniceWater: Box[] = (() => {
+export const VENICE_WATER: Box[] = (() => {
   const V = VENICE, hx = V.width / 2, hz = V.depth / 2, bx0 = V.bridgeX - V.bridgeHalf, bx1 = V.bridgeX + V.bridgeHalf;
   const bz0 = V.bridgeZ - V.bridgeHalf, bz1 = V.bridgeZ + V.bridgeHalf;
   const r = (x0: number, x1: number, z0: number, z1: number, kind: string): Box => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, h: 0, kind });
@@ -1183,22 +1200,26 @@ const veniceWater: Box[] = (() => {
     r(-V.rio, V.rio, -hz, -bz1, 'rio'), r(-V.rio, V.rio, -bz0, -V.canal, 'rio'), r(-V.rio, V.rio, V.canal, bz0, 'rio'), r(-V.rio, V.rio, bz1, hz, 'rio'),
   ];
 })();
-/**
- * The ferry (yusef 2026-12-04: "make it bigger and you can get on it, it just moves you across";
- * then "go for the more iconic look": a traghetto, a big gondola with boarding planks): a deck as
- * wide as the Grand Canal, so its sides touch both banks the whole way. Step on
- * from either bank, ride it through the crossing, step off on the far side. It waits 3 s at each
- * landing (x = +-dock; the gondola's tips stop just short of the bridges) and crosses in 5 s: 16 s a round trip. A small
- * felze (the gondola's black cabin) in the middle is cover that rides along; the deck itself is floor, not cover.
- */
-export const VENICE_FERRY = { dock: 6.6, wait: 180, cruise: 300, len: 5.6, cabin: { len: 2.4, wid: 1.4, h: 1.8 } };
-const VF = VENICE_FERRY, VF_PERIOD = 2 * (VF.wait + VF.cruise);
+/** A drop less a rectangle: up to four drops round it. */
+function cutRect(h: Box, r: Box): Box[] {
+  const hx0 = h.x - h.w / 2, hx1 = h.x + h.w / 2, hz0 = h.z - h.d / 2, hz1 = h.z + h.d / 2;
+  const rx0 = r.x - r.w / 2, rx1 = r.x + r.w / 2, rz0 = r.z - r.d / 2, rz1 = r.z + r.d / 2;
+  if (rx0 >= hx1 || rx1 <= hx0 || rz0 >= hz1 || rz1 <= hz0) return [h];
+  const out: Box[] = [];
+  const add = (x0: number, x1: number, z0: number, z1: number) => { if (x1 - x0 > 1e-6 && z1 - z0 > 1e-6) out.push({ ...h, x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 }); };
+  add(hx0, rx0, hz0, hz1); add(rx1, hx1, hz0, hz1);
+  const cx0 = Math.max(hx0, rx0), cx1 = Math.min(hx1, rx1);
+  add(cx0, cx1, hz0, rz0); add(cx0, cx1, rz1, hz1);
+  return out;
+}
+/** The drops the sim uses: the water less the docks (you can walk out on those). */
+const veniceWater: Box[] = VENICE_PIERS.reduce((hs, p) => hs.flatMap((h) => cutRect(h, p)), VENICE_WATER);
 const ferryKeys = [
   { t: 0, x: -VF.dock, z: 0 }, { t: VF.wait, x: -VF.dock, z: 0 },
   { t: VF.wait + VF.cruise, x: VF.dock, z: 0 }, { t: 2 * VF.wait + VF.cruise, x: VF.dock, z: 0 },
 ];
 export const VENICE_FERRY_MOVER: MoverDef = {
-  kind: 'ferry', len: VF.len, wid: 2 * VENICE.canal, h: 0, closed: true, path: [], variant: 0, harmless: true, ghost: true, raft: true,
+  kind: 'ferry', len: VF.len, wid: VF.beam, h: 0, closed: true, path: [], variant: 0, harmless: true, ghost: true, raft: true,
   period: VF_PERIOD, offset: 0, keys: ferryKeys,
   // Two toots as it pulls away from each landing.
   sounds: [{ t: VF.wait - 20, what: 'boatHorn' }, { t: 2 * VF.wait + VF.cruise - 20, what: 'boatHorn' }],

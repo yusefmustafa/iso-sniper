@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { moverAt } from '../../sim/arena';
 import type { Box, MoverDef } from '../../sim/types';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { VENICE, VENICE_BRIDGES } from '../../sim/maps';
+import { VENICE, VENICE_BRIDGES, VENICE_PIERS, VENICE_WATER } from '../../sim/maps';
 import { canvasTex, css, glowSprite, Kit, rng, speckle } from './kit';
 import { shade } from './props';
 import type { ThemeFn } from './theme';
@@ -305,7 +305,9 @@ function palazzi(k: Kit, x0: number, z0: number, x1: number, z1: number, seed: n
 export const venice: ThemeFn = (ctx) => {
   const { arena, kit, group, low } = ctx;
   const W = arena.width, D = arena.depth, hx = W / 2, hz = D / 2, sc = W / VENICE.width;
-  const water = (arena.holes ?? []).filter((h) => h.kind === 'canal' || h.kind === 'rio');
+  // The water whole (the sim's drops have the docks cut out of them; the docks are drawn on top).
+  const sw0 = arena.width / VENICE.width;
+  const water = VENICE_WATER.map((h) => ({ ...h, x: h.x * sw0, z: h.z * sw0, w: h.w * sw0, d: h.d * sw0 }));
   const cz = VENICE.canal * sc, rx = VENICE.rio * sc; // the Grand Canal's and the rio's half widths
   const bridges = VENICE_BRIDGES.map((b) => ({ ...b, x: b.x * sc, z: b.z * sc, w: b.w * sc, d: b.d * sc }));
   const wet = (x: number, z: number) => water.some((h) => Math.abs(x - h.x) < h.w / 2 && Math.abs(z - h.z) < h.d / 2);
@@ -549,6 +551,26 @@ export const venice: ThemeFn = (ctx) => {
   tall('gelato', gelato, 1.4);
   tall('kiosk', kiosk, 0);
 
+  // The ferry docks (yusef 2026-12-04: "keep the wooden part stationary so the boat leaves and goes
+  // between them... a point of entry"): a small timber jetty from each bank at each landing, on
+  // piles, with a yellow edge where you step aboard and a lamp-topped mooring post either side.
+  for (const pr of VENICE_PIERS) {
+    const x = pr.x * sc, z = pr.z * sc, w = pr.w * sc, d = pr.d * sc, sz = Math.sign(z);
+    const zIn = z - sz * d / 2, zOut = z + sz * d / 2 + 0.35; // boat side, and a little over the kerb
+    const zc = (zIn + zOut) / 2, dd = Math.abs(zOut - zIn), top = -0.02;
+    kit.box(x, top - 0.12, zc, w, 0.12, dd, 0x8a5e36, { mat: 'satin' });
+    for (let i = 0; i < 7; i++) kit.box(x - w / 2 + (i + 0.5) * (w / 7), top - 0.004, zc, 0.03, 0.01, dd, 0x5a3c22, { shadow: false });
+    kit.box(x, top - 0.002, zIn + sz * 0.06, w, 0.012, 0.12, 0xf4c020, { shadow: false }); // step aboard here
+    for (const ex of [-1, 1]) {
+      kit.box(x + ex * (w / 2 - 0.12), top - 0.12, zc, 0.12, 0.14, dd, 0x5a3c22, { mat: 'satin' }); // side beams
+      for (const f of [0.15, 0.85]) kit.cyl(x + ex * (w / 2 + 0.12), WATER_Y - 0.4, zIn + sz * dd * f, 0.12, -WATER_Y + 0.38, 0x4a3220, { seg: 8, mat: 'satin' }); // piles
+      // A striped mooring post on the outer corner, a lantern on top.
+      const px = x + ex * (w / 2 + 0.25), pz = zIn + sz * 0.1;
+      for (let i = 0; i < 4; i++) kit.cyl(px, WATER_Y + i * 0.35, pz, 0.09, 0.35, i % 2 ? ISTRIA : 0x1a3a8a, { seg: 10, mat: 'satin' });
+      kit.cyl(px, WATER_Y + 1.4, pz, 0.12, 0.06, 0x2a2a2a, { seg: 10, mat: 'metal' });
+    }
+  }
+
   // Gondolas moored at the poles, along the quay and in the rio; one rowing along the lagoon.
   const boats: { obj: THREE.Group; ph: number; drift?: { x0: number; x1: number; z: number; sp: number } }[] = [];
   const addGondola = (x: number, z: number, ry: number, oarsman: boolean, drift?: { x0: number; x1: number; z: number; sp: number }, cushion?: number) => {
@@ -665,9 +687,8 @@ export const venice: ThemeFn = (ctx) => {
       if (m.kind === 'ferry') {
         // A traghetto (yusef 2026-12-04: "go for the more iconic look"): a big black gondola, ends
         // sweeping up into the steel ferro at one end and the curl at the other, a gondolier standing
-        // on each, passengers on the boards between. Wide boarding planks fold out from both sides
-        // to the quays, so it's plain where you step on and off.
-        const L = m.len, B = m.wid, beam = 3.0, top = -0.04, BLACK = 0x121216, len = L + 2.3;
+        // on each, passengers on the boards between. You board it from the fixed docks at each landing.
+        const L = m.len, beam = m.wid, top = -0.04, BLACK = 0x121216, len = L + 2.3;
         k.part(hullGeo(len, beam, 0.55, 1), BLACK, 0, WATER_Y - 0.12, 0, { mat: 'glossy' });
         k.part(hullGeo(len - 0.3, beam - 0.2, 0.06, 1), 0x2a2a30, 0, top - 0.06, 0, { mat: 'glossy' }); // black gunwale band
         // The boards passengers stand on.
@@ -699,13 +720,6 @@ export const venice: ThemeFn = (ctx) => {
           k.cyl(x, y + 1.53, 0, 0.16, 0.11, 0xe8d08a, { seg: 12 });
           k.cyl(x, y + 1.55, 0, 0.165, 0.035, 0xc8202a, { seg: 12, shadow: false });
           k.part(new THREE.CylinderGeometry(0.03, 0.03, 3.6, 6), 0xc8a878, x - e * 0.4, y + 0.9, 0.9, { rx: 0.6, rz: e * 0.35, mat: 'satin' });
-        }
-        // Boarding planks folding out to both quays, the full length of the boards, with lit edges.
-        for (const sz of [-1, 1]) {
-          const z0 = beam / 2 - 0.1, z1 = B / 2 + 0.05, zc = sz * (z0 + z1) / 2;
-          k.box(0, top - 0.06, zc, L - 0.2, 0.06, z1 - z0, 0xa87a4a, { mat: 'satin' });
-          for (let x = -L / 2 + 0.3; x < L / 2 - 0.2; x += 0.45) k.box(x, top - 0.005, zc, 0.04, 0.01, z1 - z0, 0x6a4a2a, { shadow: false });
-          k.box(0, top - 0.001, sz * (z1 - 0.06), L - 0.2, 0.012, 0.1, 0xf4c020, { shadow: false });
         }
         k.flush();
         const wakes = [-1, 1].map((e) => {
