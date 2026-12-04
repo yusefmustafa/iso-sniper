@@ -276,7 +276,6 @@ const roomFromHash = () => { const h = location.hash.slice(1); return parseCode(
 const HOST_WAIT_MS = 20000;
 /** The room this tab created (kept for a reload), or null; storage can be blocked (privacy settings), so never throw. */
 const createdRoom = () => { try { return sessionStorage.getItem('snipefight:created'); } catch { return null; } };
-const linkFor = (room: string) => `${location.origin}${location.pathname}${location.search}#${room}`;
 /** The link to send: snipefight.com/N/#room, where N is how many are in the room now (1..5). Link previews
  *  never see the #room part, so the path picks the card ("N/6 players joined"); public/N/ goes straight on to the game. */
 const shareLinkFor = (room: string, joined: number) => {
@@ -397,7 +396,7 @@ function onLobby(id: string, value?: string) {
 function roomView(s: LobbyState): LobbyView {
   const copied = lobby.kind === 'room' ? lobby.copied : false;
   return {
-    kind: 'room', link: roomId ? linkFor(roomId) : null, code: roomId, local: s.local, slots: s.slots, hostFound: s.hostFound,
+    kind: 'room', link: roomId ? shareLinkFor(roomId, s.slots.filter(Boolean).length) : null, code: roomId, local: s.local, slots: s.slots, hostFound: s.hostFound,
     isHost: !!room?.isHost, canStart: !!room?.canStart, nameTaken: s.nameTaken, name: myName, copied, message: roomMessage, on: onLobby,
     photos: s.slots.map((x) => (x && !x.bot ? photos?.get(x.peer) ?? null : null)), rules: s.rules,
   };
