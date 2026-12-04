@@ -561,6 +561,8 @@ window.addEventListener('pointerup', (e) => {
 });
 
 // Sticks and touch lock onto the player you point at (input/lockOn.ts). Mouse aim never does.
+/** F2 "Touch lock trail": seconds the always-on touch lock takes to catch up with a moving target. */
+const LOCK_TRAIL: Record<string, number> = { off: 0, light: 0.05, normal: 0.08, strong: 0.13 };
 lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   if (settings.lockOn !== 'on' || mode === 'lobby') { lockHook.lock.clear(); return null; }
   if (laser) return null; // the laser is aimed by hand; the lock waits
@@ -576,6 +578,7 @@ lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   // Touch hip fire is always locked onto someone (F2 "Touch hip lock"). In the Practice Range the
   // pop-up targets are lockable too, for touch and controllers alike, and so is the Lab's mutant.
   const always = touchHip && settings.touchLock === 'always';
+  lockHook.lock.trail = LOCK_TRAIL[settings.touchLockTrail] ?? 0;
   for (const t of state.sandbox?.targets ?? []) players.push({ x: targetX(t, state.tick), z: t.z, alive: t.down === 0, minor: true });
   // The Lab's mutant, once it's out: a full target (it can be shot down, and it's the biggest threat around).
   if (state.beast) players.push({ x: state.beast.x, z: state.beast.z, alive: state.beast.phase === 2 });

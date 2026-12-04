@@ -38,6 +38,13 @@ export class LockOn {
   /** Where the lock last was while its target was up: after a kill the always-on lock moves to
    * whoever is nearest this spot (where your crosshair was), not nearest you. */
   private last: { x: number; z: number } | null = null;
+  /**
+   * Always-on lock only: seconds the aim point takes to catch up with the target (0 = dead on). It chases
+   * them like a hand would, so a target moving across you is aimed a little behind (walk 4.7 m/s x 0.08 s
+   * = 0.38 m). Touch hip fire was hitting far more than a mouse at the same range (yusef 2026-12-04).
+   */
+  trail = 0;
+  private chase: { x: number; z: number; at: number } | null = null;
 
   /**
    * Call once per tick. `stickAim` is where the stick points (world angle), or null while it is
@@ -87,9 +94,22 @@ export class LockOn {
       });
       if (best !== null) this.target = best;
     }
-    if (this.target === null || !players[this.target].alive || near(this.target)) return null;
+    if (this.target === null || !players[this.target].alive || near(this.target)) { this.chase = null; return null; }
     const t = players[this.target];
-    return aimThrough(pos.x, pos.z, t.x, t.z);
+    const c = this.follow(t);
+    // Too close to aim through the chase point sensibly: straight at them.
+    if (Math.hypot(c.x - pos.x, c.z - pos.z) <= 0.6) return aimThrough(pos.x, pos.z, t.x, t.z);
+    return aimThrough(pos.x, pos.z, c.x, c.z);
+  }
+
+  /** Move the chase point toward the target (see `trail`). Switching targets swings it over from where it was. */
+  private follow(t: { x: number; z: number }): { x: number; z: number } {
+    const now = performance.now();
+    if (this.trail <= 0 || !this.chase) { this.chase = { x: t.x, z: t.z, at: now }; return this.chase; }
+    const dt = Math.min(0.1, Math.max(0, (now - this.chase.at) / 1000));
+    const k = 1 - Math.exp(-dt / this.trail);
+    this.chase = { x: this.chase.x + (t.x - this.chase.x) * k, z: this.chase.z + (t.z - this.chase.z) * k, at: now };
+    return this.chase;
   }
 
   private pointed(me: number, pos: { x: number; z: number }, stickAim: number | null, players: LockTarget[]): number | null {
@@ -132,7 +152,7 @@ export class LockOn {
     return aimThrough(pos.x, pos.z, t.x, t.z);
   }
 
-  clear() { this.target = null; this.pos = null; this.last = null; }
+  clear() { this.target = null; this.pos = null; this.last = null; this.chase = null; }
 }
 
 /** The game sets this: it knows where everyone is. Touch and controllers call it each tick. */

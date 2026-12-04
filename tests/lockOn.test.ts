@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LockOn } from '../src/input/lockOn';
 import { aimThrough } from '../src/sim/sim';
 
@@ -94,6 +94,24 @@ describe('lock-on edge cases', () => {
   });
 
   describe('always on (touch hip fire)', () => {
+    it('with a trail, aims behind a target running across you and settles on one that stops', () => {
+      let now = 1000;
+      const spy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+      const me = P(0, 0), l = new LockOn();
+      l.trail = 0.08;
+      let x = 0;
+      l.update(0, me, null, [me, P(x, 10)], true);
+      // Walking speed across the line of fire for a second, 60 updates a second.
+      let aim = 0;
+      for (let i = 0; i < 60; i++) { now += 1000 / 60; x += 4.725 / 60; aim = l.update(0, me, null, [me, P(x, 10)], true)!; }
+      const behind = aimThrough(0, 0, x - 0.3, 10), dead = aimThrough(0, 0, x, 10);
+      expect(Math.abs(aim - dead)).toBeGreaterThan(Math.abs(aim - behind)); // trailing by ~0.38 m
+      // They stop: the aim catches up.
+      for (let i = 0; i < 60; i++) { now += 1000 / 60; aim = l.update(0, me, null, [me, P(x, 10)], true)!; }
+      expect(aim).toBeCloseTo(aimThrough(0, 0, x, 10), 4);
+      spy.mockRestore();
+    });
+
     it('locks the nearest player with no stick at all', () => {
       const me = P(0, 0), l = new LockOn();
       expect(l.update(0, me, null, [me, P(-12, 0), P(5, 5)], true)).toBeCloseTo(aimThrough(0, 0, 5, 5));

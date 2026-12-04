@@ -63,6 +63,8 @@ export interface Settings {
   lockOn: 'on' | 'off';
   /** Dev: touch hip fire. 'always': always locked onto someone, the stick only nudges it to another. 'point': locks only when you point at someone (the controller way). */
   touchLock: 'always' | 'point';
+  /** Dev: how far the always-on touch hip lock trails a moving target (yusef 2026-12-04: touch hip fire was more accurate than a mouse). */
+  touchLockTrail: 'off' | 'light' | 'normal' | 'strong';
   /** Touch controls only: while aiming, the laser is pulled a little toward a player it nearly covers. */
   laserAssist: 'on' | 'off';
   touchAimFrom: 'crosshair' | 'spread';
@@ -125,7 +127,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -271,6 +273,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'touchLock', label: 'Touch hip lock', dev: true,
     hint: 'Phones and tablets, hip fire. Always: you are always locked onto someone (the nearest player to start); push the SHOOT stick toward someone else to move the lock onto them. On point: the controller way, it locks only when you point the stick at someone.',
     options: [{ value: 'always', label: 'Always' }, { value: 'point', label: 'On point' }],
+  },
+  {
+    key: 'touchLockTrail', label: 'Touch lock trail', dev: true,
+    hint: 'Phones and tablets, hip fire with the always-on lock. The lock chases a moving target instead of sitting dead on them, so shots at someone running across you can land behind them, like a mouse player who doesn\'t lead. Standing targets are unchanged. Behind a walking target by about: Light 0.25 m, Normal 0.4 m (default), Strong 0.6 m; double that at a sprint. Off: dead centre every frame (the old way).',
+    options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
   },
   {
     key: 'cameraView', label: 'Camera view', dev: true,
