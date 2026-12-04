@@ -168,6 +168,12 @@ export class TouchControls implements InputDevice {
    * the slow Aim walk on while you moved with the other thumb).
    */
   private reconcile(e: TouchEvent) {
+    // Only when a lift really went missing: fewer fingers were already down than sticks are held. Otherwise every
+    // held stick still has its finger, wherever we last saw it (yusef 2026-12-04, Heist: when the lasers came on and
+    // he tapped ROLL, a fast-moving left thumb was judged too far from its stale spot and the move stick let go).
+    const before = e.touches.length - e.changedTouches.length;
+    const held = [this.move, this.fire, this.ads].filter((st) => st.id !== null).length;
+    if (before >= held) return;
     const near = (s: Stick) => { for (const t of Array.from(e.touches)) if (Math.hypot(t.clientX - s.x, t.clientY - s.y) < RECONCILE_PX) return true; return false; };
     if (this.move.id !== null && !near(this.move)) { this.move.id = null; this.moveEl.classList.remove('on'); }
     for (const [s, b] of [[this.fire, this.fireEl], [this.ads, this.adsEl]] as const) {
