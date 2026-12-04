@@ -35,6 +35,8 @@ export interface MapDef {
   powerDrops?: boolean;
   /** Practice: where you stand. The power-up pads run in a row from here (see practicePads). */
   practice?: { x: number; z: number };
+  /** Practice: how far ahead of you the first dummy stands (default 8 m), for a map whose movers drive past 8 m. */
+  dummyAhead?: number;
   /** How the two halves match up: turned 180 degrees (default), or mirrored across x = 0 or z = 0. */
   symmetry?: 'rot' | 'mirrorX' | 'mirrorZ';
   /** With BIG_FROM or more players the whole map grows by this much each way (default BIG_SCALE). */
