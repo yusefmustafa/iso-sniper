@@ -17,7 +17,7 @@ const BOTS = +(process.env.BOTS || 5);
   await p.goto(URL);
   await p.waitForTimeout(3000);
   await p.evaluate(() => { const R = window.__snipe.renderer; if ('qualityStep' in R) R.qualityStep = null; });
-  const ids = process.argv.slice(2).length ? process.argv.slice(2) : ['range', 'barn', 'highrise', 'mansion'];
+  const ids = process.argv.slice(2).length ? process.argv.slice(2) : ['range', 'west', 'highrise', 'mansion'];
   const out = {};
   for (const id of ids) {
     await p.evaluate(({ id, bots }) => { const S = window.__snipe; S.practiceMap(id); S.spawnBots(bots); }, { id, bots: BOTS });

@@ -720,7 +720,7 @@ const templePonds: Box[] = [-1, 1].flatMap((s) => {
 });
 
 const TEMPLE: MapDef = {
-  id: 'temple', name: 'Temple', width: 46, depth: 32, symmetry: 'mirrorZ',
+  id: 'temple', name: 'Sakura', width: 46, depth: 32, symmetry: 'mirrorZ',
   boxes: sym([
     // The back: the purification fountain's pavilion on the lane, stone lanterns, the bell tower.
     { x: -17, z: 0, w: 2.6, d: 2.2, h: 2.4, kind: 'chozuya' },

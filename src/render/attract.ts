@@ -15,7 +15,7 @@ import { MAPS } from '../sim/arena';
  * Data Saver keeps the poster; so does a browser that refuses to autoplay (e.g. iOS Low Power Mode).
  * `?attract=off` turns it off (main.ts), `?attract=still` shows only the poster.
  */
-const CLIPS = ['range', 'barn', 'highrise', 'concert', 'airport', 'diner', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', ...DEV_ONLY_MAPS]; // a map still in dev builds only has its clip in dev builds only
+const CLIPS = ['range', 'highrise', 'airport', 'diner', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', ...DEV_ONLY_MAPS]; // a map still in dev builds only has its clip in dev builds only
 type Connection = { saveData?: boolean; effectiveType?: string; downlink?: number };
 /**
  * Desktops and big screens get the sharp 1080p set (~2.2 Mbps); phones, Data Saver and slow

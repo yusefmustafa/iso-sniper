@@ -34,7 +34,8 @@ const staticArena = (id: string) => { const a = defaultArena(4, id); a.boxes = a
 describe('maps', () => {
   it('every pickable map exists, in the rules list', () => {
     expect(MAP_ORDER.map((m) => m.id)).toEqual([...MAP_IDS]);
-    expect(cleanRules({ map: 'barn' }).map).toBe('barn');
+    expect(cleanRules({ map: 'west' }).map).toBe('west');
+    expect(cleanRules({ map: 'barn' }).map).not.toBe('barn'); // removed from play (yusef 2026-12-04)
     expect(cleanRules({ map: 'nope' }).map).toBe('range');
     expect(cleanRules({ map: 'random' }).map).toBe('random');
     expect(MAP_IDS).toContain(pickMap('random', 123));
