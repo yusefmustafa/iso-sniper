@@ -14,9 +14,8 @@ import type { ThemeFn } from './theme';
  *
  * The laser is a fence of three thick, hot red beams at shin, hip and chest height, from the pylon
  * out both ways to where a wall or cover stops it, a red dot where each lands. Nothing like the
- * Tripwire power-up's single thin line in a player's colour. Before it powers on it flickers faint
- * and the floor it's about to sweep glows red (both wedges, from where it is to where it'll stop);
- * while it's on the vault light goes red and that glow shrinks ahead of it.
+ * Tripwire power-up's single thin line in a player's colour. Before it powers on it flickers faint;
+ * while it's on the vault light goes red. No red on the floor (yusef 2026-12-04: it read as confusing).
  */
 
 const STEEL = 0x8a929c, STEEL_D = 0x3a4048, STEEL_DD = 0x23272d, GOLD = 0xe8b830, CASH = 0x6a9a5a, RED = 0xff2a2a;
@@ -130,26 +129,6 @@ export const heist: ThemeFn = (ctx) => {
   group.add(floorMesh(W, D, tex, 0xffffff, 0.45));
   group.add(floorMesh(300, 300, canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#16181c'; g.fillRect(0, 0, w, h); }, [60, 60]), 0xffffff, 0.8, -0.03));
 
-  // The swept floor: a shader on a floor-sized plane lights up the wedges the laser will cover.
-  const sweepMat = new THREE.ShaderMaterial({
-    uniforms: { uA: { value: 0 }, uLen: { value: 0 }, uAlpha: { value: 0 }, uTime: { value: 0 } },
-    vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `uniform float uA; uniform float uLen; uniform float uAlpha; uniform float uTime; varying vec2 vP;
-      void main(){
-        float r = length(vP); if (r < 1.2) discard;
-        float a = atan(-vP.y, vP.x); // plane is rotated to the floor: its +y is world -z
-        float rel = mod(a - uA, 3.14159265);
-        if (rel > uLen) discard;
-        float edge = 1.0 - smoothstep(0.0, 0.12, uLen - rel); // brighter where it stops
-        float stripe = 0.5 + 0.5 * sin((rel * r) * 3.0 - uTime * 4.0);
-        gl_FragColor = vec4(1.0, 0.12, 0.08, uAlpha * (0.35 + 0.25 * stripe + 0.4 * edge));
-      }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  });
-  const sweep = new THREE.Mesh(new THREE.PlaneGeometry(W, D), sweepMat);
-  sweep.rotation.x = -Math.PI / 2; sweep.position.y = 0.02; sweep.renderOrder = 3;
-  group.add(sweep);
-
   // ---------------------------------------------------------------- walls
   const wallH = 5.4, backZ = -hz - 0.3, leftX = -hx - 0.3;
   const panel = canvasTex(256, 256, (g, w, h) => {
@@ -244,8 +223,6 @@ export const heist: ThemeFn = (ctx) => {
     group.add(core, glow, dot);
     beams.push({ core, glow, dot, y });
   }
-  const floorGlow = lightPool(0, 0, 1, RED, 0.0);
-  group.add(floorGlow);
 
   let redK = 0;
   const clockOf = (f: { movers?: MoverDef[] }) => f.movers?.find((m) => m.kind === 'laserhub') ?? hubM;
@@ -278,15 +255,6 @@ export const heist: ThemeFn = (ctx) => {
       coreMat.opacity = on ? 1 : flick * 0.8;
       glowMat.opacity = on ? 0.55 + Math.sin(f.time * 17) * 0.06 : flick * 0.35;
       lensMat.color.setHex(on ? 0xff4040 : warn ? (flick > 0.2 ? 0xff3030 : 0x501010) : 0x501010);
-      floorGlow.visible = on;
-      if (on) { floorGlow.scale.setScalar(2.6); (floorGlow.material as THREE.MeshBasicMaterial).opacity = 0.35; }
-      // The floor it's about to sweep: all of it while it warns, what's left while it turns.
-      const span = warn ? HEIST_LASER.sweep : on ? HEIST_LASER.sweep * (1 - L.u) : 0;
-      sweepMat.uniforms.uA.value = L.angle;
-      sweepMat.uniforms.uLen.value = span;
-      sweepMat.uniforms.uAlpha.value = warn ? 0.06 + 0.12 * L.u : on ? 0.08 : 0;
-      sweepMat.uniforms.uTime.value = f.time;
-      sweep.visible = span > 0.001;
       // Alarm: the beacons flash and the vault goes red while it's on.
       const want = on ? 1 : warn ? 0.4 : 0;
       redK += (want - redK) * Math.min(1, f.dt * 4);

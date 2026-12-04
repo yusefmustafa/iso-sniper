@@ -694,8 +694,12 @@ export class BotBrain {
     const phi = Math.atan2(p.z, p.x);
     const left = l.state === 'on' ? HEIST_LASER.sweep * (1 - l.u) : HEIST_LASER.sweep;
     let rel = (phi - l.angle) % Math.PI; if (rel < 0) rel += Math.PI;
-    if (rel > left || rel > 1.0) return null; // it stops before it reaches us, or it's still far off
-    const w = 3.2 * (1 - rel / 1.0) + 0.6;
+    if (rel > left) return null; // it stops before it reaches us
+    // Seconds until it reaches us, and how fast it moves out here (faster the further from the pylon).
+    const omega = (HEIST_LASER.sweep / HEIST_LASER.on) * 60, eta = rel / omega, speed = omega * r;
+    if (eta > 4) return null; // still far off
+    // Urgent when it's close, and always worth a sprint once it's out-walking us.
+    const w = Math.max(3.2 * (1 - eta / 4) + 0.6, speed > 3.6 ? 3 : 0);
     return { x: -p.z / r, z: p.x / r, w };
   }
 

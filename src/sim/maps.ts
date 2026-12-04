@@ -1057,8 +1057,10 @@ const GARDEN: MapDef = {
  * The far end moves at most ~4.2 m/s (the corners): a walk (4.7) stays ahead of it.
  */
 export const HEIST_LASER = {
-  first: 180 + 5 * 60, warn: 120, on: 9 * 60, cycle: 18 * 60,
-  sweep: Math.PI / 2, start: Math.PI / 4,
+  // yusef 2026-12-04: faster and on for longer. A half turn (the whole vault, as it's a line both
+  // ways) in 12 s = 15 deg/s (was a quarter turn in 9 s = 10 deg/s); then 5 s off and 2 s of warning.
+  first: 180 + 5 * 60, warn: 120, on: 12 * 60, cycle: 19 * 60,
+  sweep: Math.PI, start: Math.PI / 4,
   /** The pylon in the middle (its cover box is this wide) and where the beam leaves it. */
   hub: 1.8, from: 1.35,
   /** Half the beam's thickness: a body this close to it is caught. */
