@@ -407,10 +407,13 @@ export class Hud {
         actions += `<p class="hint">${me.ready ? 'Waiting for the host to start…' : 'Ready up, then the host starts the match.'}</p>`;
       }
       const open = MAX_PLAYERS - filled;
-      // Inviting, in one block at the top: the code to read out, and the link to send.
-      const invite = view.code && open > 0 ? `<div class="invite-box"><div><p class="eyebrow">Join code</p>
+      // Inviting, in one block at the top: the code to read out, then the link itself with its Copy button in one row.
+      // The link is a read-only box (scrolls sideways when long; a tap selects all of it so it can be copied by hand).
+      const shown = view.link ? view.link.replace(/^https?:\/\//, '') : '';
+      const invite = view.code && open > 0 ? `<div class="invite-box"><div class="code-row"><p class="eyebrow">Join code</p>
           <p class="join-code">${escapeHtml(formatCode(view.code))}</p></div>
-          ${view.link ? btn('copy', view.copied ? 'Copied ✓' : this.shareLabel, true) : ''}</div>` : '';
+          ${view.link ? `<div class="link-row"><input class="link-url" readonly value="${escapeHtml(shown)}" aria-label="Invite link" spellcheck="false" />
+          ${btn('copy', view.copied ? 'Copied ✓' : this.shareLabel, true)}</div>` : ''}</div>` : '';
       // Open seats fold into one row; the host can fill one with a bot from there.
       const openRow = open > 0 ? `<div class="slot open-row"><span>${open === 1 ? '1 open seat' : `${open} open seats`}</span>
           ${view.isHost && view.hostFound ? '<button class="addbot" data-id="addbot">+ Add a bot</button>' : ''}</div>` : '';
@@ -455,6 +458,9 @@ export class Hud {
     codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') view.on('joincode', codeInput.value); });
     this.wirePhotoPicker(view.on);
     this.join.querySelector<HTMLInputElement>('.link input')?.addEventListener('focus', (e) => (e.target as HTMLInputElement).select());
+    const url = this.join.querySelector<HTMLInputElement>('.invite-box input.link-url');
+    // A tap selects the whole link (iOS needs setSelectionRange, and the tap's own mouseup would clear a focus-time select).
+    url?.addEventListener('click', () => { url.focus(); url.setSelectionRange(0, url.value.length); });
     const input = this.join.querySelector<HTMLInputElement>('input.name');
     if (input) {
       const action = this.join.querySelector<HTMLButtonElement>(`button[data-id="${input.dataset.action}"]`)!;

@@ -535,11 +535,19 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 }
 
 /* Room: invite box on top, one row for open seats, Leave in the footer. */
-.join .invite-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; margin: 14px 0 6px;
+.join .invite-box { display: flex; flex-direction: column; align-items: stretch; gap: 10px; text-align: left; margin: 14px 0 6px;
   padding: 12px 14px; border-radius: 12px; background: rgba(232,32,42,0.06); border: 1px solid rgba(232,32,42,0.3); }
 .join .invite-box .eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--quiet); }
 .join .invite-box .join-code { margin: 2px 0 0; font-size: 24px; white-space: nowrap; }
 .join .invite-box button { width: auto; margin: 0; flex: none; padding: 11px 14px; }
+.join .invite-box .code-row { display: flex; align-items: baseline; gap: 12px; }
+.join .invite-box .code-row .join-code { margin: 0; }
+/* The link and its Copy button share a row: the link takes the room left over and scrolls sideways when long. */
+.join .invite-box .link-row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+.join .invite-box input.link-url { flex: 1 1 auto; min-width: 0; width: auto; margin: 0; padding: 0 12px; height: auto; border-radius: 10px;
+  font: inherit; font-size: 15px; color: var(--ink); background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.14);
+  text-overflow: ellipsis; white-space: nowrap; cursor: text; -webkit-user-select: all; user-select: all; }
+.join .invite-box input.link-url:focus { outline: none; border-color: rgba(255,255,255,0.4); text-overflow: clip; }
 .join .slot.open-row { justify-content: space-between; border-style: dashed; border-color: rgba(255,255,255,0.18); color: var(--quiet);
   font-size: 14px; padding: 8px 8px 8px 16px; min-height: 48px; }
 .join .slot.open-row .addbot { width: auto; margin: 0; padding: 7px 12px; font-size: 13px; }
@@ -547,6 +555,8 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 @media (max-width: 420px) {
   .controls .tabs button { padding: 6px 9px; font-size: 11px; }
   .join .invite-box .join-code { font-size: 20px; }
+  .join .invite-box input.link-url { font-size: 13px; padding: 0 10px; }
+  .join .invite-box .link-row button { padding: 11px 12px; }
 }
 
 /* Room: the match rules. A summary for everyone; the host's Customize opens the editor. */
@@ -1117,7 +1127,6 @@ body.attract:not(.playing) .attract-bg { display: block; }
   letter-spacing: 0.06em; text-transform: uppercase; line-height: 1.5; color: #111; background: var(--t); border: 0; }
 .join .slot button.team-chip { cursor: pointer; }
 .join .slot button.team-chip:hover { filter: brightness(1.15); }
-.join .rules-title .ffa.teams { text-transform: none; }
 .score.teams .side.team { flex-wrap: wrap; justify-content: center; row-gap: calc(1px * var(--hs)); max-width: 15em; }
 .score.teams .side.team .name { font-weight: 900; letter-spacing: 0.08em; }
 .score.teams .side.team .members { flex-basis: 100%; display: flex; justify-content: center; gap: calc(6px * var(--hs)); font-size: calc(10px * var(--hs)); color: var(--quiet); letter-spacing: 0.02em; }
