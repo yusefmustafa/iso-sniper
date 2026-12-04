@@ -749,7 +749,7 @@ const TEMPLE: MapDef = {
   practice: { x: -11, z: -1.6 },
 };
 
-// ---------------------------------------------------------------- Wild West
+// ---------------------------------------------------------------- Old West
 
 /**
  * A frontier main street at high noon (yusef 2026-12-02: "dust balls, the whole shebang"). A
@@ -759,7 +759,7 @@ const TEMPLE: MapDef = {
  * across the street but they're harmless (render only).
  */
 const WEST: MapDef = {
-  id: 'west', name: 'Wild West', big: 1.2, width: 40, depth: 26,
+  id: 'west', name: 'Old West', big: 1.2, width: 40, depth: 26,
   boxes: sym([
     { x: 0, z: 0, w: 3.6, d: 1.6, h: 2.4, kind: 'stagecoach' },
     { x: -6.2, z: -4.4, w: 1.4, d: 1.4, h: 1.6, kind: 'barrels' },
