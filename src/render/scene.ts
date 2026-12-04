@@ -207,6 +207,8 @@ export class GameRenderer {
   private pixelRatio: number;
   /** Drawing the menu background clips (dev/reel.ts, tools/record-menu-reel.cjs): a slow, steady broadcast camera. */
   attract = false;
+  /** Dev screenshots (reel.html?cam=wide): hold the camera on the middle at this zoom; 0 = off. */
+  shotZoom = 0;
   private camSnap = false;
   private cutNext = false;
   /** Highlight reel: frame only these player slots (null: everyone, as in a match). */
@@ -1126,6 +1128,7 @@ export class GameRenderer {
       const nv = (v + hoo * (target - x)) * detInv;
       return [nx, nv];
     };
+    if (this.shotZoom) { this.camTarget.set(0, this.camTarget.y, 0); this.camVel.set(0, 0, 0); this.zoom = this.shotZoom; this.zoomVel = 0; this.applyZoom(); this.camera.position.copy(this.camTarget).add(CAM_OFFSET); this.camera.lookAt(0, 0, 0); return; }
     [this.camTarget.x, this.camVel.x] = spring(this.camTarget.x, this.camVel.x, cx);
     [this.camTarget.z, this.camVel.z] = spring(this.camTarget.z, this.camVel.z, cz);
 

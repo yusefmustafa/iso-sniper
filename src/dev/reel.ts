@@ -10,8 +10,9 @@ import { GameRenderer, setPlayerColors } from '../render/scene';
 
 const cfg: Config = { ...config, pickupFirstDelay: 3, pickupInterval: 6, pickupMax: 2, powerups: 1 };
 const renderer = new GameRenderer(document.querySelector<HTMLCanvasElement>('#game')!);
-renderer.attract = true; // the slow broadcast camera
+renderer.attract = !location.search.includes('cam=game'); // the slow broadcast camera (?cam=game: the in-match camera, for screenshots)
 renderer.viewer = null;
+if (location.search.includes('cam=wide')) renderer.shotZoom = 30;
 
 let state: GameState | null = null;
 let prev: { x: number; z: number }[] = [];
