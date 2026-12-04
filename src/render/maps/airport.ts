@@ -9,8 +9,8 @@ import type { ThemeFn } from './theme';
  * Baggage claim in the middle (yusef 2026-12-04: the middle had no character): a big carousel
  * whose belt keeps turning with bags riding it, round a steel island. yusef 2026-12-04: no thrown
  * suitcases, and make it grand, like the big international-arrivals carousels: a long sloped-plate
- * belt, two steep feed belts dropping bags down from a bulkhead in the ceiling onto the island, a big
- * claim board hung over it.
+ * belt round a long steel island with rubber flaps, a plain claim sign hung over it (a ceiling
+ * bulkhead with feed belts looked too futuristic).
  * Round it: gate seating, check-in desks, a duty free shop, big columns. A wall of glass on the far
  * side looks out on jets at their gates and jets passing low (visual only).
  */
@@ -116,7 +116,6 @@ function planter(k: Kit, b: Box, mat: THREE.Material, seed: number) {
 
 // ------------------------------------------------ baggage claim
 
-const AMBER = 0xffa21a;
 
 /** The belt's middle line round the island: a rounded rectangle, `u` meters along it (0 at +x, going round). */
 function beltPath(hw: number, hd: number, r: number) {
@@ -143,38 +142,20 @@ function beltPath(hw: number, hd: number, r: number) {
   return { total, at };
 }
 
-/** The island in the middle of the carousel: a long stainless housing with rubber flaps on its sides and the feed belts' landings at its ends. */
+/** The island in the middle of the carousel: a long brushed-steel housing, rubber flaps on its sides where the bags come up. */
 function claimIsland(k: Kit, b: Box) {
   const STAINLESS = 0xe4e8ec;
   k.box(b.x, 0, b.z, b.w, b.h - 0.08, b.d, STAINLESS, { mat: 'satin' });
   k.box(b.x, b.h - 0.08, b.z, b.w + 0.06, 0.08, b.d + 0.06, 0xaab2bc, { mat: 'metal' });
   k.box(b.x, 0, b.z, b.w + 0.04, 0.16, b.d + 0.04, DARKSTEEL, { mat: 'metal' });
   for (let x = -b.w / 2 + 0.3; x < b.w / 2 - 0.1; x += 0.6) for (const s of [-1, 1]) k.box(b.x + x, 0.16, b.z + s * (b.d / 2 + 0.01), 0.04, b.h - 0.3, 0.02, 0x9aa2aa, { mat: 'metal' });
-  for (const s of [-1, 1]) {
-    k.box(b.x, b.h - 0.2, b.z + s * (b.d / 2 + 0.015), b.w - 0.1, 0.06, 0.02, 0xfff0d0, { mat: 'glow' });
-    k.box(b.x, 0.18, b.z + s * (b.d / 2 + 0.025), b.w - 0.1, 0.05, 0.02, AMBER, { mat: 'glow' });
-  }
+  for (const s of [-1, 1]) k.box(b.x, 0.18, b.z + s * (b.d / 2 + 0.025), b.w - 0.1, 0.06, 0.03, 0x1a1c20, { mat: 'satin' }); // rubber kick strip
   // Rubber flaps on the long sides, where bags come up from below.
   for (const s of [-1, 1]) for (const fx of [-b.w * 0.22, b.w * 0.22]) k.at(b.x + fx * s, 0, b.z + s * (b.d / 2), s > 0 ? 0 : Math.PI, () => {
     k.box(0, 0.45, 0.01, 1.16, 0.86, 0.04, 0x2a2e34, { mat: 'metal' });
     k.box(0, 0.5, 0.03, 1.0, 0.74, 0.02, 0x0c0d10, { mat: 'matte' });
     for (let i = 0; i < 6; i++) k.box(-0.5 + (i + 0.5) * (1 / 6), 0.52, 0.05, 1 / 6 - 0.02, 0.7, 0.015, 0x1a1c20, { mat: 'satin' });
   });
-}
-
-/** A steep feed belt from the ceiling bulkhead down onto the island: steel side walls, a dark belt, a hood at the top. Runs from (x0, y0) high to (x1, y1) low, along x. */
-function feedBelt(k: Kit, x0: number, y0: number, x1: number, y1: number, z: number, w: number) {
-  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
-  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
-  k.box(mx, my - 0.05, z, L, 0.1, w, 0x22252a, { mat: 'satin', rz: a });
-  for (const s of [-1, 1]) {
-    k.box(mx, my - 0.12, z + s * (w / 2 + 0.04), L, 0.42, 0.06, 0xd8dde2, { mat: 'satin', rz: a });
-    k.box(mx, my + 0.12, z + s * (w / 2 + 0.04), L, 0.04, 0.08, AMBER, { mat: 'glow', rz: a });
-  }
-  k.box(mx, my - 0.3, z, L, 0.16, w * 0.5, DARKSTEEL, { mat: 'metal', rz: a });
-  // The hood where it comes out of the ceiling.
-  k.box(x0, y0 - 0.2, z, 1.2, 1.1, w + 0.5, 0xd8dde2, { mat: 'satin' });
-  k.box(x0 + Math.sign(dx) * 0.61, y0 - 0.35, z, 0.02, 0.7, w, 0x0c0d10, { mat: 'matte' });
 }
 
 /** The carousel round the island: a stainless skirt, a dark belt of overlapping plates (built separately: it turns). */
@@ -305,35 +286,26 @@ export const airport: ThemeFn = (ctx) => {
   ctx.boxes('planter').forEach((b, i) => planter(kit, b, leaf, 90 + i));
   // ------------------------------------------------ baggage claim: the carousel, the island, the claim board
   carousel(kit, hole);
-  const FEED_TOP = 5.4, FEED_X0 = island.w / 2 + 1.6 * S, FEED_X1 = island.w * 0.18;
   {
     const s = ctx.sub();
     claimIsland(s.kit, island);
-    // Two steep feed belts, one from each end, out of a long bulkhead hung from the ceiling.
-    for (const sx of [-1, 1]) feedBelt(s.kit, island.x + sx * FEED_X0, FEED_TOP, island.x + sx * FEED_X1, island.h, island.z, 0.9);
-    s.kit.box(island.x, FEED_TOP + 0.3, island.z, 2 * FEED_X0 + 1.6, 0.6, 1.3, 0xe8eaec, { mat: 'satin' });
-    for (const sz of [-1, 1]) s.kit.box(island.x, FEED_TOP + 0.26, island.z + sz * 0.66, 2 * FEED_X0 + 1.6, 0.1, 0.02, 0x7ab0ff, { mat: 'glow' });
-    for (const sx of [-1, -0.33, 0.33, 1]) s.kit.box(island.x + sx * FEED_X0, FEED_TOP + 0.9, island.z, 0.06, 4, 0.06, DARKSTEEL, { mat: 'metal' }); // hung from the roof
-    // The big claim board hung from the bulkhead over the middle.
-    for (const sx of [-1, 1]) s.kit.box(island.x + sx * 1.6, FEED_TOP - 0.6, island.z, 0.06, 0.6, 0.06, DARKSTEEL, { mat: 'metal' });
-    s.kit.box(island.x, FEED_TOP - 2.0, island.z, 4.6, 1.5, 0.26, 0x1a1c22, { mat: 'satin' });
+    // A plain claim sign hung from the roof on two rods over the middle (the terminal's ceiling is out of shot).
+    for (const sx of [-1, 1]) s.kit.box(island.x + sx * 1.4, 4.1, island.z, 0.05, 2, 0.05, DARKSTEEL, { mat: 'metal' });
+    s.kit.box(island.x, 3.15, island.z, 3.6, 0.95, 0.2, 0x2a2e34, { mat: 'satin' });
     s.kit.flush();
-    ctx.occluder(s.obj, { x: island.x, z: island.z, w: 2 * FEED_X0 + 1.6, d: 1.4 }, FEED_TOP + 0.6);
-    // The board's two faces.
-    const face = canvasTex(640, 200, (g, w, h) => {
-      g.fillStyle = '#0e1218'; g.fillRect(0, 0, w, h);
-      g.fillStyle = '#f2c230'; g.fillRect(0, 0, 130, h);
-      g.fillStyle = '#0e1218'; g.font = '700 150px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('3', 65, h / 2 + 8);
+    ctx.occluder(s.obj, island, 4.2);
+    const face = canvasTex(512, 136, (g, w, h) => {
+      g.fillStyle = '#1a1e26'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#f2c230'; g.fillRect(0, 0, 110, h);
+      g.fillStyle = '#1a1e26'; g.font = '700 110px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('3', 55, h / 2 + 6);
       g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-      g.fillStyle = '#e8eef4'; g.font = '700 36px monospace'; g.fillText('INTERNATIONAL ARRIVALS', 150, 50);
-      g.font = '26px monospace';
-      for (const [i, l] of ['SF 714  OSAKA', 'SF 220  LIMA', 'SF 093  OSLO'].entries()) g.fillText(l, 150, 98 + i * 36);
-      g.fillStyle = '#5ae88a'; for (let i = 0; i < 3; i++) g.fillText(i ? 'ON BELT' : 'ARRIVED', 440, 98 + i * 36);
+      g.fillStyle = '#f2f2f2'; g.font = '700 40px sans-serif'; g.fillText('BAGGAGE CLAIM', 128, 58);
+      g.fillStyle = '#c8ccd2'; g.font = '28px sans-serif'; g.fillText('SF 714  OSAKA', 128, 104);
     });
     const faceMat = new THREE.MeshBasicMaterial({ map: face, toneMapped: false });
     for (const sz of [-1, 1]) {
-      const f = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.38), faceMat);
-      f.position.set(island.x, FEED_TOP - 1.25, island.z + sz * 0.135);
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 0.9), faceMat);
+      f.position.set(island.x, 3.15 + 0.475, island.z + sz * 0.105);
       f.rotation.y = sz > 0 ? 0 : Math.PI;
       group.add(f);
     }
@@ -365,11 +337,7 @@ export const airport: ThemeFn = (ctx) => {
     const { g, rr } = bag(i);
     return { g, u: (i / RIDERS) * belt.total + rr() * 0.6, ry: (rr() - 0.5) * 0.5 };
   });
-  // Bags sliding down the feed belts, one after another.
-  const DROPS = low ? 2 : 3;
-  const drops = [-1, 1].flatMap((sx) => Array.from({ length: DROPS }, (_, i) => ({ ...bag(30 + i * 2 + (sx > 0 ? 1 : 0)), sx, off: i / DROPS + (sx > 0 ? 0.17 : 0) })));
-  const feedA = Math.atan2(FEED_TOP - island.h, FEED_X0 - FEED_X1);
-  let beltU = 0, feedT = 0;
+  let beltU = 0;
   const placeBelt = () => {
     for (let i = 0; i < slatN; i++) {
       const p = belt.at(beltU + (i / slatN) * belt.total);
@@ -383,13 +351,6 @@ export const airport: ThemeFn = (ctx) => {
       const p = belt.at(beltU + r.u);
       r.g.position.set(hole.x + p.x, 0.43, hole.z + p.z);
       r.g.rotation.set(0.2, -p.a + r.ry, 0, 'YXZ');
-    }
-    for (const d of drops) {
-      const u = (feedT * 0.16 + d.off) % 1; // 0 at the top, 1 landing on the island
-      const x = d.sx * (FEED_X0 + (FEED_X1 - FEED_X0) * u), y = FEED_TOP + (island.h - FEED_TOP) * u;
-      d.g.position.set(island.x + x, y + 0.02, island.z);
-      d.g.rotation.set(0, d.sx > 0 ? Math.PI : 0, -feedA, 'YXZ');
-      d.g.visible = u > 0.04 && u < 0.97;
     }
   };
   placeBelt();
@@ -438,9 +399,8 @@ export const airport: ThemeFn = (ctx) => {
         }
         (fl.strobe.material as THREE.SpriteMaterial).opacity = (f.time * 1.3 + fl.off) % 1 < 0.08 ? 1 : 0;
       }
-      // Baggage claim: the belt turns, bags slide down the feed belts.
+      // Baggage claim: the belt turns.
       beltU += f.dt * 0.45;
-      feedT += f.dt;
       placeBelt();
       boardT += f.dt;
       if (Math.floor(boardT) !== Math.floor(boardT - f.dt) && Math.floor(boardT) % 2 === 0) drawBoard(boardT);
