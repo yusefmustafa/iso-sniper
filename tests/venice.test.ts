@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { defaultArena, moverAt, rayToWorld, resolveCircle, updateMovers } from '../src/sim/arena';
+import { defaultArena, liveHoles, moverAt, moverPhase, rayToWorld, resolveCircle, updateMovers } from '../src/sim/arena';
+import { createGame, step } from '../src/sim/sim';
 import { cellIndex, flowTo, navGrid } from '../src/bot/nav';
-import { VENICE, VENICE_BRIDGES, VENICE_TAXI } from '../src/sim/maps';
-import { DEV_ONLY_MAPS, MAP_IDS, type Arena } from '../src/sim/types';
+import { VENICE, VENICE_BRIDGES, VENICE_FERRY } from '../src/sim/maps';
+import { DEV_ONLY_MAPS, emptyCommand, MAP_IDS, type Arena } from '../src/sim/types';
 
 const R = 0.4;
-const wet = (a: Arena, x: number, z: number) => (a.holes ?? []).some((h) => Math.abs(x - h.x) < h.w / 2 - 1e-6 && Math.abs(z - h.z) < h.d / 2 - 1e-6);
+/** In the water right now (a raft's deck over it is dry). */
+const wet = (a: Arena, x: number, z: number) => (liveHoles(a) ?? []).some((h) => Math.abs(x - h.x) < h.w / 2 - 1e-6 && Math.abs(z - h.z) < h.d / 2 - 1e-6);
 
 // yusef 2026-12-04: a Venice map with the water streets (v2: at least two of them).
 describe('Venice', () => {
@@ -42,26 +44,51 @@ describe('Venice', () => {
     }
   });
 
-  it('the water taxi stays on the Grand Canal between its bridges, waits at each landing, and its cabin blocks shots across', () => {
-    const arena = defaultArena(2, 'venice');
-    const m = arena.movers!.find((v) => v.kind === 'taxi')!;
-    expect(m.harmless).toBe(true);
-    const b0 = VENICE.bridgeX - VENICE.bridgeHalf;
-    let waited = 0, minX = Infinity, maxX = -Infinity;
-    for (let t = 0; t < m.period; t++) {
-      const at = moverAt(m, t);
-      // The whole boat (drawn 1.5x the cabin) stays clear of the bridges and inside the canal.
-      expect(Math.abs(at.x) + (m.len * 1.5) / 2).toBeLessThan(b0);
-      expect(Math.abs(at.z) + m.wid / 2).toBeLessThan(VENICE.canal);
-      if (moverAt(m, t + 1).x === at.x) waited++;
-      minX = Math.min(minX, at.x); maxX = Math.max(maxX, at.x);
+  it('the ferry: step on from a bank, ride it through the crossing, step off on the far side', () => {
+    const g = createGame({ seed: 3, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 5, map: 'venice' } });
+    g.phase = 'playing';
+    const F = VENICE_FERRY;
+    // Wait for it to be docked at the near-left landing, then walk on from the south bank.
+    const p = g.players[0], q = g.players[1];
+    q.x = 18; q.z = 11; // out of the way
+    while (moverPhase(g.arena.movers![0], g.tick + 1) !== 10) step(g, [emptyCommand(), emptyCommand()]);
+    p.x = -F.dock + 2; p.z = VENICE.canal + 1.2; // on the bank beside it
+    for (let i = 0; i < 40; i++) { const c = emptyCommand(); c.moveZ = -1; p.invulnTicks = 999; step(g, [c, emptyCommand()]); }
+    expect(Math.abs(p.z)).toBeLessThan(VENICE.canal); // on the deck, over the water
+    const z0 = p.z;
+    // Stand still: it carries you all the way across.
+    let wet = false;
+    for (let t = 0; t < F.cruise + F.wait; t++) {
+      p.invulnTicks = 999;
+      step(g, [emptyCommand(), emptyCommand()]);
+      if ((liveHoles(g.arena) ?? []).some((h) => Math.abs(p.x - h.x) < h.w / 2 && Math.abs(p.z - h.z) < h.d / 2)) wet = true;
     }
-    expect(minX).toBeCloseTo(-VENICE_TAXI.dock); expect(maxX).toBeCloseTo(VENICE_TAXI.dock);
-    expect(waited / m.period).toBeGreaterThan(0.3);
+    expect(wet).toBe(false);
+    expect(Math.abs(p.x - (F.dock + 2))).toBeLessThan(0.3);
+    expect(Math.abs(p.z - z0)).toBeLessThan(0.3); // it carries you straight along (you only slide to a stop)
+    // You can't walk off its open end into the water: it holds you on the deck.
+    for (let i = 0; i < 60; i++) { const c = emptyCommand(); c.moveX = 1; p.invulnTicks = 999; step(g, [c, emptyCommand()]); }
+    expect(p.x).toBeLessThanOrEqual(F.dock + F.len / 2 + 1e-6);
+    // Step off onto the north bank.
+    for (let i = 0; i < 60; i++) { const c = emptyCommand(); c.moveZ = -1; p.invulnTicks = 999; step(g, [c, emptyCommand()]); }
+    expect(p.z).toBeLessThan(-VENICE.canal);
+  });
+
+  it('the ferry deck is floor, not cover; its cabin is cover; it never hurts anyone and sounds its horn', () => {
+    const arena = defaultArena(2, 'venice');
+    const [deck, cabin] = arena.movers!;
+    expect(deck.raft && deck.ghost && deck.harmless).toBe(true);
+    expect(cabin.harmless).toBe(true);
+    expect(deck.wid).toBeCloseTo(2 * VENICE.canal); // its sides touch both banks
+    for (let t = 0; t < deck.period; t++) {
+      const at = moverAt(deck, t);
+      expect(Math.abs(at.x) + deck.len / 2).toBeLessThan(VENICE.bridgeX - VENICE.bridgeHalf); // short of the bridges
+      expect(moverAt(cabin, t).x).toBe(at.x);
+    }
     updateMovers(arena, 0);
-    expect(rayToWorld(arena, -VENICE_TAXI.dock, -4, 0, 1, 8)).toBeLessThan(4.5);
-    updateMovers(arena, VENICE_TAXI.wait + VENICE_TAXI.cruise + 10);
-    expect(rayToWorld(arena, -VENICE_TAXI.dock, -4, 0, 1, 8)).toBeGreaterThan(7.9);
-    expect(m.sounds?.filter((c) => c.what === 'boatHorn')).toHaveLength(2);
+    // Docked at -7: a shot across through the cabin stops; one across the open deck flies on.
+    expect(rayToWorld(arena, -VENICE_FERRY.dock, -4, 0, 1, 8)).toBeLessThan(4.5);
+    expect(rayToWorld(arena, -VENICE_FERRY.dock - 2, -4, 0, 1, 8)).toBeGreaterThan(7.9);
+    expect(deck.sounds?.filter((c) => c.what === 'boatHorn')).toHaveLength(2);
   });
 });

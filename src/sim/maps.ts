@@ -1157,9 +1157,8 @@ const HEIST: MapDef = {
  * the only ways across, so the campi join in a ring. Each campo has its own landmark: the winged
  * lion, a Carnival mask stall, the well, a gelato cart, a fruit stall, a newsstand.
  *
- * The water taxi plies the Grand Canal between its bridges, through the crossing: it waits at a
- * landing, toots and cruises to the other. Its cabin is moving cover over the water (harmless: it
- * never reaches a player). Turned 180 degrees about the middle.
+ * A ferry plies the Grand Canal between its bridges, through the crossing: as wide as the canal, so
+ * you can step on from either bank and ride it across (VENICE_FERRY). Turned 180 degrees about the middle.
  */
 export const VENICE = {
   width: 40, depth: 26,
@@ -1185,20 +1184,27 @@ const veniceWater: Box[] = (() => {
   ];
 })();
 /**
- * The water taxi: a cabin 3.4 m long (the cover; its hull is low on the water). Waits 2.5 s at a
- * landing, cruises 14 m through the crossing in 5 s, waits at the other, cruises back: 15 s a round trip.
+ * The ferry (yusef 2026-12-04: "make it bigger and you can get on it, it just moves you across"): a
+ * flat-decked boat as wide as the Grand Canal, so its sides touch both banks the whole way. Step on
+ * from either bank, ride it through the crossing, step off on the far side. It waits 3 s at each
+ * landing (x = +-dock, 0.5 m short of the bridges) and crosses in 5 s: 16 s a round trip. A small
+ * cabin in the middle of the deck is cover that rides along; the deck itself is floor, not cover.
  */
-export const VENICE_TAXI = { dock: 7, wait: 150, cruise: 300, len: 3.4, wid: 1.6, h: 1.8 };
-const VT = VENICE_TAXI, VT_PERIOD = 2 * (VT.wait + VT.cruise);
-export const VENICE_TAXI_MOVER: MoverDef = {
-  kind: 'taxi', len: VT.len, wid: VT.wid, h: VT.h, closed: true, path: [], variant: 0, bump: 1, harmless: true,
-  period: VT_PERIOD, offset: 0,
-  keys: [
-    { t: 0, x: -VT.dock, z: 0 }, { t: VT.wait, x: -VT.dock, z: 0 },
-    { t: VT.wait + VT.cruise, x: VT.dock, z: 0 }, { t: 2 * VT.wait + VT.cruise, x: VT.dock, z: 0 },
-  ],
+export const VENICE_FERRY = { dock: 7, wait: 180, cruise: 300, len: 6, cabin: { len: 2.4, wid: 1.4, h: 1.8 } };
+const VF = VENICE_FERRY, VF_PERIOD = 2 * (VF.wait + VF.cruise);
+const ferryKeys = [
+  { t: 0, x: -VF.dock, z: 0 }, { t: VF.wait, x: -VF.dock, z: 0 },
+  { t: VF.wait + VF.cruise, x: VF.dock, z: 0 }, { t: 2 * VF.wait + VF.cruise, x: VF.dock, z: 0 },
+];
+export const VENICE_FERRY_MOVER: MoverDef = {
+  kind: 'ferry', len: VF.len, wid: 2 * VENICE.canal, h: 0, closed: true, path: [], variant: 0, harmless: true, ghost: true, raft: true,
+  period: VF_PERIOD, offset: 0, keys: ferryKeys,
   // Two toots as it pulls away from each landing.
-  sounds: [{ t: VT.wait - 20, what: 'boatHorn' }, { t: 2 * VT.wait + VT.cruise - 20, what: 'boatHorn' }],
+  sounds: [{ t: VF.wait - 20, what: 'boatHorn' }, { t: 2 * VF.wait + VF.cruise - 20, what: 'boatHorn' }],
+};
+export const VENICE_CABIN_MOVER: MoverDef = {
+  kind: 'cabin', len: VF.cabin.len, wid: VF.cabin.wid, h: VF.cabin.h, closed: true, path: [], variant: 0, harmless: true,
+  period: VF_PERIOD, offset: 0, keys: ferryKeys,
 };
 
 const VENICE_MAP: MapDef = {
@@ -1216,15 +1222,13 @@ const VENICE_MAP: MapDef = {
     { x: 17.6, z: 11, w: 1.6, d: 1.6, h: 2.3, kind: 'kiosk' },
     { x: 4.6, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
     // Striped mooring poles in the water along the banks (thin cover over it).
-    { x: -5, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
-    { x: 6.2, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
     { x: 16, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
     { x: 17.2, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
     { x: 1.4, z: 4.6, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
     { x: -1.4, z: 11.4, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
   ]),
   holes: veniceWater,
-  movers: [VENICE_TAXI_MOVER],
+  movers: [VENICE_FERRY_MOVER, VENICE_CABIN_MOVER],
   duel: [{ x: -17, z: 7, aim: -0.39 }, { x: 17, z: -7, aim: Math.PI - 0.39 }],
   corners: [{ x: -19, z: 12.2 }, { x: 19, z: -12.2 }, { x: 17, z: 5 }, { x: -17, z: -5 }], // out of each other's sight at the start
   respawns: symPts([{ x: -17, z: 7 }, { x: -18.4, z: 12 }, { x: -11, z: 4.4 }, { x: -9.6, z: 11.6 }, { x: -4.2, z: 6.4 }, { x: 4.2, z: 7.4 }, { x: 11.4, z: 11.6 }, { x: 11.4, z: 4.6 }, { x: 18.4, z: 7.6 }]),

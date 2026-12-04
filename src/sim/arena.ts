@@ -351,18 +351,60 @@ export function updateMovers(arena: Arena, tick: number): void {
   const ms = arena.movers;
   if (!ms) return;
   const base = arena.moverBase ?? 0;
+  let rafts: Box[] | undefined;
   for (let i = 0; i < ms.length; i++) {
     const at = moverAt(ms[i], tick);
     const b = arena.boxes[base + i];
     b.x = at.x; b.z = at.z; b.w = at.w; b.d = at.d;
+    if (ms[i].raft) (rafts ??= []).push({ x: at.x, z: at.z, w: at.w, d: at.d, h: 0, kind: ms[i].kind });
     if (ms[i].ghost) { b.x = GHOST_PARK; b.z = GHOST_PARK + i * 4; } // not cover (MoverDef.ghost)
+  }
+  if (rafts) arena.rafts = rafts;
+}
+
+/** A drop with a rectangle cut out of it: up to four drops round the hole (a raft's deck). */
+function cutOut(h: Box, r: Box): Box[] {
+  const hx0 = h.x - h.w / 2, hx1 = h.x + h.w / 2, hz0 = h.z - h.d / 2, hz1 = h.z + h.d / 2;
+  const rx0 = r.x - r.w / 2, rx1 = r.x + r.w / 2, rz0 = r.z - r.d / 2, rz1 = r.z + r.d / 2;
+  if (rx0 >= hx1 || rx1 <= hx0 || rz0 >= hz1 || rz1 <= hz0) return [h];
+  const out: Box[] = [];
+  const add = (x0: number, x1: number, z0: number, z1: number) => { if (x1 - x0 > 1e-6 && z1 - z0 > 1e-6) out.push({ ...h, x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 }); };
+  add(hx0, rx0, hz0, hz1); add(rx1, hx1, hz0, hz1);
+  const cx0 = Math.max(hx0, rx0), cx1 = Math.min(hx1, rx1);
+  add(cx0, cx1, hz0, rz0); add(cx0, cx1, rz1, hz1);
+  return out;
+}
+
+/** The drops right now: the map's, less wherever a raft floats over them. */
+export function liveHoles(arena: Arena): Box[] | undefined {
+  if (!arena.holes || !arena.rafts?.length) return arena.holes;
+  let hs = arena.holes;
+  for (const r of arena.rafts) hs = hs.flatMap((h) => cutOut(h, r));
+  return hs;
+}
+
+/**
+ * Anyone standing on a raft (their center on its deck last tick) moves with it this tick. Called
+ * right after updateMovers, so a rider and the raft's cabin move together.
+ */
+export function carryRiders(arena: Arena, tick: number, bodies: { x: number; z: number; hp: number }[]): void {
+  for (const m of arena.movers ?? []) {
+    if (!m.raft) continue;
+    const a = moverAt(m, tick - 1), b = moverAt(m, tick);
+    const dx = b.x - a.x, dz = b.z - a.z;
+    if (dx === 0 && dz === 0) continue;
+    for (const p of bodies) {
+      if (p.hp <= 0) continue;
+      if (Math.abs(p.x - a.x) <= a.w / 2 && Math.abs(p.z - a.z) <= a.d / 2) { p.x += dx; p.z += dz; }
+    }
   }
 }
 
 /** Push a circle out of every box and keep it inside the arena. Mutates p. */
 export function resolveCircle(arena: Arena, p: { x: number; z: number }, r: number): void {
   pushOut(arena.boxes, p, r);
-  if (arena.holes) { pushOut(arena.holes, p, r); pushOut(arena.holes, p, r); } // twice: out of one drop can be into the one next to it
+  const holes = liveHoles(arena); // a raft's deck is floor where it floats
+  if (holes) { pushOut(holes, p, r); pushOut(holes, p, r); } // twice: out of one drop can be into the one next to it
   // Eight-ball: the table blocks players (shots fly over it). Pushed out the nearest side.
   const t = arena.table;
   if (t) {
