@@ -5,7 +5,7 @@ import { MAPS } from '../sim/arena';
 import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, SERIES_WINS, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
 import { iconUrl, POWERUP_COLORS, POWERUP_NAMES, powerupTagline, powerupUses } from './powerIcons';
 import { playerStartHp } from '../sim/sim';
-import { hotTier } from '../sim/hot';
+import { HOT_TAG_COLORS, hotTier } from '../sim/hot';
 import { StreakHud } from './streakHud';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
@@ -1148,7 +1148,8 @@ export class Hud {
     // Hot players wear their tier over their head ("AMPED UP!", "UNSTOPPABLE!", "DESTRUCTIVE!").
     this.streaks.forEach((s, i) => {
       const p = i < n ? state.players[i] : undefined;
-      s.set(p && p.hp > 0 ? hotTier(p, config) : 0, hex(PLAYER_COLORS[i]));
+      const tier = p && p.hp > 0 ? hotTier(p, config) : 0;
+      s.set(tier, HOT_TAG_COLORS[tier] ?? '#fff');
       s.update();
     });
     this.updateYou(state, toScreen, me);

@@ -13,6 +13,8 @@ import { dcos, dhypot, dsin } from './dmath';
 export const HOT_TIERS = 3;
 /** What players see for each tier (yusef 2026-12-03). */
 export const HOT_NAMES = ['', 'Amped up', 'Unstoppable', 'Destructive'];
+/** The over-head tag's colour per tier (yusef 2026-12-04), the same for every player: thunder yellow, lightning blue, white hot. */
+export const HOT_TAG_COLORS = ['#ffffff', '#ffd31a', '#38b6ff', '#ffffff'];
 
 /** 0 (not hot) to 3 for this many kills in a row. */
 export function tierFor(streak: number, cfg: Config): number {

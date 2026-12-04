@@ -49,9 +49,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 
 /* A hot player's tier over their head (yusef 2026-12-04): AMPED UP! / UNSTOPPABLE! / DESTRUCTIVE!, lightning crackling around it. */
 .streak-hud { position: absolute; left: 50%; bottom: calc(100% + 2px); transform: translateX(-50%); display: none; pointer-events: none; }
-.streak-hud span { display: block; font-family: var(--tac-font); font-weight: 700; font-size: calc(20px * var(--hs, 1)); letter-spacing: 0.06em; color: #fff; white-space: nowrap;
+.streak-hud span { display: block; font-family: var(--tac-font); font-weight: 700; font-size: calc(20px * var(--hs, 1)); letter-spacing: 0.06em; color: var(--c, #fff); white-space: nowrap;
   padding: 1px 6px; line-height: 1; text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 8px var(--c), 0 0 16px var(--c); }
 .streak-hud[data-tier='3'] span { font-size: calc(23px * var(--hs, 1)); }
+/* White hot: pure white letters in a white glow with a faint warm edge so it still reads on bright floors. */
+.streak-hud[data-tier='3'] span { text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 6px #fff, 0 0 14px #fff, 0 0 24px rgba(255,236,200,0.8); }
 .streak-hud canvas { position: absolute; left: -16px; top: -16px; }
 .touchscreen .streak-hud span { font-size: 15px; }
 .touchscreen .streak-hud[data-tier='3'] span { font-size: 17px; }
