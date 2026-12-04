@@ -58,6 +58,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .touchscreen .streak-hud span { font-size: 15px; }
 .touchscreen .streak-hud[data-tier='3'] span { font-size: 17px; }
 .streak-hud .st-win { position: relative; }
+.streak-hud { transition: opacity 0.35s ease, transform 0.35s ease; }
+.streak-hud.leaving { opacity: 0; transform: translateX(-50%) translateY(-8px); }
 .streak-hud .st-old { position: absolute; left: 0; right: 0; top: 0; text-align: center; }
 /* Level-up looks (dev toggle "Streak tag level-up"). Reel: the words roll upward to the new tier. */
 .streak-hud .st-win.reeling { clip-path: inset(0 -60px 0 -60px); }
@@ -1021,6 +1023,11 @@ body.touchscreen .scope-hint { display: none; }
 .sf-logo-wrap { display: block; position: relative; }
 .sf-logo-wrap .sf-intro-vid { position: absolute; height: auto; pointer-events: none; }
 .sf-logo-wrap .sf-intro-src { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+/* Decorative videos (logo intro source, menu reels) never show the browser's own play button or controls. */
+.sf-intro-src::-webkit-media-controls, .attract-bg video::-webkit-media-controls,
+.sf-intro-src::-webkit-media-controls-panel, .attract-bg video::-webkit-media-controls-panel,
+.sf-intro-src::-webkit-media-controls-start-playback-button, .attract-bg video::-webkit-media-controls-start-playback-button,
+.sf-intro-src::-webkit-media-controls-overlay-play-button, .attract-bg video::-webkit-media-controls-overlay-play-button { display: none !important; -webkit-appearance: none; }
 .sf-logo-wrap.playing .sf-logo:not(.overlay) { visibility: hidden; }
 /* The live word + effects over the video: positioned so it paints above the canvas; seeked by logoIntro.ts. */
 .sf-logo-wrap .sf-logo.overlay { position: absolute; left: 0; top: 0; width: 100%; --d: 0s; }
