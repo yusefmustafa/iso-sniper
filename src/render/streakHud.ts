@@ -57,6 +57,7 @@ export class StreakHud {
     this.el.style.setProperty('--c', color);
     this.el.dataset.tier = String(tier);
     this.el.style.display = tier > 0 ? 'block' : 'none';
+    this.el.parentElement?.classList.toggle('hot-tag', tier > 0); // a pickup pop-up goes above it
     if (tier <= 0) { this.clearCanvas(); this.fx.textContent = ''; this.win.querySelector('.st-old')?.remove(); return; }
     const oldText = this.text.textContent ?? '';
     this.text.textContent = `${(HOT_NAMES[tier] ?? '').toUpperCase()}!`;

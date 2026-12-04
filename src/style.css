@@ -145,6 +145,9 @@ body:not(.touchscreen) { --hs: 1.25; }
 .touchscreen .buff i { width: 4px; height: 4px; box-shadow: none; }
 .touchscreen .pu-pop img { width: 30px; height: 30px; }
 .touchscreen .pu-name { font-size: 17px; }
+/* Over a hot player's AMPED UP! / UNSTOPPABLE! / DESTRUCTIVE! tag, not on top of it. */
+.nametag.hot-tag .pu-pop { bottom: calc(100% + calc(30px * var(--hs))); }
+.touchscreen .nametag.hot-tag .pu-pop { bottom: calc(100% + 24px); }
 
 /* Every device: "this is you" after a respawn or at the start of a game. A white glowing ring closes
    in on your feet twice, then fades (2 s, the respawn protection). */

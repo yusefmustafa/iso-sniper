@@ -234,7 +234,8 @@ export class Hud {
   private heldEl: HTMLElement; // your power-ups, bottom center
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
-  private streaks: StreakHud[] = []; // per player: their hot streak tier over their head
+  private streaks: StreakHud[] = [];
+  private pops: HTMLElement[] = []; // pickup pop-up per name tag (by reference: the tag holds the streak tag too) // per player: their hot streak tier over their head
   /** "This is you" after a respawn or a fresh start, a white ring that closes in on your feet. */
   private youRing!: HTMLElement;
   private youAlive = false;
@@ -299,8 +300,9 @@ export class Hud {
       el('div', 'who', row);
       el('div', 'pips', t);
       el('div', 'buffs', t);
-      this.streaks.push(new StreakHud(t)); // "AMPED UP!" etc. over their head while hot
       const pop = el('div', 'pu-pop', t);
+      this.pops.push(pop);
+      this.streaks.push(new StreakHud(t)); // "AMPED UP!" etc. over their head while hot
       // Done once it has played: a tag hidden while you're dead would replay it on respawn.
       pop.addEventListener('animationend', (e) => { if (e.target === pop) pop.classList.remove('go'); });
       this.tags.push(t);
@@ -1115,7 +1117,7 @@ export class Hud {
       el.style.display = (p.hp > 0 && !hidden[i]) || (n === 2 && !state.sandbox && !state.blitz && p.hp <= 0) ? 'flex' : 'none'; // no tag over someone hidden in the brush
       // A hidden tag stops its pickup pop-up for good: left running, it would replay on the respawn
       // (display: none cancels a CSS animation, and showing the tag again starts it over).
-      if (el.style.display === 'none') { (el.children[3] as HTMLElement).classList.remove('go'); }
+      if (el.style.display === 'none') { this.pops[i].classList.remove('go'); }
       el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
       el.style.setProperty('--c', hex(PLAYER_COLORS[i]));
       el.classList.toggle('eight-turn', !!state.eight && state.eight.turn === i && state.phase === 'playing');
@@ -1136,7 +1138,7 @@ export class Hud {
       const got = before ? POWERUP_KINDS.find((k) => has[k] > before[k]) : undefined;
       this.lastHeld[i] = has;
       if (got) {
-        const pop = el.children[3] as HTMLElement;
+        const pop = this.pops[i];
         pop.style.setProperty('--k', hex(POWERUP_COLORS[got]));
         pop.innerHTML = `<img src="${iconUrl(got)}" alt="" /><span class="pu-name">${POWERUP_NAMES[got]}!</span>`;
         pop.classList.remove('go');
