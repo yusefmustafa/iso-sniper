@@ -261,7 +261,9 @@ const offsets = Array.from({ length: MAX_PLAYERS }, () => ({ x: 0, z: 0 }));
 
 // ---------------------------------------------------------------- lobby
 
-const roomFromHash = () => (/^#([a-z0-9]{4,32})$/.exec(location.hash)?.[1] ?? null);
+// A code in the link in any case or with dashes (as people read it out: ABCD-EFGH) is the same room.
+const roomFromHash = () => { const h = location.hash.slice(1); return parseCode(h) ?? (/^[a-z0-9]{4,32}$/.test(h) ? h : null); };
+const HOST_WAIT_MS = 20000;
 const linkFor = (room: string) => `${location.origin}${location.pathname}${location.search}#${room}`;
 /** The link to send: snipefight.com/N/#room, where N is how many are in the room now (1..5). Link previews
  *  never see the #room part, so the path picks the card ("N/6 players joined"); public/N/ goes straight on to the game. */
@@ -404,6 +406,13 @@ function goOnline(r: string, isCreator: boolean, message?: string) {
   const role = isCreator ? 'host' : 'guest';
   const failed = (reason: string) => { track('connect_failed', { reason, role, ms: Math.round(performance.now() - connectStart) }); analytics.soon(); };
 
+  // A link whose host is gone (or a mistyped code) would say "Looking for the match host…" forever: after a while, say so.
+  const lookingFor = () => (performance.now() - connectStart > HOST_WAIT_MS
+    ? 'Still looking for the host. They may have left, or the link is old. Check the code with them, or go Back.'
+    : 'Looking for the match host…');
+  if (!isCreator) setTimeout(() => {
+    if (roomId === r && mode === 'lobby' && room && !room.state.hostFound && lobby.kind === 'connecting') lobby = { kind: 'connecting', status: lookingFor(), on: onLobby };
+  }, HOST_WAIT_MS + 50);
   const m = LOCAL_NET ? broadcastMesh(r) : connectMesh(r, (status) => {
     if (status === 'full') { failed('full'); endOnline(FULL_MESSAGE); }
     // The host keeps its room open: someone who couldn't reach it may not be the last to try.
@@ -431,7 +440,7 @@ function goOnline(r: string, isCreator: boolean, message?: string) {
         joinedReported = true;
         track('room_joined', { via: joinVia, players: st.slots.filter(Boolean).length, ms: Math.round(performance.now() - connectStart) });
       }
-      if (mode === 'lobby' && room) lobby = st.hostFound ? roomView(st) : { kind: 'connecting', status: 'Looking for the match host…', on: onLobby };
+      if (mode === 'lobby' && room) lobby = st.hostFound ? roomView(st) : { kind: 'connecting', status: lookingFor(), on: onLobby };
     },
     onStart: (s) => startOnline(s),
     onError: (why) => {

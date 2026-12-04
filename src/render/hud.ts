@@ -398,7 +398,9 @@ export class Hud {
         const waiting = view.slots.filter((s, i) => s && i > 0 && !s.bot && (!s.ready || !s.linked)).length;
         actions = `<button data-id="start" class="primary start" ${view.canStart ? '' : 'disabled'}>Start match</button>`;
         actions += `<p class="hint">${filled < 2 ? 'Send the code or link to up to five friends.'
-          : waiting ? `${filled - waiting} of ${filled} ready. Waiting for ${waiting === 1 ? 'a player' : `${waiting} players`}…` : 'Everyone is ready. Start when you like.'}</p>`;
+          : waiting ? `${filled - waiting} of ${filled} ready. Waiting for ${waiting === 1 ? 'a player' : `${waiting} players`}…`
+          // (Teams on with everyone on one team: Start stays off, so say why.)
+          : !view.canStart && view.rules.teams ? 'Put someone on another team to start.' : 'Everyone is ready. Start when you like.'}</p>`;
 
       } else if (me) {
         actions = btn('ready', me.ready ? 'Not ready' : 'Ready', !me.ready);
