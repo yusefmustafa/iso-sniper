@@ -637,11 +637,14 @@ const SLUMS: MapDef = {
  * trains is a 3.2 m drop with planks across in three places, and between cars a narrow
  * coupling. Symmetric under a 180 degree turn (one train's car gaps are the other's mirrored).
  */
-const TRAIN_W = 48, TRAIN_D = 14.4;
+// Narrowed from 48 m to 38 m (yusef 2026-12-04: "the map feels very... wide"): the same layout, pulled in toward the middle.
+const TRAIN_W = 38, TRAIN_D = 14.4;
+/** Where the bridge plates cross between the two trains (render/maps/train.ts draws them). */
+export const TRAIN_PLANKS = [-8.6, 0, 8.6];
 const trainWalk = (() => {
   const hx = TRAIN_W / 2, hz = TRAIN_D / 2;
   const r: { x0: number; x1: number; z0: number; z1: number }[] = [];
-  const gapsA = [-15, -3, 9]; // car gaps on the train at -z; the +z train has them at -x
+  const gapsA = [-12, -2.4, 7.2]; // car gaps on the train at -z; the +z train has them at -x
   for (const [side, gaps] of [[-1, gapsA], [1, gapsA.map((g) => -g)]] as const) {
     const z0 = side < 0 ? -hz : 1.6, z1 = side < 0 ? -1.6 : hz;
     const cuts = [-hx, ...[...gaps].sort((a, b) => a - b), hx];
@@ -653,7 +656,7 @@ const trainWalk = (() => {
     const mid = (z0 + z1) / 2;
     for (const g of gaps) r.push({ x0: g - 0.7, x1: g + 0.7, z0: mid - 0.75, z1: mid + 0.75 });
   }
-  for (const x of [-11, 0, 11]) r.push({ x0: x - 0.85, x1: x + 0.85, z0: -1.7, z1: 1.7 }); // planks
+  for (const x of TRAIN_PLANKS) r.push({ x0: x - 0.85, x1: x + 0.85, z0: -1.7, z1: 1.7 }); // planks
   return r;
 })();
 
@@ -685,17 +688,17 @@ const TRAIN: MapDef = {
   id: 'train', name: 'Bullet Train', width: TRAIN_W, depth: TRAIN_D,
   movers: [TRAIN_PASS_MOVER],
   boxes: sym([
-    { x: -9, z: -4.4, w: 6, d: 2.6, h: 2.6, kind: 'container' },
-    { x: -20.4, z: -3.4, w: 1.3, d: 1.3, h: 1.7, kind: 'crate' },
-    { x: 3.2, z: -5.4, w: 1.3, d: 1.3, h: 1.7, kind: 'crate' },
-    { x: 15.4, z: -4.6, w: 2.6, d: 1.6, h: 1.7, kind: 'crate2' },
+    { x: -7.2, z: -4.4, w: 6, d: 2.6, h: 2.6, kind: 'container' },
+    { x: -16.2, z: -3.4, w: 1.3, d: 1.3, h: 1.7, kind: 'crate' },
+    { x: 2.6, z: -5.4, w: 1.3, d: 1.3, h: 1.7, kind: 'crate' },
+    { x: 12.2, z: -4.6, w: 2.6, d: 1.6, h: 1.7, kind: 'crate2' },
   ]),
   holes: holesFrom(trainWalk, TRAIN_W, TRAIN_D),
-  duel: [{ x: -20.6, z: -5.4, aim: 0 }, { x: 20.6, z: 5.4, aim: Math.PI }],
-  corners: [{ x: -6.5, z: 3.3 }, { x: 6.5, z: -3.3 }, { x: 20.5, z: -5.7 }, { x: -20.5, z: 5.7 }], // hidden from each other at the start (2026-12-01)
-  respawns: symPts([{ x: -20.6, z: -5.4 }, { x: 20.6, z: -5.4 }, { x: -12.8, z: -2.6 }, { x: -5.8, z: -6.2 }, { x: 1.4, z: -2.6 }, { x: 12, z: -6.2 }, { x: 6.4, z: -4.4 }]),
-  powerSpots: symPts([{ x: 0, z: 0 }, { x: -9, z: -2.4 }, { x: 18.6, z: -2.6 }]),
-  practice: { x: -12, z: 4.4 },
+  duel: [{ x: -16.6, z: -5.4, aim: 0 }, { x: 16.6, z: 5.4, aim: Math.PI }],
+  corners: [{ x: -5.2, z: 3.3 }, { x: 5.2, z: -3.3 }, { x: 16.6, z: -5.7 }, { x: -16.6, z: 5.7 }], // hidden from each other at the start (2026-12-01)
+  respawns: symPts([{ x: -16.6, z: -5.4 }, { x: 16.6, z: -5.4 }, { x: -10.2, z: -2.6 }, { x: -4.6, z: -6.2 }, { x: 1.1, z: -2.6 }, { x: 9.6, z: -6.2 }, { x: 5, z: -4.4 }]),
+  powerSpots: symPts([{ x: 0, z: 0 }, { x: -7.2, z: -2.4 }, { x: 15, z: -2.6 }]),
+  practice: { x: -9.6, z: 4.4 },
 };
 
 // ---------------------------------------------------------------- Temple
