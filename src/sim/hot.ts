@@ -12,7 +12,7 @@ import { dcos, dhypot, dsin } from './dmath';
  */
 export const HOT_TIERS = 3;
 /** What players see for each tier (yusef 2026-12-03). */
-export const HOT_NAMES = ['', 'Amped up', 'Overcharged', 'Storm Surger'];
+export const HOT_NAMES = ['', 'Amped Up', 'Overcharged', 'Storm Surger'];
 /** The over-head tag's colour per tier (yusef 2026-12-04), the same for every player: thunder yellow, red (Overcharged), white hot. */
 export const HOT_TAG_COLORS = ['#ffffff', '#ffd31a', '#ff3b44', '#ffffff'];
 
