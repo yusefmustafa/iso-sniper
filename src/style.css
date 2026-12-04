@@ -932,6 +932,10 @@ body.touchscreen .scope-hint { display: none; }
 .sf-logo .l { fill: currentColor; }
 .sf-logo.intro { overflow: visible; }
 .sf-logo .ret { color: var(--red, #e8202a); }
+.sf-logo .alpha { fill: var(--red, #e8202a); }
+/* "alpha" stamps in once the word has settled after the hit (1.6 s on the intro clock). */
+.sf-logo.intro .alpha { transform-box: fill-box; transform-origin: center; animation: sf-alpha calc(0.3s * var(--s)) cubic-bezier(.2,.9,.3,1.2) calc(var(--d) + 1.6s * var(--s)) backwards; }
+@keyframes sf-alpha { from { opacity: 0; transform: scale(1.8); } }
 .sf-logo .ret path { fill: currentColor; }
 .sf-logo .ret-mv, .sf-logo .ret-spin { transform-box: fill-box; transform-origin: center; }
 .sf-logo .ret-spin { animation: sf-ret-spin 9s linear infinite; }
