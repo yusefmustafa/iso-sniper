@@ -377,6 +377,13 @@ export class Sfx {
       case 'trainPass':
         this.trainPass();
         break;
+      // Venice: the water taxi gives two short toots on its horn as it pulls away from a landing.
+      case 'boatHorn':
+        for (const d of [0, 0.32]) {
+          this.tone({ freq: 196, dur: 0.22, gain: 0.09, type: 'sawtooth', delay: d });
+          this.tone({ freq: 247, dur: 0.22, gain: 0.06, type: 'square', delay: d });
+        }
+        break;
       case 'laserZap':
         this.tone({ freq: 2400, to: 300, dur: 0.18, gain: 0.25, type: 'sawtooth' });
         this.burst({ dur: 0.15, gain: 0.35, freq: 3000, q: 0.7, type: 'highpass' });
