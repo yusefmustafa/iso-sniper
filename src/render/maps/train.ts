@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 import { moverAt } from '../../sim/arena';
-import { TRAIN_PASS } from '../../sim/maps';
+import { TRAIN_PASS, TRAIN_PLANKS } from '../../sim/maps';
 import type { Box, MoverDef } from '../../sim/types';
 import { canvasTex, css, glowSprite, Kit, rng, tickWind, windMat } from './kit';
-import { shade, tree } from './props';
+import { shade } from './props';
 import type { ThemeFn } from './theme';
 
 /**
- * Bullet Train (yusef 2026-12-04: "make this a bullet train(s)"): two bullet trains racing side
- * by side along a high viaduct, fighting on the roofs. Sleek rounded cars (one pearl white, one
- * silver, both with a red stripe), long duckbill noses out ahead, rubber gangways between cars,
+ * Bullet Train (yusef 2026-12-04: "make this a bullet train(s)"; then sunset, a bullet-train country
+ * that isn't Japan): two Italian red bullet trains racing side by side along a high viaduct through
+ * Tuscany at sunset, fighting on the roofs. Sleek rounded cars (red, silver and graphite roofs), long duckbill noses out ahead, rubber gangways between cars,
  * steel bridge plates clamped across between the trains. Rooftop cover is the trains' own gear:
  * equipment pods, insulator cabinets and AC units.
  *
@@ -26,9 +26,12 @@ const SPEED = 72; // m/s the world rushes by (about 260 km/h)
 
 type Span = { x0: number; x1: number; z0: number; z1: number };
 /** A livery: body, the dark window band, the stripe under it and a pinstripe. */
-type Livery = { body: number; band: number; stripe: number; pin: number; skirt: number };
-const PEARL: Livery = { body: 0xf2f1ee, band: 0x141821, stripe: 0xd21f2b, pin: 0xd21f2b, skirt: 0x8c9097 };
-const SILVER: Livery = { body: 0x8d959f, band: 0x101216, stripe: 0xd21f2b, pin: 0xf4f4f4, skirt: 0x50545b };
+type Livery = { body: number; band: number; stripe: number; pin: number; skirt: number; roof?: number };
+// Italian high-speed red (yusef 2026-12-04: sunset, a bullet-train country that isn't Japan): red sides,
+// a dark window band with a silver line, a dark skirt. The roofs, where players stand, are silver
+// (far train) and graphite (near train), so the two trains read apart and a red player never stands on red.
+const ROSSO: Livery = { body: 0xc4122a, band: 0x15171c, stripe: 0xc8ccd2, pin: 0x2a2d33, skirt: 0x2e3036, roof: 0xbfc4cb };
+const CREMISI: Livery = { body: 0xa80f26, band: 0x121418, stripe: 0xc8ccd2, pin: 0xe4e4e4, skirt: 0x2a2c32, roof: 0x62676f };
 const NIGHT: Livery = { body: 0x2b2e35, band: 0x0b0c0f, stripe: 0xd21f2b, pin: 0xe8e8e8, skirt: 0x1c1e22 };
 
 // ---------------------------------------------------------------- lofted shapes
@@ -162,17 +165,20 @@ function car(k: Kit, s: Span, liv: Livery, seed: number, roofDetail = true) {
     k.part(loft([{ x: s.x0, hw, top: 0, bot: BODY_BOT, r: 0.62 }, { x: s.x1, hw, top: 0, bot: BODY_BOT, r: 0.62 }]), liv.body, 0, 0, 0, { mat: 'satin' });
   });
   sides(k, s.x0, s.x1, zc, hw, liv, len > 7, seed);
+  // The roof panel, flat over the walkable top between the shoulders.
+  if (liv.roof !== undefined) k.box(xc, -0.006, zc, len - 0.15, 0.012, hw * 2 - 1.0, liv.roof, { mat: 'satin', shadow: false });
   // Under the body: the equipment skirt between the bogies, the bogies.
   k.box(xc, BODY_BOT - 0.45, zc, Math.max(0.5, len - 7.4), 0.5, hw * 1.6, liv.skirt, { mat: 'satin' });
   if (len > 5) for (const bx of [s.x0 + 2.4, s.x1 - 2.4]) bogie(k, bx, zc, hw * 2);
   if (!roofDetail) return;
+  const top = liv.roof ?? liv.body;
   // The roof: panel seams across, a darker strip down each shoulder, little vents. All flat.
-  for (let x = s.x0 + 2.2; x < s.x1 - 1; x += 3.6 + r() * 1.2) k.box(x, -0.004, zc, 0.05, 0.012, hw * 2 - 1.3, shade(liv.body, 0.8), { mat: 'satin', shadow: false });
-  for (const sz of [-1, 1]) k.box(xc, -0.004, zc + sz * (hw - 0.9), len - 0.6, 0.012, 0.06, liv.pin, { mat: 'satin', shadow: false });
+  for (let x = s.x0 + 2.2; x < s.x1 - 1; x += 3.6 + r() * 1.2) k.box(x, -0.004, zc, 0.05, 0.012, hw * 2 - 1.3, shade(top, 0.8), { mat: 'satin', shadow: false });
+  for (const sz of [-1, 1]) k.box(xc, -0.004, zc + sz * (hw - 0.9), len - 0.6, 0.012, 0.06, shade(top, 0.72), { mat: 'satin', shadow: false });
   for (let i = 0; i < 2; i++) {
     const vx = s.x0 + 2 + r() * (len - 4), vz = zc + (r() - 0.5) * hw * 0.9;
-    k.box(vx, -0.003, vz, 1.1, 0.012, 0.5, shade(liv.body, 0.62), { mat: 'metal', shadow: false });
-    for (let j = -2; j <= 2; j++) k.box(vx + j * 0.2, 0.006, vz, 0.05, 0.006, 0.42, shade(liv.body, 0.42), { mat: 'metal', shadow: false });
+    k.box(vx, -0.003, vz, 1.1, 0.012, 0.5, shade(top, 0.62), { mat: 'metal', shadow: false });
+    for (let j = -2; j <= 2; j++) k.box(vx + j * 0.2, 0.006, vz, 0.05, 0.006, 0.42, shade(top, 0.42), { mat: 'metal', shadow: false });
   }
 }
 
@@ -318,24 +324,24 @@ function passingTrain(k: Kit, m: MoverDef) {
 
 // ---------------------------------------------------------------- the world rushing by
 
-/** Motion-blurred fields far below: rows of rice and crops streaked along the way we're going. */
+/** Motion-blurred Tuscan fields far below in the low sun: wheat, vineyard rows, sunflowers, ploughed earth. */
 function fieldsTex() {
   return canvasTex(512, 512, (g, w, h) => {
     const r = rng(3);
-    g.fillStyle = css(0x6f9440); g.fillRect(0, 0, w, h);
-    // Paddies: wide bands across, each its own green; some flooded, catching the sky.
+    g.fillStyle = css(0xb89a4a); g.fillRect(0, 0, w, h);
     let y = 0;
     while (y < h) {
-      const bh = 30 + r() * 70;
+      const bh = 34 + r() * 80;
       const kind = r();
-      g.fillStyle = kind < 0.2 ? css(0x8fb0c0) : kind < 0.55 ? css(shade(0x6f9440, 0.85 + r() * 0.3)) : css(shade(0x9aac4e, 0.85 + r() * 0.3));
-      g.fillRect(0, y, w, bh);
-      for (let i = 0; i < 40; i++) { g.fillStyle = css(0x3a4a26, 0.12 + r() * 0.15); g.fillRect(0, y + r() * bh, w, 1 + r() * 2); }
-      g.fillStyle = css(0x5a4a34, 0.7); g.fillRect(0, y + bh - 3, w, 3); // the bank between paddies
+      const base = kind < 0.3 ? 0xd8b260 : kind < 0.55 ? 0x7a8a3a : kind < 0.72 ? 0xa8683e : kind < 0.85 ? 0xe0b030 : 0x8c9a48;
+      g.fillStyle = css(shade(base, 0.85 + r() * 0.25)); g.fillRect(0, y, w, bh);
+      // Vineyard rows and furrows run with the track: blurred lines.
+      const rows = kind < 0.55 && kind >= 0.3 ? 9 : 4;
+      for (let i = 0; i < bh / rows; i++) { g.fillStyle = css(kind < 0.55 && kind >= 0.3 ? 0x3e4a22 : 0x6a4a28, 0.35); g.fillRect(0, y + i * rows, w, 1.5); }
+      g.fillStyle = css(0x6a5034, 0.6); g.fillRect(0, y + bh - 3, w, 3); // a track between fields
       y += bh;
     }
-    // Streaks of everything blurred by speed.
-    for (let i = 0; i < 260; i++) { g.fillStyle = css(r() < 0.5 ? 0x3c5a2a : 0xb8c890, 0.2 + r() * 0.3); g.fillRect(r() * w, r() * h, 40 + r() * 160, 1 + r() * 2); }
+    for (let i = 0; i < 260; i++) { g.fillStyle = css(r() < 0.5 ? 0x5a4a2a : 0xf0d090, 0.18 + r() * 0.25); g.fillRect(r() * w, r() * h, 40 + r() * 160, 1 + r() * 2); }
   });
 }
 
@@ -359,6 +365,12 @@ function barrierTex() {
   });
 }
 
+/** A Tuscan cypress: a tall, slim dark spire. */
+function cypress(k: Kit, x: number, y: number, z: number, h: number, r: () => number) {
+  k.cyl(x, y, z, 0.16, 0.8, 0x4a3a2a, { seg: 5, mat: 'rough' });
+  k.part(new THREE.SphereGeometry(1, 8, 8).scale(0.75 + r() * 0.2, h / 2, 0.75 + r() * 0.2), shade(0x2e4022, 0.85 + r() * 0.3), x, y + 0.5 + h / 2, z, { mat: 'matte' });
+}
+
 /** One stretch of passing country, built at local x in [-L/2, L/2]: the viaduct's piers, masts, farms. */
 function countryTile(k: Kit, L: number, seed: number, leafMat: THREE.Material, deck: { z0: number; z1: number; pass: number; tracks: number[] }, low: boolean) {
   const r = rng(seed);
@@ -377,30 +389,35 @@ function countryTile(k: Kit, L: number, seed: number, leafMat: THREE.Material, d
     k.cyl(x, G + 5.1, deck.pass, 0.05, 0.5, 0x5a5e64, { seg: 6, mat: 'metal' });
     for (let i = 0; i < 3; i++) k.cyl(x, G + 5.6 + i * 0.1, z + 0.4, 0.11, 0.06, 0xe8e6e0, { seg: 10, mat: 'glossy' });
   }
-  // Far side, below: farmhouses with dark tiled roofs, orchards, bamboo, a road.
-  const nf = low ? 3 : 6;
+  // Far side, below: stone farmhouses with terracotta roofs, a squat tower now and then.
+  const nf = low ? 3 : 5;
   for (let i = 0; i < nf; i++) {
-    const x = -L / 2 + r() * L, z = deck.z0 - 18 - r() * 30, w = 6 + r() * 5, d = 5 + r() * 3, h = 3 + r() * 1.5;
-    k.box(x, ground, z, w, h, d, r() < 0.5 ? 0xe8e2d6 : 0xb89a74, { mat: 'rough' });
-    k.part(new THREE.CylinderGeometry(0.01, Math.max(w, d) * 0.78, 2.4, 4, 1), 0x2e3440, x, ground + h + 1.2, z, { ry: Math.PI / 4, mat: 'satin' });
-    k.box(x, ground + h - 0.1, z, w + 0.6, 0.2, d + 0.6, 0x2e3440, { mat: 'satin' });
+    const x = -L / 2 + r() * L, z = deck.z0 - 18 - r() * 30, w = 7 + r() * 5, d = 5 + r() * 3, h = 3.4 + r() * 1.6;
+    const wall = [0xd8c0a0, 0xc8a47a, 0xe0ccb0][i % 3];
+    k.box(x, ground, z, w, h, d, wall, { mat: 'rough' });
+    k.part(new THREE.CylinderGeometry(0.01, 1, 1.4, 4, 1).scale(w * 0.72, 1, d * 0.72), 0xb4573a, x, ground + h + 0.7, z, { ry: Math.PI / 4, mat: 'rough' });
+    for (let j = 0; j < 3; j++) k.box(x - w * 0.3 + j * w * 0.3, ground + h * 0.55, z + d / 2 + 0.02, 0.6, 0.9, 0.04, 0x4a3a2a, { mat: 'rough', shadow: false });
+    if (r() < 0.5) {
+      const tx = x + w / 2 + 1.4;
+      k.box(tx, ground, z, 2.6, h + 3, 2.6, shade(wall, 0.92), { mat: 'rough' });
+      k.part(new THREE.CylinderGeometry(0.01, 2.2, 1.1, 4, 1), 0xa84e34, tx, ground + h + 3.55, z, { ry: Math.PI / 4, mat: 'rough' });
+    }
+    // A row of cypresses up the drive.
+    for (let j = 0; j < 5; j++) cypress(k, x - w / 2 - 3, ground, z + 4 + j * 3.2, 7 + r() * 2, r);
   }
-  for (let i = 0; i < (low ? 6 : 14); i++) {
-    const x = -L / 2 + r() * L, z = deck.z0 - 6 - r() * 40;
-    k.at(0, ground, 0, 0, () => tree(k, x, z, 5 + r() * 6, seed * 31 + i, { pine: r() < 0.35, leaf: [0x4f7a34, 0x5e8a3a, 0x3f6b2e][i % 3], leafMat }));
+  // Cypress lines along the field edges, olive trees dotted between.
+  for (let i = 0; i < (low ? 6 : 14); i++) cypress(k, -L / 2 + r() * L, ground, deck.z0 - 6 - r() * 36, 6 + r() * 4, r);
+  for (let i = 0; i < (low ? 4 : 10); i++) {
+    const x = -L / 2 + r() * L, z = deck.z0 - 8 - r() * 36;
+    k.cyl(x, ground, z, 0.22, 1.4, 0x5a4a3a, { seg: 6, mat: 'rough' });
+    k.sphere(x, ground + 2.1, z, 1.5 + r() * 0.6, shade(0x7a8a5a, 0.85 + r() * 0.2), { seg: 8, sy: 0.7, mat: leafMat });
   }
-  // Near side, below: a river and a few trees on its bank (all well under the roofs).
-  k.flat(0, ground + 0.04, deck.z1 + 16, L, 8, 0x6a94a8, { mat: 'glossy' });
+  // Near side, below: a river catching the sunset and a few trees on its bank (all well under the roofs).
+  k.flat(0, ground + 0.04, deck.z1 + 16, L, 8, 0xd89a6a, { mat: 'glossy' });
   for (let i = 0; i < (low ? 4 : 9); i++) {
     const x = -L / 2 + r() * L, z = deck.z1 + 6 + r() * 6;
-    k.sphere(x, ground + 1.4, z, 1.4 + r() * 1.2, shade(0x4f7a34, 0.8 + r() * 0.4), { seg: 8, sy: 0.75, mat: leafMat });
+    k.sphere(x, ground + 1.4, z, 1.4 + r() * 1.2, shade(0x6a7a3a, 0.8 + r() * 0.4), { seg: 8, sy: 0.75, mat: leafMat });
     k.cyl(x, ground, z, 0.16, 1.2, 0x5a4634, { seg: 6, mat: 'rough' });
-  }
-  // A high-voltage pylon far off on the far side now and then.
-  if (seed % 2 === 0) {
-    const x = (r() - 0.5) * L * 0.6, z = deck.z0 - 46;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(x + sx * 1.6, ground, z + sz * 1.6, 0.25, 26, 0.25, 0x9aa0a6, { mat: 'metal', rz: -sx * 0.05, rx: sz * 0.05 });
-    for (const y of [16, 21, 25]) k.box(x, ground + y, z, 0.3, 0.3, 11 - (y - 16) * 0.4, 0x9aa0a6, { mat: 'metal' });
   }
 }
 
@@ -450,7 +467,7 @@ export const train: ThemeFn = (ctx) => {
   const gap = 1.2 * sc;
   for (const side of [-1, 1]) {
     const s = ctx.sub();
-    const liv = side < 0 ? PEARL : SILVER;
+    const liv = side < 0 ? ROSSO : CREMISI;
     const z0 = side < 0 ? -hz : 1.6 * sc, z1 = side < 0 ? -1.6 * sc : hz, zc = (z0 + z1) / 2, hw = (z1 - z0) / 2;
     const spans = walk.filter((w) => Math.sign(w.z0 + w.z1) === side).sort((a, b) => a.x0 - b.x0);
     spans.forEach((sp, i) => car(s.kit, { x0: sp.x0, x1: sp.x1, z0, z1 }, liv, 40 + i + side * 10));
@@ -470,7 +487,7 @@ export const train: ThemeFn = (ctx) => {
     s.kit.flush();
   }
   // The bridge plates across between the trains.
-  for (const x of [-11, 0, 11]) bridgePlate(kit, x * sc);
+  for (const x of TRAIN_PLANKS) bridgePlate(kit, x * sc);
 
   // Rooftop gear: the cover.
   for (const b of ctx.boxes('container')) { const s = ctx.sub(); pod(s.kit, b, b.z < 0 ? 0x8a9099 : 0x3c4048, 0xd21f2b); s.kit.flush(); ctx.occluder(s.obj, b, b.h); }
@@ -489,17 +506,25 @@ export const train: ThemeFn = (ctx) => {
     tiles.push(s.obj);
   }
 
-  // Distant mountains, drifting slowly (parallax), one with snow.
+  // Rolling Tuscan hills, hazy in the sunset, drifting slowly (parallax), a hill town on one.
   const hills = ctx.sub();
   {
     const r = rng(5);
-    for (let i = 0; i < 12; i++) {
-      const x = -150 + i * 26 + r() * 10, z = -110 - r() * 30, h = 26 + r() * 22;
-      hills.kit.cone(x, G - DROP - 2, z, h * 1.3, h, shade(0x5e7a8a, 0.85 + r() * 0.25), { seg: 7, mat: 'matte', shadow: false });
+    for (const [row, zz, col] of [[0, -95, 0x9a6a5a], [1, -130, 0x8a5a60], [2, -165, 0x7a5266]] as const) {
+      for (let i = 0; i < 14; i++) {
+        const x = -170 + i * 26 + r() * 12 + row * 9, rad = 22 + r() * 16;
+        hills.kit.sphere(x, G - DROP - 4, zz - r() * 12, rad, shade(col, 0.9 + r() * 0.15), { seg: 14, sy: 0.38 + row * 0.04, mat: 'matte', shadow: false });
+      }
     }
-    hills.kit.cone(20, G - DROP - 2, -150, 70, 62, 0x6a8090, { seg: 24, mat: 'matte', shadow: false });
-    hills.kit.cone(20, G - DROP + 41.4, -150, 24.3, 18.6, 0xf2f4f6, { seg: 24, mat: 'matte', shadow: false });
+    // A hill town: a huddle of stone houses and a bell tower on the nearest ridge.
+    for (let i = 0; i < 9; i++) hills.kit.box(-12 + i * 2.6 + r(), G - DROP + 3.4, -92 - r() * 4, 2.4, 3 + r() * 2.5, 2.4, shade(0xc8a07a, 0.8 + r() * 0.2), { mat: 'rough', shadow: false });
+    hills.kit.box(0, G - DROP + 3.4, -95, 2, 11, 2, 0xb8906a, { mat: 'rough', shadow: false });
+    for (let i = 0; i < 7; i++) hills.kit.part(new THREE.SphereGeometry(1, 8, 8).scale(0.9, 4, 0.9), 0x3a4428, -18 + i * 5, G - DROP + 6, -88, { mat: 'matte', shadow: false });
   }
+  // The sun, low over the hills.
+  const sunDisc = glowSprite(-150, 22, -230, 60, 0xffc070, 0.95);
+  sunDisc.renderOrder = -1;
+  group.add(sunDisc);
   hills.kit.flush();
 
   // Wind streaks whipping past the roofs.
@@ -521,7 +546,7 @@ export const train: ThemeFn = (ctx) => {
 
   let scroll = 0, rumbleNow = 0;
   return {
-    look: { bg: 0xa4cbe6, fog: [0xb6d4ea, 70, 210], hemi: [0xeaf4ff, 0x5a6a4a, 1.25], sun: [0xfff2dc, 2.8], sunPos: [-16, 30, 12], exposure: 1.02 },
+    look: { bg: 0xe89a6a, fog: [0xe0a07a, 80, 230], hemi: [0xffe0c8, 0x5a4048, 1.3], sun: [0xffb878, 2.6], sunPos: [-24, 16, -14], exposure: 1.05 },
     mover: (m) => {
       if (m.kind !== 'passtrain') return new THREE.Group();
       const s = new Kit(new THREE.Group());
