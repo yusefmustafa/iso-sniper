@@ -20,7 +20,7 @@ function devBuildPage(): Plugin {
     },
     // The match-link pages (public/N/) are copied as is: point their preview cards and links at /dev/ too.
     writeBundle(opts) {
-      for (const n of [1, 2, 3]) {
+      for (const n of [1, 2, 3, 4, 5]) {
         const f = join(opts.dir ?? 'dist', String(n), 'index.html');
         if (existsSync(f)) writeFileSync(f, readFileSync(f, 'utf8').replaceAll('https://snipefight.com/', 'https://snipefight.com/dev/'));
       }
