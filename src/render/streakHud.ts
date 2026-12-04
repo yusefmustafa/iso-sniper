@@ -1,14 +1,28 @@
 import { HOT_NAMES } from '../sim/hot';
+import { settings } from '../settings';
 /**
  * A hot player's tier over their head (yusef 2026-12-04): "AMPED UP!", "UNSTOPPABLE!" or "DESTRUCTIVE!"
  * sits on their name tag for as long as they're at that tier, for everyone, in the HUD's own font,
- * no pop or float. Thin crisp lightning crackles around it in short spazzing bursts. Look only.
+ * Thin crisp lightning crackles around it in short spazzing bursts. Look only.
+ * A level up animates per the dev toggle settings.streakTagAnim (yusef wanted it to read as "levelling up"):
+ * reel (words roll upward to the new tier + an arrow shoots up), arrows (chevrons keep rising out of it),
+ * rocket (tag launches up off the head), rank (1/2/3 stacked chevrons beside it), off.
  */
 const PAD = 16; // canvas margin around the text, room for the crackle
+const CHEVRON = '<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M0 8 L6 1.6 L12 8 L12 5.4 L6 0 L0 5.4Z"/></svg>';
+const ARROW = '<svg viewBox="0 0 12 16" aria-hidden="true"><path d="M6 0 L12 7 H8.2 V16 H3.8 V7 H0Z"/></svg>';
+const reduced = () => {
+  if (settings.reduceMotion === 'on') return true;
+  try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+};
 
 export class StreakHud {
   readonly el: HTMLDivElement;
   private text: HTMLSpanElement;
+  private win: HTMLDivElement; // the words' window (clipped while a reel rolls)
+  private rank: HTMLDivElement;
+  private fx: HTMLDivElement; // short-lived arrows
+  private nextArrow = 0;
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D | null;
   private tier = 0;
@@ -22,7 +36,14 @@ export class StreakHud {
     this.el.className = 'streak-hud';
     this.canvas = document.createElement('canvas');
     this.text = document.createElement('span');
-    this.el.append(this.canvas, this.text);
+    this.win = document.createElement('div');
+    this.win.className = 'st-win';
+    this.win.append(this.text);
+    this.rank = document.createElement('div');
+    this.rank.className = 'st-rank';
+    this.fx = document.createElement('div');
+    this.fx.className = 'st-fx';
+    this.el.append(this.canvas, this.rank, this.win, this.fx);
     parent.appendChild(this.el);
     this.ctx = this.canvas.getContext('2d');
   }
@@ -30,15 +51,61 @@ export class StreakHud {
   /** Show this tier (0 hides it). A new, higher tier crackles straight away. */
   set(tier: number, color: string) {
     if (tier === this.tier) return;
-    const up = tier > this.tier;
+    const up = tier > this.tier, was = this.tier;
     this.tier = tier;
     this.color = color;
     this.el.style.setProperty('--c', color);
     this.el.dataset.tier = String(tier);
     this.el.style.display = tier > 0 ? 'block' : 'none';
-    if (tier <= 0) { this.clearCanvas(); return; }
+    if (tier <= 0) { this.clearCanvas(); this.fx.textContent = ''; this.win.querySelector('.st-old')?.remove(); return; }
+    const oldText = this.text.textContent ?? '';
     this.text.textContent = `${(HOT_NAMES[tier] ?? '').toUpperCase()}!`;
-    if (up) this.burst(performance.now(), 420);
+    const anim = reduced() ? 'off' : settings.streakTagAnim;
+    this.el.dataset.anim = anim;
+    this.rank.innerHTML = anim === 'rank' ? CHEVRON.repeat(tier) : '';
+    if (up) { this.burst(performance.now(), 420); this.levelUp(anim, was > 0 ? oldText : ''); }
+  }
+
+  /** Restart a CSS animation class on an element. */
+  private replay(el: HTMLElement, cls: string) {
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+
+  /** A short-lived arrow or chevron in the fx layer, removed when its animation ends. */
+  private spawn(svg: string, cls: string, x: string, delay = 0) {
+    const a = document.createElement('i');
+    a.className = cls;
+    a.innerHTML = svg;
+    a.style.left = x;
+    if (delay) a.style.animationDelay = `${delay}ms`;
+    a.addEventListener('animationend', () => a.remove());
+    this.fx.append(a);
+  }
+
+  private levelUp(anim: string, oldText: string) {
+    if (anim === 'reel') {
+      // Slot reel: the old words roll up and out, the new ones roll up in from below. From nothing, just the new ones.
+      this.win.querySelector('.st-old')?.remove();
+      if (oldText) {
+        const old = document.createElement('span');
+        old.className = 'st-old';
+        old.textContent = oldText;
+        old.addEventListener('animationend', () => old.remove());
+        this.win.append(old);
+      }
+      this.replay(this.win, 'reeling');
+      this.spawn(ARROW, 'st-arrow-shot', 'calc(100% + 2px)', 60);
+    } else if (anim === 'rocket') {
+      this.replay(this.el, 'rocket');
+      for (let k = 0; k < 3; k++) this.spawn(CHEVRON, 'st-chev-fire', `${30 + 20 * k}%`, 120 + 70 * k);
+    } else if (anim === 'rank') {
+      this.replay(this.rank, 'ranked');
+    } else if (anim === 'arrows') {
+      this.nextArrow = 0;
+      this.replay(this.win, 'bump');
+    }
   }
 
   clear() { this.set(0, this.color); }
@@ -46,6 +113,11 @@ export class StreakHud {
   update() {
     if (this.tier <= 0) return;
     const now = performance.now();
+    if (this.el.dataset.anim === 'arrows' && now >= this.nextArrow) {
+      // Chevrons keep floating up out of the tag, more often and more of them the hotter you are.
+      this.nextArrow = now + (1100 - 220 * this.tier) * (0.7 + 0.6 * Math.random());
+      for (let k = 0; k < this.tier; k++) this.spawn(CHEVRON, 'st-chev-rise', `${10 + Math.random() * 80}%`, k * 110);
+    }
     if (now >= this.nextBurst && now > this.burstEnd) this.burst(now, 200 + 140 * Math.random());
     if (now < this.burstEnd) {
       if (now - this.lastDraw > 45) { this.lastDraw = now; this.draw(this.color); } // spazz: a new shape every few frames
@@ -66,7 +138,7 @@ export class StreakHud {
   private draw(color: string) {
     const ctx = this.ctx;
     if (!ctx) return;
-    const w = this.text.offsetWidth + PAD * 2, h = this.text.offsetHeight + PAD * 2;
+    const w = this.win.offsetWidth + PAD * 2, h = this.win.offsetHeight + PAD * 2;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
       this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);

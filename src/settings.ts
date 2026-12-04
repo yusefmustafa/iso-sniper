@@ -89,6 +89,8 @@ export interface Settings {
   hotStorm: 'on' | 'off';
   /** Look only: the aura on a hot player. Gold energy (default), the player's colour, the first fire look, or none. */
   hotLook: 'surge' | 'energy' | 'color' | 'fire' | 'off';
+  /** Dev (look only): how the AMPED UP! / UNSTOPPABLE! / DESTRUCTIVE! tag over a hot player's head levels up. */
+  streakTagAnim: 'reel' | 'arrows' | 'rocket' | 'rank' | 'off';
   tripwireSnap: 'snap' | 'stay';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
@@ -124,7 +126,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', hotLook: 'surge',
+  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -382,6 +384,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'hotLook', label: 'Hot streak look', dev: true,
     hint: 'Look only. Surge (default): lightning. Electric veins crawl over the body, your colour parts pulse, bolts crackle over you, leap off into the air and strike the floor with sparks (3, 5, then 9 at once by tier), and a buff ring turns at your feet. A new tier sets every bolt off at once with a shockwave. Gold energy / Player colour: a super-saiyan aura around the body. Fire: the first look. Off: nothing (the speed boost still applies).',
     options: [{ value: 'surge', label: 'Surge' }, { value: 'energy', label: 'Gold energy' }, { value: 'color', label: 'Player colour' }, { value: 'fire', label: 'Fire' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'streakTagAnim', label: 'Streak tag level-up', dev: true,
+    hint: 'Look only. How the tag over a hot player\'s head (AMPED UP! / UNSTOPPABLE! / DESTRUCTIVE!) shows a level up. Reel (default): the words roll upward like a slot reel to the new tier, an arrow shoots up beside them. Rising arrows: chevrons keep floating up out of the tag, more per tier. Rocket: the tag launches up off the head, stretches, flashes and settles, three chevrons fire upward. Rank chevrons: 1/2/3 stacked chevrons beside the words like a rank badge, the new one slides in. Off: no animation.',
+    options: [{ value: 'reel', label: 'Reel' }, { value: 'arrows', label: 'Rising arrows' }, { value: 'rocket', label: 'Rocket' }, { value: 'rank', label: 'Rank chevrons' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'powerupLook', label: 'Power-up look', dev: true,
