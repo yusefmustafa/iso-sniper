@@ -1150,32 +1150,45 @@ const HEIST: MapDef = {
 // ---------------------------------------------------------------- Venice
 
 /**
- * Venice (yusef 2026-12-04: "a Venice themed map with the water streets"), in the warm low light
- * of a late afternoon. The Grand Canal runs edge to edge through the middle: you can't swim it but
- * you can shoot across it, and two stone bridges are the only ways over. A campo on each bank: a
- * well, a fruit stall, the winged-lion column, a newsstand, oleander planters along the water.
+ * Venice (yusef 2026-12-04: "a Venice themed map with the water streets"; v2 the same day: "too
+ * plain, bluer water, a brighter day, at least 2 streets of water"). A bright summer day where the
+ * Grand Canal (along x) crosses a narrower rio (along z) in the middle, cutting the map into four
+ * campi. You can't swim but you can shoot over the water; four stone bridges, one over each arm, are
+ * the only ways across, so the campi join in a ring. Each campo has its own landmark: the winged
+ * lion, a Carnival mask stall, the well, a gelato cart, a fruit stall, a newsstand.
  *
- * The map's own thing: a water taxi plies the canal between the bridges. It waits at one landing,
- * sounds its horn and cruises to the other, and its cabin is cover: a moving wall that opens and
- * shuts the long sightlines across the water. It never touches a player (it stays on the water),
- * so it's harmless. Turned 180 degrees about the middle.
+ * The water taxi plies the Grand Canal between its bridges, through the crossing: it waits at a
+ * landing, toots and cruises to the other. Its cabin is moving cover over the water (harmless: it
+ * never reaches a player). Turned 180 degrees about the middle.
  */
 export const VENICE = {
   width: 40, depth: 26,
-  canal: 3, // half the canal's width: water from z = -3 to 3
-  bridgeX: 12, bridgeHalf: 1.5, // bridges at x = +-12, 3 m wide
+  canal: 2.6, // half the Grand Canal's width (along x)
+  rio: 1.8, // half the rio's width (along z)
+  bridgeX: 12, // the Grand Canal's bridges, at x = +-12
+  bridgeZ: 7.5, // the rio's bridges, at z = +-7.5
+  bridgeHalf: 1.5, // every bridge is 3 m wide
 };
-/** The canal between and beyond the bridges, as drops. */
-const veniceCanal: Box[] = (() => {
-  const V = VENICE, hx = V.width / 2, b0 = V.bridgeX - V.bridgeHalf, b1 = V.bridgeX + V.bridgeHalf;
-  const piece = (x0: number, x1: number): Box => ({ x: (x0 + x1) / 2, z: 0, w: x1 - x0, d: V.canal * 2, h: 0, kind: 'canal' });
-  return [piece(-hx, -b1), piece(-b0, b0), piece(b1, hx)];
+/** The bridges: walkable decks over the water. `along` is the way you walk over it. */
+export const VENICE_BRIDGES: { x: number; z: number; w: number; d: number; along: 'x' | 'z' }[] = [
+  ...[-1, 1].map((s) => ({ x: s * VENICE.bridgeX, z: 0, w: 2 * VENICE.bridgeHalf, d: 2 * VENICE.canal, along: 'z' as const })),
+  ...[-1, 1].map((s) => ({ x: 0, z: s * VENICE.bridgeZ, w: 2 * VENICE.rio, d: 2 * VENICE.bridgeHalf, along: 'x' as const })),
+];
+/** The water, as drops: the Grand Canal in three pieces (the middle one takes in the crossing), the rio's four arms. */
+const veniceWater: Box[] = (() => {
+  const V = VENICE, hx = V.width / 2, hz = V.depth / 2, bx0 = V.bridgeX - V.bridgeHalf, bx1 = V.bridgeX + V.bridgeHalf;
+  const bz0 = V.bridgeZ - V.bridgeHalf, bz1 = V.bridgeZ + V.bridgeHalf;
+  const r = (x0: number, x1: number, z0: number, z1: number, kind: string): Box => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, h: 0, kind });
+  return [
+    r(-hx, -bx1, -V.canal, V.canal, 'canal'), r(-bx0, bx0, -V.canal, V.canal, 'canal'), r(bx1, hx, -V.canal, V.canal, 'canal'),
+    r(-V.rio, V.rio, -hz, -bz1, 'rio'), r(-V.rio, V.rio, -bz0, -V.canal, 'rio'), r(-V.rio, V.rio, V.canal, bz0, 'rio'), r(-V.rio, V.rio, bz1, hz, 'rio'),
+  ];
 })();
 /**
- * The water taxi: a cabin 3.4 m long (the cover; the hull around it is low and sits on the water).
- * Waits 2.5 s at a landing, cruises 12 m in 4.5 s, waits at the other, cruises back: 14 s a round trip.
+ * The water taxi: a cabin 3.4 m long (the cover; its hull is low on the water). Waits 2.5 s at a
+ * landing, cruises 14 m through the crossing in 5 s, waits at the other, cruises back: 15 s a round trip.
  */
-export const VENICE_TAXI = { dock: 6, wait: 150, cruise: 270, len: 3.4, wid: 1.6, h: 1.8 };
+export const VENICE_TAXI = { dock: 7, wait: 150, cruise: 300, len: 3.4, wid: 1.6, h: 1.8 };
 const VT = VENICE_TAXI, VT_PERIOD = 2 * (VT.wait + VT.cruise);
 export const VENICE_TAXI_MOVER: MoverDef = {
   kind: 'taxi', len: VT.len, wid: VT.wid, h: VT.h, closed: true, path: [], variant: 0, bump: 1, harmless: true,
@@ -1191,28 +1204,32 @@ export const VENICE_TAXI_MOVER: MoverDef = {
 const VENICE_MAP: MapDef = {
   id: 'venice', name: 'Venice', big: 1.2, width: VENICE.width, depth: VENICE.depth,
   boxes: sym([
-    // One bank (the other is the same turned round).
-    { x: -15.5, z: 4.4, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' }, // oleanders along the water
-    { x: 3, z: 4.4, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
-    { x: -8, z: 6.6, w: 1.0, d: 1.0, h: 4.2, kind: 'column' }, // the winged lion on his column
-    { x: -2.5, z: 8.8, w: 2.8, d: 1.4, h: 2.3, kind: 'stall' }, // fruit and veg under a striped awning
-    { x: 7.5, z: 8.4, w: 1.4, d: 1.4, h: 1.5, kind: 'well' }, // the campo's well head
-    { x: 16.6, z: 7.6, w: 1.6, d: 1.6, h: 2.3, kind: 'kiosk' }, // a newsstand
-    { x: -13.4, z: 10.8, w: 1.6, d: 1.2, h: 1.6, kind: 'crates' }, // wine crates off a barge
-    { x: 10.4, z: 11.6, w: 1.2, d: 1.2, h: 1.6, kind: 'crates' },
-    // Mooring poles in the water by the bank (thin cover across the canal).
-    { x: -10.2, z: 2.5, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
-    { x: -4.6, z: 2.5, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
-    { x: 16.2, z: 2.5, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
-    { x: 17.4, z: 2.5, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
+    // The near-left campo: the winged lion, the Carnival mask stall, oleanders, wine crates.
+    { x: -8, z: 6.2, w: 1.0, d: 1.0, h: 4.2, kind: 'column' },
+    { x: -14, z: 9.4, w: 2.8, d: 1.3, h: 2.3, kind: 'masks' },
+    { x: -16.2, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
+    { x: -4.6, z: 11.2, w: 1.6, d: 1.2, h: 1.6, kind: 'crates' },
+    // The near-right campo: the well, a gelato cart, a fruit stall, the newsstand, oleanders.
+    { x: 8.4, z: 8.2, w: 1.4, d: 1.4, h: 1.5, kind: 'well' },
+    { x: 15, z: 5.2, w: 2.0, d: 1.2, h: 2.0, kind: 'gelato' },
+    { x: 5, z: 11.2, w: 2.8, d: 1.3, h: 2.3, kind: 'stall' },
+    { x: 17.6, z: 11, w: 1.6, d: 1.6, h: 2.3, kind: 'kiosk' },
+    { x: 4.6, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
+    // Striped mooring poles in the water along the banks (thin cover over it).
+    { x: -5, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
+    { x: 6.2, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
+    { x: 16, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
+    { x: 17.2, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
+    { x: 1.4, z: 4.6, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
+    { x: -1.4, z: 11.4, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
   ]),
-  holes: veniceCanal,
+  holes: veniceWater,
   movers: [VENICE_TAXI_MOVER],
-  duel: [{ x: -17.4, z: 8.4, aim: -0.49 }, { x: 17.4, z: -8.4, aim: Math.PI - 0.49 }],
-  corners: [{ x: -17.2, z: 5 }, { x: 17.2, z: -5 }, { x: 17.6, z: 9.2 }, { x: -17.6, z: -9.2 }], // out of each other's sight at the start
-  respawns: symPts([{ x: -17.4, z: 8.4 }, { x: -18.6, z: 4.6 }, { x: -10.8, z: 8.8 }, { x: -5.6, z: 11.6 }, { x: 0, z: 6.6 }, { x: 4.6, z: 11.6 }, { x: 10.2, z: 7 }, { x: 18.6, z: 11.6 }, { x: 14.6, z: 4.6 }]),
-  powerSpots: symPts([{ x: 12, z: 0 }, { x: 0, z: 11.4 }, { x: -8, z: 4.2 }]),
-  practice: { x: -14, z: 7.4 },
+  duel: [{ x: -17, z: 7, aim: -0.39 }, { x: 17, z: -7, aim: Math.PI - 0.39 }],
+  corners: [{ x: -19, z: 12.2 }, { x: 19, z: -12.2 }, { x: 17, z: 5 }, { x: -17, z: -5 }], // out of each other's sight at the start
+  respawns: symPts([{ x: -17, z: 7 }, { x: -18.4, z: 12 }, { x: -11, z: 4.4 }, { x: -9.6, z: 11.6 }, { x: -4.2, z: 6.4 }, { x: 4.2, z: 7.4 }, { x: 11.4, z: 11.6 }, { x: 11.4, z: 4.6 }, { x: 18.4, z: 7.6 }]),
+  powerSpots: symPts([{ x: VENICE.bridgeX, z: 0 }, { x: 0, z: VENICE.bridgeZ }, { x: -11, z: 7.6 }, { x: 11.6, z: 8.2 }]),
+  practice: { x: -14, z: 6.2 },
 };
 
 export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL, MANSION, GARDEN, HEIST, VENICE_MAP];
