@@ -143,7 +143,8 @@ describe('Garden Maze', () => {
       for (const e of g.events) if (e.type === 'eliminated' && e.by !== e.player) kills++;
     }
     expect(kills).toBeGreaterThan(0);
-  });
+    // 80 s of bot play is heavy; it can pass 5 s on a busy CI runner.
+  }, 30_000);
 });
 
 describe('Heist', () => {
