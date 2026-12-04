@@ -1150,8 +1150,9 @@ const GARDEN: MapDef = {
   boxes: [],
   movers: mazeMovers,
   duel: duelAt(18),
-  corners: [{ x: -18, z: -8 }, { x: 18, z: 8 }, { x: 6, z: -12 }, { x: -6, z: 12 }], // out of each other's sight in the first maze
-  respawns: symPts([{ x: -18, z: 0 }, { x: -18, z: -12 }, { x: -18, z: 12 }, { x: -10, z: -8 }, { x: -10, z: 8 }, { x: -6, z: 0 }, { x: -2, z: -12 }, { x: -14, z: 4 }]),
+  // Inside the maze, not on the lawn around it (yusef 2026-12-04: it felt like you only ever spawned outside).
+  corners: [{ x: -14, z: -8 }, { x: 14, z: 8 }, { x: 10, z: -4 }, { x: -10, z: 4 }], // out of each other's sight in the first maze
+  respawns: symPts([{ x: -18, z: 0 }, { x: -14, z: -8 }, { x: -14, z: 8 }, { x: -10, z: -8 }, { x: -10, z: 8 }, { x: -6, z: 0 }, { x: -2, z: -8 }, { x: -14, z: 4 }]),
   powerSpots: symPts([{ x: -2, z: 0 }, { x: -10, z: -4 }, { x: -6, z: 12 }]),
   practice: { x: -14, z: 0 },
 };
