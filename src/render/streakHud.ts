@@ -1,7 +1,7 @@
 import { HOT_NAMES } from '../sim/hot';
 import { settings } from '../settings';
 /**
- * A hot player's tier over their head (yusef 2026-12-04): "AMPED UP!", "UNSTOPPABLE!" or "DESTRUCTIVE!"
+ * A hot player's tier over their head (yusef 2026-12-04): "AMPED UP!", "OVERCHARGED!" or "STORM SURGER!"
  * pops up on their name tag when they reach that tier, for everyone, rolls up to it, stays ~2 s and fades
  * (yusef: show the level up, don't keep the status on the player). Thin crisp lightning crackles around it. Look only.
  * A level up animates per the dev toggle settings.streakTagAnim (yusef wanted it to read as "levelling up"):
