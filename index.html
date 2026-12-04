@@ -37,6 +37,11 @@
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
   </head>
   <body>
+    <!-- Shown until the game's script has loaded and drawn (a slow connection was a black screen for half a minute). -->
+    <div id="boot" aria-label="Loading" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:5">
+      <div style="width:38px;height:38px;border:3px solid #e8202a;border-radius:50%;border-top-color:transparent;animation:boot-spin 1s linear infinite"></div>
+      <style>@keyframes boot-spin { to { transform: rotate(360deg); } }</style>
+    </div>
     <canvas id="game"></canvas>
     <div id="hud"></div>
     <script type="module" src="/src/main.ts"></script>

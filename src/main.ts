@@ -264,6 +264,8 @@ const offsets = Array.from({ length: MAX_PLAYERS }, () => ({ x: 0, z: 0 }));
 // A code in the link in any case or with dashes (as people read it out: ABCD-EFGH) is the same room.
 const roomFromHash = () => { const h = location.hash.slice(1); return parseCode(h) ?? (/^[a-z0-9]{4,32}$/.test(h) ? h : null); };
 const HOST_WAIT_MS = 20000;
+/** The room this tab created (kept for a reload), or null; storage can be blocked (privacy settings), so never throw. */
+const createdRoom = () => { try { return sessionStorage.getItem('snipefight:created'); } catch { return null; } };
 const linkFor = (room: string) => `${location.origin}${location.pathname}${location.search}#${room}`;
 /** The link to send: snipefight.com/N/#room, where N is how many are in the room now (1..5). Link previews
  *  never see the #room part, so the path picks the card ("N/6 players joined"); public/N/ goes straight on to the game. */
@@ -275,7 +277,7 @@ const shareLinkFor = (room: string, joined: number) => {
 function createRoom() {
   const r = newRoomId();
   history.replaceState(null, '', `#${r}`);
-  sessionStorage.setItem('snipefight:created', r);
+  try { sessionStorage.setItem('snipefight:created', r); } catch { /* storage blocked: a reload just won't rejoin as host */ }
   goOnline(r, true);
   track('room_created', { mode: myRules.mode, map: myRules.map ?? 'random', teams: myRules.teams ?? 0, minutes: myRules.minutes });
 }
@@ -296,7 +298,7 @@ function onLobby(id: string, value?: string) {
       const r = roomFromHash();
       // A popup copies the opener's sessionStorage, so the bot would think it created the room.
       joinVia = 'link';
-      if (r) goOnline(r, !BOT && sessionStorage.getItem('snipefight:created') === r);
+      if (r) goOnline(r, !BOT && createdRoom() === r);
     }
   } else if (id === 'joincode' && value !== undefined) {
     const r = parseCode(value);
@@ -759,6 +761,8 @@ function toMenu(message?: string) {
   mode = 'lobby';
   setPlaying(false);
   lobby = menu(message);
+  // A join link opened in this tab while you were in the Firing Range or tutorial: offer it now, don't drop it.
+  if (!message && roomFromHash() && !BOT) showInvite();
 }
 
 function endOnline(message: string) {
@@ -1155,7 +1159,7 @@ window.addEventListener('keydown', (e) => {
   if (a) { e.preventDefault(); sandboxAction(a); }
 });
 
-const tag = (i: number) => `<b style="--c:#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}">${escapeHtml(names[i] ?? '')}</b>`;
+const tag = (i: number) => `<b style="--c:#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}">${escapeHtml(labels[i] ?? names[i] ?? '')}</b>`;
 
 const earSpot = new Vector3();
 /** Where the sounds are heard from: pan by screen position, falloff by distance from you. */
@@ -1558,6 +1562,7 @@ let botResultsTicks = 0;
  * the loading card): the next frame is always asked for, and the error still reaches the console and the stats.
  */
 function frame(now: number) {
+  document.getElementById('boot')?.remove(); // the loading spinner from index.html: the game draws now
   try { frameBody(now); } catch (e) { setTimeout(() => { throw e; }); }
   requestAnimationFrame(frame);
 }
@@ -1775,7 +1780,7 @@ const showInvite = () => { lobby = { kind: 'invite', name: myName, color: myColo
 if (roomFromHash() && BOT_HOST) goOnline(roomFromHash()!, true);
 else if (roomFromHash()) {
   // The creator reloading their own tab goes straight back to waiting.
-  if (!BOT && sessionStorage.getItem('snipefight:created') === roomFromHash() && !nameError(myName)) goOnline(roomFromHash()!, true);
+  if (!BOT && createdRoom() === roomFromHash() && !nameError(myName)) goOnline(roomFromHash()!, true);
   else showInvite();
 }
 window.addEventListener('hashchange', () => {

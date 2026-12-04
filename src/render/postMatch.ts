@@ -121,17 +121,24 @@ export class PostMatchPanel {
       const f = this.file();
       if (!f) return;
       const r = await shareFile(f, this.shareText());
+      if (this.job !== job) return;
       if (r === 'failed') { download(this.reel!.blob, f.name); this.hint = 'Saved instead. Drop the video into a Discord chat to share it.'; }
     } else if (id === 'card' || id === 'copycard' || id === 'savecard') {
+      let card: Blob;
       try {
-        this.card ??= await matchCard(job.who, job.summary, job.career, this.reel?.poster ?? null);
-      } catch { this.hint = 'Could not draw the card.'; this.draw(); return; }
+        card = this.card ?? await matchCard(job.who, job.summary, job.career, this.reel?.poster ?? null);
+      } catch { if (this.job === job) { this.hint = 'Could not draw the card.'; this.draw(); } return; }
+      // Left or started another match while it drew: it belongs to that old match, not to whatever is showing now.
+      if (this.job !== job) return;
+      this.card = card;
       const f = new File([this.card], `snipefight-${stamp()}.png`, { type: 'image/png' });
       if (id === 'card' && canShareFile(f)) {
         const r = await shareFile(f, this.shareText());
         if (r !== 'failed') return;
       }
-      if (id !== 'savecard' && await copyImage(this.card)) this.hint = 'Card copied. Paste it into Discord with Ctrl+V (⌘V on a Mac).';
+      const copied = id !== 'savecard' && await copyImage(this.card);
+      if (this.job !== job) return;
+      if (copied) this.hint = 'Card copied. Paste it into Discord with Ctrl+V (⌘V on a Mac).';
       else { download(this.card, f.name); this.hint = 'Card saved. Drop it into a Discord chat to share it.'; }
     } else if (id === 'retry') {
       this.start(job);

@@ -57,10 +57,12 @@ function probe(): Probe {
  */
 export function blockIfSoftwareRendering(opts: { skip: boolean; dev: boolean }) {
   const force = new URLSearchParams(location.search).has('hwwarn');
-  if (!force && (opts.skip || navigator.webdriver)) return;
   let result: Probe;
   try { result = probe(); } catch { return; }
   if (result === 'ok' && !force) return;
+  // Phones, bots and tests skip the software-rendering block, but not "no WebGL at all": without the card that
+  // is just a black page.
+  if (!force && result !== 'none' && (opts.skip || navigator.webdriver)) return;
 
   const { address, steps } = stepsFor(browserOf(navigator.userAgent));
   const el = document.createElement('div');
