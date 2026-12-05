@@ -525,17 +525,21 @@ export class Sfx {
     for (const e of events) {
       // Place it: panned to where it is on screen, quieter further away, other players' a bit darker.
       let spot = CENTRE;
-      const at = view ? Sfx.where(e, view) : null;
+      // The Experiment's death is the whole room's moment (every camera is on it): full volume, centred.
+      const bossDeath = e.type === 'beast' && e.what === 'die';
+      const at = view && !bossDeath ? Sfx.where(e, view) : null;
       if (view && at) {
         const pl = view.place(at.x, at.z);
         const who = Sfx.who(e);
         spot = { pan: pl.pan, gain: pl.near, theirs: who !== me, offscreen: pl.offscreen };
       }
-      if (!UI_SOUNDS.has(e.type) && this.capped(e.type)) continue;
+      // The voice cap counts each kind of map sound on its own ('beast' hit vs die), so a burst of hits on the
+      // Experiment can't swallow its death sound (2026-12-05: offline, the last shots used up the cap).
+      if (!UI_SOUNDS.has(e.type) && !bossDeath && this.capped('what' in e ? `${e.type}:${e.what}` : e.type)) continue;
       // A little variety: ±5% pitch and ±1.5 dB, so repeated shots aren't machine-identical.
       this.rate = 1 + (Math.random() - 0.5) * 0.1;
       const vary = Math.pow(10, (Math.random() * 3 - 1.5) / 20);
-      this.out = this.bus(spot, UI_SOUNDS.has(e.type) ? 1 : vary);
+      this.out = this.bus(spot, UI_SOUNDS.has(e.type) || bossDeath ? 1 : vary);
       try {
         this.event(e, me, view);
       } finally {
@@ -918,13 +922,21 @@ export class Sfx {
           } else if (e.what === 'swipe') {
             this.burst({ dur: 0.18, gain: 0.6, freq: 1800, q: 0.7, type: 'bandpass' }); // the whoosh
           } else if (e.what === 'die') {
-            // It dies (2026-12-05): a dying screech while it swells...
-            this.tone({ freq: 150, to: 220, dur: 0.45, gain: 0.55, type: 'sawtooth' });
-            this.tone({ freq: 95, to: 30, dur: 0.45, gain: 0.35, type: 'square', delay: 0.05 });
-            // ...cut short: it bursts (BEAST.deathBurst s in), a wet crack and a huge low boom.
-            this.burst({ dur: 0.08, gain: 1, freq: 2200, q: 0.5, type: 'highpass', delay: 0.45 });
-            this.tone({ freq: 70, to: 22, dur: 1.2, gain: 1, type: 'sine', delay: 0.45 });
-            this.burst({ dur: 1.4, gain: 0.7, freq: 380, q: 0.4, type: 'lowpass', delay: 0.47 });
+            // Its death (yusef 2026-12-05: a proper boss death sound), timed to the freeze-cam: a long agonised
+            // roar climbing as it swells (BEAST.deathBurst = 0.45 s), then it bursts: a wet crack, a huge
+            // sub boom, a splatter of chunks raining down, and a long low rumble under the 3-2-1.
+            this.tone({ freq: 110, to: 260, dur: 0.48, gain: 0.6, type: 'sawtooth' });
+            this.tone({ freq: 165, to: 390, dur: 0.48, gain: 0.35, type: 'square' });
+            this.burst({ dur: 0.45, gain: 0.35, freq: 900, q: 1.2, type: 'bandpass' }); // the rasp in its throat
+            this.tone({ freq: 55, to: 80, dur: 0.45, gain: 0.5, type: 'sine' }); // pressure building
+            const at = 0.45;
+            this.burst({ dur: 0.1, gain: 1, freq: 2400, q: 0.5, type: 'highpass', delay: at });
+            this.tone({ freq: 90, to: 20, dur: 1.6, gain: 1, type: 'sine', delay: at });
+            this.tone({ freq: 160, to: 35, dur: 0.9, gain: 0.55, type: 'sawtooth', delay: at + 0.01 });
+            this.burst({ dur: 1.8, gain: 0.8, freq: 340, q: 0.4, type: 'lowpass', delay: at + 0.01 });
+            this.burst({ dur: 0.5, gain: 0.5, freq: 1300, q: 0.8, type: 'bandpass', delay: at + 0.03 }); // wet splash
+            for (let i = 0; i < 7; i++) this.burst({ dur: 0.07, gain: 0.25, freq: 500 + Math.random() * 700, q: 2, type: 'bandpass', delay: at + 0.35 + Math.random() * 0.9 }); // chunks landing
+            this.tone({ freq: 40, to: 28, dur: 2.2, gain: 0.35, type: 'sine', delay: at + 0.4 }); // the rumble
           } else if (e.what === 'land') {
             // The pounce slams down.
             this.tone({ freq: 70, to: 30, dur: 0.4, gain: 0.8, type: 'sine' });
