@@ -3,11 +3,10 @@
  * change a hitbox or a match. Your pick is kept in this browser and sent to the room with your color
  * (net/lobby.ts), so everyone sees it. The bodies are built in render/skins.ts ('raptor' is the default armor).
  */
+// Ape and Junkie (hobo) were removed 2026-12-05 (yusef); a saved pick of either falls back to the default (cleanSkin).
 export const SKINS: { id: string; name: string; blurb: string }[] = [
   { id: 'raptor', name: 'Cyber Sniper', blurb: 'Kestrel Line armor. The default.' },
   { id: 'cowboy', name: 'Cowboy', blurb: 'Duster, spurs and a hat with a brim you could land a plane on.' },
-  { id: 'ape', name: 'Ape', blurb: 'A full silverback. With a sniper.' },
-  { id: 'hobo', name: 'Junkie', blurb: 'One flip-flop, one cigarette, one sniper.' },
   { id: 'santa', name: 'Santa', blurb: "He's coming to town. With a sniper." },
   { id: 'wizard', name: 'Wizard', blurb: 'No wand. Just a sniper.' },
   { id: 'fishbowl', name: 'Fishbowl', blurb: 'A tin robot with a goldfish at the controls.' },
