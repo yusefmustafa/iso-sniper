@@ -505,7 +505,7 @@ export class PowerupFx {
         v.float.position.y = BADGE_Y + Math.sin(this.time * 2.2 + i) * 0.05; // bobs like a power-up does
       }
       v.group.scale.setScalar(scope ? 1 + beat * 0.04 : 1);
-      if (v.was && !nextUp && held) this.flatRing(at.x, at.z, PAD_LIT, PAD_R * 1.2, 0.45, 0.9, 3); // it appeared
+      if (v.was && !nextUp && held && look !== 'clock') this.flatRing(at.x, at.z, PAD_LIT, PAD_R * 1.2, 0.45, 0.9, 3); // it appeared
       v.was = nextUp;
       if (counting) next = at;
     });
