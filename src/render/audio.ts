@@ -2,6 +2,7 @@ import type { MoverSound, SimEvent } from '../sim/types';
 import { HOPS } from './mapVote';
 import { onAudioPrefs, sfxGain } from '../audioPrefs';
 import { HELI } from '../sim/maps';
+import { settings } from '../settings';
 
 const SFX_MASTER = 0.5;
 /** The Highrise helicopter's fall, in seconds (sim/maps.ts HELI.fall is in 60 Hz ticks). */
@@ -737,6 +738,16 @@ export class Sfx {
           this.burst({ dur: 0.55, gain: 0.5, freq: 520, q: 0.5, type: 'lowpass', delay: 0.01 });
           this.burst({ dur: 0.9, gain: 0.07, freq: 2600, q: 0.6, type: 'bandpass', delay: 0.12 });
           // (No chimes on a kill or your own death: yusef, 2026-12-03. The boom is enough.)
+          // Your shot killed them: a heavy punch on top, centred, felt in the chest (2026-12-05, F2 'Kill sound').
+          // Only low thumps and noise, no pitch you could hum: it lands with the kill freeze, not as a jingle.
+          if (e.by === me && e.player !== me && settings.killSound !== 'old') {
+            this.centred(() => {
+              this.burst({ dur: 0.025, gain: 0.55, freq: 1800, q: 0.7, type: 'highpass' }); // the snap
+              this.tone({ freq: 120, to: 32, dur: 0.34, gain: 1, type: 'sine' }); // sub drop
+              this.burst({ dur: 0.16, gain: 0.85, freq: 420, q: 0.9, type: 'lowpass' }); // body slam
+              this.tone({ freq: 75, to: 42, dur: 0.11, gain: 0.3, type: 'square' }); // grit
+            });
+          }
           break;
         case 'ballHit':
           // Pool Brawl: a ball slams into someone.

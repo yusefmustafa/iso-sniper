@@ -171,6 +171,13 @@ export const aimSettle = (p: PlayerState, cfg: Config = defaultConfig) => {
   const need = secToTicks(cfg.aimInTime, cfg);
   return !p.ads || need <= 0 || p.stance === 'kneel' ? 1 : Math.min(1, p.adsTicks / need);
 };
+/**
+ * Aim is held but the laser isn't up yet because the gun is still rising after a sprint
+ * (gunRaiseTime). A click now is meant as an aimed shot, so it waits rather than hip-firing.
+ * A hit (adsLock) cancels Aim, so a click then is a hip shot as before.
+ */
+export const aimRaising = (state: GameState, p: PlayerState, wantsAds: boolean) =>
+  wantsAds && !p.adsLock && !p.ads && p.stance === 'normal' && p.gunRaiseTicks > 0 && !state.eight && !state.pool && p.grenadeShots <= 0;
 const settles = (state: GameState, p: PlayerState) => p.ads && p.stance !== 'kneel' && !state.eight && !state.pool && p.grenadeShots <= 0;
 
 /** Can this player's gun fire or aim right now (ignoring the bolt)? */
@@ -598,6 +605,10 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     else if (--p.railWindTicks === 0) fire(state, p, cfg);
   } else if (p.fireBuffer > 0 && settles(state, p) && aimSettle(p, cfg) < 1) {
     // Aim settle: the press waits (held, not dropped) until the laser has settled.
+    p.fireBuffer = Math.max(p.fireBuffer, 2);
+  } else if (p.fireBuffer > 0 && aimRaising(state, p, wantsAds)) {
+    // Aim held while the gun is still coming up from a sprint: the click waits for the laser
+    // (then its settle, above) instead of going out as a hip shot. Same as after a roll (2026-12-05).
     p.fireBuffer = Math.max(p.fireBuffer, 2);
   } else if (p.fireBuffer > 0 && p.boltTicks === 0 && p.stance !== 'roll' && (p.stance !== 'sprint' || (sprintHip && !wantsAds))) {
     p.fireBuffer = 0;
@@ -1280,6 +1291,9 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
   state.events.push({ type: 'hit', player: o.id, by: p.id, damage, dirX: dx, dirZ: dz });
 
   if (o.hp > 0) return false;
+  // A kill freezes the world longer than a plain hit (killHitstopFrames, 2026-12-05). It's sim state,
+  // so every peer freezes on the same ticks and rollback replays it exactly. A map death keeps the short one.
+  if (p.id !== o.id) state.hitstop = Math.max(state.hitstop, charged ? Math.max(cfg.chargedHitstopFrames, cfg.killHitstopFrames) : cfg.killHitstopFrames);
   // Dying drops every power-up you held.
   clearPowerups(o);
   // Last one standing wins the round. In a duel that is the first kill.
