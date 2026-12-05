@@ -376,23 +376,29 @@ export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.ba
   } else {
     // Tripwire (yusef 2026-12-05, after a few tripping figures: "forget the person. Do a spyhat
     // with glasses ... and just a line going from end of circle to other end diagonally").
-    g.save(); // the wire, white hot like the in-game one, rim to rim
+    // Then: "a wire going from one end to one end but walls connecting them... horizontally".
+    const wy = 182;
+    g.beginPath(); g.roundRect(54, 158, 24, 46, 4); g.roundRect(178, 158, 24, 46, 4); g.fill(); // the two walls
+    g.save(); // the wire, white hot like the in-game one, wall to wall
     g.shadowColor = '#ffffff'; g.shadowBlur = 10;
     g.strokeStyle = '#ffffff'; g.lineWidth = 5;
-    g.beginPath(); g.moveTo(52, 204); g.lineTo(204, 52); g.stroke();
+    g.beginPath(); g.moveTo(78, wy); g.lineTo(178, wy); g.stroke();
+    g.restore();
+    g.save(); g.shadowBlur = 0; g.fillStyle = DARK; // brick courses on the walls
+    for (const x of [54, 178]) { g.fillRect(x, 172, 24, 3); g.fillRect(x, 188, 24, 3); g.fillRect(x + 11, 158, 3, 14); g.fillRect(x + 5, 175, 3, 13); g.fillRect(x + 16, 191, 3, 13); }
     g.restore();
     // the fedora: crown with a pinched top, a wide brim
     g.beginPath();
-    g.moveTo(92, 118); g.lineTo(98, 78); g.quadraticCurveTo(112, 66, 128, 76); g.quadraticCurveTo(144, 66, 158, 78); g.lineTo(164, 118);
+    g.moveTo(92, 102); g.lineTo(98, 62); g.quadraticCurveTo(112, 50, 128, 60); g.quadraticCurveTo(144, 50, 158, 62); g.lineTo(164, 102);
     g.closePath(); g.fill();
-    g.beginPath(); g.ellipse(128, 120, 70, 11, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(128, 104, 70, 11, 0, 0, Math.PI * 2); g.fill();
     // the glasses: two dark lenses and a bridge
-    g.beginPath(); g.roundRect(86, 136, 38, 24, 9); g.roundRect(132, 136, 38, 24, 9); g.fill();
-    g.fillRect(122, 141, 12, 5);
+    g.beginPath(); g.roundRect(86, 120, 38, 24, 9); g.roundRect(132, 120, 38, 24, 9); g.fill();
+    g.fillRect(122, 125, 12, 5);
     g.shadowBlur = 0; g.fillStyle = DARK;
-    g.fillRect(94, 100, 68, 9); // hat band
+    g.fillRect(94, 84, 68, 9); // hat band
     g.fillStyle = 'rgba(255,255,255,0.55)'; // glints
-    g.fillRect(94, 141, 10, 4); g.fillRect(140, 141, 10, 4);
+    g.fillRect(94, 125, 10, 4); g.fillRect(140, 125, 10, 4);
   }
   badgeCache.set(badgeKey(kind, outline), c);
   return c;
