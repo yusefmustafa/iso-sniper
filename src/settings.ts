@@ -93,6 +93,12 @@ export interface Settings {
   hotStreakAt: '3-6-9' | '3-5-7' | '3-4-5' | '2-3-4' | '1-2-3';
   /** Game rule: tier 3 calls the lightning storm that kills enemies. */
   hotStorm: 'on' | 'off';
+  /** Game rule (Blitz): protection for everyone as a game's 3-2-1 ends, like a respawn's (seconds, or off). */
+  startShield: 'off' | '2' | '3';
+  /** Game rule (Blitz): walk, sprint and roll during a game's 3-2-1 (no shooting or Aim). */
+  countdownMove: 'off' | 'on';
+  /** Game rule (Blitz): how long the respawn protection lasts (seconds; it ends early when you shoot). */
+  respawnShield: '2' | '2.5' | '3';
   /** Look only: the aura on a hot player. Gold energy (default), the player's colour, the first fire look, or none. */
   hotLook: 'surge' | 'energy' | 'color' | 'fire' | 'off';
   /** Dev (look only): how the AMPED UP! / OVERCHARGED! / STORM SURGER! tag over a hot player's head levels up. */
@@ -132,7 +138,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '12.9', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', hotLook: 'surge', streakTagAnim: 'reel',
+  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', startShield: '2', countdownMove: 'off', respawnShield: '2', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -410,6 +416,21 @@ const choices: Choice<keyof Settings>[] = [
     key: 'hotStorm', label: 'Lightning blasts', dev: true,
     hint: 'Game rule. On: at tier 3 lightning strikes one every 2.2 to 4 s (about 2.8 s), a quarter of the time two at once, at the spot within 9 m of you nearest your closest enemy (up to 1.2 m off it; with no enemy up, a random spot). Each strike is marked on the floor about 0.5 to 0.95 s before it hits, and kills anyone inside it (not you or your team); the kill is yours. The sky darkens and the rain comes in either way.',
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'startShield', label: 'Shield at GO', dev: true,
+    hint: 'Game rule (Blitz; the host\'s pick applies online). When a game\'s 3-2-1 ends, everyone gets the respawn protection (blinking white, bullets and hazards can\'t hurt you) for this long, or until they shoot. Off = as before 2026-12-05, when the first second after GO saw a death in about 1 game in 4 (bot test).',
+    options: [{ value: 'off', label: 'Off (old)' }, { value: '2', label: '2 s' }, { value: '3', label: '3 s' }],
+  },
+  {
+    key: 'countdownMove', label: 'Move during 3-2-1', dev: true,
+    hint: 'Game rule (Blitz; the host\'s pick applies online). On: during a game\'s 3-2-1 you can walk, sprint and roll, but not shoot or Aim (no power-ups are out yet). It stays frozen while a phone player is still turning sideways. Best with Shield at GO on: without it, players walk into sight of each other and deaths in the first second after GO went from 1 game in 4 to almost 1 a game (bot test).',
+    options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
+  },
+  {
+    key: 'respawnShield', label: 'Respawn shield', dev: true,
+    hint: 'Game rule (Blitz; the host\'s pick applies online). How long you are protected after a respawn. It always ends early the moment you shoot. 2 s is the default.',
+    options: [{ value: '2', label: '2 s' }, { value: '2.5', label: '2.5 s' }, { value: '3', label: '3 s' }],
   },
   {
     key: 'hotLook', label: 'Hot streak look', dev: true,

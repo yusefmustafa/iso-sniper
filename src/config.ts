@@ -13,6 +13,8 @@ export const config = {
   roundsToWin: 3,
   respawnTime: 1.5, // Blitz: down this long after a kill
   respawnInvulnTime: 2, // Blitz: can't be hit for this long after respawning (or until you shoot)
+  startShieldTime: 2, // Blitz: everyone gets the respawn protection when a game's 3-2-1 ends (until it runs out or they shoot). 0 = none, as before 2026-12-05. F2 'Shield at GO'
+  countdownMove: 0, // 1 = Blitz players can walk, sprint and roll (not shoot or Aim) during a game's 3-2-1. F2 'Move during 3-2-1'
 
   // Movement
   walkSpeed: 4.725, // movement speeds were +5% on 2026-11-28 (from 4.5 / 7.5 / 1.5, roll 5 m)
