@@ -5,7 +5,7 @@
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
 const fs = require('fs');
-const LOOKS = process.env.LOOKS ? process.env.LOOKS.split(',') : ['scope', 'hex', 'pips', 'chevrons', 'fill', 'count', 'mystery'];
+const LOOKS = process.env.LOOKS ? process.env.LOOKS.split(',') : ['scope', 'hex', 'pips', 'chevrons', 'fill', 'count', 'clock'];
 (async () => {
   const [out = '/tmp/padjam', ...maps] = process.argv.slice(2);
   fs.mkdirSync(out, { recursive: true });

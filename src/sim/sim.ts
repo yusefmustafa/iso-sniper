@@ -98,7 +98,7 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
     rules, blitz: rules.mode === 'blitz' || rules.mode === 'pool' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
     pool: rules.mode === 'pool' ? newPool(n, cfg) : undefined,
     series,
-    pickups: [], pickupClock: 0, padNext: -1, padLast: -1, nextPickupId: 1, wires: [], rails: [], grenades: [], waiting: 0,
+    pickups: [], pickupClock: 0, padNext: -1, padLast: -1, padWait: 0, nextPickupId: 1, wires: [], rails: [], grenades: [], waiting: 0,
   };
   resetPickups(state, cfg);
   for (let i = 0; i < n; i++) state.players.push(newPlayer(i, state, i > 0 && !!opts.dummyP2, cfg));

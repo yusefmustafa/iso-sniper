@@ -30,17 +30,16 @@ describe('power-up pads (2026-12-05)', () => {
     }
   });
 
-  it('a countdown ring runs on a free pad for padWarnTime, then the power-up appears there', () => {
+  it('the next pad is picked as its wait starts (padWait = the whole wait), and the power-up appears there at zero', () => {
     const g = game('range');
     const pads = padSpots(g.arena, config)!;
-    g.pickups = [];
-    g.pickupClock = T(config.padWarnTime) + 5;
-    for (let i = 0; i < 5; i++) step(g, idle(g));
-    expect(g.padNext).toBe(-1);
-    step(g, idle(g)); // the clock reads padWarnTime: a pad is picked
+    g.pickups = []; g.padNext = -1;
+    g.pickupClock = T(config.pickupInterval);
+    step(g, idle(g));
     expect(g.padNext).toBeGreaterThanOrEqual(0);
+    expect(g.padWait).toBe(T(config.pickupInterval));
     const pad = pads[g.padNext];
-    for (let i = 0; i < T(config.padWarnTime) - 2; i++) { step(g, idle(g)); expect(g.pickups.length).toBe(0); }
+    for (let i = 0; i < T(config.pickupInterval) - 2; i++) { step(g, idle(g)); expect(g.pickups.length).toBe(0); }
     step(g, idle(g));
     expect(g.pickups.length).toBe(1);
     expect(g.padNext).toBe(-1);

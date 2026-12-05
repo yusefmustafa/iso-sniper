@@ -135,6 +135,7 @@ export function resetPickups(state: GameState, cfg: Config) {
   state.pickupClock = secToTicks(cfg.pickupFirstDelay, cfg);
   state.padNext = -1;
   state.padLast = -1;
+  state.padWait = 0;
 }
 
 /**
@@ -154,8 +155,8 @@ const PAD_HELD = 0.6 * 0.6;
 const padFree = (state: GameState, pad: { x: number; z: number }) => !state.pickups.some((k) => (k.x - pad.x) ** 2 + (k.z - pad.z) ** 2 < PAD_HELD);
 
 /**
- * Pads: the spawn clock only runs while a pad is free. padWarnTime before it runs out, a free pad
- * is picked and its countdown ring starts (state.padNext), and at zero the power-up appears there.
+ * Pads: the spawn clock only runs while a pad has room. When it starts, the next pad is picked
+ * (state.padNext, its wait in state.padWait), and at zero the power-up appears there.
  * A power-up on a pad never pops on its own: it waits for someone to take it.
  */
 function tickPads(state: GameState, cfg: Config, pads: { x: number; z: number }[]) {
@@ -164,11 +165,14 @@ function tickPads(state: GameState, cfg: Config, pads: { x: number; z: number }[
   const room = state.pickups.filter((k) => !k.pad).length < Math.min(pads.length, Math.max(1, cfg.pickupMax), Math.max(1, cfg.padMax));
   if (state.padNext >= 0 && (!room || !free.includes(state.padNext))) state.padNext = -1; // (can't happen: only spawns fill a pad)
   if (!room || !free.length) return; // every pad is full: the clock waits
-  if (state.padNext < 0 && state.pickupClock <= secToTicks(cfg.padWarnTime, cfg)) {
+  // The next pad is picked as soon as its wait starts (yusef 2026-12-05: a grey circle fills over the
+  // whole wait, then becomes the power-up), and padWait keeps how long that wait is, for the fill.
+  if (state.padNext < 0) {
+    state.padWait = Math.max(1, state.pickupClock);
     // Pads take turns: the next one goes to a pad other than the last one's, so neither side owns them.
     const pick = free.filter((i) => i !== state.padLast);
     const from = pick.length ? pick : free;
-    state.padNext = from.length === 1 ? from[0] : from[Math.min(from.length - 1, Math.floor(nextRandom(state) * from.length))];
+    state.padNext = from[((state.seed >>> 0) + state.round) % from.length]; // no RNG draw: the first pick comes from the seed
   }
   if (--state.pickupClock > 0) return;
   state.pickupClock = Math.max(1, secToTicks(cfg.pickupInterval, cfg));
