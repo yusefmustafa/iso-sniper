@@ -8,7 +8,7 @@ import { settings } from '../settings';
 export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, grenade: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff, fpsrail: 0xff9e2c, rocket: 0xff3d7f };
 /** The name tag on the floor under a power-up, where a long name would shrink too small to read. */
 const FLOOR_NAMES: Partial<Record<PowerupKind, string>> = {}; // (the Grenade Launcher's was GRENADES; it's called that everywhere now, yusef 2026-12-05)
-export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'RAILGUN', grenade: 'GRENADES', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD', fpsrail: 'FPS RAILGUN', rocket: 'ROCKET LAUNCHER' };
+export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'RAILGUN', grenade: 'GRENADES', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD', fpsrail: 'FPS RAILGUN', rocket: 'LAUNCHER' }; // (was ROCKET LAUNCHER; yusef 2026-12-05: "call it launcher")
 
 /** How many uses a fresh pickup gives (the pips in the HUD). */
 export const powerupUses = (kind: PowerupKind) => usesFor(kind, config);
