@@ -12,8 +12,8 @@ import { dcos, dhypot, dsin } from './dmath';
  */
 export const HOT_TIERS = 3;
 /** What players see for each tier (yusef 2026-12-03). */
-/** Tier names exactly as players see them (yusef 2026-12-05: "Amped Up! -> In the Static! -> Storm Surging!"). */
-export const HOT_NAMES = ['', 'Amped Up!', 'In the Static!', 'Storm Surging!'];
+/** Tier names exactly as players see them (yusef 2026-12-05: "Amped Up! -> In the Static! -> Storm Surging!", then "capitalize the hotness levels... like AMPED UP!"). */
+export const HOT_NAMES = ['', 'AMPED UP!', 'IN THE STATIC!', 'STORM SURGING!'];
 /** The over-head tag's colour per tier, the same for every player: thunder yellow, light blue (In the Static!; yusef 2026-12-05: red was hard to see), white hot. */
 export const HOT_TAG_COLORS = ['#ffffff', '#ffd31a', '#38b6ff', '#ffffff'];
 
