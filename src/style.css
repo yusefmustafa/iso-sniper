@@ -635,6 +635,13 @@ body:has(.map-picker:not([hidden])) .vol-widget { display: none !important; }
   border: 2px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: var(--ink); text-align: left; cursor: pointer; }
 .map-grid button:hover, .map-grid button:focus-visible { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.45); }
 .map-grid button[aria-checked="true"] { border-color: var(--red); background: rgba(232,32,42,0.14); box-shadow: 0 0 0 1px var(--red), 0 0 18px rgba(232,32,42,0.35); }
+.map-grid button { position: relative; }
+.map-grid.playlist button[aria-pressed="true"] { border-color: var(--red); background: rgba(232,32,42,0.14); box-shadow: 0 0 0 1px var(--red), 0 0 18px rgba(232,32,42,0.35); }
+.map-grid .order { position: absolute; top: 9px; left: 9px; min-width: 34px; height: 34px; padding: 0 6px; border-radius: 17px; display: flex; align-items: center; justify-content: center;
+  background: var(--red); color: #fff; font-size: 24px; font-weight: 400; line-height: 1; box-shadow: 0 2px 8px rgba(0,0,0,0.6); pointer-events: none; }
+.map-grid .order:empty { display: none; }
+.map-picker .map-picker-done { margin-left: auto; flex: none; align-self: center; padding: 8px 22px; border-radius: 8px; font-size: 20px; letter-spacing: 0.06em;
+  background: var(--red); border-color: var(--red); color: #fff; }
 .map-grid button span { padding: 0 3px; font-size: 20px; line-height: 1; letter-spacing: 0.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-tile { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
 .map-tile.random { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 56px; line-height: 1; color: var(--red);
@@ -648,6 +655,8 @@ body:has(.map-picker:not([hidden])) .vol-widget { display: none !important; }
   .map-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; padding: 8px; }
   .map-grid button span { font-size: 15px; letter-spacing: 0; }
   .map-tile.random { font-size: 36px; }
+  .map-grid .order { top: 7px; left: 7px; min-width: 26px; height: 26px; font-size: 18px; }
+  .map-picker .map-picker-done { padding: 6px 14px; font-size: 16px; }
 }
 .join .rules .map-step button:not(.value) { min-width: 40px; padding: 9px 10px; }
 .join .rules .stepper button:disabled { opacity: 0.35; cursor: default; }
