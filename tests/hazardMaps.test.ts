@@ -27,12 +27,17 @@ function reach(arena: Arena, from: { x: number; z: number }, r = 0.4) {
       seen[a + b * nx] = 1; q.push([a, b]);
     }
   }
-  return (p: { x: number; z: number }) => seen[Math.round((p.x + hx) / st) + Math.round((p.z + hz) / st) * nx] === 1;
+  // Reached if a grid point next to it was (a spot in a slit's mouth can round onto a point inside the hedge's end).
+  return (p: { x: number; z: number }) => {
+    const i0 = Math.round((p.x + hx) / st), j0 = Math.round((p.z + hz) / st);
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) if (seen[i0 + di + (j0 + dj) * nx] === 1) return true;
+    return false;
+  };
 }
 
 describe('new maps', () => {
   it('Garden Maze and Heist are dev-build maps until yusef okays them', () => {
-    expect(DEV_ONLY_MAPS).toEqual(['garden', 'heist', 'highway', 'venice']); // Highway back to dev only, Venice new (yusef 2026-12-04)
+    expect(DEV_ONLY_MAPS).toEqual(['heist', 'highway']); // Garden Maze and Venice live 2026-12-05 (yusef)
     expect(MAP_IDS).toContain('garden'); // tests run as a dev build
     expect(MAP_IDS).toContain('heist');
     expect(MAP_IDS).not.toContain('slums'); // yusef 2026-12-04: Slums is gone

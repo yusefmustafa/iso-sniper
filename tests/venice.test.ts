@@ -12,7 +12,7 @@ const wet = (a: Arena, x: number, z: number) => (liveHoles(a) ?? []).some((h) =>
 // yusef 2026-12-04: a Venice map with the water streets (v2: at least two of them).
 describe('Venice', () => {
   it('is a dev-build map for now', () => {
-    expect(DEV_ONLY_MAPS).toContain('venice');
+    expect(DEV_ONLY_MAPS).not.toContain('venice'); // live 2026-12-05
     expect(MAP_IDS).toContain('venice'); // tests run as a dev build
   });
 

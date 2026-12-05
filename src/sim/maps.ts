@@ -971,19 +971,19 @@ const HALF_LAYOUTS: string[][] = [
   // 0, Rings: three nested hedge rings around the middle, two ways through each.
   [
     '...................',
-    '.#######.#########.',
+    '.####.##.####.####.',
     '.#...............#.',
-    '.#.#.###########.#.',
+    '...#.######.####.#.',
     '.#.#...........#...',
-    '.#.#.#####.###.#.#.',
+    '.#.#.##.##.###.#.#.',
     '.#...............#.',
   ],
   // 1, Lanes: long hedges across the garden, gaps staggered, long sightlines down the rows.
   [
     '...................',
-    '...#####...#####...',
+    '...##.##...##.##...',
     '...................',
-    '##.#######.########',
+    '##.##.####.##.#####',
     '.......#.......#...',
     '.....#####.........',
     '...#.....#.....#...',
@@ -995,17 +995,17 @@ const HALF_LAYOUTS: string[][] = [
     '.....#...#...#.....',
     '....###.###.###....',
     '.....#...#...#.....',
-    '####.....#.........',
+    '#.##...............',
     '.........#.........',
   ],
   // 3, Stairs: two long staircase hedges stepping across the garden from corner to corner.
   [
     '...............#...',
-    '...#####.......#...',
+    '...##.##...........',
     '.......#.......#...',
     '.......##.##.......',
     '...........#.......',
-    '...#.......#####...',
+    '...#.......##.##...',
     '...#...........#...',
   ],
 ];
@@ -1021,14 +1021,19 @@ function mazeBoxes(rows: string[]): { x: number; z: number; w: number; d: number
   const lo = (i: number, n: number, half: number) => (i % 2 ? pos(i, n, half) - t : i === 0 ? -half : pos(i, n, half) - (P / 2 - t));
   const hi = (i: number, n: number, half: number) => (i % 2 ? pos(i, n, half) + t : i === n - 1 ? half : pos(i, n, half) + (P / 2 - t));
   const out: { x: number; z: number; w: number; d: number }[] = [];
-  const wall = (r: number, c: number) => rows[r][c] === '#';
+  const wall = (r: number, c: number) => rows[r]?.[c] === '#';
+  // A slit: a single hedge-line junction left open between two hedges in line. Each hedge stops
+  // SLIT short of it, so the slit is 2 x (thick/2 + SLIT) wide (1.2 m; yusef 2026-12-04: a bit bigger).
+  const SLIT = 0.2;
+  const slit = (r: number, c: number) => r % 2 === 1 && c % 2 === 1 && !wall(r, c)
+    && ((wall(r, c - 1) && wall(r, c + 1) && !wall(r - 1, c) && !wall(r + 1, c)) || (wall(r - 1, c) && wall(r + 1, c) && !wall(r, c - 1) && !wall(r, c + 1)));
   // Runs along the hedge rows (odd r) that pass at least one cell column, and down the hedge columns.
   for (let r = 1; r < R; r += 2) {
     for (let c = 0; c < C;) {
       if (!wall(r, c)) { c++; continue; }
       let e = c; while (e + 1 < C && wall(r, e + 1)) e++;
       let cell = false; for (let k = c; k <= e; k++) if (k % 2 === 0) cell = true;
-      if (cell) { const x0 = lo(c, C, hx), x1 = hi(e, C, hx); out.push({ x: (x0 + x1) / 2, z: pos(r, R, hz), w: x1 - x0, d: 2 * t }); }
+      if (cell) { const x0 = lo(c, C, hx) + (slit(r, c - 1) ? SLIT : 0), x1 = hi(e, C, hx) - (slit(r, e + 1) ? SLIT : 0); out.push({ x: (x0 + x1) / 2, z: pos(r, R, hz), w: x1 - x0, d: 2 * t }); }
       c = e + 1;
     }
   }
@@ -1037,7 +1042,7 @@ function mazeBoxes(rows: string[]): { x: number; z: number; w: number; d: number
       if (!wall(r, c)) { r++; continue; }
       let e = r; while (e + 1 < R && wall(e + 1, c)) e++;
       let cell = false; for (let k = r; k <= e; k++) if (k % 2 === 0) cell = true;
-      if (cell) { const z0 = lo(r, R, hz), z1 = hi(e, R, hz); out.push({ x: pos(c, C, hx), z: (z0 + z1) / 2, w: 2 * t, d: z1 - z0 }); }
+      if (cell) { const z0 = lo(r, R, hz) + (slit(r - 1, c) ? SLIT : 0), z1 = hi(e, R, hz) - (slit(e + 1, c) ? SLIT : 0); out.push({ x: pos(c, C, hx), z: (z0 + z1) / 2, w: 2 * t, d: z1 - z0 }); }
       r = e + 1;
     }
   }
@@ -1232,27 +1237,22 @@ export const VENICE_CABIN_MOVER: MoverDef = {
 const VENICE_MAP: MapDef = {
   id: 'venice', name: 'Venice', big: 1.2, width: VENICE.width, depth: VENICE.depth,
   boxes: sym([
-    // The near-left campo: the winged lion, the Carnival mask stall, oleanders, wine crates.
+    // The near-left campo: the winged lion, the Carnival mask stall, a stone bench, wine crates.
     { x: -8, z: 6.2, w: 1.0, d: 1.0, h: 4.2, kind: 'column' },
     { x: -14, z: 9.4, w: 2.8, d: 1.3, h: 2.3, kind: 'masks' },
-    { x: -16.2, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
+    { x: -16.2, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' }, // a stone bench block
     { x: -4.6, z: 11.2, w: 1.6, d: 1.2, h: 1.6, kind: 'crates' },
-    // The near-right campo: the well, a gelato cart, a fruit stall, the newsstand, oleanders.
+    // The near-right campo: the well, a gelato cart, a fruit stall, the newsstand, a stone bench.
     { x: 8.4, z: 8.2, w: 1.4, d: 1.4, h: 1.5, kind: 'well' },
     { x: 15, z: 5.2, w: 2.0, d: 1.2, h: 2.0, kind: 'gelato' },
     { x: 5, z: 11.2, w: 2.8, d: 1.3, h: 2.3, kind: 'stall' },
     { x: 17.6, z: 11, w: 1.6, d: 1.6, h: 2.3, kind: 'kiosk' },
     { x: 4.6, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
-    // Striped mooring poles in the water along the banks (thin cover over it).
-    { x: 16, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
-    { x: 17.2, z: 2.2, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
-    { x: 1.4, z: 4.6, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
-    { x: -1.4, z: 11.4, w: 0.4, d: 0.4, h: 2.4, kind: 'palina' },
   ]),
   holes: veniceWater,
   movers: [VENICE_FERRY_MOVER, VENICE_CABIN_MOVER],
   duel: [{ x: -17, z: 7, aim: -0.39 }, { x: 17, z: -7, aim: Math.PI - 0.39 }],
-  corners: [{ x: -19, z: 12.2 }, { x: 19, z: -12.2 }, { x: 17, z: 5 }, { x: -17, z: -5 }], // out of each other's sight at the start
+  corners: [{ x: -19, z: 12.2 }, { x: 19, z: -12.2 }, { x: 14, z: 11.5 }, { x: -14, z: -11.5 }], // out of each other's sight at the start
   respawns: symPts([{ x: -17, z: 7 }, { x: -18.4, z: 12 }, { x: -11, z: 4.4 }, { x: -9.6, z: 11.6 }, { x: -4.2, z: 6.4 }, { x: 4.2, z: 7.4 }, { x: 11.4, z: 11.6 }, { x: 11.4, z: 4.6 }, { x: 18.4, z: 7.6 }]),
   powerSpots: symPts([{ x: VENICE.bridgeX, z: 0 }, { x: 0, z: VENICE.bridgeZ }, { x: -11, z: 7.6 }, { x: 11.6, z: 8.2 }]),
   practice: { x: -14, z: 6.2 },
