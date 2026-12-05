@@ -598,9 +598,8 @@ export const venice: ThemeFn = (ctx) => {
         // A traghetto (yusef 2026-12-04: "go for the more iconic look"; then, with the docks apart
         // from it, "a singular color like white"; then "give it its own color, but keep it Venice"): a big
         // gondola in the classic glossy black, thin gold trim and the steel ferro, ends
-        // sweeping up into the steel ferro at one end and the curl at the other, passengers on the
-        // boards between. No gondoliers (yusef 2026-12-05: they looked like barriers). You board it from the fixed docks at each landing.
-        const L = m.len, beam = m.wid, top = -0.04, BLACK = 0x141418, GOLD = 0xc8a040, STEEL = 0xdcdcdc, len = L + 2.3;
+        // sweeping up into the steel ferro at one end and the curl at the other, a flat deck between. No gondoliers (yusef 2026-12-05: they looked like barriers). You board it from the fixed docks at each landing.
+        const L = m.len, beam = m.wid, top = -0.04, BLACK = 0x141418, GOLD = 0xc8a040, STEEL = 0xdcdcdc, len = L + 1.3;
         k.part(hullGeo(len, beam, 0.55, 1), BLACK, 0, WATER_Y - 0.12, 0, { mat: 'glossy' });
         k.part(hullGeo(len - 0.3, beam - 0.2, 0.06, 1), 0x1c1c22, 0, top - 0.06, 0, { mat: 'glossy' }); // the gunwale band
         // The boards passengers stand on.
@@ -608,26 +607,23 @@ export const venice: ThemeFn = (ctx) => {
         for (let i = 0; i < planks; i++) k.box(0, top - 0.08, -beam / 2 + 0.25 + (i + 0.5) * ((beam - 0.5) / planks), L, 0.08, (beam - 0.5) / planks - 0.03, shade(0x26262c, 0.94 + (i % 2) * 0.08), { mat: 'satin' });
         // The ends rise in a long sweep (beyond the boards: you can't walk there).
         for (const e of [-1, 1]) for (let i = 0; i < 9; i++) {
-          const u = i / 8, x = e * (L / 2 + u * 1.2), y = top - 0.1 + u * u * 1.1, w = (beam - 0.4) * (1 - u * 0.85);
+          const u = i / 8, x = e * (L / 2 + u * 0.65), y = top - 0.1 + u * u * 0.7, w = (beam - 0.4) * (1 - u * 0.85);
           k.box(x, y, 0, 0.18, 0.24, Math.max(0.12, w), BLACK, { mat: 'glossy' });
         }
         // The ferro at the bow: the comb of six teeth under a rounded blade. A small curl at the stern.
-        const fx = L / 2 + 1.25;
+        const fx = L / 2 + 0.7;
         k.box(fx, top + 0.85, 0, 0.12, 0.9, 0.06, STEEL, { mat: 'metal' });
         k.sphere(fx + 0.05, top + 1.8, 0, 0.16, STEEL, { seg: 8, sy: 1.3, mat: 'metal' });
         for (let i = 0; i < 6; i++) k.box(fx + 0.12, top + 0.95 + i * 0.12, 0, 0.26, 0.05, 0.06, STEEL, { mat: 'metal', shadow: false });
         k.part(new THREE.TorusGeometry(0.16, 0.05, 6, 10, Math.PI * 1.4), BLACK, -fx, top + 1.2, 0, { mat: 'glossy' });
-        // Raised black rails with a gold cap on the gunwales, black benches along the sides.
-        for (const sz of [-1, 1]) {
-          k.box(0, top, sz * (beam / 2 - 0.18), L * 0.5, 0.3, 0.14, BLACK, { mat: 'glossy' });
-          k.box(0, top + 0.3, sz * (beam / 2 - 0.18), L * 0.5, 0.03, 0.15, GOLD, { mat: 'metal', shadow: false });
-          for (const ex of [-1, 1]) k.box(ex * (L / 2 - 0.6), top, sz * (beam / 2 - 0.3), 0.9, 0.36, 0.34, BLACK, { mat: 'satin' });
-        }
+        // A thin gold line along each side; nothing raised on the deck but the felze (2026-12-05: rails and
+        // benches read as walls you could hide behind, and you couldn't).
+        for (const sz of [-1, 1]) k.box(0, top - 0.02, sz * (beam / 2 - 0.05), L, 0.03, 0.1, GOLD, { mat: 'metal', shadow: false });
         k.flush();
         const wakes = [-1, 1].map((e) => {
           const w = new THREE.Mesh(new THREE.PlaneGeometry(4, beam + 0.4), new THREE.MeshBasicMaterial({ map: foam, transparent: true, depthWrite: false, opacity: 0 }));
           w.rotation.x = -Math.PI / 2; w.rotation.z = e > 0 ? Math.PI : 0;
-          w.position.set(e * (len / 2 + 1.9), WATER_Y + 0.03, 0);
+          w.position.set(e * (len / 2 + 1.6), WATER_Y + 0.03, 0);
           hull.add(w);
           return w;
         });

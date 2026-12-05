@@ -33,6 +33,8 @@ export interface MapDef {
   openEdges?: boolean;
   /** A spot a new power-up goes to whenever it is free (the Highrise crane tip); otherwise powerSpots. */
   powerFirst?: { x: number; z: number };
+  /** New power-ups go to an end of the raft's deck whenever it's free (the Venice ferry), and ride with it. */
+  powerRaft?: boolean;
   /** Power-ups never spawn on their own here: they only drop from killed zombies (the Haunted Manor). */
   powerDrops?: boolean;
   /** Practice: where you stand. The power-up pads run in a row from here (see practicePads). */
@@ -69,6 +71,7 @@ export function mapForPlayers(map: MapDef, players: number): MapDef {
     ...(map.brush ? { brush: map.brush.map(box) } : {}),
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map(pt) } : {}),
     ...(map.powerFirst ? { powerFirst: pt(map.powerFirst) } : {}),
+    ...(map.powerRaft ? { powerRaft: true } : {}),
     ...(map.decks ? { decks: map.decks.map(box) } : {}),
     ...(map.practice ? { practice: pt(map.practice) } : {}),
     // Vehicles drive the longer path at the same speed.
@@ -242,6 +245,7 @@ export function defaultArena(players = 2, mapId = DEFAULT_MAP, team?: number[]):
     ...(map.brush ? { brush: map.brush.map((k) => ({ ...k })) } : {}),
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map((k) => ({ ...k })) } : {}),
     ...(map.powerFirst ? { powerFirst: { ...map.powerFirst } } : {}),
+    ...(map.powerRaft ? { powerRaft: true } : {}),
     ...(map.powerDrops ? { powerDrops: true } : {}),
     ...(map.decks ? { decks: map.decks.map((k) => ({ ...k })) } : {}),
     ...(map.openEdges ? { openEdges: true } : {}),
@@ -366,17 +370,17 @@ export function liveHoles(arena: Arena): Box[] | undefined {
 }
 
 /**
- * Anyone standing on a raft (their center on its deck last tick) moves with it this tick. Called
+ * Anyone (or any power-up) on a raft (center on its deck last tick) moves with it this tick. Called
  * right after updateMovers, so a rider and the raft's cabin move together.
  */
-export function carryRiders(arena: Arena, tick: number, bodies: { x: number; z: number; hp: number }[]): void {
+export function carryRiders(arena: Arena, tick: number, bodies: { x: number; z: number; hp?: number }[]): void {
   for (const m of arena.movers ?? []) {
     if (!m.raft) continue;
     const a = moverAt(m, tick - 1), b = moverAt(m, tick);
     const dx = b.x - a.x, dz = b.z - a.z;
     if (dx === 0 && dz === 0) continue;
     for (const p of bodies) {
-      if (p.hp <= 0) continue;
+      if (p.hp !== undefined && p.hp <= 0) continue;
       if (Math.abs(p.x - a.x) <= a.w / 2 && Math.abs(p.z - a.z) <= a.d / 2) { p.x += dx; p.z += dz; }
     }
   }

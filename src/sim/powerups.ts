@@ -1,7 +1,7 @@
 import type { Config } from '../config';
 import { dcos, dsin } from './dmath';
 import { nextRandom } from './rng';
-import { onFloor } from './arena';
+import { liveHoles, onFloor } from './arena';
 import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, powerupsOn, type Arena, type Box, type GameState, type Pickup, type PlayerState, type PowerupKind } from './types';
 
 /**
@@ -35,7 +35,8 @@ const secToTicks = (s: number, cfg: Config) => Math.round(s * cfg.tickRate);
 /** True when a circle of radius r at (x, z) is inside the arena and touches no cover. */
 export function clearSpot(arena: Arena, x: number, z: number, r: number): boolean {
   if (!onFloor(arena, x, z, r)) return false;
-  return clearOf(arena.boxes, x, z, r) && (!arena.holes || clearOf(arena.holes, x, z, r));
+  const holes = liveHoles(arena); // a raft's deck is floor
+  return clearOf(arena.boxes, x, z, r) && (!holes || clearOf(holes, x, z, r));
 }
 
 function clearOf(boxes: Box[], x: number, z: number, r: number): boolean {
@@ -238,7 +239,9 @@ function spawnRandom(state: GameState, cfg: Config) {
   for (let tries = 0; tries < 16; tries++) {
     // The map's favored spot first (the Highrise crane tip), whenever it is free; then the map's
     // power-up spots; otherwise anywhere open.
-    const spot = tries === 0 && a.powerFirst ? a.powerFirst : spots?.length ? spots[Math.min(spots.length - 1, Math.floor(nextRandom(state) * spots.length))] : null;
+    const raft = tries === 0 && a.powerRaft ? a.rafts?.[0] : undefined;
+    const raftSpot = raft && { x: raft.x + (nextRandom(state) < 0.5 ? -1 : 1) * (raft.w / 2 - 1), z: raft.z }; // one end of the deck
+    const spot = raftSpot ? raftSpot : tries === 0 && a.powerFirst ? a.powerFirst : spots?.length ? spots[Math.min(spots.length - 1, Math.floor(nextRandom(state) * spots.length))] : null;
     const x = spot ? spot.x : (nextRandom(state) * 2 - 1) * (a.width / 2 - 2);
     const z = spot ? spot.z : (nextRandom(state) * 2 - 1) * (a.depth / 2 - 2);
     if (!clearSpot(a, x, z, 1)) continue;
