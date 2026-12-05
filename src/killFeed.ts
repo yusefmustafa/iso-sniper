@@ -14,7 +14,7 @@ export const ENV_DEATH: Record<string, string> = {
   mutant: 'got mauled by the Experiment', pounce: 'got crushed by the Experiment', acid: "got melted by the Experiment's acid", // Experiment
   zombie: 'got eaten by a zombie', // Haunted Manor
   tornado: 'got swept up by the tornado', // Old West
-  rocket: 'blew themselves up', // their own Rocket Launcher blast
+  rocket: 'blew themselves up', // their own Launcher blast
 };
 
 /** The kill feed line for a death by the map (fallback for a cause with no line of its own). */
