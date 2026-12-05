@@ -4,6 +4,7 @@ import { aimSens, SENS_MAX, SENS_MIN } from './input/sensitivity';
 import { DEV_TOOLS } from './devTools';
 import { audioPrefs, setAudioPrefs } from './audioPrefs';
 import { MUSIC_CREDIT } from './render/volumeWidget';
+import { PAD_LOOKS, type PadLook } from './render/padLooks';
 
 /**
  * Player preferences (display only, never sent to the sim or the other player).
@@ -118,6 +119,7 @@ export interface Settings {
   tripwireSnap: 'snap' | 'stay';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
+  padLook: PadLook;
   /** Dev (look only): name tags under the power-ups on the floor. */
   powerupNames: 'on' | 'off';
   /**
@@ -152,7 +154,7 @@ const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
-  powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
+  powerupLook: 'badge', padLook: 'scope', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
   try {
@@ -504,6 +506,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'powerupLook', label: 'Power-up look', dev: true,
     hint: 'Look only. Badges: a bold sticker per power-up (its own shape and picture) that bobs, wobbles and sparkles. Bubbles: the first look, a small icon in a glass bubble.',
     options: [{ value: 'badge', label: 'Badges' }, { value: 'bubble', label: 'Old bubbles' }],
+  },
+  {
+    key: 'padLook', label: 'Power-up pad look', dev: true,
+    hint: 'Look only (design jam, 2026-12-05). How the power-up pads and their 3 s countdown look. Ring: the first look. A: a hex plate whose six edges light up in turn. B: a diamond with three pips that go out 3, 2, 1. C: a square plate with four chevrons closing in. D: a plate that fills up like a charge bar. E: a hex plate with 3, 2, 1 painted big on it.',
+    options: PAD_LOOKS,
   },
   {
     key: 'powerupNames', label: 'Power-up names on the floor', dev: true,

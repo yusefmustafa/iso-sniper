@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { config } from '../config';
 import { POWERUP_KINDS, powerupsOn, type GameState, type PowerupKind } from '../sim/types';
 import { padSpots } from '../sim/powerups';
+import { drawPad, PAD_CANVAS_M, PAD_PX, type PadLook } from './padLooks';
 import { buildLauncher } from './character';
 import { settings } from '../settings';
 import { badgeCanvas, bubbleIconCanvas, nameCanvas, POWERUP_COLORS, sparkleCanvas } from './powerIcons';
@@ -43,7 +44,7 @@ const WHITE = new THREE.Color(0xffffff);
  * cover. A dark disc with a white rim and four ticks; while its countdown runs a white arc sweeps
  * round it and the disc lights up, then flashes as the power-up appears.
  */
-interface PadView { group: THREE.Group; disc: THREE.Mesh; rim: THREE.Mesh; ticks: THREE.Mesh; arc: THREE.Mesh; arcBack: THREE.Mesh; fill: THREE.Mesh; was: boolean }
+interface PadView { group: THREE.Group; disc: THREE.Mesh; rim: THREE.Mesh; ticks: THREE.Mesh; arc: THREE.Mesh; arcBack: THREE.Mesh; fill: THREE.Mesh; was: boolean; plate: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; drawn: string }
 const PAD_R = 1.05; // the pad's radius on the floor (a power-up's pickup reach is ~0.95 m)
 const PAD_Y = 0.035;
 const ARC_SEGS = 64;
@@ -136,11 +137,20 @@ export class PowerupFx {
       const fill = new THREE.Mesh(fillGeo, mat(PAD_LIT, 0, true));
       disc.position.y = PAD_Y; fill.position.y = PAD_Y + 0.003; rim.position.y = ticks.position.y = arcBack.position.y = PAD_Y + 0.006; arc.position.y = PAD_Y + 0.009;
       [disc, fill, rim, ticks, arcBack, arc].forEach((m, k) => { m.renderOrder = -2 + k * 0.01; });
+      // The other looks (F2 'Power-up pad look', padLooks.ts) are drawn on a canvas lying on the floor.
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = PAD_PX;
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const plate = new THREE.Mesh(flat(new THREE.PlaneGeometry(PAD_CANVAS_M, PAD_CANVAS_M)).rotateY(Math.PI / 4), // canvas up = away from the camera
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+      plate.position.y = PAD_Y + 0.004;
+      plate.renderOrder = -2;
       const group = new THREE.Group();
-      group.add(disc, fill, rim, ticks, arcBack, arc);
+      group.add(disc, fill, rim, ticks, arcBack, arc, plate);
       group.visible = false;
       scene.add(group);
-      this.pads.push({ group, disc, rim, ticks, arc, arcBack, fill, was: false });
+      this.pads.push({ group, disc, rim, ticks, arc, arcBack, fill, was: false, plate, canvas, tex, drawn: '' });
     }
     // One dropped launcher per player, reused.
     for (let i = 0; i < 4; i++) {
@@ -454,7 +464,22 @@ export class PowerupFx {
       (v.rim.material as THREE.MeshBasicMaterial).color.setHex(counting ? PAD_LIT : 0xffffff);
       (v.rim.material as THREE.MeshBasicMaterial).opacity = counting ? 0.95 : held ? 0.85 : 0.55 + 0.1 * Math.sin(this.time * 2 + i);
       (v.ticks.material as THREE.MeshBasicMaterial).opacity = counting ? 0.9 : 0.5;
-      v.group.scale.setScalar(1 + beat * 0.04);
+      const look = (settings.padLook ?? 'scope') as PadLook;
+      const scope = look === 'scope';
+      v.disc.visible = v.rim.visible = v.ticks.visible = scope;
+      v.fill.visible = scope;
+      if (!scope) v.arc.visible = v.arcBack.visible = false;
+      v.plate.visible = !scope;
+      if (!scope) {
+        const secsLeft = Math.ceil(state.pickupClock / config.tickRate);
+        const key = `${look}|${counting ? Math.round(t * 120) : -1}|${Math.round(beat * 10)}|${+held}|${counting ? 0 : Math.round(this.time * 8)}`;
+        if (key !== v.drawn) {
+          v.drawn = key;
+          drawPad(v.canvas.getContext('2d')!, look, { counting, t, secsLeft, beat, held, time: this.time + i });
+          v.tex.needsUpdate = true;
+        }
+      }
+      v.group.scale.setScalar(scope ? 1 + beat * 0.04 : 1);
       if (v.was && !counting && held) this.flatRing(at.x, at.z, PAD_LIT, PAD_R * 1.2, 0.45, 0.9, 3); // it appeared
       v.was = counting;
       if (counting) next = at;
