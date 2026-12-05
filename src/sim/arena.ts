@@ -29,6 +29,8 @@ export interface MapDef {
   powerSpots?: { x: number; z: number }[];
   /** Floor outside the arena's rectangle (the Highrise crane's jib), joined to it. See Arena.decks. */
   decks?: Box[];
+  /** The rectangle's edges are open air, not walls: they stop bodies but not shots. See Arena.openEdges. */
+  openEdges?: boolean;
   /** A spot a new power-up goes to whenever it is free (the Highrise crane tip); otherwise powerSpots. */
   powerFirst?: { x: number; z: number };
   /** Power-ups never spawn on their own here: they only drop from killed zombies (the Haunted Manor). */
@@ -242,6 +244,7 @@ export function defaultArena(players = 2, mapId = DEFAULT_MAP, team?: number[]):
     ...(map.powerFirst ? { powerFirst: { ...map.powerFirst } } : {}),
     ...(map.powerDrops ? { powerDrops: true } : {}),
     ...(map.decks ? { decks: map.decks.map((k) => ({ ...k })) } : {}),
+    ...(map.openEdges ? { openEdges: true } : {}),
   };
   if (map.movers?.length) {
     arena.movers = map.movers;
@@ -497,7 +500,9 @@ export function rayHitWorld(arena: Arena, ox: number, oz: number, dx: number, dz
   // Arena walls: distance to leaving the inner rectangle.
   const hx = arena.width / 2, hz = arena.depth / 2;
   const wall = (t: number, wx: number, wz: number) => { if (t < best) { best = t; nx = wx; nz = wz; } };
-  if (!arena.decks) {
+  if (arena.openEdges) {
+    // Open air all round (the Bullet Train's roofs): nothing out there stops a shot but its range.
+  } else if (!arena.decks) {
     if (dx > 1e-9) wall((hx - ox) / dx, -1, 0);
     if (dx < -1e-9) wall((-hx - ox) / dx, 1, 0);
     if (dz > 1e-9) wall((hz - oz) / dz, 0, -1);

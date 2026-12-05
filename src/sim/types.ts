@@ -264,6 +264,11 @@ export interface Arena {
    * out over the drop there is no wall at all.
    */
   decks?: Box[];
+  /**
+   * The rectangle's edges are open air, not walls (the Bullet Train: the trains run on past both
+   * ends and there's only sky off the sides). Bodies still stop there; shots fly on to their range.
+   */
+  openEdges?: boolean;
   /** A spot that gets each new power-up whenever it is free (see MapDef.powerFirst). */
   powerFirst?: { x: number; z: number };
   /** Power-ups only drop from killed zombies, never spawn (see MapDef.powerDrops). */
