@@ -142,8 +142,19 @@ describe('the Experiment is a boss (yusef 2026-12-05)', () => {
     g.beast!.hp = 0;
     step(g, idle(g));
     expect(g.beast!.phase).toBe(3);
+    // The death freeze (nothing moves, the clock still waits), then "The fight continues in" 3-2-1.
+    const frozenAt = { x: g.players[0].x, tick: g.tick };
+    const cmd = g.players.map(() => ({ ...emptyCommand(), moveX: 1 }));
+    let counted = false;
+    while (g.phase === 'playing') { step(g, cmd); expect(g.players[0].x).toBe(frozenAt.x); }
+    expect(g.tick - frozenAt.tick).toBe(Math.round(BEAST.deathFreeze * config.tickRate));
+    expect(g.phase).toBe('countdown');
+    counted = g.events.some((e) => e.type === 'countdown' && e.secondsLeft === 3);
+    expect(counted).toBe(true);
+    expect(g.blitz!.clock).toBe(clock);
+    while (g.phase === 'countdown') step(g, idle(g));
     step(g, idle(g));
-    expect(g.blitz!.clock).toBe(clock - 1); // running again
+    expect(g.blitz!.clock).toBeLessThan(clock); // running again
     const r = g.players[1];
     r.x = -4; r.z = 5; r.invulnTicks = 0; g.players[0].x = -10; g.players[0].z = 5;
     expect(traceShot(g, 0, -10, 5, 1, 0, 0).hit).toBe(1);
@@ -320,9 +331,13 @@ describe('the Lab creature can be killed (yusef 2026-12-02 night)', () => {
     expect(g.events.some((e) => e.type === 'eliminated')).toBe(false);
     expect(g.events.filter((e) => e.type === 'pickup').map((e) => (e as { player: number }).player)).toEqual([0]);
     expect(g.beast!.owed).toBe(1 << 1);
-    g.blitz!.respawnTicks[1] = 1; // back
-    step(g, idle(g));
-    expect(g.events.filter((e) => e.type === 'pickup').map((e) => (e as { player: number }).player)).toEqual([1]);
+    // The death freeze, then everyone down comes back for the 3-2-1 and gets theirs.
+    let got = false;
+    for (let i = 0; i < 8 * config.tickRate && !got; i++) {
+      step(g, idle(g));
+      got = g.events.some((e) => e.type === 'pickup' && e.player === 1);
+    }
+    expect(got).toBe(true);
     expect(g.beast!.owed).toBe(0);
     // Gone: shots fly through where it was.
     expect(traceShot(g, 0, 0, 3, 1, 0, 0).dist).toBeGreaterThan(10);

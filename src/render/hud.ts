@@ -1134,9 +1134,11 @@ export class Hud {
     this.score.style.display = 'flex';
   }
 
-  flash(text: string, sub = '', seconds = 1.2, now = performance.now()) {
+  /** A big centred message (`subAbove`: the small line goes over it, as a lead-in: "The fight continues in" / 3). */
+  flash(text: string, sub = '', seconds = 1.2, now = performance.now(), subAbove = false) {
     this.banner.textContent = text;
     this.sub.textContent = sub;
+    this.sub.classList.toggle('above', subAbove);
     this.banner.classList.remove('pop'); void this.banner.offsetWidth; this.banner.classList.add('pop');
     this.bannerUntil = now + seconds * 1000;
   }

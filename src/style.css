@@ -25,6 +25,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .banner { position: absolute; top: 38%; left: 0; right: 0; text-align: center; font-size: 64px; font-weight: 900;
   letter-spacing: 0.06em; text-shadow: 0 4px 24px rgba(0,0,0,0.6); opacity: 0; transition: opacity 0.2s; }
 .banner.pop { animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.banner-sub.above { top: calc(38% - 34px); font-size: 24px; color: var(--ink); letter-spacing: 0.04em; }
 .banner-sub { position: absolute; top: calc(38% + 84px); left: 0; right: 0; text-align: center; font-size: 18px;
   color: var(--quiet); opacity: 0; transition: opacity 0.2s; }
 .wait-note { position: absolute; top: calc(38% + 120px); left: 0; right: 0; text-align: center; font-size: 18px; font-weight: 700;
@@ -520,6 +521,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   .controls td { padding: 3px 6px 3px 0; }
   .banner { font-size: 40px; top: 30%; }
   .banner-sub { top: calc(30% + 54px); font-size: 15px; }
+  .banner-sub.above { top: calc(30% - 26px); font-size: 18px; }
   .wait-note { top: calc(30% + 84px); font-size: 15px; }
   .score { top: calc(8px + env(safe-area-inset-top)); padding: 6px 12px; font-size: 12px; }
   .net { top: calc(10px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); }
@@ -1572,13 +1574,16 @@ body.vote-blank #game, body.vote-blank .hud > :not(.results) { visibility: hidde
 body.vote-blank .results { background: radial-gradient(ellipse at 50% 40%, #1a0b0c 0%, #0a0a0b 70%); }
 
 /* The Experiment boss fight (render/bossHud.ts): banner sliding in from the left, health bar along the top. */
-.boss-banner { position: absolute; left: 0; top: 26%; transform: translateX(-110%); transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1);
-  pointer-events: none; background: linear-gradient(90deg, rgba(10,10,11,0.92) 70%, rgba(10,10,11,0)); border-left: calc(6px * var(--hs)) solid var(--red);
-  padding: calc(12px * var(--hs)) calc(64px * var(--hs)) calc(12px * var(--hs)) calc(22px * var(--hs)); max-width: 80vw; }
-.boss-banner.in { transform: translateX(0); }
-.boss-banner .bb-title { font-family: var(--tac-font); font-size: calc(40px * var(--hs)); line-height: 1; letter-spacing: 0.04em; color: var(--ink); white-space: nowrap; }
+.boss-banner { position: absolute; left: 0; top: 24%; transform: translateX(-105%); opacity: 0; visibility: hidden;
+  transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.3s ease, visibility 0s linear 0.45s;
+  pointer-events: none; background: linear-gradient(90deg, rgba(10,10,11,0.9) 70%, rgba(10,10,11,0)); border-left: calc(4px * var(--hs)) solid var(--red);
+  padding: calc(8px * var(--hs)) calc(44px * var(--hs)) calc(8px * var(--hs)) calc(14px * var(--hs)); max-width: 60vw; }
+.boss-banner.in { transform: translateX(0); opacity: 1; visibility: visible; transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.2s ease; }
+.boss-banner .bb-title { font-family: var(--tac-font); font-size: calc(26px * var(--hs)); line-height: 1; letter-spacing: 0.04em; color: var(--ink); white-space: nowrap; }
 .boss-banner .bb-new { color: var(--red-hi); }
-.boss-banner .bb-sub { margin-top: calc(6px * var(--hs)); font-family: var(--tac-font); font-size: calc(20px * var(--hs)); line-height: 1.1; color: #cfcfcf; letter-spacing: 0.03em; }
+body.touchscreen .boss-banner .bb-title { font-size: 20px; }
+body.touchscreen .boss-banner .bb-sub { font-size: 12px; }
+.boss-banner .bb-sub { margin-top: calc(4px * var(--hs)); font-family: var(--tac-font); font-size: calc(14px * var(--hs)); line-height: 1.1; color: #cfcfcf; letter-spacing: 0.03em; }
 .boss-bar { position: absolute; top: calc(62px * var(--hs)); left: 50%; transform: translateX(-50%); width: min(560px, 70vw); pointer-events: none;
   opacity: 0; transition: opacity 0.6s ease 0.5s; }
 .boss-bar.on { opacity: 1; transition-delay: 0s; }

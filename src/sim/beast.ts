@@ -47,6 +47,10 @@ export const BEAST = {
   swipeStart: 0.9, swipeReach: 1.5, swipeArc: (70 * Math.PI) / 180, swipeWindup: 0.4, swipeRecover: 0.45,
   // A boss doesn't flinch at every bullet (four players would keep it stunned): only a Rail Gun beam rocks it.
   railStagger: 1.2, feed: 0.8, // after a kill it stops a moment over the body
+  // Its death (yusef 2026-12-05): the game freezes and everyone watches it blow up, the camera on it
+  // (deathBurst s in, it bursts; deathCam s in, the camera heads back), then deathFreeze s in, a
+  // "The fight continues in" 3-2-1 SNIPE! countdown (the game's own countdown) and play goes on.
+  deathBurst: 0.45, deathCam: 1.9, deathFreeze: 2.5,
   /** When the tank breaks: half the Blitz clock, 25 s into an HP round, 12 s into practice. */
   breakAt: (s: GameState, cfg: Config) => Math.round(
     s.sandbox ? 12 * cfg.tickRate : s.blitz ? (s.rules.minutes * 60 * cfg.tickRate) / 2 : 25 * cfg.tickRate),
@@ -61,6 +65,9 @@ export const newBeast = (x: number, z: number): BeastState => ({
 });
 
 export const beastLoose = (s: GameState) => !!s.beast && s.beast.phase === 2;
+
+/** Its death freeze: everything holds still while it blows up (sim.ts step). */
+export const deathFrozen = (s: Pick<GameState, 'beast'>, cfg: Config) => !!s.beast && s.beast.phase === 3 && s.beast.t < Math.round(BEAST.deathFreeze * cfg.tickRate);
 
 /** The boss fight is on: from the glass cracking until it dies. No player hurts another, the Blitz clock stops. */
 export const bossFight = (s: Pick<GameState, 'beast'>) => !!s.beast && (s.beast.phase === 1 || s.beast.phase === 2);

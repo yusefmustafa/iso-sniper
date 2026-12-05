@@ -1301,14 +1301,16 @@ function handleEvents(events: SimEvent[]) {
       hud.feed(`<b>${escapeHtml(team)}</b> ${e.group === 1 ? 'take SOLIDS' : 'take STRIPES'}`, 4);
     }
     if (e.type === 'eightWin') hud.feed(EIGHT_WIN_TEXT[e.how], 5);
-    if (e.type === 'countdown' && e.secondsLeft === 0 && mode === 'online') matchStats('start');
+    if (e.type === 'countdown' && e.secondsLeft === 0 && mode === 'online' && state.beast?.phase !== 3) matchStats('start'); // not the restart after the Experiment
     if (e.type === 'matchWon' && mode === 'online') matchStats('won', e.player);
     if (e.type === 'countdown' && e.secondsLeft === 0) {
       // FIGHT: the match music starts now. HP rounds carry on with the same track; each Blitz game starts the next one.
       const game = state.series?.game ?? 0;
       if (!musicCue || musicCue.game !== game) musicCue = { track: (state.seed >>> 0) + game, game, id: ++musicCues };
     }
-    if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? (state.eight ? 'BREAK' : 'FIGHT') : String(e.secondsLeft), '', e.secondsLeft === 0 ? 0.6 : 0.9);
+    // 3-2-1 SNIPE! (yusef 2026-12-05; was FIGHT). After the Experiment dies: "The fight continues in" 3-2-1 SNIPE!
+    const resuming = state.beast?.phase === 3 && e.type === 'countdown' && e.secondsLeft > 0;
+    if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? (state.eight ? 'BREAK' : 'SNIPE!') : String(e.secondsLeft), resuming ? 'The fight continues in' : '', e.secondsLeft === 0 ? 0.6 : 0.9, undefined, resuming);
     // Practice names the colors ("ORANGE WINS"); online uses the players' names.
     // A team match names the team ("RED TEAM WINS").
     const teams = teamsOn(state.rules);

@@ -7,7 +7,7 @@ import { grant, phaseTarget, pickSpawnKind, resetPickups, tickPickups } from './
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
 import { blastZombies, hurtZombie, newHorde, rayToZombies, tickHorde, ZOMBIE, type HordeHooks } from './zombies';
-import { BEAST, beastLoose, bossFight, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
+import { BEAST, beastLoose, bossFight, deathFrozen, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
 import { hazardClock, hazardCue, laserDist, laserNow, roundTick } from './hazards';
 import { HEIST_LASER } from './maps';
 import { countKill, hotDashes, hotReload, hotRoll, hotRun, tickStorms, tickSurgers } from './hot';
@@ -280,6 +280,12 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
       break;
   }
 
+  // The Experiment just died: the whole game holds still while it blows up, then counts back in.
+  if (state.beast && deathFrozen(state, cfg)) {
+    state.beast.t++;
+    if (!deathFrozen(state, cfg)) resumeAfterBoss(state, cfg);
+    return;
+  }
   if (state.blitz) tickClock(state, cfg);
   // Dev builds: Auto-win game ends a Blitz game now with whoever pressed it as the winner (the lowest slot if two did).
   const auto = cfg.devSkip && state.series && state.phase === 'playing' ? commands.findIndex((c) => c?.next === SKIP_GAME) : -1;
@@ -1458,6 +1464,21 @@ export function restartMatch(state: GameState, cfg: Config = defaultConfig): voi
 }
 
 // ---------------------------------------------------------------- The Lab's creature
+
+/**
+ * After the Experiment's death freeze: everyone who is down comes back now (so the fight restarts with
+ * everybody, and gets their power-up), then "The fight continues in" 3-2-1 SNIPE! (the countdown phase).
+ */
+function resumeAfterBoss(state: GameState, cfg: Config) {
+  for (const p of state.players) {
+    if (p.hp > 0) continue;
+    if (state.blitz) blitzRespawn(state, p.id, cfg);
+    else if (state.sandbox) respawn(state, p.id, cfg);
+  }
+  state.phase = 'countdown';
+  state.phaseTicks = secToTicks(cfg.countdownTime, cfg);
+  state.events.push({ type: 'countdown', secondsLeft: Math.ceil(cfg.countdownTime) });
+}
 
 /** The creature, in its tank (the Lab's middle). */
 function labBeast(state: GameState) {

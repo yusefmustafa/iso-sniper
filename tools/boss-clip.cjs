@@ -1,6 +1,7 @@
 // Records the Experiment boss fight (sim/beast.ts) from an offline 4-bot Blitz game on the Experiment map:
 // the glass cracking + banner, the break-out, some fighting, then a jump cut (its health set to 4 shots left, so
-// the clip stays short where WebGL renders a few frames a second) to its death and the power-ups. Also saves stills of the banner and the health bar.
+// the clip stays short where WebGL renders a few frames a second) to its death and the power-ups.
+// FULL=1: the whole fight with no cuts, through its death freeze and the 3-2-1 after. W/H: the window size. Also saves stills of the banner and the health bar.
 // Run `npm run dev -- --port 5179` first, then: node tools/boss-clip.cjs [outDir]
 // The page clock is faked and stepped a frame at a time, so the clip plays at true speed.
 const { chromium } = require('playwright');
@@ -39,16 +40,26 @@ const TMP = path.join(OUT, 'frames');
   await W(1000, true); // the last of the duel
   await W(1300, true); // the crack: banner slides in
   await page.screenshot({ path: path.join(OUT, 'banner.png') });
-  await W(5500, true); // out, the fight starts
-  await page.screenshot({ path: path.join(OUT, 'health-bar.png') });
-  await W(3000, true);
-  // Jump cut: 4 shots left.
-  await st(() => { const b = window.__snipe.state.beast; if (b && b.phase === 2) b.hp = Math.min(b.hp, 4); });
-  await W(300);
-  await page.screenshot({ path: path.join(OUT, 'health-bar-low.png') });
-  const t0 = Date.now();
-  await W(6000, true);
-  console.log('frames', n, 'beast', await st(() => JSON.stringify({ phase: window.__snipe.state.beast?.phase, hp: window.__snipe.state.beast?.hp })), (Date.now() - t0) / 1000);
+  if (process.env.FULL) {
+    // The whole fight, start to finish, no cuts: until the 3-2-1 after its death is over.
+    let shot = false;
+    for (let k = 0; k < 6000; k++) {
+      await W(1000 / FPS * 6, true);
+      const s = await st(() => { const g = window.__snipe.state, b = g.beast; return { ph: b?.phase ?? 0, t: b?.t ?? 0, hp: b ? b.hp / Math.max(1, b.hpMax) : 1, game: g.phase }; });
+      if (!shot && s.ph === 2 && s.hp < 0.95) { shot = true; await page.screenshot({ path: path.join(OUT, 'health-bar.png') }); }
+      if (s.ph === 3 && s.game === 'playing' && s.t > 400) break;
+    }
+    await W(1500, true);
+  } else {
+    await W(5500, true); // out, the fight starts
+    await page.screenshot({ path: path.join(OUT, 'health-bar.png') });
+    await W(3000, true);
+    // Jump cut: 4 shots left.
+    await st(() => { const b = window.__snipe.state.beast; if (b && b.phase === 2) b.hp = Math.min(b.hp, 4); });
+    await W(300);
+    await W(9000, true);
+  }
+  console.log('frames', n, 'beast', await st(() => JSON.stringify({ phase: window.__snipe.state.beast?.phase, hp: window.__snipe.state.beast?.hp })));
   await b.close();
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(FPS), '-i', path.join(TMP, '%05d.jpg'), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '24', '-movflags', '+faststart', path.join(OUT, 'boss-fight.mp4')]);
   console.log('wrote', path.join(OUT, 'boss-fight.mp4'));

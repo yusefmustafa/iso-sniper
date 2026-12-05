@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { isTouchDevice } from '../input/touch';
 import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
 import { settings, shakeScale } from '../settings';
+import { BEAST } from '../sim/beast';
 import { config } from '../config';
 import { PALETTE } from '../colors';
 import { aimSettle, chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, pathLegs, secToTicks, shotMods, shotOrigin, shotPath, shotRadius, spawnIndex, traceShot } from '../sim/sim';
@@ -1275,7 +1276,11 @@ export class GameRenderer {
     }
     // Eight-ball: the camera holds still on the whole table (and the walkway around it).
     const table = state.arena.table;
-    const cx = table ? 0 : (minX + maxX) / 2, cz = table ? 0.6 : (minZ + maxZ) / 2;
+    let cx = table ? 0 : (minX + maxX) / 2, cz = table ? 0.6 : (minZ + maxZ) / 2;
+    // The Experiment's death: everyone's camera goes to it and moves in while it blows up, then heads back.
+    const boss = state.beast;
+    const deathCam = !!boss && boss.phase === 3 && state.phase === 'playing' && boss.t < BEAST.deathCam * config.tickRate;
+    if (deathCam) { cx = boss.x; cz = boss.z; }
 
     // Critically damped spring toward the target: smooth, never overshoots.
     // The attract reel's camera eases along much more slowly, like a broadcast camera.
@@ -1298,7 +1303,7 @@ export class GameRenderer {
     const want = table
       ? Math.max(state.arena.depth * 0.65 + 2.5, (state.arena.width + 0.5) / aspect)
       : viewHeight(sw, sh, aspect, maxZoom, settings.cameraView, CAMERA_ZOOM[settings.cameraZoom]);
-    const zoomTo = this.attract ? Math.max(want, 19) + Math.sin(this.time * 0.11) : want; // never a close-up behind the menu, breathing slowly
+    const zoomTo = deathCam ? 11 : this.attract ? Math.max(want, 19) + Math.sin(this.time * 0.11) : want; // never a close-up behind the menu, breathing slowly
     if ((this.attract || this.cutNext) && this.camSnap) {
       this.cutNext = false;
       // A new map in the reel: start framed, not gliding in from the last one.
