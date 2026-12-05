@@ -261,6 +261,16 @@ if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { 
     setPlaying(true);
     hud.hideJoin();
     while (state.phase !== 'playing') step(state, state.players.map(() => emptyCommand()));
+  },
+  /** tools/pad-shots.cjs: a pad look (padLooks.ts), and both pads in use at once so a picture shows both states. */
+  padJam: (look: string) => {
+    (settings as unknown as Record<string, string>).padLook = look;
+    config.padMax = 2;
+  },
+  /** tools/pad-shots.cjs: where a world point is on screen (CSS px). */
+  toScreen: (x: number, z: number) => {
+    const v = new Vector3(x, 0, z).project(renderer.camera);
+    return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight };
   } };
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
