@@ -374,27 +374,28 @@ export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.ba
     g.fillStyle = DARK; g.fillRect(124, top - 10, 8, bot - top + 20); g.fillRect(128 - hw, top + 46, hw * 2, 8);
     g.restore();
   } else {
-    // Tripwire (yusef 2026-12-05: "someone actually tripping over a wire"): a taut wire at ankle
-    // height between two stakes, a figure pitching forward over it, one foot snagged, arms flung
-    // out. Falls forward and down, so it can't be read as Phase's upright sprinter.
-    const wy = 178;
-    g.save(); // the wire, white hot like the in-game one, pulled taut where the ankle hits it
+    // Tripwire (yusef 2026-12-05: "someone actually tripping over a wire... show them falling
+    // over it"): a wire strung at shin height between two posts, a figure's shins caught on it,
+    // the body falling forward over it with arms reaching for the floor.
+    const wy = 182;
+    stroke([[38, wy - 14], [38, wy + 14]], 8); // stakes
+    stroke([[218, wy - 14], [218, wy + 14]], 8);
+    const parts = [
+      [[110, 110], [160, 136]], // torso
+      [[110, 110], [100, 148], [92, 184], [78, 190]], // back leg, the foot hooked on the wire
+      [[110, 110], [86, 118], [66, 104]], // other leg kicked out behind
+      [[158, 135], [184, 158], [198, 182]], // arms reaching for the floor
+      [[158, 135], [172, 164], [176, 188]],
+    ];
+    for (const p of parts) stroke(p, 12);
+    g.beginPath(); g.arc(178, 118, 15, 0, Math.PI * 2); g.fill(); // head
+    g.save(); // the wire, white hot like the in-game one, pulled where the foot catches it
     g.shadowColor = '#ffffff'; g.shadowBlur = 10;
     g.strokeStyle = '#ffffff'; g.lineWidth = 5;
-    g.beginPath(); g.moveTo(42, wy); g.lineTo(84, wy + 8); g.lineTo(214, wy); g.stroke();
+    g.beginPath(); g.moveTo(38, wy); g.lineTo(90, wy - 6); g.lineTo(218, wy); g.stroke();
     g.restore();
-    stroke([[42, wy - 12], [42, wy + 16]], 8); // stakes
-    stroke([[214, wy - 12], [214, wy + 16]], 8);
-    for (const p of [
-      [[104, 112], [148, 142]], // torso, pitching head first toward the floor
-      [[104, 112], [94, 146], [84, 184], [70, 190]], // back leg, the foot hooked under the wire
-      [[104, 112], [124, 84], [112, 58]], // other leg flung up behind
-      [[146, 140], [146, 162], [156, 180]], // a hand thrown down to break the fall
-      [[146, 140], [166, 124], [190, 122]], // the other flung forward
-    ]) stroke(p, 12);
-    g.beginPath(); g.arc(176, 154, 15, 0, Math.PI * 2); g.fill(); // head, low and ahead
-    g.save(); g.shadowBlur = 0; g.globalAlpha = 0.5; g.lineWidth = 5; // the tumble
-    g.beginPath(); g.arc(128, 132, 74, -Math.PI * 0.62, -Math.PI * 0.22); g.stroke();
+    g.save(); g.shadowBlur = 0; g.globalAlpha = 0.5; g.lineWidth = 5; // the fall
+    g.beginPath(); g.arc(122, 150, 66, -Math.PI * 0.78, -Math.PI * 0.4); g.stroke();
     g.restore();
   }
   badgeCache.set(badgeKey(kind, outline), c);
