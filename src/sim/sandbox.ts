@@ -27,7 +27,7 @@ export function createSandbox(seed: number, cfg: Config = defaultConfig, testPad
     tick: 0, seed, phase: 'playing', phaseTicks: 0, round: 1, score: [0], hitstop: 0, slowmoTicks: 0,
     players: [], stats: emptyStats(1), arena, events: [], rules: { mode: 'hp', hp: cfg.maxHp, minutes: 1 },
     sandbox: { youTakeDamage: true, targetsTakeDamage: true, respawnTicks: [0], testPads, ...(arena.map === 'yard' ? { targets: rangeTargets(cfg.tickRate) } : {}) },
-    pickups: practicePickups(testPads, arena, you), pickupClock: 0, padNext: -1, nextPickupId: 100, wires: [], rails: [], grenades: [], waiting: 0,
+    pickups: practicePickups(testPads, arena, you), pickupClock: 0, padNext: -1, padLast: -1, nextPickupId: 100, wires: [], rails: [], grenades: [], waiting: 0,
   };
   state.players.push(newPlayer(0, state, false, cfg));
   // The first dummy stands in the middle of the Arena (8 m ahead of you on a themed map), slid out of any cover.
