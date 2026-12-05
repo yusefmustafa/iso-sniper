@@ -95,8 +95,8 @@ export interface Settings {
   hotStorm: 'on' | 'off';
   /** Game rule (Blitz): protection for everyone as a game's 3-2-1 ends, like a respawn's (seconds, or off). */
   startShield: 'off' | '2' | '3';
-  /** Game rule (Blitz): walk, sprint and roll during a game's 3-2-1 (no shooting or Aim). */
-  countdownMove: 'off' | 'on';
+  /** Game rule (Blitz): walk, sprint, roll and Aim during a game's 3-2-1 (no shooting). New key 2026-12-05 when it became the default, so an older saved 'off' doesn't stick. */
+  countdownPlay: 'off' | 'on';
   /** Game rule (Blitz): how long the respawn protection lasts (seconds; it ends early when you shoot). */
   respawnShield: '2' | '2.5' | '3';
   /** Look only: the aura on a hot player. Gold energy (default), the player's colour, the first fire look, or none. */
@@ -138,7 +138,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '12.9', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', startShield: '2', countdownMove: 'off', respawnShield: '2', hotLook: 'surge', streakTagAnim: 'reel',
+  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', startShield: '2', countdownPlay: 'on', respawnShield: '2', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -423,8 +423,8 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'off', label: 'Off (old)' }, { value: '2', label: '2 s' }, { value: '3', label: '3 s' }],
   },
   {
-    key: 'countdownMove', label: 'Move during 3-2-1', dev: true,
-    hint: 'Game rule (Blitz; the host\'s pick applies online). On: during a game\'s 3-2-1 you can walk, sprint and roll, but not shoot or Aim (no power-ups are out yet). It stays frozen while a phone player is still turning sideways. Best with Shield at GO on: without it, players walk into sight of each other and deaths in the first second after GO went from 1 game in 4 to almost 1 a game (bot test).',
+    key: 'countdownPlay', label: 'Move + Aim during 3-2-1', dev: true,
+    hint: 'Game rule (Blitz; the host\'s pick applies online). On (default since 2026-12-05): during a game\'s 3-2-1 you can walk, sprint, roll and Aim, but not shoot (no power-ups are out yet). It stays frozen while a phone player is still turning sideways. Off: frozen until GO, as before. Pairs with Shield at GO: without it, players walk into sight of each other and deaths in the first second after GO went from 1 game in 4 to almost 1 a game (bot test).',
     options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
   },
   {
