@@ -11,6 +11,7 @@ export const SKINS: { id: string; name: string; blurb: string }[] = [
   { id: 'static', name: 'Cyber', blurb: 'Hooded street sniper. Holo eye, cyber arm, short cape.' },
   { id: 'bramble', name: 'Highlander', blurb: 'Cybernetic ghillie. One eye in the bushes.' },
   { id: 'hollow', name: 'Ghost', blurb: 'Wasteland gunfighter. Torn poncho, hard mask.' },
+  { id: 'trench', name: 'Trench', blurb: 'Wasteland trooper. Tin hat, gas mask, long coat.' },
   { id: 'cowboy', name: 'Cowboy', blurb: 'Duster, spurs and a hat with a brim you could land a plane on.' },
   { id: 'santa', name: 'Santa', blurb: "He's coming to town. With a sniper." },
   { id: 'wizard', name: 'Wizard', blurb: 'No wand. Just a sniper.' },
