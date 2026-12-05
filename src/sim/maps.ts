@@ -730,7 +730,8 @@ const WEST: MapDef = {
 // the tube in the middle"). It's on the line between the two duel spawns, so neither is nearer it.
 export const LAB_TANK = { x: 0, z: -9, r: 1.3 };
 const LAB: MapDef = {
-  id: 'lab', name: 'Lab', big: 1.2, width: 38, depth: 26,
+  id: 'lab', name: 'Experiment', // the map id stays 'lab' (saved picks, links, thumbnails); yusef 2026-12-05 renamed it
+  big: 1.2, width: 38, depth: 26,
   boxes: sym([
     { x: LAB_TANK.x, z: LAB_TANK.z, w: 1.8, d: 1.8, h: 3.6, kind: 'tank' }, // its partner across the room is a sample freezer
     { x: 0, z: 0, w: 2.6, d: 1, h: 1.5, kind: 'bench' }, // the middle: a lab bench

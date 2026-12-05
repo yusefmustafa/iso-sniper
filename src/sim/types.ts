@@ -305,7 +305,7 @@ export type SimEvent =
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last grenade is spent (or the launcher was swapped for another gun power-up)
   | { type: 'grenade'; grenade: number; player: number; fromX: number; fromZ: number; toX: number; toZ: number; ticks: number } // a grenade is lobbed
   | { type: 'zombie'; what: 'climb' | 'in' | 'claw' | 'swipe' | 'maul' | 'hit' | 'die'; i: number; x: number; z: number; fromX?: number; fromZ?: number } // the Haunted Manor's zombies (sim/zombies.ts)
-  | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'charge' | 'slam' | 'heave' | 'spit' | 'hit' | 'maul' | 'boom' | 'claw' | 'swipe'; x: number; z: number; fromX?: number; fromZ?: number } // the Lab's creature (sim/beast.ts)
+  | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'pounce' | 'land' | 'heave' | 'spit' | 'hit' | 'maul' | 'die' | 'claw' | 'swipe'; x: number; z: number; fromX?: number; fromZ?: number } // the Experiment (sim/beast.ts); rear/pounce carry the landing spot in fromX/fromZ
   | { type: 'blast'; grenade: number; player: number; x: number; z: number; hits: number[] } // it landed and went off (hits: everyone in the blast)
   | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
   | { type: 'targetHit'; player: number; target: number; x: number; z: number } // Practice Range: a pop-up target knocked down
@@ -500,9 +500,9 @@ export interface SeriesState {
   done: boolean; // someone has SERIES_WINS games: the final results
 }
 
-/** The Lab's creature (sim/beast.ts). */
+/** The Experiment, the creature on the Experiment map (sim/beast.ts): a boss once it's out. */
 export interface BeastState {
-  phase: number; // 0 in its tank, 1 the glass is cracking, 2 loose, 3 dead (it blew up)
+  phase: number; // 0 in its tank, 1 the glass is cracking, 2 loose, 3 dead
   t: number; // ticks in this phase (in the tank: ticks played so far)
   x: number; z: number;
   facing: number;
@@ -510,12 +510,13 @@ export interface BeastState {
   retarget: number; // ticks to its next pick
   act: number; // what it's doing (Act in sim/beast.ts)
   actTicks: number;
-  dirX: number; dirZ: number; // a charge's heading (the leap: where it started)
-  aimX: number; aimZ: number; // where the acid goes (the leap: where it lands)
-  chargeCd: number; spitCd: number;
+  dirX: number; dirZ: number; // a leap or pounce: where it started
+  aimX: number; aimZ: number; // a leap or pounce: where it lands
+  chargeCd: number; spitCd: number; // chargeCd: ticks to its next pounce
   volley: number; // globs left in this run of spitting
   hp: number; hpMax: number; // its health once out (set when it gets out, from the time left)
   wx: number; wz: number; nav: number; // its waypoint around cover, and ticks to the next one
+  owed: number; // once dead: player slots (bits) still owed their power-up (they were down when it died)
 }
 
 /** One of the Haunted Manor's zombies (sim/zombies.ts): a fixed slot, `on` while it's up. */

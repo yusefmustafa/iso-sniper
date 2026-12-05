@@ -314,13 +314,13 @@ export function creature(): Creature {
 
 /** Pose the creature for this frame. `gait` is a walking phase; `act`/`u` what it's doing and how far in. */
 export function pose(c: Creature, t: number, gait: number, speed: number, act: number, u: number, caged: boolean, sacGlow: number, swiped = false) {
-  const run = Math.min(1, speed / BEAST.speed), fast = act === Act.Charge;
+  const run = Math.min(1, speed / BEAST.speed), fast = act === Act.Pounce;
   // A lurching, lopsided gait: the heavy side drags.
   let lean = 0.35, tilt = 0.12, headR = 0.35, jawOpen = 0.35 + 0.1 * Math.sin(t * 2.3), crouch = 0;
   let bigUp = 0, bigFwd = 0, smallFwd = 0, rise = 0;
   if (caged) { lean = 0.9; crouch = 0.6; jawOpen = 0.15; headR = 0.6; }
-  else if (act === Act.ChargeWind) { const k = Math.min(1, u * 1.8); lean = 0.35 - 0.6 * k; bigUp = k; jawOpen = 1; headR = -0.4 * k; }
-  else if (act === Act.Charge) { lean = 0.75; bigFwd = 1; jawOpen = 0.9; }
+  else if (act === Act.PounceWind) { const k = Math.min(1, u * 1.6); lean = 0.35 + 0.5 * k; crouch = 0.7 * k; bigUp = k; jawOpen = 1; headR = -0.4 * k; } // coiled to spring, claw back
+  else if (act === Act.Pounce) { lean = 0.7 - 0.3 * u; crouch = 0.4 * Math.max(0, 1 - u * 2); bigUp = 1 - u; bigFwd = u * 1.3; jawOpen = 1; } // flying, the claw coming down
   else if (act === Act.Recover && swiped) { lean = 0.8; bigFwd = 1.2; bigUp = 0; jawOpen = 0.8; } // the claw just came down across its front
   else if (act === Act.Recover) { lean = 0.5; headR = 0.5 + Math.sin(t * 18) * 0.25; }
   else if (act === Act.SpitWind) { const k = Math.min(1, u * 1.4); lean = 0.35 - 0.45 * k; jawOpen = 0.8; headR = -0.3 * k; }
@@ -355,7 +355,7 @@ export function pose(c: Creature, t: number, gait: number, speed: number, act: n
   c.big.mid.rotation.z = caged ? 1.6 : 0.35 + bigUp * 0.6 + bigFwd * 0.2 + Math.sin(t * 1.7) * 0.05;
   c.big.end.rotation.z = 0.2 + Math.sin(t * 3) * 0.1;
   smallFwd = act === Act.SpitWind ? 1 : 0;
-  c.small.root.rotation.z = caged ? 1.4 : Math.sin(gait) * 0.5 * run + lean * 0.6 + smallFwd * 0.8 + (act === Act.ChargeWind ? 1.8 * Math.min(1, u * 2) : 0);
+  c.small.root.rotation.z = caged ? 1.4 : Math.sin(gait) * 0.5 * run + lean * 0.6 + smallFwd * 0.8 + (act === Act.PounceWind ? 1.8 * Math.min(1, u * 2) : 0);
   c.small.root.rotation.x = caged ? 0.4 : 0.2 + Math.sin(t * 7) * 0.05;
   c.small.mid.rotation.z = caged ? 2 : 0.6 + Math.sin(t * 5) * 0.15;
   c.strands.forEach((g, i) => { g.rotation.x = Math.sin(t * 2.1 + i) * 0.35; g.rotation.z = Math.sin(t * 1.6 + i * 2) * 0.3 + lean * 0.8 + run * 0.4; });
@@ -711,61 +711,26 @@ export const lab: ThemeFn = (ctx) => {
     }
     flashT = 0.35; gush = 1;
   };
-  // Its health bar: over its head once it's out. A white chip trails the red down after each hit.
-  // Drawn on a canvas (one sprite), so it stays a flat bar facing the camera.
-  const BAR_W = 2.4, BAR_H = 0.3;
-  const barCv = document.createElement('canvas');
-  barCv.width = 256; barCv.height = 32;
-  const barCtx = barCv.getContext('2d')!;
-  const barTex = new THREE.CanvasTexture(barCv);
-  barTex.colorSpace = THREE.SRGBColorSpace;
-  const bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: barTex, transparent: true, depthTest: false, depthWrite: false }));
-  bar.scale.set(BAR_W, BAR_H, 1); bar.renderOrder = 50; bar.visible = false; group.add(bar);
-  let barShown = 1, barChipU = 1, barHitT = 0, barKey = '';
-  const drawBar = (fill: number, chip: number, color: string) => {
-    const key = `${Math.round(fill * 200)}|${Math.round(chip * 200)}|${color}`;
-    if (key === barKey) return;
-    barKey = key;
-    const c = barCtx, W = barCv.width, H = barCv.height;
-    c.clearRect(0, 0, W, H);
-    c.fillStyle = 'rgba(8,2,4,0.9)'; c.fillRect(0, 0, W, H);
-    c.fillStyle = '#ffffff'; c.fillRect(4, 4, (W - 8) * chip, H - 8);
-    c.fillStyle = color; c.fillRect(4, 4, (W - 8) * fill, H - 8);
-    c.fillStyle = 'rgba(0,0,0,0.55)';
-    for (let i = 1; i < 10; i++) c.fillRect(4 + ((W - 8) * i) / 10 - 1, 4, 2, H - 8); // notches
-    barTex.needsUpdate = true;
-  };
+  // Its landing ring: where a pounce comes down (red, filling as it gets close), on the floor from
+  // the crouch until it lands. Follows you during the crouch, then holds still.
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xff2a3a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const ringFillMat = new THREE.MeshBasicMaterial({ color: 0xe0142a, transparent: true, opacity: 0, depthWrite: false });
+  const pounceRing = new THREE.Mesh(new THREE.RingGeometry(BEAST.pounceRadius - 0.14, BEAST.pounceRadius, 48), ringMat);
+  const pounceFill = new THREE.Mesh(new THREE.CircleGeometry(1, 48), ringFillMat);
+  for (const m of [pounceRing, pounceFill]) { m.rotation.x = -Math.PI / 2; m.visible = false; m.renderOrder = 3; group.add(m); }
+  const ringShown = { x: 0, z: 0 };
 
-  // When it dies it bursts: a blinding flash, the blast's reach on the floor for a split second,
-  // chunks of it everywhere and a wide acid splash where it stood.
-  const BOOM_T = 0.3;
-  const boomRing = new THREE.Mesh(new THREE.RingGeometry(BEAST.blast - 0.25, BEAST.blast, 64), new THREE.MeshBasicMaterial({ color: 0xc8ff3a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
-  const boomDisc = new THREE.Mesh(new THREE.CircleGeometry(BEAST.blast, 64), new THREE.MeshBasicMaterial({ color: 0x9aff3a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
-  for (const m of [boomRing, boomDisc]) { m.rotation.x = -Math.PI / 2; m.visible = false; group.add(m); }
-  const boomFlash = glowSprite(0, 1.5, 0, 1, 0xf0ffd0, 0);
-  group.add(boomFlash);
+  // When it dies (no blast since 2026-12-05) it keels over and lies there, in a pool of its own acid.
   const splat = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshStandardMaterial({ color: 0x5aa01a, emissive: 0x3a7a0a, emissiveIntensity: 0.8, roughness: 0.1, transparent: true, opacity: 0.8, depthWrite: false }));
   splat.rotation.x = -Math.PI / 2; splat.visible = false; group.add(splat);
-  const gibMats = [0x7a1a2c, 0x4a2248, 0xb89ca0, 0x9aff3a].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.25, metalness: 0.1, emissive: c === 0x9aff3a ? 0x4a8a1a : 0x1a050c }));
-  const gibGeo = new THREE.IcosahedronGeometry(0.16, 0);
-  let boomT = 0, dead = false;
-  const blowUp = (x: number, z: number) => {
-    dead = true; boomT = BOOM_T;
-    boomRing.position.set(x, 0.05, z); boomDisc.position.set(x, 0.04, z);
-    boomFlash.position.set(x, 1.5, z);
+  let dead = false, deadT = 0;
+  const fall = (x: number, z: number) => {
+    dead = true; deadT = 0;
     splat.position.set(x, 0.03, z); splat.scale.setScalar(0.3); splat.visible = true;
-    for (let i = 0; i < (low ? 24 : 60); i++) {
-      const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 9;
-      const m = new THREE.Mesh(gibGeo, gibMats[i % gibMats.length]);
-      m.position.set(x, 0.8 + Math.random() * 2, z);
-      m.scale.set(0.6 + Math.random() * 1.6, 0.5 + Math.random(), 0.6 + Math.random() * 1.4);
-      group.add(m);
-      shards.push({ m, vx: Math.cos(a) * sp, vy: 3 + Math.random() * 7, vz: Math.sin(a) * sp, sx: (Math.random() - 0.5) * 14, sz: (Math.random() - 0.5) * 14, rest: false });
-    }
   };
 
   const resetTank = () => {
-    dead = false; boomT = 0; splat.visible = false; barShown = barChipU = 1;
+    dead = false; deadT = 0; splat.visible = false;
     broke = false; crackU = 0; alarm = 0;
     tankGlass.visible = fluid.visible = cracks.visible = true; remains.visible = false; spill.visible = false; spill.scale.set(0.01, 1, 0.01);
     crackMat.opacity = 0;
@@ -794,46 +759,49 @@ export const lab: ThemeFn = (ctx) => {
     let dd = want - shown.facing; while (dd > Math.PI) dd -= 2 * Math.PI; while (dd < -Math.PI) dd += 2 * Math.PI;
     shown.facing += dd * Math.min(1, dt * 12);
     const act = b?.act ?? 0;
-    const n = act === Act.ChargeWind ? BEAST.chargeWindup : act === Act.SpitWind ? BEAST.spitWindup : act === Act.Leap ? BEAST.leapTime : act === Act.Stagger ? BEAST.stagger : act === Act.Feed ? BEAST.feed : act === Act.SwipeWind ? BEAST.swipeWindup : act === Act.Recover ? BEAST.chargeRecover : 1;
+    const n = act === Act.PounceWind ? BEAST.pounceWindup : act === Act.Pounce ? BEAST.pounceTime : act === Act.SpitWind ? BEAST.spitWindup : act === Act.Leap ? BEAST.leapTime : act === Act.Stagger ? BEAST.railStagger : act === Act.Feed ? BEAST.feed : act === Act.SwipeWind ? BEAST.swipeWindup : act === Act.Recover ? BEAST.pounceRecover : 1;
     const u = b ? Math.max(0, Math.min(1, 1 - b.actTicks / Math.max(1, n * 60))) : 0;
     shown.sac += ((act === Act.SpitWind ? 1 : 0) - shown.sac) * Math.min(1, dt * 8);
     if (act === Act.SwipeWind) shown.swiped = true; else if (act !== Act.Recover) shown.swiped = false;
-    pose(beast, f.time, shown.gait, caged ? 0 : shown.speed, caged ? 0 : act, u, caged, shown.sac, shown.swiped);
-    beast.root.position.set(shown.x, caged ? 0.25 + Math.sin(f.time * 0.8) * 0.12 + (phase === 1 ? Math.sin(f.time * 30) * 0.04 : 0) : 0, shown.z);
+    if (phase === 3 && !dead) fall(tx, tz); // missed the event (a rollback, a late join)
+    if (phase < 3 && dead) { dead = false; splat.visible = false; } // a rollback undid the kill
+    pose(beast, f.time, shown.gait, caged || dead ? 0 : shown.speed, caged || dead ? 0 : act, u, caged, dead ? 0 : shown.sac, shown.swiped);
+    // In a pounce it flies: a high arc from where it sprang to the ring.
+    const arc = act === Act.Pounce && !dead ? Math.sin(u * Math.PI) * 2.6 : 0;
+    beast.root.position.set(shown.x, caged ? 0.25 + Math.sin(f.time * 0.8) * 0.12 + (phase === 1 ? Math.sin(f.time * 30) * 0.04 : 0) : arc, shown.z);
     beast.root.rotation.set(caged ? Math.sin(f.time * 0.5) * 0.1 : 0, -shown.facing, phase === 1 ? Math.sin(f.time * 17) * 0.12 : 0);
+    if (dead) {
+      // Keels over onto its side and sinks into the floor a little.
+      deadT += dt;
+      const k = Math.min(1, deadT / 0.7), e = k * k * (3 - 2 * k);
+      beast.root.rotation.set(e * -1.45, -shown.facing, e * 0.25, 'YXZ');
+      beast.root.position.y = -0.15 * e;
+      splat.scale.setScalar(splat.scale.x + (2.6 - splat.scale.x) * Math.min(1, dt * 2));
+    }
     beast.root.scale.setScalar(caged ? 0.95 : 1.46);
     beastLight.position.set(shown.x, 2.2, shown.z);
     beastLight.intensity = caged ? 0 : 9 + shown.sac * 20;
     beastPool.position.set(shown.x, 0.025, shown.z);
     (beastPool.material as THREE.MeshBasicMaterial).opacity = caged ? 0 : 0.22 + shown.sac * 0.3;
     beast.eyes.color.setHex(caged && phase === 0 ? 0x8a7a3a : 0xffd23a);
-    if (phase === 3 && !dead) blowUp(tx, tz); // missed the event (a rollback, a late join)
-    beast.root.visible = !dead;
-    // Out by its intensity, never .visible: a light coming or going recompiles every shader in the scene (a stall).
-    beastPool.visible = !dead;
+    beast.root.visible = true;
     if (dead) beastLight.intensity = 0;
-    // Health bar.
-    const showBar = phase === 2 && !!b && b.hpMax > 0;
-    bar.visible = showBar;
-    if (showBar) {
-      const want = b.hp / b.hpMax;
-      barShown += (want - barShown) * Math.min(1, dt * 18);
-      barChipU = barChipU > barShown ? Math.max(barShown, barChipU - dt * 0.6) : barShown;
-      barHitT = Math.max(0, barHitT - dt);
-      bar.position.set(shown.x, 4.1 + (act === Act.ChargeWind ? 0.4 : 0), shown.z);
-      drawBar(barShown, barChipU, barHitT > 0 ? '#ffffff' : want < 0.3 && Math.sin(f.time * 14) > 0 ? '#ff6a2a' : '#e0142a');
-    }
-    // The burst.
-    if (boomT > 0 || splat.visible) {
-      boomT = Math.max(0, boomT - dt);
-      const u = boomT / BOOM_T;
-      boomRing.visible = boomDisc.visible = boomT > 0;
-      (boomRing.material as THREE.MeshBasicMaterial).opacity = u;
-      (boomDisc.material as THREE.MeshBasicMaterial).opacity = 0.45 * u;
-      (boomFlash.material as THREE.SpriteMaterial).opacity = u ** 1.2;
-      boomFlash.scale.setScalar(4 + (1 - u) * 10);
-      splat.scale.setScalar(splat.scale.x + (2.8 - splat.scale.x) * Math.min(1, dt * 6));
-    }
+    beastPool.visible = !dead;
+    // The pounce's landing ring.
+    const ringOn = !dead && !!b && (act === Act.PounceWind || act === Act.Pounce);
+    pounceRing.visible = pounceFill.visible = ringOn;
+    if (ringOn) {
+      if (act === Act.PounceWind) { ringShown.x += (b.aimX - ringShown.x) * k; ringShown.z += (b.aimZ - ringShown.z) * k; }
+      else { ringShown.x = b.aimX; ringShown.z = b.aimZ; }
+      const total = BEAST.pounceWindup + BEAST.pounceTime;
+      const done = act === Act.PounceWind ? u * BEAST.pounceWindup : BEAST.pounceWindup + u * BEAST.pounceTime;
+      const g = Math.min(1, done / total);
+      pounceRing.position.set(ringShown.x, 0.05, ringShown.z);
+      pounceFill.position.set(ringShown.x, 0.04, ringShown.z);
+      pounceFill.scale.setScalar(Math.max(0.05, g) * BEAST.pounceRadius);
+      ringMat.opacity = 0.65 + 0.35 * Math.max(0, Math.sin(f.time * 22));
+      ringFillMat.opacity = 0.18 + 0.25 * g;
+    } else { ringShown.x = shown.x; ringShown.z = shown.z; }
   };
 
   return {
@@ -841,8 +809,7 @@ export const lab: ThemeFn = (ctx) => {
     lighting: () => ({ k: 1 - alarm * 0.62, red: alarm * 0.55 }),
     onBeast: (e) => {
       if (e.what === 'loose' && !broke) { broke = true; const q = nearestTo(e.x, e.z); shatter(q.x, q.z); }
-      if (e.what === 'hit') barHitT = 0.08;
-      if (e.what === 'boom' && !dead) blowUp(e.x, e.z);
+      if (e.what === 'die' && !dead) fall(e.x, e.z);
     },
     update: (f) => {
       const dt = Math.min(0.05, f.dt);

@@ -908,8 +908,8 @@ export class Sfx {
           } else if (e.what === 'rear' || e.what === 'heave') {
             this.tone({ freq: e.what === 'rear' ? 95 : 160, to: e.what === 'rear' ? 140 : 80, dur: 0.45, gain: 0.35, type: 'sawtooth' });
             this.burst({ dur: 0.4, gain: 0.25, freq: 600, q: 1.5, type: 'bandpass' });
-          } else if (e.what === 'charge') {
-            this.tone({ freq: 160, to: 60, dur: 0.5, gain: 0.45, type: 'sawtooth' });
+          } else if (e.what === 'pounce') {
+            this.tone({ freq: 160, to: 60, dur: 0.5, gain: 0.45, type: 'sawtooth' }); // it launches with a roar
           } else if (e.what === 'spit') {
             this.burst({ dur: 0.2, gain: 0.45, freq: 900, q: 2, type: 'bandpass' }); // a wet hork
             this.tone({ freq: 300, to: 120, dur: 0.18, gain: 0.2, type: 'triangle' });
@@ -917,13 +917,14 @@ export class Sfx {
             this.tone({ freq: 120, to: 170, dur: 0.35, gain: 0.4, type: 'sawtooth' }); // a snarl as the claw goes up
           } else if (e.what === 'swipe') {
             this.burst({ dur: 0.18, gain: 0.6, freq: 1800, q: 0.7, type: 'bandpass' }); // the whoosh
-          } else if (e.what === 'boom') {
-            // It bursts: a wet crack, a huge low boom and a long rumbling splatter.
-            this.burst({ dur: 0.08, gain: 1, freq: 2200, q: 0.5, type: 'highpass' });
-            this.tone({ freq: 70, to: 22, dur: 1.2, gain: 1, type: 'sine' });
-            this.tone({ freq: 150, to: 40, dur: 0.8, gain: 0.5, type: 'sawtooth', delay: 0.02 });
-            this.burst({ dur: 1.4, gain: 0.7, freq: 380, q: 0.4, type: 'lowpass', delay: 0.02 });
-          } else if (e.what === 'slam') {
+          } else if (e.what === 'die') {
+            // It dies (no blast since 2026-12-05): a long dying groan, then the heavy body hits the floor.
+            this.tone({ freq: 150, to: 45, dur: 1.4, gain: 0.55, type: 'sawtooth' });
+            this.tone({ freq: 95, to: 30, dur: 1.2, gain: 0.35, type: 'square', delay: 0.1 });
+            this.tone({ freq: 60, to: 25, dur: 0.5, gain: 0.9, type: 'sine', delay: 0.9 });
+            this.burst({ dur: 0.4, gain: 0.55, freq: 380, q: 0.6, type: 'lowpass', delay: 0.9 });
+          } else if (e.what === 'land') {
+            // The pounce slams down.
             this.tone({ freq: 70, to: 30, dur: 0.4, gain: 0.8, type: 'sine' });
             this.burst({ dur: 0.25, gain: 0.5, freq: 400, q: 0.6, type: 'lowpass' });
           } else if (e.what === 'maul') {

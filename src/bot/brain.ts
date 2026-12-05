@@ -1,4 +1,5 @@
 import { allies } from '../sim/teams';
+import { Act, BEAST, bossFight } from '../sim/beast';
 import { config as defaultConfig, type Config } from '../config';
 import { BRUSH_SEE, concealed, moverAt, moverMoving, rayToWorld } from '../sim/arena';
 import { rayToBalls } from '../sim/pool';
@@ -280,7 +281,17 @@ export class BotBrain {
     if (bst && bst.phase === 2) {
       const ex = p.x - bst.x, ez = p.z - bst.z, ed = Math.hypot(ex, ez);
       if (ed < 9 && ed > 1e-3) { const w = (9 - ed) * (bst.target === p.id ? 0.9 : 0.4); mx += (ex / ed) * w; mz += (ez / ed) * w; }
-    }
+      // Its pounce's landing ring: get out from under it (rolling out below, once it's in the air).
+      if (bst.act === Act.PounceWind || bst.act === Act.Pounce) {
+        const rx = p.x - bst.aimX, rz = p.z - bst.aimZ, rd = Math.hypot(rx, rz), reach = BEAST.pounceRadius + hitRadius(p, cfg) + 0.6;
+        if (rd < reach) {
+          const ux = rd > 1e-3 ? rx / rd : 1, uz = rd > 1e-3 ? rz / rd : 0;
+          const w = 4 * (reach - rd + 0.5);
+          mx += ux * w; mz += uz * w;
+          this.pounceEsc = { x: ux, z: uz, air: bst.act === Act.Pounce };
+        } else this.pounceEsc = null;
+      } else this.pounceEsc = null;
+    } else this.pounceEsc = null;
     // The Mansion's zombies: slow, so just keep out of arm's reach.
     for (const z of state.horde?.z ?? []) {
       if (!z.on) continue;
@@ -376,6 +387,15 @@ export class BotBrain {
         this.startRoll(esc.x, esc.z, 2);
         this.toPlan('reposition');
       }
+    }
+    // Under the Experiment's landing ring once it's in the air: walk out, roll out if needed.
+    if (this.pounceEsc) {
+      c.moveX = this.pounceEsc.x; c.moveZ = this.pounceEsc.z; c.sprint = p.stance !== 'roll';
+      if (this.pounceEsc.air && Math.random() < this.skill.dodge * 4 * dt && canRoll && this.rollTicks === 0 && this.safeRoll(state, p, this.pounceEsc.x, this.pounceEsc.z, lines, cfg)) {
+        this.startRoll(this.pounceEsc.x, this.pounceEsc.z, 2);
+        this.toPlan('reposition');
+      }
+      if (this.plan !== 'reposition') this.toPlan('reposition');
     }
     // The Heist laser a few seconds off: drop the fight and walk ahead of it (sprinting if it's close).
     if (sweepEsc && sweepEsc.w > 2) {
@@ -508,12 +528,31 @@ export class BotBrain {
     return c;
   }
 
+  private bossLast: { x: number; z: number } | null = null;
+  private pounceEsc: { x: number; z: number; air: boolean } | null = null; // under the Experiment's landing ring: which way out
+  /**
+   * The Experiment as a target the rest of the brain can fight like a player: its spot, its speed
+   * (from where it was last tick), protected (nothing to shoot yet) while still in its tank or in the air.
+   */
+  private bossTarget(state: GameState, p: PlayerState, dt: number): PlayerState | null {
+    const b = state.beast!;
+    if (b.phase !== 2) { this.bossLast = null; this.target = -1; return null; }
+    const last = this.bossLast ?? { x: b.x, z: b.z };
+    this.bossLast = { x: b.x, z: b.z };
+    if (this.target !== -2) { this.seenFor = 0; this.hiddenFor = 0; this.railCommit = false; }
+    this.target = -2;
+    return { ...p, id: -2, x: b.x, z: b.z, vx: (b.x - last.x) / dt, vz: (b.z - last.z) / dt, hp: 1, shield: 0, ads: false, stance: 'normal',
+      invulnTicks: b.act === Act.Leap || b.act === Act.Pounce ? 1 : 0 };
+  }
+
   /**
    * Who to fight. In a duel, the other player. In a free-for-all it sticks with its target for a
    * moment, then picks again: the nearest it can see, preferring anyone aiming at it or kneeling
    * with a Rail Gun, and passing over anyone protected (their shot would do nothing).
    */
   private pickTarget(state: GameState, p: PlayerState, dt: number): PlayerState | null {
+    // The Experiment's boss fight: nobody can hurt anybody, so everyone goes for it.
+    if (bossFight(state)) return this.bossTarget(state, p, dt);
     const others = state.players.filter((q) => q.id !== p.id && q.hp > 0 && !allies(state, q.id, p.id)); // never a teammate
     if (others.length <= 1) { this.target = others[0]?.id ?? -1; return others[0] ?? null; }
     this.retarget -= dt;

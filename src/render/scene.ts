@@ -592,13 +592,14 @@ export class GameRenderer {
         if (e.what === 'hit' || e.what === 'die') this.spawnSparks(e.x, e.z, 0x8a2a2a, e.what === 'die' ? 18 : 8);
         if (e.what === 'maul') this.addTrauma(0.3);
       } else if (e.type === 'beast') {
-        // The Lab's creature: the map draws it; the camera feels it.
+        // The Experiment: the map draws it; the camera feels it.
         this.theme?.beastEvent(e);
-        const kick = { crack: 0.35, loose: 0.7, slam: 0.5, maul: 0.45, charge: 0.15, spit: 0.1, boom: 1, swipe: 0.2 } as Record<string, number>;
+        const kick = { crack: 0.35, loose: 0.7, land: 0.55, maul: 0.45, pounce: 0.15, spit: 0.1, die: 0.6, swipe: 0.2 } as Record<string, number>;
         if (kick[e.what]) this.addTrauma(kick[e.what]);
         if (e.what === 'hit') this.spawnSparks(e.x, e.z, 0x9aff3a, 10);
         if (e.what === 'spit') this.spawnSparks(e.x, e.z, 0x9aff3a, 8);
-        if (e.what === 'boom') { this.spawnSparks(e.x, e.z, 0x9aff3a, 40); this.spawnSparks(e.x, e.z, 0xff3a4a, 30); }
+        if (e.what === 'land') this.spawnSparks(e.x, e.z, 0xd8d0c0, 16); // debris off the floor
+        if (e.what === 'die') this.spawnSparks(e.x, e.z, 0x9aff3a, 24);
       } else if (e.type === 'bumped') {
         this.theme?.bump(e.x, e.z, e.kind);
         this.spawnSparks(e.x, e.z, 0xffe2b0, 8);

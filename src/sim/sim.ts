@@ -3,16 +3,16 @@ import { carryRiders, defaultArena, moverAt, moverMoving, moverPhase, pickMap, r
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { shotHitsTarget, targetX, tickTargets, TARGET_DOWN_TIME, TARGET_RADIUS } from './rangeTargets';
-import { phaseTarget, resetPickups, tickPickups } from './powerups';
+import { grant, phaseTarget, pickSpawnKind, resetPickups, tickPickups } from './powerups';
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
 import { blastZombies, hurtZombie, newHorde, rayToZombies, tickHorde, ZOMBIE, type HordeHooks } from './zombies';
-import { BEAST, beastLoose, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
+import { BEAST, beastLoose, bossFight, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
 import { hazardClock, hazardCue, laserDist, laserNow, roundTick } from './hazards';
 import { HEIST_LASER } from './maps';
 import { countKill, hotDashes, hotReload, hotRoll, hotRun, tickStorms, tickSurgers } from './hot';
 import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
-import { emptyStats, type SeriesState, MAP_IDS, MAX_PLAYERS, seriesGames, seriesWins, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
+import { emptyStats, powerupsOn, type SeriesState, MAP_IDS, MAX_PLAYERS, seriesGames, seriesWins, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
 
 /**
  * The game rules. step() is a pure function of (state, commands, config):
@@ -325,6 +325,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
 function tickClock(state: GameState, cfg: Config) {
   const b = state.blitz!;
   if (b.overtime || b.clock <= 0) return;
+  if (bossFight(state)) return; // the Experiment is out: the clock waits until it's dead
   const before = Math.ceil(b.clock / cfg.tickRate);
   b.clock--;
   const after = Math.ceil(b.clock / cfg.tickRate);
@@ -1466,10 +1467,10 @@ function labBeast(state: GameState) {
 
 function beastHooks(state: GameState, cfg: Config): BeastHooks {
   return {
-    kill: (o) => {
+    kill: (o, cause) => {
       const b = state.beast!;
       const ex = o.x - b.x, ez = o.z - b.z, ed = dhypot(ex, ez) || 1;
-      return applyHit(state, o, o, false, ex / ed, ez / ed, cfg, cfg.grenadeKnockback, o.hp, b.phase === 3 ? 'mutantBoom' : 'mutant'); // phase 3: it blew up
+      return applyHit(state, o, o, false, ex / ed, ez / ed, cfg, cfg.grenadeKnockback, o.hp, cause ?? 'mutant');
     },
     spit: (ox, oz, tx, tz) => {
       const ticks = Math.round(grenadeFlightTicks(dhypot(tx - ox, tz - oz), cfg) * BEAST.spitSlow);
@@ -1477,6 +1478,16 @@ function beastHooks(state: GameState, cfg: Config): BeastHooks {
     },
     hitRadius: (o) => hitRadius(o, cfg),
     settle: (o) => resolveCircle(state.arena, o, cfg.playerRadius),
+    dodging: (o) => dodging(o),
+    reward: (o) => {
+      // Power-ups off for the match: no reward (as with the pads and zombie drops).
+      if (!state.sandbox && (cfg.powerups < 0.5 || !powerupsOn(state.rules))) return;
+      const kind = pickSpawnKind(nextRandom(state));
+      const dropped = grant(o, kind, cfg);
+      state.events.push({ type: 'pickup', player: o.id, kind, x: o.x, z: o.z });
+      state.stats.pickups[o.id]++;
+      if (dropped.includes('grenade')) state.events.push({ type: 'gunDrop', player: o.id, x: o.x, z: o.z, aim: o.aim });
+    },
   };
 }
 

@@ -11,7 +11,7 @@ export const ENV_DEATH: Record<string, string> = {
   bag: 'got hit by flying luggage', // Airport
   eightball: 'got flattened by the 8-ball', ball: 'got flattened by a pool ball', // 8 Ball
   laser: 'got fried by the laser', // Heist
-  mutant: 'got mauled by the mutant', mutantBoom: 'got caught in the mutant blast', acid: 'got melted by acid', // Lab
+  mutant: 'got mauled by the Experiment', pounce: 'got crushed by the Experiment', acid: "got melted by the Experiment's acid", // Experiment
   zombie: 'got eaten by a zombie', // Haunted Manor
 };
 

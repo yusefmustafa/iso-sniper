@@ -1570,3 +1570,25 @@ body.touchscreen .tut-card.pop:not(.big) { animation: none; }
 /* The first map vote: no map behind it yet (yusef 2026-12-05), just the card on black. */
 body.vote-blank #game, body.vote-blank .hud > :not(.results) { visibility: hidden; }
 body.vote-blank .results { background: radial-gradient(ellipse at 50% 40%, #1a0b0c 0%, #0a0a0b 70%); }
+
+/* The Experiment boss fight (render/bossHud.ts): banner sliding in from the left, health bar along the top. */
+.boss-banner { position: absolute; left: 0; top: 26%; transform: translateX(-110%); transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1);
+  pointer-events: none; background: linear-gradient(90deg, rgba(10,10,11,0.92) 70%, rgba(10,10,11,0)); border-left: calc(6px * var(--hs)) solid var(--red);
+  padding: calc(12px * var(--hs)) calc(64px * var(--hs)) calc(12px * var(--hs)) calc(22px * var(--hs)); max-width: 80vw; }
+.boss-banner.in { transform: translateX(0); }
+.boss-banner .bb-title { font-family: var(--tac-font); font-size: calc(40px * var(--hs)); line-height: 1; letter-spacing: 0.04em; color: var(--ink); white-space: nowrap; }
+.boss-banner .bb-new { color: var(--red-hi); }
+.boss-banner .bb-sub { margin-top: calc(6px * var(--hs)); font-family: var(--tac-font); font-size: calc(20px * var(--hs)); line-height: 1.1; color: #cfcfcf; letter-spacing: 0.03em; }
+.boss-bar { position: absolute; top: calc(62px * var(--hs)); left: 50%; transform: translateX(-50%); width: min(560px, 70vw); pointer-events: none;
+  opacity: 0; transition: opacity 0.6s ease 0.5s; }
+.boss-bar.on { opacity: 1; transition-delay: 0s; }
+.boss-bar .bbar-name { font-family: var(--tac-font); font-size: calc(16px * var(--hs)); letter-spacing: 0.14em; color: var(--ink); text-align: center; margin-bottom: calc(3px * var(--hs)); text-shadow: 0 1px 2px #000; }
+.boss-bar .bbar-track { position: relative; height: calc(14px * var(--hs)); background: rgba(10,10,11,0.85); border: 2px solid rgba(255,255,255,0.85); }
+.boss-bar .bbar-fill, .boss-bar .bbar-chip { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; }
+.boss-bar .bbar-chip { background: #fff; }
+.boss-bar .bbar-fill { background: var(--red); }
+.boss-bar.hit .bbar-fill { background: #fff; }
+.boss-bar.low .bbar-fill { animation: bbar-low 0.3s steps(2) infinite; }
+@keyframes bbar-low { 50% { background: var(--red-hi); } }
+.boss-bar .bbar-notches { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), rgba(0,0,0,0.55) calc(10% - 2px) 10%); }
+@media (prefers-reduced-motion: reduce) { .boss-banner { transition: none; } }

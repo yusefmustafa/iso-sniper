@@ -271,7 +271,25 @@ if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { 
   toScreen: (x: number, z: number) => {
     const v = new Vector3(x, 0, z).project(renderer.camera);
     return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight };
+  },
+  /** tools/boss-clip.cjs: an offline Blitz game on `map` where every slot, yours too, is a bot (watch it play). */
+  blitzBots: (map: string, n = 4, minutes = 1, seed = 7) => {
+    leaveOnline();
+    state = createGame({ seed, players: n, rules: { mode: 'blitz', hp: 3, minutes, map } });
+    const cols = [myColor];
+    while (cols.length < n) cols.push(freeColor(cols));
+    sbSlots = cols.map((color) => ({ bot: true, mode: 'still' as DummyMode, color }));
+    brains = new Map(state.players.map((_, i) => [i, new BotBrain('hard')]));
+    devSelfBot = true;
+    sandboxChanged();
+    prev = state.players.map((p) => ({ x: p.x, z: p.z }));
+    slotPhotos = [myPhoto];
+    mode = 'practice';
+    setPlaying(true);
+    hud.hideJoin();
   } };
+/** Dev (tools/boss-clip.cjs): your slot is played by a bot too. */
+let devSelfBot = false;
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
 let session: RollbackSession | null = null;
@@ -948,6 +966,7 @@ function practiceEnded() {
 
 function startPractice(tutorialMap = false) {
   leaveOnline();
+  devSelfBot = false;
   analytics.setRoom(null);
   if (!tutorialMap && tutorial) { tutorial.destroy(); tutorial = null; afterTutorial = null; } // picked another map mid-tutorial
   if (!MAPS[sb.map] || sb.map === 'table' || sb.map === 'range') sb.map = 'yard'; // the Firing Range map is 'yard'
@@ -1170,7 +1189,7 @@ function sandboxCommand(i: number): Command {
   const brain = brains.get(i);
   if (brain) {
     // "Only you": the bot doesn't see the other targets, so it never picks them.
-    const view = sb.botsFight === 'all' || tutorial ? state : { ...state, players: state.players.map((q) => (q.id === 0 || q.id === i ? q : { ...q, hp: 0 })) };
+    const view = sb.botsFight === 'all' || tutorial || devSelfBot ? state : { ...state, players: state.players.map((q) => (q.id === 0 || q.id === i ? q : { ...q, hp: 0 })) };
     return brain.think(view, i, config);
   }
   const c = emptyCommand();
@@ -1643,7 +1662,7 @@ function tick() {
     const ax = aimPoint.x - me.x, az = aimPoint.z - me.z, ad = Math.hypot(ax, az);
     if (ad < 2.5) aimPoint = ad > 0.01 ? { x: me.x + (ax / ad) * 2.5, z: me.z + (az / ad) * 2.5 } : { x: me.x + Math.cos(me.aim) * 2.5, z: me.z + Math.sin(me.aim) * 2.5 };
     if (import.meta.env.DEV && cmd.fire) devFireAims.push(cmd.aim); // stress tools read the aim each press went out with
-    step(state, state.players.map((_, i) => (i === 0 ? cmd : sandboxCommand(i))));
+    step(state, state.players.map((_, i) => (i === 0 && !devSelfBot ? cmd : sandboxCommand(i))));
     if (import.meta.env.DEV) for (const e of state.events) if (e.type === 'shot' && e.player === 0) {
       const lt = lockHook.lock.target, q = lt !== null ? state.players[lt] : undefined, m = state.players[0];
       const lockErr = q ? Math.atan2(Math.sin(m.aim - aimThrough(m.x, m.z, q.x, q.z)), Math.cos(m.aim - aimThrough(m.x, m.z, q.x, q.z))) : null;
