@@ -787,7 +787,7 @@ export const POOL_HALL = {
   ball: 0.8, // radius
   speed: 15, // m/s off the cue; it slows evenly to a stop where the roll ends
   every: 7 * 60, // ticks between strikes
-  warn: 2 * 60, // the route lights up and the cue lines up this long before the strike
+  warn: 2 * 60, // the route lights up this long before the strike (the cue only shows for the hit)
   first: 7 * 60, // the first strike: 4 s after the countdown
   strikes: 8, // the cycle: 8 strikes, then it all starts over (every ball back where it began)
 };
