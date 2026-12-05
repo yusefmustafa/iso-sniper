@@ -13,8 +13,10 @@ export const config = {
   roundsToWin: 3,
   respawnTime: 1.5, // Blitz: down this long after a kill
   respawnInvulnTime: 2, // Blitz: can't be hit for this long after respawning (or until you shoot)
+  respawnShieldMin: 1, // Blitz: a shot this soon after respawning doesn't end the shield at once: it ends at this mark (design review 2026-12-05). 0 = a shot always ends it, as before. F2 'Shot keeps respawn shield'
+  respawnMiddle: 1, // Blitz 1v1: respawn points in the middle third of the map (between the two start sides) win over outer ones, safety first (design review 2026-12-05). 0 = as before. F2 '1v1 respawns'
   startShieldTime: 0, // Blitz: seconds of respawn-style protection for everyone when a game's 3-2-1 ends (until it runs out or they shoot). 0 = none (yusef 2026-12-05 removed it, PR #456). F2 'Shield at GO'
-  countdownMove: 1, // 1 = Blitz players can walk, sprint, roll and Aim (not shoot) during a game's 3-2-1 (yusef 2026-12-05: default on dev). 0 = frozen, as before. F2 'Move + Aim during 3-2-1'
+  countdownMove: 1, // 1 = Blitz players can walk, sprint and roll during a game's 3-2-1; Aim and shooting wait for GO, so the 0.2 s Aim settle starts at GO (design review 2026-12-05; Aim was allowed 15:17 to then). 0 = frozen, as before. F2 'Move during 3-2-1'
 
   // Movement
   walkSpeed: 4.725, // movement speeds were +5% on 2026-11-28 (from 4.5 / 7.5 / 1.5, roll 5 m)

@@ -227,12 +227,13 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
         if (after !== before && after > 0) state.events.push({ type: 'countdown', secondsLeft: after });
       }
       // Players can aim during the countdown but not move or shoot. Blitz with Config.countdownMove:
-      // they can walk, sprint, roll and Aim too (no shooting) once it is counting (not while a phone holds it).
+      // they can walk, sprint and roll too once it is counting (not while a phone holds it). Aim and shooting
+      // wait for GO, so nobody has a settled laser parked on a spawn when it ends (design review 2026-12-05).
       const roam = !!cfg.countdownMove && !!state.blitz && !state.pool && !state.eight && !hold;
       state.players.forEach((p, i) => {
         const c = commands[i];
         if (roam && !p.dummy && p.hp > 0) {
-          updatePlayer(state, p, c && { ...c, fire: false }, cfg);
+          updatePlayer(state, p, c && { ...c, fire: false, ads: false }, cfg);
           if (c) p.prevFire = c.fire;
           p.fireBuffer = 0;
           return;
@@ -384,9 +385,12 @@ function endBlitz(state: GameState, winner: number, cfg: Config, timeUp: boolean
 const RESPAWN_NEAR = 8;
 const BEAST_AWAY = 10;
 const ZOMBIE_AWAY = 5;
-export function respawnPoint(state: GameState, id: number): { x: number; z: number } {
+export function respawnPoint(state: GameState, id: number, cfg: Config = defaultConfig): { x: number; z: number } {
   const pts = state.arena.respawns.length ? state.arena.respawns : state.arena.spawns;
   const alive = state.players.filter((q) => q.id !== id && q.hp > 0 && !allies(state, q.id, id)); // teammates are no threat
+  // 1v1: the start sides' axis (the duel spots sit at its two ends) and a third of the map along it.
+  const a0 = state.arena.spawns[0], alongX = !a0 || Math.abs(a0.x) >= Math.abs(a0.z);
+  const middle = cfg.respawnMiddle && state.players.length === 2 ? (alongX ? state.arena.width : state.arena.depth) / 6 : 0;
   const safety = pts.map((r, i) => {
     let d = Infinity, seen = false;
     for (const q of alive) {
@@ -402,8 +406,10 @@ export function respawnPoint(state: GameState, id: number): { x: number; z: numb
     if (bst && beastLoose(state) && (r.x - bst.x) * (r.x - bst.x) + (r.z - bst.z) * (r.z - bst.z) < BEAST_AWAY * BEAST_AWAY) seen = true;
     // The Mansion's zombies: not into their arms.
     if (state.horde?.z.some((z) => z.on && (r.x - z.x) * (r.x - z.x) + (r.z - z.z) * (r.z - z.z) < ZOMBIE_AWAY * ZOMBIE_AWAY)) seen = true;
-    // 0: hidden and not close, 1: hidden but close, 2: in someone's sight.
-    const rank = seen ? 2 : d < RESPAWN_NEAR * RESPAWN_NEAR ? 1 : 0;
+    // 0: hidden and not close, 1: hidden but close, 2: in someone's sight. 1v1 (Config.respawnMiddle): within
+    // each, a point in the middle third (between the two start sides) beats an outer one, so duels find each other.
+    const safe = seen ? 2 : d < RESPAWN_NEAR * RESPAWN_NEAR ? 1 : 0;
+    const rank = middle ? safe * 2 + (Math.abs(alongX ? r.x : r.z) <= middle ? 0 : 1) : safe;
     return { i, d, rank };
   });
   safety.sort((a, b) => a.rank - b.rank || b.d - a.d || a.i - b.i);
@@ -412,12 +418,22 @@ export function respawnPoint(state: GameState, id: number): { x: number; z: numb
   return pts[pick.i];
 }
 
+/**
+ * Shooting ends your respawn protection, so nobody fires from behind it for long. A shot inside the
+ * first respawnShieldMin seconds leaves it up until that mark (you can fire back without dying on the
+ * spot to someone who waited the shield out). Measured from respawnInvulnTime, the shield's full length.
+ */
+function shotEndsShield(p: PlayerState, cfg: Config) {
+  const keep = secToTicks(cfg.respawnShieldMin, cfg) - (secToTicks(cfg.respawnInvulnTime, cfg) - p.invulnTicks);
+  p.invulnTicks = keep > 0 ? Math.min(p.invulnTicks, keep) : 0;
+}
+
 /** Bring a Blitz player back at a respawn point, briefly invulnerable (until the time runs out or they shoot). */
 function blitzRespawn(state: GameState, id: number, cfg: Config) {
   const old = state.players[id];
   // Pool Brawl: a shot player comes back where they fell (a pocketed one at a respawn point).
   const pool = state.pool;
-  const at = pool?.spot[id] ? { x: pool.spotX[id], z: pool.spotZ[id] } : respawnPoint(state, id);
+  const at = pool?.spot[id] ? { x: pool.spotX[id], z: pool.spotZ[id] } : respawnPoint(state, id, cfg);
   if (pool) pool.spot[id] = 0;
   const p = newPlayer(id, state, old.dummy, cfg);
   p.x = at.x; p.z = at.z;
@@ -928,7 +944,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   // A shot that hits an invulnerable player stops on them but does nothing (a piercing one goes on through).
   state.stats.shots[p.id]++;
   // Blitz: shooting ends your respawn protection, so nobody fires from behind it.
-  if (state.blitz) p.invulnTicks = 0;
+  if (state.blitz) shotEndsShield(p, cfg);
   let landed = !!target;
   if (target) { state.stats.hits[p.id]++; state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], target.t); }
   for (const h of hits) {
@@ -1199,7 +1215,7 @@ function fireGrenade(state: GameState, p: PlayerState, cfg: Config) {
   p.grenadeShots--;
   if (p.grenadeShots === 0) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim });
   state.stats.shots[p.id]++;
-  if (state.blitz) p.invulnTicks = 0; // shooting ends your respawn protection
+  if (state.blitz) shotEndsShield(p, cfg); // shooting ends your respawn protection
 }
 
 /**
