@@ -49,10 +49,10 @@ export const PLAYING_MESSAGE = 'That match has already started. Ask for a new li
 
 /**
  * The pre-match room for up to six players. The player who created the link
- * hosts and owns the room: the seats, names, ready flags, bots, and the match
- * start (seed + config). The host counts as always ready and starts the match
- * once every guest is ready and connected to every other guest. Guests only
- * propose their name and ready flag. Bots are played by the host's browser.
+ * hosts and owns the room: the seats, names, bots, and the match start
+ * (seed + config). There is no ready-up (yusef 2026-12-05): the host starts
+ * whenever they like, once every guest has a name and is connected to every
+ * other guest. Guests only propose their name. Bots are played by the host's browser.
  */
 export class MatchLobby {
   readonly state: LobbyState = { local: null, slots: Array(MAX_PLAYERS).fill(null), nameTaken: false, hostFound: false, rules: { ...DEFAULT_RULES } };
@@ -78,7 +78,7 @@ export class MatchLobby {
       this.hostId = mesh.selfId;
       this.state.local = 0;
       this.state.hostFound = true;
-      this.state.slots[0] = { name: this.name, peer: mesh.selfId, bot: null, ready: true, linked: true, color: freeColor([], opts.color ?? 0), skin: cleanSkin(opts.skin) };
+      this.state.slots[0] = { name: this.name, peer: mesh.selfId, bot: null, linked: true, color: freeColor([], opts.color ?? 0), skin: cleanSkin(opts.skin) };
       this.dealTeams();
     }
     for (const id of mesh.peers()) this.hello(id);
@@ -95,19 +95,12 @@ export class MatchLobby {
     if (!this.isHost || this.started || this.filled < 2) return false;
     // A team match needs at least two teams with someone on them.
     if (this.state.rules.teams && new Set(this.state.slots.flatMap((s) => (s ? [s.team ?? 0] : []))).size < 2) return false;
-    return this.state.slots.every((s) => !s || (!!s.name && s.ready && s.linked));
+    return this.state.slots.every((s) => !s || (!!s.name && s.linked));
   }
 
   stop() { this.timers.forEach(clearInterval); this.timers = []; }
   /** Stop listening entirely (leaving the room). */
   close() { this.closed = true; this.stop(); this.unsub(); }
-
-  setReady(ready: boolean) {
-    if (this.state.local === null || this.started || this.isHost || !this.hostId) return;
-    this.state.slots[this.state.local]!.ready = ready;
-    this.mesh.sendReliable(this.hostId, { t: 'ready', ready });
-    this.emit();
-  }
 
   /** Guest only: try another name after the host refused one. */
   rename(name: string) {
@@ -192,7 +185,7 @@ export class MatchLobby {
     const i = this.state.slots.findIndex((s) => !s);
     if (i < 0) return;
     const name = pickBotName(this.state.slots.flatMap((s) => (s?.name ? [s.name] : [])));
-    this.state.slots[i] = { name, peer: null, bot: level, ready: true, linked: true, color: freeColor(this.takenColors(i), i) };
+    this.state.slots[i] = { name, peer: null, bot: level, linked: true, color: freeColor(this.takenColors(i), i) };
     this.dealTeams();
     this.broadcast();
   }
@@ -205,7 +198,7 @@ export class MatchLobby {
     this.broadcast();
   }
 
-  /** Host only, once everyone is ready. */
+  /** Host only, whenever they like (everyone joined and connected). */
   start() {
     if (!this.canStart) return;
     this.started = true;
@@ -273,7 +266,6 @@ export class MatchLobby {
     const slot = this.state.slots[i]!;
     if (nameError(n) || taken) {
       slot.name = '';
-      slot.ready = false;
       this.mesh.sendReliable(peer, { t: 'nameTaken' });
     } else {
       slot.name = n;
@@ -326,7 +318,7 @@ export class MatchLobby {
         if (!this.state.slots.some((s) => s?.peer === from)) {
           const i = this.state.slots.findIndex((s) => !s);
           if (i < 0) { this.mesh.sendReliable(from, { t: 'full' }); return; }
-          this.state.slots[i] = { name: '', peer: from, bot: null, ready: false, linked: false, color: freeColor(this.takenColors(i), m.color ?? i), skin: cleanSkin(m.skin) };
+          this.state.slots[i] = { name: '', peer: from, bot: null, linked: false, color: freeColor(this.takenColors(i), m.color ?? i), skin: cleanSkin(m.skin) };
           this.dealTeams();
         }
         this.takeName(from, m.name);
@@ -346,11 +338,6 @@ export class MatchLobby {
         if (this.isHost && i >= 0) this.setTeam(i, Number(m.team));
         return;
       }
-      case 'ready': {
-        const s = this.state.slots.find((x) => x?.peer === from);
-        if (this.isHost && !this.started && s?.name) { s.ready = m.ready; this.broadcast(); }
-        return;
-      }
       case 'mesh':
         if (this.isHost && Array.isArray(m.peers)) { this.links.set(from, m.peers.map(String)); this.broadcast(); }
         return;
@@ -367,7 +354,7 @@ export class MatchLobby {
           const s = m.slots[i];
           if (!s) return null;
           const name = s.name && !nameError(s.name) ? cleanName(s.name) : '';
-          return { name, peer: s.peer ? String(s.peer) : null, bot: s.bot ? (['easy', 'normal', 'hard'].includes(s.bot) ? s.bot : 'normal') : null, ready: !!s.ready, linked: !!s.linked, color: isColor(s.color) ? s.color : i, skin: cleanSkin(s.skin),
+          return { name, peer: s.peer ? String(s.peer) : null, bot: s.bot ? (['easy', 'normal', 'hard'].includes(s.bot) ? s.bot : 'normal') : null, linked: !!s.linked, color: isColor(s.color) ? s.color : i, skin: cleanSkin(s.skin),
             ...(Number.isInteger(s.team) && s.team! >= 0 && s.team! < 3 ? { team: s.team } : {}) };
         });
         this.state.rules = cleanRules(m.rules);

@@ -390,8 +390,6 @@ function onLobby(id: string, value?: string) {
   } else if (id === 'rules' && room?.isHost && value !== undefined) {
     try { saveRules(JSON.parse(value)); } catch { return; }
     room.setRules(myRules);
-  } else if (id === 'ready' && room && room.state.local !== null) {
-    room.setReady(!room.state.slots[room.state.local]?.ready);
   } else if (id === 'start' && room) {
     room.start();
   } else if (id === 'rename' && room && value !== undefined && !nameError(value)) {
@@ -1878,7 +1876,7 @@ function botFrame(now: number) {
   const text = mode === 'online'
     ? `${names[session?.local ?? 1]} in a ${state.players.length}-player ${rulesSummary(state.rules).title} match. Score ${state.score.join(' - ')}${state.blitz ? '' : `, round ${state.round}`}. Keep this window open.`
     : lobby.kind === 'menu' ? (lobby.message ?? 'Bot idle. Open a match link with ?bot to play.')
-      : lobby.kind === 'connecting' ? lobby.status : 'Bot in the lobby, readying up…';
+      : lobby.kind === 'connecting' ? lobby.status : 'Bot in the lobby, waiting for the host to start…';
   if (botStatusEl.textContent !== text) botStatusEl.textContent = text;
 }
 
@@ -1886,9 +1884,7 @@ function botLobby(now: number) {
   if (mode === 'lobby') {
     if (lobby.kind === 'invite') onLobby('join', myName);
     else if (lobby.kind === 'room') {
-      const me = lobby.local !== null ? lobby.slots[lobby.local] : null;
       if (lobby.nameTaken) { botTried.push(myName); myName = pickBotName(lobby.slots.flatMap((x) => (x?.name ? [x.name] : [])).concat(botTried)); onLobby('rename', myName); }
-      else if (!lobby.isHost && me?.name && !me.ready) onLobby('ready');
       else if (lobby.isHost && BOT_HOST && params.has('fill') && room && room.filled < BOT_HOST) onLobby('addbot');
       else if (lobby.isHost && lobby.canStart && ((room?.filled ?? 0) >= Math.max(2, BOT_HOST) || now - botRoomSince > BOT_WAIT)) onLobby('start');
     } else if (lobby.kind === 'menu') {

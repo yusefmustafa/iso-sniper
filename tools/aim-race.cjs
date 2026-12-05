@@ -181,8 +181,6 @@ function raceLib(opts) {
   log('await b.goto('); await b.goto(`${BASE}?relay=ws://localhost:7777&debug&touch#${roomId}`);
   await b.fill('input.name', 'Phone');
   await b.click('button[data-id=join]');
-  await b.waitForSelector('button[data-id=ready]', { timeout: 30000 });
-  await b.click('button[data-id=ready]');
   await a.waitForFunction(() => !document.querySelector('button[data-id=start]').disabled, null, { timeout: 15000 });
   log("await a.click('button[data-id="); await a.click('button[data-id=start]');
   await a.waitForFunction(() => window.__iso.mode === 'online', null, { timeout: 60000 });
