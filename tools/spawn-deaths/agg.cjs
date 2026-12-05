@@ -1,13 +1,18 @@
-const fs=require('fs');const dir=process.argv[2];
-let D=[],S=[],G=0,R=0,RK={};
-for(const f of fs.readdirSync(dir).filter(f=>f.endsWith('.json'))){const j=JSON.parse(fs.readFileSync(dir+'/'+f));D.push(...j.deaths);S.push(...j.starts);G+=j.games;R+=j.respawns;Object.assign(RK,j.respByKey);}
-const W=[1,2,2.5,3.5,5];const pct=x=>(100*x).toFixed(1)+'%';
-const row=(l,ds,r)=>`${l.padEnd(10)} resp ${String(r).padStart(5)} `+W.map(w=>`<${w}s ${pct(ds.filter(d=>d.since<w).length/r)}`).join(' ');
-console.log(row('ALL',D,R));
-for(const n of [2,4,6])console.log(row(n+'p',D.filter(d=>d.n===n),Object.entries(RK).filter(([k])=>k.endsWith('/'+n)).reduce((a,[,v])=>a+v,0)));
-const maps=[...new Set(D.map(d=>d.map))];
-for(const m of maps)console.log(row(m,D.filter(d=>d.map===m),Object.entries(RK).filter(([k])=>k.startsWith(m+'/')).reduce((a,[,v])=>a+v,0)));
-const e=D.filter(d=>d.since<3.5);const by={};for(const d of e)by[d.cause]=(by[d.cause]||0)+1;console.log('causes <3.5s',JSON.stringify(by));
-console.log('seen at spawn',e.filter(d=>d.seenAtSpawn).length,'/',e.length,'shot first',e.filter(d=>d.shotFirst).length);
-const h=Array(10).fill(0);for(const d of D)if(d.since<5)h[Math.floor(d.since*2)]++;console.log('hist .5s',h.join(' '));
-console.log('games',G,'start deaths per game <1s',(S.filter(x=>x<1).length/G).toFixed(2),'<2s',(S.filter(x=>x<2).length/G).toFixed(2),'<3s',(S.filter(x=>x<3).length/G).toFixed(2));
+// Sums the per-map JSON files from spawnDeaths.ts into the numbers the design review used.
+const fs = require('fs'); const dir = process.argv[2];
+let D = [], G = [];
+for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.json'))) { const j = JSON.parse(fs.readFileSync(`${dir}/${f}`)); D.push(...j.deaths.map((x) => ({ ...x, since: x.since ?? Infinity }))); G.push(...j.games); }
+const pct = (a, b) => (b ? (100 * a / b).toFixed(1) : '-') + '%';
+const med = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[s.length >> 1].toFixed(1) : '-'; };
+const block = (label, d, g) => {
+  const fk = g.map((x) => x.firstKill).filter((x) => x >= 0);
+  return `${label.padEnd(12)} games ${String(g.length).padStart(4)}  GO kill<1s ${pct(g.filter((x) => x.firstKill >= 0 && x.firstKill < 1).length, g.length).padStart(6)}  1st kill med ${med(fk).padStart(4)}s` +
+    `  deaths<2s of respawn ${pct(d.filter((x) => x.since < 2).length, d.length).padStart(6)}  <4s ${pct(d.filter((x) => x.since < 4).length, d.length).padStart(6)}` +
+    `  life med ${med(d.map((x) => x.life)).padStart(4)}s  no sight ${pct(g.reduce((a, x) => a + x.noSight, 0), g.reduce((a, x) => a + x.aliveSamples, 0)).padStart(6)}  kills/game ${(d.length / Math.max(1, g.length)).toFixed(1)}`;
+};
+for (const n of [...new Set(G.map((x) => x.n))].sort()) {
+  console.log(block(`${n}p ALL`, D.filter((x) => x.n === n), G.filter((x) => x.n === n)));
+  for (const m of [...new Set(G.map((x) => x.map))]) console.log(block(`  ${m}`, D.filter((x) => x.n === n && x.map === m), G.filter((x) => x.n === n && x.map === m)));
+}
+const e = D.filter((x) => x.since < 4); const by = {}; for (const x of e) by[x.cause] = (by[x.cause] || 0) + 1;
+console.log('causes <4s', JSON.stringify(by), ' shot first', pct(e.filter((x) => x.shotFirst).length, e.length));
