@@ -378,13 +378,9 @@ export class Hud {
         if (!s) return '';
         const you = i === view.local ? ' <em>(you)</em>' : '';
         const level = s.bot ? ` <em>${s.bot}</em>` : '';
-        // A checkmark on the left says who is ready at a glance; the host and bots always are.
-        const ready = !!s.name && (i === 0 || !!s.bot || (s.linked && s.ready));
-        const check = !s.name || !s.linked ? 'wait' : ready ? 'on' : 'off';
-        const mark = `<span class="check" data-state="${check}" aria-hidden="true">${ready ? '✓' : ''}</span>`;
+        // No ready-up (yusef 2026-12-05): a seat only says when someone is still on the way in.
         const role = i === 0 ? '<em class="role">host</em>' : s.bot ? '<em class="role">bot</em>' : '';
-        const state = !s.name ? '<span class="wait">joining…</span>' : !s.linked ? '<span class="wait">connecting…</span>'
-          : ready ? '<span class="ready">READY</span>' : '<span class="notready">NOT READY</span>';
+        const state = !s.name ? '<span class="wait">joining…</span>' : !s.linked ? '<span class="wait">connecting…</span>' : '';
         const remove = view.isHost && s.bot ? `<button class="x" data-id="removebot" data-slot="${i}" title="Remove bot" aria-label="Remove bot">✕</button>` : '';
         // Teams on: a team column on every seat (yusef 2026-12-02). Scroll through Red, Blue and Green
         // with the arrows (or a tap on the name). The host can move anyone, everyone else themselves.
@@ -399,7 +395,7 @@ export class Hud {
           ? avatar(view.photos[i] ?? null, s.name || view.name, 'pick', 'data-id="pickphoto" role="button" tabindex="0" title="Change your photo"')
           : avatar(view.photos[i] ?? null, s.bot ? 'Bot' : s.name || '?');
         // A team row is tight: the bot's level makes way for the team chip.
-        return `<div class="slot${i === view.local ? ' mine' : ''}${ready ? ' is-ready' : ''}${teams ? ' teamed' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${mark}${face}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${teams ? '' : level}${chip}${state}${remove}</div>`;
+        return `<div class="slot${i === view.local ? ' mine' : ''}${teams ? ' teamed' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${face}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${teams ? '' : level}${chip}${state}${remove}</div>`;
       };
       const me = view.local !== null ? view.slots[view.local] : null;
       let actions = '';
@@ -408,17 +404,16 @@ export class Hud {
       } else if (view.nameTaken) {
         actions = `<p class="hint warn">Someone in this match already uses that name. Pick another.</p>${nameBox(view.name, 'rename', 'Use this name')}`;
       } else if (view.isHost) {
-        // The host is always ready and starts the match; guests ready up.
-        const waiting = view.slots.filter((s, i) => s && i > 0 && !s.bot && (!s.ready || !s.linked)).length;
+        // No ready-up: the host starts whenever they like. Start only waits for anyone still joining or connecting.
+        const coming = view.slots.filter((s, i) => s && i > 0 && !s.bot && (!s.name || !s.linked)).length;
         actions = `<button data-id="start" class="primary start" ${view.canStart ? '' : 'disabled'}>Start match</button>`;
-        actions += `<p class="hint">${filled < 2 ? 'Send the code or link to up to five friends.'
-          : waiting ? `${filled - waiting} of ${filled} ready. Waiting for ${waiting === 1 ? 'a player' : `${waiting} players`}…`
+        const hint = filled < 2 ? 'Send the code or link to up to five friends.'
+          : coming ? `Waiting for ${coming === 1 ? 'a player' : `${coming} players`} to connect…`
           // (Teams on with everyone on one team: Start stays off, so say why.)
-          : !view.canStart && view.rules.teams ? 'Put someone on another team to start.' : 'Everyone is ready. Start when you like.'}</p>`;
-
+          : !view.canStart && view.rules.teams ? 'Put someone on another team to start.' : '';
+        if (hint) actions += `<p class="hint">${hint}</p>`;
       } else if (me) {
-        actions = btn('ready', me.ready ? 'Not ready' : 'Ready', !me.ready);
-        actions += `<p class="hint">${me.ready ? 'Waiting for the host to start…' : 'Ready up, then the host starts the match.'}</p>`;
+        actions = '<p class="hint">Waiting for the host to start…</p>';
       }
       const open = MAX_PLAYERS - filled;
       // Inviting, in one block at the top: the code to read out, then the link itself with its Copy button in one row.
@@ -428,9 +423,9 @@ export class Hud {
           <p class="join-code">${escapeHtml(formatCode(view.code))}</p></div>
           ${view.link ? `<div class="link-row"><input class="link-url" readonly value="${escapeHtml(shown)}" aria-label="Invite link" spellcheck="false" />
           ${btn('copy', view.copied ? 'Copied ✓' : this.shareLabel, true)}</div>` : ''}</div>` : '';
-      // Open seats fold into one row; the host can fill one with a bot from there.
-      const openRow = open > 0 ? `<div class="slot open-row"><span>${open === 1 ? '1 open seat' : `${open} open seats`}</span>
-          ${view.isHost && view.hostFound ? '<button class="addbot" data-id="addbot">+ Add a bot</button>' : ''}</div>` : '';
+      // One row under the seats: how many are in (X/6 players), and the host's Add a bot while there's room.
+      const openRow = `<div class="slot open-row"><span>${filled}/${MAX_PLAYERS} players</span>
+          ${open > 0 && view.isHost && view.hostFound ? '<button class="addbot" data-id="addbot">+ Add a bot</button>' : ''}</div>`;
       // The lineup: everyone's character, with their name under it; yours has the color button.
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
       const cols = seated.map(({ s, i }) => `<div class="col" style="--c:${view.rules.teams ? teamHex(s.team ?? 0) : hex(PALETTE[s.color]?.hex ?? 0xffffff)}">

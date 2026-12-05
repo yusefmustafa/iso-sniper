@@ -6,15 +6,15 @@ import { curve } from './ninja';
 /**
  * Three characters with a strong identity (yusef 2026-12-05: "the default snipers have no identity"), each with
  * one concept, its own silhouette and one or two signature features. Original designs.
- *   static:  STATIC, a netrunner sniper. A stiff techwear hood with a lit rim over a black respirator mask with two
- *            narrow glowing eye slits, a cropped high-collar jacket in your color over a gunmetal plate vest, and a
+ *   static:  STATIC, a netrunner sniper. A deep peaked techwear hood (lit rim, short mantle) over a black respirator mask
+ *            with a glowing visor bar and a monocle optic, a bandolier, a cropped high-collar jacket in your color over a gunmetal plate vest, and a
  *            bare cybernetic left arm (black alloy, glowing joints). Broad and street-tough, no robes or tails.
  *   bramble: BRAMBLE, a cybernetic ghillie sniper. A shaggy ghillie mantle (strands over the head, shoulders, back and
  *            hips, some of them dyed your color) over armored plates in your color; one big glowing optic and a
  *            steel jaw look out from the shag; chrome piston shins.
- *   hollow:  HOLLOW, a phantom marksman. A tall high-collared cloak in your color with a torn, jagged hem that hangs
- *            off the shoulders and back (open at the front so the legs are free), a close black cowl, and a long
- *            ivory mask with one glowing vertical slit and two glowing tear lines. Lean, tall, quiet.
+ *   hollow:  DRIFTER, a wasteland gunfighter (sci-fi gun-world grit). A tattered, sun-faded combat poncho in your color
+ *            over a worn plate carrier with pouches, a sand scarf, a hard gunmetal tech mask with a narrow black visor and
+ *            twin jaw filters, a low helmet with goggles pushed up, cargo pants with a drop-leg holster.
  * Model space as in character.ts: +X forward, +Y up, +Z the character's right.
  */
 export type RogueVariant = 'static' | 'bramble' | 'hollow';
@@ -40,10 +40,10 @@ export function buildRogue(variant: RogueVariant, color: number, bones: Bones): 
   const DS = THREE.DoubleSide;
   const c = new THREE.Color(color);
 
-  const W = V === 'static' ? 1.08 : V === 'hollow' ? 0.92 : 1.02;
+  const W = V === 'static' ? 1.08 : V === 'hollow' ? 1.0 : 1.02;
   const body = (a: number, y: number, off: number): V3 => {
     const ca = Math.cos(a), sa = Math.sin(a);
-    const k = V === 'hollow' ? 1 - 0.1 * Math.max(0, Math.min(1, (1.34 - y) / 0.22)) : 1;
+    const k = 1;
     const d = (ca >= 0 ? curve(SY, SF, y) : curve(SY, SB, y)) * k * (V === 'static' ? 1.06 : 1);
     return [(d + off) * ca, y, (curve(SY, SR, y) * W * k + off) * sa];
   };
@@ -63,13 +63,17 @@ export function buildRogue(variant: RogueVariant, color: number, bones: Bones): 
   const chrome = new THREE.MeshStandardMaterial({ color: 0x9aa2ac, roughness: 0.18, metalness: 1, side: DS, envMapIntensity: 1.6 });
   const under = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.75, metalness: 0.15, side: DS, envMapIntensity: 0.4 });
   const rib = new THREE.MeshStandardMaterial({ color: 0x2a2d32, roughness: 0.6, metalness: 0.3, side: DS, envMapIntensity: 0.5 });
-  const mask = new THREE.MeshStandardMaterial({ color: V === 'hollow' ? 0xd8d2c4 : 0x0d0e10, roughness: V === 'hollow' ? 0.32 : 0.4, metalness: V === 'hollow' ? 0.05 : 0.5, side: DS, envMapIntensity: 1 });
+  const mask = new THREE.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.12, metalness: 0.9, side: DS, envMapIntensity: 1.6 });
+  // Drifter: a dusty, sun-faded version of your color for the poncho, and a sand-colored scarf.
+  const dustTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0x6a6458), 0.4).multiplyScalar(0.55);
+  const dust = new THREE.MeshStandardMaterial({ color: dustTint(color), roughness: 0.95, metalness: 0, emissive: c, emissiveIntensity: 0.02, side: DS, envMapIntensity: 0.3 });
+  const sand = new THREE.MeshStandardMaterial({ color: 0x5a5244, roughness: 0.95, metalness: 0, side: DS, envMapIntensity: 0.3 });
   const glow = new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, metalness: 0, emissive: c, emissiveIntensity: 1.6, side: DS });
   const hot = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.55), roughness: 0.3, metalness: 0, emissive: c, emissiveIntensity: 2.6, side: DS });
   // Ghillie strands: three natural tones (the player's color is on the dyed strands and the plates).
   const shag = [0x3a4428, 0x4a4430, 0x2c3322].map((h) => new THREE.MeshStandardMaterial({ color: h, roughness: 0.95, metalness: 0, side: DS, envMapIntensity: 0.3 }));
   glow.userData.noShadow = hot.userData.noShadow = true;
-  const envMats = [paint, fabric, gun, alloy, chrome, under, rib, mask, ...shag];
+  const envMats = [paint, fabric, gun, alloy, chrome, under, rib, mask, dust, sand, ...shag];
 
   const kit = new Kit();
   const { model: m, upper: u, head: h } = bones;
@@ -109,6 +113,24 @@ export function buildRogue(variant: RogueVariant, color: number, bones: Bones): 
     for (const side of [-1, 1]) add(u, tp(side * 0.68 - 0.1, side * 0.68 + 0.1, 1.44, 1.47, 0.092, 0.004), glow); // chest lights
     // A spine of three status LEDs on the back plate.
     for (let k = 0; k < 3; k++) add(u, tp(PI - 0.05, PI + 0.05, 1.34 + k * 0.06, 1.37 + k * 0.06, 0.092, 0.004), hot);
+    // Circuit lines down the jacket sides and back.
+    for (const a of [1.45, -1.45, PI - 0.5, PI + 0.5]) add(u, tp(a - 0.012, a + 0.012, 1.17, 1.5, 0.036, 0.004), glow);
+    // Sniper's bandolier: a strap from the right shoulder to the left hip with a row of rounds.
+    const sash = (a: number) => lerp(1.2, 1.56, (a + 1.25) / 2.5);
+    add(u, patch((uu, vv, o) => { const a = lerp(-1.25, 1.25, uu); return body(a, sash(a) + lerp(-0.03, 0.03, vv), o); }, 20, 2, 0.075, 0.02), rib);
+    for (let k = 0; k < 7; k++) {
+      const a = lerp(-0.85, 0.75, k / 6), p = body(a, sash(a) + 0.005, 0.1);
+      add(u, new THREE.CylinderGeometry(0.009, 0.009, 0.05, 8), chrome, p, [0, 0, -0.5]);
+      add(u, new THREE.CylinderGeometry(0.0095, 0.0095, 0.012, 8), glow, [p[0], p[1] + 0.028, p[2]], [0, 0, -0.5]);
+    }
+    // Hood mantle: the hood's cloth drops onto the shoulders as a short techwear cape, lit along its hem.
+    const mantle = (off: number, th: number, y0: number, y1: number, mat: THREE.Material, nv = 6) => add(u, patch((uu, vv, o) => {
+      const a = lerp(0.6, 2 * PI - 0.6, uu), y = lerp(y0, y1, vv), f = (1.68 - y) / 0.26;
+      const rz = lerp(0.14, 0.32, Math.max(0, f)) + o, rx = lerp(0.12, 0.25, Math.max(0, f)) + o;
+      return [rx * Math.cos(a) - 0.02, y, rz * Math.sin(a)];
+    }, 30, nv, off, th), mat);
+    mantle(0, 0.02, 1.68, 1.42, fabric);
+    mantle(0.004, 0.006, 1.435, 1.42, glow, 1);
   } else if (V === 'bramble') {
     // Armored plates in your color under the shag: a chest plate that stays clear of strands.
     add(u, tp(-1.1, 1.1, 1.26, 1.58, 0.035, 0.04), paint);
@@ -117,11 +139,15 @@ export function buildRogue(variant: RogueVariant, color: number, bones: Bones): 
     add(u, tp(PI - 1.2, PI + 1.2, 1.26, 1.6, 0.03, 0.03), gun);
     add(u, tp(-0.03, 0.03, 1.3, 1.56, 0.078, 0.004), glow);
   } else {
-    // Hollow: a lean black coat body with a narrow paint breastplate and a glowing sigil seam.
-    add(u, tp(-1.0, 1.0, 1.3, 1.58, 0.03, 0.03), paint);
-    add(u, tp(-PI, PI, 1.0, 1.3, 0.02, 0.02), under);
-    for (let k = 0; k < 4; k++) add(u, tp(-0.85, 0.85, 1.04 + k * 0.06, 1.08 + k * 0.06, 0.03, 0.02), rib); // buckled straps
-    add(u, tp(-0.015, 0.015, 1.34, 1.56, 0.064, 0.004), hot);
+    // Drifter: a worn plate carrier with webbing and magazine pouches over a dark field shirt.
+    add(u, tp(-PI, PI, 1.12, 1.62, 0.016, 0.02), rib);
+    add(u, tp(-1.15, 1.15, 1.2, 1.55, 0.05, 0.035), gun); // front plate
+    add(u, tp(PI - 1.1, PI + 1.1, 1.2, 1.56, 0.05, 0.035), gun); // back plate
+    addAll(u, both(1.15, PI - 1.1, 1.3, 1.36, 0.04, 0.016), under); // side straps
+    for (let k = -1; k <= 1; k++) { const p = body(k * 0.42, 1.27, 0.09); add(u, rbox(0.05, 0.1, 0.075, 0.012), under, p, [0, k * 0.42 * -1, 0]); add(u, rbox(0.052, 0.02, 0.077, 0.004), rib, [p[0], p[1] + 0.05, p[2]], [0, -k * 0.42, 0]); }
+    add(u, tp(0.55, 0.85, 1.4, 1.53, 0.092, 0.006), paint); // a color patch on the right chest
+    add(u, tp(0.6, 0.8, 1.455, 1.47, 0.1, 0.004), hot);
+    addAll(u, both(0.35, 0.6, 1.54, 1.64, 0.03, 0.016), under); // shoulder straps
   }
 
   // ================= shoulders =================
@@ -163,27 +189,23 @@ export function buildRogue(variant: RogueVariant, color: number, bones: Bones): 
       strand(m, [0.16 * Math.cos(a), HY + 0.1, 0.17 * Math.sin(a)], [Math.cos(a) * 0.25, -1, Math.sin(a) * 0.25], lerp(0.15, 0.3, r()), 0.035, r() < 0.25 ? fabric : shag[i % 3]);
     }
   } else if (V === 'hollow') {
-    // The cloak: hangs from the shoulders around the back and sides, high stand-up collar, torn hem.
+    // The poncho: a tattered, sun-faded combat poncho in your color, open at the front over the rig. Longer at the
+    // back, torn into strips at the hem, with a few slits.
     const r = rng(11);
-    const NU = 44, jag: number[] = [];
-    for (let i = 0; i <= NU; i++) jag.push(i % 2 ? 0.05 + r() * 0.16 : r() * 0.05);
-    const cloak = (off: number, th: number) => patch((uu, vv, o) => {
-      const a = lerp(PI - 2.05, PI + 2.05, uu), i = Math.round(uu * NU);
-      const top = 1.62, bot = 0.42 - jag[i] - 0.1 * Math.abs(Math.cos(a));
-      const y = lerp(top, bot, vv);
-      const flare = Math.min(1, (top - y) / 1.1);
-      const fold = 1 + 0.07 * Math.sin(a * 11) * flare; // hanging folds
-      const rz = lerp(0.27, 0.37, flare) * fold + o, rx = lerp(0.2, 0.33, flare) * fold + o;
-      return [rx * Math.cos(a) - 0.02, y, rz * Math.sin(a)];
-    }, NU, 16, off, th);
-    add(u, cloak(0.0, 0.012), fabric);
-    add(u, cloak(-0.012, 0.004), under); // dark lining
-    // Stand-up collar.
-    add(u, patch((uu, vv, o) => { const a = lerp(0.75, 2 * PI - 0.75, uu), rr = lerp(0.14, 0.2, vv) + o; return [rr * Math.cos(a) - 0.03, lerp(1.56, 1.74, vv), rr * Math.sin(a) * 1.15]; }, 24, 4, 0, 0.02), fabric);
-    add(u, patch((uu, vv, o) => { const a = lerp(0.75, 2 * PI - 0.75, uu), rr = 0.2 + o; return [rr * Math.cos(a) - 0.03, lerp(1.725, 1.74, vv), rr * Math.sin(a) * 1.15]; }, 24, 1, 0.004, 0.004), glow);
-    // A clasp across the chest holding the cloak.
-    add(u, rbox(0.02, 0.02, 0.3, 0.006), gun, [0.18, 1.56, 0]);
-    add(u, rbox(0.02, 0.03, 0.03, 0.006), hot, [0.19, 1.56, 0]);
+    const NU = 48, jag: number[] = [];
+    for (let i = 0; i <= NU; i++) jag.push(i % 3 === 1 ? 0.08 + r() * 0.14 : r() * 0.05);
+    const poncho = (off: number, th: number, mat: THREE.Material) => add(u, patch((uu, vv, o) => {
+      const a = lerp(0.95, 2 * PI - 0.95, uu), i = Math.round(uu * NU), back = Math.max(0, -Math.cos(a));
+      const top = 1.66, bot = 1.12 - 0.3 * back ** 1.5 - jag[i];
+      const y = lerp(top, bot, vv), f = Math.min(1, (top - y) / 0.16);
+      const fold = 1 + 0.05 * Math.sin(a * 13) * Math.min(1, (top - y) / 0.5);
+      const rz = lerp(0.14, 0.38, Math.sqrt(f)) * fold + o, rx = lerp(0.13, 0.3, Math.sqrt(f)) * fold + o;
+      return [rx * Math.cos(a) - 0.03, y, rz * Math.sin(a)];
+    }, NU, 14, off, th), mat);
+    poncho(0, 0.012, dust);
+    poncho(-0.012, 0.004, under);
+    // A thick sand scarf wound round the neck.
+    for (let k = 0; k < 3; k++) add(u, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu), rr = 0.135 + 0.012 * Math.sin(a * 3 + k * 2) + o; return [rr * Math.cos(a) + 0.01, 1.6 + k * 0.035 + lerp(-0.025, 0.025, vv) + 0.012 * Math.cos(a), rr * Math.sin(a) * 1.08]; }, 24, 3, 0.0, 0.03, true), sand);
   }
 
   // ================= waist =================
@@ -201,28 +223,53 @@ export function buildRogue(variant: RogueVariant, color: number, bones: Bones): 
       if (push) { const q = push(a, t); p[0] += q[0]; p[1] += q[1]; p[2] += q[2]; }
       return p;
     }, nu || Math.max(6, Math.ceil(Math.abs(a1 - a0) * 7)), nv || Math.max(4, Math.ceil(Math.abs(t1 - t0) * 8)), off, th, Math.abs(a1 - a0) >= 2 * PI - 1e-6, t0 === 0);
+  /** A deep hood around the head: juts past the face with a pointed peak, so the face sits in shadow. */
+  const makeHood = (HR: V3, peakAmt: number, ragged: number, point = 0) => {
+    const rr = rng(5); const jagU: number[] = []; for (let i = 0; i <= 30; i++) jagU.push(rr());
+    const hoodPt = (a: number, t: number, o: number): V3 => {
+      const front = Math.max(0, Math.cos(a)), back = Math.max(0, -Math.cos(a)), st = Math.sin(t);
+      const flare = 1 + 0.4 * Math.max(0, t - 2.0);
+      let x = (HR[0] + o) * st * Math.cos(a) * flare - 0.02, y = (HR[1] + o) * Math.cos(t) + 0.015, z = (HR[2] + o) * st * Math.sin(a) * flare;
+      const peak = Math.exp(-(((t - 0.62) / 0.3) ** 2));
+      x += peakAmt * front ** 3 * peak + 0.05 * front ** 2 * Math.min(1, Math.max(0, (t - 0.4) / 0.6)) * Math.max(0, 1 - Math.max(0, t - 2.1) * 2);
+      y += 0.3 * peakAmt * front * peak;
+      x -= 0.035 * back ** 2 * st ** 2; // a slight point at the back of the crown
+      // Techwear point: the crown rises and sweeps back into a hard peak.
+      const crown = Math.exp(-(((t - 0.75) / 0.45) ** 2)) * (0.4 + 0.6 * back);
+      x -= point * 1.4 * crown * back; y += point * crown * (0.6 + 0.4 * back);
+      return [hc[0] + x, hc[1] + y, hc[2] + z];
+    };
+    return (a0: number, a1: number, t0: number, t1: number, off: number, th: number, mat: THREE.Material, nu = 30, nv = 14) =>
+      add(h, patch((uu, vv, o) => {
+        const a = lerp(a0, a1, uu);
+        let t = lerp(t0, t1, vv);
+        if (ragged && vv > 0.999) t += ragged * jagU[Math.round(uu * 30)]; // torn lower edge
+        return hoodPt(a, t, o);
+      }, nu, nv, off, th, false, t0 === 0), mat);
+  };
   const HEAD: V3 = [0.115, 0.13, 0.1];
   add(h, sphere(HEAD, -PI, PI, 0, PI * 0.82, 0, 0, undefined, 24, 14), under); // the head under everything
   if (V === 'static') {
-    // Black respirator mask with two narrow slanted eye slits and a vented jaw.
+    // Deep in the hood: a black respirator mask, a glowing visor bar and a sniper's monocle optic over the right eye.
     const jaw = (a: number, t: number): V3 => [0.02 * Math.max(0, Math.cos(a)) * Math.max(0, t - 1.6), 0, 0];
-    add(h, sphere(HEAD, -1.5, 1.5, 0.9, 2.45, 0.012, 0.02, jaw, 20, 10), mask);
-    for (const side of [-1, 1]) add(h, sphere(HEAD, side > 0 ? 0.2 : -0.75, side > 0 ? 0.75 : -0.2, 1.38, 1.46, 0.03, 0.004, (a) => [0, 0.03 * Math.abs(a) - 0.008, 0], 8, 1), hot);
+    add(h, sphere(HEAD, -1.5, 1.5, 0.9, 2.45, 0.012, 0.02, jaw, 20, 10), under);
+    add(h, sphere(HEAD, -0.95, 0.95, 1.36, 1.5, 0.026, 0.008, undefined, 12, 2), mask);
+    add(h, sphere(HEAD, -0.85, 0.85, 1.41, 1.45, 0.036, 0.004, undefined, 12, 1), hot);
     add(h, sphere(HEAD, -0.6, 0.6, 1.85, 2.35, 0.03, 0.03, jaw, 10, 4), gun);
     for (let k = -2; k <= 2; k++) add(h, sphere(HEAD, k * 0.18 - 0.04, k * 0.18 + 0.04, 1.95, 2.25, 0.064, 0.004, jaw, 2, 3), glow);
-    // The hood: stiff techwear shell, open at the front, a lit rim around the opening and a shallow peak.
-    const HR: V3 = [0.16, 0.165, 0.15];
-    const hood = (off: number, th: number, a0: number, a1: number, t0: number, t1: number, mat: THREE.Material, nu = 26, nv = 12) =>
-      add(h, sphere(HR, a0, a1, t0, t1, off, th, (a, t) => {
-        const back = Math.max(0, -Math.cos(a));
-        return [-0.02 - 0.03 * back * Math.sin(t) + 0.03 * Math.max(0, Math.cos(a)) * Math.max(0, 1 - t), 0.01 + 0.02 * back * Math.max(0, Math.cos(t)), 0];
-      }, nu, nv), mat);
-    const g = 0.95; // half-angle of the face opening
-    hood(0, 0.022, g, 2 * PI - g, 0, 2.35, fabric);
-    hood(0, 0.022, -g, g, 0, 0.62, fabric, 10, 4); // the peak over the brow
-    hood(0.004, 0.006, g - 0.04, g + 0.02, 0.6, 2.3, glow, 1, 10);
-    hood(0.004, 0.006, -g - 0.02, -g + 0.04, 0.6, 2.3, glow, 1, 10);
-    hood(0.004, 0.006, -g, g, 0.6, 0.64, glow, 10, 1);
+    const mono: V3 = [hc[0] + 0.12, hc[1] + 0.008, hc[2] + 0.04];
+    add(h, new THREE.CylinderGeometry(0.022, 0.026, 0.07, 14).rotateZ(-PI / 2), gun, [mono[0] + 0.01, mono[1], mono[2]]);
+    add(h, new THREE.CylinderGeometry(0.017, 0.017, 0.074, 14).rotateZ(-PI / 2), hot, [mono[0] + 0.012, mono[1], mono[2]]);
+    add(h, rbox(0.05, 0.012, 0.03, 0.004), gun, [mono[0] - 0.035, mono[1] + 0.03, mono[2] + 0.03]); // its mount to the temple
+    const g = 0.62; // half-angle of the face opening (narrow: the face sits deep)
+    const hood = makeHood([0.15, 0.16, 0.145], 0.15, 0, 0.07);
+    hood(g, 2 * PI - g, 0, 2.45, 0, 0.022, fabric);
+    hood(-g, g, 0, 0.72, 0, 0.022, fabric, 10, 5); // the peak over the brow
+    hood(g, 2 * PI - g, 0.05, 2.4, -0.024, 0, under); // dark lining
+    hood(-g, g, 0.05, 0.7, -0.024, 0, under, 10, 5);
+    hood(g - 0.035, g + 0.01, 0.7, 2.3, 0.004, 0.006, glow, 1, 10); // lit rim around the opening
+    hood(-g - 0.01, -g + 0.035, 0.7, 2.3, 0.004, 0.006, glow, 1, 10);
+    hood(-g, g, 0.66, 0.72, 0.004, 0.006, glow, 10, 1);
   } else if (V === 'bramble') {
     // One big glowing optic and a steel jaw look out from a shaggy hood.
     add(h, sphere(HEAD, -1.4, 1.4, 1.0, 2.5, 0.01, 0.02, undefined, 18, 10), alloy);
@@ -243,14 +290,25 @@ export function buildRogue(variant: RogueVariant, color: number, bones: Bones): 
       strand(h, p, [n[0] * 0.6, -1 + Math.max(0, n[1]) * 0.3, n[2] * 0.6], lerp(0.08, 0.18, r()), lerp(0.025, 0.04, r()), r() < 0.22 ? fabric : shag[i % 3]);
     }
   } else {
-    // A close black cowl and a long ivory mask: one vertical glowing slit and two glowing tear lines.
-    add(h, sphere([0.128, 0.142, 0.112], 0.7, 2 * PI - 0.7, 0, 2.5, 0, 0.012), under);
-    const long = (a: number, t: number): V3 => [0.016 * Math.max(0, Math.cos(a)) * Math.sin(t), -0.04 * Math.max(0, t - 1.4), 0];
-    const MR: V3 = [0.122, 0.14, 0.108];
-    add(h, sphere(MR, -1.25, 1.25, 0.35, 2.55, 0.012, 0.022, long, 20, 14), mask);
-    add(h, sphere(MR, -0.035, 0.035, 0.75, 2.1, 0.034, 0.004, long, 1, 10), hot); // the slit
-    for (const side of [-1, 1]) add(h, sphere(MR, side * 0.42 - 0.02, side * 0.42 + 0.02, 1.5, 2.35, 0.034, 0.004, (a, t) => { const q = long(a, t); q[2] += side * 0.012 * (t - 1.5); return q; }, 1, 8), glow); // tear lines
-    for (const side of [-1, 1]) add(h, sphere(MR, side > 0 ? 0.25 : -0.62, side > 0 ? 0.62 : -0.25, 1.3, 1.36, 0.034, 0.004, long, 6, 1), rib); // carved brows
+    // A hard tech mask: angular gunmetal face, a narrow black visor with a glowing ranging line, twin jaw
+    // filters; a low helmet shell with field goggles pushed up on it.
+    const jut = (a: number, t: number): V3 => [0.03 * Math.max(0, Math.cos(a)) ** 2 * Math.max(0, t - 1.5), -0.012 * Math.max(0, t - 1.9), 0];
+    add(h, sphere([0.124, 0.138, 0.108], -1.45, 1.45, 0.95, 2.5, 0.01, 0.024, jut, 14, 8), gun);
+    add(h, sphere([0.124, 0.138, 0.108], -1.1, 1.1, 1.35, 1.55, 0.03, 0.012, jut, 14, 2), mask); // visor
+    add(h, sphere([0.124, 0.138, 0.108], -0.9, 0.9, 1.44, 1.47, 0.044, 0.004, jut, 12, 1), hot);
+    for (const side of [-1, 1]) {
+      const p: V3 = [hc[0] + 0.1, hc[1] - 0.075, hc[2] + side * 0.065];
+      add(h, new THREE.CylinderGeometry(0.026, 0.026, 0.05, 12), rib, p, [side * 0.5, 0, 0.7]);
+      add(h, new THREE.CylinderGeometry(0.02, 0.02, 0.054, 12), under, p, [side * 0.5, 0, 0.7]);
+    }
+    for (let k = -1; k <= 1; k++) add(h, sphere([0.124, 0.138, 0.108], k * 0.22 - 0.05, k * 0.22 + 0.05, 2.05, 2.35, 0.036, 0.006, jut, 2, 3), rib); // mouth grille
+    // A ragged hood off the poncho, torn at the edge, the mask's visor line glowing out of the shadow.
+    const g = 0.85;
+    const hood = makeHood([0.16, 0.17, 0.155], 0.06, 0.18);
+    hood(g, 2 * PI - g, 0, 2.5, 0, 0.016, dust);
+    hood(-g, g, 0, 0.7, 0, 0.016, dust, 10, 5);
+    hood(g, 2 * PI - g, 0.05, 2.45, -0.02, 0, under);
+    hood(-g, g, 0.05, 0.68, -0.02, 0, under, 10, 5);
   }
 
   // ================= legs =================
@@ -279,7 +337,11 @@ export function buildRogue(variant: RogueVariant, color: number, bones: Bones): 
     } else {
       add(leg.hip, shaped(TY, TRr, -T, 0, 0, 0), under);
       add(leg.knee, shaped(CY, CR, -SH + 0.02, -0.01, 0, 0), under);
-      add(leg.knee, shaped(CY, CR, -SH + 0.12, -0.05, 0.01, 0.024, -1.1, 1.1), gun); // greaves
+      // Worn cargo pants, a knee pad and (right leg) a drop-leg holster.
+      add(leg.hip, shaped(TY, TRr.map((x) => x * 1.1), -T, 0, 0, 0), rib);
+      add(leg.knee, patch((uu, vv, o) => { const a = lerp(-1.2, 1.2, uu), t = lerp(0.3, 2.3, vv), rr = 0.08 + o; return [0.01 + rr * Math.sin(t) * Math.cos(a), rr * 1.1 * Math.cos(t), rr * Math.sin(t) * Math.sin(a)]; }, 10, 6, 0.008, 0.03), gun);
+      if (side > 0) { add(leg.hip, rbox(0.08, 0.14, 0.05, 0.012), under, [0.0, -0.22, 0.11]); add(leg.hip, rbox(0.02, 0.1, 0.055, 0.004), dust, [0.0, -0.2, 0.112]); }
+      add(leg.knee, shaped(CY, CR.map((x) => x * 1.06), -SH + 0.04, -0.05, 0.004, 0.012), rib);
     }
     // Boots
     add(leg.ankle, taper(0.06, 0.066, 0.13, 16), V === 'static' ? under : gun, [-0.005, 0.03, 0]);
@@ -300,14 +362,17 @@ export function buildRogue(variant: RogueVariant, color: number, bones: Bones): 
     const FY = [-FA / 2, -0.1, 0.06, FA / 2], FR = [0.054, 0.06, 0.05, 0.044];
     const ua = (y0: number, y1: number, off: number, th: number, mat: THREE.Material, k = 1) => armKit.add(upper, shaped(UY, UR.map((x) => x * k), y0, y1, off, th), mat);
     const fa = (y0: number, y1: number, off: number, th: number, mat: THREE.Material, k = 1) => armKit.add(fore, shaped(FY, FR.map((x) => x * k), y0, y1, off, th), mat);
-    const cyberArm = V === 'static' && i === 1; // the left arm
+    const cyberArm = V === 'static' && i === 1; // the whole left arm
+    const cyberFore = V === 'static' && i === 0; // and the right forearm
     if (cyberArm) {
       // Bare cybernetic arm: slim black alloy segments, chrome rods, glowing joints.
       ua(-UA / 2, UA / 2, 0, 0, alloy, 0.78);
       fa(-FA / 2, FA / 2, 0, 0, alloy, 0.8);
       for (const k of [-1, 1]) armKit.add(fore, new THREE.CylinderGeometry(0.008, 0.008, FA * 0.8, 8), chrome, [k * 0.02, 0, 0.045]);
-      ua(-0.02, 0.0, 0.006, 0.004, glow, 0.78);
-      fa(0.06, 0.075, 0.006, 0.004, glow, 0.8);
+      ua(-0.1, 0.12, 0.004, 0.012, gun, 0.86);
+      for (const y of [-0.08, 0.0, 0.08]) ua(y, y + 0.012, 0.018, 0.004, glow, 0.86);
+      fa(-0.1, 0.1, 0.004, 0.012, gun, 0.86);
+      for (const y of [-0.06, 0.02, 0.1]) fa(y, y + 0.012, 0.018, 0.004, glow, 0.86);
       armKit.add(elbow, ball(0.05, 0.05, 0.05, 14, 10), alloy);
       armKit.add(elbow, ball(0.026, 0.026, 0.026, 10, 8), hot, [0, 0, 0.04]);
       armKit.add(hand, ball(0.05, 0.044, 0.05, 14, 10), alloy);
@@ -315,11 +380,18 @@ export function buildRogue(variant: RogueVariant, color: number, bones: Bones): 
     } else {
       const sleeve = V === 'static' ? fabric : under;
       ua(-UA / 2, UA / 2, 0, 0, sleeve, V === 'static' ? 1.12 : 1);
-      fa(-FA / 2, FA / 2, 0, 0, sleeve, V === 'static' ? 1.08 : 1);
-      if (V === 'static') { fa(0.12, 0.17, 0.016, 0.02, rib, 1.08); }
+      if (!cyberFore) fa(-FA / 2, FA / 2, 0, 0, sleeve, V === 'static' ? 1.08 : 1);
+      if (cyberFore) {
+        // Rolled sleeve, cybernetic forearm: alloy with chrome rods and glowing bands.
+        fa(-FA / 2, FA / 2, 0.002, 0, alloy, 0.84);
+        fa(-0.1, 0.1, 0.006, 0.012, gun, 0.84);
+        for (const y of [-0.06, 0.02, 0.1]) fa(y, y + 0.012, 0.02, 0.004, glow, 0.84);
+        for (const k of [-1, 1]) armKit.add(fore, new THREE.CylinderGeometry(0.008, 0.008, FA * 0.8, 8), chrome, [k * 0.022, 0, -0.045]);
+        ua(-0.14, -0.08, 0.012, 0.02, fabric, 1.12); // the roll
+      }
       else if (V === 'bramble') { ua(-0.06, 0.1, 0.012, 0.026, paint); fa(-0.12, 0.15, 0.014, 0.03, paint); fa(0.12, 0.16, 0.03, 0.016, gun); fa(-0.02, -0.008, 0.032, 0.004, glow); }
-      else { fa(-0.14, 0.16, 0.012, 0.026, gun); fa(-0.04, -0.03, 0.03, 0.004, glow); ua(0.06, 0.13, 0.01, 0.02, gun); }
-      armKit.add(elbow, ball(0.064, 0.064, 0.064, 14, 10), V === 'static' ? fabric : gun);
+      else { for (let k = 0; k < 3; k++) fa(-0.12 + k * 0.08, -0.07 + k * 0.08, 0.008 + k * 0.002, 0.016, sand); fa(0.12, 0.17, 0.014, 0.016, gun); ua(-0.02, 0.12, 0.008, 0.016, rib); }
+      armKit.add(elbow, ball(0.064, 0.064, 0.064, 14, 10), V === 'static' ? fabric : V === 'hollow' ? rib : gun);
       armKit.add(hand, ball(0.054, 0.048, 0.054, 14, 10), under);
       armKit.add(hand, ball(0.036, 0.026, 0.046, 10, 6), gun, [0.024, 0.026, 0]);
     }
@@ -338,6 +410,7 @@ export function buildRogue(variant: RogueVariant, color: number, bones: Bones): 
       const cc = new THREE.Color(hex);
       paint.color.copy(paintTint(hex)); paint.emissive.copy(cc);
       fabric.color.copy(fabricTint(hex)); fabric.emissive.copy(cc);
+      dust.color.copy(dustTint(hex)); dust.emissive.copy(cc);
       glow.color.copy(cc); glow.emissive.copy(cc);
       hot.color.copy(new THREE.Color(hex).lerp(new THREE.Color(0xffffff), 0.55)); hot.emissive.copy(cc);
     },

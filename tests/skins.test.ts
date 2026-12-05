@@ -23,7 +23,7 @@ const tris = (parts: THREE.Object3D[]) => {
 
 describe('skins', () => {
   test('every Locker skin has a body, and an unknown skin falls back to the default', () => {
-    expect(SKINS.map((s) => s.id).filter((id) => id !== 'raptor').sort()).toEqual([...SKIN_VARIANTS].sort());
+    expect(SKINS.map((s) => s.id).filter((id) => id !== 'raptor').sort()).toEqual([...SKIN_VARIANTS, ...ROGUE_VARIANTS].sort());
     expect(cleanSkin('wizard')).toBe('wizard');
     expect(cleanSkin('../../x')).toBe('raptor');
     expect(cleanSkin(undefined)).toBe('raptor');
