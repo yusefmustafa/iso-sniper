@@ -51,6 +51,7 @@ export function hashState(s: GameState): number {
   for (const r of s.rockets) nums.push(r.id, r.owner, r.ox, r.oz, r.x, r.z, r.dx, r.dz, r.left);
   const b = s.beast;
   if (b) nums.push(b.phase, b.t, b.x, b.z, b.facing, b.target, b.retarget, b.act, b.actTicks, b.dirX, b.dirZ, b.aimX, b.aimZ, b.chargeCd, b.spitCd, b.volley, b.hp, b.hpMax, b.wx, b.wz, b.nav, b.owed);
+  if (s.tornado) nums.push(s.tornado.at, s.arena.rift?.stage ?? 0);
   const hd = s.horde;
   if (hd) { nums.push(hd.next, hd.n, hd.dry); for (const z of hd.z) nums.push(z.on, z.phase, z.t, z.x, z.z, z.facing, z.win, z.target, z.retarget, z.act, z.actTicks, z.hp, z.wx, z.wz, z.nav); }
   for (const p of s.players) {

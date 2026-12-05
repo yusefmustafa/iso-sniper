@@ -44,6 +44,9 @@ export interface FrameCtx {
   horde?: HordeState; // the Mansion's zombies (the sim's, this tick)
   /** The arena's movers as the sim has them now (a once-a-round mover is re-timed each round). */
   movers?: MoverDef[];
+  /** The Old West tornado (sim/tornado.ts) and the arena as the sim has it now (torn or not). */
+  tornado?: { at: number };
+  arena?: Arena;
 }
 
 export interface ThemeBuild {
@@ -140,7 +143,7 @@ export class ThemeInstance {
   /** How hard the map is shaking the camera right now (0 to 1). */
   rumble(): number { return this.build.rumble?.() ?? 0; }
 
-  update(dt: number, tick: number, players: FrameCtx['players'], beast?: BeastState, horde?: HordeState, movers?: MoverDef[]) {
+  update(dt: number, tick: number, players: FrameCtx['players'], beast?: BeastState, horde?: HordeState, movers?: MoverDef[], tornado?: { at: number }, arena?: Arena) {
     this.time += dt;
     // Vehicles: where the sim has them, turned smoothly through corners.
     for (const v of this.movers) { const now = movers?.[v.i]; if (now?.kind === v.m.kind) v.m = now; }
@@ -182,7 +185,7 @@ export class ThemeInstance {
       }
       for (const d of o.depth) d.visible = faded;
     }
-    this.build.update?.({ time: this.time, dt, tick, players, beast, horde, movers });
+    this.build.update?.({ time: this.time, dt, tick, players, beast, horde, movers, tornado, arena });
   }
 
   /** The cover's materials that turn see-through when a player is behind it (GameRenderer compiles that look ahead). */

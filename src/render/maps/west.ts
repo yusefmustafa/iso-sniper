@@ -3,6 +3,8 @@ import type { Box } from '../../sim/types';
 import { canvasTex, css, floorMesh, Kit, rng, softGlow, speckle } from './kit';
 import { crate, fence, shade } from './props';
 import type { ThemeFn } from './theme';
+import { tornadoFx } from './tornadoFx';
+import { coverFate, riftDist, riftLine, untorn } from '../../sim/tornado';
 
 /**
  * Old West (yusef 2026-12-02: "dust balls, the whole shebang"; renamed from Wild West 2026-12-04):
@@ -197,7 +199,12 @@ function sign(text: string, w: number, h: number, bg: number, fg: number, border
 }
 
 export const west: ThemeFn = (ctx) => {
-  const { arena, kit, group, low } = ctx;
+  const { kit, group, low } = ctx;
+  const arena = untorn(ctx.arena); // built whole: the tornado's tear is drawn over it (tornadoFx), even joining a game after it
+  const fx = tornadoFx(group, arena, low);
+  const rl = riftLine(arena);
+  /** Within `pad` of the tornado's path (set dressing there is built so it can be ripped up, or left out). */
+  const onPath = (x: number, z: number, pad: number) => Math.abs(riftDist(rl, x, z)) < rl.half + pad;
   const W = arena.width, D = arena.depth, hx = W / 2, hz = D / 2;
   const r = rng(1849);
 
@@ -242,13 +249,22 @@ export const west: ThemeFn = (ctx) => {
   ], 5), [30, 30]), 0xffffff, 1, -0.03));
 
   // ---------------------------------------------------------------- cover
-  for (const b of ctx.boxes('stagecoach')) { const s = ctx.sub(); stagecoach(s.kit, b); s.kit.flush(); ctx.occluder(s.obj, b, b.h + 0.4); }
-  ctx.boxes('barrels', 'barrel').forEach((b, i) => barrels(kit, b, 300 + i * 11));
-  ctx.boxes('crates', 'crate').forEach((b, i) => crates(kit, b, 400 + i * 13));
-  ctx.boxes('hay').forEach((b, i) => hay(kit, b, 500 + i * 7));
-  ctx.boxes('well').forEach((b) => waterTank(kit, b));
-  ctx.boxes('lumber').forEach((b, i) => lumber(kit, b, 600 + i * 5));
-  for (const [i, b] of ctx.boxes('cactus').entries()) { const s = ctx.sub(); saguaro(s.kit, b, 700 + i * 17); s.kit.flush(); ctx.occluder(s.obj, b, b.h + 1.2); }
+  // Cover on the tornado's path is its own object, hidden when the sim takes its box (coverFate).
+  const boxesOf = (...kinds: string[]) => arena.boxes.filter((b) => kinds.includes(b.kind ?? ''));
+  const build = (b: Box, color: number, draw: (k: Kit) => void, fade = 0) => {
+    const fate = coverFate(arena, b);
+    if (fate < 0 && !fade) { draw(kit); return; }
+    const s = ctx.sub(); draw(s.kit); s.kit.flush();
+    if (fade) ctx.occluder(s.obj, b, fade);
+    if (fate >= 0) fx.doom(s.obj, color, b.w * b.d, fate);
+  };
+  for (const b of boxesOf('stagecoach')) build(b, 0x8a2a1e, (k) => stagecoach(k, b), b.h + 0.4);
+  boxesOf('barrels', 'barrel').forEach((b, i) => build(b, WOOD, (k) => barrels(k, b, 300 + i * 11)));
+  boxesOf('crates', 'crate').forEach((b, i) => build(b, 0xa07a4a, (k) => crates(k, b, 400 + i * 13)));
+  boxesOf('hay').forEach((b, i) => build(b, 0xd8b060, (k) => hay(k, b, 500 + i * 7)));
+  boxesOf('well').forEach((b) => build(b, WOOD, (k) => waterTank(k, b)));
+  boxesOf('lumber').forEach((b, i) => build(b, WOOD_L, (k) => lumber(k, b, 600 + i * 5)));
+  boxesOf('cactus').forEach((b, i) => build(b, 0x4a7a3a, (k) => saguaro(k, b, 700 + i * 17), b.h + 1.2));
 
   // ---------------------------------------------------------------- the town (far sides)
   // The store fronts stand on the back edge and the left edge (the arena's walls there), each with a
@@ -270,6 +286,14 @@ export const west: ThemeFn = (ctx) => {
   const building = (x0: number, x1: number, face: 'z' | 'x', base: number, idx: number) => {
     // Along x (the back row, front facing +z) or along z (the left row, front facing +x).
     const w = x1 - x0, cx = (x0 + x1) / 2;
+    // A building the tornado tears through is built on its own, to be ripped up (its porch, sign and lamp with it).
+    const deep0 = 6.1;
+    const corners = face === 'z' ? [[x0, base - deep0], [x1, base - deep0], [x0, base + walkD], [x1, base + walkD]] : [[base - deep0, x0], [base - deep0, x1], [base + walkD, x0], [base + walkD, x1]];
+    const ds = corners.map(([x, z]) => riftDist(rl, x, z));
+    const hitByTornado = Math.min(...ds) < rl.half + 0.5 && Math.max(...ds) > -rl.half - 0.5;
+    const own = hitByTornado ? ctx.sub() : null;
+    const kit = own ? own.kit : ctx.kit;
+    const group = own ? own.obj : ctx.group;
     const s = signs[idx % signs.length];
     const paint = PAINT[(idx * 3) % PAINT.length];
     const two = idx % 3 === 0 || s.text === 'SALOON' || s.text === 'HOTEL';
@@ -308,6 +332,7 @@ export const west: ThemeFn = (ctx) => {
     });
     porch.kit.flush();
     ctx.occluder(porch.obj, face === 'z' ? { x: cx, z: base + walkD / 2, w, d: walkD } : { x: base + walkD / 2, z: cx, w: walkD, d: w }, 3.3);
+    if (own) { fx.doom(porch.obj, WOOD_D, 6); }
     // The sign across the false front.
     const m = sign(s.text, Math.min(w - 0.6, 4.8), 0.75, s.bg, s.fg);
     const sy = front - 0.95;
@@ -331,6 +356,7 @@ export const west: ThemeFn = (ctx) => {
         group.add(d); doors.push(d);
       }
     }
+    if (own) { own.kit.flush(); fx.doom(own.obj, paint, w * 4); }
   };
   // The back row (x along the far edge) and the left row (z along the left edge).
   {
@@ -385,12 +411,25 @@ export const west: ThemeFn = (ctx) => {
   }
 
   // ---------------------------------------------------------------- the near sides: open desert
-  fence(kit, hx + 0.4, -hz, hx + 0.4, hz + 0.4, 0.9, WOOD, 2.4);
-  fence(kit, -hx, hz + 0.4, hx + 0.4, hz + 0.4, 0.9, WOOD, 2.4);
+  // The fence round the near corner the tornado leaves by goes with it.
+  {
+    const span = (rl.half + 0.8);
+    const zc = -(hx + 0.4) * rl.nx / rl.nz, zs = span / Math.abs(rl.nz);
+    const xc = -(hz + 0.4) * rl.nz / rl.nx, xs = span / Math.abs(rl.nx);
+    const za = Math.max(-hz, zc - zs), xa = Math.max(-hx, xc - xs);
+    fence(kit, hx + 0.4, -hz, hx + 0.4, za, 0.9, WOOD, 2.4);
+    fence(kit, -hx, hz + 0.4, xa, hz + 0.4, 0.9, WOOD, 2.4);
+    const s = ctx.sub();
+    fence(s.kit, hx + 0.4, za, hx + 0.4, hz + 0.4, 0.9, WOOD, 2.4);
+    fence(s.kit, xa, hz + 0.4, hx + 0.4, hz + 0.4, 0.9, WOOD, 2.4);
+    s.kit.flush();
+    fx.doom(s.obj, WOOD, 3);
+  }
   for (let i = 0; i < (low ? 30 : 60); i++) {
     const side = i % 2, t = r() * 2 - 1, d = 1.5 + r() * 14;
     const x = side ? hx + d : t * (hx + 8), z = side ? t * (hz + 8) : hz + d;
     const k = r();
+    if (onPath(x, z, 1)) continue; // the tornado's way out
     if (k < 0.15) saguaro(kit, { x, z, w: 0.5, d: 0.5, h: 1.6 + r() * 1.6 }, 900 + i);
     else if (k < 0.55) { for (let j = 0; j < 5; j++) kit.cone(x + (r() - 0.5) * 0.5, 0, z + (r() - 0.5) * 0.5, 0.06, 0.4 + r() * 0.4, 0x8a9a5a, { seg: 4, rz: (r() - 0.5) * 0.8, rx: (r() - 0.5) * 0.8 }); } // scrub grass
     else if (k < 0.8) kit.sphere(x, 0.05, z, 0.2 + r() * 0.5, shade(0xa87a54, 0.8 + r() * 0.3), { seg: 6, sy: 0.6, mat: 'rough' }); // rocks
@@ -488,29 +527,34 @@ export const west: ThemeFn = (ctx) => {
 
   return {
     look: { bg: 0xe8c89a, fog: [0xe2bc8a, 60, 150], hemi: [0xfff0d8, 0x8a5a34, 1.25], sun: [0xfff0d0, 3.1], sunPos: [-14, 30, 10], exposure: 1.04 },
+    lighting: () => fx.lighting(),
+    rumble: () => fx.rumble(),
     update: (f) => {
+      fx.update(f);
       const dt = Math.min(0.05, f.dt);
       // Tumbleweeds: roll downwind, bounce, hop over whatever's in the way, start again upwind.
       for (const w of weeds) {
-        const gust = 1 + 0.5 * Math.sin(f.time * 0.7 + w.s * 9);
+        const gust = (1 + 0.5 * Math.sin(f.time * 0.7 + w.s * 9)) * fx.windBoost();
         const v = w.speed * gust;
         w.x += WIND.x * v * dt; w.z += WIND.z * v * dt;
-        const floor = boxTop(w.x, w.z, 0.3 * w.s);
+        const floor = fx.inChasm(w.x, w.z) ? -8 : boxTop(w.x, w.z, 0.3 * w.s);
         w.vy -= 14 * dt; w.y += w.vy * dt;
         if (w.y < floor) { w.y = floor; w.vy = floor > 0.01 && w.vy < 1 ? 3.6 : 1.2 + Math.random() * 2.4 * gust; }
         w.spin += (v * dt) / (0.35 * w.s);
         w.obj.position.set(w.x, w.y + 0.33 * w.s, w.z);
         w.obj.rotation.set(0, Math.atan2(-WIND.z, WIND.x), 0);
         w.obj.rotateZ(-w.spin);
-        if (w.x < -hx - 6 || Math.abs(w.z) > hz + 8) spawnWeed(w, false);
+        if (w.x < -hx - 6 || Math.abs(w.z) > hz + 8 || w.y < -6) spawnWeed(w, false);
       }
       for (const p of puffs) {
         p.life -= dt;
         if (p.life <= 0) newPuff(p, false);
-        p.x += WIND.x * 2.2 * dt; p.z += WIND.z * 2.2 * dt;
+        p.x += WIND.x * 2.2 * fx.windBoost() * dt; p.z += WIND.z * 2.2 * fx.windBoost() * dt;
         const k = p.life / p.max;
-        p.s.position.set(p.x, p.y + (1 - k) * 0.8, p.z);
-        p.s.scale.setScalar(p.size * (0.7 + (1 - k) * 0.6));
+        const size = p.size * (0.7 + (1 - k) * 0.6);
+        // Held up off the ground by about half its size: a puff the ground (or the tornado's chasm) cuts through shows a hard edge.
+        p.s.position.set(p.x, Math.max(p.y + (1 - k) * 0.8, size * 0.42), p.z);
+        p.s.scale.setScalar(size);
         (p.s.material as THREE.SpriteMaterial).opacity = p.a * Math.min(1, (1 - k) * 4) * Math.min(1, k * 3);
       }
       const dtime = f.time * 0.08;

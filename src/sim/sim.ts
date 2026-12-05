@@ -10,6 +10,7 @@ import { blastZombies, hurtZombie, newHorde, rayToZombies, tickHorde, ZOMBIE, ty
 import { BEAST, beastLoose, bossFight, deathFrozen, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
 import { hazardClock, hazardCue, laserDist, laserNow, roundTick } from './hazards';
 import { HEIST_LASER } from './maps';
+import { inTornadoPath, riftDist, riftLine, riftSide, riftStage, TORNADO, TORNADO_MAP, tornadoAt, tornadoStart, tornArena, untorn, warnTicks } from './tornado';
 import { countKill, hotDashes, hotReload, hotRoll, hotRun, tickStorms, tickSurgers } from './hot';
 import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
 import { emptyStats, powerupsOn, type SeriesState, MAP_IDS, MAX_PLAYERS, seriesGames, seriesWins, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type Rocket, type MoverDef } from './types';
@@ -123,6 +124,9 @@ export function resetRound(state: GameState, cfg: Config = defaultConfig) {
   resetPickups(state, cfg); // HP mode: every round starts with a clean floor
   state.beast = undefined; // the Lab's creature is back in its tank (a new one is made on the first tick played)
   state.horde = undefined; // the Mansion's zombies: a fresh night
+  // The Old West tornado: the ground is whole again and a new one comes (set on the first tick played).
+  state.tornado = undefined;
+  if (state.arena.rift) state.arena = untorn(state.arena);
   // Movers that play once a round (the Highrise crash) start over. A new arena object, not an
   // edit, so a snapshot from before the reset keeps the old timing (rollback).
   const ms = state.arena.movers;
@@ -210,6 +214,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   state.tick++;
   updateMovers(state.arena, state.tick); // moving cover is where this tick puts it, on every peer
   if (state.arena.rafts) { carryRiders(state.arena, state.tick, state.players); carryRiders(state.arena, state.tick, state.pickups); } // riders and power-ups move with the Venice ferry
+  if (state.tornado) syncRift(state); // the Old West tornado's chasm opens behind it, on every peer on the same tick
 
   if (state.slowmoTicks > 0) state.slowmoTicks--;
 
@@ -333,7 +338,72 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
     state.horde ??= newHorde();
     if (tickHorde(state, cfg, hordeHooks(state, cfg))) return;
   }
+  if (state.phase === 'playing' && state.arena.map === TORNADO_MAP && !state.pool && !state.eight) {
+    state.tornado ??= { at: tornadoStart(state) };
+    if (tickTornado(state, cfg)) return;
+  }
   if (state.phase === 'playing' && !state.pool) tickPickups(state, cfg); // no power-ups on the pool table (yet)
+}
+
+// ---------------------------------------------------------------- The Old West tornado
+
+/**
+ * The tornado's chasm (sim/tornado.ts): swap in the arena with as many slices open as the funnel
+ * has passed, and its sound cues. Runs at the top of every tick (hitstop too), a pure function of
+ * the tick. A power-up left in the chasm goes with it; a Practice pad moves to open ground on its side.
+ */
+function syncRift(state: GameState) {
+  const t = state.tornado!;
+  if (state.arena.map !== TORNADO_MAP) return;
+  const since = state.tick - t.at, warn = warnTicks();
+  const at = tornadoAt(state);
+  if (since === 0) state.events.push({ type: 'mover', what: 'tornadoWarn', x: at.x, z: at.z });
+  else if (since === warn) state.events.push({ type: 'mover', what: 'tornadoTouch', x: at.x, z: at.z });
+  else if (at.phase === 'gone' && tornadoAt(state, state.tick - 1).phase === 'run') state.events.push({ type: 'mover', what: 'tornadoLift', x: at.x, z: at.z });
+  const stage = riftStage(state);
+  if ((state.arena.rift?.stage ?? 0) === stage) return;
+  state.arena = tornArena(state.arena, stage);
+  const r = riftLine(state.arena);
+  const holes = state.arena.holes ?? [];
+  const inHole = (x: number, z: number, pad: number) => holes.some((h) => h.kind === 'chasm' && Math.abs(x - h.x) < h.w / 2 + pad && Math.abs(z - h.z) < h.d / 2 + pad);
+  state.pickups = state.pickups.filter((k) => {
+    if (!inHole(k.x, k.z, 0.5)) return true;
+    if (!k.pad) return false;
+    // Out across the tear onto its own side, past the rim.
+    const side = riftSide(r, k.x, k.z), d = riftDist(r, k.x, k.z);
+    const push = side * (r.half + 1.2) - d;
+    k.x = Math.round((k.x + r.nx * push) * 20) / 20 || 0;
+    k.z = Math.round((k.z + r.nz * push) * 20) / 20 || 0;
+    k.x = Math.max(-r.hx + 1, Math.min(r.hx - 1, k.x)); k.z = Math.max(-r.hz + 1, Math.min(r.hz - 1, k.z));
+    return true;
+  });
+}
+
+/** Swept-up check reaches back this many ticks of the funnel's run (a hitstop freezes the check, not the funnel). */
+const SWEEP_BACK = 12;
+/**
+ * The funnel sweeps up everyone it passes over (yusef: "if a player is in the tornado path, they
+ * die"). Its path was marked for TORNADO.warn seconds, so respawn protection and a Shield don't
+ * save you. A death by the map: -1 in Blitz, cause 'tornado'. Returns true if that ended the game.
+ */
+function tickTornado(state: GameState, cfg: Config): boolean {
+  const now = tornadoAt(state);
+  if (now.phase !== 'run' || !now.r) return false;
+  const r = now.r;
+  const back = Math.max(0, now.along - (SWEEP_BACK / cfg.tickRate) * r.speed);
+  for (const p of state.players) {
+    if (p.hp <= 0) continue;
+    // Distance from the bit of path the funnel swept since the last check.
+    const a = Math.max(back, Math.min(now.along, (p.x - r.x0) * r.ux + (p.z - r.z0) * r.uz));
+    const cx = r.x0 + r.ux * a, cz = r.z0 + r.uz * a;
+    const dx = p.x - cx, dz = p.z - cz, d = Math.sqrt(dx * dx + dz * dz);
+    if (d > r.kill) continue;
+    // Flung up and out the way it's turning.
+    const ox = d > 1e-6 ? dx / d : r.nx, oz = d > 1e-6 ? dz / d : r.nz;
+    p.shield = 0; p.invulnTicks = 0;
+    if (applyHit(state, p, p, false, ox, oz, cfg, cfg.knockback, p.hp, 'tornado')) return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------- Blitz
@@ -408,7 +478,8 @@ export function respawnPoint(state: GameState, id: number, cfg: Config = default
   const alive = state.players.filter((q) => q.id !== id && q.hp > 0 && !allies(state, q.id, id)); // teammates are no threat
   // 1v1: the start sides' axis (the duel spots sit at its two ends) and a third of the map along it.
   const a0 = state.arena.spawns[0], alongX = !a0 || Math.abs(a0.x) >= Math.abs(a0.z);
-  const middle = cfg.respawnMiddle && state.players.length === 2 ? (alongX ? state.arena.width : state.arena.depth) / 6 : 0;
+  const middle = cfg.respawnMiddle && state.players.length === 2 && !state.arena.rift ? (alongX ? state.arena.width : state.arena.depth) / 6 : 0;
+  const half = state.arena.rift && state.arena.map === TORNADO_MAP ? riftHalf(state, id) : 0;
   const safety = pts.map((r, i) => {
     let d = Infinity, seen = false;
     for (const q of alive) {
@@ -422,18 +493,46 @@ export function respawnPoint(state: GameState, id: number, cfg: Config = default
     // The Lab's creature, once it's out: never right next to it.
     const bst = state.beast;
     if (bst && beastLoose(state) && (r.x - bst.x) * (r.x - bst.x) + (r.z - bst.z) * (r.z - bst.z) < BEAST_AWAY * BEAST_AWAY) seen = true;
+    // The Old West tornado: never in its path or the chasm, and once it has torn the map, on the half this player belongs on.
+    const banned = (inTornadoPath(state, r.x, r.z, TORNADO.respawnPad * riftLine(state.arena).s))
+      || (!!half && riftSide(riftLine(state.arena), r.x, r.z) !== half);
     // The Mansion's zombies: not into their arms.
     if (state.horde?.z.some((z) => z.on && (r.x - z.x) * (r.x - z.x) + (r.z - z.z) * (r.z - z.z) < ZOMBIE_AWAY * ZOMBIE_AWAY)) seen = true;
     // 0: hidden and not close, 1: hidden but close, 2: in someone's sight. 1v1 (Config.respawnMiddle): within
     // each, a point in the middle third (between the two start sides) beats an outer one, so duels find each other.
     const safe = seen ? 2 : d < RESPAWN_NEAR * RESPAWN_NEAR ? 1 : 0;
-    const rank = middle ? safe * 2 + (Math.abs(alongX ? r.x : r.z) <= middle ? 0 : 1) : safe;
+    const rank = banned ? 9 : middle ? safe * 2 + (Math.abs(alongX ? r.x : r.z) <= middle ? 0 : 1) : safe;
     return { i, d, rank };
   });
   safety.sort((a, b) => a.rank - b.rank || b.d - a.d || a.i - b.i);
   const best = safety.filter((s) => s.rank === safety[0].rank);
   const pick = best[Math.floor(nextRandom(state) * Math.min(3, best.length))];
   return pts[pick.i];
+}
+
+/**
+ * Which half of the torn Old West a player comes back on (1 or -1). Two sides (a duel, or two
+ * teams): always their own start's half, so each side keeps its ground. More sides (a free-for-all):
+ * the half with fewer enemies standing on it, then fewer players, so nobody is left alone on an
+ * empty half for long and nobody piles in where everyone already is; an even split is a coin toss.
+ */
+function riftHalf(state: GameState, id: number): number {
+  const r = riftLine(state.arena);
+  if (sides(state).length === 2) {
+    const s = state.arena.spawns[spawnIndex(id, state)];
+    return s ? riftSide(r, s.x, s.z) : 1;
+  }
+  let a = 0, b = 0, na = 0, nb = 0;
+  for (const q of state.players) {
+    if (q.id === id || q.hp <= 0) continue;
+    const s = riftSide(r, q.x, q.z);
+    if (s > 0) na++; else nb++;
+    if (allies(state, q.id, id)) continue;
+    if (s > 0) a++; else b++;
+  }
+  if (a !== b) return a < b ? 1 : -1;
+  if (na !== nb) return na < nb ? 1 : -1;
+  return nextRandom(state) < 0.5 ? 1 : -1;
 }
 
 /**
