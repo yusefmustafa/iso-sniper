@@ -419,13 +419,14 @@ export class Hud {
       // Inviting, in one block at the top: the code to read out, then the link itself with its Copy button in one row.
       // The link is a read-only box (scrolls sideways when long; a tap selects all of it so it can be copied by hand).
       const shown = view.link ? view.link.replace(/^https?:\/\//, '') : '';
+      // The player count sits at the top: on the join code's row, or on its own when the room is full (no invite box).
+      const count = `<span class="player-count">${filled}/${MAX_PLAYERS} players</span>`;
       const invite = view.code && open > 0 ? `<div class="invite-box"><div class="code-row"><p class="eyebrow">Join code</p>
-          <p class="join-code">${escapeHtml(formatCode(view.code))}</p></div>
+          <p class="join-code">${escapeHtml(formatCode(view.code))}</p>${count}</div>
           ${view.link ? `<div class="link-row"><input class="link-url" readonly value="${escapeHtml(shown)}" aria-label="Invite link" spellcheck="false" />
-          ${btn('copy', view.copied ? 'Copied ✓' : this.shareLabel, true)}</div>` : ''}</div>` : '';
-      // One row under the seats: how many are in (X/6 players), and the host's Add a bot while there's room.
-      const openRow = `<div class="slot open-row"><span>${filled}/${MAX_PLAYERS} players</span>
-          ${open > 0 && view.isHost && view.hostFound ? '<button class="addbot" data-id="addbot">+ Add a bot</button>' : ''}</div>`;
+          ${btn('copy', view.copied ? 'Copied ✓' : this.shareLabel, true)}</div>` : ''}</div>` : `<p class="count-row">${count}</p>`;
+      // Under the seats: just the host's Add a bot button while there's room (no row around it).
+      const openRow = open > 0 && view.isHost && view.hostFound ? '<div class="addbot-row"><button class="addbot" data-id="addbot">+ Add a bot</button></div>' : '';
       // The lineup: everyone's character, with their name under it; yours has the color button.
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
       const cols = seated.map(({ s, i }) => `<div class="col" style="--c:${view.rules.teams ? teamHex(s.team ?? 0) : hex(PALETTE[s.color]?.hex ?? 0xffffff)}">
