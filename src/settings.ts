@@ -54,7 +54,9 @@ export interface Settings {
    */
   rollDirection: 'move' | 'cursor';
   /** Game rule: seconds after a roll before the next one (online, the host's pick). */
-  rollCooldown: '1' | '0.7' | '0.5';
+  rollCooldown: '1' | '0.85' | '0.7' | '0.5';
+  /** Game rule (dev test 2026-12-05): roll back-off, Smash-style dodge staling (Config.rollStale). */
+  rollBackoff: 'off' | 'mild' | 'strong';
   /** How well a bot added to an online room plays (and the sandbox's first default). */
   botLevel: 'easy' | 'normal' | 'hard';
   /** Dev: camera framing. 'equal': every screen shape sees the same arena area. 'wide': fixed height, wider screens see more (the old way). */
@@ -138,7 +140,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '12.9', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', hotLook: 'surge', streakTagAnim: 'reel',
+  rollCooldown: '0.7', rollBackoff: 'off', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -215,7 +217,7 @@ const choices: Choice<keyof Settings>[] = [
   {
     key: 'bodyStyle', label: 'Body', dev: true,
     hint: 'Look only. Vigil, Hawk and Raptor: an armored super-soldier in heavy powered armor (thick chest plate, big layered pauldrons, gauntlets, tassets, armored legs and boots over a dark ribbed undersuit) with a big helmet. Vigil: wide gold visor, heavy brow, vented mouth guard. Hawk: the sniper, a dark visor with a targeting optic built into the right side and a glowing ranging slit. Raptor: angular helmet, V-shaped chrome visor, center keel, swept cheek guards. Wraith, Marshal and Lancer: a lean marksman with a field soldier\'s kit and a full helmet whose dark visor covers the whole face (smooth helmet sides, no ear discs). Wraith: player-color suit under a slim plate carrier, belt and thigh holster, rounded helmet with a wraparound visor. Marshal: player-color field jacket with a high collar and pushed-up sleeves, pale chest plate and one big left pauldron, dark cargo pants; helmet with a brow brim, jaw guard and cheek plates. Lancer: the leanest, a glossy one-piece suit with black side panels, long gauntlets and knee-high boots; swept-back helmet with a crest and a tall visor. Ronin and Shade: a slim cyber ninja sniper (glossy black suit, thin steel plates, glowing seams, high collar). Ronin: one mirror-black faceplate over the whole face. Shade: a solid steel face with no visor, just two glowing eye slits. Specter, Warden and Titan: fully armored power suits with a full helmet (no face or hair). Specter: a sleek muscle suit with team-color muscle plates over a ribbed undersuit and a wraparound visor. Warden: a response trooper with layered chest and belly plates, stacked shoulder plates, a respirator helmet with a visor slit, a load belt and thigh rigs. Titan: a heavy frame with big shoulder blocks, chunky gauntlets and knee guards, skirt plates and a visor-band helmet. Vanguard, Ranger and Cyborg: a human cyber soldier (team-color field jacket, plate carrier, cargo pants, boots) with light augments. Vanguard: mask and glowing visor band, cyber forearm. Ranger: respirator and glowing goggles. Cyborg: metal jaw, one cyber eye, cyber arm. Heavy, Mech and Exo: armored sniper looks over the Tactical body (helmets, hard plates, no cloth). Heavy: thick chest and big boxy shoulders, wide visor slit. Mech: stepped shoulder blocks, pistons, one big glowing sniper lens. Exo: the plate carrier with an exoskeleton frame and a wraparound visor. Cyber: the hooded cyber sniper (layered armor in your color over a dark suit, hooded helmet with a glowing visor, a rangefinder that flips down when you aim, cloth tails, a glowing power cell). Tactical: the faceted mannequin with a plate carrier. Robot: the first white robot with color trim.',
-    options: [{ value: 'ronin', label: 'Ronin' }, { value: 'vigil', label: 'Vigil' }, { value: 'hawk', label: 'Hawk' }, { value: 'raptor', label: 'Raptor' }, { value: 'bulwark', label: 'Bulwark (new)' }, { value: 'vesper', label: 'Vesper (new)' }, { value: 'argus', label: 'Argus (new)' }, { value: 'wraith', label: 'Wraith' }, { value: 'marshal', label: 'Marshal' }, { value: 'lancer', label: 'Lancer' }, { value: 'tactical', label: 'Tactical' }, { value: 'shade', label: 'Shade' }, { value: 'specter', label: 'Specter' }, { value: 'warden', label: 'Warden' }, { value: 'titan', label: 'Titan' }, { value: 'vanguard', label: 'Vanguard' }, { value: 'ranger', label: 'Ranger' }, { value: 'cyborg', label: 'Cyborg' }, { value: 'heavy', label: 'Heavy' }, { value: 'mech', label: 'Mech' }, { value: 'exo', label: 'Exo' }, { value: 'cyber', label: 'Cyber (hooded)' }, { value: 'robot', label: 'Robot' }],
+    options: [{ value: 'ronin', label: 'Ronin' }, { value: 'vigil', label: 'Vigil' }, { value: 'hawk', label: 'Hawk' }, { value: 'raptor', label: 'Kestrel (raptor)' }, { value: 'bulwark', label: 'Condor (bulwark)' }, { value: 'vesper', label: 'Swift (vesper)' }, { value: 'argus', label: 'Argus' }, { value: 'wraith', label: 'Wraith' }, { value: 'marshal', label: 'Marshal' }, { value: 'lancer', label: 'Lancer' }, { value: 'tactical', label: 'Tactical' }, { value: 'shade', label: 'Shade' }, { value: 'specter', label: 'Specter' }, { value: 'warden', label: 'Warden' }, { value: 'titan', label: 'Titan' }, { value: 'vanguard', label: 'Vanguard' }, { value: 'ranger', label: 'Ranger' }, { value: 'cyborg', label: 'Cyborg' }, { value: 'heavy', label: 'Heavy' }, { value: 'mech', label: 'Mech' }, { value: 'exo', label: 'Exo' }, { value: 'cyber', label: 'Cyber (hooded)' }, { value: 'robot', label: 'Robot' }],
   },
   {
     key: 'rifleStyle', label: 'Rifle model', dev: true,
@@ -370,7 +372,12 @@ const choices: Choice<keyof Settings>[] = [
   {
     key: 'rollCooldown', label: 'Roll cooldown', dev: true,
     hint: 'Game rule. Time after a roll ends before you can roll again. A press up to 0.3 s early waits and goes off when it is ready.',
-    options: [{ value: '1', label: '1 s' }, { value: '0.7', label: '0.7 s' }, { value: '0.5', label: '0.5 s' }],
+    options: [{ value: '1', label: '1 s' }, { value: '0.85', label: '0.85 s' }, { value: '0.7', label: '0.7 s (now)' }, { value: '0.5', label: '0.5 s' }],
+  },
+  {
+    key: 'rollBackoff', label: 'Roll back-off', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). Test of a roll nerf, like Smash dodge staling. Each roll taken soon after the last goes up a level: a shorter roll (same speed) and a longer cooldown. A level wears off for each moment your roll sits ready and unused, so one roll per fight is never touched. Off (default) = today. Mild: -10% distance and x1.5 cooldown per level, up to 3 (cooldowns 0.7, 1.05, 1.6, 2.4 s); a level wears off per 0.6 s unused. Strong: -15% and x2, up to 2 (0.7, 1.4, 2.8 s); 1 s unused per level.',
+    options: [{ value: 'off', label: 'Off (now)' }, { value: 'mild', label: 'Mild' }, { value: 'strong', label: 'Strong' }],
   },
   {
     key: 'powerups', label: 'Power-ups in matches', dev: true,

@@ -38,6 +38,15 @@ export const config = {
   rollEarlyBuffer: 0.3, // a roll pressed up to this long before the cooldown ends goes off the moment it does
   rollEndSpeedFactor: 0.4, // speed at the very end of the roll, relative to peak (about walking speed)
   rollTowardCursor: 0, // 0 = roll where you move, 1 = always roll toward the aim/cursor
+  // Roll back-off (2026-12-05 test, off by default; F2 'Roll back-off'). Like Smash Ultimate's dodge
+  // staling: each roll that starts soon after the last one goes up a level (to rollStaleMax), and a
+  // staled roll is shorter (same speed) with a longer cooldown. One level wears off for every
+  // rollStaleWindow seconds the roll sits ready and unused, so one roll a fight is never touched.
+  rollStale: 0, // 1 = on
+  rollStaleMax: 3,
+  rollStaleWindow: 0.6, // seconds a ready roll goes unused per level that wears off
+  rollStaleDistance: 0.1, // a staled roll covers (1 - this x level) of rollDistance
+  rollStaleCooldown: 0.5, // a staled roll's cooldown is x (1 + this) per level (exponential back-off)
   kneelWindow: 0.25, // unused since the default Rail Shot was removed (2026-11-30)
 
   // Shooting

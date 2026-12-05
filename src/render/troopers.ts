@@ -7,10 +7,10 @@ import { curve } from './ninja';
  * Three more armored snipers to sit beside Raptor as free default skins (F2 'Body' while yusef picks).
  * Same paint rules as spartan.ts (deep satin player color, gunmetal secondary plates, dark ribbed
  * undersuit, thin glow seams), but each one has its own silhouette, armor proportions and helmet:
- *   bulwark: the anchor. Wide and heavy: a barrel torso, huge stacked round pauldrons, a tall gorget
+ *   bulwark (player-facing "Condor"): the anchor. Wide and heavy: a barrel torso, huge stacked round pauldrons, a tall gorget
  *            collar that rises around a low bucket helmet with a narrow visor slit under a heavy brow and a
  *            ribbed mouth grille, a kneeling plate on the left knee, big boots and gauntlets.
- *   vesper:  the stalker. Lean and long: narrow waist, small flat shoulder caps, segmented (lamellar)
+ *   vesper ("Swift"):  the stalker. Lean and long: narrow waist, small flat shoulder caps, segmented (lamellar)
  *            limbs and chest, a vertebra spine down the back, and a smooth swept-back helmet with a visor band
  *            in tinted player-color glass that wraps all the way around to the back.
  *   argus:   the spotter. Angular, faceted armor: tall slab pauldrons standing up past the shoulders, a
