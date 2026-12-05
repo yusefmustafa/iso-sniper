@@ -8,7 +8,7 @@ export const SKINS: { id: string; name: string; blurb: string }[] = [
   // Condor/Swift/Argus (bulwark/vesper/argus) were pulled from the Locker 2026-12-05 (no identity); bodies stay in F2.
   // The free lineup (yusef 2026-12-05). Ids are internal and never shown.
   { id: 'raptor', name: 'Recon', blurb: 'Armored marksman. Beak visor, a winged shoulder.' },
-  { id: 'static', name: 'Static', blurb: 'Netrunner sniper. Deep hood, cyber arms, a monocle optic.' },
+  { id: 'static', name: 'Cyber', blurb: 'Hooded street sniper. Holo eye, cyber arm, short cape.' },
   { id: 'bramble', name: 'Highlander', blurb: 'Cybernetic ghillie. One eye in the bushes.' },
   { id: 'hollow', name: 'Ghost', blurb: 'Wasteland gunfighter. Torn poncho, hard mask.' },
   { id: 'cowboy', name: 'Cowboy', blurb: 'Duster, spurs and a hat with a brim you could land a plane on.' },
