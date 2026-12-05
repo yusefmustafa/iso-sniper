@@ -12,6 +12,7 @@ import { hazardClock, hazardCue, laserDist, laserNow, roundTick } from './hazard
 import { HEIST_LASER } from './maps';
 import { inTornadoPath, riftDist, riftLine, riftSide, riftStage, TORNADO, TORNADO_MAP, tornadoAt, tornadoStart, tornArena, untorn, warnTicks } from './tornado';
 import { countKill, hotDashes, hotReload, hotRoll, hotRun, tickStorms, tickSurgers } from './hot';
+import { breakCover, coverInBlast, restoreCover } from './cover';
 import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
 import { emptyStats, powerupsOn, type SeriesState, MAP_IDS, MAX_PLAYERS, seriesGames, seriesWins, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type Rocket, type MoverDef } from './types';
 
@@ -122,6 +123,7 @@ export function resetRound(state: GameState, cfg: Config = defaultConfig) {
   // HP mode: whoever survived the round keeps their hot streak into the next one.
   state.players = state.players.map((p) => ({ ...newPlayer(p.id, state, p.dummy, cfg), streak: p.hp > 0 ? p.streak : 0 }));
   resetPickups(state, cfg); // HP mode: every round starts with a clean floor
+  restoreCover(state); // and every piece of cover the rockets blew up is back
   state.beast = undefined; // the Lab's creature is back in its tank (a new one is made on the first tick played)
   state.horde = undefined; // the Mansion's zombies: a fresh night
   // The Old West tornado: the ground is whole again and a new one comes (set on the first tick played).
@@ -338,6 +340,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
     state.horde ??= newHorde();
     if (tickHorde(state, cfg, hordeHooks(state, cfg))) return;
   }
+  if (state.coverBack && --state.coverBack <= 0) { restoreCover(state); state.events.push({ type: 'coverBroken', boxes: [], x: 0, z: 0 }); } // Practice: the blown-up cover is back
   if (state.phase === 'playing' && state.arena.map === TORNADO_MAP && !state.pool && !state.eight) {
     state.tornado ??= { at: tornadoStart(state) };
     if (tickTornado(state, cfg)) return;
@@ -1474,6 +1477,15 @@ function rocketBlast(state: GameState, r: Rocket, cfg: Config): boolean {
     if (dhypot(o.x - r.x, o.z - r.z) < R + attackRadius(o, hitRadius(o, cfg), cfg)) hits.push(o);
   }
   state.events.push({ type: 'rocketBlast', rocket: r.id, player: r.owner, x: r.x, z: r.z, dirX: r.dx, dirZ: r.dz, hits: hits.map((o) => o.id) });
+  // It blows apart every piece of cover it reaches (not walls or set pieces: sim/cover.ts), for the rest of the game.
+  if (cfg.rocketBreaks >= 0.5) {
+    const broken = coverInBlast(state, r.x, r.z, R);
+    if (broken.length) {
+      breakCover(state, broken);
+      state.events.push({ type: 'coverBroken', boxes: broken, x: r.x, z: r.z });
+      if (state.sandbox) state.coverBack = secToTicks(cfg.rocketCoverBack, cfg); // Practice: it comes back after a while
+    }
+  }
   let landed = false;
   state.sandbox?.targets?.forEach((tg, index) => {
     if (tg.down > 0) return;

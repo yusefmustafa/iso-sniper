@@ -319,6 +319,30 @@ export class RocketFx {
     }
   }
 
+  /** A piece of cover blown apart: chunks of it flung up and out, and a cloud of dust where it stood. */
+  shatter(b: { x: number; z: number; w: number; d: number; h: number }) {
+    const lite = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    const n = Math.min(lite ? 8 : 16, 4 + Math.round(b.w * b.d * 2));
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(this.chunkGeo, this.chunkMat);
+      const s = 0.12 + Math.random() * 0.22;
+      m.scale.set(s, s * (0.6 + Math.random() * 0.8), s);
+      m.position.set(b.x + (Math.random() - 0.5) * b.w, 0.2 + Math.random() * Math.min(1.6, b.h), b.z + (Math.random() - 0.5) * b.d);
+      const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 6;
+      this.push({ obj: m, mats: [this.chunkMat], life: 1.6, max: 1.6, peak: 1, vel: new THREE.Vector3(Math.cos(a) * sp, 3 + Math.random() * 6, Math.sin(a) * sp), gravity: 22, floor: true, spin: 6 + Math.random() * 10,
+        tick: (_f, k) => { if (k > 0.75) m.scale.multiplyScalar(0.92); } });
+    }
+    for (let i = 0; i < (lite ? 3 : 6); i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smoke, color: 0x8a847c, transparent: true, opacity: 0, depthWrite: false }));
+      s.position.set(b.x + (Math.random() - 0.5) * b.w, 0.4 + Math.random() * 0.8, b.z + (Math.random() - 0.5) * b.d);
+      const life = 1.4 + Math.random() * 0.8;
+      this.push({ obj: s, mats: [s.material], life, max: life, peak: 0.6, vel: new THREE.Vector3((Math.random() - 0.5) * 1.5, 0.5, (Math.random() - 0.5) * 1.5), tick: (f, k) => {
+        s.scale.setScalar(1.2 + 2 * k);
+        f.mats[0].opacity = 0.6 * Math.min(1, k * 8) * (1 - k);
+      } });
+    }
+  }
+
   /** One rocket in flight and one blast, so the shaders compile behind the loading screen. `clear` takes it all away again. */
   warm(arena: Arena) {
     this.add({ id: -7, owner: 0, ox: 0, oz: 0, x: 1, z: 0, dx: 1, dz: 0, left: 5 });

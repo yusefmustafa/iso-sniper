@@ -234,3 +234,42 @@ describe('Old West tornado: online', () => {
     }, 60_000);
   }
 });
+
+describe('Old West tornado + rockets blowing up cover', () => {
+  it('cover broken before or after the tear stays broken, the tear stays torn, and a new game brings both back', async () => {
+    const { breakCover, coverInBlast, pristine, restoreCover } = await import('../src/sim/cover');
+    const g = west();
+    const base = g.arena;
+    const all = riftSlices(base).length;
+    const fixed = base.moverBase ?? base.boxes.length;
+    // A box the tornado keeps and one it takes.
+    const keep = base.boxes.findIndex((b, i) => i < fixed && coverFate(base, b) < 0 && !['tank', 'pillar', 'column', 'container', 'trailer'].includes(b.kind ?? ''));
+    const taken = base.boxes.findIndex((b, i) => i < fixed && coverFate(base, b) >= 0);
+    expect(keep).toBeGreaterThanOrEqual(0);
+    expect(taken).toBeGreaterThanOrEqual(0);
+    // Break `keep` before the tear, then tear all the way.
+    breakCover(g, [keep]);
+    g.arena = tornArena(g.arena, all);
+    expect(g.arena.boxes).not.toContain(base.boxes[keep]);
+    expect(pristine(g.arena)).toBe(base);
+    // The torn-away box can't be blown up again; breaking more keeps the tear.
+    const tb = base.boxes[taken];
+    expect(coverInBlast(g, tb.x, tb.z, 0.5)).not.toContain(taken);
+    const other = base.boxes.findIndex((b, i) => i < fixed && i !== keep && coverFate(base, b) < 0 && !['tank', 'pillar', 'column', 'container', 'trailer'].includes(b.kind ?? ''));
+    breakCover(g, [other]);
+    expect(g.arena.rift?.stage).toBe(all);
+    expect(g.arena.holes?.some((h) => h.kind === 'chasm')).toBe(true);
+    expect(g.arena.boxes).not.toContain(base.boxes[other]);
+    expect(g.arena.boxes).not.toContain(tb);
+    // Practice-style restore keeps the tear; a new game is whole.
+    restoreCover(g);
+    expect(g.arena.rift?.stage).toBe(all);
+    expect(g.arena.boxes).toContain(base.boxes[keep]);
+    expect(g.arena.boxes).not.toContain(tb);
+    breakCover(g, [keep]);
+    resetRound(g);
+    expect(g.arena.boxes).toEqual(base.boxes);
+    expect(g.arena.rift).toBeUndefined();
+    expect(g.broken).toBeUndefined();
+  });
+});

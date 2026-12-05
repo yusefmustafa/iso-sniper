@@ -26,14 +26,36 @@ const TMP = path.join(__dirname, '..', 'raw-clips', 'rocket-frames');
   await page.goto(process.env.URL || 'http://localhost:5179/');
   await W(1500);
   await page.click('[data-id=practice]'); await W(500);
-  await page.evaluate(() => window.__snipe.practiceMap('range')); await W(2500);
+  const MAP = process.env.MAP || 'range';
+  await page.evaluate((m) => window.__snipe.practiceMap(m), MAP); await W(2500);
   await page.addStyleTag({ content: '.sandbox { display: none !important; }' });
-  await page.evaluate(() => { const s = window.__snipe.state; s.pickups.length = 0; const [p, q] = s.players; p.x = -7; p.z = 2; q.x = 2; q.z = -2.5; p.hp = 3; q.hp = 3; p.invulnTicks = q.invulnTicks = 0; p.rocketShots = 2; });
+  // COVER=1: stand 8 m from a breakable piece of cover with the dummy just behind it, and blow it up.
+  await page.evaluate((cover) => {
+    const s = window.__snipe.state; s.pickups.length = 0; const [p, q] = s.players;
+    p.x = -7; p.z = 2; q.x = 2; q.z = -2.5;
+    if (cover) {
+      const a = s.arena, n = a.moverBase ?? a.boxes.length;
+      const ok = (x, z) => Math.abs(x) < a.width / 2 - 1.5 && Math.abs(z) < a.depth / 2 - 1.5 && !a.boxes.some((b) => Math.abs(x - b.x) < b.w / 2 + 0.7 && Math.abs(z - b.z) < b.d / 2 + 0.7);
+      const built = ['tank', 'pillar', 'column', 'torii', 'bell', 'container', 'claim', 'deposit', 'trailer'];
+      let best = null;
+      for (let i = 0; i < n; i++) {
+        const b = a.boxes[i];
+        if (built.includes(b.kind) || b.w * b.d > 5) continue;
+        const sx = b.x - 8, ex = b.x + b.w / 2 + 1.2;
+        if (!ok(sx, b.z) || !ok(ex, b.z)) continue;
+        const d = Math.hypot(b.x, b.z);
+        if (!best || d < best.d) best = { b, d, sx, ex };
+      }
+      if (best) { p.x = best.sx; p.z = best.b.z; q.x = best.ex; q.z = best.b.z; }
+    }
+    p.hp = 3; q.hp = 3; p.invulnTicks = q.invulnTicks = 0; p.rocketShots = 2;
+  }, !!process.env.COVER);
   await W(800);
   const body = (i) => page.evaluate((i) => { const r = document.querySelectorAll('.nametag')[i].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height + 60 }; }, i);
   const me = await body(0), d = await body(1);
   const c = { x: (me.x + d.x) / 2, y: (me.y + d.y) / 2 };
   crop = { x: Math.round(Math.min(Math.max(c.x - 480, 0), 320)), y: Math.round(Math.min(Math.max(c.y - 270, 0), 180)), width: 960, height: 540 };
+  if (process.env.COVER) { await page.evaluate(() => { const s = window.__snipe.state; const [p, q] = s.players; window.__aim = window.__snipe.aimThrough(p.x, p.z, q.x, q.z); }); }
   await page.mouse.move(d.x, d.y + 10); await W(300);
   await W(300, true);
   await page.mouse.down(); await W(33, true); await page.mouse.up();

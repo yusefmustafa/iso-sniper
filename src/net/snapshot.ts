@@ -47,6 +47,7 @@ export function hashState(s: GameState): number {
   for (const k of s.strikes ?? []) nums.push(k.id, k.owner, k.x, k.z, k.ticks, k.total);
   nums.push(s.grenades.length);
   for (const g of s.grenades) nums.push(g.id, g.owner, g.ox, g.oz, g.tx, g.tz, g.ticks, g.total);
+  nums.push(s.broken?.length ?? 0, ...(s.broken ?? []), s.coverBack ?? 0);
   nums.push(s.rockets.length);
   for (const r of s.rockets) nums.push(r.id, r.owner, r.ox, r.oz, r.x, r.z, r.dx, r.dz, r.left);
   const b = s.beast;
