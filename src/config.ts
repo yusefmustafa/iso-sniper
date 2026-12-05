@@ -127,6 +127,10 @@ export const config = {
   rocketBoltTime: 0.7, // reload between the two rockets
   rocketKnockback: 3.2, // meters a survivor (Shield, respawn protection) is thrown
   rocketSelf: 1, // 1 = your own blast kills you too (it is a point off in Blitz), 0 = owner immune like grenades
+  rocketShoveRange: 3.5, // past the kill ring, this many more meters of blast throw enemies back (yusef 2026-12-05: "knock back enemies")
+  rocketShove: 4.5, // meters someone right at the kill ring's edge is thrown, fading to a third of it at the far edge
+  rocketShoveStun: 0.25, // seconds a thrown player is staggered (no aim, move or shot; Aim is cancelled)
+  rocketShoveCredit: 2, // seconds after a throw in which a map death (a train, the laser, traffic...) is the thrower's kill
   ricochetShots: 3, // Ricochet: this many rifle shots bounce off walls and cover (angle in = angle out)...
   ricochetBounces: 2, // ...each up to this many times (1 until 2026-12-02, yusef)
   tripwireShots: 1, // Tripwire: this many rifle shots string a wire
