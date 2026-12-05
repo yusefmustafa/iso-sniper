@@ -37,12 +37,10 @@ const base = process.env.URL || 'http://localhost:5173/';
   await b.fill('input.name', 'Blue Hawk');
   await b.click('button[data-id=rename]');
   await a.waitForFunction(() => window.__iso.lobby.kind === 'room' && window.__iso.lobby.slots[1]?.name === 'Blue Hawk', null, { timeout: 30000 });
-  if (await a.isEnabled('button[data-id=start]')) throw new Error('start enabled before the guest is ready');
-  if (await a.$('button[data-id=ready]')) throw new Error('the host should have no Ready button');
-  await b.waitForSelector('button[data-id=ready]', { timeout: 30000 });
-  await b.click('button[data-id=ready]');
+  // No ready-up: Start lights as soon as the guest is in and connected, and nobody has a Ready button.
+  if (await a.$('button[data-id=ready]') || await b.$('button[data-id=ready]')) throw new Error('there should be no Ready button');
   await a.waitForFunction(() => !document.querySelector('button[data-id=start]').disabled, null, { timeout: 10000 });
-  await shot(a, '4-room-ready');
+  await shot(a, '4-room');
   await a.click('button[data-id=start]');
   const mode = (p) => p.evaluate(() => window.__iso.mode);
   for (let i = 0; i < 120 && ((await mode(a)) !== 'online' || (await mode(b)) !== 'online'); i++) await a.waitForTimeout(250);
