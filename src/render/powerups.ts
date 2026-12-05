@@ -6,7 +6,7 @@ import { drawPad, PAD_CANVAS_M, PAD_PX, type PadLook } from './padLooks';
 import { buildLauncher } from './character';
 import { settings } from '../settings';
 import { badgeCanvas, bubbleIconCanvas, nameCanvas, POWERUP_COLORS, sparkleCanvas } from './powerIcons';
-import { uiFontReady } from './uiFont';
+import { UI_FONT, uiFontReady } from './uiFont';
 
 /**
  * Power-ups in the world: the bubbles on the floor, the practice section's floor marking,
@@ -44,7 +44,7 @@ const WHITE = new THREE.Color(0xffffff);
  * cover. A dark disc with a white rim and four ticks; while its countdown runs a white arc sweeps
  * round it and the disc lights up, then flashes as the power-up appears.
  */
-interface PadView { group: THREE.Group; disc: THREE.Mesh; rim: THREE.Mesh; ticks: THREE.Mesh; arc: THREE.Mesh; arcBack: THREE.Mesh; fill: THREE.Mesh; was: boolean; plate: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; drawn: string }
+interface PadView { group: THREE.Group; disc: THREE.Mesh; rim: THREE.Mesh; ticks: THREE.Mesh; arc: THREE.Mesh; arcBack: THREE.Mesh; fill: THREE.Mesh; was: boolean; plate: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; drawn: string; box: THREE.Group; boxFace: THREE.MeshBasicMaterial; boxEdge: THREE.LineBasicMaterial; boxMark: THREE.SpriteMaterial }
 const PAD_R = 1.05; // the pad's radius on the floor (a power-up's pickup reach is ~0.95 m)
 const PAD_Y = 0.035;
 const ARC_SEGS = 64;
@@ -127,6 +127,21 @@ export class PowerupFx {
     })();
     const arcGeo = flat(new THREE.RingGeometry(PAD_R + 0.06, PAD_R + 0.26, ARC_SEGS, 1, Math.PI / 2, -Math.PI * 2)); // from the top of the screen, clockwise
     const fillGeo = flat(new THREE.CircleGeometry(PAD_R - 0.1, 48));
+    const boxGeo = new THREE.BoxGeometry(0.92, 0.92, 0.92);
+    const boxEdgeGeo = new THREE.EdgesGeometry(boxGeo);
+    const markCanvas = document.createElement('canvas');
+    markCanvas.width = markCanvas.height = 128;
+    const drawMark = () => {
+      const mg = markCanvas.getContext('2d')!;
+      mg.clearRect(0, 0, 128, 128);
+      mg.font = `700 120px ${UI_FONT}`; mg.textAlign = 'center'; mg.textBaseline = 'middle';
+      mg.lineWidth = 10; mg.strokeStyle = 'rgba(0,0,0,0.7)'; mg.strokeText('?', 64, 70);
+      mg.fillStyle = '#ffffff'; mg.fillText('?', 64, 70);
+    };
+    drawMark();
+    const markTex = new THREE.CanvasTexture(markCanvas);
+    markTex.colorSpace = THREE.SRGBColorSpace;
+    void uiFontReady.then(() => { drawMark(); markTex.needsUpdate = true; });
     for (let i = 0; i < 2; i++) {
       const mat = (color: number, opacity: number, additive = false) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, ...(additive ? { blending: THREE.AdditiveBlending } : {}) });
       const disc = new THREE.Mesh(discGeo, mat(0x0b0b0d, 0.55));
@@ -146,11 +161,25 @@ export class PowerupFx {
         new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
       plate.position.y = PAD_Y + 0.004;
       plate.renderOrder = -2;
+      // Look F: a "?" item container floating over the pad: see-through red glass, white edges, a
+      // white "?" inside. A hologram, not a crate: you see through it and it never blocks anything.
+      const boxFace = new THREE.MeshBasicMaterial({ color: 0xe0262b, transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+      const boxEdge = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, toneMapped: false });
+      const boxMark = new THREE.SpriteMaterial({ map: markTex, transparent: true, depthWrite: false, toneMapped: false });
+      const box = new THREE.Group();
+      const cube = new THREE.Mesh(boxGeo, boxFace);
+      const edges = new THREE.LineSegments(boxEdgeGeo, boxEdge);
+      const mark = new THREE.Sprite(boxMark);
+      mark.scale.setScalar(0.85); mark.renderOrder = 2;
+      const spin = new THREE.Group();
+      spin.add(cube, edges);
+      box.add(spin, mark);
+      box.visible = false;
       const group = new THREE.Group();
-      group.add(disc, fill, rim, ticks, arcBack, arc, plate);
+      group.add(disc, fill, rim, ticks, arcBack, arc, plate, box);
       group.visible = false;
       scene.add(group);
-      this.pads.push({ group, disc, rim, ticks, arc, arcBack, fill, was: false, plate, canvas, tex, drawn: '' });
+      this.pads.push({ group, disc, rim, ticks, arc, arcBack, fill, was: false, plate, canvas, tex, drawn: '', box, boxFace, boxEdge, boxMark });
     }
     // One dropped launcher per player, reused.
     for (let i = 0; i < 4; i++) {
@@ -470,6 +499,19 @@ export class PowerupFx {
       v.fill.visible = scope;
       if (!scope) v.arc.visible = v.arcBack.visible = false;
       v.plate.visible = !scope;
+      // Look F's container: faint while the pad waits, it fills in over the countdown, and it's
+      // gone once the power-up is there (the power-up's own badge shows what it is).
+      v.box.visible = look === 'mystery' && !held;
+      if (v.box.visible) {
+        const on = counting ? 0.45 + 0.55 * t : 0.4;
+        const flick = counting && t < 0.9 ? (Math.sin(this.time * 41 + i) > 0.7 ? 0.6 : 1) : 1; // a hologram's flicker
+        v.box.position.y = BADGE_Y + Math.sin(this.time * 2.2 + i) * 0.07 + (counting ? 0 : -0.15);
+        v.box.children[0].rotation.set(0.35, this.time * (counting ? 1.2 + 2.5 * t : 0.6), 0.2);
+        v.box.scale.setScalar((counting ? 0.75 + 0.25 * t + 0.06 * beat : 0.75));
+        v.boxFace.opacity = 0.3 * on * flick;
+        v.boxEdge.opacity = 0.95 * on * flick;
+        v.boxMark.opacity = Math.min(1, 0.35 + on) * flick;
+      }
       if (!scope) {
         const secsLeft = Math.ceil(state.pickupClock / config.tickRate);
         const key = `${look}|${counting ? Math.round(t * 120) : -1}|${Math.round(beat * 10)}|${+held}|${counting ? 0 : Math.round(this.time * 8)}`;
