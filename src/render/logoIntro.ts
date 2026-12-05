@@ -10,8 +10,8 @@
 // where it starts muted, a click mid-intro brings the rest of its beats in.
 
 // Skip (yusef 2026-12-05): any click, tap, key or controller button ends the intro at once, with no on-screen hint.
-// It lands exactly where the intro's own end does (the logo glides into the card, the menu fades in, the menu music is
-// already playing under it); only the intro's sound effects still ringing are faded out.
+// It cuts straight to the finished menu (yusef 2026-12-05: no glide or fade-in, just the UI); the menu music keeps
+// playing, and the intro's sound effects still ringing are faded out.
 
 import { INTRO_FRAME, LOGO_VIEWBOX, logoSvg } from './logo';
 import { INTRO_CUES } from './audio';
@@ -61,7 +61,7 @@ export function noMediaChrome(v: HTMLVideoElement) {
   v.tabIndex = -1;
 }
 
-export function playLogoIntro(wrap: HTMLElement, done: () => void) {
+export function playLogoIntro(wrap: HTMLElement, done: (skipped: boolean) => void) {
   let finished = false;
   // The live layer: starts at the intro's first frame (nothing shown yet), then follows the video's clock.
   const tmp = document.createElement('div');
@@ -87,13 +87,13 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   noMediaChrome(video);
   if (!early) video.src = SRC;
   let unlisten = () => {};
-  const finish = () => {
+  const finish = (skipped = false) => {
     if (finished) return;
     finished = true;
     unlisten();
     canvas.remove(); video.remove(); overlay.remove();
     video.removeAttribute('src'); video.load();
-    done();
+    done(skipped);
   };
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
   if (!gl || video.error) { finish(); return; }
@@ -141,10 +141,10 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
     if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); else requestAnimationFrame(loop);
   };
   video.addEventListener('ended', () => { draw(); finish(); }, { once: true });
-  video.addEventListener('error', finish, { once: true });
+  video.addEventListener('error', () => finish(), { once: true });
   // The menu re-renders around the logo by moving its node, and taking a video out of the page pauses it: carry on.
-  video.addEventListener('pause', () => { if (!finished && !video.ended && video.currentTime > 0) setTimeout(() => { if (!finished) video.play().catch(finish); }, 0); });
-  unlisten = listenForSkip(() => { if (finished) return; audio?.stop(); finish(); });
+  video.addEventListener('pause', () => { if (!finished && !video.ended && video.currentTime > 0) setTimeout(() => { if (!finished) video.play().catch(() => finish()); }, 0); });
+  unlisten = listenForSkip(() => { if (finished) return; audio?.stop(); finish(true); });
   wrap.prepend(canvas);
   wrap.append(overlay, video);
   seek(0);
@@ -152,9 +152,9 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   // give-up clock only runs from the play() call, so a page busy booting (and firing timers late) doesn't skip it.
   const start = () => setTimeout(() => {
     if (finished) return;
-    const skip = setTimeout(finish, GIVE_UP_MS);
+    const skip = setTimeout(() => finish(), GIVE_UP_MS);
     audio?.starting();
-    video.play().then(() => { clearTimeout(skip); loop(); }, finish);
+    video.play().then(() => { clearTimeout(skip); loop(); }, () => finish());
   }, START_DELAY_MS);
   void audio?.ready(); // ask the browser now whether it allows sound without a click
   start();
