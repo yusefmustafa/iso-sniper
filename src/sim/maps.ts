@@ -621,6 +621,10 @@ const TRAIN: MapDef = {
     { x: 12.2, z: -4.6, w: 2.6, d: 1.6, h: 1.7, kind: 'crate2' },
   ]),
   holes: holesFrom(trainWalk, TRAIN_W, TRAIN_D),
+  // The trains run on past both ends of the arena, so its edges are invisible walls. Those stopped
+  // shots (yusef 2026-12-05: at the right end, Aiming at someone on the other train put the laser into
+  // that train's side): the arena edge is open air here, so only cover and range stop a shot.
+  openEdges: true,
   duel: [{ x: -16.6, z: -5.4, aim: 0 }, { x: 16.6, z: 5.4, aim: Math.PI }],
   corners: [{ x: -5.2, z: 3.3 }, { x: 5.2, z: -3.3 }, { x: 16.6, z: -5.7 }, { x: -16.6, z: 5.7 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16.6, z: -5.4 }, { x: 16.6, z: -5.4 }, { x: -10.2, z: -2.6 }, { x: -4.6, z: -6.2 }, { x: 1.1, z: -2.6 }, { x: 9.6, z: -6.2 }, { x: 5, z: -4.4 }]),
