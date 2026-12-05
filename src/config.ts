@@ -156,8 +156,11 @@ export const config = {
   stormJitter: 1.8, // ...plus up to this much more (leaning short): one every ~2.2-4 s, about 2.8 s
   stormDouble: 0.25, // chance a strike comes as two at once
   stormWarn: 0.7, // a strike shows its mark on the floor about this long (x0.75-1.35) before it hits (time to dodge)
-  stormMin: 2.5, // it lands at least this far from the Storm Surger...
-  stormSpread: 9, // ...and at most this far
+  // yusef 2026-12-05 (later): aim it. A strike goes to the spot inside the radius nearest the closest
+  // enemy (on them when they're in range, at the edge toward them when not), scattered a little.
+  stormSpread: 9, // the radius round the Storm Surger it can land in
+  stormScatter: 1.2, // it lands up to this far off that spot (still inside the radius)
+  stormMin: 2.5, // with no enemy standing: a random spot this far or more from them (up to stormSpread)
   stormRadius: 1.5, // anyone (but the caller and their team) within this of the strike dies
   stormKnock: 1.2, // meters of push away from the strike
   hotRoll: 0.08, // the roll (same distance) and its cooldown are 8% quicker per tier

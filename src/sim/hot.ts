@@ -79,9 +79,9 @@ export function tickStorms(state: GameState, cfg: Config, kill: (owner: PlayerSt
 }
 
 /**
- * Tier 3 (lightning, yusef 2026-12-05): the storm strikes intermittently at random spots in a big ring
- * round the Storm Surger (stormMin to stormSpread away), on an irregular timer, now and then two at once.
- * Not aimed at anyone and not tied to dashing; a strike kills whoever it catches (never them or their team).
+ * Tier 3 (lightning, yusef 2026-12-05): the storm strikes intermittently round the Storm Surger, on an
+ * irregular timer, now and then two at once, at the spot inside stormSpread nearest the closest enemy
+ * (scattered a little). Not tied to dashing; a strike kills whoever it catches (never them or their team).
  */
 export function tickSurgers(state: GameState, cfg: Config) {
   for (const p of state.players) {
@@ -98,12 +98,30 @@ export function tickSurgers(state: GameState, cfg: Config) {
 
 function callStrike(state: GameState, p: PlayerState, cfg: Config) {
   const list = (state.strikes ??= []);
-  // Anywhere in the ring round them (area-even: sqrt), kept on the floor.
-  const a = nextRandom(state) * Math.PI * 2;
-  const lo = cfg.stormMin * cfg.stormMin, hi = cfg.stormSpread * cfg.stormSpread;
-  const r = Math.sqrt(lo + nextRandom(state) * (hi - lo));
+  // Aimed (yusef 2026-12-05): the spot inside the radius nearest the closest enemy standing.
+  let at: PlayerState | null = null, best = Infinity;
+  for (const q of state.players) {
+    if (q.hp <= 0 || q.id === p.id || allies(state, p.id, q.id)) continue;
+    const d = dhypot(q.x - p.x, q.z - p.z);
+    if (d < best) { best = d; at = q; }
+  }
+  let x: number, z: number;
+  const a = nextRandom(state) * Math.PI * 2, u = nextRandom(state);
+  if (at) {
+    const k = best > cfg.stormSpread ? cfg.stormSpread / best : 1;
+    // Scattered a little round that spot (area-even), then kept inside the radius.
+    const s = Math.sqrt(u) * cfg.stormScatter;
+    x = p.x + (at.x - p.x) * k + dcos(a) * s; z = p.z + (at.z - p.z) * k + dsin(a) * s;
+    const d = dhypot(x - p.x, z - p.z);
+    if (d > cfg.stormSpread) { x = p.x + ((x - p.x) * cfg.stormSpread) / d; z = p.z + ((z - p.z) * cfg.stormSpread) / d; }
+  } else {
+    // Nobody to aim at: anywhere in the ring round them (area-even).
+    const lo = cfg.stormMin * cfg.stormMin, hi = cfg.stormSpread * cfg.stormSpread;
+    const r = Math.sqrt(lo + u * (hi - lo));
+    x = p.x + dcos(a) * r; z = p.z + dsin(a) * r;
+  }
   const hw = state.arena.width / 2 - 0.8, hd = state.arena.depth / 2 - 0.8;
-  const x = Math.max(-hw, Math.min(hw, p.x + dcos(a) * r)), z = Math.max(-hd, Math.min(hd, p.z + dsin(a) * r));
+  x = Math.max(-hw, Math.min(hw, x)); z = Math.max(-hd, Math.min(hd, z));
   const warn = Math.max(1, ticks(cfg.stormWarn * (0.75 + 0.6 * nextRandom(state)), cfg));
   const id = state.nextPickupId++;
   list.push({ id, owner: p.id, x, z, ticks: warn, total: warn });

@@ -167,7 +167,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
     streakTask(tiers[1], tiers[0]),
     { section: 1, card: true, title: HOT_NAMES[2], text: { kbm: `${tiers[1]} in a row. Your roll is now a Phase dash. Space to dash.`, pad: `${tiers[1]} in a row. Your roll is now a Phase dash. A to dash.`, touch: `${tiers[1]} in a row. Your roll is now a Phase dash. ROLL to dash.` } },
     streakTask(tiers[2], tiers[1]),
-    { section: 1, card: true, title: HOT_NAMES[3], text: `${tiers[2]} in a row. Lightning now strikes around you every few seconds.` },
+    { section: 1, card: true, title: HOT_NAMES[3], text: `${tiers[2]} in a row. Lightning now strikes near your closest enemy every few seconds.` },
     // The top reward, seen for real: since yusef 2026-12-05 it strikes on its own round you (no dash), so watch it land.
     { section: 1, title: 'Watch the lightning', text: 'Marks show where it will hit. It never hits you.',
       watch: keepStreak(tiers[2]),
