@@ -278,9 +278,9 @@ describe('the Lab creature, tuned (yusef 2026-12-02)', () => {
 });
 
 describe('the Lab creature, bigger and pukier (yusef 2026-12-02 evening)', () => {
-  it('is 30% bigger and 10% slower than before', () => {
+  it('is 30% bigger than before, and even enraged slower than a sprint', () => {
     expect(BEAST.body).toBeCloseTo(0.85 * 1.3, 1);
-    expect(BEAST.speed).toBeCloseTo(4.5, 5);
+    expect(BEAST.speed * BEAST.rageSpeed).toBeLessThan(config.sprintSpeed * 0.7);
   });
   it('spends more time spitting acid than running', () => {
     const g = createSandbox(3, config, true, 'lab');

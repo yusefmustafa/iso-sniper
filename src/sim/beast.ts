@@ -30,18 +30,20 @@ import type { BeastState, GameState, PlayerState } from './types';
 export const BEAST = {
   radius: 0.7, // against cover and walls (it squeezes through any walkway)
   body: 1.1, // what touches players and stops shots (30% bigger, yusef 2026-12-02 evening)
-  speed: 4.5, // m/s: walk 4.7, sprint 9.5 (was 6, then 5; yusef 2026-12-02: a bit overpowered, then 10% slower)
+  speed: 5, // m/s (5.75 enraged): was 4.5 until the boss got harder (yusef 2026-12-05); walk 4.7, sprint 9.5 (was 6, then 5; yusef 2026-12-02: a bit overpowered, then 10% slower)
   crackTime: 2.5, // the glass going, before it gets out
   leapTime: 0.45, // out over the tank's rim
   retarget: 1, // seconds between picks of who to hunt
   // The pounce (yusef 2026-12-05: "hurls itself towards players"): a crouch with its landing ring on the
   // floor following you, then a flight to where the ring was, and a slam that kills inside the ring.
-  pounceMin: 3.5, pounceRange: 13, pounceWindup: 0.75, pounceTime: 0.6, pounceRadius: 1.7, pounceRecover: 0.7, pounceCooldown: 3.5, pounceLock: 0.3,
+  pounceMin: 3.5, pounceRange: 14, pounceWindup: 0.7, pounceTime: 0.6, pounceRadius: 1.8, pounceRecover: 0.55, pounceCooldown: 2.6, pounceLock: 0.3,
   // Spitting at everyone (yusef 2026-12-05): each heave sends one glob at every player in reach.
-  spitMin: 3, spitMax: 22, spitWindup: 0.6, spitVolley: 2, spitGap: 0.7, spitCooldown: 3.2, spitSlow: 1.4, // acid flies 1.4x as long as a grenade over the same distance
+  spitMin: 3, spitMax: 22, spitWindup: 0.6, spitVolley: 3, spitGap: 0.6, spitCooldown: 2.6, spitSlow: 1.4, // acid flies 1.4x as long as a grenade over the same distance
   // Health: a bullet 1, a grenade 2, a Rail Gun beam 3. hpPerPlayer for each player in the game: about
   // 45 s of the lobby shooting it (yusef 2026-12-05; tools/boss-ttk measures it with bots). Practice: one player.
-  hpPerPlayer: 16, hpPractice: 16,
+  // yusef 2026-12-05 playtest: harder but shorter ("went on too long" with him and a bot): 16 -> 11 per
+  // player, and it enrages at half health (rage: faster, attacks come rate x as often).
+  hpPerPlayer: 11, hpPractice: 11, rageSpeed: 1.15, rate: 0.7,
   // The swipe: starts when you're this close past its body, lands after the wind-up on everyone in
   // front of it (within reach past its body, inside the arc).
   swipeStart: 0.9, swipeReach: 1.5, swipeArc: (70 * Math.PI) / 180, swipeWindup: 0.4, swipeRecover: 0.45,
@@ -154,7 +156,7 @@ export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boo
     resolveCircle(state.arena, b, BEAST.radius);
     if (b.act === Act.Leap) { b.act = Act.None; return false; }
     // The slam: everyone inside the ring dies (a roll's i-frames dodge it).
-    b.act = Act.Recover; b.actTicks = T(BEAST.pounceRecover); b.chargeCd = T(BEAST.pounceCooldown); b.retarget = 0;
+    b.act = Act.Recover; b.actTicks = T(BEAST.pounceRecover); b.chargeCd = T(BEAST.pounceCooldown * rage(b)); b.retarget = 0;
     state.events.push({ type: 'beast', what: 'land', x: b.aimX, z: b.aimZ });
     for (const o of state.players) {
       if (!huntable(o) || hooks.dodging(o)) continue;
@@ -230,7 +232,7 @@ export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boo
         }
         state.events.push({ type: 'beast', what: 'spit', x: b.x + dcos(b.facing) * 1.2, z: b.z + dsin(b.facing) * 1.2 });
         b.act = Act.Recover; b.actTicks = T(0.3);
-        if (--b.volley <= 0) { b.volley = 0; b.spitCd = T(BEAST.spitCooldown); }
+        if (--b.volley <= 0) { b.volley = 0; b.spitCd = T(BEAST.spitCooldown * rage(b)); }
       }
       break;
     default: {
@@ -269,7 +271,7 @@ export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boo
       const mx = gx - b.x, mz = gz - b.z, ml = dhypot(mx, mz);
       if (ml > 1e-4) {
         b.facing = turn(b.facing, datan2(mz, mx), 0.2);
-        const v = Math.min(ml, BEAST.speed / cfg.tickRate);
+        const v = Math.min(ml, (BEAST.speed * (rage(b) < 1 ? BEAST.rageSpeed : 1)) / cfg.tickRate);
         b.x += (mx / ml) * v; b.z += (mz / ml) * v;
         resolveCircle(state.arena, b, BEAST.radius);
       }
@@ -287,6 +289,9 @@ export function tickBeast(state: GameState, cfg: Config, hooks: BeastHooks): boo
   }
   return false;
 }
+
+/** Enraged (under half health): its cooldowns times BEAST.rate, else 1. */
+export const rage = (b: BeastState) => (b.hpMax > 0 && b.hp * 2 < b.hpMax ? BEAST.rate : 1);
 
 /** The nearest player it can go for (alive, not protected), lowest slot on a tie. */
 function nearest(state: GameState, x: number, z: number): PlayerState | undefined {
@@ -323,7 +328,7 @@ export function rayToBeast(state: GameState, ox: number, oz: number, dx: number,
   return rayToCircle(ox, oz, dx, dz, b.x, b.z, BEAST.body);
 }
 
-/** Its health once out: hpPerPlayer for each player in the game (2p 32, 3p 48, 4p 64, 5p 80, 6p 96). */
+/** Its health once out: hpPerPlayer for each player in the game (2p 22, 3p 33, 4p 44, 5p 55, 6p 66). */
 export function beastHealth(state: GameState, cfg: Config): number {
   void cfg;
   if (state.sandbox) return BEAST.hpPractice;

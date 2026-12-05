@@ -1579,6 +1579,12 @@ body.vote-blank .results { background: radial-gradient(ellipse at 50% 40%, #1a0b
   pointer-events: none; background: linear-gradient(90deg, rgba(10,10,11,0.9) 70%, rgba(10,10,11,0)); border-left: calc(4px * var(--hs)) solid var(--red);
   padding: calc(8px * var(--hs)) calc(44px * var(--hs)) calc(8px * var(--hs)) calc(14px * var(--hs)); max-width: 60vw; }
 .boss-banner.in { transform: translateX(0); opacity: 1; visibility: visible; transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.2s ease; }
+/* Once it's in, the message blinks to grab you (yusef 2026-12-05: "slide it in and blink the message"):
+   the words flash 4 times, the red edge and the backing pulse with them, then it holds. */
+.boss-banner.in .bb-title, .boss-banner.in .bb-sub { animation: bb-blink 0.32s steps(1, end) 0.45s 4; }
+.boss-banner.in { animation: bb-pulse 0.32s steps(1, end) 0.45s 4; }
+@keyframes bb-blink { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes bb-pulse { 0% { border-left-color: var(--red-hi); background: linear-gradient(90deg, rgba(120,10,16,0.92) 70%, rgba(120,10,16,0)); } 50% { border-left-color: #fff; } }
 .boss-banner .bb-title { font-family: var(--tac-font); font-size: calc(26px * var(--hs)); line-height: 1; letter-spacing: 0.04em; color: var(--ink); white-space: nowrap; }
 .boss-banner .bb-new { color: var(--red-hi); }
 body.touchscreen .boss-banner .bb-title { font-size: 20px; }
@@ -1596,4 +1602,4 @@ body.touchscreen .boss-banner .bb-sub { font-size: 12px; }
 .boss-bar.low .bbar-fill { animation: bbar-low 0.3s steps(2) infinite; }
 @keyframes bbar-low { 50% { background: var(--red-hi); } }
 .boss-bar .bbar-notches { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), rgba(0,0,0,0.55) calc(10% - 2px) 10%); }
-@media (prefers-reduced-motion: reduce) { .boss-banner { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .boss-banner { transition: none; } .boss-banner.in, .boss-banner.in .bb-title, .boss-banner.in .bb-sub { animation: none; } }
