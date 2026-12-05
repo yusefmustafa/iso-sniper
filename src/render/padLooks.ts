@@ -4,21 +4,21 @@ import { UI_FONT } from './uiFont';
  * Looks for the power-up pads and their countdown (design jam, yusef 2026-12-05: the first pad was
  * "a bit plain" and read as a sniper scope). Each look is drawn flat on a canvas that lies on the
  * floor (render/powerups.ts), so none of them can read as cover. F2 'Power-up pad look' flips
- * through them; 'scope' is the first look, kept as meshes in powerups.ts.
+ * through them; 'clock' (the grey circle) is the default, 'scope' is the first look, kept as meshes in powerups.ts.
  *
  * The canvas is PAD_CANVAS_M meters across; the pad itself is about PAD_R_M in radius, and the
  * extra room is for marks that start outside it (chevrons). Up on the canvas points away from the
  * camera, so numerals read upright.
  */
-export type PadLook = 'scope' | 'hex' | 'pips' | 'chevrons' | 'fill' | 'count' | 'mystery';
+export type PadLook = 'clock' | 'scope' | 'hex' | 'pips' | 'chevrons' | 'fill' | 'count';
 export const PAD_LOOKS: { value: PadLook; label: string }[] = [
-  { value: 'scope', label: 'Ring (now)' },
+  { value: 'clock', label: 'Grey circle fill (default)' },
+  { value: 'scope', label: 'Ring (first look)' },
   { value: 'hex', label: 'A: Hex segments' },
   { value: 'pips', label: 'B: Diamond + 3 pips' },
   { value: 'chevrons', label: 'C: Closing chevrons' },
   { value: 'fill', label: 'D: Charge fill' },
   { value: 'count', label: 'E: Floor numbers' },
-  { value: 'mystery', label: 'F: Circle + ? container' },
 ];
 
 export const PAD_CANVAS_M = 3.8;
@@ -35,6 +35,8 @@ export interface PadDraw {
   beat: number; // 0..1, a pulse as each second turns over
   held: boolean; // a power-up sits on it
   time: number; // seconds, for idle shimmer
+  next?: boolean; // the next power-up comes to this pad (its whole wait, not only the countdown)
+  whole?: number; // 0..1 over that whole wait
 }
 
 const DARK = 'rgba(8,8,10,0.74)';
@@ -190,20 +192,21 @@ export function drawPad(g: CanvasRenderingContext2D, look: PadLook, d: PadDraw) 
       } else if (spark) sparkle(g, R * 0.34, idle);
       break;
     }
-    case 'mystery': {
-      // yusef's idea (2026-12-05): a plain round pad with a "?" item container floating over it
-      // (the container is 3D, in powerups.ts). Over the countdown the pad fills from the middle out.
+    case 'clock': {
+      // yusef 2026-12-05 (the pick): a plain flat grey circle that fills round like a clock hand
+      // over the whole wait for this pad's next power-up; full, it becomes the power-up.
       const r = R * 0.98;
+      g.beginPath(); g.arc(C, C, r + 3, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(0,0,0,0.35)'; g.fill(); // a thin dark edge: reads on bright floors
       g.beginPath(); g.arc(C, C, r, 0, Math.PI * 2);
-      g.fillStyle = DARK; g.fill();
-      if (d.counting) {
-        g.beginPath(); g.arc(C, C, Math.max(1, r * (0.15 + 0.85 * d.t)), 0, Math.PI * 2);
-        g.fillStyle = dim(0.18 + 0.3 * d.t + 0.2 * d.beat); g.fill();
+      g.fillStyle = 'rgba(92,94,100,0.62)'; g.fill();
+      const f = d.held ? 1 : d.next ? d.whole ?? 0 : 0;
+      if (f > 0) {
+        g.beginPath(); g.moveTo(C, C);
+        g.arc(C, C, r, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2);
+        g.closePath();
+        g.fillStyle = d.held ? 'rgba(205,207,212,0.55)' : 'rgba(215,217,222,0.85)'; g.fill();
       }
-      g.beginPath(); g.arc(C, C, r, 0, Math.PI * 2);
-      inked(g, d.counting ? WHITE : dim(idle), d.counting ? 9 : 7);
-      g.beginPath(); g.arc(C, C, r * 0.72, 0, Math.PI * 2);
-      g.strokeStyle = 'rgba(224,38,43,0.85)'; g.lineWidth = 4; g.stroke(); // a thin red inner line: the game's red, black and white
       break;
     }
     case 'scope': break;

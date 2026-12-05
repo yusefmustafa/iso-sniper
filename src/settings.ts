@@ -119,7 +119,7 @@ export interface Settings {
   tripwireSnap: 'snap' | 'stay';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
-  padLook: PadLook;
+  padStyle: PadLook; // (was padLook: renamed 2026-12-05 so the grey circle default replaces saved jam picks)
   /** Dev (look only): name tags under the power-ups on the floor. */
   powerupNames: 'on' | 'off';
   /**
@@ -154,7 +154,7 @@ const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
-  powerupLook: 'badge', padLook: 'scope', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
+  powerupLook: 'badge', padStyle: 'clock', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
   try {
@@ -508,8 +508,8 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'badge', label: 'Badges' }, { value: 'bubble', label: 'Old bubbles' }],
   },
   {
-    key: 'padLook', label: 'Power-up pad look', dev: true,
-    hint: 'Look only (design jam, 2026-12-05). How the power-up pads and their 3 s countdown look. Ring: the first look. A: a hex plate whose six edges light up in turn. B: a diamond with three pips that go out 3, 2, 1. C: a square plate with four chevrons closing in. D: a plate that fills up like a charge bar. E: a hex plate with 3, 2, 1 painted big on it. F: a round pad with a see-through "?" item container floating over it that fills in over the countdown; the power-up is revealed when it appears.',
+    key: 'padStyle', label: 'Power-up pad look', dev: true,
+    hint: 'Look only (design jam, 2026-12-05). How the power-up pads and their countdown look. Grey circle (default, picked by yusef): a flat grey circle that fills round over the whole wait for its next power-up, which appears when it is full. Ring: the first look. A: a hex plate whose six edges light up in turn. B: a diamond with three pips that go out 3, 2, 1. C: a square plate with four chevrons closing in. D: a plate that fills up like a charge bar. E: a hex plate with 3, 2, 1 painted big on it.',
     options: PAD_LOOKS,
   },
   {
