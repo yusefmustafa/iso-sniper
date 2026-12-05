@@ -67,6 +67,21 @@ export function softClip(n = 2049, knee = 0.8, ceil = 0.98): Float32Array<ArrayB
   return c;
 }
 
+/**
+ * The Haunted Manor zombies' voices (yusef 2026-12-05: "actual arggghh sounds, not retro bit sounds").
+ * Real recorded vocals from artisticdude's "Zombies Sound Pack" (CC0), trimmed, levelled and cut to
+ * small mono MP3s: see src/assets/sfx/CREDITS.md. groan = shambling and climbing in, snarl = it raises
+ * its arms to swipe, death = it goes down.
+ */
+const ZOMBIE_VOICE_URLS = import.meta.glob('../assets/sfx/zombie/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+type VoiceKind = 'groan' | 'snarl' | 'death';
+/** Under the gunfire: a shot peaks near 1, these sit about 9-14 dB below it before distance falloff. */
+const VOICE_LEVEL: Record<VoiceKind, number> = { groan: 0.2, snarl: 0.3, death: 0.34 };
+/** A full hall of zombies is a few voices, not a wall of noise: at most this many at once... */
+const VOICES_AT_ONCE = 3;
+/** ...and at most this many of them idle groans (a snarl or a death always has room for itself). */
+const GROANS_AT_ONCE = 2;
+
 /** One sound's mix: where it is, how loud, and whether it's someone else's (a little darker). */
 interface Spot { pan: number; gain: number; theirs: boolean; offscreen: boolean }
 const CENTRE: Spot = { pan: 0, gain: 1, theirs: false, offscreen: false };
@@ -100,6 +115,13 @@ export class Sfx {
   private out: AudioNode | null = null;
   private rate = 1;
   private recent = new Map<string, number[]>();
+  private voices: Record<VoiceKind, AudioBuffer[]> = { groan: [], snarl: [], death: [] };
+  private lastVoice: Record<VoiceKind, number> = { groan: -1, snarl: -1, death: -1 };
+  private voicesPlaying = 0;
+  private groansPlaying = 0;
+  /** Seconds until each zombie slot's next idle groan. */
+  private moanIn: number[] = [];
+  private lastMoan = -1;
 
   constructor() {
     onAudioPrefs(() => { if (this.ctx && this.master) this.master.gain.setTargetAtTime(SFX_MASTER * sfxGain(), this.ctx.currentTime, 0.03); });
@@ -140,6 +162,72 @@ export class Sfx {
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    void this.loadVoices(ctx);
+  }
+
+  /** Fetch and decode the zombie voices (about 115 KB in all), quietly: a sound that isn't in yet just isn't played. */
+  private async loadVoices(ctx: BaseAudioContext) {
+    if (typeof fetch === 'undefined') return;
+    await Promise.all(Object.entries(ZOMBIE_VOICE_URLS).sort(([a], [b]) => a.localeCompare(b)).map(async ([path, url]) => {
+      const kind = (path.match(/(groan|snarl|death)-\d+\.mp3$/)?.[1] ?? '') as VoiceKind | '';
+      if (!kind) return;
+      try {
+        const buf = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+        if (this.ctx === ctx) this.voices[kind].push(buf);
+      } catch { /* offline tools, a blocked fetch: the zombie just stays quiet */ }
+    }));
+  }
+
+  /**
+   * One zombie vocal into the current bus: a random take (never the same one twice running), pitched
+   * 0-12% down at random so a crowd doesn't sound like one zombie on a loop. False if there was no room.
+   */
+  private voice(kind: VoiceKind, delay = 0): boolean {
+    const { ctx } = this;
+    const out = this.out ?? this.master;
+    const takes = this.voices[kind];
+    if (!ctx || !out || takes.length === 0) return false;
+    if (this.voicesPlaying >= VOICES_AT_ONCE) return false;
+    if (kind === 'groan' && this.groansPlaying >= GROANS_AT_ONCE) return false;
+    let i = Math.floor(Math.random() * takes.length);
+    if (takes.length > 1 && i === this.lastVoice[kind]) i = (i + 1 + Math.floor(Math.random() * (takes.length - 1))) % takes.length;
+    this.lastVoice[kind] = i;
+    const src = ctx.createBufferSource();
+    src.buffer = takes[i];
+    src.playbackRate.value = 0.88 + Math.random() * 0.12;
+    const g = ctx.createGain();
+    g.gain.value = VOICE_LEVEL[kind];
+    src.connect(g).connect(out);
+    this.voicesPlaying++;
+    if (kind === 'groan') this.groansPlaying++;
+    src.onended = () => { this.voicesPlaying--; if (kind === 'groan') this.groansPlaying--; };
+    src.start(ctx.currentTime + delay);
+    return true;
+  }
+
+  /**
+   * The Manor's idle groans, called every frame (there's no sim event for "a zombie is shambling about").
+   * Each zombie that's up and walking groans every 3.5-8.5 s, placed where it is like any other map sound,
+   * with the caps above and at least 0.6 s between any two, so a full hall murmurs rather than roars.
+   * `dt` 0 (countdown, round over) holds the timers.
+   */
+  moans(zombies: readonly { on: number; phase: number; act: number; x: number; z: number }[], dt: number, view: AudioView) {
+    if (sfxGain() === 0 || !this.running || !this.ctx || this.voices.groan.length === 0) return;
+    const now = this.ctx.currentTime;
+    zombies.forEach((z, i) => {
+      if (!z.on || z.phase !== 1) { this.moanIn[i] = 0.8 + Math.random() * 3; return; }
+      this.moanIn[i] = (this.moanIn[i] ?? 1 + Math.random() * 3) - dt;
+      if (this.moanIn[i] > 0 || z.act !== 0 /* ZAct.Walk: a swipe has its own snarl */) return;
+      this.moanIn[i] = 3.5 + Math.random() * 5;
+      if (now - this.lastMoan < 0.6) { this.moanIn[i] = 0.6 + Math.random(); return; }
+      const pl = view.place(z.x, z.z);
+      this.out = this.bus({ pan: pl.pan, gain: pl.near, theirs: true, offscreen: pl.offscreen }, 1);
+      try {
+        if (this.voice('groan')) this.lastMoan = now;
+      } finally {
+        this.out = null;
+      }
+    });
   }
 
   /** A bus for one sound, placed in the mix. */
@@ -882,19 +970,19 @@ export class Sfx {
           this.burst({ dur: 0.7, gain: 0.55, freq: 420, q: 0.4, type: 'lowpass', delay: 0.01 });
           break;
         case 'zombie':
-          // The Mansion's zombies: splintering boards, groans, a wet swipe, a thud.
+          // The Manor's zombies: splintering boards, real recorded groans and snarls (see voice()), a swipe, a thud.
           if (e.what === 'climb') {
             this.burst({ dur: 0.18, gain: 0.5, freq: 1200, q: 0.8, type: 'bandpass' }); // a board gives
-            this.tone({ freq: 110, to: 80, dur: 0.9, gain: 0.18, type: 'sawtooth', delay: 0.15 }); // a groan
+            this.voice('groan', 0.15); // and it groans its way over the sill
           } else if (e.what === 'claw') {
-            this.tone({ freq: 140, to: 95, dur: 0.5, gain: 0.2, type: 'sawtooth' });
+            this.voice('snarl'); // arms up: the tell before the swipe
           } else if (e.what === 'swipe') {
             this.burst({ dur: 0.14, gain: 0.35, freq: 1500, q: 0.8, type: 'bandpass' });
           } else if (e.what === 'hit') {
             this.burst({ dur: 0.08, gain: 0.35, freq: 600, q: 1, type: 'lowpass' });
           } else if (e.what === 'die') {
-            this.tone({ freq: 90, to: 50, dur: 0.6, gain: 0.25, type: 'sawtooth' });
-            this.burst({ dur: 0.3, gain: 0.4, freq: 300, q: 0.6, type: 'lowpass', delay: 0.25 }); // hits the floor
+            this.voice('death');
+            this.burst({ dur: 0.3, gain: 0.4, freq: 300, q: 0.6, type: 'lowpass', delay: 0.3 }); // hits the floor
           }
           break;
         case 'beast':
