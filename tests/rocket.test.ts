@@ -125,3 +125,22 @@ describe('Rocket Launcher', () => {
     expect(a.hashes).toEqual(b.hashes);
   });
 });
+
+describe('Rocket Launcher knockback', () => {
+  it('throws back enemies just outside the kill ring, staggers them and cancels Aim; farther ones are untouched', () => {
+    const g = duel(4);
+    const [, near, far, deep] = g.players;
+    // The rocket goes off at the aimed spot, ~8 m out along +x (x = 2.3).
+    near.x = 2.3; near.z = 4; // 4 m from the blast: past the 3 m ring, inside the push
+    far.x = 2.3; far.z = -9; // well outside
+    deep.x = 9; deep.z = 9;
+    run(g, 1, () => cmd({ fire: true, aim: 0, aimDist: 8 }));
+    const ev = run(g, 70, () => cmd({ aim: 0, aimDist: 8 }), cmd({ aim: Math.PI, ads: true }));
+    const sh = of(ev, 'shoved');
+    expect(sh.map((e) => e.player)).toEqual([1]);
+    expect(near.hp).toBe(3);
+    expect(near.z).toBeGreaterThan(5.5); // thrown away from the blast
+    expect(near.shovedBy).toBe(0);
+    expect(far.z).toBeCloseTo(-9, 0);
+  });
+});

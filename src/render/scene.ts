@@ -555,6 +555,11 @@ export class GameRenderer {
         this.spawnSparks(e.fromX, e.fromZ, 0xfff0d0, 8);
         this.spawnSparks(e.fromX - e.dirX * 1.1, e.fromZ - e.dirZ * 1.1, 0xc9ccd2, 10); // the backblast out the back of the tube
         this.addTrauma(0.25);
+      } else if (e.type === 'shoved') {
+        // Thrown back by a rocket's blast: a kick of dust where they were, a jolt.
+        const o = state.players[e.player];
+        if (o) { this.spawnSparks(o.x, o.z, 0xd8d0c4, 10); this.views[e.player].hitDir = { x: e.dirX, z: e.dirZ }; }
+        this.addTrauma(0.2);
       } else if (e.type === 'rocketBlast') {
         this.rockets.blast(e.x, e.z, e.dirX, e.dirZ, state.arena);
         this.spawnSparks(e.x, e.z, 0xffffff, 26);

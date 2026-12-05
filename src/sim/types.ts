@@ -83,6 +83,8 @@ export interface PlayerState {
   railWindTicks: number; // Rail Gun: >0 while the shot winds up after the press (it goes off when this reaches 0)
   rocketShots: number; // Rocket Launcher: rockets left (fired from a kneel with the tube on the shoulder)
   rocketQueued: number; // Rocket Launcher: 1 while a press waits for the tube to be shouldered (then it fires)
+  shovedBy: number; // who last blew this player back with a rocket (-1: nobody); a map death soon after is their kill
+  shovedTicks: number; // ticks left that a map death still counts as shovedBy's kill
   bloom: number; // hip spread right now in degrees (hipBloom): jumps up with speed, recovers over time
   streak: number; // kills in a row since this player last died (sim/hot.ts: 'hot' tiers)
   stormTicks: number; // tier 3: ticks until the next lightning strike around them (0 = not started)
@@ -326,6 +328,7 @@ export type SimEvent =
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number; rpg?: boolean } // the last grenade (or rocket: rpg) is spent, or the launcher was swapped for another gun power-up
   | { type: 'rocket'; rocket: number; player: number; fromX: number; fromZ: number; dirX: number; dirZ: number; dist: number } // a rocket leaves the tube (dist: where it would go off if nothing is in the way)
+  | { type: 'shoved'; player: number; by: number; dirX: number; dirZ: number; dist: number } // a rocket's blast threw this player back (outside its kill ring)
   | { type: 'rocketBlast'; rocket: number; player: number; x: number; z: number; dirX: number; dirZ: number; hits: number[] } // it went off (hits: everyone in the blast, the shooter too)
   | { type: 'grenade'; grenade: number; player: number; fromX: number; fromZ: number; toX: number; toZ: number; ticks: number } // a grenade is lobbed
   | { type: 'zombie'; what: 'climb' | 'in' | 'claw' | 'swipe' | 'maul' | 'hit' | 'die'; i: number; x: number; z: number; fromX?: number; fromZ?: number } // the Haunted Manor's zombies (sim/zombies.ts)
