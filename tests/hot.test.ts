@@ -92,49 +92,60 @@ describe('hot streak', () => {
     expect(g.players[0].rollCooldownTicks).toBe(T(config.rollCooldown / (1 + 2 * config.hotRoll)));
   });
 
-  it('tier 3: lightning strikes only on a dash, on the nearest enemy; they kill, never the caller or a teammate', () => {
+  // yusef 2026-12-05: the storm strikes now and then at random spots in a big ring round the Storm Surger.
+  it('tier 3: lightning strikes intermittently round the player, not on dashes; it kills, never the caller or a teammate', () => {
     const g = createGame({ seed: 9, players: 4, rules: blitz(4, { teams: 2, team: [0, 1, 0, 1] }) });
     play(g); lineUp(g);
-    // An enemy nearest the caller with a teammate of the caller right beside them; another enemy far off.
-    Object.assign(g.players[0], { x: -8, z: 0, streak: 9 });
-    Object.assign(g.players[1], { x: 0, z: 0 });
-    Object.assign(g.players[2], { x: 0.3, z: 0.3 });
-    Object.assign(g.players[3], { x: 14, z: 8 });
-    const marks: number[] = [], hit = new Set<number>();
-    const run = (secs: number, dash: boolean) => {
-      for (let i = 0; i < T(secs); i++) {
-        g.players[0].x = -8; g.players[0].z = 0; // dash in place, over and over
-        g.players[1].x = 0; g.players[1].z = 0; g.players[2].x = 0.3; g.players[2].z = 0.3; // hold still
-        for (const q of g.players) q.invulnTicks = 0;
-        const c = none(4); if (dash) c[0] = cmd({ moveX: 1, roll: i % 2 === 0, aim: 0 });
-        step(g, c);
-        for (const e of g.events) {
-          if (e.type === 'stormMark') { if (!marks.length) expect(Math.hypot(e.x, e.z)).toBeLessThan(config.stormSpread + 0.5); marks.push(e.strike); expect(e.owner).toBe(0); }
-          if (e.type === 'stormStrike') for (const h of e.hits) hit.add(h);
-        }
+    Object.assign(g.players[0], { x: 0, z: 0, streak: 9 });
+    const marks: { t: number; x: number; z: number }[] = [], hit = new Set<number>();
+    let pending: { x: number; z: number } | null = null;
+    for (let i = 0; i < T(40); i++) {
+      g.players[0].x = 0; g.players[0].z = 0; // standing still: no dashes
+      // The enemy steps onto each mark as it appears; the teammate stands on it too.
+      if (pending) { for (const id of [1, 2]) Object.assign(g.players[id], { x: pending.x, z: pending.z }); }
+      Object.assign(g.players[3], { x: 18, z: 11 });
+      for (const q of g.players) { q.invulnTicks = 0; if (q.hp <= 0) q.hp = 3; }
+      step(g, none(4));
+      for (const e of g.events) {
+        if (e.type === 'stormMark') { marks.push({ t: g.tick, x: e.x, z: e.z }); expect(e.owner).toBe(0); pending = { x: e.x, z: e.z }; }
+        if (e.type === 'stormStrike') { for (const h of e.hits) hit.add(h); pending = null; }
       }
-    };
-    run(5, false);
-    expect(marks.length).toBe(0); // no dash, no lightning
-    run(6, true);
-    expect(marks.length).toBeGreaterThanOrEqual(3);
+    }
+    // Every strike lands in the ring.
+    for (const m of marks) {
+      const d = Math.hypot(m.x, m.z);
+      expect(d).toBeGreaterThan(config.stormMin - 0.01);
+      expect(d).toBeLessThan(config.stormSpread + 0.01);
+    }
+    // Intermittent: one call every stormInterval to stormInterval + stormJitter seconds (a call may bring two).
+    const calls = [...new Set(marks.map((m) => m.t))];
+    expect(calls.length).toBeGreaterThanOrEqual(Math.floor(38 / (config.stormInterval + config.stormJitter)));
+    expect(calls.length).toBeLessThanOrEqual(Math.ceil(40 / config.stormInterval) + 1);
+    for (let i = 1; i < calls.length; i++) expect(calls[i] - calls[i - 1]).toBeGreaterThanOrEqual(T(config.stormInterval) - 1);
     expect(hit.has(0)).toBe(false);
     expect(hit.has(2)).toBe(false); // the caller's teammate
     expect(hit.has(1)).toBe(true);
-    expect(g.players[2].hp).toBeGreaterThan(0);
     expect(g.stats.kills[0]).toBeGreaterThan(0);
     expect(g.stats.deaths[0] + g.stats.deaths[2]).toBe(0);
-    expect(g.players[0].streak).toBeGreaterThan(9); // lightning kills keep the streak going
+  });
+
+  it('below tier 3 there is no storm', () => {
+    const g = createGame({ seed: 4, players: 2, rules: blitz(2) });
+    play(g); lineUp(g);
+    g.players[0].streak = 8;
+    let marks = 0;
+    for (let i = 0; i < T(15); i++) { g.players[0].invulnTicks = 0; step(g, none(2)); marks += g.events.filter((e) => e.type === 'stormMark').length; }
+    expect(marks).toBe(0);
   });
 
   it('the storm replays exactly (it is in the sync hash)', () => {
     const g = createGame({ seed: 11, players: 2, rules: blitz(2) });
     play(g); lineUp(g);
     g.players[0].streak = 9;
-    const r = none(2); r[0] = cmd({ moveX: 1, roll: true, aim: 0 }); step(g, r);
+    for (let i = 0; i < T(config.stormFirst) + 2; i++) step(g, none(2));
     expect((g.strikes ?? []).length).toBeGreaterThan(0);
     const copy = cloneState(g);
-    for (let i = 0; i < T(2); i++) { step(g, none(2)); step(copy, none(2)); }
+    for (let i = 0; i < T(6); i++) { step(g, none(2)); step(copy, none(2)); }
     expect(hashState(copy)).toBe(hashState(g));
   });
 

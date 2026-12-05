@@ -79,6 +79,7 @@ export interface PlayerState {
   railWindTicks: number; // Rail Gun: >0 while the shot winds up after the press (it goes off when this reaches 0)
   bloom: number; // hip spread right now in degrees (hipBloom): jumps up with speed, recovers over time
   streak: number; // kills in a row since this player last died (sim/hot.ts: 'hot' tiers)
+  stormTicks: number; // tier 3: ticks until the next lightning strike around them (0 = not started)
 }
 
 /** A lightning strike the hot streak's storm has called: it shows its mark on the floor, then hits when `ticks` reaches 0. */
