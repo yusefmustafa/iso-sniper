@@ -73,7 +73,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     rollTicks: 0, rollTotalTicks: 1, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999, rollStale: 0, rollLevel: 0, rollRestTicks: 0, rollGuardTicks: 0,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
-    phaseCharges: 0, rollPhased: false, railshotShots: 0, grenadeShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0, rocketShots: 0, rocketQueued: 0,
+    phaseCharges: 0, rollPhased: false, railshotShots: 0, grenadeShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0, rocketShots: 0, rocketQueued: 0, shovedBy: -1, shovedTicks: 0,
     railWindTicks: 0, aimDist: 8, streak: 0, stormTicks: 0, bloom: cfg.hipSpreadStillDeg,
   };
 }
@@ -504,6 +504,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
 
   // Hit stun: input is ignored for a moment (aim still follows the cursor). Held buttons are
   // tracked so nothing fires the instant the stun ends, and buffered presses are dropped.
+  if (p.shovedTicks > 0 && --p.shovedTicks === 0) p.shovedBy = -1;
   if (p.stunTicks > 0) {
     p.stunTicks--;
     if (c) { if (c.aimActive) p.aim = c.aim; p.aimDist = c.aimDist; p.prevFire = c.fire; p.prevRoll = c.roll; }
@@ -1386,6 +1387,25 @@ function rocketBlast(state: GameState, r: Rocket, cfg: Config): boolean {
   if (state.beast && beastLoose(state) && dhypot(state.beast.x - r.x, state.beast.z - r.z) < R + BEAST.body) staggerBeast(state, cfg, false, r.x, r.z, 3);
   if (state.horde) blastZombies(state, cfg, r.x, r.z, R, 2);
   if (!owner) return false;
+  // Past the kill ring: the blast throws enemies back (strongest at the ring, fading out), staggers
+  // them and cancels Aim. Not teammates or the shooter, not a roller's i-frames. A map death soon
+  // after (blown into a train, the laser, traffic) is the shooter's kill (rocketShoveCredit).
+  const far = R + cfg.rocketShoveRange;
+  for (const o of state.players) {
+    if (o.hp <= 0 || o.id === r.owner || hits.includes(o) || allies(state, r.owner, o.id) || dodging(o)) continue;
+    const ex = o.x - r.x, ez = o.z - r.z, ed = dhypot(ex, ez), edge = ed - hitRadius(o, cfg);
+    if (edge >= far) continue;
+    const u = Math.max(0, Math.min(1, (edge - R) / Math.max(0.01, cfg.rocketShoveRange)));
+    const dist = cfg.rocketShove * (1 - (2 / 3) * u);
+    const nx = ed > 1e-3 ? ex / ed : r.dx, nz = ed > 1e-3 ? ez / ed : r.dz;
+    o.knockX = nx * dist / cfg.knockbackTime; o.knockZ = nz * dist / cfg.knockbackTime;
+    o.knockTicks = secToTicks(cfg.knockbackTime, cfg);
+    o.stunTicks = Math.max(o.stunTicks, secToTicks(cfg.rocketShoveStun, cfg));
+    o.ads = false; o.adsTicks = 0; o.adsLock = true; o.railWindTicks = 0; o.rocketQueued = 0;
+    if (o.stance === 'kneel' || o.stance === 'sprint') o.stance = 'normal';
+    o.shovedBy = r.owner; o.shovedTicks = secToTicks(cfg.rocketShoveCredit, cfg);
+    state.events.push({ type: 'shoved', player: o.id, by: r.owner, dirX: nx, dirZ: nz, dist });
+  }
   // The shooter last, so a blast that takes them and the enemy scores the kill first.
   hits.sort((a, b) => (a.id === r.owner ? 1 : 0) - (b.id === r.owner ? 1 : 0));
   for (const o of hits) {
@@ -1422,6 +1442,8 @@ export function killPlayer(state: GameState, id: number, cfg: Config = defaultCo
 
 function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boolean, dx: number, dz: number, cfg: Config, knockback = cfg.knockback,
   damage = charged ? cfg.chargedDamage : 1, cause?: string): boolean {
+  // Blown into the map's hazard by a rocket a moment ago: that's the shooter's kill (not your own rocket, not the dev "Kill me").
+  if (p.id === o.id && cause && cause !== 'rocket' && o.shovedTicks > 0 && state.players[o.shovedBy] && o.shovedBy !== o.id) p = state.players[o.shovedBy];
   // Shield: the bubble takes the hit instead (any hit, empowered shots and tripwires too) and
   // breaks. You keep your HP, aim and footing; the shot only nudges you.
   if (o.shield > 0) {
