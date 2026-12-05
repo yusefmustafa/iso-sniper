@@ -2,7 +2,7 @@ import { config } from '../config';
 import { settings } from '../settings';
 import type { LobbySlot } from '../net/lobby';
 import { MAPS } from '../sim/arena';
-import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, powerupsOn, seriesWins, WINS_CHOICES, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
+import { DEFAULT_RULES, HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, powerupsOn, seriesWins, WINS_CHOICES, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
 import { iconUrl, POWERUP_COLORS, POWERUP_NAMES, powerupTagline, powerupUses } from './powerIcons';
 import { playerStartHp } from '../sim/sim';
 import { HOT_TAG_COLORS, hotTier } from '../sim/hot';
@@ -102,13 +102,13 @@ export function stepMap(id: string | undefined, by: number): string {
   return list[(i + by + list.length * 4) % list.length];
 }
 
-/** Blitz's picked maps in short ("Venice, Lab +2", "Firing Range, then random"), else the one map's name. */
+/** Blitz's map playlist in short ("Venice only", "Venice, Lab +2"); no playlist: "Firing Range + random". */
 export function mapsText(r: MatchRules): string {
   if (r.mode !== 'blitz') return mapName(r.map);
-  const m = r.maps?.length ? r.maps : r.map && r.map !== 'random' ? [r.map] : [];
-  if (!m.length) return 'All random';
-  if (m.length === 1) return `${mapName(m[0])} + random`;
-  return m.length <= 2 ? m.map(mapName).join(', ') : `${mapName(m[0])}, ${mapName(m[1])} +${m.length - 2}`;
+  const m = r.maps ?? [];
+  if (!m.length) return !r.map || r.map === 'random' ? 'Random' : `${mapName(r.map)} + random`;
+  if (m.length === 1) return `${mapName(m[0])} only`;
+  return m.length === 2 ? m.map(mapName).join(', ') : `${mapName(m[0])}, ${mapName(m[1])} +${m.length - 2}`;
 }
 
 /**
@@ -580,19 +580,19 @@ export class Hud {
     const r = view.rules;
     const blitz = r.mode === 'blitz';
     const ids = ['random', ...MAP_IDS];
-    let picks: string[] = blitz ? (r.maps?.length ? [...r.maps] : r.map && r.map !== 'random' ? [r.map] : []) : [];
+    let picks: string[] = blitz ? [...(r.maps ?? [])] : [];
     this.mapPicker.setAttribute('aria-label', blitz ? 'Choose the maps' : 'Choose the map');
     this.mapPicker.innerHTML = `<div class="sheet"><div class="map-picker-head"><p class="title">${blitz ? 'Maps' : 'Map'}</p>
-      ${blitz ? '<p class="note">Tap maps in the order you want to play them. After your picks, maps are random.</p>' : ''}
+      ${blitz ? '<p class="note">Tap maps in the order to play them; the Blitz loops through your picks. One pick plays it every game.</p>' : ''}
       ${blitz ? '<button class="map-picker-done primary" data-close>Done</button>' : '<button class="map-picker-x" data-close aria-label="Close">✕</button>'}</div>
       <div class="map-grid${blitz ? ' playlist' : ''}" role="${blitz ? 'group' : 'radiogroup'}" aria-label="Maps">${ids.map((id) =>
-        `<button data-map="${id}" ${blitz ? 'aria-pressed="false"' : `role="radio" aria-checked="${id === r.map}"`}>${mapTile(id)}<span>${escapeHtml(id === 'random' ? (blitz ? 'All random' : 'Random') : mapName(id))}</span><b class="order"></b></button>`).join('')}</div></div>`;
+        `<button data-map="${id}" ${blitz ? 'aria-pressed="false"' : `role="radio" aria-checked="${id === r.map}"`}>${mapTile(id)}<span>${escapeHtml(id === 'random' ? 'Random' : mapName(id))}</span><b class="order"></b></button>`).join('')}</div></div>`;
     this.mapPicker.hidden = false;
     this.mapPicker.querySelector('[data-close]')!.addEventListener('click', () => this.closeMapPicker());
     const mark = () => {
       this.mapPicker.querySelectorAll<HTMLButtonElement>('button[data-map]').forEach((b) => {
         const k = picks.indexOf(b.dataset.map!);
-        const on = b.dataset.map === 'random' ? !picks.length : k >= 0;
+        const on = b.dataset.map === 'random' ? !picks.length && view.rules.map === 'random' : k >= 0;
         b.setAttribute('aria-pressed', String(on));
         b.querySelector('.order')!.textContent = k >= 0 ? String(k + 1) : '';
       });
@@ -606,8 +606,10 @@ export class Hud {
         return;
       }
       picks = map === 'random' ? [] : picks.includes(map) ? picks.filter((m) => m !== map) : [...picks, map];
+      // No picks: Random clears to every map random; dropping the last pick goes back to the default (Firing Range, then random).
+      view.rules = { ...view.rules, map: picks[0] ?? (map === 'random' ? 'random' : DEFAULT_RULES.map), maps: picks.length ? picks : undefined };
       mark();
-      view.on('rules', JSON.stringify({ ...view.rules, map: picks[0] ?? 'random', maps: picks.length ? picks : undefined }));
+      view.on('rules', JSON.stringify(view.rules));
     }));
     const cur = this.mapPicker.querySelector<HTMLButtonElement>(blitz ? '[aria-pressed="true"]' : '[aria-checked="true"]');
     cur?.focus({ preventScroll: true });

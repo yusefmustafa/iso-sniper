@@ -386,7 +386,7 @@ export interface MatchRules {
   map?: string; // Blitz and HP: a map id from MAP_ORDER, or 'random' (picked from the match seed)
   /**
    * Blitz: the maps the host picked, in game order (yusef 2026-12-05: choose every map in a Blitz).
-   * Games past the list get random maps. When set, `map` is its first entry.
+   * The series loops through them (one pick = that map every game). When set, `map` is its first entry.
    */
   maps?: string[];
   /** Blitz: game wins that take the series, WINS_CHOICES (yusef 2026-12-05: games in series). Missing = SERIES_WINS. */
