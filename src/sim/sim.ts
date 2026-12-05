@@ -1604,7 +1604,7 @@ export function restartMatch(state: GameState, cfg: Config = defaultConfig): voi
 
 /**
  * After the Experiment's death freeze: everyone who is down comes back now (so the fight restarts with
- * everybody, and gets their power-up), then "The fight continues in" 3-2-1 SNIPE! (the countdown phase).
+ * everybody), everyone gets their power-up, then "The fight continues in" 3-2-1 SNIPE! (the countdown phase).
  */
 function resumeAfterBoss(state: GameState, cfg: Config) {
   for (const p of state.players) {
@@ -1612,6 +1612,9 @@ function resumeAfterBoss(state: GameState, cfg: Config) {
     if (state.blitz) blitzRespawn(state, p.id, cfg);
     else if (state.sandbox) respawn(state, p.id, cfg);
   }
+  // Everyone gets their power-up now, as the countdown starts (yusef 2026-12-05: after the death animation).
+  const b = state.beast!, hooks = beastHooks(state, cfg);
+  for (const p of state.players) if (b.owed & (1 << p.id) && p.hp > 0) { b.owed &= ~(1 << p.id); hooks.reward(p); }
   state.phase = 'countdown';
   state.phaseTicks = secToTicks(cfg.countdownTime, cfg);
   state.events.push({ type: 'countdown', secondsLeft: Math.ceil(cfg.countdownTime) });
