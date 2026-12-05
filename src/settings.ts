@@ -114,7 +114,7 @@ export interface Settings {
   respawnMiddle: 'on' | 'off';
   /** Look only: the aura on a hot player. Gold energy (default), the player's colour, the first fire look, or none. */
   hotLook: 'surge' | 'energy' | 'color' | 'fire' | 'off';
-  /** Dev (look only): how the AMPED UP! / OVERCHARGED! / STORM SURGER! tag over a hot player's head levels up. */
+  /** Dev (look only): how the Amped Up! / In the Static! / Storm Surging! tag over a hot player's head levels up. */
   streakTagAnim: 'reel' | 'arrows' | 'rocket' | 'rank' | 'off';
   tripwireSnap: 'snap' | 'stay';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
@@ -500,7 +500,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'streakTagAnim', label: 'Streak tag level-up', dev: true,
-    hint: 'Look only. How the tag over a hot player\'s head (AMPED UP! / OVERCHARGED! / STORM SURGER!) shows a level up. Reel (default): the words roll upward like a slot reel to the new tier, an arrow shoots up beside them. Rising arrows: chevrons keep floating up out of the tag, more per tier. Rocket: the tag launches up off the head, stretches, flashes and settles, three chevrons fire upward. Rank chevrons: 1/2/3 stacked chevrons beside the words like a rank badge, the new one slides in. Off: no animation.',
+    hint: 'Look only. How the tag over a hot player\'s head (Amped Up! / In the Static! / Storm Surging!) shows a level up. Reel (default): the words roll upward like a slot reel to the new tier, an arrow shoots up beside them. Rising arrows: chevrons keep floating up out of the tag, more per tier. Rocket: the tag launches up off the head, stretches, flashes and settles, three chevrons fire upward. Rank chevrons: 1/2/3 stacked chevrons beside the words like a rank badge, the new one slides in. Off: no animation.',
     options: [{ value: 'reel', label: 'Reel' }, { value: 'arrows', label: 'Rising arrows' }, { value: 'rocket', label: 'Rocket' }, { value: 'rank', label: 'Rank chevrons' }, { value: 'off', label: 'Off' }],
   },
   {

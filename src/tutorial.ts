@@ -154,7 +154,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
     check: (t) => t.me.hp > 0 && t.me.streak >= goal,
   });
   steps.push(
-    { section: 1, card: true, title: 'Get hot', text: `Kills in a row level you up: ${HOT_NAMES[1]} at ${tiers[0]}, ${HOT_NAMES[2]} at ${tiers[1]}, ${HOT_NAMES[3]} at ${tiers[2]}.`,
+    { section: 1, card: true, title: 'Get hot', text: `Kills in a row level you up. ${tiers[0]}: ${HOT_NAMES[1]} ${tiers[1]}: ${HOT_NAMES[2]} ${tiers[2]}: ${HOT_NAMES[3]}`,
       enter: (w) => {
         w.clearTargets();
         const me = w.state.players[0];

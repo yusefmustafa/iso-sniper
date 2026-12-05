@@ -48,7 +48,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .buff i[data-on='false'], .held-pips i[data-on='false'] { background: transparent; box-shadow: inset 0 0 0 calc(1.5px * var(--hs)) rgba(255,255,255,0.3); }
 @keyframes buff-in { from { transform: scale(0.2); } to { transform: scale(1); } }
 
-/* A hot player's tier over their head (yusef 2026-12-04): AMPED UP! / OVERCHARGED! / STORM SURGER!, lightning crackling around it. */
+/* A hot player's tier over their head (yusef 2026-12-04): Amped Up! / In the Static! / Storm Surging!, lightning crackling around it. */
 .streak-hud { position: absolute; left: 50%; bottom: calc(100% + 2px); transform: translateX(-50%); display: none; pointer-events: none; }
 .streak-hud span { display: block; font-family: var(--tac-font); font-weight: 700; font-size: calc(20px * var(--hs, 1)); letter-spacing: 0.06em; color: var(--c, #fff); white-space: nowrap;
   padding: 1px 6px; line-height: 1; text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 8px var(--c), 0 0 16px var(--c); }
@@ -165,7 +165,7 @@ body:not(.touchscreen) { --hs: 1.25; }
 .touchscreen .buff i { width: 4px; height: 4px; box-shadow: none; }
 .touchscreen .pu-pop img { width: 30px; height: 30px; }
 .touchscreen .pu-name { font-size: 17px; }
-/* Over a hot player's AMPED UP! / OVERCHARGED! / STORM SURGER! tag, not on top of it. */
+/* Over a hot player's Amped Up! / In the Static! / Storm Surging! tag, not on top of it. */
 .nametag.hot-tag .pu-pop { bottom: calc(100% + calc(30px * var(--hs))); }
 .touchscreen .nametag.hot-tag .pu-pop { bottom: calc(100% + 24px); }
 
