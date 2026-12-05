@@ -102,13 +102,27 @@ export function stepMap(id: string | undefined, by: number): string {
   return list[(i + by + list.length * 4) % list.length];
 }
 
-/** Blitz's map playlist in short ("Venice only", "Venice, Lab +2"); no playlist: "Firing Range + random". */
+/** How many picked map names the rules show before "X more" (yusef 2026-12-05). */
+const MAPS_SHOWN = 3;
+
+/** Blitz's map playlist in short ("Venice only", "Venice, Lab, Sakura"); no playlist: "Firing Range + random". Past MAPS_SHOWN, `more` counts the rest. */
 export function mapsText(r: MatchRules): string {
-  if (r.mode !== 'blitz') return mapName(r.map);
+  const { text, more } = mapsShort(r);
+  return more ? `${text} +${more} more` : text;
+}
+
+/** The Maps fact: up to three names, then an "X more" link that opens the map list (anyone can look; only the host edits). */
+function mapsFact(r: MatchRules): string {
+  const { text, more } = mapsShort(r);
+  return `${escapeHtml(text)}${more ? ` <button class="linkish more-maps" data-id="mappicker" aria-haspopup="dialog">${more} more</button>` : ''}`;
+}
+
+export function mapsShort(r: MatchRules): { text: string; more: number } {
+  if (r.mode !== 'blitz') return { text: mapName(r.map), more: 0 };
   const m = r.maps ?? [];
-  if (!m.length) return !r.map || r.map === 'random' ? 'Random' : `${mapName(r.map)} + random`;
-  if (m.length === 1) return `${mapName(m[0])} only`;
-  return m.length === 2 ? m.map(mapName).join(', ') : `${mapName(m[0])}, ${mapName(m[1])} +${m.length - 2}`;
+  if (!m.length) return { text: !r.map || r.map === 'random' ? 'Random' : `${mapName(r.map)} + random`, more: 0 };
+  if (m.length === 1) return { text: `${mapName(m[0])} only`, more: 0 };
+  return { text: m.slice(0, MAPS_SHOWN).map(mapName).join(', '), more: Math.max(0, m.length - MAPS_SHOWN) };
 }
 
 /**
@@ -330,7 +344,7 @@ export class Hud {
   showLobby(view: LobbyView) {
     if (this.lobbyWrap.style.display !== 'flex') this.clearMatch();
     this.lobbyWrap.style.display = 'flex';
-    if (view.kind !== 'room' || !view.isHost || !(view.rules.mode === 'blitz' || view.rules.mode === 'hp')) this.closeMapPicker();
+    if (view.kind !== 'room' || !(view.rules.mode === 'blitz' || (view.isHost && view.rules.mode === 'hp'))) this.closeMapPicker();
     this.join.classList.add('lobby');
     this.score.style.display = 'none';
     this.tags.forEach((p) => (p.style.display = 'none'));
@@ -524,7 +538,7 @@ export class Hud {
       const mapField = r.mode === 'blitz' || r.mode === 'hp'
         ? `<div class="field"><span>${r.mode === 'blitz' ? 'Maps' : 'Map'}</span><div class="stepper map-step">
             <button data-id="rule-map" data-slot="-1" aria-label="Previous map">‹</button>
-            <button data-id="mappicker" class="value" title="${r.mode === 'blitz' ? 'Choose the maps' : 'Choose the map'}" aria-haspopup="dialog">${mapTile(r.map ?? 'random', 'mini')}<span>${escapeHtml(mapsText(r))}</span></button>
+            <button data-id="mappicker" class="value" title="${r.mode === 'blitz' ? 'Choose the maps' : 'Choose the map'}" aria-haspopup="dialog">${mapTile(r.map ?? 'random', 'mini')}<span>${escapeHtml(mapsShort(r).text)}${mapsShort(r).more ? ` <em class="more">+${mapsShort(r).more} more</em>` : ''}</span></button>
             <button data-id="rule-map" data-slot="1" aria-label="Next map">›</button></div></div>`
         : '';
       // Blitz and HP: Teams off (every player for themselves) or on (everyone picks a team in their row).
@@ -542,7 +556,7 @@ export class Hud {
     return `<div class="rules${editing ? ' open' : ''}">
       <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}${ffa ? '<span class="ffa">Free-for-all</span>' : teams ? '<span class="ffa teams">Teams</span>' : ''}</p></div>
         ${view.isHost ? `<button data-id="customize" class="${editing ? 'primary' : ''}">${editing ? 'Done' : 'Customize'}</button>` : ''}</div>
-      ${editing || !facts.length ? '' : `<dl class="rules-facts">${facts.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl>`}
+      ${editing || !facts.length ? '' : `<dl class="rules-facts">${facts.map(([k, v]) => `<div${k === 'Maps' ? ' class="maps-fact"' : ''}><dt>${escapeHtml(k)}</dt><dd>${k === 'Maps' ? mapsFact(r) : escapeHtml(v)}</dd></div>`).join('')}</dl>`}
       ${editor}<p class="rules-detail">${escapeHtml(detail)}</p></div>`;
   }
 
@@ -579,13 +593,14 @@ export class Hud {
   private openMapPicker(view: Extract<LobbyView, { kind: 'room' }>) {
     const r = view.rules;
     const blitz = r.mode === 'blitz';
-    const ids = ['random', ...MAP_IDS];
+    const look = !view.isHost; // a guest can see the host's picks but not change them
+    const ids = look ? (r.maps ?? []) : ['random', ...MAP_IDS];
     let picks: string[] = blitz ? [...(r.maps ?? [])] : [];
     this.mapPicker.setAttribute('aria-label', blitz ? 'Choose the maps' : 'Choose the map');
     this.mapPicker.innerHTML = `<div class="sheet"><div class="map-picker-head"><p class="title">${blitz ? 'Maps' : 'Map'}</p>
-      ${blitz ? '<p class="note">Tap maps in the order to play them; the Blitz loops through your picks. One pick plays it every game.</p>' : ''}
+      ${blitz ? `<p class="note">${look ? 'The host\'s maps, in play order. The Blitz loops through them.' : 'Tap maps in the order to play them; the Blitz loops through your picks. One pick plays it every game.'}</p>` : ''}
       ${blitz ? '<button class="map-picker-done primary" data-close>Done</button>' : '<button class="map-picker-x" data-close aria-label="Close">✕</button>'}</div>
-      <div class="map-grid${blitz ? ' playlist' : ''}" role="${blitz ? 'group' : 'radiogroup'}" aria-label="Maps">${ids.map((id) =>
+      <div class="map-grid${blitz ? ' playlist' : ''}${look ? ' look' : ''}" role="${blitz ? 'group' : 'radiogroup'}" aria-label="Maps">${ids.map((id) =>
         `<button data-map="${id}" ${blitz ? 'aria-pressed="false"' : `role="radio" aria-checked="${id === r.map}"`}>${mapTile(id)}<span>${escapeHtml(id === 'random' ? 'Random' : mapName(id))}</span><b class="order"></b></button>`).join('')}</div></div>`;
     this.mapPicker.hidden = false;
     this.mapPicker.querySelector('[data-close]')!.addEventListener('click', () => this.closeMapPicker());
@@ -600,6 +615,7 @@ export class Hud {
     if (blitz) mark();
     this.mapPicker.querySelectorAll<HTMLButtonElement>('button[data-map]').forEach((b) => b.addEventListener('click', () => {
       const map = b.dataset.map!;
+      if (look) return;
       if (!blitz) {
         this.closeMapPicker();
         if (map !== view.rules.map) view.on('rules', JSON.stringify({ ...view.rules, map }));
