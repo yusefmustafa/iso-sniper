@@ -68,7 +68,11 @@ No key or token ever needs to be pasted into chat or into the repo.
 5. Worker → **Settings** → **Domains & Routes** → **Add** → **Route** → zone `snipefight.com`,
    route `snipefight.com/api/turn*` → Add. (Optionally a second route `www.snipefight.com/api/turn*`.)
 6. Test: open <https://snipefight.com/api/turn> in the browser. It should say `{"error":"origin"}`
-   (that's the abuse guard working; the game itself gets credentials). To test a real relayed match,
+   (the abuse guard). That only proves the Worker and route are live: the guard runs before the keys
+   are read. To check the keys, ask as the game does:
+   `curl -H "Origin: https://snipefight.com" https://snipefight.com/api/turn` should return
+   `iceServers` with `turn:` URLs (`not configured` = variables missing, `upstream` = wrong ID/token).
+   To test a real relayed match,
    open a match link with `?forcerelay` added before the `#` on both devices, e.g.
    `https://snipefight.com/?forcerelay#abc123` (both players use the same room code); that forces every
    connection through the relay. Or run the **Join probe** workflow (Actions tab): its cross-machine
