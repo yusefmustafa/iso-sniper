@@ -1792,7 +1792,7 @@ const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.startShield}|${settings.countdownMove}|${settings.respawnShield}`;
+  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.startShield}|${settings.countdownPlay}|${settings.respawnShield}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
@@ -1825,7 +1825,7 @@ function applyPowerupSettings() {
   [config.hotKills1, config.hotKills2, config.hotKills3] = settings.hotStreakAt.split('-').map(Number);
   config.hotStorm = settings.hotStorm === 'on' ? 1 : 0;
   config.startShieldTime = settings.startShield === 'off' ? 0 : Number(settings.startShield) || 2;
-  config.countdownMove = settings.countdownMove === 'on' ? 1 : 0;
+  config.countdownMove = settings.countdownPlay === 'off' ? 0 : 1;
   config.respawnInvulnTime = Number(settings.respawnShield) || 2;
 }
 

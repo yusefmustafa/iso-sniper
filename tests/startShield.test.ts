@@ -32,8 +32,8 @@ describe('Blitz game start', () => {
     expect(g.players[1].invulnTicks).toBeGreaterThan(0);
   });
 
-  it('frozen in the 3-2-1 by default; countdownMove lets you walk but not shoot', () => {
-    const walk = { ...emptyCommand(), moveX: 1, aimActive: true, fire: true };
+  it('frozen in the 3-2-1 with countdownMove 0; with 1 you walk and Aim but do not shoot', () => {
+    const walk = { ...emptyCommand(), moveX: 1, aimActive: true, ads: true, fire: true };
     for (const move of [0, 1]) {
       const cfg = { ...config, countdownMove: move };
       const g = createGame({ seed: 3, players: 2, rules: blitz() }, cfg);
@@ -43,6 +43,7 @@ describe('Blitz game start', () => {
       if (move) expect(g.players[0].x).toBeGreaterThan(x0 + 3); else expect(g.players[0].x).toBe(x0);
       expect(g.events.some((e) => e.type === 'shot')).toBe(false);
       expect(g.stats.shots[0]).toBe(0);
+      expect(g.players[0].ads).toBe(!!move);
     }
   });
 

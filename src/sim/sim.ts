@@ -209,12 +209,12 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
         if (after !== before && after > 0) state.events.push({ type: 'countdown', secondsLeft: after });
       }
       // Players can aim during the countdown but not move or shoot. Blitz with Config.countdownMove:
-      // they can walk, sprint and roll too (no shooting, no Aim) once it is counting (not while a phone holds it).
+      // they can walk, sprint, roll and Aim too (no shooting) once it is counting (not while a phone holds it).
       const roam = !!cfg.countdownMove && !!state.blitz && !state.pool && !state.eight && !hold;
       state.players.forEach((p, i) => {
         const c = commands[i];
         if (roam && !p.dummy && p.hp > 0) {
-          updatePlayer(state, p, c && { ...c, fire: false, ads: false }, cfg);
+          updatePlayer(state, p, c && { ...c, fire: false }, cfg);
           if (c) p.prevFire = c.fire;
           p.fireBuffer = 0;
           return;
