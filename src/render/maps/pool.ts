@@ -9,8 +9,8 @@ import type { ThemeFn } from './theme';
 /**
  * Pool Hall: you're tiny, on the felt of a pool table under a hanging lamp. The balls are
  * boulders. Before each strike its whole route lights up on the felt, red chevrons running the
- * way the ball will go off every cushion to a ring where it stops, and a cue slides in behind the
- * ball, takes two practice strokes, draws back and fires. Then the ball rolls the lit route.
+ * way the ball will go off every cushion to a ring where it stops. There's no wind-up: the cue
+ * only shows for the hit itself, a quick jab, and the ball rolls the lit route.
  */
 
 const FELT = 0x1c8a52;
@@ -346,17 +346,14 @@ export const pool: ThemeFn = (ctx) => {
           lane.mat.uniforms.uPassed.value = passed;
           lane.mesh.visible = lane.ring.visible = on > 0.001;
           (lane.ring.material as THREE.MeshBasicMaterial).opacity = Math.min(1, on * 1.2);
-          // The cue: slides in, two practice strokes, draws back, fires, follows through, leaves.
-          const FOLLOW = 30;
-          if ((dt > 0 && dt <= warn) || (dt <= 0 && -dt < FOLLOW)) {
+          // The cue: no wind-up. It only shows the hit: a quick jab into the ball, a follow through,
+          // then it fades. The lit route is the warning.
+          const JAB = 5, FOLLOW = 30;
+          if ((dt > 0 && dt <= JAB) || (dt <= 0 && -dt < FOLLOW)) {
             cueOn = true;
-            const w = dt / warn; // 1 to 0 over the warning
             let gap: number, fade = 1;
             if (dt <= 0) { const k = -dt / FOLLOW; gap = -1.6 * Math.min(1, k * 3) + k * 6; fade = 1 - k; }
-            else if (w > 0.78) { const k = (w - 0.78) / 0.22; gap = 2.6 + k * k * 14; fade = 1 - k; }
-            else if (w > 0.2) { const k = (0.78 - w) / 0.58; gap = 2.6 - 1.5 * Math.sin(k * Math.PI * 2) * Math.sin(k * Math.PI * 2); }
-            else if (w > 0.07) { const k = (0.2 - w) / 0.13; gap = 2.6 + 1.6 * (1 - (1 - k) * (1 - k)); }
-            else { const k = (0.07 - w) / 0.07; gap = 4.2 * (1 - k * k); } // the shot
+            else { const k = 1 - dt / JAB; gap = 4.2 * (1 - k * k); fade = Math.min(1, k * 2.5 + 0.2); } // the shot
             const start = st.route[0];
             const reach = v.rad + gap * s;
             const tipX = start.x - st.dir.x * reach, tipZ = start.z - st.dir.z * reach;
