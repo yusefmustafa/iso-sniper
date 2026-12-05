@@ -227,8 +227,8 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
       // machines restart on the same tick. Between Blitz games it starts the next map instead.
       if (state.slowmoTicks !== 0) return;
       if (state.series && !state.series.done) {
-        // The standings stay up a moment, then the vote on the next map (anyone can skip ahead to it).
-        if (commands.some((k) => k && (k.next > 0 || k.start)) || --state.phaseTicks <= 0) startVote(state, cfg);
+        // The standings stay up a moment, then the vote on the next map opens by itself.
+        if (--state.phaseTicks <= 0) startVote(state, cfg);
       } else if (commands.some((c) => c?.start)) restartMatch(state, cfg);
       return;
     case 'vote':

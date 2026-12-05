@@ -22,7 +22,7 @@ function finishGame(g: GameState, winner: number, kills = 3) {
 
 /** Between games: on to the vote (Next), everyone votes `maps[i]` (or nothing), then the reveal plays out. */
 function voteNext(g: GameState, maps: (string | null)[] = []) {
-  if (g.phase === 'matchEnd') step(g, press(g, { next: 1 }));
+  while (g.phase === 'matchEnd') step(g, idle(g));
   expect(g.phase).toBe('vote');
   step(g, g.players.map((_, i) => (maps[i] ? { ...emptyCommand(), next: 2 + MAP_IDS.indexOf(maps[i]!) } : emptyCommand())));
   while (g.phase === 'vote') step(g, idle(g));
@@ -51,17 +51,17 @@ describe('Blitz series', () => {
     step(g, idle(g));
     expect(g.phase).toBe('vote');
     expect(g.series!.votes).toEqual([-1, -1]);
-    // Next skips the wait.
+    // Nothing skips the wait (yusef: no button), not even Enter/Start.
     const h = createGame({ seed: 5, rules: DEFAULT_RULES });
     finishGame(h, 0);
-    step(h, press(h, { start: true }, 1));
-    expect(h.phase).toBe('vote');
+    step(h, press(h, { start: true, next: 1 }, 1));
+    expect(h.phase).toBe('matchEnd');
   });
 
   it('the vote: over once everyone has voted; most votes wins; then the reveal, then the game there (yusef 2026-12-05)', () => {
     const g = createGame({ seed: 5, players: 3, rules: DEFAULT_RULES });
     finishGame(g, 0);
-    step(g, press(g, { next: 1 }));
+    while (g.phase === 'matchEnd') step(g, idle(g));
     // Two of three voted: still open. A vote can change.
     step(g, g.players.map((_, i) => (i < 2 ? { ...emptyCommand(), next: 2 + MAP_IDS.indexOf('lab') } : emptyCommand())));
     step(g, press(g, { next: 2 + MAP_IDS.indexOf('venice') }, 1));
@@ -98,7 +98,7 @@ describe('Blitz series', () => {
     // Nobody votes: it closes after VOTE_TIME, on some map.
     const g = createGame({ seed: 5, rules: DEFAULT_RULES });
     finishGame(g, 0);
-    step(g, press(g, { next: 1 }));
+    while (g.phase === 'matchEnd') step(g, idle(g));
     for (let i = 0; i < secToTicks(VOTE_TIME) - 1; i++) step(g, idle(g));
     expect(g.series!.pick).toBe(-1);
     step(g, idle(g));
@@ -106,7 +106,7 @@ describe('Blitz series', () => {
     // A bot's seat doesn't vote: the human's vote alone closes it.
     const b = createGame({ seed: 5, rules: cleanRules({ ...DEFAULT_RULES, bots: [1] }) });
     finishGame(b, 0);
-    step(b, press(b, { next: 1 }));
+    while (b.phase === 'matchEnd') step(b, idle(b));
     step(b, press(b, { next: 2 + MAP_IDS.indexOf('west') }, 0));
     expect(b.series!.pick).toBe(MAP_IDS.indexOf('west'));
   });
@@ -185,7 +185,7 @@ describe('Blitz series', () => {
     finishGame(g, 0);
     const snap = cloneState(g);
     const h = hashState(g);
-    step(g, press(g, { next: 1 }));
+    while (g.phase === 'matchEnd') step(g, idle(g));
     step(g, press(g, { next: 2 + MAP_IDS.indexOf('lab') }));
     expect(hashState(g)).not.toBe(h);
     expect(snap.series!.game).toBe(0);
