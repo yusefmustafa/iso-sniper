@@ -1792,14 +1792,17 @@ const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}`;
+  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
   const bloom = settings.spreadBloom in BLOOM_PRESETS ? BLOOM_PRESETS[settings.spreadBloom] : null;
   config.hipBloom = bloom ? 1 : 0;
   if (bloom) [config.hipSpreadStillDeg, config.hipSpreadDeg, config.hipSpreadSprintDeg, config.hipBloomRecover] = bloom;
-  else config.hipSpreadDeg = HIP_SPREAD;
+  else config.hipSpreadDeg = Number(settings.hipSpread) || HIP_SPREAD;
+  config.adsSpeed = { '70': 3.3075, '55': 2.6, '50': 2.3625, '40': 1.89 }[settings.aimMoveSpeed] ?? 2.6; // Aim nerf 2026-12-05
+  config.aimInTime = Number(settings.aimSettle) || 0;
+  config.sprintHipfire = settings.sprintHipfire === 'on' ? 1 : 0;
   config.powerups = settings.powerups === 'on' ? 1 : 0;
   // Power-ups ~30% rarer since 2026-12-02 (yusef); 'old' keeps the earlier rate to compare.
   config.pickupInterval = { few: 20, normal: 14, lots: 9, old: 10 }[settings.pickupRate];

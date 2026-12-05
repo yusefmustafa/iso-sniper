@@ -499,6 +499,8 @@ export class BotBrain {
       if (this.fireAds) c.ads = true;
     }
     if (esc && p.railWindTicks === 0) c.ads = false; // getting out from under a grenade: no kneeling or slow aiming
+    // Walking ahead of the Heist laser: no slow aiming either (Aim walks at 55% since 2026-12-05).
+    if (sweepEsc && sweepEsc.w > 2 && p.railWindTicks === 0) c.ads = false;
     if (p.railWindTicks > 0) c.ads = true; // stay in the kneel until the beam goes
     c.aimDist = this.lobDist;
     return c;

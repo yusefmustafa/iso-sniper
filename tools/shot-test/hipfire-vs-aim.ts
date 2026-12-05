@@ -25,7 +25,9 @@ import { aimThrough, createGame, step } from '../../src/sim/sim';
 import { emptyCommand, type Command, type GameState } from '../../src/sim/types';
 import { BotBrain } from '../../src/bot/brain';
 
-const cfg: Config = { ...base, powerups: 0 };
+const live: Config = { ...base, powerups: 0 };
+// Part A measures where shots land, so Aim fires the tick it goes up (the settle, aimInTime, only delays it; part B counts that).
+let cfg: Config = { ...live, aimInTime: 0 };
 const T = cfg.tickRate;
 const N = Number(process.argv[2] ?? 4000);
 const OUT = process.argv[3] ?? 'stress-out/hipfire-vs-aim.json';
@@ -158,12 +160,18 @@ function cost(from: 'walk' | 'sprint', shot: 'none' | 'hip' | 'aimTap' | 'aimHol
   }
   return { from, shot, ticksToShot: shotAt, aimed, meters1s: +(s.x - x0).toFixed(3), lostM: 0, speedAt: speeds };
 }
-const costs: CostRow[] = [];
-for (const from of ['walk', 'sprint'] as const) {
-  const rows = (['none', 'hip', 'aimTap', 'aimHold0.3'] as const).map((sh) => cost(from, sh));
-  for (const r of rows) r.lostM = +(rows[0].meters1s - r.meters1s).toFixed(3);
-  costs.push(...rows);
+// Rule sets: before the 2026-12-05 Aim nerf, the live config, and the live config with Hipfire keeps sprint.
+const RULES: Record<string, Partial<Config>> = { before: { adsSpeed: 3.3075, aimInTime: 0, sprintHipfire: 0 }, now: {}, nowSprintHip: { sprintHipfire: 1 } };
+const costs: (CostRow & { rules: string })[] = [];
+for (const [rules, over] of Object.entries(RULES)) {
+  cfg = { ...live, ...over };
+  for (const from of ['walk', 'sprint'] as const) {
+    const rows = (['none', 'hip', 'aimTap', 'aimHold0.3'] as const).map((sh) => cost(from, sh));
+    for (const r of rows) r.lostM = +(rows[0].meters1s - r.meters1s).toFixed(3);
+    costs.push(...rows.map((r) => ({ ...r, rules })));
+  }
 }
+cfg = { ...live, aimInTime: 0 };
 
 // ---------------------------------------------------------------- C. real engagement distances
 // Hard bots, 1v1 Blitz on the prod maps: distance to the nearest enemy each time anyone fires.
@@ -224,6 +232,6 @@ for (const model of MODELS) {
 }
 console.log('\ntheory (perfect hip, still):', theory);
 console.log('hip range for 80/50/33%:', out.hipRangeFor);
-console.log('\ncosts:'); for (const c of costs) console.log(c.from.padEnd(7), c.shot.padEnd(11), 'shot at tick', String(c.ticksToShot).padStart(3), c.aimed === null ? '    ' : c.aimed ? 'AIM ' : 'HIP ', ' meters in 1s', c.meters1s.toFixed(2), ' lost', c.lostM.toFixed(2), ' speeds', c.speedAt.join(' '));
+console.log('\ncosts:'); for (const c of costs) console.log(c.rules.padEnd(13), c.from.padEnd(7), c.shot.padEnd(11), 'shot at tick', String(c.ticksToShot).padStart(3), c.aimed === null ? '    ' : c.aimed ? 'AIM ' : 'HIP ', ' meters in 1s', c.meters1s.toFixed(2), ' lost', c.lostM.toFixed(2), ' speeds', c.speedAt.join(' '));
 console.log('\nspread table:'); console.table(spreadTable);
 console.log('\nengagement:', JSON.stringify(engagement));
