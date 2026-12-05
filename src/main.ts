@@ -245,6 +245,20 @@ if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { 
     const me = state.players[0];
     me.x = 0; me.z = 0; me.hp = 0;
     if (state.sandbox) state.sandbox.respawnTicks[0] = 1e9;
+  },
+  /** tools/pad-shots.cjs: an offline Blitz game on `map` against a player who stands still, past the 3-2-1. */
+  blitzStill: (map: string) => {
+    leaveOnline();
+    state = createGame({ seed: 7, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 3, map } });
+    sbSlots = [{ bot: false, mode: 'still', color: myColor }, { bot: true, mode: 'still', color: freeColor([myColor]) }];
+    brains = new Map();
+    sandboxChanged();
+    prev = state.players.map((p) => ({ x: p.x, z: p.z }));
+    slotPhotos = [myPhoto];
+    mode = 'practice';
+    setPlaying(true);
+    hud.hideJoin();
+    while (state.phase !== 'playing') step(state, state.players.map(() => emptyCommand()));
   } };
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
@@ -1792,7 +1806,7 @@ const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}`;
+  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.powerPads}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
@@ -1810,6 +1824,7 @@ function applyPowerupSettings() {
   config.pickupInterval = { few: 20, normal: 14, lots: 9, old: 10 }[settings.pickupRate];
   config.pickupFirstDelay = settings.pickupRate === 'old' ? 6 : 9;
   config.pickupMax = { few: 1, normal: 2, lots: 3, old: 2 }[settings.pickupRate];
+  config.powerPads = settings.powerPads === 'off' ? 0 : 1;
   // Manor zombie drops buffed 2026-12-03 (yusef): 50% a kill, never 3 dry kills in a row.
   config.zombieDropChance = { few: 0.35, normal: 0.5, lots: 0.65, old: 0.35 }[settings.pickupRate];
   config.zombieDropDry = { few: 3, normal: 2, lots: 1, old: 3 }[settings.pickupRate];

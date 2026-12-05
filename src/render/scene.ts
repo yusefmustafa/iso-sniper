@@ -1261,6 +1261,9 @@ export class GameRenderer {
         if (k.pad || k.cooldown > 0) continue;
         if (fitsInView([...pos, ...extra, k], aspect, maxZoom, settings.cameraView, this.yaw, this.foreshorten)) extra.push({ x: k.x, z: k.z });
       }
+      // ...and so does the pad whose countdown ring is running, so you see where the next one comes.
+      const pad = this.powerups.padFocus;
+      if (pad && fitsInView([...pos, ...extra, pad], aspect, maxZoom, settings.cameraView, this.yaw, this.foreshorten)) extra.push({ x: pad.x, z: pad.z });
     }
     // A Rail Gun beam's far end stays in the shot for a moment (as far as the max zoom allows).
     this.beamFocus = this.beamFocus.filter((b) => (b.life -= dt) > 0);
