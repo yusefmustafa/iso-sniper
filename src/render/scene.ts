@@ -10,6 +10,7 @@ import { BRUSH_SEE, concealed, defaultArena, rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
 import { GrenadeFx } from './grenades';
+import { RocketFx } from './rockets';
 import { PoolFx } from './pool';
 import { POWERUP_COLORS } from './powerIcons';
 import { MAX_PLAYERS, POWERUP_KINDS, type Arena, type GameState, type PlayerState, type SimEvent } from '../sim/types';
@@ -110,6 +111,7 @@ export class GameRenderer {
   private powerups = new PowerupFx(this.scene, PLAYER_COLORS);
   private rangeTargets = new RangeTargetsFx(this.scene);
   private grenades = new GrenadeFx(this.scene);
+  private rockets = new RocketFx(this.scene);
   private rail: RailFx;
   private eight = new EightFx(this.scene);
   private hot = new HotAuraFx(this.scene, PLAYER_COLORS);
@@ -545,6 +547,24 @@ export class GameRenderer {
         this.muzzleLight.intensity = 20;
         this.spawnSparks(e.fromX, e.fromZ, 0xffd08a, 5);
         this.addTrauma(0.12);
+      } else if (e.type === 'rocket') {
+        // Fired off the shoulder: a big backblast, the tube kicks, the camera jolts.
+        this.views[e.player].char.recoil = 1.6;
+        this.muzzleLight.position.set(e.fromX, 1, e.fromZ);
+        this.muzzleLight.intensity = 40;
+        this.spawnSparks(e.fromX, e.fromZ, 0xfff0d0, 8);
+        this.spawnSparks(e.fromX - e.dirX * 1.1, e.fromZ - e.dirZ * 1.1, 0xc9ccd2, 10); // the backblast out the back of the tube
+        this.addTrauma(0.25);
+      } else if (e.type === 'rocketBlast') {
+        this.rockets.blast(e.x, e.z, e.dirX, e.dirZ, state.arena);
+        this.spawnSparks(e.x, e.z, 0xffffff, 26);
+        this.spawnSparks(e.x, e.z, POWERUP_COLORS.rocket, 20);
+        for (const id of e.hits) {
+          const o = state.players[id];
+          if (o) this.spawnSparks(o.x, o.z, o.invulnTicks > 0 ? 0xffffff : PLAYER_COLORS[id], 16);
+        }
+        this.addTrauma(1);
+        if (shakeScale() > 0) this.zoomVel -= 14 * shakeScale(); // a hard zoom-in punch that springs back
       } else if (e.type === 'blast') {
         this.grenades.blast(e.x, e.z, state.arena, e.player < 0);
         this.spawnSparks(e.x, e.z, e.player < 0 ? 0x9aff3a : 0xffb04a, 22);
@@ -628,7 +648,7 @@ export class GameRenderer {
         this.addTrauma(0.3);
         this.zoomVel -= 9; // a quick zoom-in punch that springs back
       } else if (e.type === 'gunDrop') {
-        this.powerups.dropGun(e.player, e.x, e.z, e.aim, PLAYER_COLORS[e.player]);
+        this.powerups.dropGun(e.player, e.x, e.z, e.aim, PLAYER_COLORS[e.player], !!e.rpg);
       } else if (e.type === 'eightHit') {
         this.spawnSparks(e.x, e.z, e.ball === 0 ? 0xffffff : 0xff5050, e.rail ? 20 : 8);
         this.addTrauma(e.rail ? 0.45 : 0.1 + 0.15 * Math.min(1, e.power));
@@ -663,6 +683,7 @@ export class GameRenderer {
         this.powerups.clear();
         this.rail.clear();
         this.grenades.clear();
+        this.rockets.clear();
         this.hot.clear();
         this.storm.clear();
       }
@@ -702,6 +723,7 @@ export class GameRenderer {
     this.powerups.snap(-1, x, z);
     this.powerups.shieldBreak(x, z);
     this.grenades.warm(state.arena);
+    this.rockets.warm(state.arena);
     this.hot.warm();
     this.storm.onEvent({ type: 'stormMark', strike: -1, owner: 0, x, z, ticks: 30 });
     this.storm.onEvent({ type: 'stormStrike', strike: -1, owner: 0, x, z, hits: [] });
@@ -711,6 +733,7 @@ export class GameRenderer {
     this.powerups.clear();
     this.rail.warm(false);
     this.grenades.clear();
+    this.rockets.clear();
     this.hot.clear();
     this.storm.clear();
     for (const t of this.tracers) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); (t.mesh.material as THREE.Material).dispose(); }
@@ -1048,6 +1071,7 @@ export class GameRenderer {
     this.rangeTargets.update(state, state.tick - 1 + alpha, dt);
     this.rail.update(state, dt);
     this.grenades.update(state, alpha, dt);
+    this.rockets.update(state, alpha, dt);
     this.pool.update(state, alpha, dt);
     this.eight.update(state, alpha, dt);
     this.hot.update(state, positions, this.hiddenInBrush, this.camera, this.renderer.domElement.height, dt);

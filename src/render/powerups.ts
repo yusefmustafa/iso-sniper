@@ -3,7 +3,7 @@ import { config } from '../config';
 import { POWERUP_KINDS, powerupsOn, type GameState, type PowerupKind } from '../sim/types';
 import { padSpots } from '../sim/powerups';
 import { drawFloatRing, drawPad, FLOAT_PX, PAD_CANVAS_M, PAD_PX, type PadLook } from './padLooks';
-import { buildLauncher } from './character';
+import { buildLauncher, buildRpg } from './character';
 import { settings } from '../settings';
 import { badgeCanvas, bubbleIconCanvas, nameCanvas, POWERUP_COLORS, sparkleCanvas } from './powerIcons';
 import { uiFontReady } from './uiFont';
@@ -49,7 +49,7 @@ const PAD_R = 1.05; // the pad's radius on the floor (a power-up's pickup reach 
 const PAD_Y = 0.035;
 const ARC_SEGS = 64;
 const PAD_LIT = 0xffffff; // white, not red: red is a player colour (and the crosshair)
-interface Dropped { group: THREE.Group; accent: THREE.MeshStandardMaterial; vel: THREE.Vector3; spin: THREE.Vector3; life: number; landed: boolean }
+interface Dropped { group: THREE.Group; launcher: THREE.Group; rpg: THREE.Group; accent: THREE.MeshStandardMaterial; vel: THREE.Vector3; spin: THREE.Vector3; life: number; landed: boolean }
 
 export class PowerupFx {
   private bubbles: BubbleView[] = [];
@@ -161,19 +161,24 @@ export class PowerupFx {
       scene.add(group);
       this.pads.push({ group, disc, rim, ticks, arc, arcBack, fill, was: false, plate, canvas, tex, drawn: '', float, floatCanvas, floatTex, floatDrawn: -1 });
     }
-    // One dropped launcher per player, reused.
-    for (let i = 0; i < 4; i++) {
+    // One dropped launcher (grenades) or empty rocket tube per player, reused.
+    for (let i = 0; i < 6; i++) {
       const accent = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.3, emissive: 0xffffff, emissiveIntensity: 0.4 });
-      const group = buildLauncher({
+      const mats = {
         joint: new THREE.MeshStandardMaterial({ color: 0x2b2f38, roughness: 0.6, metalness: 0.4 }),
         metal: new THREE.MeshStandardMaterial({ color: 0x1d2026, roughness: 0.45, metalness: 0.7 }),
         body: new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.7, metalness: 0.15 }),
         accent,
-      });
+      };
+      const launcher = buildLauncher(mats);
+      const tube = buildRpg(mats);
+      tube.warhead.visible = false; // spent
+      const group = new THREE.Group();
+      group.add(launcher, tube.group);
       group.scale.set(1.15, 1.5, 1.5); // the held one is scaled like the rifle
       group.visible = false;
       scene.add(group);
-      this.drops.push({ group, accent, vel: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, landed: true });
+      this.drops.push({ group, launcher, rpg: tube.group, accent, vel: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, landed: true });
     }
   }
 
@@ -271,9 +276,10 @@ export class PowerupFx {
   }
 
   /** The launcher leaves the player's hands after its last grenade: it flips away and lands on the floor. */
-  dropGun(player: number, x: number, z: number, aim: number, color: number) {
+  dropGun(player: number, x: number, z: number, aim: number, color: number, rpg = false) {
     const d = this.drops[player];
     if (!d) return;
+    d.launcher.visible = !rpg; d.rpg.visible = rpg;
     d.accent.color.setHex(color); d.accent.emissive.setHex(color);
     d.group.visible = true;
     d.group.position.set(x + Math.cos(aim) * 0.4, 1.35, z + Math.sin(aim) * 0.4);

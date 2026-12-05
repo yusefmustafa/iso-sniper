@@ -114,10 +114,24 @@ export const config = {
   grenadeFlightPerMeter: 0.02, // ...plus this per meter (13 m: 0.76 s, 40 m: 1.3 s). The marker shows the whole time
   grenadeBoltTime: 0, // reload between grenades: none, fire them as fast as you click (yusef, 2026-12-02; was 0.9 s)
   grenadeKnockback: 2.2, // meters of push away from the blast
+  // Rocket Launcher (yusef 2026-12-05: "a fast rocket towards an area, large AOE damage on impact,
+  // killing everything around it"; you kneel and put it over your shoulder like an RPG). Shooting
+  // kneels you and shoulders the tube (rocketShoulderTime, the tell), then the rocket flies straight
+  // along the aim and goes off on the first thing it meets or at the spot you aimed at.
+  rocketShots: 2, // rockets per pickup, then you drop the tube
+  rocketSpeed: 32, // m/s in flight (12 m in 0.38 s): fast, but you can see it coming and roll
+  rocketRadius: 3, // blast radius: anyone whose body touches it dies, whatever their HP (grenade: 1.8)
+  rocketRange: 40, // farthest it flies before going off on its own (aimed spot, if nearer, wins)
+  rocketMinRange: 4, // the closest spot you can aim it at (it still goes off on cover closer than this)
+  rocketShoulderTime: 0.3, // the kneel and shoulder before a rocket can leave (any press waits for it)
+  rocketBoltTime: 0.7, // reload between the two rockets
+  rocketKnockback: 3.2, // meters a survivor (Shield, respawn protection) is thrown
+  rocketSelf: 1, // 1 = your own blast kills you too (it is a point off in Blitz), 0 = owner immune like grenades
   ricochetShots: 3, // Ricochet: this many rifle shots bounce off walls and cover (angle in = angle out)...
   ricochetBounces: 2, // ...each up to this many times (1 until 2026-12-02, yusef)
   tripwireShots: 1, // Tripwire: this many rifle shots string a wire
   shieldHits: 1, // Shield: the bubble absorbs this many hits, then breaks
+  shieldRadius: 1, // Shield: the bubble is the target while it's up. Shots, beams, wires, blasts and lightning that reach it break it, body hit or not (yusef 2026-12-05). Drawn 1.05 m round the hips, about 0.95-1.05 m wide where shots fly
   shieldKnockback: 0.9, // meters a shot that breaks the shield still pushes you
   tripwireSpeed: 45, // m/s the wire grows from where the shot landed back to the wall behind the shooter
   tripwireLifetime: 12, // seconds a wire stays up (0 = until someone trips it or the round ends)

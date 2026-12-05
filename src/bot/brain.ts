@@ -8,7 +8,7 @@ import { HEIST_LASER, laserAt } from '../sim/maps';
 import { EightBot } from './eightball';
 import { riftAlong, riftDist, riftLine, riftSide, tornadoAt, tornadoLive } from '../sim/tornado';
 import { emptyMask, flowTo, markBox, markSegment, navGrid, steerAlong, walkable, type NavGrid } from './nav';
-import { aimThrough, grenadeFlightTicks, gunUp, hitRadius, holdsRailGun, isCharged, shotMods, shotOrigin, shotPath } from '../sim/sim';
+import { aimThrough, attackRadius, grenadeFlightTicks, rocketTarget, gunUp, hitRadius, holdsRailGun, isCharged, shotMods, shotOrigin, shotPath } from '../sim/sim';
 import { POWERUP_CATEGORY, POWERUP_FIELD, emptyCommand, type Command, type GameState, type Pickup, type PlayerState, type PowerupKind } from '../sim/types';
 
 /**
@@ -66,7 +66,7 @@ const SKILLS: Record<BotLevel, Skill> = {
 const NOOB: Skill = { reaction: 0.9, aimTime: [1.1, 1.9], aimError: 0.3, settle: 3, dodge: 0.15, turnRate: 3, railDodge: 0.2, hipRange: 0, wallbang: 0, bank: false, hazardSense: 0.3, railAware: 0.1, grenadeAware: 0.2, grenadeError: 2.5, grenadeLead: 0 };
 
 /** What a power-up is worth to the bot (0..~1.2) before distance. */
-const PICKUP_VALUE: Record<PowerupKind, number> = { railshot: 1.2, shield: 1.1, grenade: 1, phase: 0.7, ricochet: 0.6, tripwire: 0.6, fpsrail: 0 };
+const PICKUP_VALUE: Record<PowerupKind, number> = { railshot: 1.2, shield: 1.1, grenade: 1, phase: 0.7, ricochet: 0.6, tripwire: 0.6, fpsrail: 0, rocket: 1.2 };
 
 type Plan = 'reposition' | 'aim' | 'bank' | 'fence';
 
@@ -203,6 +203,7 @@ export class BotBrain {
     const mods = shotMods(p);
     const rail = holdsRailGun(p) && p.fpsrailShots === 0;
     const launcher = mods.grenade;
+    const rocket = mods.rocket;
     const loaded = p.boltTicks === 0;
     const protectedFoe = o.invulnTicks > 0; // a shot would do nothing (respawn or hit protection)
     this.updateNav(state, p, cfg, dt);
@@ -222,6 +223,14 @@ export class BotBrain {
         const o2 = shotOrigin(p.x, p.z, this.aim);
         this.lobDist = Math.hypot(lx - o2.x, lz - o2.z) + this.lobErr;
         target = aimThrough(p.x, p.z, lx, lz) + this.lobAngErr;
+      } else if (rocket) {
+        // A rocket is fast but not instant, and the shoulder takes a moment: lead them by both,
+        // and set it to go off right where they'll be (so a near miss still catches them).
+        const t = this.skill.grenadeLead * (cfg.rocketShoulderTime * (p.stance === 'kneel' ? 0.3 : 1) + dist / cfg.rocketSpeed);
+        const lx = o.x + o.vx * t, lz = o.z + o.vz * t;
+        const o2 = shotOrigin(p.x, p.z, this.aim);
+        this.lobDist = Math.hypot(lx - o2.x, lz - o2.z) + this.lobErr * 0.5;
+        target = aimThrough(p.x, p.z, lx, lz) + this.lobAngErr * 0.5;
       } else target = aimThrough(p.x, p.z, o.x + o.vx * lead, o.z + o.vz * lead);
     }
     this.err *= Math.pow(0.5, dt / this.skill.settle);
@@ -236,6 +245,7 @@ export class BotBrain {
     // Range it likes: well inside a Grenade Launcher's reach, a bit closer behind a Shield.
     let keep = this.wantDist;
     if (launcher) keep = Math.min(keep, Math.min(cfg.grenadeRange, 13) * 0.65); // close enough that a lob lands before they can walk out of it
+    else if (rocket) keep = Math.max(cfg.rocketRadius + 4, Math.min(keep, 13)); // never inside its own blast
     else if (p.shield > 0) keep = Math.min(keep, rand(6, 9));
     let mx = 0, mz = 0, sprint = false;
     let pathing = false; // following a path around cover (it knows where the edges are)
@@ -382,7 +392,7 @@ export class BotBrain {
     }
     // A grenade coming down on us: get out from under it. Walk straight out of the blast, or roll
     // out if there isn't time to walk (once it noticed: harder bots notice every one).
-    const esc = this.grenadeEscape(state, p, cfg);
+    const esc = this.grenadeEscape(state, p, cfg) ?? this.rocketEscape(state, p, cfg);
     if (esc) {
       c.moveX = esc.x; c.moveZ = esc.z; c.sprint = esc.need > 0.6 && p.stance !== 'roll';
       if (esc.roll && canRoll && this.rollTicks === 0 && this.safeRoll(state, p, esc.x, esc.z, lines, cfg)) {
@@ -440,6 +450,25 @@ export class BotBrain {
       }
       if (this.plan !== 'reposition') this.toPlan('reposition');
     }
+    // Rocket Launcher: line it up and fire (the sim kneels and shoulders it). Only when the blast
+    // lands on them (straight at them, or cover next to them) and well clear of ourselves.
+    else if (rocket && !this.poolPick) {
+      const knows = visible ? reacted : this.hiddenFor < 3;
+      let lined = loaded && knows && o.hp > 0 && !protectedFoe && !p.adsLock && aimedErr < 0.05 && p.stance !== 'roll' && p.stance !== 'sprint' && dist > cfg.rocketRadius + 1.5;
+      if (lined) {
+        const t = rocketTarget(state, { x: p.x, z: p.z, aim: this.aim, aimDist: this.lobDist }, cfg);
+        const safe = t.hit > cfg.rocketRadius + 1;
+        const onThem = Math.hypot(t.x - o.x, t.z - o.z) < cfg.rocketRadius + 0.2 || (visible && t.hit >= dist - 0.6);
+        lined = safe && onThem;
+      }
+      this.lobT = lined ? this.lobT + dt : 0;
+      if (lined && this.lobT > this.skill.reaction * 0.8) {
+        this.fireTicks = 2; this.fireAds = false; this.lobT = 0;
+        this.lobErr = (Math.random() * 2 - 1) * this.skill.grenadeError;
+        this.lobAngErr = (Math.random() * 2 - 1) * this.skill.grenadeError / Math.max(4, dist);
+      }
+      if (this.plan !== 'reposition') this.toPlan('reposition');
+    }
     // Hip fire: someone right on top of us who is a threat.
     // Holding a Rail Gun, Aim means a long kneel: when that isn't safe, fight from the hip a bit farther out.
     else if (canShoot && p.stance !== 'roll' && p.stance !== 'kneel' && this.plan === 'reposition'
@@ -451,7 +480,7 @@ export class BotBrain {
 
     switch (this.plan) {
       case 'reposition': {
-        if (launcher || p.stance === 'roll' || this.goal && !visible) break;
+        if (launcher || rocket || p.stance === 'roll' || this.goal && !visible) break;
         // A Rail Gun kneels for a while: not with someone else watching, or the target aiming at us.
         const exposed = this.railExposed = rail && p.shield === 0 && (threatened || state.players.some((q) => q.id !== p.id && q.id !== o.id && q.hp > 0 && !allies(state, q.id, p.id)
           && Math.hypot(q.x - p.x, q.z - p.z) < 18 && this.lineOfSight(state, q, p)));
@@ -586,7 +615,7 @@ export class BotBrain {
    */
   private pickPickup(state: GameState, p: PlayerState, o: PlayerState, visible: boolean, dist: number, cfg: Config): Pickup | null {
     if (!state.pickups.length || state.pool) return null;
-    const bulletHeld = (['railshot', 'grenade', 'ricochet', 'tripwire'] as const).find((k) => p[POWERUP_FIELD[k]] > 0);
+    const bulletHeld = (['railshot', 'grenade', 'rocket', 'ricochet', 'tripwire'] as const).find((k) => p[POWERUP_FIELD[k]] > 0);
     let best: Pickup | null = null, bestScore = 0.12;
     for (const k of state.pickups) {
       // Practice pads are the player's to try things with (they refill every few seconds): leave them.
@@ -694,7 +723,7 @@ export class BotBrain {
       if (seen === undefined) { seen = Math.random() < this.skill.grenadeAware; this.seenGrenades.set(g.id, seen); }
       if (!seen) continue;
       if ((g.total - g.ticks) / cfg.tickRate < this.skill.reaction) continue;
-      const reach = cfg.grenadeRadius + hitRadius(p, cfg) + 0.35; // a little margin
+      const reach = cfg.grenadeRadius + attackRadius(p, hitRadius(p, cfg), cfg) + 0.35; // a little margin (a Shield bubble is a bigger target)
       const ex = p.x - g.tx, ez = p.z - g.tz, ed = Math.hypot(ex, ez);
       const need = reach - ed;
       if (need <= 0) continue;
@@ -706,6 +735,35 @@ export class BotBrain {
       if (!best || left < best.left) best = { x, z, need, roll: walk > left - 0.05, left };
     }
     for (const id of [...this.seenGrenades.keys()]) if (!live.has(id)) this.seenGrenades.delete(id);
+    return best;
+  }
+
+  private seenRockets = new Map<number, boolean>(); // rocket id -> did we notice it
+  /**
+   * An enemy rocket in flight whose blast would catch us (its line runs within the blast of us, or
+   * it goes off near us): which way to go (straight off its line), how far, and whether to roll.
+   * Like grenades, it only reacts to rockets it noticed (skill.grenadeAware, once per rocket).
+   */
+  private rocketEscape(state: GameState, p: PlayerState, cfg: Config): { x: number; z: number; need: number; roll: boolean } | null {
+    if (p.invulnTicks > 30) return null;
+    let best: { x: number; z: number; need: number; roll: boolean; left: number } | null = null;
+    const live = new Set<number>();
+    for (const r of state.rockets) {
+      live.add(r.id);
+      if (r.owner === p.id || allies(state, r.owner, p.id)) continue;
+      let seen = this.seenRockets.get(r.id);
+      if (seen === undefined) { seen = Math.random() < this.skill.grenadeAware; this.seenRockets.set(r.id, seen); }
+      if (!seen) continue;
+      const along = Math.max(0, Math.min(r.left, (p.x - r.x) * r.dx + (p.z - r.z) * r.dz));
+      const bx = r.x + r.dx * along, bz = r.z + r.dz * along; // nearest point of its path to us
+      const ex = p.x - bx, ez = p.z - bz, ed = Math.hypot(ex, ez);
+      const need = cfg.rocketRadius + hitRadius(p, cfg) + 0.4 - ed;
+      if (need <= 0) continue;
+      const left = along / cfg.rocketSpeed;
+      const x = ed > 0.05 ? ex / ed : -r.dz, z = ed > 0.05 ? ez / ed : r.dx;
+      if (!best || left < best.left) best = { x, z, need, roll: need / (cfg.walkSpeed * 0.95) > left - 0.05, left };
+    }
+    for (const id of [...this.seenRockets.keys()]) if (!live.has(id)) this.seenRockets.delete(id);
     return best;
   }
 

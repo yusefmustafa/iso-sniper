@@ -4,7 +4,7 @@ import { cloneStats, MAP_IDS, POWERUP_KINDS, type GameState, type Phase, type St
 /** Copy everything the sim mutates. The arena is static during a match, so it is shared. */
 export function cloneState(s: GameState): GameState {
   return {
-    ...s, score: [...s.score], players: s.players.map((p) => ({ ...p })), events: [], pickups: s.pickups.map((k) => ({ ...k })), wires: s.wires.map((w) => ({ ...w })), rails: s.rails.map((w) => ({ ...w })), grenades: s.grenades.map((g) => ({ ...g })), strikes: s.strikes?.map((k) => ({ ...k })), beast: s.beast ? { ...s.beast } : undefined, horde: s.horde ? { ...s.horde, z: s.horde.z.map((z) => ({ ...z })) } : undefined,
+    ...s, score: [...s.score], players: s.players.map((p) => ({ ...p })), events: [], pickups: s.pickups.map((k) => ({ ...k })), wires: s.wires.map((w) => ({ ...w })), rails: s.rails.map((w) => ({ ...w })), grenades: s.grenades.map((g) => ({ ...g })), rockets: s.rockets.map((r) => ({ ...r })), strikes: s.strikes?.map((k) => ({ ...k })), beast: s.beast ? { ...s.beast } : undefined, horde: s.horde ? { ...s.horde, z: s.horde.z.map((z) => ({ ...z })) } : undefined,
     blitz: s.blitz ? { ...s.blitz, respawnTicks: [...s.blitz.respawnTicks] } : undefined,
     pool: s.pool ? clonePool(s.pool) : undefined,
     eight: s.eight ? {
@@ -47,6 +47,8 @@ export function hashState(s: GameState): number {
   for (const k of s.strikes ?? []) nums.push(k.id, k.owner, k.x, k.z, k.ticks, k.total);
   nums.push(s.grenades.length);
   for (const g of s.grenades) nums.push(g.id, g.owner, g.ox, g.oz, g.tx, g.tz, g.ticks, g.total);
+  nums.push(s.rockets.length);
+  for (const r of s.rockets) nums.push(r.id, r.owner, r.ox, r.oz, r.x, r.z, r.dx, r.dz, r.left);
   const b = s.beast;
   if (b) nums.push(b.phase, b.t, b.x, b.z, b.facing, b.target, b.retarget, b.act, b.actTicks, b.dirX, b.dirZ, b.aimX, b.aimZ, b.chargeCd, b.spitCd, b.volley, b.hp, b.hpMax, b.wx, b.wz, b.nav, b.owed);
   if (s.tornado) nums.push(s.tornado.at, s.arena.rift?.stage ?? 0);
@@ -56,7 +58,7 @@ export function hashState(s: GameState): number {
     nums.push(p.x, p.z, p.vx, p.vz, p.aim, p.hp, STANCES.indexOf(p.stance), +p.ads, p.adsTicks, p.boltTicks, p.boltTotalTicks, p.gunRaiseTicks,
       p.rollTicks, p.rollDirX, p.rollDirZ, p.rollCooldownTicks, p.sinceRollTicks, p.fireBuffer, p.rollBuffer,
       p.knockX, p.knockZ, p.knockTicks, p.stunTicks, p.invulnTicks, +p.adsLock, p.sprintRamp, p.sprintBlockTicks, +p.prevFire, +p.prevRoll,
-      p.phaseCharges, +p.rollPhased, p.railshotShots, p.grenadeShots, p.ricochetShots, p.tripwireShots, p.shield, p.fpsrailShots, p.railWindTicks, p.aimDist, p.rollTotalTicks, p.streak, p.stormTicks, p.bloom, p.rollStale, p.rollLevel, p.rollRestTicks, p.rollGuardTicks);
+      p.phaseCharges, +p.rollPhased, p.railshotShots, p.grenadeShots, p.ricochetShots, p.tripwireShots, p.shield, p.fpsrailShots, p.railWindTicks, p.aimDist, p.rollTotalTicks, p.streak, p.stormTicks, p.bloom, p.rollStale, p.rollLevel, p.rollRestTicks, p.rollGuardTicks, p.rocketShots, p.rocketQueued);
   }
   const bytes = new Uint8Array(new Float64Array(nums).buffer);
   let h = 0x811c9dc5;

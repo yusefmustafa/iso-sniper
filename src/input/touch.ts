@@ -464,7 +464,7 @@ export class TouchControls implements InputDevice {
       // AIM lifted before the laser was ready: the sim holds the click until it is (like a mouse click
       // with Aim held), so keep Aim "held" until then instead of letting it fall to a hip shot.
       // Not for the Rail Gun kneel or the grenade, which never settle.
-      if (this.shotAds && !this.shotRoll && !laserReady(me) && !(me.railshotShots! > 0) && !(me.fpsrailShots! > 0) && !(me.grenadeShots! > 0)) this.aimShotHold = AIM_SHOT_HOLD_MAX;
+      if (this.shotAds && !this.shotRoll && !laserReady(me) && !(me.railshotShots! > 0) && !(me.fpsrailShots! > 0) && !(me.grenadeShots! > 0) && !(me.rocketShots! > 0)) this.aimShotHold = AIM_SHOT_HOLD_MAX;
     }
     // Optional laser lean (F2, off by default): a hip shot spreads anyway.
     if (c.ads && this.assist) aim = this.assist(playerPos, aim);

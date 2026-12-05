@@ -5,10 +5,10 @@ import { UI_FONT } from './uiFont';
 import { settings } from '../settings';
 
 /** Each power-up's color: the bubble, its icon, the pickup burst and the chip over your head. */
-export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, grenade: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff, fpsrail: 0xff9e2c };
+export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, grenade: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff, fpsrail: 0xff9e2c, rocket: 0xff3d7f };
 /** The name tag on the floor under a power-up, where a long name would shrink too small to read. */
-const FLOOR_NAMES: Partial<Record<PowerupKind, string>> = { grenade: 'GRENADES' };
-export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'RAILGUN', grenade: 'GRENADE LAUNCHER', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD', fpsrail: 'FPS RAILGUN' };
+const FLOOR_NAMES: Partial<Record<PowerupKind, string>> = {}; // (the Grenade Launcher's was GRENADES; it's called that everywhere now, yusef 2026-12-05)
+export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'RAILGUN', grenade: 'GRENADES', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD', fpsrail: 'FPS RAILGUN', rocket: 'ROCKET LAUNCHER' };
 
 /** How many uses a fresh pickup gives (the pips in the HUD). */
 export const powerupUses = (kind: PowerupKind) => usesFor(kind, config);
@@ -19,8 +19,9 @@ export function powerupTagline(kind: PowerupKind): string {
   if (kind === 'phase') return n === 1 ? 'Your next roll blinks' : `Next ${n} rolls blink`;
   if (kind === 'railshot') return 'A lethal charge shot that goes through walls';
   if (kind === 'fpsrail') return 'Aim to scope in: first person, can\'t be hit, one lethal beam';
-  if (kind === 'grenade') return 'Launch grenades in the air that explode on impact';
+  if (kind === 'grenade') return 'Lob grenades that explode where they land';
   if (kind === 'ricochet') return 'Bullets that bounce off the wall';
+  if (kind === 'rocket') return 'Kneel and fire a rocket that blows up everything near it';
   if (kind === 'shield') return n === 1 ? 'Blocks the next hit' : `Blocks the next ${n} hits`;
   return 'A deadly wire trap between walls';
 }
@@ -121,6 +122,16 @@ export function bubbleIconCanvas(kind: PowerupKind): HTMLCanvasElement {
     // A spark running along it.
     g.fillStyle = '#ffffff';
     g.beginPath(); g.arc(70, 74, 7, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'rocket') {
+    // A rocket flying up and right, its fin tail and a white exhaust streak behind it.
+    g.save(); g.translate(64, 64); g.rotate(-Math.PI / 4);
+    g.strokeStyle = '#ffffff'; g.globalAlpha = 0.6; g.lineWidth = 8;
+    g.beginPath(); g.moveTo(-58, 0); g.lineTo(-26, 0); g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = color;
+    g.beginPath(); g.roundRect(-26, -8, 38, 16, 4); g.fill(); // motor
+    g.beginPath(); g.moveTo(10, -16); g.quadraticCurveTo(46, -14, 52, 0); g.quadraticCurveTo(46, 14, 10, 16); g.closePath(); g.fill(); // warhead
+    g.beginPath(); g.moveTo(-26, -8); g.lineTo(-36, -20); g.lineTo(-16, -8); g.moveTo(-26, 8); g.lineTo(-36, 20); g.lineTo(-16, 8); g.fill(); // fins
+    g.restore();
   } else {
     // A launcher grenade, tilted: a round-nosed slug in the color with a brass base and a band.
     g.save();
@@ -165,7 +176,7 @@ const badgeKey = (kind: PowerupKind, shape: BadgeShape) => `${kind}|${shape}`;
  *   Rail Gun (hexagon): a twin-rail rifle with coil bands, a white-hot bolt leaving the muzzle.
  *   Grenade Launcher (rounded square): a stubby launcher with a drum, a grenade arcing out of it.
  *   Ricochet (diamond): a 45 degree angle with its arc, a bullet at the end.
- *   Tripwire (triangle): a spy gadget, a laser emitter beaming to a receiver.
+ *   Tripwire (triangle): a figure tripping over a taut wire.
  *   Shield (pentagon, point down): a heater shield.
  */
 export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.badgeShape ?? 'circle'): HTMLCanvasElement {
@@ -188,6 +199,7 @@ export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.ba
     else if (kind === 'railshot' || kind === 'fpsrail') poly(6, 116 - inset, Math.PI / 6, 18);
     else if (kind === 'grenade') poly(4, 150 - inset * 1.41, Math.PI / 4, 30);
     else if (kind === 'ricochet') poly(4, 122 - inset, 0, 20);
+    else if (kind === 'rocket') poly(8, 116 - inset, Math.PI / 8, 14);
     else if (kind === 'shield') poly(5, 116 - inset, Math.PI / 2, 22, 122);
     else poly(3, 132 - inset, -Math.PI / 2, 20, 150);
     g.closePath();
@@ -310,6 +322,33 @@ export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.ba
     g.beginPath(); g.ellipse(10, 0, 13, 14, 0, -Math.PI / 2, Math.PI / 2); g.fill();
     g.shadowBlur = 0; g.fillStyle = DARK; g.fillRect(-8, -14, 5, 28);
     g.restore();
+  } else if (kind === 'rocket') {
+    // A shoulder-fired tube pointing up and right, a rocket just out of it with a white exhaust
+    // streak, and a spiky burst where it lands: "tube + rocket + boom" at chip size.
+    g.save(); g.translate(128, 128); g.scale(0.74, 0.74); g.translate(-128, -128);
+    const A = -0.62, along = (u: number) => [96 + Math.cos(A) * u, 160 + Math.sin(A) * u];
+    g.save(); g.translate(96, 160); g.rotate(A);
+    g.beginPath(); g.roundRect(-78, -13, 110, 26, 6); g.fill(); // the tube
+    g.beginPath(); g.roundRect(-86, -17, 14, 34, 4); g.roundRect(26, -17, 12, 34, 4); g.fill(); // flared ends
+    g.beginPath(); g.moveTo(-34, 12); g.lineTo(-18, 12); g.lineTo(-24, 40); g.lineTo(-40, 38); g.closePath(); g.fill(); // grip
+    g.beginPath(); g.roundRect(-12, -27, 22, 12, 3); g.fill(); // sight
+    g.save(); g.shadowBlur = 0; g.fillStyle = DARK; g.fillRect(-60, -3, 76, 4); g.restore(); // a seam
+    // The exhaust streak and the rocket just ahead of the tube.
+    g.save(); g.shadowColor = '#ffffff'; g.strokeStyle = '#ffffff'; g.globalAlpha = 0.85; g.lineWidth = 6;
+    g.beginPath(); g.moveTo(42, 0); g.lineTo(58, 0); g.stroke(); g.restore();
+    g.beginPath(); g.roundRect(58, -6, 18, 12, 3); g.fill(); // motor
+    g.beginPath(); g.moveTo(74, -11); g.quadraticCurveTo(96, -9, 101, 0); g.quadraticCurveTo(96, 9, 74, 11); g.closePath(); g.fill(); // warhead
+    g.beginPath(); g.moveTo(60, -6); g.lineTo(53, -15); g.lineTo(68, -6); g.moveTo(60, 6); g.lineTo(53, 15); g.lineTo(68, 6); g.fill(); // fins
+    g.restore();
+    // The burst: a spiky star with a white core, further along the line.
+    const [bx, by] = along(150);
+    g.save(); g.shadowColor = soft; g.shadowBlur = 16;
+    g.beginPath();
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 17 : 40 - (i % 4 === 0 ? 0 : 9); g.lineTo(bx + Math.cos(a) * r, by + Math.sin(a) * r); }
+    g.closePath(); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(bx, by, 11, 0, Math.PI * 2); g.fill();
+    g.restore();
+    g.restore();
   } else if (kind === 'ricochet') {
     const vx = 72, vy = 166, len = 74;
     stroke([[vx, vy], [184, vy]], 9);
@@ -335,21 +374,28 @@ export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.ba
     g.fillStyle = DARK; g.fillRect(124, top - 10, 8, bot - top + 20); g.fillRect(128 - hw, top + 46, hw * 2, 8);
     g.restore();
   } else {
-    const y = 168;
-    g.save(); // the beam
+    // Tripwire (yusef 2026-12-05: "someone actually tripping over a wire"): a taut wire at ankle
+    // height between two stakes, a figure pitching forward over it, one foot snagged, arms flung
+    // out. Falls forward and down, so it can't be read as Phase's upright sprinter.
+    const wy = 178;
+    g.save(); // the wire, white hot like the in-game one, pulled taut where the ankle hits it
     g.shadowColor = '#ffffff'; g.shadowBlur = 10;
-    g.strokeStyle = '#ffffff'; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(118, y); g.lineTo(172, y); g.stroke();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(42, wy); g.lineTo(84, wy + 8); g.lineTo(214, wy); g.stroke();
     g.restore();
-    stroke([[96, 140], [106, 98]], 5); // antenna
-    g.beginPath(); g.roundRect(66, 140, 50, 50, 10); g.fill(); // emitter
-    g.beginPath(); g.roundRect(172, 154, 18, 30, 6); g.fill(); // receiver
-    g.shadowBlur = 0; g.fillStyle = DARK;
-    for (const vy of [158, 166, 174]) g.fillRect(74, vy, 22, 3); // vents
-    g.beginPath(); g.arc(116, y, 9, 0, Math.PI * 2); g.fill(); // lens
-    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(116, y, 4.5, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#ff4d5e'; // the spy's red lights
-    g.beginPath(); g.arc(107, 94, 5, 0, Math.PI * 2); g.arc(181, 163, 3, 0, Math.PI * 2); g.fill();
+    stroke([[42, wy - 12], [42, wy + 16]], 8); // stakes
+    stroke([[214, wy - 12], [214, wy + 16]], 8);
+    for (const p of [
+      [[104, 112], [148, 142]], // torso, pitching head first toward the floor
+      [[104, 112], [94, 146], [84, 184], [70, 190]], // back leg, the foot hooked under the wire
+      [[104, 112], [124, 84], [112, 58]], // other leg flung up behind
+      [[146, 140], [146, 162], [156, 180]], // a hand thrown down to break the fall
+      [[146, 140], [166, 124], [190, 122]], // the other flung forward
+    ]) stroke(p, 12);
+    g.beginPath(); g.arc(176, 154, 15, 0, Math.PI * 2); g.fill(); // head, low and ahead
+    g.save(); g.shadowBlur = 0; g.globalAlpha = 0.5; g.lineWidth = 5; // the tumble
+    g.beginPath(); g.arc(128, 132, 74, -Math.PI * 0.62, -Math.PI * 0.22); g.stroke();
+    g.restore();
   }
   badgeCache.set(badgeKey(kind, outline), c);
   return c;
