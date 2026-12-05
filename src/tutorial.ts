@@ -74,7 +74,7 @@ interface Step {
 }
 
 const SECTIONS = ['Controls', 'Get hot', 'Power-ups'];
-const DAMAGE_KINDS: PowerupKind[] = ['railshot', 'grenade', 'ricochet', 'tripwire'];
+const DAMAGE_KINDS: PowerupKind[] = ['railshot', 'grenade', 'rocket', 'ricochet', 'tripwire'];
 
 /** A spot near `from` (offset by dx, dz), kept inside the Firing Range's open floor. */
 const near = (from: { x: number; z: number }, dx: number, dz: number) => ({
@@ -220,12 +220,14 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
   const WHAT: Record<string, string> = {
     railshot: 'One lethal beam that goes through walls.',
     grenade: 'They explode where they land.',
+    rocket: 'You kneel to fire. The blast kills everything near it, you too.',
     ricochet: 'Your shots bounce off walls.',
     tripwire: 'Your shot leaves a wire that kills whoever touches it.',
   };
   const HOW: Record<string, Record<ControlScheme, string>> = {
     railshot: { kbm: 'Hold right click to charge, then left click.', pad: 'Hold LT to charge, then pull RT.', touch: 'Hold AIM to charge, then let go.' },
     grenade: { kbm: 'Left click lobs one where you point.', pad: 'Pull RT to lob one at your target.', touch: 'Tap SHOOT to lob one at your target.' },
+    rocket: { kbm: 'Left click fires one at where you point.', pad: 'Pull RT to fire one at your target.', touch: 'Tap SHOOT to fire one at your target.' },
     ricochet: { kbm: 'Hold right click to see the path.', pad: 'Hold LT to see the path.', touch: 'Hold AIM to see the path.' },
     tripwire: all('Shoot across the dummy\'s path.'),
   };

@@ -16,6 +16,9 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, powerupsOn, type Arena,
  *            where you point; each blows up where it lands, hitting anyone inside grenadeRadius.
  *            A marker on the floor shows where it will land, to you while aiming it and to
  *            everyone once it is in the air.
+ *   Rocket Launcher  rocketShots rockets: a press kneels you and shoulders the tube (rocketShoulderTime), then
+ *            a fast rocket flies straight along the aim and goes off on the first thing it meets or
+ *            at the spot you aimed at, killing everyone inside rocketRadius (you too, rocketSelf).
  *   Ricochet the next ricochetShots rifle shots bounce once off the first wall they hit, like a
  *            ball off a cushion (angle in = angle out), and fly on.
  *   Tripwire the next rifle shot strings a deadly wire: it anchors where the shot lands, then
@@ -72,10 +75,11 @@ export function phaseTarget(arena: Arena, x: number, z: number, dx: number, dz: 
 export const PRACTICE_PADS: { kind: PowerupKind; x: number; z: number }[] = [
   { kind: 'railshot', x: -16.8, z: -2.8 },
   { kind: 'grenade', x: -15, z: -4.6 },
-  { kind: 'ricochet', x: -13.2, z: -6.4 },
-  { kind: 'tripwire', x: -11.4, z: -8.2 },
-  { kind: 'shield', x: -9.6, z: -10 },
-  { kind: 'fpsrail', x: -7.8, z: -11.8 }, // a practice-only test: never spawns in matches
+  { kind: 'rocket', x: -13.2, z: -6.4 },
+  { kind: 'ricochet', x: -11.4, z: -8.2 },
+  { kind: 'tripwire', x: -9.6, z: -10 },
+  { kind: 'shield', x: -7.8, z: -11.8 },
+  { kind: 'fpsrail', x: -6, z: -13.6 }, // a practice-only test: never spawns in matches
 ];
 
 /** Kinds that are internal tests: only dev builds give them a practice pad. */
@@ -126,6 +130,7 @@ export function resetPickups(state: GameState, cfg: Config) {
   state.wires = [];
   state.rails = [];
   state.grenades = [];
+  state.rockets = [];
   state.strikes = [];
   if (state.sandbox) {
     for (const k of state.pickups) k.cooldown = 0;
@@ -186,7 +191,7 @@ function tickPads(state: GameState, cfg: Config, pads: { x: number; z: number }[
 
 /** Uses a fresh pickup of this kind gives. */
 export function usesFor(kind: PowerupKind, cfg: Config): number {
-  const n = { phase: cfg.phaseCharges, railshot: cfg.railshotShots, grenade: cfg.grenadeShots, ricochet: cfg.ricochetShots, tripwire: cfg.tripwireShots, shield: cfg.shieldHits, fpsrail: cfg.railshotShots }[kind];
+  const n = { phase: cfg.phaseCharges, railshot: cfg.railshotShots, grenade: cfg.grenadeShots, ricochet: cfg.ricochetShots, tripwire: cfg.tripwireShots, shield: cfg.shieldHits, fpsrail: cfg.railshotShots, rocket: cfg.rocketShots }[kind];
   return Math.max(1, Math.round(n));
 }
 
@@ -235,6 +240,7 @@ export function tickPickups(state: GameState, cfg: Config) {
       state.stats.pickups[p.id]++;
       // Swapping the launcher for another gun power-up drops the launcher on the floor.
       if (dropped.includes('grenade')) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim });
+      if (dropped.includes('rocket')) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim, rpg: true });
       if (k.pad) k.cooldown = Math.max(1, secToTicks(cfg.pickupPadRespawn, cfg));
       else k.life = -1; // taken: removed below
       break;
@@ -254,7 +260,8 @@ export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS.filter((k
  * How often each kind spawns, relative to the others (yusef, 2026-12-02): every power-up equally
  * often, except the Shield, which shows up half as often.
  */
-export const SPAWN_WEIGHTS: Partial<Record<PowerupKind, number>> = { shield: 0.5 };
+// The Rocket Launcher (2026-12-05) is the strongest pickup, so it comes a little less often.
+export const SPAWN_WEIGHTS: Partial<Record<PowerupKind, number>> = { shield: 0.5, rocket: 0.75 };
 const spawnWeight = (k: PowerupKind) => SPAWN_WEIGHTS[k] ?? 1;
 
 /** The kind a match spawn is, from one random number in [0, 1). */

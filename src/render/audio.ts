@@ -509,7 +509,7 @@ export class Sfx {
   /** Where an event happens, for placing it (null: it's about the match, play it centred). */
   private static where(e: SimEvent, view: AudioView): { x: number; z: number } | null {
     if (UI_SOUNDS.has(e.type)) return null;
-    if (e.type === 'shot' || e.type === 'grenade' || e.type === 'phase') return { x: e.fromX, z: e.fromZ };
+    if (e.type === 'shot' || e.type === 'grenade' || e.type === 'rocket' || e.type === 'phase') return { x: e.fromX, z: e.fromZ };
     if (e.type === 'tripwire') return { x: e.ax, z: e.az };
     if ('x' in e && 'z' in e) return { x: e.x, z: e.z };
     if ('player' in e) return view.pos(e.player);
@@ -880,6 +880,23 @@ export class Sfx {
           this.burst({ dur: 0.06, gain: 0.9, freq: 2600, q: 0.6, type: 'highpass' });
           this.tone({ freq: 85, to: 28, dur: 0.55, gain: 1, type: 'sine' });
           this.burst({ dur: 0.7, gain: 0.55, freq: 420, q: 0.4, type: 'lowpass', delay: 0.01 });
+          break;
+        case 'rocket':
+          // Launch: a hard backblast thump off the shoulder, then the motor's tearing hiss as it goes.
+          this.tone({ freq: 110, to: 42, dur: 0.22, gain: 0.95, type: 'sine' });
+          this.burst({ dur: 0.12, gain: 0.8, freq: 900, q: 0.5, type: 'lowpass' });
+          this.burst({ dur: 0.05, gain: 0.45, freq: 3000, q: 0.7, type: 'highpass' });
+          this.whoosh(0.55, 0.5);
+          break;
+        case 'rocketBlast':
+          // It goes off: a split-second crack, a huge sub drop, a long rolling roar, then debris
+          // rattling down (no tones on top: it's all noise and sub).
+          this.burst({ dur: 0.08, gain: 1, freq: 2200, q: 0.5, type: 'highpass' });
+          this.tone({ freq: 72, to: 20, dur: 1.3, gain: 1, type: 'sine' });
+          this.tone({ freq: 140, to: 40, dur: 0.35, gain: 0.6, type: 'triangle' });
+          this.burst({ dur: 1.4, gain: 0.85, freq: 380, q: 0.35, type: 'lowpass', delay: 0.01 });
+          this.burst({ dur: 0.9, gain: 0.4, freq: 160, q: 0.5, type: 'lowpass', delay: 0.25 });
+          for (let i = 0; i < 6; i++) this.burst({ dur: 0.04 + Math.random() * 0.04, gain: 0.16, freq: 1200 + Math.random() * 1800, q: 2, type: 'bandpass', delay: 0.35 + i * 0.09 + Math.random() * 0.06 });
           break;
         case 'zombie':
           // The Mansion's zombies: splintering boards, groans, a wet swipe, a thud.

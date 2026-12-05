@@ -1,7 +1,7 @@
 import { config } from '../config';
 import { settings } from '../settings';
 import { rayToWorld } from '../sim/arena';
-import { chargeProgress, grenadeArcHeight, grenadeTarget, gunUp, hipSpreadDeg, isCharged } from '../sim/sim';
+import { chargeProgress, grenadeArcHeight, grenadeTarget, rocketTarget, gunUp, hipSpreadDeg, isCharged } from '../sim/sim';
 import type { Arena, GameState } from '../sim/types';
 import { AIM_HEIGHT, PLAYER_COLORS } from './scene';
 import { playerAtCrosshair, stickDistance } from './stickAim';
@@ -241,6 +241,58 @@ export class AimCursor {
     g.globalAlpha = 1;
   }
 
+  /**
+   * Rocket Launcher: a straight dashed line on the floor along the aim to where the rocket would go
+   * off (the spot you point at, or the first cover or wall in the way), and the blast ring there,
+   * exactly the kill radius. If that ring would reach you, it turns red and pulses: you'd blow
+   * yourself up. A ring in the middle fills while the tube is being shouldered or reloaded.
+   */
+  private drawRocketAim(state: GameState, p: GameState['players'][number], i: number, pos: { x: number; z: number }, toScreen: ToScreen) {
+    const g = this.g;
+    const t = rocketTarget(state, { x: pos.x, z: pos.z, aim: p.aim, aimDist: p.aimDist }, config);
+    const self = Math.hypot(t.x - pos.x, t.z - pos.z) < config.rocketRadius + config.playerRadius;
+    const color = self ? '#ff3344' : `#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}`;
+    const ready = p.boltTicks === 0 && state.phase !== 'countdown' && p.stance !== 'roll' && p.stance !== 'sprint';
+    const pulse = self ? 0.6 + 0.4 * Math.sin(performance.now() / 70) : 1;
+    const a = (ready ? 1 : 0.45) * pulse;
+    const floor = 0.03;
+    // The line: dashes from the tube to the blast.
+    const n = Math.max(4, Math.round(t.hit / 0.5));
+    for (let k = 0; k < n; k++) {
+      const u0 = k / n, u1 = (k + 0.55) / n;
+      const q0 = toScreen(t.ox + t.dx * t.hit * u0, floor, t.oz + t.dz * t.hit * u0);
+      const q1 = toScreen(t.ox + t.dx * t.hit * u1, floor, t.oz + t.dz * t.hit * u1);
+      g.globalAlpha = a * 0.55; g.strokeStyle = 'rgba(10,12,16,0.7)'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(q0.x, q0.y); g.lineTo(q1.x, q1.y); g.stroke();
+      g.globalAlpha = a * 0.9; g.strokeStyle = color; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(q0.x, q0.y); g.lineTo(q1.x, q1.y); g.stroke();
+    }
+    // The blast ring on the floor: exactly what it kills.
+    g.beginPath();
+    for (let k = 0; k <= 48; k++) {
+      const ang = (k / 48) * Math.PI * 2;
+      const q = toScreen(t.x + Math.cos(ang) * config.rocketRadius, floor, t.z + Math.sin(ang) * config.rocketRadius);
+      if (k === 0) g.moveTo(q.x, q.y); else g.lineTo(q.x, q.y);
+    }
+    g.closePath();
+    g.globalAlpha = 0.16 * a; g.fillStyle = color; g.fill();
+    g.globalAlpha = 0.7 * a; g.strokeStyle = 'rgba(10,12,16,0.7)'; g.lineWidth = 4; g.stroke();
+    g.globalAlpha = a; g.strokeStyle = color; g.lineWidth = 2; g.stroke();
+    const c = toScreen(t.x, floor, t.z);
+    g.globalAlpha = a; g.fillStyle = color;
+    g.beginPath(); g.arc(c.x, c.y, 3, 0, Math.PI * 2); g.fill();
+    // Shouldering (the kneel) or reloading: a ring filling in the middle.
+    const frac = p.boltTicks > 0 ? 1 - p.boltTicks / Math.max(1, p.boltTotalTicks) : p.stance === 'kneel' ? chargeProgress(p, config) : 1;
+    if (frac < 1) {
+      g.globalAlpha = 0.9;
+      g.lineWidth = 4; g.strokeStyle = 'rgba(10,12,16,0.75)';
+      g.beginPath(); g.arc(c.x, c.y, 12, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 2.5; g.strokeStyle = '#e8ebf0';
+      g.beginPath(); g.arc(c.x, c.y, 12, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+
   draw(state: GameState, positions: { x: number; z: number }[], sources: (AimSource | null)[], toScreen: ToScreen, toWorld: ToWorld, dt: number) {
     this.clear();
     const g = this.g;
@@ -251,6 +303,7 @@ export class AimCursor {
       const src = sources[i];
       if (!src || p.dummy || p.hp <= 0) return;
       // Grenade Launcher: no crosshair, a landing marker on the floor instead.
+      if (p.rocketShots > 0) { this.drawRocketAim(state, p, i, positions[i], toScreen); return; }
       if (p.grenadeShots > 0) { this.drawGrenadeAim(state, p, i, positions[i], src, toScreen, toWorld); return; }
       // A charged Rail Gun: cover doesn't cut the cone.
       const railshot = (p.railshotShots > 0 || p.fpsrailShots > 0) && isCharged(p, config); // only the charged Rail Shot is super

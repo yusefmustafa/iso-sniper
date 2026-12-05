@@ -5,10 +5,10 @@ import { UI_FONT } from './uiFont';
 import { settings } from '../settings';
 
 /** Each power-up's color: the bubble, its icon, the pickup burst and the chip over your head. */
-export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, grenade: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff, fpsrail: 0xff9e2c };
+export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, grenade: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff, fpsrail: 0xff9e2c, rocket: 0xff3d7f };
 /** The name tag on the floor under a power-up, where a long name would shrink too small to read. */
 const FLOOR_NAMES: Partial<Record<PowerupKind, string>> = {}; // (the Grenade Launcher's was GRENADES; it's called that everywhere now, yusef 2026-12-05)
-export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'RAILGUN', grenade: 'GRENADES', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD', fpsrail: 'FPS RAILGUN' };
+export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'RAILGUN', grenade: 'GRENADES', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD', fpsrail: 'FPS RAILGUN', rocket: 'ROCKET LAUNCHER' };
 
 /** How many uses a fresh pickup gives (the pips in the HUD). */
 export const powerupUses = (kind: PowerupKind) => usesFor(kind, config);
@@ -21,6 +21,7 @@ export function powerupTagline(kind: PowerupKind): string {
   if (kind === 'fpsrail') return 'Aim to scope in: first person, can\'t be hit, one lethal beam';
   if (kind === 'grenade') return 'Lob grenades that explode where they land';
   if (kind === 'ricochet') return 'Bullets that bounce off the wall';
+  if (kind === 'rocket') return 'Kneel and fire a rocket that blows up everything near it';
   if (kind === 'shield') return n === 1 ? 'Blocks the next hit' : `Blocks the next ${n} hits`;
   return 'A deadly wire trap between walls';
 }
@@ -121,6 +122,16 @@ export function bubbleIconCanvas(kind: PowerupKind): HTMLCanvasElement {
     // A spark running along it.
     g.fillStyle = '#ffffff';
     g.beginPath(); g.arc(70, 74, 7, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'rocket') {
+    // A rocket flying up and right, its fin tail and a white exhaust streak behind it.
+    g.save(); g.translate(64, 64); g.rotate(-Math.PI / 4);
+    g.strokeStyle = '#ffffff'; g.globalAlpha = 0.6; g.lineWidth = 8;
+    g.beginPath(); g.moveTo(-58, 0); g.lineTo(-26, 0); g.stroke(); g.globalAlpha = 1;
+    g.fillStyle = color;
+    g.beginPath(); g.roundRect(-26, -8, 38, 16, 4); g.fill(); // motor
+    g.beginPath(); g.moveTo(10, -16); g.quadraticCurveTo(46, -14, 52, 0); g.quadraticCurveTo(46, 14, 10, 16); g.closePath(); g.fill(); // warhead
+    g.beginPath(); g.moveTo(-26, -8); g.lineTo(-36, -20); g.lineTo(-16, -8); g.moveTo(-26, 8); g.lineTo(-36, 20); g.lineTo(-16, 8); g.fill(); // fins
+    g.restore();
   } else {
     // A launcher grenade, tilted: a round-nosed slug in the color with a brass base and a band.
     g.save();
@@ -188,6 +199,7 @@ export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.ba
     else if (kind === 'railshot' || kind === 'fpsrail') poly(6, 116 - inset, Math.PI / 6, 18);
     else if (kind === 'grenade') poly(4, 150 - inset * 1.41, Math.PI / 4, 30);
     else if (kind === 'ricochet') poly(4, 122 - inset, 0, 20);
+    else if (kind === 'rocket') poly(8, 116 - inset, Math.PI / 8, 14);
     else if (kind === 'shield') poly(5, 116 - inset, Math.PI / 2, 22, 122);
     else poly(3, 132 - inset, -Math.PI / 2, 20, 150);
     g.closePath();
@@ -309,6 +321,33 @@ export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.ba
     g.beginPath(); g.roundRect(-20, -14, 30, 28, 9); g.fill();
     g.beginPath(); g.ellipse(10, 0, 13, 14, 0, -Math.PI / 2, Math.PI / 2); g.fill();
     g.shadowBlur = 0; g.fillStyle = DARK; g.fillRect(-8, -14, 5, 28);
+    g.restore();
+  } else if (kind === 'rocket') {
+    // A shoulder-fired tube pointing up and right, a rocket just out of it with a white exhaust
+    // streak, and a spiky burst where it lands: "tube + rocket + boom" at chip size.
+    g.save(); g.translate(128, 128); g.scale(0.74, 0.74); g.translate(-128, -128);
+    const A = -0.62, along = (u: number) => [96 + Math.cos(A) * u, 160 + Math.sin(A) * u];
+    g.save(); g.translate(96, 160); g.rotate(A);
+    g.beginPath(); g.roundRect(-78, -13, 110, 26, 6); g.fill(); // the tube
+    g.beginPath(); g.roundRect(-86, -17, 14, 34, 4); g.roundRect(26, -17, 12, 34, 4); g.fill(); // flared ends
+    g.beginPath(); g.moveTo(-34, 12); g.lineTo(-18, 12); g.lineTo(-24, 40); g.lineTo(-40, 38); g.closePath(); g.fill(); // grip
+    g.beginPath(); g.roundRect(-12, -27, 22, 12, 3); g.fill(); // sight
+    g.save(); g.shadowBlur = 0; g.fillStyle = DARK; g.fillRect(-60, -3, 76, 4); g.restore(); // a seam
+    // The exhaust streak and the rocket just ahead of the tube.
+    g.save(); g.shadowColor = '#ffffff'; g.strokeStyle = '#ffffff'; g.globalAlpha = 0.85; g.lineWidth = 6;
+    g.beginPath(); g.moveTo(42, 0); g.lineTo(58, 0); g.stroke(); g.restore();
+    g.beginPath(); g.roundRect(58, -6, 18, 12, 3); g.fill(); // motor
+    g.beginPath(); g.moveTo(74, -11); g.quadraticCurveTo(96, -9, 101, 0); g.quadraticCurveTo(96, 9, 74, 11); g.closePath(); g.fill(); // warhead
+    g.beginPath(); g.moveTo(60, -6); g.lineTo(53, -15); g.lineTo(68, -6); g.moveTo(60, 6); g.lineTo(53, 15); g.lineTo(68, 6); g.fill(); // fins
+    g.restore();
+    // The burst: a spiky star with a white core, further along the line.
+    const [bx, by] = along(150);
+    g.save(); g.shadowColor = soft; g.shadowBlur = 16;
+    g.beginPath();
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 17 : 40 - (i % 4 === 0 ? 0 : 9); g.lineTo(bx + Math.cos(a) * r, by + Math.sin(a) * r); }
+    g.closePath(); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(bx, by, 11, 0, Math.PI * 2); g.fill();
+    g.restore();
     g.restore();
   } else if (kind === 'ricochet') {
     const vx = 72, vy = 166, len = 74;
