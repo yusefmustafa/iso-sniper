@@ -5,11 +5,8 @@
  */
 // Ape and Junkie (hobo) were removed 2026-12-05 (yusef); a saved pick of either falls back to the default (cleanSkin).
 export const SKINS: { id: string; name: string; blurb: string }[] = [
-  // The four free armored snipers (names picked 2026-12-05; ids are internal and never shown).
+  // Condor/Swift/Argus (bulwark/vesper/argus) were pulled from the Locker 2026-12-05 (no identity); bodies stay in F2.
   { id: 'raptor', name: 'Kestrel', blurb: 'Kestrel Line duelist. Beak visor, the Wing on his shoulder.' },
-  { id: 'bulwark', name: 'Condor', blurb: 'Heavy plate, a tall collar and a visor slit. Hard to move.' },
-  { id: 'vesper', name: 'Swift', blurb: 'Light lamellar armor and a wraparound visor. Gone before you aim.' },
-  { id: 'argus', name: 'Argus', blurb: 'Four optics, slab shoulders. Sees you first.' },
   { id: 'cowboy', name: 'Cowboy', blurb: 'Duster, spurs and a hat with a brim you could land a plane on.' },
   { id: 'santa', name: 'Santa', blurb: "He's coming to town. With a sniper." },
   { id: 'wizard', name: 'Wizard', blurb: 'No wand. Just a sniper.' },
