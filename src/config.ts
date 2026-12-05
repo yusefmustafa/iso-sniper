@@ -86,6 +86,7 @@ export const config = {
   pickupInterval: 14, // then one more every this many seconds
   // Power-up pads (yusef 2026-12-05): matches spawn on each map's two fixed pads after a countdown ring.
   powerPads: 1, // 1 = pads; 0 = the old random spots (F2 'Power-up pads')
+  padMax: 1, // at most this many power-ups out on the pads at once (2026-12-05: 1, so nobody takes both; F2 'Power-ups on the pads')
   padWarnTime: 3, // the countdown ring on the pad runs this long before the power-up appears
   pickupMax: 2, // at most this many on the floor at once
   pickupLifetime: 25, // an untaken power-up pops after this long

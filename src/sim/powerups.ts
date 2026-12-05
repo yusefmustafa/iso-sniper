@@ -134,6 +134,7 @@ export function resetPickups(state: GameState, cfg: Config) {
   state.pickups = [];
   state.pickupClock = secToTicks(cfg.pickupFirstDelay, cfg);
   state.padNext = -1;
+  state.padLast = -1;
 }
 
 /**
@@ -159,16 +160,22 @@ const padFree = (state: GameState, pad: { x: number; z: number }) => !state.pick
  */
 function tickPads(state: GameState, cfg: Config, pads: { x: number; z: number }[]) {
   const free = pads.map((_, i) => i).filter((i) => padFree(state, pads[i]));
-  const room = state.pickups.filter((k) => !k.pad).length < Math.min(pads.length, Math.max(1, cfg.pickupMax));
+  // One out at a time by default (yusef 2026-12-05: with two out, one player could grab both).
+  const room = state.pickups.filter((k) => !k.pad).length < Math.min(pads.length, Math.max(1, cfg.pickupMax), Math.max(1, cfg.padMax));
   if (state.padNext >= 0 && (!room || !free.includes(state.padNext))) state.padNext = -1; // (can't happen: only spawns fill a pad)
   if (!room || !free.length) return; // every pad is full: the clock waits
   if (state.padNext < 0 && state.pickupClock <= secToTicks(cfg.padWarnTime, cfg)) {
-    state.padNext = free.length === 1 ? free[0] : free[Math.min(free.length - 1, Math.floor(nextRandom(state) * free.length))];
+    // Pads take turns: the next one goes to a pad other than the last one's, so neither side owns them.
+    const pick = free.filter((i) => i !== state.padLast);
+    const from = pick.length ? pick : free;
+    state.padNext = from.length === 1 ? from[0] : from[Math.min(from.length - 1, Math.floor(nextRandom(state) * from.length))];
   }
   if (--state.pickupClock > 0) return;
   state.pickupClock = Math.max(1, secToTicks(cfg.pickupInterval, cfg));
-  const pad = pads[state.padNext >= 0 ? state.padNext : free[0]];
+  const at = state.padNext >= 0 ? state.padNext : free[0];
+  const pad = pads[at];
   state.padNext = -1;
+  state.padLast = at;
   const q = (v: number) => Math.round(v * 20) / 20 || 0;
   state.pickups.push({ id: state.nextPickupId++, kind: pickSpawnKind(nextRandom(state)), x: q(pad.x), z: q(pad.z), life: 0, pad: false, cooldown: 0 });
 }

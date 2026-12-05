@@ -554,6 +554,8 @@ export interface GameState {
   pickupClock: number; // ticks until the next random power-up spawn
   /** Power-up pads: the pad whose countdown ring is running (the next spawn goes there), or -1. */
   padNext: number;
+  /** Power-up pads: the pad the last power-up went to (the next goes to the other), or -1. */
+  padLast: number;
   nextPickupId: number;
   wires: Tripwire[]; // tripwires strung across the map
   rails: RailTrail[]; // Rail Gun trails still burning

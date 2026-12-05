@@ -47,7 +47,45 @@ describe('power-up pads (2026-12-05)', () => {
     expect([g.pickups[0].x, g.pickups[0].z]).toEqual([pad.x, pad.z]);
   });
 
-  it('a power-up on a pad never pops; with both pads full the clock waits', () => {
+  it('the two pads are far apart (yusef: one player could grab both): at least 13 m', () => {
+    for (const id of MAP_IDS) {
+      const pads = padSpots(defaultArena(2, id), config);
+      if (!pads || id === 'venice' || id === 'heist' || id === 'highway') continue;
+      expect(Math.hypot(pads[0].x - pads[1].x, pads[0].z - pads[1].z), id).toBeGreaterThanOrEqual(13);
+    }
+  });
+
+  it('one power-up out at a time, and the pads take turns', () => {
+    const g = game('range');
+    g.pickups = [];
+    g.pickupClock = 1;
+    const seen: number[] = [];
+    const pads = padSpots(g.arena, config)!;
+    for (let n = 0; n < 4; n++) {
+      let t = 0;
+      while (g.pickups.length === 0 && t < T(30)) { step(g, idle(g)); t++; }
+      expect(g.pickups.length).toBe(1);
+      const k = g.pickups[0];
+      seen.push(pads.findIndex((p) => p.x === k.x && p.z === k.z));
+      for (let i = 0; i < T(config.pickupInterval + 5); i++) step(g, idle(g));
+      expect(g.pickups.length).toBe(1); // the other pad waits while this one is out
+      g.players[0].x = k.x; g.players[0].z = k.z;
+      step(g, idle(g));
+      g.players[0].x = -15; g.players[0].z = 0;
+      expect(g.pickups.length).toBe(0);
+    }
+    expect(seen).toEqual([seen[0], 1 - seen[0], seen[0], 1 - seen[0]]);
+  });
+
+  it('a power-up on a pad never pops; with both pads full the clock waits (F2 Both pads)', () => {
+    const was = config.padMax;
+    config.padMax = 2;
+    try { bothPads(); } finally { config.padMax = was; }
+  });
+});
+
+function bothPads() {
+  {
     const g = game('highrise');
     g.pickups = [];
     g.pickupClock = 1;
@@ -69,8 +107,10 @@ describe('power-up pads (2026-12-05)', () => {
     while (g.pickups.length < 2 && t < T(30)) { step(g, idle(g)); t++; }
     expect(Math.abs(t - T(config.pickupInterval))).toBeLessThanOrEqual(2);
     expect([g.pickups[1].x, g.pickups[1].z]).toEqual([k.x, k.z]);
-  });
+  }
+}
 
+describe('power-up pads, more', () => {
   it('Venice: the pads are the two ends of the ferry deck, and the power-up rides it', () => {
     const g = game('venice');
     g.pickups = [];
