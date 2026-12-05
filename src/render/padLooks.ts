@@ -204,10 +204,9 @@ export function drawPad(g: CanvasRenderingContext2D, look: PadLook, d: PadDraw) 
       const r = R * 0.98;
       const hex = look === 'hexagon';
       const disc = (rr: number) => { g.beginPath(); if (hex) hexPath(g, C, C, rr, 0); else g.arc(C, C, rr, 0, Math.PI * 2); };
-      disc(r + 3);
-      g.fillStyle = 'rgba(0,0,0,0.35)'; g.fill(); // a thin dark edge: reads on bright floors
+      if (look !== 'clock') { disc(r + 3); g.fillStyle = 'rgba(0,0,0,0.35)'; g.fill(); } // a thin dark edge
       disc(r);
-      g.fillStyle = 'rgba(92,94,100,0.62)'; g.fill();
+      g.fillStyle = look === 'clock' ? 'rgba(140,142,148,0.8)' : 'rgba(92,94,100,0.62)'; g.fill(); // 'clock': flat grey, no edge
       const f = look !== 'wipe' ? 0 : d.held ? 1 : d.next ? d.whole ?? 0 : 0;
       if (f > 0) {
         g.beginPath(); g.moveTo(C, C);
@@ -227,25 +226,22 @@ export function drawPad(g: CanvasRenderingContext2D, look: PadLook, d: PadDraw) 
  * every badge a circle): a pointy-top hexagon, its edge drawn clockwise from the top point.
  */
 export const FLOAT_PX = 128;
+const FLAT_GREY = '#8c8e94'; // one grey for the floor circle and the meter; holds up on dark and sand floors
 export function drawFloatRing(g: CanvasRenderingContext2D, f: number, hex = false) {
   const c = FLOAT_PX / 2, r = FLOAT_PX * (hex ? 0.39 : 0.4), w = FLOAT_PX * 0.085;
   g.clearRect(0, 0, FLOAT_PX, FLOAT_PX);
   g.lineCap = 'butt'; g.lineJoin = 'round';
   if (!hex) {
-    // yusef 2026-12-05: "like a clock, not just the border": a grey face that fills white as a
-    // pie wiping round from 12 o'clock, with a thin rim.
-    g.beginPath(); g.arc(c, c, r + 4, 0, Math.PI * 2);
-    g.fillStyle = 'rgba(0,0,0,0.45)'; g.fill(); // dark edge: reads on bright floors and skies
+    // yusef 2026-12-05: "Just make it 2 colors... none of this border stuff. Literally it's a gray
+    // circle that just becomes white": a flat grey disc, turned white by a clock sweep from 12.
     g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2);
-    g.fillStyle = 'rgba(110,112,118,0.7)'; g.fill();
+    g.fillStyle = FLAT_GREY; g.fill();
     if (f > 0) {
       g.beginPath(); g.moveTo(c, c);
       g.arc(c, c, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, f) * Math.PI * 2);
       g.closePath();
-      g.fillStyle = 'rgba(238,239,242,0.95)'; g.fill();
+      g.fillStyle = '#ffffff'; g.fill();
     }
-    g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2);
-    g.lineWidth = 3; g.strokeStyle = 'rgba(240,241,244,0.9)'; g.stroke();
     return;
   }
   const path = () => { g.beginPath(); if (hex) hexPath(g, c, c, r, 0); else g.arc(c, c, r, -Math.PI / 2, Math.PI * 1.5); };
