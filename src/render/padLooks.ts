@@ -12,7 +12,7 @@ import { UI_FONT } from './uiFont';
  */
 export type PadLook = 'clock' | 'hexagon' | 'wipe' | 'scope' | 'hex' | 'pips' | 'chevrons' | 'fill' | 'count';
 export const PAD_LOOKS: { value: PadLook; label: string }[] = [
-  { value: 'clock', label: 'Floating ring (default)' },
+  { value: 'clock', label: 'Floating clock (default)' },
   { value: 'hexagon', label: 'Floating hexagon' },
   { value: 'wipe', label: 'Grey circle fill on the floor' },
   { value: 'scope', label: 'Ring (first look)' },
@@ -228,9 +228,26 @@ export function drawPad(g: CanvasRenderingContext2D, look: PadLook, d: PadDraw) 
  */
 export const FLOAT_PX = 128;
 export function drawFloatRing(g: CanvasRenderingContext2D, f: number, hex = false) {
-  const c = FLOAT_PX / 2, r = FLOAT_PX * (hex ? 0.39 : 0.36), w = FLOAT_PX * 0.085;
+  const c = FLOAT_PX / 2, r = FLOAT_PX * (hex ? 0.39 : 0.4), w = FLOAT_PX * 0.085;
   g.clearRect(0, 0, FLOAT_PX, FLOAT_PX);
   g.lineCap = 'butt'; g.lineJoin = 'round';
+  if (!hex) {
+    // yusef 2026-12-05: "like a clock, not just the border": a grey face that fills white as a
+    // pie wiping round from 12 o'clock, with a thin rim.
+    g.beginPath(); g.arc(c, c, r + 4, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(0,0,0,0.45)'; g.fill(); // dark edge: reads on bright floors and skies
+    g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(110,112,118,0.7)'; g.fill();
+    if (f > 0) {
+      g.beginPath(); g.moveTo(c, c);
+      g.arc(c, c, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, f) * Math.PI * 2);
+      g.closePath();
+      g.fillStyle = 'rgba(238,239,242,0.95)'; g.fill();
+    }
+    g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2);
+    g.lineWidth = 3; g.strokeStyle = 'rgba(240,241,244,0.9)'; g.stroke();
+    return;
+  }
   const path = () => { g.beginPath(); if (hex) hexPath(g, c, c, r, 0); else g.arc(c, c, r, -Math.PI / 2, Math.PI * 1.5); };
   path();
   g.setLineDash([]);

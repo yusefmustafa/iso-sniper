@@ -515,7 +515,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'padStyle', label: 'Power-up pad look', dev: true,
-    hint: 'Look only (design jam, 2026-12-05). How the power-up pads and their countdown look. Floating ring (default, picked by yusef): a plain grey circle on the floor and a ring in the air that fills round over the whole wait for its next power-up, which appears when it is full. Floating hexagon: the same as a hexagon. Grey circle fill: the floor circle fills instead. Ring: the first look. A: a hex plate whose six edges light up in turn. B: a diamond with three pips that go out 3, 2, 1. C: a square plate with four chevrons closing in. D: a plate that fills up like a charge bar. E: a hex plate with 3, 2, 1 painted big on it.',
+    hint: 'Look only (design jam, 2026-12-05). How the power-up pads and their countdown look. Floating clock (default, picked by yusef): a plain grey circle on the floor and a grey disc in the air that fills white like a clock over the whole wait for its next power-up, which appears when it is full. Floating hexagon: the same as a hexagon. Grey circle fill: the floor circle fills instead. Ring: the first look. A: a hex plate whose six edges light up in turn. B: a diamond with three pips that go out 3, 2, 1. C: a square plate with four chevrons closing in. D: a plate that fills up like a charge bar. E: a hex plate with 3, 2, 1 painted big on it.',
     options: PAD_LOOKS,
   },
   {
