@@ -141,7 +141,6 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
   });
 
   // ---- 2. Get hot
-  const dash: Text = { kbm: 'Space', pad: 'A', touch: 'ROLL' };
   /** Dying costs the streak in a match. Here it only drops back to the reward you had (`floor`), and says so once. */
   const keepStreak = (floor: number) => (t: Tick, tut: Tutorial) => {
     if (t.me.hp <= 0) {
@@ -168,11 +167,11 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
     streakTask(tiers[1], tiers[0]),
     { section: 1, card: true, title: HOT_NAMES[2], text: { kbm: `${tiers[1]} in a row. Your roll is now a Phase dash. Space to dash.`, pad: `${tiers[1]} in a row. Your roll is now a Phase dash. A to dash.`, touch: `${tiers[1]} in a row. Your roll is now a Phase dash. ROLL to dash.` } },
     streakTask(tiers[2], tiers[1]),
-    { section: 1, card: true, title: HOT_NAMES[3], text: `${tiers[2]} in a row. Every dash now calls a lightning blast on the nearest enemy.` },
-    // The top reward, used for real (yusef 2026-12-03): a lightning kill before moving on.
-    { section: 1, title: 'Get a lightning kill', text: { kbm: `Dash with ${dash.kbm} near an enemy.`, pad: `Dash with ${dash.pad} near an enemy.`, touch: `Dash with ${dash.touch} near an enemy.` },
+    { section: 1, card: true, title: HOT_NAMES[3], text: `${tiers[2]} in a row. Lightning now strikes around you every few seconds.` },
+    // The top reward, seen for real: since yusef 2026-12-05 it strikes on its own round you (no dash), so watch it land.
+    { section: 1, title: 'Watch the lightning', text: 'Marks show where it will hit. It never hits you.',
       watch: keepStreak(tiers[2]),
-      check: (t) => t.events.some((e) => e.type === 'stormStrike' && e.owner === t.me.id && e.hits.length > 0) },
+      check: (t) => t.events.some((e) => e.type === 'stormStrike' && e.owner === t.me.id) },
   );
 
   // ---- 3. Power-ups

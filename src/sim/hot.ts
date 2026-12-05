@@ -13,8 +13,8 @@ import { dcos, dhypot, dsin } from './dmath';
 export const HOT_TIERS = 3;
 /** What players see for each tier (yusef 2026-12-03). */
 export const HOT_NAMES = ['', 'Amped Up', 'Overcharged', 'Storm Surger'];
-/** The over-head tag's colour per tier (yusef 2026-12-04), the same for every player: thunder yellow, red (Overcharged), white hot. */
-export const HOT_TAG_COLORS = ['#ffffff', '#ffd31a', '#ff3b44', '#ffffff'];
+/** The over-head tag's colour per tier, the same for every player: thunder yellow, light blue (Overcharged; yusef 2026-12-05: red was hard to see), white hot. */
+export const HOT_TAG_COLORS = ['#ffffff', '#ffd31a', '#38b6ff', '#ffffff'];
 
 /** 0 (not hot) to 3 for this many kills in a row. */
 export function tierFor(streak: number, cfg: Config): number {
@@ -49,7 +49,7 @@ export function countKill(state: GameState, p: PlayerState, o: PlayerState, cfg:
 const ticks = (s: number, cfg: Config) => Math.round(s * cfg.tickRate);
 
 /**
- * Lightning strikes called by a dash (lightningDash): the mark shows on the floor for about stormWarn, then
+ * Lightning strikes called by the storm (tickSurgers): the mark shows on the floor for about stormWarn, then
  * lightning hits it and kills anyone inside stormRadius (the caller's kill). The caller and their
  * team are never hit. All from the seeded RNG, so every peer sees the same storm. `kill` lands a
  * lethal hit (sim's applyHit); true when it ended the round.
@@ -79,29 +79,31 @@ export function tickStorms(state: GameState, cfg: Config, kill: (owner: PlayerSt
 }
 
 /**
- * Tier 3 (lightning): every dash calls a strike (yusef 2026-12-03: "strikes should only happen when
- * you dash"), now and then two. Called on the nearest enemy; with no enemy standing, nothing.
+ * Tier 3 (lightning, yusef 2026-12-05): the storm strikes intermittently at random spots in a big ring
+ * round the Storm Surger (stormMin to stormSpread away), on an irregular timer, now and then two at once.
+ * Not aimed at anyone and not tied to dashing; a strike kills whoever it catches (never them or their team).
  */
-export function lightningDash(state: GameState, p: PlayerState, cfg: Config) {
-  if (cfg.hotStorm < 0.5 || hotTier(p, cfg) < 3) return;
-  const calls = nextRandom(state) < cfg.stormDouble ? 2 : 1;
-  for (let c = 0; c < calls; c++) callStrike(state, p, cfg);
+export function tickSurgers(state: GameState, cfg: Config) {
+  for (const p of state.players) {
+    if (cfg.hotStorm < 0.5 || hotTier(p, cfg) < 3) { p.stormTicks = 0; continue; }
+    if (p.stormTicks === 0) { p.stormTicks = Math.max(1, ticks(cfg.stormFirst, cfg)); continue; }
+    if (--p.stormTicks > 0) continue;
+    const r = nextRandom(state);
+    // Irregular, not a metronome: mostly quick, now and then a longer lull (r squared leans short).
+    p.stormTicks = Math.max(1, ticks(cfg.stormInterval + r * r * cfg.stormJitter, cfg));
+    const calls = nextRandom(state) < cfg.stormDouble ? 2 : 1;
+    for (let c = 0; c < calls; c++) callStrike(state, p, cfg);
+  }
 }
 
 function callStrike(state: GameState, p: PlayerState, cfg: Config) {
   const list = (state.strikes ??= []);
-  // Called on the nearest enemy standing, landing near them.
-  let at: PlayerState | null = null, best = Infinity;
-  for (const q of state.players) {
-    if (q.hp <= 0 || q.id === p.id || allies(state, p.id, q.id)) continue;
-    const d = dhypot(q.x - p.x, q.z - p.z);
-    if (d < best) { best = d; at = q; }
-  }
-  if (!at) return;
+  // Anywhere in the ring round them (area-even: sqrt), kept on the floor.
   const a = nextRandom(state) * Math.PI * 2;
-  const r = nextRandom(state) * cfg.stormSpread;
+  const lo = cfg.stormMin * cfg.stormMin, hi = cfg.stormSpread * cfg.stormSpread;
+  const r = Math.sqrt(lo + nextRandom(state) * (hi - lo));
   const hw = state.arena.width / 2 - 0.8, hd = state.arena.depth / 2 - 0.8;
-  const x = Math.max(-hw, Math.min(hw, at.x + dcos(a) * r)), z = Math.max(-hd, Math.min(hd, at.z + dsin(a) * r));
+  const x = Math.max(-hw, Math.min(hw, p.x + dcos(a) * r)), z = Math.max(-hd, Math.min(hd, p.z + dsin(a) * r));
   const warn = Math.max(1, ticks(cfg.stormWarn * (0.75 + 0.6 * nextRandom(state)), cfg));
   const id = state.nextPickupId++;
   list.push({ id, owner: p.id, x, z, ticks: warn, total: warn });

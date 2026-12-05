@@ -66,10 +66,11 @@ export class StreakHud {
     if (tier <= 0 || !up) { this.clearCanvas(); this.fx.textContent = ''; this.win.querySelector('.st-old')?.remove(); return; }
     const oldText = this.text.textContent ?? '';
     this.text.textContent = `${(HOT_NAMES[tier] ?? '').toUpperCase()}!`;
+    this.text.dataset.text = this.text.textContent; // the glitch's offset copies (style.css)
     const anim = reduced() ? 'off' : settings.streakTagAnim;
     this.el.dataset.anim = anim;
     this.rank.innerHTML = anim === 'rank' ? CHEVRON.repeat(tier) : '';
-    if (up) { this.burst(performance.now(), 420); this.levelUp(anim, was > 0 ? oldText : ''); }
+    if (up) { this.burst(performance.now(), 420); this.levelUp(anim, was > 0 ? oldText : ''); if (anim !== 'off') this.replay(this.text, 'glitch'); }
   }
 
   /** Restart a CSS animation class on an element. */

@@ -374,7 +374,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hotStreak', label: 'Hot streak', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). Kills in a row without dying make you hot (3, 6 and 9 by default). Tier 1: lightning and +20% run speed. Tier 2: your rolls become Phase dashes (a roll\'s distance and cooldown). Tier 3: every Phase dash calls a lightning blast down on your nearest enemy. Roll and reload also get a little quicker each tier (8% and 10%). Dying ends it, and every Blitz game starts cold. Mild is half the boosts, Strong 1.5x.',
+    hint: 'Game rule (the host\'s pick applies online). Kills in a row without dying make you hot (3, 6 and 9 by default). Tier 1: lightning and +20% run speed. Tier 2: your rolls become Phase dashes (a roll\'s distance and cooldown). Tier 3: lightning strikes at random spots around you every few seconds. Roll and reload also get a little quicker each tier (8% and 10%). Dying ends it, and every Blitz game starts cold. Mild is half the boosts, Strong 1.5x.',
     options: [{ value: 'off', label: 'Off' }, { value: 'mild', label: 'Mild' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
   },
   {
@@ -384,7 +384,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hotStorm', label: 'Lightning blasts', dev: true,
-    hint: 'Game rule. On: at tier 3 every dash calls a lightning strike near your nearest enemy (now and then two). Each strike is marked on the floor about 0.5 to 0.95 s before it hits, and kills anyone inside it (not you or your team); the kill is yours. The sky darkens and the rain comes in either way.',
+    hint: 'Game rule. On: at tier 3 lightning strikes at random spots 2.5 to 9 m around you, one every 2.2 to 4 s (about 2.8 s), a quarter of the time two at once. Each strike is marked on the floor about 0.5 to 0.95 s before it hits, and kills anyone inside it (not you or your team); the kill is yours. The sky darkens and the rain comes in either way.',
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {

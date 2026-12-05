@@ -10,7 +10,7 @@ import { blastZombies, hurtZombie, newHorde, rayToZombies, tickHorde, ZOMBIE, ty
 import { BEAST, beastLoose, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
 import { hazardClock, hazardCue, laserDist, laserNow, roundTick } from './hazards';
 import { HEIST_LASER } from './maps';
-import { countKill, lightningDash, hotDashes, hotReload, hotRoll, hotRun, tickStorms } from './hot';
+import { countKill, hotDashes, hotReload, hotRoll, hotRun, tickStorms, tickSurgers } from './hot';
 import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
 import { emptyStats, MAP_IDS, MAX_PLAYERS, seriesGames, seriesWins, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
 
@@ -74,7 +74,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
     phaseCharges: 0, rollPhased: false, railshotShots: 0, grenadeShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0,
-    railWindTicks: 0, aimDist: 8, streak: 0, bloom: cfg.hipSpreadStillDeg,
+    railWindTicks: 0, aimDist: 8, streak: 0, stormTicks: 0, bloom: cfg.hipSpreadStillDeg,
   };
 }
 
@@ -261,6 +261,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   if (state.phase === 'playing') tickRails(state, cfg);
   if (state.phase === 'playing') tickWires(state, cfg);
   if (state.phase === 'playing') tickGrenades(state, cfg);
+  if (state.phase === 'playing') tickSurgers(state, cfg); // hot streak tier 3: the storm calls strikes round them
   if (state.phase === 'playing') tickStorms(state, cfg, (owner, q, dx, dz) => applyHit(state, owner, q, false, dx, dz, cfg, cfg.stormKnock, q.hp)); // hot streak tier 3: lightning
   if (state.phase === 'playing' && state.arena.map === 'lab') {
     state.beast ??= labBeast(state);
@@ -471,7 +472,6 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
       p.x = to.x; p.z = to.z;
       p.rollPhased = true;
       p.rollTicks = Math.max(1, secToTicks(cfg.phaseTime, cfg));
-      if (hotDash) lightningDash(state, p, cfg); // tier 3: the dash calls lightning down on the nearest enemy
     } else {
       p.rollPhased = false;
       p.rollTicks = p.rollTotalTicks = Math.max(1, secToTicks(cfg.rollTime / hotRoll(p, cfg), cfg)); // hot: same distance, quicker
