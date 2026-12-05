@@ -1,5 +1,5 @@
 /**
- * Character unlocks: everyone starts as the Cyber Sniper, and each other skin opens up at a total kill count.
+ * Character unlocks: the four armored snipers (Kestrel, Condor, Swift, Argus) are free from the start, and each other skin opens up at a total kill count.
  * Newly unlocked skins are "unseen" until you open the Locker: the look button and the new skin's card get a dot.
  *
  * Progress lives behind ProgressStore. Today that is this browser (career kills + a seen list in localStorage);
@@ -12,7 +12,7 @@ import { DEFAULT_SKIN, SKINS } from './skins';
 
 /** Total kills each skin needs, in unlock order. */
 export const UNLOCK_KILLS: Readonly<Record<string, number>> = {
-  raptor: 0, cowboy: 3, farmer: 8, santa: 15, wizard: 25, fishbowl: 40, dino: 60, alien: 85, ratking: 115,
+  raptor: 0, bulwark: 0, vesper: 0, argus: 0, cowboy: 3, farmer: 8, santa: 15, wizard: 25, fishbowl: 40, dino: 60, alien: 85, ratking: 115,
 };
 
 export interface ProgressStore {
