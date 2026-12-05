@@ -72,9 +72,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .streak-hud .st-fx svg { display: block; width: 100%; height: 100%; fill: #fff; filter: drop-shadow(0 0 3px var(--c)) drop-shadow(0 1px 2px rgba(0,0,0,0.9)); }
 .streak-hud .st-arrow-shot { bottom: 0; width: calc(14px * var(--hs, 1)); height: calc(19px * var(--hs, 1)); animation: st-shoot 0.7s cubic-bezier(0.15, 0.7, 0.4, 1) both; }
 @keyframes st-shoot { 0% { transform: translateY(14px) scaleY(1.6); opacity: 0; } 15% { opacity: 1; } 60% { opacity: 1; } 100% { transform: translateY(-30px) scaleY(1); opacity: 0; } }
-/* Bad TV signal (yusef 2026-12-05, every tier: "multiple colors and if you go down a row it like indents"):
-   copies of the words cut into rows, each row in its own colour and pushed sideways (dev toggle
-   streakTagTv: staircase / signal tear / rolling band). Built in streakHud.ts (tvFx). Hard steps. */
+/* Bad TV signal, Staircase (yusef 2026-12-05 picked it, no extra colours): copies of the words cut into
+   rows in the tier colour, each pushed further sideways than the one above. Built in streakHud.ts (tvFx). Hard steps. */
 .streak-hud .st-win > span:not(.st-old) { position: relative; }
 .streak-hud .st-win > span.tv { animation-name: st-tv-hide; animation-duration: 2s; animation-timing-function: steps(1, end); animation-fill-mode: both; }
 .streak-hud .st-win.reeling > span.tv { animation: st-reel-in 0.45s cubic-bezier(0.25, 1.35, 0.45, 1) both, st-tv-hide 2s steps(1, end) both; }
@@ -82,21 +81,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .streak-hud .st-tv { position: absolute; inset: 0; pointer-events: none; }
 .streak-hud .st-tv > span { position: absolute; left: 0; top: 0; width: 100%; box-sizing: border-box; opacity: 0; animation: st-tv-row 2s steps(1, end) both; }
 @keyframes st-tv-hide { 0% { opacity: 0; } 14% { opacity: 1; } 40% { opacity: 0; } 44% { opacity: 1; } 71% { opacity: 0; } 75% { opacity: 1; } }
-/* Staircase + tear: every row at once, its offsets --t1..--t3 per flicker. */
+/* Every row at once, its offsets --t1..--t3 per flicker. */
 @keyframes st-tv-row {
   0% { opacity: 1; transform: translateX(var(--t1)); } 3% { opacity: 1; transform: translateX(var(--t2)); }
   6% { opacity: 1; transform: translateX(var(--t3)); } 9% { opacity: 1; transform: translateX(calc(var(--t1) * -1)); }
   12% { opacity: 1; transform: translateX(calc(var(--t2) * 0.4)); } 14% { opacity: 0; transform: none; }
   40% { opacity: 1; transform: translateX(var(--t2)); } 42% { opacity: 1; transform: translateX(calc(var(--t1) * -0.6)); } 44% { opacity: 0; transform: none; }
   71% { opacity: 1; transform: translateX(var(--t3)); } 73% { opacity: 1; transform: translateX(calc(var(--t2) * -0.7)); } 75% { opacity: 0; transform: none; } }
-/* Rolling band: each row flicks on in turn (staggered delays) while the clean words stay up under a dark row. */
-.streak-hud .st-tv.roll > span { background: rgba(0,0,0,0.85); animation-name: st-tv-roll; }
-.streak-hud .st-win.tv-roll > span.tv { animation-name: none; }
-.streak-hud .st-win.reeling.tv-roll > span.tv { animation: st-reel-in 0.45s cubic-bezier(0.25, 1.35, 0.45, 1) both; }
-@keyframes st-tv-roll {
-  0% { opacity: 1; transform: translateX(var(--t1)); } 2% { opacity: 1; transform: translateX(var(--t2)); } 4% { opacity: 1; transform: translateX(var(--t3)); } 6% { opacity: 0; transform: none; }
-  30% { opacity: 1; transform: translateX(var(--t2)); } 32% { opacity: 1; transform: translateX(var(--t1)); } 34% { opacity: 0; transform: none; }
-  62% { opacity: 1; transform: translateX(var(--t3)); } 64% { opacity: 1; transform: translateX(var(--t1)); } 66% { opacity: 0; transform: none; } }
 .streak-hud[data-anim='off'] .st-tv { display: none; }
 /* Rising arrows: chevrons keep floating up out of the tag. */
 .streak-hud .st-chev-rise { bottom: 70%; width: calc(14px * var(--hs, 1)); height: calc(9px * var(--hs, 1)); margin-left: -7px; animation: st-rise 0.9s ease-out both; }
