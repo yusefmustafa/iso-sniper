@@ -34,9 +34,10 @@ export const BEAST = {
   chargeRange: 5, chargeWindup: 0.5, chargeTime: 0.5, chargeSpeed: 10, chargeRecover: 0.6, chargeCooldown: 6,
   // It spends more time throwing up than running (yusef 2026-12-02): volleys of globs, a short breather between.
   spitMin: 3, spitMax: 16, spitWindup: 0.6, spitVolley: 3, spitGap: 0.45, spitCooldown: 1.6, spitSlow: 1.4, // acid flies 1.4x as long as a grenade over the same distance
-  // Health: a bullet 1, a grenade 2, a Rail Gun beam 3. About one hit per second from every player
-  // over a quarter of the time left, so a lobby that turns on it gets it down with time to spare.
-  hpPerPlayerSecond: 1 / 4, hpMin: 8, hpMax: 40, blast: 4.5, // the death blast (a medium radius: 2.5x a grenade's)
+  // Health: a bullet 1, a grenade 2, a Rail Gun beam 3. Ten bullets in a duel, three more for each
+  // extra player (yusef 2026-12-05: was time left x players / 4, 19-40, too tanky since most players
+  // don't focus it). Practice 10.
+  hpBase: 10, hpPerExtraPlayer: 3, hpPractice: 10, blast: 4.5, // the death blast (a medium radius: 2.5x a grenade's)
   // The swipe: starts when you're this close past its body, lands after the wind-up on everyone in
   // front of it (within reach past its body, inside the arc).
   swipeStart: 0.9, swipeReach: 1.5, swipeArc: (70 * Math.PI) / 180, swipeWindup: 0.4, swipeRecover: 0.45,
@@ -280,12 +281,11 @@ export function rayToBeast(state: GameState, ox: number, oz: number, dx: number,
   return rayToCircle(ox, oz, dx, dz, b.x, b.z, BEAST.body);
 }
 
-/** Its health once out: from the seconds left (half the Blitz clock; 30 otherwise) and the players. */
+/** Its health once out: 10 bullets in a duel, 3 more per extra player (2p 10, 3p 13, 4p 16, 5p 19, 6p 22). */
 export function beastHealth(state: GameState, cfg: Config): number {
   void cfg;
-  if (state.sandbox) return 12; // Practice: about 12 s of steady hits
-  const left = state.blitz ? (state.rules.minutes * 60) / 2 : 30;
-  return Math.max(BEAST.hpMin, Math.min(BEAST.hpMax, Math.round(left * state.players.length * BEAST.hpPerPlayerSecond)));
+  if (state.sandbox) return BEAST.hpPractice;
+  return BEAST.hpBase + BEAST.hpPerExtraPlayer * Math.max(0, state.players.length - 2);
 }
 
 /** It dies: it bursts, and everyone inside the blast dies at once (shields and spawn cover don't help). */

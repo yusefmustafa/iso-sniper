@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
-import { BEAST, staggerBeast } from '../src/sim/beast';
+import { BEAST, beastHealth, staggerBeast } from '../src/sim/beast';
 import { createGame, step, traceShot } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { cloneState, hashState } from '../src/net/snapshot';
@@ -163,10 +163,12 @@ describe('the Lab creature can be killed (yusef 2026-12-02 night)', () => {
     expect(b.phase).toBe(2);
     return { g, b };
   };
-  it('gets health from the time left and the players when it gets out', () => {
-    const { b } = loose();
-    expect(b.hpMax).toBe(19); // 37.5 s left, 2 players
+  it('gets health from the players when it gets out: 10 in a duel, 3 more per extra player', () => {
+    const { g, b } = loose();
+    expect(b.hpMax).toBe(10); // 2 players: a 10 shot kill (yusef 2026-12-05)
     expect(b.hp).toBe(b.hpMax);
+    expect(beastHealth({ ...g, players: [...g.players, g.players[0], g.players[0]] }, config)).toBe(16); // 4 players
+    expect(beastHealth({ ...g, sandbox: {} as GameState['sandbox'] }, config)).toBe(10); // Practice
   });
   it('bullets hurt it, and when it dies it blows up and kills everyone close, invulnerable or not', () => {
     const { g, b } = loose();
