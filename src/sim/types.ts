@@ -81,6 +81,8 @@ export interface PlayerState {
   shield: number; // Shield: hits a bubble shield will still absorb (it breaks on the first)
   fpsrailShots: number; // FPS Railgun (practice test): a Rail Gun whose charged shot is aimed in first person
   railWindTicks: number; // Rail Gun: >0 while the shot winds up after the press (it goes off when this reaches 0)
+  rocketShots: number; // Rocket Launcher: rockets left (fired from a kneel with the tube on the shoulder)
+  rocketQueued: number; // Rocket Launcher: 1 while a press waits for the tube to be shouldered (then it fires)
   bloom: number; // hip spread right now in degrees (hipBloom): jumps up with speed, recovers over time
   streak: number; // kills in a row since this player last died (sim/hot.ts: 'hot' tiers)
   stormTicks: number; // tier 3: ticks until the next lightning strike around them (0 = not started)
@@ -96,7 +98,7 @@ export interface Strike {
 }
 
 /** The power-ups. Order matters: it is the index the RNG picks and the hash stores. */
-export const POWERUP_KINDS = ['phase', 'railshot', 'grenade', 'ricochet', 'tripwire', 'shield', 'fpsrail'] as const;
+export const POWERUP_KINDS = ['phase', 'railshot', 'grenade', 'ricochet', 'tripwire', 'shield', 'fpsrail', 'rocket'] as const;
 export type PowerupKind = (typeof POWERUP_KINDS)[number];
 
 /**
@@ -105,12 +107,12 @@ export type PowerupKind = (typeof POWERUP_KINDS)[number];
  */
 export type PowerupCategory = 'bullet' | 'dash' | 'shield';
 export const POWERUP_CATEGORY: Record<PowerupKind, PowerupCategory> = {
-  phase: 'dash', railshot: 'bullet', grenade: 'bullet', ricochet: 'bullet', tripwire: 'bullet', shield: 'shield', fpsrail: 'bullet',
+  phase: 'dash', railshot: 'bullet', grenade: 'bullet', ricochet: 'bullet', tripwire: 'bullet', shield: 'shield', fpsrail: 'bullet', rocket: 'bullet',
 };
 
 /** The player field that counts what is left of each power-up. */
 export const POWERUP_FIELD = {
-  phase: 'phaseCharges', railshot: 'railshotShots', grenade: 'grenadeShots', ricochet: 'ricochetShots', tripwire: 'tripwireShots', shield: 'shield', fpsrail: 'fpsrailShots',
+  phase: 'phaseCharges', railshot: 'railshotShots', grenade: 'grenadeShots', ricochet: 'ricochetShots', tripwire: 'tripwireShots', shield: 'shield', fpsrail: 'fpsrailShots', rocket: 'rocketShots',
 } as const satisfies Record<PowerupKind, keyof PlayerState>;
 
 /**
@@ -125,6 +127,21 @@ export interface Grenade {
   tx: number; tz: number; // where it lands and blows up
   ticks: number; // ticks until it lands
   total: number; // ticks of flight it started with
+}
+
+/**
+ * A rocket in flight from a Rocket Launcher (2026-12-05). It flies straight and fast along the aim
+ * line from where it left the tube, and blows up on the first thing it meets: cover, a wall, a
+ * player (not a teammate, not a roller's i-frames), the Experiment, a zombie, or the spot the
+ * player aimed at (`left` meters of flight remaining).
+ */
+export interface Rocket {
+  id: number;
+  owner: number;
+  ox: number; oz: number; // where it left the tube
+  x: number; z: number; // where it is now
+  dx: number; dz: number; // unit direction
+  left: number; // meters until it reaches the aimed spot and goes off there
 }
 
 /** A power-up bubble on the floor. Run into it to take it. */
@@ -302,7 +319,9 @@ export type SimEvent =
   | { type: 'bumped'; player: number; x: number; z: number; kind: string } // a moving vehicle shoved someone out of its way
   | { type: 'pickup'; player: number; kind: PowerupKind; x: number; z: number }
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
-  | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last grenade is spent (or the launcher was swapped for another gun power-up)
+  | { type: 'gunDrop'; player: number; x: number; z: number; aim: number; rpg?: boolean } // the last grenade (or rocket: rpg) is spent, or the launcher was swapped for another gun power-up
+  | { type: 'rocket'; rocket: number; player: number; fromX: number; fromZ: number; dirX: number; dirZ: number; dist: number } // a rocket leaves the tube (dist: where it would go off if nothing is in the way)
+  | { type: 'rocketBlast'; rocket: number; player: number; x: number; z: number; dirX: number; dirZ: number; hits: number[] } // it went off (hits: everyone in the blast, the shooter too)
   | { type: 'grenade'; grenade: number; player: number; fromX: number; fromZ: number; toX: number; toZ: number; ticks: number } // a grenade is lobbed
   | { type: 'zombie'; what: 'climb' | 'in' | 'claw' | 'swipe' | 'maul' | 'hit' | 'die'; i: number; x: number; z: number; fromX?: number; fromZ?: number } // the Haunted Manor's zombies (sim/zombies.ts)
   | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'pounce' | 'land' | 'heave' | 'spit' | 'hit' | 'maul' | 'die' | 'claw' | 'swipe'; x: number; z: number; fromX?: number; fromZ?: number } // the Experiment (sim/beast.ts); rear/pounce carry the landing spot in fromX/fromZ
@@ -563,6 +582,7 @@ export interface GameState {
   wires: Tripwire[]; // tripwires strung across the map
   rails: RailTrail[]; // Rail Gun trails still burning
   grenades: Grenade[]; // grenades in the air (owner -1: the Lab creature's acid)
+  rockets: Rocket[]; // Rocket Launcher rockets in flight
   strikes?: Strike[]; // lightning strikes called and waiting to hit (hot streak tier 3)
   beast?: BeastState; // the Lab's creature (sim/beast.ts), on that map only
   horde?: HordeState; // the Haunted Manor's zombies (sim/zombies.ts), on that map only

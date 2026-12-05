@@ -17,7 +17,7 @@ export const SLOW_FROM = 10;
 export const SLOW_FRAMES = 32;
 export const SLOW_RATE = 0.35;
 
-const HOW_BONUS: Record<KillMoment['how'], number> = { shot: 0, rail: 1, ricochet: 2, grenade: 1, lightning: 1.5, trail: 0.5, wire: 1, env: 0 };
+const HOW_BONUS: Record<KillMoment['how'], number> = { shot: 0, rail: 1, ricochet: 2, grenade: 1, rocket: 1.2, lightning: 1.5, trail: 0.5, wire: 1, env: 0 };
 
 /** How many kills in a row this kill completes (1: a single), by the same killer within MULTI_WINDOW each, and the frame of the first. */
 export function multiRun(kills: KillMoment[], i: number, tickRate: number): { n: number; from: number } {
@@ -105,7 +105,7 @@ export function pickHighlights(kills: KillMoment[], tickRate: number, opts: { ma
         if (j > i && (mine[j].game !== mine[i].game || mine[j].frame - mine[j - 1].frame > PLAY_GAP * tickRate || mine[j].frame - mine[i].frame > PLAY_WINDOW * tickRate)) break;
         const run = mine.slice(i, j + 1);
         const k0 = run[0], kn = run[run.length - 1];
-        const lead = LEAD + (k0.how === 'rail' ? 0.6 : k0.how === 'grenade' ? 0.8 : 0); // the Rail Gun's charge, a grenade's flight
+        const lead = LEAD + (k0.how === 'rail' ? 0.6 : k0.how === 'grenade' ? 0.8 : k0.how === 'rocket' ? 0.8 : 0); // the Rail Gun's charge, a grenade's flight
         const follow = FOLLOW + (run.some((k) => k.decider === 'match') ? 1 : 0);
         let end = kn.frame + Math.round(follow * tickRate);
         if (opts.endFrame !== undefined) end = Math.min(end, opts.endFrame + Math.round(2.6 * tickRate));
@@ -144,7 +144,7 @@ export function killTag(kills: KillMoment[], i: number, tickRate: number): strin
   // Plain words, not "DOUBLE KILL" (yusef 2026-12-03 found it unclear): "2 KILLS IN 3 S", counted from this player's first kill of the run.
   const { n, from } = multiRun(kills, i, tickRate);
   const multi = n >= 2 ? `${n} KILLS IN ${Math.max(1, Math.round((k.frame - from) / tickRate))} S` : '';
-  const how = k.how === 'rail' ? 'RAILGUN' : k.how === 'ricochet' ? 'RICOCHET' : k.how === 'grenade' ? 'GRENADE' : k.how === 'lightning' ? 'LIGHTNING'
+  const how = k.how === 'rail' ? 'RAILGUN' : k.how === 'ricochet' ? 'RICOCHET' : k.how === 'grenade' ? 'GRENADE' : k.how === 'rocket' ? 'ROCKET' : k.how === 'lightning' ? 'LIGHTNING'
     : k.how === 'trail' ? 'RAILGUN TRAIL' : k.how === 'wire' ? 'TRIPWIRE' : k.how === 'env' ? '' : k.dist >= 12 ? `${Math.round(k.dist)} M${k.aimed ? '' : ' NO-SCOPE'}` : k.dist > 0 && k.dist < 3.5 ? 'POINT BLANK' : '';
   const end = k.decider === 'match' ? 'MATCH POINT' : k.overtime ? 'OVERTIME' : '';
   return [multi, how, end].filter(Boolean).join(' · ');

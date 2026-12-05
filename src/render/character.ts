@@ -94,6 +94,8 @@ export class Character {
   private gun = new THREE.Group();
   private rifle = new THREE.Group();
   private launcher: THREE.Group;
+  private rpg: RpgModel;
+  private rpgAmt = 0; // 0..1: the Rocket Launcher up on the shoulder (kneeling with it)
   /** Phase afterimages: copies of the body, posed when a blink happens. The scene adds them to the world. */
   readonly ghosts: { root: THREE.Group; parts: THREE.Object3D[]; mat: THREE.MeshBasicMaterial; life: number; max: number; peak: number }[] = [];
   private legs: Leg[] = [];
@@ -354,6 +356,10 @@ export class Character {
     this.launcher = buildLauncher({ joint, metal, accent, body: launcherOlive });
     this.launcher.visible = false;
     g.add(this.launcher);
+    // Rocket Launcher (the power-up): a shoulder-fired tube on the same pivot and hand holds.
+    this.rpg = buildRpg({ joint, metal, accent, body: launcherOlive });
+    this.rpg.group.visible = false;
+    g.add(this.rpg.group);
     u.add(g);
 
     // Scope glint (shows when the empowered shot is ready)
@@ -700,10 +706,14 @@ export class Character {
     // A Phase blink uses the roll stance for its short recovery, but the body doesn't tumble.
     const rolling = p.stance === 'roll' && !p.rollPhased;
     const rifleStyle = settings.rifleStyle;
-    this.rifle.visible = p.grenadeShots === 0 && rifleStyle === 'classic';
-    this.cyber.rifle.group.visible = p.grenadeShots === 0 && rifleStyle === 'cyber';
-    this.heavyRifle.group.visible = p.grenadeShots === 0 && rifleStyle === 'heavy';
-    this.launcher.visible = p.grenadeShots > 0;
+    const rocket = (p.rocketShots ?? 0) > 0;
+    const rifleOut = p.grenadeShots === 0 && !rocket;
+    this.rifle.visible = rifleOut && rifleStyle === 'classic';
+    this.cyber.rifle.group.visible = rifleOut && rifleStyle === 'cyber';
+    this.heavyRifle.group.visible = rifleOut && rifleStyle === 'heavy';
+    this.launcher.visible = p.grenadeShots > 0 && !rocket;
+    this.rpg.group.visible = rocket;
+    this.rpg.warhead.visible = rocket && p.boltTicks === 0; // loaded (the next one slides in after the reload)
     if (!frozen) this.updateGhosts(dt);
     const look = this.lookId();
     if (look !== this.look) this.applyLook(look);
@@ -817,6 +827,7 @@ export class Character {
       this.cadence = cadence;
       this.aimAmt += ((eyeAim && p.ads && !sprinting && !rolling ? 1 : 0) - this.aimAmt) * k(16);
       this.kneel += ((p.stance === 'kneel' ? 1 : 0) - this.kneel) * k(16);
+      this.rpgAmt += ((rocket && p.stance === 'kneel' ? 1 : 0) - this.rpgAmt) * k(15);
       // Blink skid: snaps low (one knee nearly down, leaning back against the slide), then rises out of it.
       this.skid += ((skidding && !slideOn ? 1 : 0) - this.skid) * k(skidding ? 60 : 10);
       this.gunDown += ((sprinting || rolling || p.gunRaiseTicks > 0 ? 1 : 0) - this.gunDown) * k(rolling ? 24 : 12);
@@ -941,6 +952,17 @@ export class Character {
     const swayDip = sway * (0.5 - 0.5 * Math.cos(this.bob * 2));
     this.gun.position.set(pose(0, 'pos') - kick * 0.1, pose(1, 'pos') + bounce + (p.ads && !eyeAim ? 0.02 : 0) - 0.06 * swayDip, pose(2, 'pos') - (torsoLed ? 0.03 : 0.12) * sway * swayPhase);
     this.gun.rotation.set(pose(0, 'rot') + (torsoLed ? 0.3 : 0.6) * sway * swayPhase, pose(1, 'rot') + (torsoLed ? 0.15 : 0.9) * sway * swayPhase, pose(2, 'rot') + kick * 0.22 - 0.35 * swayDip + (0.09 + 0.012 * breath - 0.05) * idle);
+    // Rocket Launcher: kneeling, the tube goes up onto the right shoulder, level, cheek on the sight.
+    if (this.rpgAmt > 0.001) {
+      const r = this.rpgAmt;
+      this.gun.position.set(
+        this.gun.position.x + (SHOULDER_POSE.pos[0] - kick * 0.12 - this.gun.position.x) * r,
+        this.gun.position.y + (SHOULDER_POSE.pos[1] - this.gun.position.y) * r,
+        this.gun.position.z + (SHOULDER_POSE.pos[2] - this.gun.position.z) * r);
+      this.gun.rotation.set(this.gun.rotation.x * (1 - r), this.gun.rotation.y * (1 - r) + SHOULDER_POSE.rot[1] * r, this.gun.rotation.z * (1 - r) + (SHOULDER_POSE.rot[2] + kick * 0.18) * r);
+      this.head.position.x += 0.04 * r; this.head.position.z += 0.05 * r;
+      this.head.rotation.z += -0.22 * r; this.head.rotation.x += 0.15 * r;
+    }
     this.gun.updateMatrix();
     // One-hand carry frees the left arm to swing with the stride.
     // In a slide the left hand lets go and drags on the floor out to the side.
@@ -960,7 +982,7 @@ export class Character {
     const building = chargeProgress(p);
     const twinkle = 0.85 + Math.sin(time * 9) * 0.15;
     const size = ready ? 0.55 * twinkle + this.glintBurst * 1.3 : building * 0.18;
-    this.glint.visible = size > 0.02;
+    this.glint.visible = size > 0.02 && !rocket; // (the rocket tube has no scope to glint)
     this.glint.scale.setScalar(size);
     this.glint.material.rotation = time * 1.5;
     this.glint.material.opacity = ready ? 1 : 0.5 * building;
@@ -1323,7 +1345,49 @@ export function buildLauncher(m: { joint: THREE.Material; metal: THREE.Material;
   return g;
 }
 
+export interface RpgModel { group: THREE.Group; warhead: THREE.Group }
+/**
+ * The Rocket Launcher power-up, in the rifle's frame (+X forward, pivot at the shoulder pocket):
+ * an original shoulder-fired tube. A long olive tube with a flared back end and a heat shield
+ * where it sits on the shoulder, a pistol grip and a fore grip under it (the same hand holds as
+ * the rifle), an optic on the left, and the rocket's warhead sticking out the front with a
+ * player-color band (hidden while reloading). Also used for the tube dropped on the floor.
+ */
+export function buildRpg(m: { joint: THREE.Material; metal: THREE.Material; accent: THREE.Material; body: THREE.Material }): RpgModel {
+  const g = new THREE.Group();
+  const add = (parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z = 0) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
+  const alongX = (geo: THREE.BufferGeometry) => geo.rotateZ(-Math.PI / 2);
+  const Y = 0.04; // the tube's center line, just above the hands
+  add(g, alongX(new THREE.CylinderGeometry(0.055, 0.055, 0.98, 14)), m.body, 0.06, Y); // the tube
+  add(g, alongX(new THREE.CylinderGeometry(0.06, 0.095, 0.2, 14)), m.body, -0.52, Y); // flared back end (the venturi)
+  add(g, alongX(new THREE.CylinderGeometry(0.068, 0.068, 0.2, 14)), m.joint, 0.02, Y); // heat shield where it rests on the shoulder
+  for (const x of [-0.26, 0.42]) add(g, alongX(new THREE.CylinderGeometry(0.062, 0.062, 0.03, 14)), m.metal, x, Y); // clamp rings
+  add(g, alongX(new THREE.CylinderGeometry(0.062, 0.058, 0.05, 14)), m.metal, 0.57, Y); // muzzle lip
+  add(g, new THREE.BoxGeometry(0.05, 0.12, 0.045), m.joint, 0.11, -0.065).rotation.z = 0.3; // pistol grip
+  add(g, new THREE.BoxGeometry(0.06, 0.03, 0.04), m.metal, 0.17, -0.03); // trigger housing
+  add(g, new THREE.BoxGeometry(0.05, 0.1, 0.045), m.joint, 0.44, -0.06).rotation.z = 0.15; // fore grip
+  add(g, new THREE.BoxGeometry(0.12, 0.06, 0.04), m.metal, 0.22, Y + 0.05, -0.07); // optic, on the left side
+  add(g, alongX(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 10)), m.metal, 0.15, Y + 0.05, -0.07); // its eyepiece
+  // The rocket, loaded: motor, then the bulging warhead with a pointed nose.
+  const warhead = new THREE.Group();
+  add(warhead, alongX(new THREE.CylinderGeometry(0.04, 0.04, 0.1, 12)), m.metal, 0.64, Y);
+  add(warhead, alongX(new THREE.CylinderGeometry(0.085, 0.045, 0.12, 14)), m.body, 0.75, Y);
+  add(warhead, alongX(new THREE.CylinderGeometry(0.05, 0.085, 0.1, 14)), m.body, 0.86, Y);
+  add(warhead, alongX(new THREE.CylinderGeometry(0.087, 0.087, 0.025, 14)), m.accent, 0.8, Y); // player-color band
+  add(warhead, alongX(new THREE.ConeGeometry(0.05, 0.1, 12)), m.metal, 0.96, Y); // nose
+  g.add(warhead);
+  return { group: g, warhead };
+}
+
 interface GunPose { pos: [number, number, number]; rot: [number, number, number] }
+/** Rocket Launcher, kneeling: the tube up on the right shoulder, level with the aim. */
+const SHOULDER_POSE: GunPose = { pos: [0.02, SHOULDER_HEIGHT + 0.02, 0.17], rot: [0, 0, 0] };
 /** Shouldered, barrel along the aim. */
 const AIM_POSE: GunPose = { pos: [0.2, SHOULDER_HEIGHT, 0.13], rot: [0, 0, 0] };
 /** Aim pose 'eye', hip fire: a touch lower and canted down, so raising it to aim reads. */
