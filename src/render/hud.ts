@@ -59,10 +59,12 @@ function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
   introPlaying = true;
   lobbyWrap.classList.add('intro-hold');
   centreIntroLogo(lobbyWrap);
-  playLogoIntro(wrap, () => {
+  playLogoIntro(wrap, (skipped) => {
     introPlaying = false;
     wrap.querySelector('svg.sf-logo')!.outerHTML = logoSvg(false);
     wrap.classList.remove('playing');
+    // Skipped: the menu is just there, no glide or fade-in (yusef 2026-12-05).
+    if (skipped) { lobbyWrap.classList.remove('intro-hold'); return; }
     lobbyWrap.classList.add('intro-reveal');
     lobbyWrap.classList.remove('intro-hold');
     setTimeout(() => lobbyWrap.classList.remove('intro-reveal'), 1000);
