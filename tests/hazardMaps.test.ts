@@ -279,5 +279,5 @@ describe('Heist', () => {
     // About 2 burns a game (20-game runs: 2.1 at the old 70% Aim speed, 2.3 at 55%). Was <= 4 over two
     // games, which sat right at that average; six games with room for 3 a game (2026-12-05, Aim nerf).
     expect(burns).toBeLessThanOrEqual(3 * games);
-  });
+  }, 30000); // six bot games: a few seconds on CI
 });
