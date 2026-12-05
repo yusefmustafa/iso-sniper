@@ -278,7 +278,7 @@ const HIGHRISE: MapDef = {
   corners: [{ x: -18.5, z: -11.5 }, { x: 18.5, z: 11.5 }, { x: -8.5, z: 10.5 }, { x: 8.5, z: -10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -1, z: 8.2 }, { x: -6.4, z: -1.8 }, { x: -12.8, z: 10.6 }]),
   powerSpots: symPts([{ x: 0, z: 4.6 }, { x: -12.2, z: -1.4 }, { x: -9, z: 9.8 }]), // (0, 0) is under the wreck
-  powerPads: symPts([{ x: 0, z: -7.5 }]), // the two power-up pads, far apart: one player can't run both (yusef 2026-12-05)
+  powerPads: symPts([{ x: 0, z: -6.5 }]), // the two power-up pads, far apart: one player can't run both, and no cover between them and the camera (yusef 2026-12-05)
   practice: { x: -14, z: 0 },
 };
 
@@ -633,7 +633,7 @@ const TRAIN: MapDef = {
   // One end spot on each side moved into cover (design review 2026-12-05: most spawn deaths in 4p): 16.6,-5.4 -> 14.8,-5, seen from 14% of the floor (was 25%).
   respawns: symPts([{ x: -16.6, z: -5.4 }, { x: 14.8, z: -5 }, { x: -10.2, z: -2.6 }, { x: -4.6, z: -6.2 }, { x: 1.1, z: -2.6 }, { x: 9.6, z: -6.2 }, { x: 5, z: -4.4 }]),
   powerSpots: symPts([{ x: 0, z: 0 }, { x: -7.2, z: -2.4 }, { x: 15, z: -2.6 }]),
-  powerPads: symPts([{ x: 5, z: -5.5 }]), // the two power-up pads, far apart: one player can't run both (yusef 2026-12-05)
+  powerPads: symPts([{ x: 5, z: -4.7 }]), // the two power-up pads, far apart: one player can't run both, and no cover between them and the camera (yusef 2026-12-05)
   practice: { x: -9.6, z: 4.4 },
 };
 
@@ -747,7 +747,7 @@ const LAB: MapDef = {
   corners: [{ x: -17, z: -11.5 }, { x: 17, z: 11.5 }, { x: -8, z: 11.5 }, { x: 8, z: -11.5 }],
   respawns: symPts([{ x: -16.4, z: 0 }, { x: -17.4, z: -11.2 }, { x: -17.4, z: 11.2 }, { x: -12, z: -11.2 }, { x: -7.4, z: 9.6 }, { x: -7.4, z: -1.6 }, { x: -12.8, z: 0.4 }]),
   powerSpots: symPts([{ x: -3, z: -3 }, { x: -12.4, z: -3.6 }, { x: -10.6, z: 10.8 }]),
-  powerPads: symPts([{ x: 0, z: -6.5 }]), // the two power-up pads, far apart: one player can't run both (yusef 2026-12-05)
+  powerPads: symPts([{ x: -0.5, z: -6.5 }]), // the two power-up pads, far apart: one player can't run both, and no cover between them and the camera (yusef 2026-12-05)
   practice: { x: -13, z: 0.4 },
 };
 
@@ -772,7 +772,7 @@ const RANGE: MapDef = {
   corners: [{ x: -18.5, z: -9 }, { x: 18.5, z: 9 }, { x: -5.5, z: 11 }, { x: 5.5, z: -11 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16, z: 0 }, { x: -16, z: -9 }, { x: -16, z: 9 }, { x: -6, z: -10 }, { x: -6, z: 10 }, { x: -4, z: 4 }, { x: -12, z: 1 }]),
   powerSpots: symPts([{ x: 0, z: 4.6 }, { x: -12.5, z: -3 }]),
-  powerPads: symPts([{ x: 0, z: -7 }]), // the two power-up pads, far apart: one player can't run both (yusef 2026-12-05)
+  powerPads: symPts([{ x: -2.5, z: -6.5 }]), // the two power-up pads, far apart: one player can't run both, and no cover between them and the camera (yusef 2026-12-05)
   practice: { x: -11.5, z: 2 },
 };
 
@@ -1104,7 +1104,7 @@ const GARDEN: MapDef = {
   corners: [{ x: -14, z: -8 }, { x: 14, z: 8 }, { x: 10, z: -4 }, { x: -10, z: 4 }], // out of each other's sight in the first maze
   respawns: symPts([{ x: -18, z: 0 }, { x: -14, z: -8 }, { x: -14, z: 8 }, { x: -10, z: -8 }, { x: -10, z: 8 }, { x: -6, z: 0 }, { x: -2, z: -8 }, { x: -14, z: 4 }]),
   powerSpots: symPts([{ x: -2, z: 0 }, { x: -10, z: -4 }, { x: -6, z: 12 }]),
-  powerPads: symPts([{ x: 0, z: -8 }]), // the two power-up pads, far apart: one player can't run both (yusef 2026-12-05)
+  powerPads: symPts([{ x: -1.5, z: -8.5 }]), // the two power-up pads, far apart: one player can't run both, and no cover between them and the camera (yusef 2026-12-05)
   practice: { x: -14, z: 0 },
 };
 

@@ -55,6 +55,22 @@ describe('power-up pads (2026-12-05)', () => {
     }
   });
 
+  it('no cover hides a pad from the camera (35 degree tilt, from +x +z)', () => {
+    const T35 = Math.tan((35 * Math.PI) / 180), D = Math.SQRT1_2;
+    const hidden = (a: ReturnType<typeof defaultArena>, x: number, z: number) => {
+      for (let s = 0.1; s < 6; s += 0.1) {
+        const px = x + D * s, pz = z + D * s, y = s * T35;
+        if (a.boxes.some((b) => (b.h ?? 2) > y && Math.abs(px - b.x) <= b.w / 2 && Math.abs(pz - b.z) <= b.d / 2)) return true;
+      }
+      return false;
+    };
+    for (const id of MAP_IDS) {
+      if (id === 'venice' || id === 'heist' || id === 'highway') continue;
+      const a = defaultArena(2, id);
+      for (const p of padSpots(a, config) ?? []) expect(hidden(a, p.x, p.z), `${id} (${p.x}, ${p.z})`).toBe(false);
+    }
+  });
+
   it('one power-up out at a time, and the pads take turns', () => {
     const g = game('range');
     g.pickups = [];
