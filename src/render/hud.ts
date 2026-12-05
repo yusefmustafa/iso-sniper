@@ -1,5 +1,6 @@
 import { config } from '../config';
 import { BossHud } from './bossHud';
+import { TornadoHud } from './tornadoHud';
 import { bossFight } from '../sim/beast';
 import { settings } from '../settings';
 import type { LobbySlot } from '../net/lobby';
@@ -256,6 +257,7 @@ export class Hud {
   /** The map picker: a modal of map thumbnails for the room's (first) map (yusef 2026-12-04). */
   private mapPicker: HTMLElement;
   readonly boss: BossHud; // the Experiment's banner and health bar
+  readonly tornado: TornadoHud; // the Old West tornado's warning
 
   constructor(parent: HTMLElement) {
     if (isTouchDevice()) this.scheme = 'touch';
@@ -268,6 +270,7 @@ export class Hud {
     this.banner = el('div', 'banner', this.root);
     this.sub = el('div', 'banner-sub', this.root);
     this.boss = new BossHud(this.root);
+    this.tornado = new TornadoHud(this.root);
     this.waitNote = el('div', 'wait-note', this.root);
     this.lobbyWrap = el('div', 'lobby-wrap', this.root);
     this.join = el('div', 'join', this.lobbyWrap);
@@ -1114,6 +1117,7 @@ export class Hud {
     this.banner.style.opacity = this.sub.style.opacity = '0';
     this.banner.classList.remove('pop');
     this.boss.update(null, false);
+    this.tornado.update(null, false);
     this.waitKey = '';
     this.waitNote.textContent = '';
     this.waitNote.style.opacity = '0';
@@ -1148,6 +1152,7 @@ export class Hud {
     const visible = now < this.bannerUntil;
     this.banner.style.opacity = this.sub.style.opacity = visible ? '1' : '0';
     this.boss.update(state, true);
+    this.tornado.update(state, true);
     // Someone else's phone is still in portrait (yours shows the turn-sideways card instead).
     const others = state.phase === 'countdown' ? state.players.filter((p) => state.waiting & (1 << p.id) && p.id !== me) : [];
     const wait = others.length ? `Waiting for ${others.map((p) => labels[p.id] || 'a player').join(', ')}…` : '';

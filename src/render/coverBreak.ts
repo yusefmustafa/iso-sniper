@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pristine } from '../sim/cover';
 import type { Box, GameState } from '../sim/types';
 
 /**
@@ -33,7 +34,7 @@ export class CoverBreaker {
     // A rollback took a break back: start over from the whole map, then cut what is broken now.
     if ([...this.shown].some((i) => !broken.includes(i))) { this.restore(); this.root = root; }
     if (!root) return [];
-    const base = state.arena.intact ?? state.arena;
+    const base = pristine(state.arena);
     const fresh = broken.filter((i) => !this.shown.has(i));
     if (!fresh.length) return [];
     const boxes = fresh.map((i) => base.boxes[i]).filter(Boolean);

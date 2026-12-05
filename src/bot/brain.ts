@@ -6,6 +6,7 @@ import { rayToBalls } from '../sim/pool';
 import { hazardClock, laserLines, roundTick } from '../sim/hazards';
 import { HEIST_LASER, laserAt } from '../sim/maps';
 import { EightBot } from './eightball';
+import { riftAlong, riftDist, riftLine, riftSide, tornadoAt, tornadoLive } from '../sim/tornado';
 import { emptyMask, flowTo, markBox, markSegment, navGrid, steerAlong, walkable, type NavGrid } from './nav';
 import { aimThrough, attackRadius, grenadeFlightTicks, rocketTarget, gunUp, hitRadius, holdsRailGun, isCharged, shotMods, shotOrigin, shotPath } from '../sim/sim';
 import { POWERUP_CATEGORY, POWERUP_FIELD, emptyCommand, type Command, type GameState, type Pickup, type PlayerState, type PowerupKind } from '../sim/types';
@@ -267,8 +268,9 @@ export class BotBrain {
       // A Rail Gun goes through cover: no need to walk around it. Ease in a little.
       mx = ux * 0.3; mz = uz * 0.3;
     } else {
-      // Out of sight: find the way around the cover to them.
-      const m = this.goTo(p, o.x, o.z);
+      // Out of sight: find the way around the cover to them (across the Old West chasm: to the rim opposite them).
+      const at = this.thisSide(state, p, o.x, o.z);
+      const m = this.goTo(p, at.x, at.z);
       mx = m.x; mz = m.z; pathing = true;
       sprint = dist > 10;
     }
@@ -322,7 +324,7 @@ export class BotBrain {
       if (!urgent || d.t < urgent.t) urgent = { x: ex, z: ez, t: d.t };
     }
     // The Heist laser coming round: keep walking ahead of it.
-    const sweepEsc = this.laserEscape(state, p);
+    const sweepEsc = this.laserEscape(state, p) ?? this.tornadoEscape(state, p);
     if (sweepEsc) { mx += sweepEsc.x * sweepEsc.w; mz += sweepEsc.z * sweepEsc.w; }
     // Lethal lines nearby push us off them.
     for (const l of lines) {
@@ -618,6 +620,7 @@ export class BotBrain {
     for (const k of state.pickups) {
       // Practice pads are the player's to try things with (they refill every few seconds): leave them.
       if (k.cooldown > 0 || k.pad) continue;
+      if (this.across(state, p, k.x, k.z)) continue; // over the Old West chasm: out of reach
       let v = PICKUP_VALUE[k.kind];
       if (k.kind === 'shield' && p.shield > 0) v = 0;
       if (k.kind === 'phase' && p.phaseCharges >= 2) v *= 0.2;
@@ -670,6 +673,12 @@ export class BotBrain {
       markSegment(g, mask, w.ax, w.az, w.bx, w.bz, ENEMY_WIRE_MARGIN);
     }
     for (const l of this.heistLaser(state)) markSegment(g, mask, l.ax, l.az, l.bx, l.bz, ENEMY_WIRE_MARGIN);
+    // The Old West tornado's marked path, from the warning until the funnel has gone by: never path across it.
+    const tw = tornadoAt(state);
+    if ((tw.phase === 'warn' || tw.phase === 'run') && tw.r) {
+      const r = tw.r, from = tw.phase === 'run' ? Math.max(0, tw.along - r.kill) : 0;
+      markSegment(g, mask, r.x0 + r.ux * from, r.z0 + r.uz * from, r.x0 + r.ux * r.total, r.z0 + r.uz * r.total, r.kill + 0.4);
+    }
         // Things that move changed the way: plan it again soon.
     if (ms || state.wires.length || this.mask?.some((v) => v)) this.flowT = Math.min(this.flowT, 0.05);
     this.mask = mask;
@@ -802,6 +811,36 @@ export class BotBrain {
     // Urgent when it's close, and always worth a sprint once it's out-walking us.
     const w = Math.max(3.2 * (1 - eta / 4) + 0.6, speed > 3.6 ? 3 : 0);
     return { x: -p.z / r, z: p.x / r, w };
+  }
+
+  /**
+   * The Old West tornado: from its warning until it has passed, get off its marked path, out to
+   * the near side of it (sprinting). Null when we're clear of it or it has gone by.
+   */
+  private tornadoEscape(state: GameState, p: PlayerState): { x: number; z: number; w: number } | null {
+    const t = tornadoAt(state);
+    if ((t.phase !== 'warn' && t.phase !== 'run') || !t.r) return null;
+    const r = t.r, d = riftDist(r, p.x, p.z);
+    if (Math.abs(d) > r.kill + 0.9) return null;
+    if (t.phase === 'run' && riftAlong(r, p.x, p.z) < t.along - r.kill) return null; // it's been and gone here
+    const side = d >= 0 ? 1 : -1;
+    return { x: r.nx * side, z: r.nz * side, w: 3.2 };
+  }
+
+  /** Is (x, z) over the Old West chasm from us (from the tornado's warning on: don't head that way)? */
+  private across(state: GameState, p: PlayerState, x: number, z: number): boolean {
+    if (!tornadoLive(state)) return false;
+    const r = riftLine(state.arena);
+    return riftSide(r, x, z) !== riftSide(r, p.x, p.z);
+  }
+
+  /** (x, z), or if that's over the Old West chasm, the spot on our rim straight across from it (to shoot over). */
+  private thisSide(state: GameState, p: PlayerState, x: number, z: number): { x: number; z: number } {
+    if (!this.across(state, p, x, z)) return { x, z };
+    const r = riftLine(state.arena);
+    const want = riftSide(r, p.x, p.z) * (r.half + 2.5 * r.s), d = riftDist(r, x, z);
+    const hx = state.arena.width / 2 - 1, hz = state.arena.depth / 2 - 1;
+    return { x: Math.max(-hx, Math.min(hx, x + r.nx * (want - d))), z: Math.max(-hz, Math.min(hz, z + r.nz * (want - d))) };
   }
 
   /** Where moving vehicles will be over the next moment that our body is (or will be) too. */
@@ -951,7 +990,7 @@ export class BotBrain {
     this.roamT -= dt;
     const arrived = this.roamTo && Math.hypot(this.roamTo.x - p.x, this.roamTo.z - p.z) < 1.2;
     if (!this.roamTo || arrived || this.roamT <= 0) {
-      const up = state.pickups.filter((k) => !k.pad && k.cooldown === 0);
+      const up = state.pickups.filter((k) => !k.pad && k.cooldown === 0 && !this.across(state, p, k.x, k.z));
       const near = up.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
       if (near && Math.random() < 0.8) this.roamTo = { x: near.x, z: near.z };
       else {
@@ -959,11 +998,14 @@ export class BotBrain {
         const hx = state.arena.width / 2 - 3, hz = state.arena.depth / 2 - 3;
         const a = Math.random() * Math.PI * 2, r = rand(4, 9);
         this.roamTo = { x: Math.max(-hx, Math.min(hx, p.x + Math.cos(a) * r)), z: Math.max(-hz, Math.min(hz, p.z + Math.sin(a) * r)) };
+        if (this.across(state, p, this.roamTo.x, this.roamTo.z)) this.roamTo = this.thisSide(state, p, this.roamTo.x, this.roamTo.z);
       }
       this.roamT = rand(1.2, 2.6);
       this.roamSprint = Math.random() < 0.4;
     }
     let { x: mx, z: mz } = this.goTo(p, this.roamTo.x, this.roamTo.z);
+    const esc = this.tornadoEscape(state, p);
+    if (esc) { mx = esc.x * esc.w; mz = esc.z * esc.w; this.roamSprint = true; }
     for (const d of this.vehicleDangers(state, p, cfg)) {
       const side = (p.x - d.x) * -d.hz + (p.z - d.z) * d.hx >= 0 ? 1 : -1;
       mx += -d.hz * side * 3; mz += d.hx * side * 3;

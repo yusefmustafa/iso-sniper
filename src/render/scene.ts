@@ -12,6 +12,7 @@ import { RailFx } from './rail';
 import { GrenadeFx } from './grenades';
 import { RocketFx } from './rockets';
 import { CoverBreaker } from './coverBreak';
+import { pristine } from '../sim/cover';
 import { PoolFx } from './pool';
 import { POWERUP_COLORS } from './powerIcons';
 import { MAX_PLAYERS, POWERUP_KINDS, type Arena, type GameState, type PlayerState, type SimEvent } from '../sim/types';
@@ -1036,7 +1037,7 @@ export class GameRenderer {
       top: p.stance === 'kneel' ? BODY_TOP.kneel : p.stance === 'roll' ? BODY_TOP.roll : BODY_TOP.stand,
     }));
     this.updateHitDiscs(state, positions);
-    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })), state.beast, state.horde, state.arena.movers);
+    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })), state.beast, state.horde, state.arena.movers, state.tornado, state.arena);
     if (this.theme) this.trauma = Math.max(this.trauma, this.theme.rumble());
     const lit = this.theme?.lighting();
     if (lit && this.theme) {
@@ -1405,6 +1406,7 @@ type CompileJob = { items: { obj: THREE.Object3D; see?: THREE.Material }[]; next
 const PINNED = new WeakSet<object>();
 
 function arenaKeyOf(arena: Arena) {
-  const a = arena.intact ?? arena; // cover blown up by rockets doesn't make it a different map
+  // Neither the Old West tornado tearing it (its theme shows the tear) nor cover blown up by rockets builds a new map.
+  const a = pristine(arena);
   return `${a.map ?? ''}:${a.width}x${a.depth}:${JSON.stringify(a.moverBase !== undefined ? a.boxes.slice(0, a.moverBase) : a.boxes)}:${a.table ? 'eight' : ''}`;
 }

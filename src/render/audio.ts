@@ -479,6 +479,30 @@ export class Sfx {
           this.tone({ freq: 247, dur: 0.22, gain: 0.06, type: 'square', delay: d });
         }
         break;
+      // The Old West tornado: a hand-cranked siren wailing up and down over a rising wind (the warning),
+      // a deep roar as it touches down that holds while it tears across, and the roar falling away as it lifts.
+      case 'tornadoWarn':
+        for (let i = 0; i < 3; i++) {
+          this.tone({ freq: 330, to: 880, dur: 0.8, gain: 0.07, type: 'sawtooth', delay: i * 1.6 });
+          this.tone({ freq: 880, to: 300, dur: 0.8, gain: 0.07, type: 'sawtooth', delay: i * 1.6 + 0.8 });
+        }
+        for (let i = 0; i < 5; i++) this.burst({ dur: 1.2, gain: 0.08 + i * 0.05, freq: 300 + i * 120, q: 0.6, type: 'bandpass', delay: i * 1 });
+        break;
+      case 'tornadoTouch':
+        this.tone({ freq: 60, to: 28, dur: 1.4, gain: 0.8, type: 'sine' });
+        this.burst({ dur: 0.9, gain: 0.6, freq: 260, q: 0.5, type: 'lowpass' });
+        for (let i = 0; i < 6; i++) {
+          this.burst({ dur: 1.1, gain: 0.32, freq: 160 + (i % 3) * 70, q: 0.5, type: 'lowpass', delay: 0.3 + i * 0.85 });
+          this.burst({ dur: 1, gain: 0.12, freq: 900 + (i % 2) * 400, q: 0.7, type: 'bandpass', delay: 0.5 + i * 0.85 });
+          this.tone({ freq: 38 + (i % 2) * 6, dur: 1.1, gain: 0.25, type: 'sine', delay: 0.3 + i * 0.85 });
+        }
+        for (let i = 0; i < 12; i++) this.burst({ dur: 0.05, gain: 0.18, freq: 600 + Math.random() * 900, q: 2, type: 'bandpass', delay: 0.6 + Math.random() * 4.4 }); // wood cracking
+        break;
+      case 'tornadoLift':
+        this.whoosh(1.4, 0.3);
+        this.burst({ dur: 2.4, gain: 0.25, freq: 200, q: 0.5, type: 'lowpass' });
+        this.tone({ freq: 45, to: 25, dur: 2.2, gain: 0.25, type: 'sine' });
+        break;
       case 'laserZap':
         this.tone({ freq: 2400, to: 300, dur: 0.18, gain: 0.25, type: 'sawtooth' });
         this.burst({ dur: 0.15, gain: 0.35, freq: 3000, q: 0.7, type: 'highpass' });
