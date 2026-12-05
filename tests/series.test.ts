@@ -140,7 +140,8 @@ describe('Blitz series', () => {
     const g = createGame({ seed: 5, players: 2, rules });
     const maps = g.series!.maps;
     expect(maps.slice(0, 4)).toEqual(picks);
-    expect(new Set(maps.slice(0, MAP_IDS.length)).size).toBe(MAP_IDS.length); // the rest: the other maps, no repeats
+    expect(maps).toHaveLength(5); // a duel to 3 lasts at most 5 games
+    expect(new Set(maps).size).toBe(5); // the rest: other maps, no repeats
     expect(g.arena.map).toBe('venice');
     finishGame(g, 0); step(g, press(g, { next: 1 }));
     expect(g.arena.map).toBe('lab');
@@ -151,6 +152,32 @@ describe('Blitz series', () => {
     expect(g.series!.maps.slice(0, 4)).toEqual(picks);
     // Every map picked: the list goes round again for a long Blitz.
     expect(seriesMaps('range', 1, SERIES_MAX_GAMES, MAP_IDS)).toHaveLength(SERIES_MAX_GAMES);
+  });
+
+  it('the host sets first to 1-5 wins and power-ups on or off (yusef 2026-12-05)', () => {
+    expect(cleanRules({ wins: 1 }).wins).toBe(1);
+    expect(cleanRules({ wins: 3 }).wins).toBeUndefined(); // the default stays off the wire
+    expect(cleanRules({ wins: 9 }).wins).toBeUndefined();
+    expect(cleanRules({ mode: 'hp', wins: 2 }).wins).toBeUndefined();
+    expect(cleanRules({ powerups: false }).powerups).toBe(false);
+    expect(cleanRules({ powerups: true }).powerups).toBeUndefined();
+    // First to 1: one game takes it.
+    const one = createGame({ seed: 4, players: 2, rules: cleanRules({ wins: 1 }) });
+    finishGame(one, 1);
+    expect(one.series!.done).toBe(true);
+    // First to 5 with 2 players: up to 9 games, so 9 maps.
+    const five = createGame({ seed: 4, players: 2, rules: cleanRules({ wins: 5 }) });
+    expect(five.series!.maps).toHaveLength(9);
+    [0, 0, 0, 0].forEach((w) => { finishGame(five, w); expect(five.series!.done).toBe(false); step(five, press(five, { next: 1 })); });
+    finishGame(five, 0);
+    expect(five.series!.done).toBe(true);
+    // Power-ups off: none spawn over a whole game.
+    const off = createGame({ seed: 4, players: 2, rules: cleanRules({ powerups: false }) });
+    for (let t = 0; t < 75 * config.tickRate; t++) step(off, idle(off));
+    expect(off.pickups).toHaveLength(0);
+    const on = createGame({ seed: 4, players: 2, rules: DEFAULT_RULES });
+    for (let t = 0; t < 75 * config.tickRate && !on.pickups.length; t++) step(on, idle(on));
+    expect(on.pickups.length).toBeGreaterThan(0);
   });
 
   it('rolls back cleanly: clones and hashes carry the series', () => {
