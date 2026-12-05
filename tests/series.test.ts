@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
-import { createGame, secToTicks, SERIES_NEXT_TIME, step } from '../src/sim/sim';
-import { ROTATION_MAPS, seriesMaps } from '../src/sim/arena';
+import { createGame, REVEAL_TIME, secToTicks, SERIES_NEXT_TIME, step, VOTE_TIME } from '../src/sim/sim';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Command, type GameState } from '../src/sim/types';
 import { cloneState, hashState } from '../src/net/snapshot';
 import { decodeCommand, encodeCommand } from '../src/net/codec';
@@ -21,6 +20,14 @@ function finishGame(g: GameState, winner: number, kills = 3) {
   while (g.slowmoTicks > 0) step(g, idle(g));
 }
 
+/** Between games: on to the vote (Next), everyone votes `maps[i]` (or nothing), then the reveal plays out. */
+function voteNext(g: GameState, maps: (string | null)[] = []) {
+  if (g.phase === 'matchEnd') step(g, press(g, { next: 1 }));
+  expect(g.phase).toBe('vote');
+  step(g, g.players.map((_, i) => (maps[i] ? { ...emptyCommand(), next: 2 + MAP_IDS.indexOf(maps[i]!) } : emptyCommand())));
+  while (g.phase === 'vote') step(g, idle(g));
+}
+
 describe('Blitz series', () => {
   it('defaults: 1:15 games, starting on the Firing Range', () => {
     expect(DEFAULT_RULES).toMatchObject({ mode: 'blitz', minutes: 1.25, map: 'range' });
@@ -32,74 +39,89 @@ describe('Blitz series', () => {
     expect(g.arena.map).toBe('range');
   });
 
-  it('maps: the Firing Range, then different online maps from the seed, enough for the longest Blitz', () => {
+  it('between games: the standings, then the map vote opens by itself (or on Next)', () => {
     expect(SERIES_WINS).toBe(3);
     expect(SERIES_MAX_GAMES).toBe(2 * MAX_PLAYERS + 1);
-    // With fewer maps than the longest series (yusef cut the list to 9 on 2026-12-04), it goes round
-    // the shuffled list again: every map once before any repeats.
-    const fresh = Math.min(SERIES_MAX_GAMES, ROTATION_MAPS.length + 1);
-    for (const seed of [1, 2, 3, 99, 12345]) {
-      const maps = seriesMaps('range', seed, SERIES_MAX_GAMES);
-      expect(maps).toHaveLength(SERIES_MAX_GAMES);
-      expect(maps[0]).toBe('range');
-      expect(new Set(maps.slice(0, fresh)).size).toBe(fresh);
-      for (let i = fresh; i < maps.length; i++) expect(maps[i]).toBe(maps[i - ROTATION_MAPS.length]);
-      for (const m of maps.slice(1)) expect(ROTATION_MAPS).toContain(m);
-      expect(seriesMaps('range', seed, SERIES_MAX_GAMES)).toEqual(maps); // every peer draws the same
-    }
-    expect(ROTATION_MAPS).not.toContain('yard');
-    expect(ROTATION_MAPS).not.toContain('range');
-    expect(seriesMaps('range', 1, 5)).not.toEqual(seriesMaps('range', 2, 5));
-  });
-
-  it('a game win counts; Next map starts the next game there; no rematch until the end', () => {
     const g = createGame({ seed: 5, rules: DEFAULT_RULES });
-    const maps = [...g.series!.maps];
     finishGame(g, 1);
     expect(g.series!.wins).toEqual([0, 1]);
-    expect(g.series!.done).toBe(false);
     expect(g.series!.totals.kills).toEqual([0, 3]);
-    // Waiting does nothing; Next (or Enter's start) moves on.
-    for (let i = 0; i < 60; i++) step(g, idle(g));
-    expect(g.phase).toBe('matchEnd');
-    step(g, press(g, { start: true }, 1));
-    expect(g.series!.game).toBe(1);
-    expect(g.arena.map).toBe(maps[1]);
-    expect(g.phase).toBe('countdown');
-    expect(g.score).toEqual([0, 0]);
-    expect(g.stats.kills).toEqual([0, 0]);
-    expect(g.series!.wins).toEqual([0, 1]);
-  });
-
-  it('nobody presses anything: the next map starts by itself after the countdown', () => {
-    const g = createGame({ seed: 5, rules: DEFAULT_RULES });
-    const maps = [...g.series!.maps];
-    finishGame(g, 0);
     for (let i = 0; i < secToTicks(SERIES_NEXT_TIME) - 2; i++) step(g, idle(g)); // finishGame already ran its first tick
     expect(g.phase).toBe('matchEnd');
     step(g, idle(g));
-    expect(g.phase).toBe('countdown');
-    expect(g.arena.map).toBe(maps[1]);
-    // After the last game (someone's third win) it waits for Play again.
-    finishGame(g, 0); step(g, press(g, { next: 1 }));
-    finishGame(g, 0);
-    expect(g.series!.done).toBe(true);
-    for (let i = 0; i < secToTicks(SERIES_NEXT_TIME) * 2; i++) step(g, idle(g));
-    expect(g.phase).toBe('matchEnd');
+    expect(g.phase).toBe('vote');
+    expect(g.series!.votes).toEqual([-1, -1]);
+    // Next skips the wait.
+    const h = createGame({ seed: 5, rules: DEFAULT_RULES });
+    finishGame(h, 0);
+    step(h, press(h, { start: true }, 1));
+    expect(h.phase).toBe('vote');
   });
 
-  it('choosing another map plays it next; a later copy of it trades places', () => {
+  it('the vote: over once everyone has voted; most votes wins; then the reveal, then the game there (yusef 2026-12-05)', () => {
+    const g = createGame({ seed: 5, players: 3, rules: DEFAULT_RULES });
+    finishGame(g, 0);
+    step(g, press(g, { next: 1 }));
+    // Two of three voted: still open. A vote can change.
+    step(g, g.players.map((_, i) => (i < 2 ? { ...emptyCommand(), next: 2 + MAP_IDS.indexOf('lab') } : emptyCommand())));
+    step(g, press(g, { next: 2 + MAP_IDS.indexOf('venice') }, 1));
+    expect(g.series!.votes).toEqual([MAP_IDS.indexOf('lab'), MAP_IDS.indexOf('venice'), -1]);
+    expect(g.series!.pick).toBe(-1);
+    // The last vote closes it: Venice 2, Lab 1.
+    const ev = (step(g, press(g, { next: 2 + MAP_IDS.indexOf('venice') }, 2)), g.events);
+    expect(g.series!.pick).toBe(MAP_IDS.indexOf('venice'));
+    expect(ev.find((e) => e.type === 'mapPicked')).toMatchObject({ map: MAP_IDS.indexOf('venice'), spin: true });
+    // The reveal runs, then Venice's countdown.
+    for (let i = 0; i < secToTicks(REVEAL_TIME) - 1; i++) step(g, idle(g));
+    expect(g.phase).toBe('vote');
+    step(g, idle(g));
+    expect(g.phase).toBe('countdown');
+    expect(g.arena.map).toBe('venice');
+    expect(g.series!.game).toBe(1);
+    expect(g.series!.maps).toEqual(['range', 'venice']);
+    expect(g.score).toEqual([0, 0, 0]);
+    expect(g.series!.wins).toEqual([1, 0, 0]);
+  });
+
+  it('the vote: a tie is drawn among the leaders; no votes, any map; at most 10 s; bots sit it out', () => {
+    // A 1-1 tie: one of the two, the same on every peer (from the seed).
+    const pick = (seed: number) => {
+      const g = createGame({ seed, rules: DEFAULT_RULES });
+      finishGame(g, 0);
+      voteNext(g, ['lab', 'garden']);
+      return g.arena.map;
+    };
+    const seen = new Set([1, 2, 3, 4, 5, 6, 7, 8].map(pick));
+    expect([...seen].every((m) => m === 'lab' || m === 'garden')).toBe(true);
+    expect(seen.size).toBe(2);
+    expect(pick(3)).toBe(pick(3));
+    // Nobody votes: it closes after VOTE_TIME, on some map.
     const g = createGame({ seed: 5, rules: DEFAULT_RULES });
-    const maps = [...g.series!.maps];
     finishGame(g, 0);
-    const later = maps[3];
-    step(g, press(g, { next: 2 + MAP_IDS.indexOf(later) }));
-    expect(g.arena.map).toBe(later);
-    expect(g.series!.maps).toEqual([maps[0], later, maps[2], maps[1], ...maps.slice(4)]);
-    // The Arena (practice) can be picked too, it just isn't drawn at random.
-    finishGame(g, 0);
-    step(g, press(g, { next: 2 + MAP_IDS.indexOf('range') }));
+    step(g, press(g, { next: 1 }));
+    for (let i = 0; i < secToTicks(VOTE_TIME) - 1; i++) step(g, idle(g));
+    expect(g.series!.pick).toBe(-1);
+    step(g, idle(g));
+    expect(g.series!.pick).toBeGreaterThanOrEqual(0);
+    // A bot's seat doesn't vote: the human's vote alone closes it.
+    const b = createGame({ seed: 5, rules: cleanRules({ ...DEFAULT_RULES, bots: [1] }) });
+    finishGame(b, 0);
+    step(b, press(b, { next: 1 }));
+    step(b, press(b, { next: 2 + MAP_IDS.indexOf('west') }, 0));
+    expect(b.series!.pick).toBe(MAP_IDS.indexOf('west'));
+  });
+
+  it("a room's Blitz opens on the first map vote, the Firing Range behind it", () => {
+    const g = createGame({ seed: 5, rules: cleanRules({ ...DEFAULT_RULES, vote: true }) });
+    expect(g.phase).toBe('vote');
+    expect(g.series!.game).toBe(-1);
+    expect(g.series!.maps).toEqual([]);
     expect(g.arena.map).toBe('range');
+    voteNext(g, ['temple', 'temple']);
+    expect(g.series!.game).toBe(0);
+    expect(g.arena.map).toBe('temple');
+    expect(g.phase).toBe('countdown');
+    expect(cleanRules({ mode: 'hp', vote: true }).vote).toBeUndefined();
   });
 
   it('first to 3 game wins takes the Blitz; totals add up; Play again starts a new one', () => {
@@ -107,7 +129,7 @@ describe('Blitz series', () => {
     const winners = [0, 2, 2, 1, 2];
     winners.forEach((w, k) => {
       finishGame(g, w, k + 1);
-      if (k < 4) { expect(g.series!.done).toBe(false); step(g, press(g, { next: 1 })); }
+      if (k < 4) { expect(g.series!.done).toBe(false); voteNext(g); }
     });
     const sr = g.series!;
     expect(sr.done).toBe(true);
@@ -117,7 +139,7 @@ describe('Blitz series', () => {
     expect(sr.scores).toHaveLength(5);
     // A four-player Blitz can run to its ninth game.
     const long = createGame({ seed: 3, players: 4, rules: DEFAULT_RULES });
-    [0, 1, 2, 3, 0, 1, 2, 3].forEach((w) => { finishGame(long, w); expect(long.series!.done).toBe(false); step(long, press(long, { next: 1 })); });
+    [0, 1, 2, 3, 0, 1, 2, 3].forEach((w) => { finishGame(long, w); expect(long.series!.done).toBe(false); voteNext(long); });
     expect(long.arena.map).toBe(long.series!.maps[8]);
     finishGame(long, 3);
     expect(long.series!.done).toBe(true);
@@ -125,35 +147,12 @@ describe('Blitz series', () => {
     step(g, press(g, { next: 1 }));
     expect(g.phase).toBe('matchEnd');
     step(g, press(g, { start: true }));
-    expect(g.phase).toBe('countdown');
-    expect(g.series!.game).toBe(0);
+    expect(g.phase).toBe('vote'); // a new Blitz opens on its first map vote
+    expect(g.series!.game).toBe(-1);
     expect(g.series!.wins).toEqual([0, 0, 0]);
-    expect(g.arena.map).toBe('range');
-  });
-
-  it('the host picks the maps; the Blitz loops through them in order (yusef 2026-12-05)', () => {
-    const picks = ['venice', 'lab', 'range'];
-    const rules = cleanRules({ ...DEFAULT_RULES, map: 'west', maps: [...picks, 'lab', 'nope', 7] });
-    expect(rules.maps).toEqual(picks); // only real maps, each once
-    expect(rules.map).toBe('venice'); // the first pick is the first map
-    expect(cleanRules({ mode: 'hp', maps: picks }).maps).toBeUndefined(); // Blitz only
-    const g = createGame({ seed: 5, players: 2, rules });
-    expect(g.series!.maps).toEqual(['venice', 'lab', 'range', 'venice', 'lab']); // a duel to 3: up to 5 games
-    expect(g.arena.map).toBe('venice');
-    finishGame(g, 0); step(g, press(g, { next: 1 }));
+    voteNext(g, ['lab']);
+    expect(g.series!.game).toBe(0);
     expect(g.arena.map).toBe('lab');
-    // Play again keeps the picks.
-    finishGame(g, 0); step(g, press(g, { next: 1 })); finishGame(g, 0);
-    expect(g.series!.done).toBe(true);
-    step(g, press(g, { start: true }));
-    expect(g.series!.maps).toEqual(['venice', 'lab', 'range', 'venice', 'lab']);
-    // One pick: that map every game.
-    const one = createGame({ seed: 5, players: 4, rules: cleanRules({ maps: ['garden'] }) });
-    expect(new Set(one.series!.maps)).toEqual(new Set(['garden']));
-    // No picks: the Firing Range, then different random maps.
-    const def = createGame({ seed: 5, players: 2, rules: DEFAULT_RULES }).series!.maps;
-    expect(def[0]).toBe('range');
-    expect(new Set(def).size).toBe(def.length);
   });
 
   it('the host sets first to 1-5 wins and power-ups on or off (yusef 2026-12-05)', () => {
@@ -167,10 +166,9 @@ describe('Blitz series', () => {
     const one = createGame({ seed: 4, players: 2, rules: cleanRules({ wins: 1 }) });
     finishGame(one, 1);
     expect(one.series!.done).toBe(true);
-    // First to 5 with 2 players: up to 9 games, so 9 maps.
+    // First to 5.
     const five = createGame({ seed: 4, players: 2, rules: cleanRules({ wins: 5 }) });
-    expect(five.series!.maps).toHaveLength(9);
-    [0, 0, 0, 0].forEach((w) => { finishGame(five, w); expect(five.series!.done).toBe(false); step(five, press(five, { next: 1 })); });
+    [0, 0, 0, 0].forEach((w) => { finishGame(five, w); expect(five.series!.done).toBe(false); voteNext(five); });
     finishGame(five, 0);
     expect(five.series!.done).toBe(true);
     // Power-ups off: none spawn over a whole game.
@@ -188,8 +186,10 @@ describe('Blitz series', () => {
     const snap = cloneState(g);
     const h = hashState(g);
     step(g, press(g, { next: 1 }));
+    step(g, press(g, { next: 2 + MAP_IDS.indexOf('lab') }));
     expect(hashState(g)).not.toBe(h);
     expect(snap.series!.game).toBe(0);
+    expect(snap.series!.votes).toEqual([-1, -1]);
     expect(snap.arena.map).toBe('range');
     expect(hashState(snap)).toBe(h);
   });

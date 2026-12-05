@@ -155,7 +155,7 @@ export class MatchLobby {
   setRules(rules: MatchRules) {
     if (!this.isHost || this.started) return;
     const before = this.state.rules.teams ?? 0;
-    this.state.rules = cleanRules({ ...rules, team: undefined });
+    this.state.rules = cleanRules({ ...rules, team: undefined, bots: undefined, vote: undefined });
     // Turning Teams on deals everyone out, alternating Red and Blue by seat; then they pick.
     if ((this.state.rules.teams ?? 0) !== before) this.dealTeams(true);
     this.broadcast();
@@ -213,7 +213,9 @@ export class MatchLobby {
     const seated = this.state.slots.filter((s): s is LobbySlot => !!s);
     const slots: StartSlot[] = seated.map((s) => ({ name: s.name, owner: s.bot ? this.mesh.selfId : s.peer!, bot: s.bot, color: s.color, skin: cleanSkin(s.skin) }));
     // A team match carries each player's team (by slot) in the rules, so the sim knows who's on whose side.
-    const rules: MatchRules = { ...this.state.rules, ...(this.state.rules.teams ? { team: seated.map((s) => s.team ?? 0) } : {}) };
+    // Bots sit out the Blitz map votes: their seats go in the rules too.
+    const bots = seated.flatMap((s, i) => (s.bot ? [i] : []));
+    const rules: MatchRules = { ...this.state.rules, ...(this.state.rules.teams ? { team: seated.map((s) => s.team ?? 0) } : {}), ...(bots.length ? { bots } : {}), ...(this.state.rules.mode === 'blitz' ? { vote: true } : {}) };
     this.startMsg = { t: 'start', v: PROTOCOL_VERSION, seed: this.seed, config: this.opts.config, rules, slots };
     this.gone.clear();
     const send = () => { for (const h of this.humans) if (h.peer !== this.mesh.selfId && !this.gone.has(h.peer!)) this.mesh.sendReliable(h.peer!, this.startMsg!); };

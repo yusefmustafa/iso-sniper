@@ -13,12 +13,12 @@ export function cloneState(s: GameState): GameState {
     } : undefined,
     stats: cloneStats(s.stats),
     series: s.series ? {
-      ...s.series, maps: [...s.series.maps], wins: [...s.series.wins], winners: [...s.series.winners], scores: s.series.scores.map((x) => [...x]), totals: cloneStats(s.series.totals),
+      ...s.series, maps: [...s.series.maps], votes: [...s.series.votes], wins: [...s.series.wins], winners: [...s.series.winners], scores: s.series.scores.map((x) => [...x]), totals: cloneStats(s.series.totals),
     } : undefined,
   };
 }
 
-const PHASES: Phase[] = ['countdown', 'playing', 'roundEnd', 'matchEnd'];
+const PHASES: Phase[] = ['countdown', 'playing', 'roundEnd', 'matchEnd', 'vote'];
 const STANCES: Stance[] = ['normal', 'sprint', 'roll', 'kneel'];
 
 /** 32-bit FNV-1a over every simulated number, used to detect desyncs between peers. */
@@ -28,7 +28,7 @@ export function hashState(s: GameState): number {
   if (s.blitz) nums.push(s.blitz.clock, +s.blitz.overtime, ...s.blitz.respawnTicks);
   const sr = s.series;
   if (sr) {
-    nums.push(sr.game, +sr.done, ...sr.wins, ...sr.winners, ...sr.maps.map((m) => MAP_IDS.indexOf(m)), ...sr.totals.kills, ...sr.totals.shots, ...sr.totals.pickups);
+    nums.push(sr.game, +sr.done, sr.pick, ...sr.votes, ...sr.wins, ...sr.winners, ...sr.maps.map((m) => MAP_IDS.indexOf(m)), ...sr.totals.kills, ...sr.totals.shots, ...sr.totals.pickups);
     for (const g of sr.scores) nums.push(...g);
   }
   if (s.pool) hashPool(s.pool, nums);

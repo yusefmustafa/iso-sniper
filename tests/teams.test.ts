@@ -3,7 +3,7 @@ import { config } from '../src/config';
 import { MAP_ORDER, defaultArena } from '../src/sim/arena';
 import { aimThrough, createGame, secToTicks, soleLeader, step, traceShot } from '../src/sim/sim';
 import { allies, balanceTeams, sideTotal } from '../src/sim/teams';
-import { cleanRules, emptyCommand, MAX_PLAYERS, type Command, type GameState, type MatchRules } from '../src/sim/types';
+import { cleanRules, emptyCommand, MAX_PLAYERS, type Command, type GameState, type MatchRules, seriesGames } from '../src/sim/types';
 
 const T = (s: number) => secToTicks(s, config);
 const cmd = (over: Partial<Command> = {}): Command => ({ ...emptyCommand(), aimActive: true, ...over });
@@ -65,7 +65,7 @@ describe('six players', () => {
 
   it('a six-player Blitz plays, kills count, and the series can run long enough for everyone', () => {
     const g = createGame({ seed: 9, players: 6, rules: { mode: 'blitz', hp: 1, minutes: 1, map: 'range' } });
-    expect(g.series!.maps.length).toBe(13); // (3 - 1) * 6 + 1
+    expect(seriesGames(3, 6)).toBe(13); // (3 - 1) * 6 + 1
     play(g);
     lineUp(g);
     shoot(g, 0, 1);
