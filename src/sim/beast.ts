@@ -37,7 +37,7 @@ export const BEAST = {
   // Health: a bullet 1, a grenade 2, a Rail Gun beam 3. Ten bullets in a duel, three more for each
   // extra player (yusef 2026-12-05: was time left x players / 4, 19-40, too tanky since most players
   // don't focus it). Practice 10.
-  hpBase: 10, hpPerExtraPlayer: 3, hpPractice: 10, blast: 4.5, // the death blast (a medium radius: 2.5x a grenade's)
+  hpBase: 10, hpPerExtraPlayer: 3, hpPractice: 10, blast: 8, // the death blast (was 4.5; yusef 2026-12-05: much bigger, ~4.5x a grenade's)
   // The swipe: starts when you're this close past its body, lands after the wind-up on everyone in
   // front of it (within reach past its body, inside the arc).
   swipeStart: 0.9, swipeReach: 1.5, swipeArc: (70 * Math.PI) / 180, swipeWindup: 0.4, swipeRecover: 0.45,
