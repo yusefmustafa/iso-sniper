@@ -32,7 +32,8 @@ export const config = {
   shotHitPad: 0.05, // bullets hit bodies this much wider than they stand (0.45 m standing, 0.35 kneeling; 2026-12-03, yusef: hitboxes a bit slim). Movement and collisions keep playerRadius.
 
   // Roll
-  rollDistance: 5.25, // same roll time, so the roll is 5% faster
+  rollDistance: 4.5, // 2026-12-05 (yusef, design review): was 5.25, so roll spam is no longer faster than sprinting
+  rollInvulnTime: 0.12, // 2026-12-05 (yusef): the first this-many seconds of a roll (or hot Phase dash) dodge player attacks: bullets and Rail Gun beams pass through, grenades/acid, lightning strikes, tripwires and Rail trails miss. Map hazards still hit. 0 = no i-frames, as before
   rollTime: 0.38, // 2026-12-01: was 0.45, same distance so the roll is ~18% faster
   rollCooldown: 0.7, // 2026-12-01: was 1.0
   rollEarlyBuffer: 0.3, // a roll pressed up to this long before the cooldown ends goes off the moment it does

@@ -25,12 +25,15 @@ import { emptyCommand, type Command, type GameState } from '../../src/sim/types'
 const RUNS = Number(process.argv[2] ?? 300);
 const OUT = process.argv[3] ?? 'stress-out/roll-strength.json';
 
+// 2026-12-05 evening: the default roll became 4.5 m with 0.12 s i-frames ('now'); 'old' is the roll before.
 const RULES: Record<string, Partial<Config>> = {
+  old: { rollDistance: 5.25, rollInvulnTime: 0 },
   now: {},
   mild: { rollStale: 1, rollStaleMax: 3, rollStaleWindow: 0.6, rollStaleDistance: 0.1, rollStaleCooldown: 0.5 },
   strong: { rollStale: 1, rollStaleMax: 2, rollStaleWindow: 1, rollStaleDistance: 0.15, rollStaleCooldown: 1 },
   cd085: { rollCooldown: 0.85 },
   cd1: { rollCooldown: 1 },
+  m4: { rollDistance: 4 },
 };
 
 let seedCounter = 7;
@@ -78,7 +81,7 @@ function run(cfg: Config, b: Behaviour, secs: number, straight = false) {
   const g = fresh(cfg);
   const drive = driver(b);
   const idle = emptyCommand();
-  const path: { x: number; z: number; vx: number; vz: number; up: boolean }[] = [];
+  const path: { x: number; z: number; vx: number; vz: number; up: boolean; guard: boolean }[] = [];
   let rolls = 0;
   for (let i = 0; i < secs * T; i++) {
     const c = drive(g, i, T);
@@ -86,7 +89,7 @@ function run(cfg: Config, b: Behaviour, secs: number, straight = false) {
     step(g, [idle, c], cfg);
     const p = g.players[1];
     if (g.events.some((e) => e.type === 'roll' || e.type === 'phase')) rolls++;
-    path.push({ x: p.x, z: p.z, vx: p.vx, vz: p.vz, up: gunUp(p) });
+    path.push({ x: p.x, z: p.z, vx: p.vx, vz: p.vz, up: gunUp(p), guard: p.rollGuardTicks > 0 });
   }
   return { path, rolls };
 }
@@ -108,15 +111,16 @@ for (const [name, over] of Object.entries(RULES)) {
 const REACT = 0.2;
 const hitRates: Record<string, Record<string, Record<string, number>>> = {};
 const gunUpShare: Record<string, Record<string, number>> = {};
+const guardShare: Record<string, Record<string, number>> = {};
 for (const [name, over] of Object.entries(RULES)) {
   const cfg = { ...base, powerups: 0, ...over } as Config;
   const T = cfg.tickRate;
   const r = cfg.playerRadius + cfg.shotHitPad;
   const lag = Math.round(REACT * T);
-  hitRates[name] = {}; gunUpShare[name] = {};
+  hitRates[name] = {}; gunUpShare[name] = {}; guardShare[name] = {};
   for (const b of ['walk', 'sprint', 'juke', 'rollWalk', 'rollSprint'] as Behaviour[]) {
     const cells: Record<string, [number, number]> = {};
-    let up = 0, upN = 0;
+    let up = 0, upN = 0, guard = 0;
     for (let k = 0; k < RUNS; k++) {
       const { path } = run(cfg, b, 8);
       for (let s = 0; s < 40; s++) {
@@ -134,19 +138,20 @@ for (const [name, over] of Object.entries(RULES)) {
             const miss = Math.abs((now.x - sx) * uz - (now.z - sz) * ux) / ul;
             const key = `${d}m-${model}`;
             const cell = cells[key] ?? (cells[key] = [0, 0]);
-            if (miss <= r) cell[0]++;
+            if (miss <= r && !now.guard) cell[0]++; // a shot in a roll's i-frames passes through
             cell[1]++;
           }
         }
       }
-      for (let i = 2 * T; i < path.length; i++) { up += +path[i].up; upN++; }
+      for (let i = 2 * T; i < path.length; i++) { up += +path[i].up; guard += +path[i].guard; upN++; }
     }
     hitRates[name][b] = Object.fromEntries(Object.entries(cells).map(([k, [h, n]]) => [k, +(h / n).toFixed(3)]));
     gunUpShare[name][b] = +(up / upN).toFixed(3);
+    guardShare[name][b] = +(guard / upN).toFixed(3);
   }
 }
 
-const out = { runs: RUNS, reactionSec: REACT, travel, hitRates, gunUpShare };
+const out = { runs: RUNS, reactionSec: REACT, travel, hitRates, gunUpShare, guardShare };
 mkdirSync(dirname(OUT), { recursive: true });
 writeFileSync(OUT, JSON.stringify(out, null, 2));
 console.log(JSON.stringify(out, null, 1));
