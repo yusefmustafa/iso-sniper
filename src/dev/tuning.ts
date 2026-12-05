@@ -6,7 +6,7 @@ export function createTuningPanel(locked: () => boolean = () => false) {
   const gui = new GUI({ title: 'Tuning (`)' });
   const groups: Record<string, (keyof typeof config)[]> = {
     Movement: ['walkSpeed', 'sprintSpeed', 'adsSpeed', 'aimInTime', 'accelTime', 'stopTime', 'sprintRampTime', 'gunRaiseTime', 'sprintShotPause', 'sprintHipfire'],
-    Roll: ['rollDistance', 'rollTime', 'rollCooldown', 'rollEarlyBuffer', 'rollEndSpeedFactor', 'rollTowardCursor', 'kneelWindow'],
+    Roll: ['rollDistance', 'rollTime', 'rollCooldown', 'rollEarlyBuffer', 'rollEndSpeedFactor', 'rollTowardCursor', 'kneelWindow', 'rollStale', 'rollStaleMax', 'rollStaleWindow', 'rollStaleDistance', 'rollStaleCooldown'],
     Shooting: ['hipSpreadDeg', 'hipBloom', 'hipSpreadStillDeg', 'hipSpreadSprintDeg', 'hipBloomRecover', 'boltTime', 'kneelChargeTime', 'railWindupTime', 'railWindupLockAim', 'aimShotRadius', 'chargedBeamRadius', 'chargedBoltTime', 'chargedPierce', 'inputBuffer'],
     'Hit feel': ['hitstopFrames', 'chargedHitstopFrames', 'knockback', 'hitStunTime', 'invulnTime', 'selfKnockback', 'knockbackTime', 'finalShotSlowmo', 'finalShotSlowmoTime'],
     'Power-ups': ['powerups', 'pickupFirstDelay', 'pickupInterval', 'pickupMax', 'pickupLifetime', 'zombieDropChance', 'zombieDropDry', 'pickupRadius', 'pickupPadRespawn',
@@ -15,7 +15,7 @@ export function createTuningPanel(locked: () => boolean = () => false) {
     'Hot streak': ['hotStreak', 'hotKills1', 'hotKills2', 'hotKills3', 'hotSpeed', 'hotRoll', 'hotReload', 'hotDash', 'hotStorm', 'stormFirst', 'stormInterval', 'stormJitter', 'stormDouble', 'stormWarn', 'stormMin', 'stormSpread', 'stormScatter', 'stormRadius', 'stormKnock'],
     Match: ['maxHp', 'chargedDamage', 'roundsToWin', 'respawnTime', 'respawnInvulnTime', 'startShieldTime', 'countdownMove'],
   };
-  const ints = new Set(['sprintHipfire', 'countdownMove', 'hotDash', 'hotStorm', 'hotStreak', 'hotKills1', 'hotKills2', 'hotKills3', 'hipBloom', 'powerups', 'phaseCharges', 'pickupMax', 'zombieDropDry', 'railshotShots', 'grenadeShots', 'ricochetShots', 'ricochetBounces', 'tripwireShots', 'shieldHits', 'tripwireSnap', 'tripwireMax', 'rollTowardCursor', 'chargedPierce', 'hitstopFrames', 'chargedHitstopFrames', 'maxHp', 'chargedDamage', 'roundsToWin']);
+  const ints = new Set(['rollStale', 'rollStaleMax', 'sprintHipfire', 'countdownMove', 'hotDash', 'hotStorm', 'hotStreak', 'hotKills1', 'hotKills2', 'hotKills3', 'hipBloom', 'powerups', 'phaseCharges', 'pickupMax', 'zombieDropDry', 'railshotShots', 'grenadeShots', 'ricochetShots', 'ricochetBounces', 'tripwireShots', 'shieldHits', 'tripwireSnap', 'tripwireMax', 'rollTowardCursor', 'chargedPierce', 'hitstopFrames', 'chargedHitstopFrames', 'maxHp', 'chargedDamage', 'roundsToWin']);
   for (const [name, keys] of Object.entries(groups)) {
     const f = gui.addFolder(name);
     for (const k of keys) {

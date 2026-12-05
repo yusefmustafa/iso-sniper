@@ -70,7 +70,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
   return {
     id, x: s.x, z: s.z, vx: 0, vz: 0, aim: s.aim, hp: playerStartHp(state, dummy, cfg, id),
     stance: 'normal', ads: false, adsTicks: 0, boltTicks: 0, boltTotalTicks: 1, gunRaiseTicks: 0,
-    rollTicks: 0, rollTotalTicks: 1, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
+    rollTicks: 0, rollTotalTicks: 1, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999, rollStale: 0, rollLevel: 0, rollRestTicks: 0,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
     phaseCharges: 0, rollPhased: false, railshotShots: 0, grenadeShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0,
@@ -174,6 +174,15 @@ export const aimSettle = (p: PlayerState, cfg: Config = defaultConfig) => {
 const settles = (state: GameState, p: PlayerState) => p.ads && p.stance !== 'kneel' && !state.eight && !state.pool && p.grenadeShots <= 0;
 
 /** Can this player's gun fire or aim right now (ignoring the bolt)? */
+/** Roll back-off (Config.rollStale): share of rollDistance the current roll covers (1 when off or fresh). */
+export const rollStaleDist = (p: PlayerState, cfg: Config) =>
+  p.rollLevel > 0 ? Math.max(0.3, 1 - cfg.rollStaleDistance * p.rollLevel) : 1;
+/** Roll back-off: how much longer the current roll's cooldown is ((1 + rollStaleCooldown) ^ level). */
+export function rollStaleCooldown(p: PlayerState, cfg: Config) {
+  let m = 1;
+  for (let i = 0; i < p.rollLevel; i++) m *= 1 + cfg.rollStaleCooldown;
+  return m;
+}
 export const gunUp = (p: PlayerState) => p.stance !== 'roll' && p.stance !== 'sprint' && p.gunRaiseTicks === 0;
 
 /** Advance the game by one tick. Mutates state; read state.events afterwards for effects. */
@@ -438,6 +447,11 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     if (p.boltTicks === 0 && p.boltTotalTicks > 1) state.events.push({ type: 'boltReady', player: p.id }); // no reload click after a 1-tick bolt (the launcher)
   }
   if (p.stance !== 'roll') p.sinceRollTicks++;
+  // Roll back-off wears off a level for every rollStaleWindow the roll sits ready and unused.
+  if (p.stance !== 'roll' && p.rollCooldownTicks === 0 && p.rollStale > 0) {
+    p.rollRestTicks++;
+    if (p.rollRestTicks >= Math.max(1, secToTicks(cfg.rollStaleWindow, cfg))) { p.rollStale--; p.rollRestTicks = 0; }
+  }
   updateBloom(p, cfg);
   if (p.invulnTicks > 0) p.invulnTicks--;
 
@@ -486,13 +500,22 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     p.ads = false; p.adsTicks = 0;
     p.gunRaiseTicks = 0;
     const hotDash = p.phaseCharges === 0 && hotDashes(p, cfg);
+    // Roll back-off: this roll is taken at the current level, and the next one goes up a level.
+    // Phase blinks from charges are left alone.
+    p.rollLevel = 0;
+    if (cfg.rollStale >= 0.5 && p.phaseCharges === 0) {
+      p.rollLevel = p.rollStale;
+      p.rollRestTicks = 0;
+      p.rollStale = Math.min(Math.max(0, Math.round(cfg.rollStaleMax)), p.rollStale + 1);
+    }
+    const stale = rollStaleDist(p, cfg);
     if (p.phaseCharges > 0 || hotDash) {
       // Phase: the roll becomes a blink. Most of the distance is instant (over cover if there's
       // room on the far side), the rest a quick skid that still counts as a roll (so roll into
       // focus still kneels). Uses one charge. A hot streak's Phase dash (tier 2) is nerfed: it
       // covers a roll's distance and keeps the roll's cooldown, and needs no charges.
       if (!hotDash) p.phaseCharges--;
-      const jump = Math.max(0, (hotDash ? cfg.rollDistance : cfg.phaseDistance) - cfg.phaseSlide);
+      const jump = Math.max(0, (hotDash ? cfg.rollDistance * stale : cfg.phaseDistance) - cfg.phaseSlide);
       const to = phaseTarget(state.arena, p.x, p.z, p.rollDirX, p.rollDirZ, jump, cfg.playerRadius);
       state.events.push({ type: 'phase', player: p.id, fromX: p.x, fromZ: p.z, toX: to.x, toZ: to.z });
       p.x = to.x; p.z = to.z;
@@ -500,7 +523,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
       p.rollTicks = Math.max(1, secToTicks(cfg.phaseTime, cfg));
     } else {
       p.rollPhased = false;
-      p.rollTicks = p.rollTotalTicks = Math.max(1, secToTicks(cfg.rollTime / hotRoll(p, cfg), cfg)); // hot: same distance, quicker
+      p.rollTicks = p.rollTotalTicks = Math.max(1, secToTicks(cfg.rollTime * stale / hotRoll(p, cfg), cfg)); // hot: same distance, quicker. Back-off: shorter, same speed
       state.events.push({ type: 'roll', player: p.id });
     }
   }
@@ -510,7 +533,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     p.stance = 'normal';
     p.sinceRollTicks = 0;
     const dashed = p.rollPhased && p.phaseCharges === 0 && hotDashes(p, cfg); // a hot dash keeps the roll's cooldown
-    p.rollCooldownTicks = secToTicks(p.rollPhased && !dashed ? cfg.phaseCooldown : cfg.rollCooldown / hotRoll(p, cfg), cfg);
+    p.rollCooldownTicks = secToTicks(p.rollPhased && !dashed ? cfg.phaseCooldown : cfg.rollCooldown * rollStaleCooldown(p, cfg) / hotRoll(p, cfg), cfg);
     p.rollPhased = false;
   }
   // Rail Gun: Aim drops you into the kneel (planted, charging). Letting go of Aim, or the shot
@@ -606,7 +629,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     // which is close to walking speed so the roll hands its momentum to the run.
     const end = cfg.rollEndSpeedFactor;
     const hold = 0.5;
-    const peak = cfg.rollDistance / (rollSec * (hold + (1 - hold) * (1 + end) / 2));
+    const peak = cfg.rollDistance * rollStaleDist(p, cfg) / (rollSec * (hold + (1 - hold) * (1 + end) / 2));
     const u = t < hold ? 0 : (t - hold) / (1 - hold);
     const f = 1 - (1 - end) * u * u * (3 - 2 * u);
     p.vx = p.rollDirX * peak * f;
