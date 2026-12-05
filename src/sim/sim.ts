@@ -1285,8 +1285,8 @@ export const SERIES_NEXT_TIME = 3;
 export const VOTE_TIME = 10;
 /** Seconds the vote's result is revealed (the roulette, then the pick lands) before its game starts. */
 export const REVEAL_TIME = 2.6;
-/** What stands behind the first map vote. */
-const VOTE_BACKDROP = 'range';
+/** The sim's stand-in arena before the first map vote resolves (the plain practice yard, quick to build). */
+const VOTE_BACKDROP = 'yard'; // never seen: the first vote covers the screen (yusef: don't load into the Firing Range first)
 
 /** Blitz: open the vote on the next game's map. */
 export function startVote(state: GameState, cfg: Config = defaultConfig): void {

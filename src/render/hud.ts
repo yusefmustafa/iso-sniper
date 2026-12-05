@@ -715,7 +715,9 @@ export class Hud {
   /** End-of-match card: winner, final score and each player's stats. */
   setResults(r: { names: string[]; photos: (string | null)[]; state: GameState; rematch: string; me?: number; on: (id: string) => void } | null) {
     this.results.style.display = r ? 'flex' : 'none';
-    if (!r) { this.resultsKey = ''; return; }
+    if (!r) { this.resultsKey = ''; document.body.classList.remove('vote-blank'); return; }
+    // The first map vote covers the whole screen: no map is shown before one is picked.
+    document.body.classList.toggle('vote-blank', !!r.state.series && r.state.phase === 'vote' && r.state.series.game < 0);
     if (r.state.series && r.state.phase === 'vote') { this.voteCard(r, r.state.series); return; }
     if (r.state.series) { this.seriesResults(r, r.state.series); return; }
     const { stats, score } = r.state;

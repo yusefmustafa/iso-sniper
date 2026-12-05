@@ -755,6 +755,7 @@ function loadingText(): [string, string] {
   }
   const n = state.players.length;
   const sub = `${rulesSummary(state.rules).title} · ${n === 2 ? '1v1' : `${n} players`}`;
+  if (state.phase === 'vote') return ['Map vote', sub]; // a room's Blitz opens on the first map vote, no map yet
   return [map, state.series ? `${sub} · Game 1` : sub];
 }
 
