@@ -11,11 +11,11 @@ import { UNLOCKS } from './devTools';
 import { DEFAULT_SKIN, SKINS } from './skins';
 
 /** Free from the start. */
-export const FREE_SKINS: readonly string[] = ['raptor', 'static', 'bramble', 'hollow'];
+export const FREE_SKINS: readonly string[] = ['raptor', 'static', 'bramble', 'hollow', 'trench'];
 
 /** Total kills each skin needs, in unlock order. */
 export const UNLOCK_KILLS: Readonly<Record<string, number>> = {
-  raptor: 0, static: 0, bramble: 0, hollow: 0, cowboy: 3, farmer: 8, santa: 15, wizard: 25, fishbowl: 40, dino: 60, alien: 85, ratking: 115,
+  raptor: 0, static: 0, bramble: 0, hollow: 0, trench: 0, cowboy: 3, farmer: 8, santa: 15, wizard: 25, fishbowl: 40, dino: 60, alien: 85, ratking: 115,
 };
 
 export interface ProgressStore {
