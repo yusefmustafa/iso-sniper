@@ -111,12 +111,8 @@ describe('hot streak', () => {
         if (e.type === 'stormStrike') { for (const h of e.hits) hit.add(h); pending = null; }
       }
     }
-    // Every strike lands in the ring.
-    for (const m of marks) {
-      const d = Math.hypot(m.x, m.z);
-      expect(d).toBeGreaterThan(config.stormMin - 0.01);
-      expect(d).toBeLessThan(config.stormSpread + 0.01);
-    }
+    // Aimed (yusef 2026-12-05): each lands within stormScatter of the enemy it went for (players 1 or 3, never the teammate's spot unless an enemy is on it).
+    for (const m of marks) expect(Math.hypot(m.x, m.z)).toBeLessThan(config.stormSpread + 0.01);
     // Intermittent: one call every stormInterval to stormInterval + stormJitter seconds (a call may bring two).
     const calls = [...new Set(marks.map((m) => m.t))];
     expect(calls.length).toBeGreaterThanOrEqual(Math.floor(38 / (config.stormInterval + config.stormJitter)));
@@ -127,6 +123,30 @@ describe('hot streak', () => {
     expect(hit.has(1)).toBe(true);
     expect(g.stats.kills[0]).toBeGreaterThan(0);
     expect(g.stats.deaths[0] + g.stats.deaths[2]).toBe(0);
+  });
+
+  it('tier 3 aims: on the closest enemy in range, at the edge of the radius toward one out of range', () => {
+    const marksFor = (enemy: { x: number; z: number }, mate: { x: number; z: number }) => {
+      const g = createGame({ seed: 21, players: 4, rules: blitz(4, { teams: 2, team: [0, 1, 0, 1] }) });
+      play(g); lineUp(g);
+      const out: { x: number; z: number }[] = [];
+      for (let i = 0; i < T(12); i++) {
+        Object.assign(g.players[0], { x: -10, z: 0, streak: 9 });
+        Object.assign(g.players[1], enemy); Object.assign(g.players[3], { x: 18, z: 11 }); Object.assign(g.players[2], mate);
+        for (const q of g.players) { q.invulnTicks = 99; if (q.hp <= 0) q.hp = 3; }
+        step(g, none(4));
+        for (const e of g.events) if (e.type === 'stormMark') out.push({ x: e.x, z: e.z });
+      }
+      expect(out.length).toBeGreaterThan(2);
+      return out;
+    };
+    // In range (5 m away): on them, give or take the scatter; the teammate standing closer is ignored.
+    for (const m of marksFor({ x: -5, z: 0 }, { x: -8, z: 2 })) expect(Math.hypot(m.x + 5, m.z)).toBeLessThanOrEqual(config.stormScatter + 0.01);
+    // Out of range (20 m away along +x): at the radius' edge toward them.
+    for (const m of marksFor({ x: 10, z: 0 }, { x: -8, z: 2 })) {
+      expect(Math.hypot(m.x + 10, m.z)).toBeLessThanOrEqual(config.stormSpread + 0.01);
+      expect(Math.hypot(m.x - (-10 + config.stormSpread), m.z)).toBeLessThanOrEqual(config.stormScatter + 0.01);
+    }
   });
 
   it('below tier 3 there is no storm', () => {
