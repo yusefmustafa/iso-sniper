@@ -176,7 +176,7 @@ const badgeKey = (kind: PowerupKind, shape: BadgeShape) => `${kind}|${shape}`;
  *   Rail Gun (hexagon): a twin-rail rifle with coil bands, a white-hot bolt leaving the muzzle.
  *   Grenade Launcher (rounded square): a stubby launcher with a drum, a grenade arcing out of it.
  *   Ricochet (diamond): a 45 degree angle with its arc, a bullet at the end.
- *   Tripwire (triangle): a spy gadget, a laser emitter beaming to a receiver.
+ *   Tripwire (triangle): a figure tripping over a taut wire.
  *   Shield (pentagon, point down): a heater shield.
  */
 export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.badgeShape ?? 'circle'): HTMLCanvasElement {
@@ -374,21 +374,28 @@ export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.ba
     g.fillStyle = DARK; g.fillRect(124, top - 10, 8, bot - top + 20); g.fillRect(128 - hw, top + 46, hw * 2, 8);
     g.restore();
   } else {
-    const y = 168;
-    g.save(); // the beam
+    // Tripwire (yusef 2026-12-05: "someone actually tripping over a wire"): a taut wire at ankle
+    // height between two stakes, a figure pitching forward over it, one foot snagged, arms flung
+    // out. Falls forward and down, so it can't be read as Phase's upright sprinter.
+    const wy = 178;
+    g.save(); // the wire, white hot like the in-game one, pulled taut where the ankle hits it
     g.shadowColor = '#ffffff'; g.shadowBlur = 10;
-    g.strokeStyle = '#ffffff'; g.lineWidth = 3;
-    g.beginPath(); g.moveTo(118, y); g.lineTo(172, y); g.stroke();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(42, wy); g.lineTo(84, wy + 8); g.lineTo(214, wy); g.stroke();
     g.restore();
-    stroke([[96, 140], [106, 98]], 5); // antenna
-    g.beginPath(); g.roundRect(66, 140, 50, 50, 10); g.fill(); // emitter
-    g.beginPath(); g.roundRect(172, 154, 18, 30, 6); g.fill(); // receiver
-    g.shadowBlur = 0; g.fillStyle = DARK;
-    for (const vy of [158, 166, 174]) g.fillRect(74, vy, 22, 3); // vents
-    g.beginPath(); g.arc(116, y, 9, 0, Math.PI * 2); g.fill(); // lens
-    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(116, y, 4.5, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#ff4d5e'; // the spy's red lights
-    g.beginPath(); g.arc(107, 94, 5, 0, Math.PI * 2); g.arc(181, 163, 3, 0, Math.PI * 2); g.fill();
+    stroke([[42, wy - 12], [42, wy + 16]], 8); // stakes
+    stroke([[214, wy - 12], [214, wy + 16]], 8);
+    for (const p of [
+      [[104, 112], [148, 142]], // torso, pitching head first toward the floor
+      [[104, 112], [94, 146], [84, 184], [70, 190]], // back leg, the foot hooked under the wire
+      [[104, 112], [124, 84], [112, 58]], // other leg flung up behind
+      [[146, 140], [146, 162], [156, 180]], // a hand thrown down to break the fall
+      [[146, 140], [166, 124], [190, 122]], // the other flung forward
+    ]) stroke(p, 12);
+    g.beginPath(); g.arc(176, 154, 15, 0, Math.PI * 2); g.fill(); // head, low and ahead
+    g.save(); g.shadowBlur = 0; g.globalAlpha = 0.5; g.lineWidth = 5; // the tumble
+    g.beginPath(); g.arc(128, 132, 74, -Math.PI * 0.62, -Math.PI * 0.22); g.stroke();
+    g.restore();
   }
   badgeCache.set(badgeKey(kind, outline), c);
   return c;
