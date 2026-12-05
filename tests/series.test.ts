@@ -131,17 +131,14 @@ describe('Blitz series', () => {
     expect(g.arena.map).toBe('range');
   });
 
-  it('the host picks every map, in order; random maps fill in after the picks (yusef 2026-12-05)', () => {
-    const picks = ['venice', 'lab', 'range', 'garden'];
+  it('the host picks the maps; the Blitz loops through them in order (yusef 2026-12-05)', () => {
+    const picks = ['venice', 'lab', 'range'];
     const rules = cleanRules({ ...DEFAULT_RULES, map: 'west', maps: [...picks, 'lab', 'nope', 7] });
     expect(rules.maps).toEqual(picks); // only real maps, each once
     expect(rules.map).toBe('venice'); // the first pick is the first map
     expect(cleanRules({ mode: 'hp', maps: picks }).maps).toBeUndefined(); // Blitz only
     const g = createGame({ seed: 5, players: 2, rules });
-    const maps = g.series!.maps;
-    expect(maps.slice(0, 4)).toEqual(picks);
-    expect(maps).toHaveLength(5); // a duel to 3 lasts at most 5 games
-    expect(new Set(maps).size).toBe(5); // the rest: other maps, no repeats
+    expect(g.series!.maps).toEqual(['venice', 'lab', 'range', 'venice', 'lab']); // a duel to 3: up to 5 games
     expect(g.arena.map).toBe('venice');
     finishGame(g, 0); step(g, press(g, { next: 1 }));
     expect(g.arena.map).toBe('lab');
@@ -149,9 +146,14 @@ describe('Blitz series', () => {
     finishGame(g, 0); step(g, press(g, { next: 1 })); finishGame(g, 0);
     expect(g.series!.done).toBe(true);
     step(g, press(g, { start: true }));
-    expect(g.series!.maps.slice(0, 4)).toEqual(picks);
-    // Every map picked: the list goes round again for a long Blitz.
-    expect(seriesMaps('range', 1, SERIES_MAX_GAMES, MAP_IDS)).toHaveLength(SERIES_MAX_GAMES);
+    expect(g.series!.maps).toEqual(['venice', 'lab', 'range', 'venice', 'lab']);
+    // One pick: that map every game.
+    const one = createGame({ seed: 5, players: 4, rules: cleanRules({ maps: ['garden'] }) });
+    expect(new Set(one.series!.maps)).toEqual(new Set(['garden']));
+    // No picks: the Firing Range, then different random maps.
+    const def = createGame({ seed: 5, players: 2, rules: DEFAULT_RULES }).series!.maps;
+    expect(def[0]).toBe('range');
+    expect(new Set(def).size).toBe(def.length);
   });
 
   it('the host sets first to 1-5 wins and power-ups on or off (yusef 2026-12-05)', () => {
