@@ -374,30 +374,25 @@ export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.ba
     g.fillStyle = DARK; g.fillRect(124, top - 10, 8, bot - top + 20); g.fillRect(128 - hw, top + 46, hw * 2, 8);
     g.restore();
   } else {
-    // Tripwire (yusef 2026-12-05: "someone actually tripping over a wire... show them falling
-    // over it"): a wire strung at shin height between two posts, a figure's shins caught on it,
-    // the body falling forward over it with arms reaching for the floor.
-    // yusef: "just make it seem like the person is falling forward and is about to fall flat on
-    // their face": a body tipping over like a plank, one leg stepped over the wire, the other foot caught on it, arms out in front.
-    const wy = 184;
-    stroke([[38, wy - 14], [38, wy + 14]], 8); // stakes
-    stroke([[218, wy - 14], [218, wy + 14]], 8);
-    for (const p of [
-      [[78, 192], [130, 152]], // back leg, its foot caught behind the wire
-      [[130, 152], [158, 170], [154, 194]], // front leg, already stepped over the wire
-      [[130, 152], [172, 120]], // body, in one straight line with the legs
-      [[170, 122], [208, 140]], // arms straight out in front, bracing
-      [[166, 126], [198, 154]],
-    ]) stroke(p, 12);
-    g.beginPath(); g.arc(188, 104, 16, 0, Math.PI * 2); g.fill(); // head, leading the fall
-    g.save(); // the wire across the ankles
+    // Tripwire (yusef 2026-12-05, after a few tripping figures: "forget the person. Do a spyhat
+    // with glasses ... and just a line going from end of circle to other end diagonally").
+    g.save(); // the wire, white hot like the in-game one, rim to rim
     g.shadowColor = '#ffffff'; g.shadowBlur = 10;
     g.strokeStyle = '#ffffff'; g.lineWidth = 5;
-    g.beginPath(); g.moveTo(38, wy); g.lineTo(218, wy); g.stroke();
+    g.beginPath(); g.moveTo(52, 204); g.lineTo(204, 52); g.stroke();
     g.restore();
-    g.save(); g.shadowBlur = 0; g.globalAlpha = 0.5; g.lineWidth = 5; // the fall
-    g.beginPath(); g.arc(80, 186, 146, -Math.PI * 0.38, -Math.PI * 0.27); g.stroke();
-    g.restore();
+    // the fedora: crown with a pinched top, a wide brim
+    g.beginPath();
+    g.moveTo(92, 118); g.lineTo(98, 78); g.quadraticCurveTo(112, 66, 128, 76); g.quadraticCurveTo(144, 66, 158, 78); g.lineTo(164, 118);
+    g.closePath(); g.fill();
+    g.beginPath(); g.ellipse(128, 120, 70, 11, 0, 0, Math.PI * 2); g.fill();
+    // the glasses: two dark lenses and a bridge
+    g.beginPath(); g.roundRect(86, 136, 38, 24, 9); g.roundRect(132, 136, 38, 24, 9); g.fill();
+    g.fillRect(122, 141, 12, 5);
+    g.shadowBlur = 0; g.fillStyle = DARK;
+    g.fillRect(94, 100, 68, 9); // hat band
+    g.fillStyle = 'rgba(255,255,255,0.55)'; // glints
+    g.fillRect(94, 141, 10, 4); g.fillRect(140, 141, 10, 4);
   }
   badgeCache.set(badgeKey(kind, outline), c);
   return c;
