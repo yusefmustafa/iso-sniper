@@ -83,6 +83,9 @@ export const config = {
   // Power-ups made ~30% rarer (yusef 2026-12-02, "nerf power drop rate in general"): were 6 s / 10 s.
   pickupFirstDelay: 9, // first spawn this long into a match or round
   pickupInterval: 14, // then one more every this many seconds
+  // Power-up pads (yusef 2026-12-05): matches spawn on each map's two fixed pads after a countdown ring.
+  powerPads: 1, // 1 = pads; 0 = the old random spots (F2 'Power-up pads')
+  padWarnTime: 3, // the countdown ring on the pad runs this long before the power-up appears
   pickupMax: 2, // at most this many on the floor at once
   pickupLifetime: 25, // an untaken power-up pops after this long
   zombieDropChance: 0.5, // Haunted Manor: chance a zombie kill drops a power-up (yusef 2026-12-03 buff; was 0.25)

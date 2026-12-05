@@ -37,7 +37,7 @@ export function hashState(s: GameState): number {
     nums.push(pl.turn, +pl.rolling, pl.clock, pl.visits, ...pl.groups, ...pl.rot, pl.first, pl.sunk.length, ...pl.sunk, pl.foul, +pl.breakShot, pl.shooter, ...pl.potted, ...pl.fouls);
     for (const b of pl.balls) nums.push(b.x, b.z, b.vx, b.vz, +b.down);
   }
-  nums.push(s.pickupClock, s.nextPickupId, s.pickups.length);
+  nums.push(s.pickupClock, s.padNext ?? -1, s.nextPickupId, s.pickups.length);
   for (const k of s.pickups) nums.push(k.id, POWERUP_KINDS.indexOf(k.kind), k.x, k.z, k.life, +k.pad, k.cooldown);
   nums.push(s.wires.length);
   for (const w of s.wires) nums.push(w.id, w.owner, w.ax, w.az, w.bx, w.bz, w.len, w.grown, w.life, w.caught);

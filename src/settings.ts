@@ -84,6 +84,7 @@ export interface Settings {
   /** Power-ups (game rules: practice uses them, and online the host's picks apply to everyone). */
   powerups: 'on' | 'off';
   pickupRate: 'few' | 'normal' | 'lots' | 'old';
+  powerPads: 'on' | 'off';
   phaseDistance: 'short' | 'normal' | 'long';
   /** Game rule: how much of the blink is the slide at the end (the total distance stays the same). Renamed from phaseSkid when Slight became the default. */
   phaseSlideLen: 'slight' | 'short' | 'medium' | 'long';
@@ -146,7 +147,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '12.9', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
+  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -399,6 +400,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'pickupRate', label: 'Power-up spawns', dev: true,
     hint: 'Game rule. Few: every 20 s, 1 at a time. Normal: every 14 s, up to 2. Lots: every 9 s, up to 3. The first one comes 9 s in. Manor zombies drop one 25% of the time (Few 18%, Lots 35%). Old: the rate before 2026-12-02 (every 10 s, first at 6 s, zombies 35%).',
     options: [{ value: 'few', label: 'Few' }, { value: 'normal', label: 'Normal' }, { value: 'lots', label: 'Lots' }, { value: 'old', label: 'Old' }],
+  },
+  {
+    key: 'powerPads', label: 'Power-up pads', dev: true,
+    hint: 'Game rule (2026-12-05). On: power-ups only spawn on each map\'s two fixed pads, after a 3 s countdown ring on the pad, and wait there until taken (Venice: the two ends of the ferry; Haunted Manor: zombie drops as before). Off: random spots that pop after 25 s, as before.',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off (old)' }],
   },
   {
     key: 'phaseDistance', label: 'Phase distance', dev: true,

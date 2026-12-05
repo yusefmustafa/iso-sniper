@@ -26,8 +26,9 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, powerupsOn, type Arena,
  * Shield). You hold one per category: a new pickup replaces the old one in its category, and
  * power-ups from different categories work together.
  *
- * Online matches spawn them (all of them) at random clear spots from the match seed (deterministic, so
- * every peer agrees). The practice sandbox has a fixed row of pads that refill instead.
+ * Online matches spawn them on each map's two fixed pads (padSpots, since 2026-12-05): a 3 s countdown
+ * ring on the pad first, so everyone knows when and where the next one comes. F2 'Power-up pads' Off
+ * goes back to random clear spots from the match seed (deterministic, so every peer agrees). The practice sandbox has a fixed row of pads that refill instead.
  */
 
 const secToTicks = (s: number, cfg: Config) => Math.round(s * cfg.tickRate);
@@ -132,6 +133,44 @@ export function resetPickups(state: GameState, cfg: Config) {
   }
   state.pickups = [];
   state.pickupClock = secToTicks(cfg.pickupFirstDelay, cfg);
+  state.padNext = -1;
+}
+
+/**
+ * Where the power-up pads are right now (yusef 2026-12-05): the map's two fixed pads, or on Venice
+ * the two ends of the ferry's deck, riding with it. Undefined when this map has none, or the F2
+ * 'Power-up pads' rule is off (then spawns go to random spots as before).
+ */
+export function padSpots(arena: Arena, cfg: Config): { x: number; z: number }[] | undefined {
+  if (cfg.powerPads < 0.5 || arena.powerDrops) return undefined;
+  const raft = arena.powerRaft ? arena.rafts?.[0] : undefined;
+  if (raft) return [-1, 1].map((s) => ({ x: raft.x + s * (raft.w / 2 - 1), z: raft.z })); // each end of the deck
+  return arena.powerPads?.length ? arena.powerPads : undefined;
+}
+
+/** A pad is taken while a power-up sits on it. */
+const PAD_HELD = 0.6 * 0.6;
+const padFree = (state: GameState, pad: { x: number; z: number }) => !state.pickups.some((k) => (k.x - pad.x) ** 2 + (k.z - pad.z) ** 2 < PAD_HELD);
+
+/**
+ * Pads: the spawn clock only runs while a pad is free. padWarnTime before it runs out, a free pad
+ * is picked and its countdown ring starts (state.padNext), and at zero the power-up appears there.
+ * A power-up on a pad never pops on its own: it waits for someone to take it.
+ */
+function tickPads(state: GameState, cfg: Config, pads: { x: number; z: number }[]) {
+  const free = pads.map((_, i) => i).filter((i) => padFree(state, pads[i]));
+  const room = state.pickups.filter((k) => !k.pad).length < Math.min(pads.length, Math.max(1, cfg.pickupMax));
+  if (state.padNext >= 0 && (!room || !free.includes(state.padNext))) state.padNext = -1; // (can't happen: only spawns fill a pad)
+  if (!room || !free.length) return; // every pad is full: the clock waits
+  if (state.padNext < 0 && state.pickupClock <= secToTicks(cfg.padWarnTime, cfg)) {
+    state.padNext = free.length === 1 ? free[0] : free[Math.min(free.length - 1, Math.floor(nextRandom(state) * free.length))];
+  }
+  if (--state.pickupClock > 0) return;
+  state.pickupClock = Math.max(1, secToTicks(cfg.pickupInterval, cfg));
+  const pad = pads[state.padNext >= 0 ? state.padNext : free[0]];
+  state.padNext = -1;
+  const q = (v: number) => Math.round(v * 20) / 20 || 0;
+  state.pickups.push({ id: state.nextPickupId++, kind: pickSpawnKind(nextRandom(state)), x: q(pad.x), z: q(pad.z), life: 0, pad: false, cooldown: 0 });
 }
 
 /** Uses a fresh pickup of this kind gives. */
@@ -161,10 +200,12 @@ export function tickPickups(state: GameState, cfg: Config) {
     for (const k of state.pickups) if (k.cooldown > 0) k.cooldown--;
     state.pickups = state.pickups.filter((k) => k.pad || k.life <= 0 || --k.life > 0); // zombie drops
   } else if (cfg.powerups >= 0.5 && powerupsOn(state.rules)) {
-    // Untaken bubbles pop after a while, so the map keeps changing.
+    // Untaken bubbles pop after a while, so the map keeps changing (not on a pad: life 0).
     state.pickups = state.pickups.filter((k) => k.life <= 0 || --k.life > 0);
+    const pads = padSpots(state.arena, cfg);
     // The Haunted Manor has no spawns: its power-ups drop from zombies (dropPickup).
-    if (--state.pickupClock <= 0 && !state.arena.powerDrops) {
+    if (pads) tickPads(state, cfg, pads);
+    else if (--state.pickupClock <= 0 && !state.arena.powerDrops) {
       state.pickupClock = Math.max(1, secToTicks(cfg.pickupInterval, cfg));
       if (state.pickups.length < cfg.pickupMax) spawnRandom(state, cfg);
     }

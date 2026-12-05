@@ -230,6 +230,7 @@ const HIGHWAY: MapDef = {
   corners: [{ x: -20.5, z: -3.5 }, { x: 20.5, z: 3.5 }, { x: -1.5, z: 5.5 }, { x: 1.5, z: -5.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -18.5, z: 0 }, { x: -18.5, z: -6.6 }, { x: -18.5, z: 6.6 }, { x: -11, z: -12 }, { x: -9.6, z: 2.4 }, { x: -1, z: -2.4 }, { x: 2, z: -11.8 }]),
   powerSpots: symPts([{ x: 0, z: -2.2 }, { x: -14.4, z: -2.2 }, { x: -6, z: 12 }]),
+  powerPads: symPts([{ x: 0, z: -2.2 }]), // the two power-up pads (yusef 2026-12-05)
   practice: { x: -11.5, z: 2 },
 };
 
@@ -277,6 +278,7 @@ const HIGHRISE: MapDef = {
   corners: [{ x: -18.5, z: -11.5 }, { x: 18.5, z: 11.5 }, { x: -8.5, z: 10.5 }, { x: 8.5, z: -10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -1, z: 8.2 }, { x: -6.4, z: -1.8 }, { x: -12.8, z: 10.6 }]),
   powerSpots: symPts([{ x: 0, z: 4.6 }, { x: -12.2, z: -1.4 }, { x: -9, z: 9.8 }]), // (0, 0) is under the wreck
+  powerPads: symPts([{ x: 0, z: 4.6 }]), // the two power-up pads (yusef 2026-12-05)
   practice: { x: -14, z: 0 },
 };
 
@@ -505,6 +507,7 @@ const AIRPORT: MapDef = {
   corners: [{ x: -21.5, z: -8.5 }, { x: 21.5, z: 8.5 }, { x: -6.5, z: 12.5 }, { x: 6.5, z: -12.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -11.8, z: -2.6 }, { x: 1.4, z: -11.6 }, { x: -7.6, z: -3.2 }, { x: -13.8, z: 12 }]),
   powerSpots: symPts([{ x: 0, z: -3.6 }, { x: -12.6, z: 3.4 }, { x: -9.6, z: -12 }]),
+  powerPads: symPts([{ x: 0, z: -3.6 }]), // the two power-up pads (yusef 2026-12-05)
   practice: { x: -16.5, z: 3 },
 };
 
@@ -630,6 +633,7 @@ const TRAIN: MapDef = {
   // One end spot on each side moved into cover (design review 2026-12-05: most spawn deaths in 4p): 16.6,-5.4 -> 14.8,-5, seen from 14% of the floor (was 25%).
   respawns: symPts([{ x: -16.6, z: -5.4 }, { x: 14.8, z: -5 }, { x: -10.2, z: -2.6 }, { x: -4.6, z: -6.2 }, { x: 1.1, z: -2.6 }, { x: 9.6, z: -6.2 }, { x: 5, z: -4.4 }]),
   powerSpots: symPts([{ x: 0, z: 0 }, { x: -7.2, z: -2.4 }, { x: 15, z: -2.6 }]),
+  powerPads: symPts([{ x: 0, z: -3.6 }]), // the two power-up pads (yusef 2026-12-05)
   practice: { x: -9.6, z: 4.4 },
 };
 
@@ -678,6 +682,7 @@ const TEMPLE: MapDef = {
   corners: [{ x: -21, z: -14 }, { x: -21, z: 14 }, { x: 16, z: -14.4 }, { x: 16, z: 14.4 }],
   respawns: symPts([{ x: 0, z: -13.6 }, { x: -21, z: -6 }, { x: -14.4, z: -13.8 }, { x: 10.6, z: -8.8 }, { x: -3.4, z: -10.2 }, { x: 20.6, z: -8 }, { x: -9, z: -2.4 }, { x: 11.4, z: -2.6 }], flipZ),
   powerSpots: symPts([{ x: 0, z: -2.6 }, { x: -18, z: -5.4 }, { x: 5.4, z: -13.8 }, { x: 21, z: -1 }], flipZ),
+  powerPads: symPts([{ x: 0, z: -2.6 }], flipZ), // the two power-up pads (yusef 2026-12-05)
   practice: { x: -11, z: -1.6 },
 };
 
@@ -708,6 +713,7 @@ const WEST: MapDef = {
   corners: [{ x: -17.5, z: -11.5 }, { x: 17.5, z: 11.5 }, { x: -8, z: 11.5 }, { x: 8, z: -11.5 }],
   respawns: symPts([{ x: -16.8, z: 0 }, { x: -18, z: -11 }, { x: -18, z: 11 }, { x: -10.4, z: -11.2 }, { x: -7.4, z: 9.6 }, { x: -2.2, z: -3.6 }, { x: -12.4, z: 0.6 }]),
   powerSpots: symPts([{ x: 0, z: -2.2 }, { x: -10.4, z: -5.4 }, { x: -11.2, z: 10.6 }]),
+  powerPads: symPts([{ x: 0, z: -2.6 }]), // the two power-up pads (yusef 2026-12-05)
   practice: { x: -13, z: 0.6 },
 };
 
@@ -741,6 +747,7 @@ const LAB: MapDef = {
   corners: [{ x: -17, z: -11.5 }, { x: 17, z: 11.5 }, { x: -8, z: 11.5 }, { x: 8, z: -11.5 }],
   respawns: symPts([{ x: -16.4, z: 0 }, { x: -17.4, z: -11.2 }, { x: -17.4, z: 11.2 }, { x: -12, z: -11.2 }, { x: -7.4, z: 9.6 }, { x: -7.4, z: -1.6 }, { x: -12.8, z: 0.4 }]),
   powerSpots: symPts([{ x: -3, z: -3 }, { x: -12.4, z: -3.6 }, { x: -10.6, z: 10.8 }]),
+  powerPads: symPts([{ x: 0, z: -4 }]), // the two power-up pads (yusef 2026-12-05)
   practice: { x: -13, z: 0.4 },
 };
 
@@ -765,6 +772,7 @@ const RANGE: MapDef = {
   corners: [{ x: -18.5, z: -9 }, { x: 18.5, z: 9 }, { x: -5.5, z: 11 }, { x: 5.5, z: -11 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16, z: 0 }, { x: -16, z: -9 }, { x: -16, z: 9 }, { x: -6, z: -10 }, { x: -6, z: 10 }, { x: -4, z: 4 }, { x: -12, z: 1 }]),
   powerSpots: symPts([{ x: 0, z: 4.6 }, { x: -12.5, z: -3 }]),
+  powerPads: symPts([{ x: 0, z: -4.6 }]), // the two power-up pads (yusef 2026-12-05)
   practice: { x: -11.5, z: 2 },
 };
 
@@ -903,6 +911,7 @@ const POOL: MapDef = {
   // -16,0 (open felt, seen from 56% of the floor) moved behind the chalk cube to -12.6,-1.5 (22%), design review 2026-12-05.
   respawns: symPts([{ x: -12.6, z: -1.5 }, { x: -18, z: -5 }, { x: -13, z: 2.5 }, { x: -9, z: -5 }, { x: -0.5, z: -4.5 }, { x: 2.5, z: -5.2 }]),
   powerSpots: symPts([{ x: 1.5, z: -3.5 }, { x: -12, z: -6 }]),
+  powerPads: symPts([{ x: 1.5, z: -3.5 }]), // the two power-up pads (yusef 2026-12-05)
   practice: { x: -14, z: 3 },
 };
 
@@ -1095,6 +1104,7 @@ const GARDEN: MapDef = {
   corners: [{ x: -14, z: -8 }, { x: 14, z: 8 }, { x: 10, z: -4 }, { x: -10, z: 4 }], // out of each other's sight in the first maze
   respawns: symPts([{ x: -18, z: 0 }, { x: -14, z: -8 }, { x: -14, z: 8 }, { x: -10, z: -8 }, { x: -10, z: 8 }, { x: -6, z: 0 }, { x: -2, z: -8 }, { x: -14, z: 4 }]),
   powerSpots: symPts([{ x: -2, z: 0 }, { x: -10, z: -4 }, { x: -6, z: 12 }]),
+  powerPads: symPts([{ x: -2, z: 0 }]), // the two power-up pads (yusef 2026-12-05)
   practice: { x: -14, z: 0 },
 };
 
@@ -1155,6 +1165,7 @@ const HEIST: MapDef = {
   corners: [{ x: -18.4, z: -11.4 }, { x: 18.4, z: 11.4 }, { x: 7, z: -11.4 }, { x: -7, z: 11.4 }], // out of each other's sight at the start
   respawns: symPts([{ x: -17, z: 0 }, { x: -17.6, z: -10.6 }, { x: -17.6, z: 10.6 }, { x: -10, z: -9.6 }, { x: -10.6, z: 8.6 }, { x: -6, z: 0 }, { x: 0, z: -8 }, { x: -12, z: -2 }]),
   powerSpots: symPts([{ x: 0, z: -5 }, { x: -10.4, z: 0.4 }, { x: -9, z: 11 }]),
+  powerPads: symPts([{ x: 0, z: -5 }]), // the two power-up pads (yusef 2026-12-05)
   practice: { x: -14, z: 0 },
 };
 
