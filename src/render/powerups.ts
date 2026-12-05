@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { config } from '../config';
 import { POWERUP_KINDS, powerupsOn, type GameState, type PowerupKind } from '../sim/types';
 import { padSpots } from '../sim/powerups';
-import { drawPad, PAD_CANVAS_M, PAD_PX, type PadLook } from './padLooks';
+import { drawFloatRing, drawPad, FLOAT_PX, PAD_CANVAS_M, PAD_PX, type PadLook } from './padLooks';
 import { buildLauncher } from './character';
 import { settings } from '../settings';
 import { badgeCanvas, bubbleIconCanvas, nameCanvas, POWERUP_COLORS, sparkleCanvas } from './powerIcons';
@@ -44,7 +44,7 @@ const WHITE = new THREE.Color(0xffffff);
  * cover. A dark disc with a white rim and four ticks; while its countdown runs a white arc sweeps
  * round it and the disc lights up, then flashes as the power-up appears.
  */
-interface PadView { group: THREE.Group; disc: THREE.Mesh; rim: THREE.Mesh; ticks: THREE.Mesh; arc: THREE.Mesh; arcBack: THREE.Mesh; fill: THREE.Mesh; was: boolean; plate: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; drawn: string }
+interface PadView { group: THREE.Group; disc: THREE.Mesh; rim: THREE.Mesh; ticks: THREE.Mesh; arc: THREE.Mesh; arcBack: THREE.Mesh; fill: THREE.Mesh; was: boolean; plate: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; drawn: string; float: THREE.Sprite; floatCanvas: HTMLCanvasElement; floatTex: THREE.CanvasTexture; floatDrawn: number }
 const PAD_R = 1.05; // the pad's radius on the floor (a power-up's pickup reach is ~0.95 m)
 const PAD_Y = 0.035;
 const ARC_SEGS = 64;
@@ -146,11 +146,20 @@ export class PowerupFx {
         new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
       plate.position.y = PAD_Y + 0.004;
       plate.renderOrder = -2;
+      // The 'clock' look's progress ring floats where the power-up will appear, facing the camera.
+      const floatCanvas = document.createElement('canvas');
+      floatCanvas.width = floatCanvas.height = FLOAT_PX;
+      const floatTex = new THREE.CanvasTexture(floatCanvas);
+      floatTex.colorSpace = THREE.SRGBColorSpace;
+      const float = new THREE.Sprite(new THREE.SpriteMaterial({ map: floatTex, transparent: true, depthWrite: false, toneMapped: false }));
+      float.position.y = BADGE_Y;
+      float.scale.setScalar(BADGE_SIZE);
+      float.visible = false;
       const group = new THREE.Group();
-      group.add(disc, fill, rim, ticks, arcBack, arc, plate);
+      group.add(disc, fill, rim, ticks, arcBack, arc, plate, float);
       group.visible = false;
       scene.add(group);
-      this.pads.push({ group, disc, rim, ticks, arc, arcBack, fill, was: false, plate, canvas, tex, drawn: '' });
+      this.pads.push({ group, disc, rim, ticks, arc, arcBack, fill, was: false, plate, canvas, tex, drawn: '', float, floatCanvas, floatTex, floatDrawn: -1 });
     }
     // One dropped launcher per player, reused.
     for (let i = 0; i < 4; i++) {
@@ -483,6 +492,17 @@ export class PowerupFx {
           drawPad(v.canvas.getContext('2d')!, look, { counting, t, secsLeft, beat, held, time: this.time + i, next: nextUp, whole });
           v.tex.needsUpdate = true;
         }
+      }
+      const floatOn = look === 'clock' && nextUp && !held;
+      v.float.visible = floatOn;
+      if (floatOn) {
+        const k = Math.round(whole * 360);
+        if (k !== v.floatDrawn) {
+          v.floatDrawn = k;
+          drawFloatRing(v.floatCanvas.getContext('2d')!, whole);
+          v.floatTex.needsUpdate = true;
+        }
+        v.float.position.y = BADGE_Y + Math.sin(this.time * 2.2 + i) * 0.05; // bobs like a power-up does
       }
       v.group.scale.setScalar(scope ? 1 + beat * 0.04 : 1);
       if (v.was && !nextUp && held) this.flatRing(at.x, at.z, PAD_LIT, PAD_R * 1.2, 0.45, 0.9, 3); // it appeared

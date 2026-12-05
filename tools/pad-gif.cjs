@@ -16,7 +16,7 @@ const fs = require('fs');
   const frames = [];
   // Empty pad first, then the 3 s countdown, then the power-up on it.
   const at = await p.evaluate(() => { const s = window.__snipe.state; s.pickups = []; s.padNext = -1; s.padLast = 0; s.pickupClock = 99999; const q = s.arena.powerPads[1]; return window.__snipe.toScreen(q.x, q.z); });
-  const grab = async () => { const at = await p.evaluate(() => { const q = window.__snipe.state.arena.powerPads[1]; return window.__snipe.toScreen(q.x, q.z); }); const f = `${dir}/${String(frames.length).padStart(3, '0')}.png`; await p.screenshot({ path: f, clip: { x: Math.round(at.x - 130), y: Math.round(at.y - 150), width: 260, height: 220 } }); frames.push(f); };
+  const grab = async () => { const at = await p.evaluate(() => { const q = window.__snipe.state.arena.powerPads[1]; return window.__snipe.toScreen(q.x, q.z); }); const f = `${dir}/${String(frames.length).padStart(3, '0')}.png`; await p.screenshot({ path: f, clip: { x: Math.round(at.x - 150), y: Math.round(at.y - 190), width: 300, height: 270 } }); frames.push(f); };
   for (let i = 0; i < 6; i++) { await grab(); await p.waitForTimeout(100); }
   // The wait, posed a step at a time (the software renderer is too slow to film it live): WAIT s
   // (default the 14 s between power-ups), shown sped up.

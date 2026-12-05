@@ -4,15 +4,16 @@ import { UI_FONT } from './uiFont';
  * Looks for the power-up pads and their countdown (design jam, yusef 2026-12-05: the first pad was
  * "a bit plain" and read as a sniper scope). Each look is drawn flat on a canvas that lies on the
  * floor (render/powerups.ts), so none of them can read as cover. F2 'Power-up pad look' flips
- * through them; 'clock' (the grey circle) is the default, 'scope' is the first look, kept as meshes in powerups.ts.
+ * through them; 'clock' (grey floor circle + a floating progress ring, powerups.ts) is the default, 'scope' is the first look, kept as meshes in powerups.ts.
  *
  * The canvas is PAD_CANVAS_M meters across; the pad itself is about PAD_R_M in radius, and the
  * extra room is for marks that start outside it (chevrons). Up on the canvas points away from the
  * camera, so numerals read upright.
  */
-export type PadLook = 'clock' | 'scope' | 'hex' | 'pips' | 'chevrons' | 'fill' | 'count';
+export type PadLook = 'clock' | 'wipe' | 'scope' | 'hex' | 'pips' | 'chevrons' | 'fill' | 'count';
 export const PAD_LOOKS: { value: PadLook; label: string }[] = [
-  { value: 'clock', label: 'Grey circle fill (default)' },
+  { value: 'clock', label: 'Floating ring (default)' },
+  { value: 'wipe', label: 'Grey circle fill on the floor' },
   { value: 'scope', label: 'Ring (first look)' },
   { value: 'hex', label: 'A: Hex segments' },
   { value: 'pips', label: 'B: Diamond + 3 pips' },
@@ -192,15 +193,18 @@ export function drawPad(g: CanvasRenderingContext2D, look: PadLook, d: PadDraw) 
       } else if (spark) sparkle(g, R * 0.34, idle);
       break;
     }
-    case 'clock': {
-      // yusef 2026-12-05 (the pick): a plain flat grey circle that fills round like a clock hand
+    case 'clock':
+    case 'wipe': {
+      // 'wipe' (yusef 2026-12-05): a plain flat grey circle that fills round like a clock hand
       // over the whole wait for this pad's next power-up; full, it becomes the power-up.
+      // 'clock' (yusef later, the pick): the same grey circle with no fill; the progress is a ring
+      // floating in the air where the power-up will appear (powerups.ts, drawFloatRing).
       const r = R * 0.98;
       g.beginPath(); g.arc(C, C, r + 3, 0, Math.PI * 2);
       g.fillStyle = 'rgba(0,0,0,0.35)'; g.fill(); // a thin dark edge: reads on bright floors
       g.beginPath(); g.arc(C, C, r, 0, Math.PI * 2);
       g.fillStyle = 'rgba(92,94,100,0.62)'; g.fill();
-      const f = d.held ? 1 : d.next ? d.whole ?? 0 : 0;
+      const f = look === 'clock' ? 0 : d.held ? 1 : d.next ? d.whole ?? 0 : 0;
       if (f > 0) {
         g.beginPath(); g.moveTo(C, C);
         g.arc(C, C, r, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2);
@@ -210,5 +214,20 @@ export function drawPad(g: CanvasRenderingContext2D, look: PadLook, d: PadDraw) 
       break;
     }
     case 'scope': break;
+  }
+}
+
+/** The floating progress ring ('clock' look): a grey track, a white arc clockwise from the top. */
+export const FLOAT_PX = 128;
+export function drawFloatRing(g: CanvasRenderingContext2D, f: number) {
+  const c = FLOAT_PX / 2, r = FLOAT_PX * 0.36, w = FLOAT_PX * 0.085;
+  g.clearRect(0, 0, FLOAT_PX, FLOAT_PX);
+  g.lineCap = 'butt';
+  g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2);
+  g.lineWidth = w + 6; g.strokeStyle = 'rgba(0,0,0,0.45)'; g.stroke(); // dark edge: reads on bright floors and skies
+  g.lineWidth = w; g.strokeStyle = 'rgba(120,122,128,0.75)'; g.stroke();
+  if (f > 0) {
+    g.beginPath(); g.arc(c, c, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, f) * Math.PI * 2);
+    g.lineWidth = w; g.strokeStyle = 'rgba(240,241,244,0.98)'; g.stroke();
   }
 }
