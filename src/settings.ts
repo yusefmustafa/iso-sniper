@@ -94,7 +94,7 @@ export interface Settings {
   /** Game rule: tier 3 calls the lightning storm that kills enemies. */
   hotStorm: 'on' | 'off';
   /** Game rule (Blitz): protection for everyone as a game's 3-2-1 ends, like a respawn's (seconds, or off). */
-  startShield: 'off' | '2' | '3';
+  goShield: 'off' | '2' | '3'; // new key 2026-12-05 when the default went to off, so an older saved '2' doesn't stick
   /** Game rule (Blitz): walk, sprint, roll and Aim during a game's 3-2-1 (no shooting). New key 2026-12-05 when it became the default, so an older saved 'off' doesn't stick. */
   countdownPlay: 'off' | 'on';
   /** Game rule (Blitz): how long the respawn protection lasts (seconds; it ends early when you shoot). */
@@ -138,7 +138,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '12.9', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', startShield: '2', countdownPlay: 'on', respawnShield: '2', hotLook: 'surge', streakTagAnim: 'reel',
+  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -418,9 +418,9 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {
-    key: 'startShield', label: 'Shield at GO', dev: true,
-    hint: 'Game rule (Blitz; the host\'s pick applies online). When a game\'s 3-2-1 ends, everyone gets the respawn protection (blinking white, bullets and hazards can\'t hurt you) for this long, or until they shoot. Off = as before 2026-12-05, when the first second after GO saw a death in about 1 game in 4 (bot test).',
-    options: [{ value: 'off', label: 'Off (old)' }, { value: '2', label: '2 s' }, { value: '3', label: '3 s' }],
+    key: 'goShield', label: 'Shield at GO', dev: true,
+    hint: 'Game rule (Blitz; the host\'s pick applies online). When a game\'s 3-2-1 ends, everyone gets the respawn protection (blinking white, bullets and hazards can\'t hurt you) for this long, or until they shoot. Off is the default (yusef 2026-12-05). Bot test, deaths in the first second after GO: frozen 3-2-1 + off about 1 game in 4; Move + Aim 3-2-1 + off almost 1 a game; with a 2 s shield, none.',
+    options: [{ value: 'off', label: 'Off' }, { value: '2', label: '2 s' }, { value: '3', label: '3 s' }],
   },
   {
     key: 'countdownPlay', label: 'Move + Aim during 3-2-1', dev: true,
