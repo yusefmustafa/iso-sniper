@@ -18,6 +18,10 @@ export interface Settings {
   aimStyle: 'cone' | 'crosshair' | 'crosshairLine';
   /** Game rule: hip spread follows speed (tight standing still, wide sprinting). Online, the host's pick. */
   spreadBloom: 'off' | 'light' | 'normal' | 'strong';
+  aimMoveSpeed: '70' | '55' | '50' | '40';
+  aimSettle: '0' | '0.1' | '0.2' | '0.3';
+  sprintHipfire: 'off' | 'on';
+  hipSpread: '12.9' | '10' | '8';
   /** 'cursor': the hip-fire cone ends at the cursor. 'full': it runs on to the first wall, as the bullet does. */
   coneLength: 'cursor' | 'full';
   /** With the full cone (which always runs to the arena edge): grey out the part behind cover, or color all of it. */
@@ -127,7 +131,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '12.9', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -241,6 +245,26 @@ const choices: Choice<keyof Settings>[] = [
     key: 'spreadBloom', label: 'Spread grows with speed', dev: true,
     hint: 'Game rule (the host\'s pick applies online). The faster you move, the wider the hip spread, like CoD; the crosshair shows the exact spread. It jumps up the moment you speed up and shrinks back over a moment after you slow down. Standing still is always the old 12°. Light: 12° still, 14° walking, 17° sprinting/rolling, fast recovery. Normal: 12° / 15° / 20°, recovers in about 0.4 s. Strong: 12° / 17° / 24°, slow recovery. Off (default since yusef found it annoying, 2026-12-02): always 12.9°. Aim (the laser) is never affected. Fine-tune in the ` panel (Shooting).',
     options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
+  },
+  {
+    key: 'aimMoveSpeed', label: 'Aim move speed', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). How fast you walk while aiming, as a share of walking speed (4.7 m/s). 55% (default since 2026-12-05, Aim nerf) = 2.6 m/s. 70% = 3.3 m/s, the old speed. Fine-tune adsSpeed in the ` panel.',
+    options: [{ value: '70', label: '70% (old)' }, { value: '55', label: '55%' }, { value: '50', label: '50%' }, { value: '40', label: '40%' }],
+  },
+  {
+    key: 'aimSettle', label: 'Aim settle time', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). After you raise Aim, the laser needs this long before an aimed shot can go; it comes up thin and faint and firms up when ready. A click sooner waits for it. Paid once each time you raise Aim, not every shot. Off = the old instant quick-scope. Default 0.2 s (2026-12-05).',
+    options: [{ value: '0', label: 'Off (old)' }, { value: '0.1', label: '0.1 s' }, { value: '0.2', label: '0.2 s' }, { value: '0.3', label: '0.3 s' }],
+  },
+  {
+    key: 'sprintHipfire', label: 'Hipfire keeps sprint', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). On: a hip shot fired while sprinting goes out without breaking the sprint. Off (default, as before): the shot drops you to walking speed for 0.35 s. Note: stick and touch hipfire lock on, so this helps them too.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
+  },
+  {
+    key: 'hipSpread', label: 'Hip spread', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). Full width of the hip spread when Spread grows with speed is off. 12.9° (default) lands about 1 in 3 perfect shots at 12 m; 10° about 43%; 8° about 54%.',
+    options: [{ value: '12.9', label: '12.9° (now)' }, { value: '10', label: '10°' }, { value: '8', label: '8°' }],
   },
   {
     key: 'coneLength', label: 'Hip-fire cone', dev: true,
@@ -374,7 +398,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hotStreak', label: 'Hot streak', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). Kills in a row without dying make you hot (3, 6 and 9 by default). Tier 1: lightning and +20% run speed. Tier 2: your rolls become Phase dashes (a roll\'s distance and cooldown). Tier 3: lightning strikes at random spots around you every few seconds. Roll and reload also get a little quicker each tier (8% and 10%). Dying ends it, and every Blitz game starts cold. Mild is half the boosts, Strong 1.5x.',
+    hint: 'Game rule (the host\'s pick applies online). Kills in a row without dying make you hot (3, 6 and 9 by default). Tier 1: lightning and +20% run speed. Tier 2: your rolls become Phase dashes (a roll\'s distance and cooldown). Tier 3: every few seconds lightning strikes toward your closest enemy, within 9 m of you. Roll and reload also get a little quicker each tier (8% and 10%). Dying ends it, and every Blitz game starts cold. Mild is half the boosts, Strong 1.5x.',
     options: [{ value: 'off', label: 'Off' }, { value: 'mild', label: 'Mild' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
   },
   {
@@ -384,7 +408,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hotStorm', label: 'Lightning blasts', dev: true,
-    hint: 'Game rule. On: at tier 3 lightning strikes at random spots 2.5 to 9 m around you, one every 2.2 to 4 s (about 2.8 s), a quarter of the time two at once. Each strike is marked on the floor about 0.5 to 0.95 s before it hits, and kills anyone inside it (not you or your team); the kill is yours. The sky darkens and the rain comes in either way.',
+    hint: 'Game rule. On: at tier 3 lightning strikes one every 2.2 to 4 s (about 2.8 s), a quarter of the time two at once, at the spot within 9 m of you nearest your closest enemy (up to 1.2 m off it; with no enemy up, a random spot). Each strike is marked on the floor about 0.5 to 0.95 s before it hits, and kills anyone inside it (not you or your team); the kill is yours. The sky darkens and the rain comes in either way.',
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {

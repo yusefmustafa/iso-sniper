@@ -222,9 +222,18 @@ describe('grenade launcher', () => {
   it('keeps the landing spot between its closest and farthest range', () => {
     const g = duel();
     g.players[1].z = 8;
-    g.players[0].grenadeShots = 3;
-    let lob = run(g, 1, () => cmd({ aim: 0, fire: true, aimDist: 25 })).find((e) => e.type === 'grenade') as Extract<SimEvent, { type: 'grenade' }>;
-    expect(Math.hypot(lob.toX - lob.fromX, lob.toZ - lob.fromZ)).toBeCloseTo(config.grenadeRange, 5);
+    g.players[0].grenadeShots = 4;
+    // Whole-map range: a long lob lands where it's pointed, and one past the wall stops at the arena's edge.
+    let lob = run(g, 1, () => cmd({ aim: Math.PI / 2, fire: true, aimDist: 9 })).find((e) => e.type === 'grenade') as Extract<SimEvent, { type: 'grenade' }>;
+    expect(Math.hypot(lob.toX - lob.fromX, lob.toZ - lob.fromZ)).toBeCloseTo(9, 5);
+    run(g, T(config.grenadeBoltTime) + 2, () => cmd({ aim: 0 }));
+    const far = Math.min(30, g.arena.width / 2 - 0.3 - g.players[0].x - 1);
+    lob = run(g, 1, () => cmd({ aim: 0, fire: true, aimDist: far })).find((e) => e.type === 'grenade') as Extract<SimEvent, { type: 'grenade' }>;
+    expect(Math.hypot(lob.toX - lob.fromX, lob.toZ - lob.fromZ)).toBeCloseTo(far, 1);
+    expect(far).toBeGreaterThan(13); // past the old 13 m cap
+    run(g, T(config.grenadeBoltTime) + 2, () => cmd({ aim: 0 }));
+    lob = run(g, 1, () => cmd({ aim: 0, fire: true, aimDist: 102 })).find((e) => e.type === 'grenade') as Extract<SimEvent, { type: 'grenade' }>;
+    expect(lob.toX).toBeCloseTo(g.arena.width / 2 - 0.3, 5);
     run(g, T(config.grenadeBoltTime) + 2, () => cmd({ aim: 0 }));
     lob = run(g, 1, () => cmd({ aim: 0, fire: true, aimDist: 0.3 })).find((e) => e.type === 'grenade') as Extract<SimEvent, { type: 'grenade' }>;
     expect(Math.hypot(lob.toX - lob.fromX, lob.toZ - lob.fromZ)).toBeCloseTo(config.grenadeMinRange, 5);

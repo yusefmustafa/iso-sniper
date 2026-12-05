@@ -200,7 +200,7 @@ export class AimCursor {
       g.closePath();
     };
     // The arc: dots from the muzzle to the landing spot.
-    const n = Math.max(8, Math.round(t.dist * 2.2));
+    const n = Math.max(8, Math.min(60, Math.round(t.dist * 2.2)));
     for (let k = 1; k < n; k++) {
       const u = k / n;
       const q = toScreen(t.ox + (t.x - t.ox) * u, grenadeArcHeight(u, t.dist, AIM_HEIGHT), t.oz + (t.z - t.oz) * u);

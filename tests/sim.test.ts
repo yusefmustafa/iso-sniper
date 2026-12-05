@@ -469,7 +469,7 @@ describe('blitz', () => {
   it('the clock runs for the chosen minutes and a rematch resets it', () => {
     const g = createGame({ players: 2, rules: { ...rules, minutes: 3 } });
     expect(g.blitz!.clock).toBe(T(180));
-    g.phase = 'matchEnd'; g.score = [4, 2]; g.blitz!.clock = 0;
+    g.phase = 'matchEnd'; g.score = [4, 2]; g.blitz!.clock = 0; g.series!.done = true;
     step(g, [{ ...emptyCommand(), start: true }, emptyCommand()]);
     expect(g.blitz!.clock).toBe(T(180));
     expect(g.score).toEqual([0, 0]);

@@ -44,7 +44,13 @@ Numbers show up in **Web Analytics** within a few minutes of the next visit.
 
 ### 2. Events Worker (5 min)
 
-1. **Workers & Pages** → **Create** → **Create Worker** → name `snipefight-events` → **Deploy**.
+0. Turn on Analytics Engine for the account (once; free plan, no payment method needed as far as we
+   know). Adding the binding in step 3 otherwise says "No access: You need to enable Analytics Engine".
+   The dashboard no longer links the page, so open it directly:
+   `https://dash.cloudflare.com/<ACCOUNT_ID>/workers/analytics-engine` (account ID: right side of the
+   Workers & Pages overview) → press the enable / **Set up** button.
+1. **Workers & Pages** → **Create** → **Start with Hello World!** (older dashboards: **Create Worker**)
+   → name `snipefight-events` → **Deploy**.
 2. **Edit code** → replace everything with the contents of
    [`cloudflare/events-worker.js`](https://github.com/yusefmustafa/iso-sniper/blob/dev/cloudflare/events-worker.js)
    ("Raw" button, copy all) → **Deploy**.

@@ -218,7 +218,7 @@ describe('match rules', () => {
     run();
     host.start();
     run();
-    expect(started[0]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 10, map: 'range' });
+    expect(started[0]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 10, map: 'range', vote: true }); // a room's Blitz votes on its first map too
     expect(started[1]!.rules).toEqual(started[0]!.rules);
   });
 });
@@ -230,19 +230,19 @@ describe('player skins', () => {
     const skins = (s: LobbyState | null) => s!.slots.filter(Boolean).map((x) => x!.skin);
     expect(skins(st[2])).toEqual(['raptor', 'raptor', 'raptor']);
     host.setSkin('santa');
-    a.setSkin('ape');
-    b.setSkin('ape'); // skins aren't exclusive
+    a.setSkin('wizard');
+    b.setSkin('wizard'); // skins aren't exclusive
     run();
-    expect(skins(st[1])).toEqual(['santa', 'ape', 'ape']);
+    expect(skins(st[1])).toEqual(['santa', 'wizard', 'wizard']);
     a.setSkin('not-a-skin'); // ignored
     net.meshes[2].sendReliable(net.meshes[0].selfId, { t: 'skin', skin: '<img>' }); // refused by the host
     run();
-    expect(skins(st[2])).toEqual(['santa', 'ape', 'ape']);
+    expect(skins(st[2])).toEqual(['santa', 'wizard', 'wizard']);
     host.addBot('normal');
     a.setReady(true); b.setReady(true);
     run();
     host.start();
     run();
-    expect(started[1]!.slots.map((x) => x.skin)).toEqual(['santa', 'ape', 'ape', 'raptor']);
+    expect(started[1]!.slots.map((x) => x.skin)).toEqual(['santa', 'wizard', 'wizard', 'raptor']);
   });
 });

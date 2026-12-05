@@ -34,7 +34,7 @@ import { Music, type MusicScene } from './render/music';
 import { VolumeWidget } from './render/volumeWidget';
 import { readOnlyAudioPrefs } from './audioPrefs';
 import { AimCursor } from './render/cursor';
-import { stickDistance } from './render/stickAim';
+import { STICK_FAR, STICK_NEAR, stickDistance } from './render/stickAim';
 import { settings, SettingsUi } from './settings';
 import { analytics, track } from './analytics';
 import { escapeHtml } from './net/names';
@@ -45,7 +45,7 @@ import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './re
 import { freeColor, isColor, PALETTE } from './colors';
 import { cleanSkin, DEFAULT_SKIN, isSkin, loadSkin, saveSkin } from './skins';
 import { isUnlocked, usableSkin } from './unlocks';
-import { GameRenderer } from './render/scene';
+import { GameRenderer, WARM_AGAIN, type WarmStep } from './render/scene';
 import { blockIfSoftwareRendering } from './render/hwaccel';
 import { MatchRecorder, type MatchRecording } from './replay/recorder';
 import { CareerScreen, PostMatchPanel } from './render/postMatch';
@@ -755,6 +755,7 @@ function loadingText(): [string, string] {
   }
   const n = state.players.length;
   const sub = `${rulesSummary(state.rules).title} · ${n === 2 ? '1v1' : `${n} players`}`;
+  if (state.phase === 'vote') return ['Map vote', sub]; // a room's Blitz opens on the first map vote, no map yet
   return [map, state.series ? `${sub} · Game 1` : sub];
 }
 
@@ -764,28 +765,44 @@ function loadingText(): [string, string] {
  * into a match then has almost nothing left to do. Picking a match part way through is fine: its loading screen
  * does whatever is left. `?warm=off` skips it (measuring).
  */
-let menuWarm: (() => void | Promise<unknown>)[] | null = BOT || params.get('warm') === 'off' ? [] : null;
+let menuWarm: WarmStep[] | null = BOT || params.get('warm') === 'off' ? [] : null;
 let menuWarmBusy = false;
 const MENU_WARM_AFTER_MS = 600; // after the intro (or the menu's first paint), so neither stutters
+// Only while the mouse, keys and controller are still: someone heading for Create match mustn't click into a
+// step (a click waits for whatever the page is doing, and the menu looked stuck while the clips played on).
+const MENU_WARM_QUIET_MS = 700;
+let lastMenuInput = 0;
+for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'focusin']) {
+  addEventListener(ev, () => { lastMenuInput = performance.now(); }, { capture: true, passive: true });
+}
 let menuIdleSince = 0;
 function menuWarmStep(now: number) {
   if (menuWarm?.length === 0 || menuWarmBusy) return;
   if (logoIntroBusy() || document.hidden || loadingUi?.visible) { menuIdleSince = 0; return; }
   if (!menuIdleSince) { menuIdleSince = now; return; }
-  if (now - menuIdleSince < MENU_WARM_AFTER_MS) return;
+  if (now - menuIdleSince < MENU_WARM_AFTER_MS || performance.now() - lastMenuInput < MENU_WARM_QUIET_MS) return;
   menuWarm ??= renderer.warmSteps(state, 'yard', 2); // 'yard' is the Firing Range
   const step = menuWarm.shift();
   if (!step) return;
   menuWarmBusy = true;
-  const next = () => setTimeout(() => { menuWarmBusy = false; }, 60);
-  try { void Promise.resolve(step()).finally(next); } catch (e) { next(); throw e; }
+  const t = performance.now();
+  const next = (again?: unknown) => {
+    if (again === WARM_AGAIN) menuWarm?.unshift(step); // a few shaders at a time: the rest on the next quiet frame
+    if (WARM_LOG) warmLog.push([Math.round(t), Math.round(performance.now() - t)]);
+    setTimeout(() => { menuWarmBusy = false; }, again === WARM_AGAIN ? 16 : 60);
+  };
+  try { void Promise.resolve(step()).then(next, () => next()); } catch (e) { next(); throw e; }
 }
+/** `?warmlog`: [start, ms] of each menu warm-up step in window.__warmlog (measuring the menu's stalls). */
+const WARM_LOG = params.has('warmlog');
+const warmLog: number[][] = [];
+if (WARM_LOG) (window as unknown as { __warmlog: number[][] }).__warmlog = warmLog;
 
-/** Between Blitz games, build the next map out of sight while the standings are up (and the first map again after the final). */
+/** Blitz: once the map vote has its pick, build that map out of sight while the reveal plays. */
 function prefetchNextMap() {
   const sr = state.series;
-  if (!sr || state.phase !== 'matchEnd' || state.slowmoTicks !== 0) return;
-  const next = sr.done ? sr.maps[0] : sr.maps[sr.game + 1];
+  if (!sr || state.phase !== 'vote' || sr.pick < 0) return;
+  const next = MAP_IDS[sr.pick];
   if (next) renderer.prefetchMap(next, state.players.length);
 }
 
@@ -1490,7 +1507,7 @@ function menuLayer(): Layer | null {
 /** Start on a controller: opens and closes the in-match menu (and closes Settings over it). */
 function padStart() {
   if (mode === 'lobby' || BOT) return;
-  if (state.phase === 'matchEnd') return; // the results card: Start is the rematch (through the sim)
+  if (state.phase === 'matchEnd' || state.phase === 'vote') return; // the results card: Start is the rematch (through the sim); the map vote
   if (settingsUi.open) { document.querySelector<HTMLElement>('.settings-x')?.click(); return; }
   menuOpen = !menuOpen;
   if (menuOpen && kbm.locked) { sandboxFreeing = true; document.exitPointerLock?.(); }
@@ -1505,8 +1522,9 @@ function padInMenu(cmd: Command) {
 
 function onResults(id: string) {
   if (id === 'leave') { leaveMatch(); return; }
+  // A map vote: the mouse stays free for the vote card (capturing it here hid the cursor and aimed the player, yusef 2026-12-05).
+  if (id.startsWith('map:')) { const i = MAP_IDS.indexOf(id.slice(4)); if (i >= 0) nextPick = 2 + i; return; }
   if (id === 'next') nextPick = 1;
-  else if (id.startsWith('map:')) { const i = MAP_IDS.indexOf(id.slice(4)); nextPick = i >= 0 ? 2 + i : 1; }
   else { playAgain = true; track('play_again', { where: mode, mode: state.rules.mode }); }
   // This click is a user gesture, so the mouse can be captured again for the next match.
   kbm.lockEnabled = true;
@@ -1531,12 +1549,15 @@ function aimDistance(me: PlayerState, cmd: Command, s: GameState): number {
   if (input.active === kbm) {
     const c = kbm.cursor;
     const w = c ? renderer.screenToFloor(c.x, c.y) : null;
-    return w ? Math.hypot(w.x - o.x, w.z - o.z) : config.grenadeRange * 0.6;
+    return w ? Math.hypot(w.x - o.x, w.z - o.z) : 8;
   }
   const t = lockHook.lock.target;
   const locked = t !== null && t !== me.id && !cmd.ads ? s.players[t] ?? lockHook.lock.pos : null; // (past the players: a Practice target)
   if (locked && (!('hp' in locked) || locked.hp > 0)) return Math.hypot(locked.x - o.x, locked.z - o.z);
-  return stickDistance(input.active.aimPush ?? 0.55);
+  const push = input.active.aimPush ?? 0.55;
+  // Grenade Launcher: a full push reaches the far corner of the map (it lobs anywhere on it).
+  if (me.grenadeShots > 0) return STICK_NEAR + (Math.max(STICK_FAR, Math.hypot(s.arena.width, s.arena.depth)) - STICK_NEAR) * Math.min(1, Math.max(0, push));
+  return stickDistance(push);
 }
 
 function tick() {
@@ -1700,14 +1721,19 @@ function frameBody(now: number) {
     if (renderer.firstPerson) cursor.clear(); // the scope is the crosshair
     else cursor.draw(s, renderer.positions, sources, toScreen, renderer.screenToWorld, dt);
   }
-  const over = mode !== 'lobby' && state.phase === 'matchEnd' && state.slowmoTicks === 0;
+  // The results card, and Blitz's map vote before each game.
+  const over = mode !== 'lobby' && ((state.phase === 'matchEnd' && state.slowmoTicks === 0) || state.phase === 'vote');
   music?.update(musicScene(over));
   if (over !== resultsShown) {
     resultsShown = over;
     document.body.classList.toggle('results-up', over);
     // The results card needs the mouse for its buttons; the next match takes it back.
     kbm.lockEnabled = !over && mode !== 'lobby';
-    if (over && kbm.locked) { sandboxFreeing = true; document.exitPointerLock?.(); }
+  }
+  // While a card is up (results, the map vote) the mouse stays free, even if something captured it since.
+  if (over) {
+    kbm.lockEnabled = false;
+    if (kbm.locked) { sandboxFreeing = true; document.exitPointerLock?.(); }
   }
   // The final results (not the standings between Blitz games): career, share card and highlight reel.
   const final = over && mode === 'online' && (!state.series || state.series.done);
@@ -1715,7 +1741,7 @@ function frameBody(now: number) {
   else if (!final && postMatchFor) { postMatchFor = null; postMatch.reset(); }
   hud.resultsExtra = final ? postMatch : null;
   hud.setResults(over ? {
-    names, photos: slotPhotos, state, on: onResults,
+    names, photos: slotPhotos, state, on: onResults, me: mode === 'online' && session ? session.local : 0,
     rematch: input.active === touch ? '' : mode === 'online' ? 'Or anyone presses Enter or Start.' : 'Or press Enter or Start.',
   } : null);
   const paused = mode !== 'lobby' && menuOpen && !kbm.locked && !settingsUi.open;
@@ -1766,14 +1792,17 @@ const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}`;
+  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
   const bloom = settings.spreadBloom in BLOOM_PRESETS ? BLOOM_PRESETS[settings.spreadBloom] : null;
   config.hipBloom = bloom ? 1 : 0;
   if (bloom) [config.hipSpreadStillDeg, config.hipSpreadDeg, config.hipSpreadSprintDeg, config.hipBloomRecover] = bloom;
-  else config.hipSpreadDeg = HIP_SPREAD;
+  else config.hipSpreadDeg = Number(settings.hipSpread) || HIP_SPREAD;
+  config.adsSpeed = { '70': 3.3075, '55': 2.6, '50': 2.3625, '40': 1.89 }[settings.aimMoveSpeed] ?? 2.6; // Aim nerf 2026-12-05
+  config.aimInTime = Number(settings.aimSettle) || 0;
+  config.sprintHipfire = settings.sprintHipfire === 'on' ? 1 : 0;
   config.powerups = settings.powerups === 'on' ? 1 : 0;
   // Power-ups ~30% rarer since 2026-12-02 (yusef); 'old' keeps the earlier rate to compare.
   config.pickupInterval = { few: 20, normal: 14, lots: 9, old: 10 }[settings.pickupRate];

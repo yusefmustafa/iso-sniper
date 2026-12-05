@@ -1,0 +1,78 @@
+name: Join probe
+
+# Can players reach each other on the live site? Checks the public Nostr relays the game
+# signals through, then joins real rooms on snipefight.com from GitHub machines on different
+# networks (Linux host; Windows, Mac and Linux guests) and from same-machine pairs.
+# Nothing is played. Results: the run's summary page.
+#
+# Run it from the Actions tab, or push a commit whose message contains [probe].
+
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Site to test'
+        default: 'https://snipefight.com/'
+  push:
+    branches: ['claude/**']
+
+permissions:
+  contents: read
+
+env:
+  BASE: ${{ github.event.inputs.base || 'https://snipefight.com/' }}
+
+jobs:
+  relays:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[probe]')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node tools/relay-probe.mjs
+
+  join:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[probe]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { who: 'Linux host', os: ubuntu-24.04, role: host }
+          - { who: 'Windows guest', os: windows-latest, role: guest }
+          - { who: 'Mac guest', os: macos-latest, role: guest }
+          - { who: 'Linux guest', os: ubuntu-22.04, role: guest }
+          - { who: 'Linux pairs', os: ubuntu-24.04, role: pair }
+          - { who: 'Windows pairs', os: windows-latest, role: pair }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install a headless browser
+        run: |
+          npm install --no-save --no-package-lock playwright@1.55.0
+          if [ "$RUNNER_OS" = "Linux" ]; then npx playwright install --with-deps chromium; else npx playwright install chromium; fi
+      - name: Probe
+        env:
+          ROOM: probe${{ github.run_id }}x${{ github.run_attempt }}
+          ROLE: ${{ matrix.role }}
+          WHO: ${{ matrix.who }}
+        run: |
+          case "$ROLE" in
+            host) node tools/join-probe.cjs --role host --room "$ROOM" --seats 4 --stay 300 --base "$BASE" ;;
+            # Guests give the host's machine time to set up first; each one joins the same room.
+            guest) sleep 45; node tools/join-probe.cjs --role guest --room "$ROOM" --label "$WHO" --timeout 120 --base "$BASE" ;;
+            pair) node tools/join-probe.cjs --role pair --tries 5 --label "$WHO" --base "$BASE" ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ strategy.job-index }}
+          path: join-probe.json
+          retention-days: 14

@@ -231,7 +231,7 @@ export class BotBrain {
     const ux = dx / (dist || 1), uz = dz / (dist || 1);
     // Range it likes: well inside a Grenade Launcher's reach, a bit closer behind a Shield.
     let keep = this.wantDist;
-    if (launcher) keep = Math.min(keep, cfg.grenadeRange * 0.65); // well inside its reach
+    if (launcher) keep = Math.min(keep, Math.min(cfg.grenadeRange, 13) * 0.65); // close enough that a lob lands before they can walk out of it
     else if (p.shield > 0) keep = Math.min(keep, rand(6, 9));
     let mx = 0, mz = 0, sprint = false;
     let pathing = false; // following a path around cover (it knows where the edges are)
@@ -499,6 +499,8 @@ export class BotBrain {
       if (this.fireAds) c.ads = true;
     }
     if (esc && p.railWindTicks === 0) c.ads = false; // getting out from under a grenade: no kneeling or slow aiming
+    // Walking ahead of the Heist laser: no slow aiming either (Aim walks at 55% since 2026-12-05).
+    if (sweepEsc && sweepEsc.w > 2 && p.railWindTicks === 0) c.ads = false;
     if (p.railWindTicks > 0) c.ads = true; // stay in the kneel until the beam goes
     c.aimDist = this.lobDist;
     return c;

@@ -72,28 +72,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .streak-hud .st-fx svg { display: block; width: 100%; height: 100%; fill: #fff; filter: drop-shadow(0 0 3px var(--c)) drop-shadow(0 1px 2px rgba(0,0,0,0.9)); }
 .streak-hud .st-arrow-shot { bottom: 0; width: calc(14px * var(--hs, 1)); height: calc(19px * var(--hs, 1)); animation: st-shoot 0.7s cubic-bezier(0.15, 0.7, 0.4, 1) both; }
 @keyframes st-shoot { 0% { transform: translateY(14px) scaleY(1.6); opacity: 0; } 15% { opacity: 1; } 60% { opacity: 1; } 100% { transform: translateY(-30px) scaleY(1); opacity: 0; } }
-/* Glitch (yusef 2026-12-05, every tier; "a horizontal glitchy thing", a scrambled-sprite feel): for a few
-   frames the words are cut into horizontal bands shoved sideways by different amounts (some stretched),
-   with solid blocks of the tag's colour flicking in, then they snap back. A hard burst on the level up and
-   two short blips while the tag is up. Hard steps only. The bands are built in streakHud.ts. */
+/* Bad TV signal, Staircase (yusef 2026-12-05 picked it, no extra colours): copies of the words cut into
+   rows in the tier colour, each pushed further sideways than the one above. Built in streakHud.ts (tvFx). Hard steps. */
 .streak-hud .st-win > span:not(.st-old) { position: relative; }
-.streak-hud .st-win > span.glitch { animation-name: st-gl-hide; animation-duration: 2s; animation-timing-function: steps(1, end); animation-fill-mode: both; }
-.streak-hud .st-win.reeling > span.glitch { animation: st-reel-in 0.45s cubic-bezier(0.25, 1.35, 0.45, 1) both, st-gl-hide 2s steps(1, end) both; }
-.streak-hud .st-win.bump > span.glitch { animation: st-bump 0.35s ease-out, st-gl-hide 2s steps(1, end) both; }
-.streak-hud .st-gl { position: absolute; inset: 0; pointer-events: none; }
-.streak-hud .st-gl > span { position: absolute; left: 0; top: 0; width: 100%; box-sizing: border-box; opacity: 0; transform-origin: 50% 50%;
-  animation: st-gl-band 2s steps(1, end) both; }
-.streak-hud .st-gl > i { position: absolute; display: block; background: var(--c); box-shadow: 0 0 6px var(--c); opacity: 0; animation: st-gl-block 2s steps(1, end) both; }
-@keyframes st-gl-hide { 0% { opacity: 0; } 12% { opacity: 1; } 40% { opacity: 0; } 43% { opacity: 1; } 71% { opacity: 0; } 75% { opacity: 1; } }
-@keyframes st-gl-band {
-  0% { opacity: 1; transform: translateX(var(--ga)) scaleX(var(--gs)); } 3% { opacity: 1; transform: translateX(var(--gb)); }
-  6% { opacity: 1; transform: translateX(var(--gc)) scaleX(var(--gs)); } 9% { opacity: 1; transform: translateX(calc(var(--ga) * -0.5)); }
-  12% { opacity: 0; transform: none; }
-  40% { opacity: 1; transform: translateX(var(--gb)); } 43% { opacity: 0; transform: none; }
-  71% { opacity: 1; transform: translateX(var(--gc)); } 73% { opacity: 1; transform: translateX(calc(var(--gb) * -0.6)) scaleX(var(--gs)); } 75% { opacity: 0; transform: none; } }
-@keyframes st-gl-block { 0% { opacity: 1; } 3% { opacity: 0; } 6% { opacity: 1; transform: translateX(var(--ga)); } 9% { opacity: 0; }
-  40% { opacity: 1; } 43% { opacity: 0; } 71% { opacity: 0; } 73% { opacity: 1; transform: translateX(var(--ga)); } 75% { opacity: 0; } }
-.streak-hud[data-anim='off'] .st-gl { display: none; }
+.streak-hud .st-win > span.tv { animation-name: st-tv-hide; animation-duration: 2s; animation-timing-function: steps(1, end); animation-fill-mode: both; }
+.streak-hud .st-win.reeling > span.tv { animation: st-reel-in 0.45s cubic-bezier(0.25, 1.35, 0.45, 1) both, st-tv-hide 2s steps(1, end) both; }
+.streak-hud .st-win.bump > span.tv { animation: st-bump 0.35s ease-out, st-tv-hide 2s steps(1, end) both; }
+.streak-hud .st-tv { position: absolute; inset: 0; pointer-events: none; }
+.streak-hud .st-tv > span { position: absolute; left: 0; top: 0; width: 100%; box-sizing: border-box; opacity: 0; animation: st-tv-row 2s steps(1, end) both; }
+@keyframes st-tv-hide { 0% { opacity: 0; } 14% { opacity: 1; } 40% { opacity: 0; } 44% { opacity: 1; } 71% { opacity: 0; } 75% { opacity: 1; } }
+/* Every row at once, its offsets --t1..--t3 per flicker. */
+@keyframes st-tv-row {
+  0% { opacity: 1; transform: translateX(var(--t1)); } 3% { opacity: 1; transform: translateX(var(--t2)); }
+  6% { opacity: 1; transform: translateX(var(--t3)); } 9% { opacity: 1; transform: translateX(calc(var(--t1) * -1)); }
+  12% { opacity: 1; transform: translateX(calc(var(--t2) * 0.4)); } 14% { opacity: 0; transform: none; }
+  40% { opacity: 1; transform: translateX(var(--t2)); } 42% { opacity: 1; transform: translateX(calc(var(--t1) * -0.6)); } 44% { opacity: 0; transform: none; }
+  71% { opacity: 1; transform: translateX(var(--t3)); } 73% { opacity: 1; transform: translateX(calc(var(--t2) * -0.7)); } 75% { opacity: 0; transform: none; } }
+.streak-hud[data-anim='off'] .st-tv { display: none; }
 /* Rising arrows: chevrons keep floating up out of the tag. */
 .streak-hud .st-chev-rise { bottom: 70%; width: calc(14px * var(--hs, 1)); height: calc(9px * var(--hs, 1)); margin-left: -7px; animation: st-rise 0.9s ease-out both; }
 @keyframes st-rise { 0% { transform: translateY(6px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-30px); opacity: 0; } }
@@ -658,12 +653,6 @@ body:has(.map-picker:not([hidden])) .vol-widget { display: none !important; }
 .map-grid button:hover, .map-grid button:focus-visible { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.45); }
 .map-grid button[aria-checked="true"] { border-color: var(--red); background: rgba(232,32,42,0.14); box-shadow: 0 0 0 1px var(--red), 0 0 18px rgba(232,32,42,0.35); }
 .map-grid button { position: relative; }
-.map-grid.playlist button[aria-pressed="true"] { border-color: var(--red); background: rgba(232,32,42,0.14); box-shadow: 0 0 0 1px var(--red), 0 0 18px rgba(232,32,42,0.35); }
-.map-grid .order { position: absolute; top: 9px; left: 9px; min-width: 34px; height: 34px; padding: 0 6px; border-radius: 17px; display: flex; align-items: center; justify-content: center;
-  background: var(--red); color: #fff; font-size: 24px; font-weight: 400; line-height: 1; box-shadow: 0 2px 8px rgba(0,0,0,0.6); pointer-events: none; }
-.map-grid .order:empty { display: none; }
-.map-picker .map-picker-done { margin-left: auto; flex: none; align-self: center; padding: 8px 22px; border-radius: 8px; font-size: 20px; letter-spacing: 0.06em;
-  background: var(--red); border-color: var(--red); color: #fff; }
 .map-grid button span { padding: 0 3px; font-size: 20px; line-height: 1; letter-spacing: 0.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .map-tile { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
 .map-tile.random { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 56px; line-height: 1; color: var(--red);
@@ -677,9 +666,7 @@ body:has(.map-picker:not([hidden])) .vol-widget { display: none !important; }
   .map-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; padding: 8px; }
   .map-grid button span { font-size: 15px; letter-spacing: 0; }
   .map-tile.random { font-size: 36px; }
-  .map-grid .order { top: 7px; left: 7px; min-width: 26px; height: 26px; font-size: 18px; }
-  .map-picker .map-picker-done { padding: 6px 14px; font-size: 16px; }
-}
+    }
 .join .rules .map-step button:not(.value) { min-width: 40px; padding: 9px 10px; }
 .join .rules .stepper button:disabled { opacity: 0.35; cursor: default; }
 
@@ -1544,9 +1531,49 @@ body.touchscreen .tut-skip { font-size: 13px; padding: 12px 4px 12px 14px; margi
 body.touchscreen .tut-go button { padding: 12px 28px; font-size: 16px; }
 body.touchscreen .tut-card.pop:not(.big) { animation: none; }
 
-/* Rules: the Maps fact lists three picks, then "X more" opens the list (yusef 2026-12-05). */
-.join .rules-facts .maps-fact { flex-basis: 100%; }
-.join .rules-facts .more-maps { display: inline; margin: 0 0 0 4px; padding: 0; border: 0; background: none; font: inherit; font-weight: 800; color: var(--red); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
-.join .rules .map-step .value { white-space: normal; text-align: left; line-height: 1.15; }
-.join .rules .map-step .value .more { font-style: normal; color: var(--red); white-space: nowrap; }
-.map-grid.look button { cursor: default; }
+/* Blitz map vote before each game (yusef 2026-12-05): every map's thumbnail, voters' dots, a 10 s clock, then the reveal. */
+.results .card.vote-card { width: min(980px, 100%); text-align: left; }
+.vote-head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 12px; }
+.vote-head > div:first-child { flex: 1; min-width: 0; }
+.vote-head h1 { color: var(--ink); margin: 4px 0 0; }
+.vote-race { font-size: 34px; font-variant-numeric: tabular-nums; line-height: 1; }
+.vote-race span { color: var(--c); } .vote-race i { font-style: normal; color: var(--quiet); margin: 0 8px; }
+.vote-time { display: flex; flex-direction: column; align-items: center; min-width: 74px; }
+.vote-time b { font-size: 46px; line-height: 1; font-weight: 400; color: var(--ink); font-variant-numeric: tabular-nums; }
+.vote-time.low b { color: var(--red); animation: vote-pop 0.3s ease-out; }
+.vote-time span { font-size: 13px; color: var(--quiet); letter-spacing: 0.06em; white-space: nowrap; }
+.vote-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.vote-tile { position: relative; display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 5px 5px 7px; border-radius: 10px; width: auto; pointer-events: auto;
+  border: 2px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: var(--ink); text-align: left; cursor: pointer; font: inherit;
+  transition: transform 0.12s ease-out, border-color 0.12s, opacity 0.25s, filter 0.25s; }
+.vote-tile:hover:not(:disabled), .vote-tile:focus-visible { border-color: rgba(255,255,255,0.5); background: rgba(255,255,255,0.1); }
+.vote-tile.mine { border-color: var(--red); background: rgba(232,32,42,0.14); box-shadow: 0 0 0 1px var(--red), 0 0 18px rgba(232,32,42,0.35); }
+.vote-tile .nm { padding: 0 3px; font-size: 19px; line-height: 1; letter-spacing: 0.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vote-tile .dots { position: absolute; top: 9px; right: 9px; display: flex; gap: 4px; }
+.vote-tile .dots i { width: 16px; height: 16px; border-radius: 50%; background: var(--c); border: 2px solid #0a0a0b; box-shadow: 0 1px 6px rgba(0,0,0,0.7); animation: vote-pop 0.25s ease-out; }
+.vote-tile:disabled { cursor: default; }
+/* The reveal: maps nobody voted for fade back, the highlight hops between the rest, then the pick slams in. */
+.vote-card.revealing .vote-tile.out { opacity: 0.18; filter: grayscale(1); }
+.vote-card.revealing .vote-tile.lit { border-color: #fff; background: rgba(255,255,255,0.16); transform: scale(1.06); box-shadow: 0 0 0 2px #fff, 0 0 26px rgba(255,255,255,0.35); z-index: 1; }
+.vote-card.landed .vote-tile:not(.won) { opacity: 0.12; filter: grayscale(1); transform: scale(0.96); }
+.vote-card.landed .vote-tile.won { z-index: 2; border-color: var(--red); background: rgba(232,32,42,0.2); animation: vote-land 0.5s cubic-bezier(.2,1.6,.4,1) forwards;
+  box-shadow: 0 0 0 3px var(--red), 0 0 46px rgba(232,32,42,0.7); }
+.vote-banner { height: 0; position: relative; }
+.vote-banner span { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); padding: 6px 26px; background: var(--red); color: #fff; font-size: 54px; line-height: 1;
+  letter-spacing: 0.08em; white-space: nowrap; box-shadow: 0 10px 40px rgba(0,0,0,0.7); animation: vote-banner 0.45s cubic-bezier(.2,1.4,.4,1) both; pointer-events: none; }
+@keyframes vote-pop { from { transform: scale(1.5); } to { transform: scale(1); } }
+@keyframes vote-land { 0% { transform: scale(1.06); } 35% { transform: scale(1.3); } 100% { transform: scale(1.18); } }
+@keyframes vote-banner { from { opacity: 0; transform: translateX(-50%) scale(2.2); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
+@media (max-height: 500px), (max-width: 560px) {
+  .results .card.vote-card { padding: 10px 12px; }
+  .vote-head h1 { font-size: 26px; }
+  .vote-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+  .vote-tile .nm { font-size: 14px; letter-spacing: 0; }
+  .vote-tile .dots i { width: 12px; height: 12px; }
+  .vote-time b { font-size: 32px; }
+  .vote-banner span { font-size: 34px; bottom: 20px; }
+}
+.vote-time[hidden] { display: none; }
+/* The first map vote: no map behind it yet (yusef 2026-12-05), just the card on black. */
+body.vote-blank #game, body.vote-blank .hud > :not(.results) { visibility: hidden; }
+body.vote-blank .results { background: radial-gradient(ellipse at 50% 40%, #1a0b0c 0%, #0a0a0b 70%); }

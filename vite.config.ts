@@ -36,6 +36,6 @@ export default defineConfig(({ mode }) => {
     build: { target: 'es2022' },
     plugins: devTools ? [devBuildPage()] : [],
     // Tests run with the parked content on (src/devTools.ts PARKED), so its code stays covered.
-    test: { env: { VITE_PARKED: '1' } },
+    test: { env: { VITE_PARKED: '1' }, setupFiles: ['tests/setup.ts'] },
   };
 });

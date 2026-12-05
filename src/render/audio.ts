@@ -1,4 +1,5 @@
 import type { MoverSound, SimEvent } from '../sim/types';
+import { HOPS } from './mapVote';
 import { onAudioPrefs, sfxGain } from '../audioPrefs';
 import { HELI } from '../sim/maps';
 
@@ -74,7 +75,7 @@ const VOICE_CAP = 4;
 const VOICE_WINDOW = 0.09;
 
 /** Sounds that are about the match, not a place in it: always centred, never capped. */
-const UI_SOUNDS = new Set<SimEvent['type']>(['countdown', 'clock', 'overtime', 'matchWon', 'roundWon', 'roundStart', 'eightTurn', 'eightGroups', 'eightWin', 'eightLive']);
+const UI_SOUNDS = new Set<SimEvent['type']>(['countdown', 'clock', 'overtime', 'matchWon', 'roundWon', 'roundStart', 'eightTurn', 'eightGroups', 'eightWin', 'eightLive', 'mapPicked']);
 
 /**
  * Placeholder sounds synthesized with WebAudio, so every action has audio
@@ -829,6 +830,15 @@ export class Sfx {
           this.burst({ dur: 0.05, gain: 0.35, freq: 1800, q: 5 });
           this.tone({ freq: 500, to: 2400, dur: 0.45, gain: 0.08, type: 'sawtooth', delay: 0.05 });
           break;
+        case 'mapPicked': {
+          // The map vote's reveal: a dry tick per hop of the highlight, then a low hit as it lands.
+          const land = e.spin ? HOPS[HOPS.length - 1] : 0.25;
+          if (e.spin) for (const t of HOPS.slice(0, -1)) this.burst({ dur: 0.025, gain: 0.22, freq: 2400, q: 5, delay: t });
+          this.tone({ freq: 120, to: 48, dur: 0.4, gain: 0.7, type: 'sine', delay: land });
+          this.burst({ dur: 0.18, gain: 0.45, freq: 900, q: 0.7, type: 'lowpass', delay: land });
+          this.tone({ freq: 330, to: 660, dur: 0.22, gain: 0.06, type: 'triangle', delay: land + 0.02 });
+          break;
+        }
         case 'railBurn':
           this.tone({ freq: 900, to: 120, dur: 0.25, gain: 0.35, type: 'sawtooth' });
           this.burst({ dur: 0.3, gain: 0.5, freq: 700, q: 0.6 });

@@ -4,7 +4,7 @@ const url = process.argv[2] || 'http://localhost:5179/poselab.html';
 const out = process.argv[3] || 'shots/skins';
 const cam = process.argv[4] || 'hero';
 const zoom = Number(process.argv[5] || 0.75);
-const skins = process.argv.slice(6).length ? process.argv.slice(6) : ['raptor', 'cowboy', 'ape', 'hobo', 'santa', 'wizard', 'fishbowl', 'farmer'];
+const skins = process.argv.slice(6).length ? process.argv.slice(6) : ['raptor', 'cowboy', 'santa', 'wizard', 'fishbowl', 'farmer'];
 (async () => {
   require('fs').mkdirSync(out, { recursive: true });
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

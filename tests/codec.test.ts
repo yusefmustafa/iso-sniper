@@ -8,7 +8,8 @@ describe('command codec', () => {
     const d = decodeCommand(encodeCommand(c));
     expect(d.aimDist).toBe(9.7);
     expect([d.fire, d.ads, d.next]).toEqual([true, true, 7]);
-    expect(decodeCommand(encodeCommand({ ...c, aimDist: 99 })).aimDist).toBe(25.5); // clamped
+    expect(decodeCommand(encodeCommand({ ...c, aimDist: 999 })).aimDist).toBe(102.3); // clamped
+    expect(decodeCommand(encodeCommand({ ...c, aimDist: 61.26 })).aimDist).toBe(61.3); // a whole-map lob
     expect(decodeCommand(encodeCommand({ ...c, aimDist: -3 })).aimDist).toBe(0);
     expect(decodeCommand(encodeCommand({ ...c, aimDist: NaN })).aimDist).toBe(0);
   });

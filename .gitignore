@@ -3,3 +3,5 @@ dist
 *.log
 .DS_Store
 raw-clips/
+join-probe.json
+relay-probe.json

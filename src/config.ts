@@ -17,7 +17,9 @@ export const config = {
   // Movement
   walkSpeed: 4.725, // movement speeds were +5% on 2026-11-28 (from 4.5 / 7.5 / 1.5, roll 5 m)
   sprintSpeed: 9.5, // +12% on 2026-12-01 (from 8.465; +7.5% on 2026-11-30 from 7.875)
-  adsSpeed: 3.3075, // 70% of walkSpeed (2026-12-02; was 2.3625 = half, before that 1.575 = a third)
+  adsSpeed: 2.6, // 55% of walkSpeed (2026-12-05 nerf, yusef: Aim too cheap; F2 'Aim move speed'). Was 3.3075 = 70% from 2026-12-02, before that 2.3625 = half, 1.575 = a third
+  aimInTime: 0.2, // an aimed shot can't go off until the laser has been up this long (a click sooner waits for it). 0 = instant, as before 2026-12-05 (F2 'Aim settle time')
+  sprintHipfire: 0, // 1 = a hip shot fired while sprinting keeps the sprint going (no sprintShotPause). F2 'Hipfire keeps sprint'; off = as before 2026-12-05
   accelTime: 0.08, // time to reach full speed from rest
   stopTime: 0.06, // time to stop from full speed
   sprintRampTime: 0.15,
@@ -88,9 +90,9 @@ export const config = {
   grenadeShots: 3, // grenades per pickup, then you drop the launcher
   grenadeRadius: 1.8, // blast radius (the ring on the floor): anyone whose body touches it is hit
   grenadeMinRange: 2.5, // the closest it can land (meters from the muzzle)
-  grenadeRange: 13, // the farthest it can land
+  grenadeRange: 100, // the farthest it can land: the whole map (yusef, 2026-12-05; was 13). The arena's edge stops it first; the wire carries up to 102.3 m
   grenadeFlightTime: 0.5, // seconds in the air at point blank...
-  grenadeFlightPerMeter: 0.02, // ...plus this per meter (13 m: 0.76 s). The marker shows the whole time
+  grenadeFlightPerMeter: 0.02, // ...plus this per meter (13 m: 0.76 s, 40 m: 1.3 s). The marker shows the whole time
   grenadeBoltTime: 0, // reload between grenades: none, fire them as fast as you click (yusef, 2026-12-02; was 0.9 s)
   grenadeKnockback: 2.2, // meters of push away from the blast
   ricochetShots: 3, // Ricochet: this many rifle shots bounce off walls and cover (angle in = angle out)...
@@ -156,8 +158,11 @@ export const config = {
   stormJitter: 1.8, // ...plus up to this much more (leaning short): one every ~2.2-4 s, about 2.8 s
   stormDouble: 0.25, // chance a strike comes as two at once
   stormWarn: 0.7, // a strike shows its mark on the floor about this long (x0.75-1.35) before it hits (time to dodge)
-  stormMin: 2.5, // it lands at least this far from the Storm Surger...
-  stormSpread: 9, // ...and at most this far
+  // yusef 2026-12-05 (later): aim it. A strike goes to the spot inside the radius nearest the closest
+  // enemy (on them when they're in range, at the edge toward them when not), scattered a little.
+  stormSpread: 9, // the radius round the Storm Surger it can land in
+  stormScatter: 1.2, // it lands up to this far off that spot (still inside the radius)
+  stormMin: 2.5, // with no enemy standing: a random spot this far or more from them (up to stormSpread)
   stormRadius: 1.5, // anyone (but the caller and their team) within this of the strike dies
   stormKnock: 1.2, // meters of push away from the strike
   hotRoll: 0.08, // the roll (same distance) and its cooldown are 8% quicker per tier

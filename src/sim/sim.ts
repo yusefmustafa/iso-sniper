@@ -1,5 +1,5 @@
 import { config as defaultConfig, type Config } from '../config';
-import { carryRiders, defaultArena, moverAt, moverMoving, moverPhase, pickMap, seriesMaps, rayHitWorld, updateMovers, rayToCircle, rayToWorld, resolveCircle } from './arena';
+import { carryRiders, defaultArena, moverAt, moverMoving, moverPhase, pickMap, rayHitWorld, updateMovers, rayToCircle, rayToWorld, resolveCircle } from './arena';
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { shotHitsTarget, targetX, tickTargets, TARGET_DOWN_TIME, TARGET_RADIUS } from './rangeTargets';
@@ -12,7 +12,7 @@ import { hazardClock, hazardCue, laserDist, laserNow, roundTick } from './hazard
 import { HEIST_LASER } from './maps';
 import { countKill, hotDashes, hotReload, hotRoll, hotRun, tickStorms, tickSurgers } from './hot';
 import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
-import { emptyStats, MAP_IDS, MAX_PLAYERS, seriesGames, seriesWins, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
+import { emptyStats, type SeriesState, MAP_IDS, MAX_PLAYERS, seriesGames, seriesWins, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
 
 /**
  * The game rules. step() is a pure function of (state, commands, config):
@@ -87,11 +87,14 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
   const n = Math.max(2, Math.min(MAX_PLAYERS, opts.players ?? 2));
   const rules = opts.rules ? { ...opts.rules } : { mode: 'hp' as const, hp: cfg.maxHp, minutes: 1 };
   const seed = opts.seed ?? 12345;
-  // Blitz plays a series of maps; the first is the room's pick.
-  const series = rules.mode === 'blitz' ? newSeries(n, pickMap(rules.map, seed), seed, rules) : undefined;
+  // Blitz plays a series of maps, each voted on before its game. A room's match opens on the vote (the Firing
+  // Range behind it); without rules.vote (tests, tools) the first game starts right away on rules.map.
+  const series = rules.mode === 'blitz' ? newSeries(n) : undefined;
+  const voteFirst = !!series && !!rules.vote;
+  if (series && !voteFirst) { series.maps.push(pickMap(rules.map, seed)); series.game = 0; }
   const state: GameState = {
-    tick: 0, seed: opts.seed ?? 12345, phase: 'countdown', phaseTicks: secToTicks(cfg.countdownTime, cfg),
-    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : series ? series.maps[0] : pickMap(rules.map, seed), teamList(rules)), events: [],
+    tick: 0, seed: opts.seed ?? 12345, phase: voteFirst ? 'vote' : 'countdown', phaseTicks: secToTicks(voteFirst ? VOTE_TIME : cfg.countdownTime, cfg),
+    round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : series ? series.maps[0] ?? VOTE_BACKDROP : pickMap(rules.map, seed), teamList(rules)), events: [],
     rules, blitz: rules.mode === 'blitz' || rules.mode === 'pool' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
     pool: rules.mode === 'pool' ? newPool(n, cfg) : undefined,
     series,
@@ -107,8 +110,8 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
 /** Each slot's team for the map's start points, in a team match. */
 const teamList = (r: MatchRules) => (teamsOn(r) ? r.team : undefined);
 
-const newSeries = (n: number, first: string, seed: number, rules: MatchRules) => ({
-  maps: seriesMaps(first, seed, seriesGames(seriesWins(rules), n), rules.maps), game: 0, wins: Array(n).fill(0), winners: [], scores: [], totals: emptyStats(n), done: false,
+const newSeries = (n: number): SeriesState => ({
+  maps: [], game: -1, votes: Array(n).fill(-1), pick: -1, wins: Array(n).fill(0), winners: [], scores: [], totals: emptyStats(n), done: false,
 });
 
 const newBlitz = (n: number, rules: MatchRules, cfg: Config) =>
@@ -159,6 +162,16 @@ export const holdsRailGun = (p: PlayerState) => p.railshotShots > 0 || p.fpsrail
  */
 export const fpsScoped = (p: PlayerState, cfg: Config = defaultConfig) =>
   p.fpsrailShots > 0 && p.hp > 0 && isCharged(p, cfg);
+
+/**
+ * Aim settle (aimInTime, 2026-12-05): 0..1 how far the laser is into its settle. An aimed rifle shot
+ * waits for 1. Kneels (Rail Gun), grenades and the pool modes don't settle.
+ */
+export const aimSettle = (p: PlayerState, cfg: Config = defaultConfig) => {
+  const need = secToTicks(cfg.aimInTime, cfg);
+  return !p.ads || need <= 0 || p.stance === 'kneel' ? 1 : Math.min(1, p.adsTicks / need);
+};
+const settles = (state: GameState, p: PlayerState) => p.ads && p.stance !== 'kneel' && !state.eight && !state.pool && p.grenadeShots <= 0;
 
 /** Can this player's gun fire or aim right now (ignoring the bolt)? */
 export const gunUp = (p: PlayerState) => p.stance !== 'roll' && p.stance !== 'sprint' && p.gunRaiseTicks === 0;
@@ -224,12 +237,12 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
       // machines restart on the same tick. Between Blitz games it starts the next map instead.
       if (state.slowmoTicks !== 0) return;
       if (state.series && !state.series.done) {
-        // The lowest slot's press wins a tie, so every peer picks the same map.
-        // Nobody pressed anything: the next map starts by itself (yusef: keep the momentum).
-        const c = commands.find((k) => k && (k.next > 0 || k.start));
-        if (c) nextGame(state, c.next || 1, cfg);
-        else if (--state.phaseTicks <= 0) nextGame(state, 1, cfg);
+        // The standings stay up a moment, then the vote on the next map opens by itself.
+        if (--state.phaseTicks <= 0) startVote(state, cfg);
       } else if (commands.some((c) => c?.start)) restartMatch(state, cfg);
+      return;
+    case 'vote':
+      tickVote(state, commands, cfg);
       return;
     case 'playing':
       break;
@@ -322,7 +335,7 @@ function endBlitz(state: GameState, winner: number, cfg: Config, timeUp: boolean
       t.shots[i] += g.shots[i]; t.hits[i] += g.hits[i]; t.charged[i] += g.charged[i]; t.kills[i] += g.kills[i];
       t.deaths[i] += g.deaths[i]; t.pickups[i] += g.pickups[i]; t.longest[i] = Math.max(t.longest[i], g.longest[i]);
     }
-    sr.done = sr.wins[winner] >= seriesWins(state.rules) || sr.game >= sr.maps.length - 1;
+    sr.done = sr.wins[winner] >= seriesWins(state.rules) || sr.game >= seriesGames(seriesWins(state.rules), state.players.length) - 1;
     state.phaseTicks = secToTicks(SERIES_NEXT_TIME, cfg); // counts down once the slow motion is over
   }
   state.slowmoTicks = secToTicks(cfg.finalShotSlowmoTime / cfg.finalShotSlowmo, cfg);
@@ -499,7 +512,9 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
 
   // A hipfire press interrupts a sprint: the gun snaps up and the shot goes out this tick.
   // Sprint resumes on its own after a short pause if the button is still held.
-  if (p.stance === 'sprint' && p.fireBuffer > 0 && p.boltTicks === 0 && !wantsAds) {
+  // With sprintHipfire the shot goes out from the sprint and the sprint carries on (below).
+  const sprintHip = cfg.sprintHipfire >= 0.5 && !state.eight && !state.pool;
+  if (p.stance === 'sprint' && p.fireBuffer > 0 && p.boltTicks === 0 && !wantsAds && !sprintHip) {
     p.stance = 'normal';
     p.gunRaiseTicks = 0;
     p.sprintBlockTicks = secToTicks(cfg.sprintShotPause, cfg);
@@ -520,8 +535,9 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (canAds) {
     if (!p.ads) { p.ads = true; p.adsTicks = 0; }
     const wasCharged = isCharged(p, cfg);
-    // The charge only builds while the chamber is loaded.
-    if (p.boltTicks === 0) p.adsTicks++;
+    // The charge only builds while the chamber is loaded. Standing Aim keeps counting through the
+    // reload, so the settle (aimInTime) is paid once per Aim, not once per shot.
+    if (p.boltTicks === 0 || (p.stance !== 'kneel' && !state.eight)) p.adsTicks++;
     if (!wasCharged && isCharged(p, cfg)) state.events.push({ type: 'charged', player: p.id });
   } else {
     p.ads = false; p.adsTicks = 0;
@@ -540,7 +556,10 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     p.fireBuffer = 0;
     if (!isCharged(p, cfg) || !holdsRailGun(p)) p.railWindTicks = 0;
     else if (--p.railWindTicks === 0) fire(state, p, cfg);
-  } else if (p.fireBuffer > 0 && p.boltTicks === 0 && p.stance !== 'roll' && p.stance !== 'sprint') {
+  } else if (p.fireBuffer > 0 && settles(state, p) && aimSettle(p, cfg) < 1) {
+    // Aim settle: the press waits (held, not dropped) until the laser has settled.
+    p.fireBuffer = Math.max(p.fireBuffer, 2);
+  } else if (p.fireBuffer > 0 && p.boltTicks === 0 && p.stance !== 'roll' && (p.stance !== 'sprint' || (sprintHip && !wantsAds))) {
     p.fireBuffer = 0;
     const windup = secToTicks(cfg.railWindupTime, cfg);
     if (windup > 0 && p.railshotShots > 0 && p.fpsrailShots === 0 && isCharged(p, cfg)) {
@@ -1111,7 +1130,7 @@ export const grenadeFlightTicks = (dist: number, cfg: Config = defaultConfig) =>
  * shared so the aim preview and the shell in the air draw the same curve.
  */
 export const grenadeArcHeight = (u: number, dist: number, muzzleY: number) =>
-  muzzleY * (1 - u) + 4 * (2.2 + 0.32 * dist) * u * (1 - u);
+  muzzleY * (1 - u) + 4 * (2.2 + 0.32 * Math.min(dist, 13) + 0.1 * Math.max(0, dist - 13)) * u * (1 - u); // past 13 m it climbs slower, so a whole-map lob stays on screen
 
 /**
  * Grenade Launcher: lob one grenade to where the player points. It goes up in a high arc over
@@ -1276,25 +1295,59 @@ export function respawn(state: GameState, id: number, cfg: Config = defaultConfi
   if (state.sandbox) state.sandbox.respawnTicks[id] = 0;
 }
 
-/** Seconds the standings stay up between Blitz games before the next map starts by itself (5 s, then 3, 2, 1). */
-export const SERIES_NEXT_TIME = 8;
+/** Seconds the standings stay up between Blitz games before the map vote opens. */
+export const SERIES_NEXT_TIME = 3;
+/** The map vote's longest time (yusef 2026-12-05: 10 s, over as soon as everyone has voted). */
+export const VOTE_TIME = 10;
+/** Seconds the vote's result is revealed (the roulette, then the pick lands) before its game starts. */
+export const REVEAL_TIME = 2.6;
+/** The sim's stand-in arena before the first map vote resolves (the plain practice yard, quick to build). */
+const VOTE_BACKDROP = 'yard'; // never seen: the first vote covers the screen (yusef: don't load into the Firing Range first)
 
-/**
- * Blitz: on to the next game of the series. `next` is 1 for the rotation's next map, or 2 + i to
- * play MAP_IDS[i] there instead (a map later in the rotation trades places with it).
- */
-export function nextGame(state: GameState, next: number, cfg: Config = defaultConfig): void {
+/** Blitz: open the vote on the next game's map. */
+export function startVote(state: GameState, cfg: Config = defaultConfig): void {
   const sr = state.series;
   if (!sr || sr.done) return;
-  const at = sr.game + 1;
-  const pick = next >= 2 ? MAP_IDS[next - 2] : undefined;
-  if (pick && pick !== sr.maps[at]) {
-    const later = sr.maps.indexOf(pick, at + 1);
-    if (later >= 0) sr.maps[later] = sr.maps[at];
-    sr.maps[at] = pick;
+  state.phase = 'vote';
+  state.phaseTicks = secToTicks(VOTE_TIME, cfg);
+  sr.votes = state.players.map(() => -1);
+  sr.pick = -1;
+}
+
+/** The players who vote on maps: everyone but the bots. */
+export const voters = (state: GameState) => state.players.map((p) => p.id).filter((i) => !state.rules.bots?.includes(i));
+
+/**
+ * One tick of the map vote. A vote is Command.next = 2 + its MAP_IDS index (a later one changes it).
+ * When everyone has voted, or time is up: the map with the most votes, a tie drawn at random among
+ * the leaders, no votes at all a random map. Then the result is revealed, then its game starts.
+ */
+function tickVote(state: GameState, commands: (Command | null | undefined)[], cfg: Config) {
+  const sr = state.series!;
+  if (sr.pick < 0) {
+    commands.forEach((c, i) => { if (c && c.next >= 2 && c.next - 2 < MAP_IDS.length && i < sr.votes.length) sr.votes[i] = c.next - 2; });
+    const who = voters(state);
+    if (who.some((i) => sr.votes[i] < 0) && --state.phaseTicks > 0) return;
+    const tally = MAP_IDS.map((_, m) => who.filter((i) => sr.votes[i] === m).length);
+    const best = Math.max(...tally);
+    const leaders = best > 0 ? MAP_IDS.map((_, m) => m).filter((m) => tally[m] === best) : MAP_IDS.map((_, m) => m);
+    sr.pick = leaders[Math.min(leaders.length - 1, Math.floor(nextRandom(state) * leaders.length))];
+    state.phaseTicks = secToTicks(REVEAL_TIME, cfg);
+    state.events.push({ type: 'mapPicked', map: sr.pick, spin: tally.filter((v) => v > 0).length !== 1 });
+    return;
   }
-  sr.game = at;
-  state.arena = defaultArena(state.players.length, sr.maps[at], teamList(state.rules));
+  if (--state.phaseTicks <= 0) playVoted(state, cfg);
+}
+
+/** Start the next Blitz game on the voted map. */
+function playVoted(state: GameState, cfg: Config) {
+  const sr = state.series!;
+  const map = MAP_IDS[sr.pick] ?? VOTE_BACKDROP;
+  sr.maps.push(map);
+  sr.game++;
+  sr.pick = -1;
+  sr.votes = state.players.map(() => -1);
+  state.arena = defaultArena(state.players.length, map, teamList(state.rules));
   updateMovers(state.arena, state.tick);
   newGame(state, cfg);
 }
@@ -1314,11 +1367,10 @@ function newGame(state: GameState, cfg: Config) {
 /** Start a fresh match keeping the same players (and dummy setting). */
 export function restartMatch(state: GameState, cfg: Config = defaultConfig): void {
   if (state.series) {
-    // A new Blitz: the first map again (and the rest of the host's picks), fresh random ones after.
-    const first = state.series.maps[0];
-    state.series = newSeries(state.players.length, first, (nextRandom(state) * 0x7fffffff) | 0, state.rules);
-    if (state.arena.map !== first) { state.arena = defaultArena(state.players.length, first, teamList(state.rules)); updateMovers(state.arena, state.tick); }
+    // A new Blitz: it opens on the first map vote again (the last map stays behind it).
+    state.series = newSeries(state.players.length);
     newGame(state, cfg);
+    startVote(state, cfg);
     return;
   }
   for (const p of state.players) p.streak = 0;

@@ -270,7 +270,8 @@ export interface Arena {
   powerDrops?: boolean;
 }
 
-export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd';
+/** 'vote': Blitz, before each game, everyone votes for its map (yusef 2026-12-05). */
+export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd' | 'vote';
 
 /** A mover's sound cues: the Highrise helicopter starting its fall, and hitting the pad. */
 export type MoverSound = 'bagWarn' | 'bagThrow' | 'bagBurst' | 'heliFall' | 'heliCrash' | 'hedgeWarn' | 'hedgeDown' | 'hedgeUp' | 'laserWarn' | 'laserOn' | 'laserOff' | 'laserZap' | 'carPass' | 'truckPass' | 'trainPass' | 'boatHorn';
@@ -309,6 +310,7 @@ export type SimEvent =
   | { type: 'eliminated'; player: number; by: number; left: number; cause?: string } // left = players still standing; cause = what on the map did it (by === player), for the kill feed
   | { type: 'roundWon'; player: number; score: number[] }
   | { type: 'matchWon'; player: number; timeUp?: boolean }
+  | { type: 'mapPicked'; map: number; spin: boolean } // Blitz: the map vote's result (a MAP_IDS index), as its reveal starts; spin: more than one map got votes
   | { type: 'respawn'; player: number }
   | { type: 'clock'; secondsLeft: number } // Blitz: the last ten seconds tick down
   | { type: 'overtime' } // Blitz: time ran out on a tie
@@ -385,11 +387,10 @@ export interface MatchRules {
   hp: number; // HP mode: health per player (1, 3 or 5)
   minutes: number; // Blitz: length of each game, in 15 second steps (1 to 10 minutes)
   map?: string; // Blitz and HP: a map id from MAP_ORDER, or 'random' (picked from the match seed)
-  /**
-   * Blitz: the maps the host picked, in game order (yusef 2026-12-05: choose every map in a Blitz).
-   * The series loops through them (one pick = that map every game). When set, `map` is its first entry.
-   */
-  maps?: string[];
+  /** Bot seats (slot numbers), set by the host when the match starts: bots don't vote on Blitz maps. */
+  bots?: number[];
+  /** Blitz: the first game's map is voted on too (set by the host when a room's match starts; tests and tools start on `map`). */
+  vote?: boolean;
   /** Blitz: game wins that take the series, WINS_CHOICES (yusef 2026-12-05: games in series). Missing = SERIES_WINS. */
   wins?: number;
   /** Blitz and HP: false turns power-up spawns and zombie drops off (hot streaks still happen). Missing = on. */
@@ -418,10 +419,10 @@ export function cleanRules(r: unknown): MatchRules {
   const minutes = Number.isFinite(m) ? Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) : DEFAULT_RULES.minutes;
   const map = typeof o.map === 'string' && (o.map === 'random' || MAP_IDS.includes(o.map)) ? o.map : DEFAULT_RULES.map;
   const out: MatchRules = { mode, hp, minutes, map };
-  // Blitz: the picked maps, in order (each once).
-  if (mode === 'blitz' && Array.isArray(o.maps)) {
-    const maps = o.maps.filter((m, i, a): m is string => typeof m === 'string' && MAP_IDS.includes(m) && a.indexOf(m) === i);
-    if (maps.length) { out.maps = maps; out.map = maps[0]; }
+  if (mode === 'blitz' && o.vote === true) out.vote = true;
+  if (Array.isArray(o.bots)) {
+    const bots = o.bots.filter((b, i, a) => Number.isInteger(b) && b >= 0 && b < MAX_PLAYERS && a.indexOf(b) === i);
+    if (bots.length) out.bots = bots;
   }
   // Blitz: first to how many game wins.
   if (mode === 'blitz' && WINS_CHOICES.includes(Number(o.wins)) && Number(o.wins) !== SERIES_WINS) out.wins = Number(o.wins);
@@ -475,8 +476,10 @@ export const powerupsOn = (r: MatchRules | undefined) => r?.powerups !== false;
 /** Command.next during a Blitz game in a dev build: end the game now (yusef: step through the series fast). */
 export const SKIP_GAME = 31;
 export interface SeriesState {
-  maps: string[]; // the maps in play order, enough for the longest Blitz (the next one can be swapped before it starts)
-  game: number; // the game being played (0-based)
+  maps: string[]; // the maps played so far and the one being played, in order (each picked by a vote)
+  game: number; // the game being played (0-based; -1 while the first map is voted on)
+  votes: number[]; // the map vote, by player slot: a MAP_IDS index, or -1 (no vote yet)
+  pick: number; // the vote's result while it is revealed (a MAP_IDS index), else -1
   wins: number[]; // games won, by player slot
   winners: number[]; // each finished game's winner
   scores: number[][]; // each finished game's kills, by player slot

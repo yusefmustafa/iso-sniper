@@ -56,7 +56,7 @@ No key or token ever needs to be pasted into chat or into the repo.
 1. Cloudflare dashboard (account home) → **Realtime** → **TURN Server** → **Create** → name it
    `snipefight`. It shows a **Turn Token ID** and an **API Token**. Keep the page open; don't send
    them anywhere.
-2. **Workers & Pages** → **Create** → **Create Worker** → name `snipefight-turn` → **Deploy**
+2. **Workers & Pages** → **Create** (**Create application**) → **Start with Hello World!** (older dashboards: **Create Worker**) → name `snipefight-turn` → **Deploy**
    (the hello-world code is fine for a second).
 3. **Edit code** → replace everything with the contents of
    [`cloudflare/turn-worker.js`](https://github.com/yusefmustafa/iso-sniper/blob/main/cloudflare/turn-worker.js)
@@ -68,9 +68,15 @@ No key or token ever needs to be pasted into chat or into the repo.
 5. Worker → **Settings** → **Domains & Routes** → **Add** → **Route** → zone `snipefight.com`,
    route `snipefight.com/api/turn*` → Add. (Optionally a second route `www.snipefight.com/api/turn*`.)
 6. Test: open <https://snipefight.com/api/turn> in the browser. It should say `{"error":"origin"}`
-   (that's the abuse guard working; the game itself gets credentials). To test a real relayed match,
+   (the abuse guard). That only proves the Worker and route are live: the guard runs before the keys
+   are read. To check the keys, ask as the game does:
+   `curl -H "Origin: https://snipefight.com" https://snipefight.com/api/turn` should return
+   `iceServers` with `turn:` URLs (`not configured` = variables missing, `upstream` = wrong ID/token).
+   To test a real relayed match,
    open a match link with `?forcerelay` added before the `#` on both devices, e.g.
-   `https://snipefight.com/2/?forcerelay#room`; that forces every connection through the relay.
+   `https://snipefight.com/?forcerelay#abc123` (both players use the same room code); that forces every
+   connection through the relay. Or run the **Join probe** workflow (Actions tab): its cross-machine
+   guests fail without a relay and should connect once it is on.
 
 ## Stage 5. Login on /dev/ (5 min)
 

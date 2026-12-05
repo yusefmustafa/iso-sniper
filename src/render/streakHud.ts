@@ -18,6 +18,8 @@ const reduced = () => {
   try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 };
 
+/** Bad-signal row colours: a TV rainbow. */
+
 export class StreakHud {
   readonly el: HTMLDivElement;
   private text: HTMLSpanElement;
@@ -69,43 +71,32 @@ export class StreakHud {
     const anim = reduced() ? 'off' : settings.streakTagAnim;
     this.el.dataset.anim = anim;
     this.rank.innerHTML = anim === 'rank' ? CHEVRON.repeat(tier) : '';
-    if (up) { this.burst(performance.now(), 420); this.levelUp(anim, was > 0 ? oldText : ''); if (anim !== 'off') this.glitch(); }
+    if (up) { this.burst(performance.now(), 420); this.levelUp(anim, was > 0 ? oldText : ''); if (anim !== 'off') this.tvFx(); }
   }
 
   /**
-   * The level-up glitch (yusef 2026-12-05: horizontal, like a scrambled sprite): copies of the words, each
-   * showing one horizontal band, shoved sideways by different amounts (a few stretched), and solid blocks of
-   * the tag's colour; style.css flicks them in for a few frames while the words themselves blink out.
+   * The level-up bad-TV-signal look (yusef 2026-12-05: "if you go down a row it like indents"; he picked the
+   * Staircase, without the extra colours): copies of the words, each showing one horizontal row in the tag's
+   * own tier colour, each row pushed a step further sideways than the one above, swinging back and forth.
+   * style.css flicks them with hard steps.
    */
-  private glitch() {
-    this.win.querySelector('.st-gl')?.remove();
-    const gl = document.createElement('div');
-    gl.className = 'st-gl';
-    const BANDS = 7, word = this.text.textContent ?? '';
-    const off = () => { const m = Math.random() < 0.3 ? 14 : 7; return `${Math.round((Math.random() * 2 - 1) * m)}px`; };
-    for (let k = 0; k < BANDS; k++) {
-      const b = document.createElement('span');
-      b.textContent = word;
-      const top = (k / BANDS) * 100, bot = 100 - ((k + 1) / BANDS) * 100;
-      b.style.clipPath = `inset(${top.toFixed(1)}% -40px ${bot.toFixed(1)}% -40px)`;
-      b.style.setProperty('--ga', off()); b.style.setProperty('--gb', off()); b.style.setProperty('--gc', off());
-      b.style.setProperty('--gs', Math.random() < 0.25 ? (1.15 + Math.random() * 0.3).toFixed(2) : '1');
-      gl.append(b);
+  private tvFx() {
+    this.win.querySelector('.st-tv')?.remove();
+    const tv = document.createElement('div');
+    tv.className = 'st-tv';
+    const ROWS = 6, word = this.text.textContent ?? '';
+    for (let k = 0; k < ROWS; k++) {
+      const r = document.createElement('span');
+      r.textContent = word;
+      const top = (k / ROWS) * 100, bot = 100 - ((k + 1) / ROWS) * 100;
+      r.style.clipPath = `inset(${top.toFixed(1)}% -60px ${bot.toFixed(1)}% -60px)`;
+      const step = (k - (ROWS - 1) / 2) * 3.2; // centred on the middle row
+      r.style.setProperty('--t1', `${step.toFixed(1)}px`); r.style.setProperty('--t2', `${(-step * 1.6).toFixed(1)}px`); r.style.setProperty('--t3', `${(step * 2.2).toFixed(1)}px`);
+      tv.append(r);
     }
-    for (let k = 0; k < 3; k++) {
-      const blk = document.createElement('i');
-      const h = 100 / BANDS;
-      blk.style.top = `${(Math.floor(Math.random() * BANDS) * h).toFixed(1)}%`;
-      blk.style.height = `${(h * (1 + Math.floor(Math.random() * 2))).toFixed(1)}%`;
-      blk.style.left = `${(10 + Math.random() * 75).toFixed(0)}%`;
-      blk.style.width = `${4 + Math.round(Math.random() * 14)}px`;
-      blk.style.setProperty('--ga', off());
-      blk.style.animationDelay = `${k * 30}ms`;
-      gl.append(blk);
-    }
-    gl.firstChild?.addEventListener('animationend', () => gl.remove());
-    this.win.append(gl);
-    this.replay(this.text, 'glitch');
+    tv.lastChild?.addEventListener('animationend', () => tv.remove());
+    this.win.append(tv);
+    this.replay(this.text, 'tv');
   }
 
   /** Restart a CSS animation class on an element. */
@@ -138,7 +129,9 @@ export class StreakHud {
         this.win.append(old);
       }
       this.replay(this.win, 'reeling');
+      // The arrow shoots up twice (yusef 2026-12-05: so it plainly reads as a level up).
       this.spawn(ARROW, 'st-arrow-shot', 'calc(100% + 2px)', 60);
+      this.spawn(ARROW, 'st-arrow-shot', 'calc(100% + 2px)', 520);
     } else if (anim === 'rocket') {
       this.replay(this.el, 'rocket');
       for (let k = 0; k < 3; k++) this.spawn(CHEVRON, 'st-chev-fire', `${30 + 20 * k}%`, 120 + 70 * k);
