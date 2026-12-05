@@ -179,7 +179,7 @@ export const config = {
   stormWarn: 0.7, // a strike shows its mark on the floor about this long (x0.75-1.35) before it hits (time to dodge)
   // yusef 2026-12-05 (later): aim it. A strike goes to the spot inside the radius nearest the closest
   // enemy (on them when they're in range, at the edge toward them when not), scattered a little.
-  stormSpread: 9, // the radius round the Storm Surger it can land in
+  stormSpread: 9, // the radius round the tier-3 player it can land in
   stormScatter: 1.2, // it lands up to this far off that spot (still inside the radius)
   stormMin: 2.5, // with no enemy standing: a random spot this far or more from them (up to stormSpread)
   stormRadius: 1.5, // anyone (but the caller and their team) within this of the strike dies

@@ -311,7 +311,7 @@ export class Hud {
       el('div', 'buffs', t);
       const pop = el('div', 'pu-pop', t);
       this.pops.push(pop);
-      this.streaks.push(new StreakHud(t)); // "AMPED UP!" etc. over their head while hot
+      this.streaks.push(new StreakHud(t)); // "Amped Up!" etc. over their head while hot
       // Done once it has played: a tag hidden while you're dead would replay it on respawn.
       pop.addEventListener('animationend', (e) => { if (e.target === pop) pop.classList.remove('go'); });
       this.tags.push(t);
@@ -1241,7 +1241,7 @@ export class Hud {
       }
     });
     this.lastHeld.length = n;
-    // Hot players wear their tier over their head ("AMPED UP!", "OVERCHARGED!", "STORM SURGER!").
+    // Hot players wear their tier over their head ("Amped Up!", "In the Static!", "Storm Surging!").
     this.streaks.forEach((s, i) => {
       const p = i < n ? state.players[i] : undefined;
       const tier = p && p.hp > 0 ? hotTier(p, config) : 0;
