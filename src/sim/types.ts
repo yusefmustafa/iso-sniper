@@ -1,4 +1,4 @@
-import { DEV_TOOLS } from '../devTools';
+import { PARKED } from '../devTools';
 /**
  * Plain-data simulation types. Everything here is serializable so the same
  * state can later be sent over the network, snapshotted, or rolled back.
@@ -441,10 +441,10 @@ export function cleanRules(r: unknown): MatchRules {
  * The plain Arena ('yard') isn't one: it's the Practice map only (yusef 2026-11-30).
  */
 export const PRACTICE_MAP = 'yard';
-/** Maps only the dev build offers until yusef okays them (the same list on every peer of a build). */
+/** Parked maps: built but in no build's rotation until yusef okays them (PARKED in devTools.ts; the same list on every peer of a build). */
 export const DEV_ONLY_MAPS: readonly string[] = ['heist', 'highway']; // Heist (2026-12-04) until yusef okays it; Garden Maze and Venice went live 2026-12-05; Highway back to dev only (yusef 2026-12-04: the pile-up traffic is too crazy); Haunted Manor went live 2026-12-02
 /** Slums, Forest, the Wrestling Ring, Barn, Concert and Diner were removed from play (yusef 2026-12-04): their layouts stay in sim/maps.ts but no room, rotation or menu reel offers them. */
-export const MAP_IDS: readonly string[] = ['range', 'highrise', 'airport', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', 'garden', 'venice', ...(DEV_TOOLS ? DEV_ONLY_MAPS : [])];
+export const MAP_IDS: readonly string[] = ['range', 'highrise', 'airport', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', 'garden', 'venice', ...(PARKED ? DEV_ONLY_MAPS : [])];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {

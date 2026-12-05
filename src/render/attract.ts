@@ -1,5 +1,5 @@
 import { isTouchDevice } from '../input/touch';
-import { DEV_ONLY_MAPS } from '../sim/types';
+import { MAP_IDS } from '../sim/types';
 import { noMediaChrome } from './logoIntro';
 import { MAPS } from '../sim/arena';
 
@@ -15,7 +15,7 @@ import { MAPS } from '../sim/arena';
  * Data Saver keeps the poster; so does a browser that refuses to autoplay (e.g. iOS Low Power Mode).
  * `?attract=off` turns it off (main.ts), `?attract=still` shows only the poster.
  */
-const CLIPS = ['range', 'highrise', 'airport', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', 'garden', 'venice', ...DEV_ONLY_MAPS]; // a map still in dev builds only has its clip in dev builds only
+const CLIPS = MAP_IDS; // one clip per playable map: a parked map's clip stays off the menu with it
 type Connection = { saveData?: boolean; effectiveType?: string; downlink?: number };
 /**
  * Desktops and big screens get the sharp 1080p set (~2.2 Mbps); phones, Data Saver and slow
