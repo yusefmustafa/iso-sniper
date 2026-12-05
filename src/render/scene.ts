@@ -824,22 +824,90 @@ export class GameRenderer {
    * Range: Practice, the tutorial and every Blitz series start there) and all the players, and compile it all with
    * that map's lights, so the loading screen into the first match has almost nothing left to do.
    */
-  warmSteps(state: GameState, map: string, players: number): (() => void | Promise<unknown>)[] {
-    const steps: (() => void | Promise<unknown>)[] = [() => this.prefetchMap(map, players)];
+  warmSteps(state: GameState, map: string, players: number): WarmStep[] {
+    const steps: WarmStep[] = [() => this.prefetchMap(map, players)];
     for (let i = this.views.length; i < MAX_PLAYERS; i++) steps.push(() => { if (this.views.length < MAX_PLAYERS) this.views.push(this.buildPlayer(this.views.length)); });
     steps.push(() => this.views.forEach((v, i) => v.char.wear(PLAYER_SKINS[i])));
     steps.push(() => { if (!this.warmed) this.prewarm(state); });
-    steps.push(() => {
-      // The players and effects, lit as on that map: its group joins the scene just while the shaders are picked
-      // (the menu doesn't draw the scene; only the theme is left out when a match takes over).
-      const spare = this.spare?.theme;
-      if (this.theme) return; // a match has been on since: its own loading screen compiled for it
-      if (spare) this.scene.add(spare.group);
-      const done = Promise.all([this.compileAll(this.scene), this.compileSeeThrough(spare)]);
-      if (spare) this.scene.remove(spare.group);
-      return done;
-    });
+    // The players and effects, lit as on that map: its group joins the scene just while the shaders are picked
+    // (the menu doesn't draw the scene; only the theme is left out when a match takes over).
+    if (this.parallelCompile) {
+      steps.push(() => {
+        const spare = this.spare?.theme;
+        if (this.theme) return; // a match has been on since: its own loading screen compiled for it
+        if (spare) this.scene.add(spare.group);
+        const done = Promise.all([this.compileAll(this.scene), this.compileSeeThrough(spare)]);
+        if (spare) this.scene.remove(spare.group);
+        return done;
+      });
+    } else {
+      // No parallel compiling (Firefox, software GL): every shader links on the page's own thread, ~40 of them, and
+      // all in one go froze the menu for seconds (a Create match click waited it out). A few at a time instead.
+      let job: CompileJob | null = null;
+      const chunk = (): void | typeof WARM_AGAIN => {
+        if (this.theme) return; // a match has been on since: its own loading screen compiled for it
+        const spare = this.spare?.theme;
+        if (spare) this.scene.add(spare.group);
+        try {
+          job ??= this.compileJob(spare);
+          return this.compileChunk(job, 8) ? undefined : WARM_AGAIN;
+        } finally { if (spare) this.scene.remove(spare.group); }
+      };
+      steps.push(chunk);
+    }
     return steps;
+  }
+
+  /** Can this browser link shaders off the page's thread (KHR_parallel_shader_compile)? Chrome yes; Firefox and software GL no. */
+  private get parallelCompile(): boolean {
+    return (this.parallelExt ??= !!this.renderer.getContext().getExtension('KHR_parallel_shader_compile'));
+  }
+  private parallelExt: boolean | null = null;
+
+  /** Every object whose shader the match needs, and the see-through looks (see compileSeeThrough), to compile a few at a time. */
+  private compileJob(theme?: ThemeInstance): CompileJob {
+    const items: CompileJob['items'] = [];
+    const seen = new Set<string>();
+    const add = (o: THREE.Object3D, see?: THREE.Material) => {
+      const m = (o as THREE.Mesh).material;
+      if (!m) return;
+      // The program depends on the material and on what kind of object draws it (skinned, instanced, points...).
+      const key = `${(Array.isArray(m) ? m : [m]).map((x) => x.uuid).join()}|${o.type}|${see ? see.uuid : ''}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      items.push({ obj: o, see });
+    };
+    this.scene.traverse((o) => add(o));
+    const see = new Set<THREE.Material>(theme?.seeThroughMats() ?? []);
+    for (const v of this.views) v.char.root.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      for (const mm of Array.isArray(m) ? m : m ? [m] : []) if (mm instanceof THREE.MeshStandardMaterial && !mm.transparent) see.add(mm);
+    });
+    if (see.size) this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      for (const mm of Array.isArray(m) ? m : m ? [m] : []) if (see.has(mm)) add(o, mm);
+    });
+    return { items, next: 0 };
+  }
+
+  /**
+   * Compile the job's next objects until about `budgetMs` has passed, and make the browser finish linking each new
+   * shader right here (asking for its link status), so that cost lands in this step and not in a later draw or click.
+   * True once the whole job is done.
+   */
+  private compileChunk(job: CompileJob, budgetMs: number): boolean {
+    const t0 = performance.now();
+    const gl = this.renderer.getContext();
+    const progs = this.renderer.info.programs as unknown as { program: WebGLProgram }[] | null;
+    while (job.next < job.items.length) {
+      const { obj, see } = job.items[job.next++];
+      const had = progs?.length ?? 0;
+      if (see) { see.transparent = true; see.needsUpdate = true; }
+      try { this.renderer.compile(obj, this.camera, this.scene); } finally { if (see) { see.transparent = false; see.needsUpdate = true; } }
+      if (progs) for (let i = had; i < progs.length; i++) gl.getProgramParameter(progs[i].program, gl.LINK_STATUS);
+      if (performance.now() - t0 > budgetMs) break;
+    }
+    return job.next >= job.items.length;
   }
 
   /**
@@ -1285,6 +1353,11 @@ function hiddenCopy(o: THREE.Object3D): THREE.Object3D {
 }
 
 /** Shader programs kept for good (GameRenderer.pinPrograms). */
+/** A menu warm-up step that isn't finished: run it again on the next idle step. */
+export const WARM_AGAIN = Symbol('warm-again');
+export type WarmStep = () => void | Promise<unknown> | typeof WARM_AGAIN;
+type CompileJob = { items: { obj: THREE.Object3D; see?: THREE.Material }[]; next: number };
+
 const PINNED = new WeakSet<object>();
 
 function arenaKeyOf(a: Arena) {
