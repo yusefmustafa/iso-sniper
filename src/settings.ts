@@ -509,7 +509,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'padLook', label: 'Power-up pad look', dev: true,
-    hint: 'Look only (design jam, 2026-12-05). How the power-up pads and their 3 s countdown look. Ring: the first look. A: a hex plate whose six edges light up in turn. B: a diamond with three pips that go out 3, 2, 1. C: a square plate with four chevrons closing in. D: a plate that fills up like a charge bar. E: a hex plate with 3, 2, 1 painted big on it.',
+    hint: 'Look only (design jam, 2026-12-05). How the power-up pads and their 3 s countdown look. Ring: the first look. A: a hex plate whose six edges light up in turn. B: a diamond with three pips that go out 3, 2, 1. C: a square plate with four chevrons closing in. D: a plate that fills up like a charge bar. E: a hex plate with 3, 2, 1 painted big on it. F: a round pad with a see-through "?" item container floating over it that fills in over the countdown; the power-up is revealed when it appears.',
     options: PAD_LOOKS,
   },
   {

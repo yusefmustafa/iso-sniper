@@ -10,7 +10,7 @@ import { UI_FONT } from './uiFont';
  * extra room is for marks that start outside it (chevrons). Up on the canvas points away from the
  * camera, so numerals read upright.
  */
-export type PadLook = 'scope' | 'hex' | 'pips' | 'chevrons' | 'fill' | 'count';
+export type PadLook = 'scope' | 'hex' | 'pips' | 'chevrons' | 'fill' | 'count' | 'mystery';
 export const PAD_LOOKS: { value: PadLook; label: string }[] = [
   { value: 'scope', label: 'Ring (now)' },
   { value: 'hex', label: 'A: Hex segments' },
@@ -18,6 +18,7 @@ export const PAD_LOOKS: { value: PadLook; label: string }[] = [
   { value: 'chevrons', label: 'C: Closing chevrons' },
   { value: 'fill', label: 'D: Charge fill' },
   { value: 'count', label: 'E: Floor numbers' },
+  { value: 'mystery', label: 'F: Circle + ? container' },
 ];
 
 export const PAD_CANVAS_M = 3.8;
@@ -187,6 +188,22 @@ export function drawPad(g: CanvasRenderingContext2D, look: PadLook, d: PadDraw) 
         g.fillStyle = WHITE; g.fillText(String(n), 0, 0);
         g.restore();
       } else if (spark) sparkle(g, R * 0.34, idle);
+      break;
+    }
+    case 'mystery': {
+      // yusef's idea (2026-12-05): a plain round pad with a "?" item container floating over it
+      // (the container is 3D, in powerups.ts). Over the countdown the pad fills from the middle out.
+      const r = R * 0.98;
+      g.beginPath(); g.arc(C, C, r, 0, Math.PI * 2);
+      g.fillStyle = DARK; g.fill();
+      if (d.counting) {
+        g.beginPath(); g.arc(C, C, Math.max(1, r * (0.15 + 0.85 * d.t)), 0, Math.PI * 2);
+        g.fillStyle = dim(0.18 + 0.3 * d.t + 0.2 * d.beat); g.fill();
+      }
+      g.beginPath(); g.arc(C, C, r, 0, Math.PI * 2);
+      inked(g, d.counting ? WHITE : dim(idle), d.counting ? 9 : 7);
+      g.beginPath(); g.arc(C, C, r * 0.72, 0, Math.PI * 2);
+      g.strokeStyle = 'rgba(224,38,43,0.85)'; g.lineWidth = 4; g.stroke(); // a thin red inner line: the game's red, black and white
       break;
     }
     case 'scope': break;
