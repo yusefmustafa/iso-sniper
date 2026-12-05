@@ -111,12 +111,12 @@ describe('Blitz series', () => {
     expect(b.series!.pick).toBe(MAP_IDS.indexOf('west'));
   });
 
-  it("a room's Blitz opens on the first map vote, the Firing Range behind it", () => {
+  it("a room's Blitz opens on the first map vote, no real map behind it", () => {
     const g = createGame({ seed: 5, rules: cleanRules({ ...DEFAULT_RULES, vote: true }) });
     expect(g.phase).toBe('vote');
     expect(g.series!.game).toBe(-1);
     expect(g.series!.maps).toEqual([]);
-    expect(g.arena.map).toBe('range');
+    expect(g.arena.map).toBe('yard'); // a stand-in nobody sees (not the Firing Range)
     voteNext(g, ['temple', 'temple']);
     expect(g.series!.game).toBe(0);
     expect(g.arena.map).toBe('temple');

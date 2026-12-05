@@ -1579,3 +1579,6 @@ body.touchscreen .tut-card.pop:not(.big) { animation: none; }
   .vote-banner span { font-size: 34px; bottom: 20px; }
 }
 .vote-time[hidden] { display: none; }
+/* The first map vote: no map behind it yet (yusef 2026-12-05), just the card on black. */
+body.vote-blank #game, body.vote-blank .hud > :not(.results) { visibility: hidden; }
+body.vote-blank .results { background: radial-gradient(ellipse at 50% 40%, #1a0b0c 0%, #0a0a0b 70%); }
