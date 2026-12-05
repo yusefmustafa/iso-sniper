@@ -53,6 +53,7 @@ export interface PlayerState {
   rollDirZ: number;
   rollCooldownTicks: number;
   sinceRollTicks: number; // ticks since the last roll ended (for the kneel window)
+  rollGuardTicks: number; // >0 in a roll's opening i-frames (Config.rollInvulnTime): player attacks pass through / miss
   rollStale: number; // roll back-off level (Config.rollStale): goes up a level per roll, wears off over time
   rollLevel: number; // the back-off level the current roll (and its cooldown) was taken at
   rollRestTicks: number; // ticks the roll has sat ready and unused since a back-off level last wore off

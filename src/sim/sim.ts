@@ -70,7 +70,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
   return {
     id, x: s.x, z: s.z, vx: 0, vz: 0, aim: s.aim, hp: playerStartHp(state, dummy, cfg, id),
     stance: 'normal', ads: false, adsTicks: 0, boltTicks: 0, boltTotalTicks: 1, gunRaiseTicks: 0,
-    rollTicks: 0, rollTotalTicks: 1, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999, rollStale: 0, rollLevel: 0, rollRestTicks: 0,
+    rollTicks: 0, rollTotalTicks: 1, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999, rollStale: 0, rollLevel: 0, rollRestTicks: 0, rollGuardTicks: 0,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
     phaseCharges: 0, rollPhased: false, railshotShots: 0, grenadeShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0,
@@ -183,6 +183,8 @@ export function rollStaleCooldown(p: PlayerState, cfg: Config) {
   for (let i = 0; i < p.rollLevel; i++) m *= 1 + cfg.rollStaleCooldown;
   return m;
 }
+/** In a roll's opening i-frames (Config.rollInvulnTime): player attacks pass through or miss. Map hazards don't care. */
+export const dodging = (p: PlayerState) => p.rollGuardTicks > 0;
 export const gunUp = (p: PlayerState) => p.stance !== 'roll' && p.stance !== 'sprint' && p.gunRaiseTicks === 0;
 
 /** Advance the game by one tick. Mutates state; read state.events afterwards for effects. */
@@ -440,6 +442,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (p.fireBuffer > 0) p.fireBuffer--;
   if (p.rollBuffer > 0) p.rollBuffer--;
   if (p.rollCooldownTicks > 0) p.rollCooldownTicks--;
+  if (p.rollGuardTicks > 0) p.rollGuardTicks--;
   if (p.gunRaiseTicks > 0) p.gunRaiseTicks--;
   if (p.sprintBlockTicks > 0) p.sprintBlockTicks--;
   if (p.boltTicks > 0) {
@@ -497,6 +500,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     const n = dhypot(dx, dz) || 1;
     p.rollDirX = dx / n; p.rollDirZ = dz / n;
     p.stance = 'roll';
+    p.rollGuardTicks = secToTicks(cfg.rollInvulnTime, cfg); // i-frames: counted down from the next tick
     p.ads = false; p.adsTicks = 0;
     p.gunRaiseTicks = 0;
     const hotDash = p.phaseCharges === 0 && hotDashes(p, cfg);
@@ -796,7 +800,7 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
   if (!opts.throughCover && state.horde) wallDist = Math.min(wallDist, rayToZombies(state, ox, oz, dx, dz).t);
   const found: { id: number; t: number }[] = [];
   for (const o of state.players) {
-    if (o.id === shooter || o.hp <= 0 || allies(state, shooter, o.id)) continue; // shots pass through teammates
+    if (o.id === shooter || o.hp <= 0 || allies(state, shooter, o.id) || dodging(o)) continue; // shots pass through teammates and rollers' i-frames
     const r = shotRadius(o, cfg);
     let t = rayToCircle(ox, oz, dx, dz, o.x, o.z, r);
     if (t === Infinity && beam > 0) {
@@ -1069,7 +1073,7 @@ function tickRails(state: GameState, cfg: Config) {
     const lx = w.bx - w.ax, lz = w.bz - w.az;
     const len2 = lx * lx + lz * lz;
     for (const o of state.players) {
-      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
+      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || dodging(o) || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
       const t = len2 > 1e-9 ? Math.max(0, Math.min(1, ((o.x - w.ax) * lx + (o.z - w.az) * lz) / len2)) : 0;
       const cx = w.ax + lx * t, cz = w.az + lz * t;
       const ex = o.x - cx, ez = o.z - cz;
@@ -1118,7 +1122,7 @@ function tickWires(state: GameState, cfg: Config) {
     if (w.life > 0 && --w.life === 0) { state.wires = state.wires.filter((q) => q !== w); continue; }
     const ux = (w.bx - w.ax) / w.len, uz = (w.bz - w.az) / w.len;
     for (const o of state.players) {
-      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
+      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || dodging(o) || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
       // Distance from their body to the formed part of the wire.
       const t = Math.max(0, Math.min(w.grown, (o.x - w.ax) * ux + (o.z - w.az) * uz));
       const cx = w.ax + ux * t, cz = w.az + uz * t;
@@ -1219,7 +1223,7 @@ function tickGrenades(state: GameState, cfg: Config) {
     if (state.horde) blastZombies(state, cfg, g.tx, g.tz, cfg.grenadeRadius, 2);
     if (!owner && g.owner >= 0) continue;
     for (const { o } of hits) {
-      if (o.invulnTicks > 0 || o.hp <= 0) continue;
+      if (o.invulnTicks > 0 || dodging(o) || o.hp <= 0) continue;
       if (!landed && owner) { landed = true; state.stats.hits[g.owner]++; }
       if (owner) state.stats.longest[g.owner] = Math.max(state.stats.longest[g.owner], dhypot(o.x - g.ox, o.z - g.oz));
       // Thrown straight out from the blast (a dead-center hit goes along the grenade's flight).

@@ -55,8 +55,10 @@ export interface Settings {
   rollDirection: 'move' | 'cursor';
   /** Game rule: seconds after a roll before the next one (online, the host's pick). */
   rollCooldown: '1' | '0.85' | '0.7' | '0.5';
-  /** Game rule (dev test 2026-12-05): roll back-off, Smash-style dodge staling (Config.rollStale). */
-  rollBackoff: 'off' | 'mild' | 'strong';
+  /** Game rule: seconds of i-frames at the start of a roll (Config.rollInvulnTime). */
+  rollInvuln: '0.12' | '0.08' | '0.2' | '0';
+  /** Game rule: roll distance in meters (Config.rollDistance). */
+  rollLength: '4.5' | '5.25';
   /** How well a bot added to an online room plays (and the sandbox's first default). */
   botLevel: 'easy' | 'normal' | 'hard';
   /** Dev: camera framing. 'equal': every screen shape sees the same arena area. 'wide': fixed height, wider screens see more (the old way). */
@@ -140,7 +142,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '12.9', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', rollBackoff: 'off', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', hotLook: 'surge', streakTagAnim: 'reel',
+  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -375,9 +377,14 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: '1', label: '1 s' }, { value: '0.85', label: '0.85 s' }, { value: '0.7', label: '0.7 s (now)' }, { value: '0.5', label: '0.5 s' }],
   },
   {
-    key: 'rollBackoff', label: 'Roll back-off', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). Test of a roll nerf, like Smash dodge staling. Each roll taken soon after the last goes up a level: a shorter roll (same speed) and a longer cooldown. A level wears off for each moment your roll sits ready and unused, so one roll per fight is never touched. Off (default) = today. Mild: -10% distance and x1.5 cooldown per level, up to 3 (cooldowns 0.7, 1.05, 1.6, 2.4 s); a level wears off per 0.6 s unused. Strong: -15% and x2, up to 2 (0.7, 1.4, 2.8 s); 1 s unused per level.',
-    options: [{ value: 'off', label: 'Off (now)' }, { value: 'mild', label: 'Mild' }, { value: 'strong', label: 'Strong' }],
+    key: 'rollInvuln', label: 'Roll i-frames', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). The start of every roll (and hot Phase dash) dodges player attacks: bullets and Rail Gun beams pass through, grenades, lightning strikes, tripwires and Rail trails miss. Map hazards (trains, traffic, drops, the Lab creature, zombies) still hit. Default 0.12 s (2026-12-05). Off = no i-frames, as before.',
+    options: [{ value: '0.12', label: '0.12 s' }, { value: '0.08', label: '0.08 s' }, { value: '0.2', label: '0.2 s' }, { value: '0', label: 'Off (old)' }],
+  },
+  {
+    key: 'rollLength', label: 'Roll distance', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). Same roll time, so a shorter roll is also slower. 4.5 m default since 2026-12-05 (roll spam no longer beats sprinting). 5.25 m = the old roll.',
+    options: [{ value: '4.5', label: '4.5 m' }, { value: '5.25', label: '5.25 m (old)' }],
   },
   {
     key: 'powerups', label: 'Power-ups in matches', dev: true,
