@@ -278,12 +278,9 @@ const roomFromHash = () => { const h = location.hash.slice(1); return parseCode(
 const HOST_WAIT_MS = 20000;
 /** The room this tab created (kept for a reload), or null; storage can be blocked (privacy settings), so never throw. */
 const createdRoom = () => { try { return sessionStorage.getItem('snipefight:created'); } catch { return null; } };
-/** The link to send: snipefight.com/N/#room, where N is how many are in the room now (1..5). Link previews
- *  never see the #room part, so the path picks the card ("N/6 players joined"); public/N/ goes straight on to the game. */
-const shareLinkFor = (room: string, joined: number) => {
-  const n = Math.max(1, Math.min(MAX_PLAYERS - 1, joined));
-  return `${location.origin}${location.pathname.replace(/[^/]*$/, '')}${n}/${location.search}#${room}`;
-};
+/** The link to send: snipefight.com/#room (or /dev/#room). It gets the plain home page preview card.
+ *  Older links went out as /N/#room for a player-count card; public/N/ still forwards those to the game. */
+const shareLinkFor = (room: string) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}${location.search}#${room}`;
 
 function createRoom() {
   const r = newRoomId();
@@ -367,7 +364,7 @@ function onLobby(id: string, value?: string) {
     room.setTeam(slot, team);
   } else if (id === 'copy' && lobby.kind === 'room' && roomId) {
     const joined = room ? room.state.slots.filter(Boolean).length : 1;
-    const url = shareLinkFor(roomId, joined);
+    const url = shareLinkFor(roomId);
     const text = `${myName || 'Someone'} challenged you to a Snipefight (${Math.min(joined, MAX_PLAYERS)}/${MAX_PLAYERS} players joined). Join:`;
     track('invite_copied', { method: TOUCH && 'share' in navigator ? 'share' : 'copy', players: joined });
     // On a phone, the share sheet (Messages, WhatsApp...); otherwise the clipboard.
@@ -398,7 +395,7 @@ function onLobby(id: string, value?: string) {
 function roomView(s: LobbyState): LobbyView {
   const copied = lobby.kind === 'room' ? lobby.copied : false;
   return {
-    kind: 'room', link: roomId ? shareLinkFor(roomId, s.slots.filter(Boolean).length) : null, code: roomId, local: s.local, slots: s.slots, hostFound: s.hostFound,
+    kind: 'room', link: roomId ? shareLinkFor(roomId) : null, code: roomId, local: s.local, slots: s.slots, hostFound: s.hostFound,
     isHost: !!room?.isHost, canStart: !!room?.canStart, nameTaken: s.nameTaken, name: myName, copied, message: roomMessage, on: onLobby,
     photos: s.slots.map((x) => (x && !x.bot ? photos?.get(x.peer) ?? null : null)), rules: s.rules,
   };
