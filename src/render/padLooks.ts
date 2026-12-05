@@ -10,9 +10,10 @@ import { UI_FONT } from './uiFont';
  * extra room is for marks that start outside it (chevrons). Up on the canvas points away from the
  * camera, so numerals read upright.
  */
-export type PadLook = 'clock' | 'wipe' | 'scope' | 'hex' | 'pips' | 'chevrons' | 'fill' | 'count';
+export type PadLook = 'clock' | 'hexagon' | 'wipe' | 'scope' | 'hex' | 'pips' | 'chevrons' | 'fill' | 'count';
 export const PAD_LOOKS: { value: PadLook; label: string }[] = [
   { value: 'clock', label: 'Floating ring (default)' },
+  { value: 'hexagon', label: 'Floating hexagon' },
   { value: 'wipe', label: 'Grey circle fill on the floor' },
   { value: 'scope', label: 'Ring (first look)' },
   { value: 'hex', label: 'A: Hex segments' },
@@ -194,17 +195,20 @@ export function drawPad(g: CanvasRenderingContext2D, look: PadLook, d: PadDraw) 
       break;
     }
     case 'clock':
+    case 'hexagon':
     case 'wipe': {
       // 'wipe' (yusef 2026-12-05): a plain flat grey circle that fills round like a clock hand
       // over the whole wait for this pad's next power-up; full, it becomes the power-up.
       // 'clock' (yusef later, the pick): the same grey circle with no fill; the progress is a ring
       // floating in the air where the power-up will appear (powerups.ts, drawFloatRing).
       const r = R * 0.98;
-      g.beginPath(); g.arc(C, C, r + 3, 0, Math.PI * 2);
+      const hex = look === 'hexagon';
+      const disc = (rr: number) => { g.beginPath(); if (hex) hexPath(g, C, C, rr, 0); else g.arc(C, C, rr, 0, Math.PI * 2); };
+      disc(r + 3);
       g.fillStyle = 'rgba(0,0,0,0.35)'; g.fill(); // a thin dark edge: reads on bright floors
-      g.beginPath(); g.arc(C, C, r, 0, Math.PI * 2);
+      disc(r);
       g.fillStyle = 'rgba(92,94,100,0.62)'; g.fill();
-      const f = look === 'clock' ? 0 : d.held ? 1 : d.next ? d.whole ?? 0 : 0;
+      const f = look !== 'wipe' ? 0 : d.held ? 1 : d.next ? d.whole ?? 0 : 0;
       if (f > 0) {
         g.beginPath(); g.moveTo(C, C);
         g.arc(C, C, r, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2);
@@ -217,17 +221,36 @@ export function drawPad(g: CanvasRenderingContext2D, look: PadLook, d: PadDraw) 
   }
 }
 
-/** The floating progress ring ('clock' look): a grey track, a white arc clockwise from the top. */
+/**
+ * The floating progress meter ('clock' and 'hexagon' looks). 'clock' (default): a ring whose white arc
+ * runs clockwise from the top. 'hexagon' (tried 2026-12-05, yusef went back to circles and made
+ * every badge a circle): a pointy-top hexagon, its edge drawn clockwise from the top point.
+ */
 export const FLOAT_PX = 128;
-export function drawFloatRing(g: CanvasRenderingContext2D, f: number) {
-  const c = FLOAT_PX / 2, r = FLOAT_PX * 0.36, w = FLOAT_PX * 0.085;
+export function drawFloatRing(g: CanvasRenderingContext2D, f: number, hex = false) {
+  const c = FLOAT_PX / 2, r = FLOAT_PX * (hex ? 0.39 : 0.36), w = FLOAT_PX * 0.085;
   g.clearRect(0, 0, FLOAT_PX, FLOAT_PX);
-  g.lineCap = 'butt';
-  g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2);
+  g.lineCap = 'butt'; g.lineJoin = 'round';
+  const path = () => { g.beginPath(); if (hex) hexPath(g, c, c, r, 0); else g.arc(c, c, r, -Math.PI / 2, Math.PI * 1.5); };
+  path();
+  g.setLineDash([]);
   g.lineWidth = w + 6; g.strokeStyle = 'rgba(0,0,0,0.45)'; g.stroke(); // dark edge: reads on bright floors and skies
   g.lineWidth = w; g.strokeStyle = 'rgba(120,122,128,0.75)'; g.stroke();
   if (f > 0) {
-    g.beginPath(); g.arc(c, c, r, -Math.PI / 2, -Math.PI / 2 + Math.min(1, f) * Math.PI * 2);
-    g.lineWidth = w; g.strokeStyle = 'rgba(240,241,244,0.98)'; g.stroke();
+    const len = hex ? 6 * r : 2 * Math.PI * r; // a regular hexagon's side = its radius
+    path();
+    g.setLineDash([Math.min(1, f) * len, len + 1]);
+    g.strokeStyle = 'rgba(240,241,244,0.98)'; g.stroke();
+    g.setLineDash([]);
   }
+}
+
+/** A pointy-top hexagon path (rot turns it), from the top point clockwise, closed. */
+function hexPath(g: CanvasRenderingContext2D, x: number, y: number, r: number, rot: number) {
+  for (let i = 0; i <= 6; i++) {
+    const a = -Math.PI / 2 + rot + (i / 6) * Math.PI * 2;
+    const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+    if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+  }
+  g.closePath();
 }
