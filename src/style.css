@@ -72,33 +72,28 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .streak-hud .st-fx svg { display: block; width: 100%; height: 100%; fill: #fff; filter: drop-shadow(0 0 3px var(--c)) drop-shadow(0 1px 2px rgba(0,0,0,0.9)); }
 .streak-hud .st-arrow-shot { bottom: 0; width: calc(14px * var(--hs, 1)); height: calc(19px * var(--hs, 1)); animation: st-shoot 0.7s cubic-bezier(0.15, 0.7, 0.4, 1) both; }
 @keyframes st-shoot { 0% { transform: translateY(14px) scaleY(1.6); opacity: 0; } 15% { opacity: 1; } 60% { opacity: 1; } 100% { transform: translateY(-30px) scaleY(1); opacity: 0; } }
-/* Glitch (yusef 2026-12-05, every tier): two offset copies of the words (red and cyan) flick in as thin
-   slices for a few frames, a hard burst on the level up, then short crisp blips. Hard steps, no blur. */
+/* Glitch (yusef 2026-12-05, every tier; "a horizontal glitchy thing", a scrambled-sprite feel): for a few
+   frames the words are cut into horizontal bands shoved sideways by different amounts (some stretched),
+   with solid blocks of the tag's colour flicking in, then they snap back. A hard burst on the level up and
+   two short blips while the tag is up. Hard steps only. The bands are built in streakHud.ts. */
 .streak-hud .st-win > span:not(.st-old) { position: relative; }
-.streak-hud .st-win > span:not(.st-old)::before, .streak-hud .st-win > span:not(.st-old)::after {
-  content: attr(data-text); position: absolute; left: 0; top: 0; width: 100%; box-sizing: border-box; padding: inherit; text-shadow: none; pointer-events: none; clip-path: inset(50% 0 50% 0); }
-.streak-hud .st-win > span:not(.st-old)::before { color: #ff2a3a; }
-.streak-hud .st-win > span.glitch::before { animation: st-glitch-a 2s steps(1, end) both; }
-.streak-hud .st-win > span:not(.st-old)::after { color: #3af0ff; }
-.streak-hud .st-win > span.glitch::after { animation: st-glitch-b 2s steps(1, end) both; }
-.streak-hud .st-win > span:not(.st-old) { animation-name: st-glitch-shake; animation-duration: 2s; animation-timing-function: steps(1, end); animation-fill-mode: both; }
-.streak-hud .st-win.reeling > span:not(.st-old) { animation: st-reel-in 0.45s cubic-bezier(0.25, 1.35, 0.45, 1) both, st-glitch-shake 2s steps(1, end) both; }
-@keyframes st-glitch-a {
-  0% { clip-path: inset(10% 0 55% 0); transform: translate(-3px, 0); } 3% { clip-path: inset(60% 0 8% 0); transform: translate(3px, 0); }
-  6% { clip-path: inset(30% 0 40% 0); transform: translate(-2px, 0); } 9% { clip-path: inset(75% 0 2% 0); transform: translate(2px, 0); }
-  12% { clip-path: inset(50% 0 50% 0); transform: none; }
-  40% { clip-path: inset(20% 0 62% 0); transform: translate(-2px, 0); } 42% { clip-path: inset(50% 0 50% 0); transform: none; }
-  71% { clip-path: inset(66% 0 12% 0); transform: translate(2px, 0); } 73% { clip-path: inset(5% 0 80% 0); transform: translate(-1px, 0); } 75% { clip-path: inset(50% 0 50% 0); transform: none; } }
-@keyframes st-glitch-b {
-  0% { clip-path: inset(55% 0 15% 0); transform: translate(3px, 0); } 3% { clip-path: inset(5% 0 70% 0); transform: translate(-3px, 0); }
-  6% { clip-path: inset(40% 0 30% 0); transform: translate(2px, 0); } 9% { clip-path: inset(12% 0 64% 0); transform: translate(-2px, 0); }
-  12% { clip-path: inset(50% 0 50% 0); transform: none; }
-  40% { clip-path: inset(58% 0 20% 0); transform: translate(2px, 0); } 42% { clip-path: inset(50% 0 50% 0); transform: none; }
-  71% { clip-path: inset(25% 0 55% 0); transform: translate(-2px, 0); } 73% { clip-path: inset(70% 0 8% 0); transform: translate(1px, 0); } 75% { clip-path: inset(50% 0 50% 0); transform: none; } }
-.streak-hud .st-win.bump > span:not(.st-old) { animation: st-bump 0.35s ease-out, st-glitch-shake 2s steps(1, end) both; }
-.streak-hud[data-anim='off'] .st-win > span:not(.st-old), .streak-hud[data-anim='off'] .st-win > span::before, .streak-hud[data-anim='off'] .st-win > span::after { animation: none; }
-@keyframes st-glitch-shake { 0% { transform: translate(1px, 0) skewX(-6deg); } 3% { transform: translate(-1px, 0); } 6% { transform: translate(1px, 0) skewX(4deg); } 9% { transform: none; }
-  40% { transform: translate(-1px, 0); } 42% { transform: none; } 71% { transform: translate(1px, 0) skewX(-3deg); } 73% { transform: none; } }
+.streak-hud .st-win > span.glitch { animation-name: st-gl-hide; animation-duration: 2s; animation-timing-function: steps(1, end); animation-fill-mode: both; }
+.streak-hud .st-win.reeling > span.glitch { animation: st-reel-in 0.45s cubic-bezier(0.25, 1.35, 0.45, 1) both, st-gl-hide 2s steps(1, end) both; }
+.streak-hud .st-win.bump > span.glitch { animation: st-bump 0.35s ease-out, st-gl-hide 2s steps(1, end) both; }
+.streak-hud .st-gl { position: absolute; inset: 0; pointer-events: none; }
+.streak-hud .st-gl > span { position: absolute; left: 0; top: 0; width: 100%; box-sizing: border-box; opacity: 0; transform-origin: 50% 50%;
+  animation: st-gl-band 2s steps(1, end) both; }
+.streak-hud .st-gl > i { position: absolute; display: block; background: var(--c); box-shadow: 0 0 6px var(--c); opacity: 0; animation: st-gl-block 2s steps(1, end) both; }
+@keyframes st-gl-hide { 0% { opacity: 0; } 12% { opacity: 1; } 40% { opacity: 0; } 43% { opacity: 1; } 71% { opacity: 0; } 75% { opacity: 1; } }
+@keyframes st-gl-band {
+  0% { opacity: 1; transform: translateX(var(--ga)) scaleX(var(--gs)); } 3% { opacity: 1; transform: translateX(var(--gb)); }
+  6% { opacity: 1; transform: translateX(var(--gc)) scaleX(var(--gs)); } 9% { opacity: 1; transform: translateX(calc(var(--ga) * -0.5)); }
+  12% { opacity: 0; transform: none; }
+  40% { opacity: 1; transform: translateX(var(--gb)); } 43% { opacity: 0; transform: none; }
+  71% { opacity: 1; transform: translateX(var(--gc)); } 73% { opacity: 1; transform: translateX(calc(var(--gb) * -0.6)) scaleX(var(--gs)); } 75% { opacity: 0; transform: none; } }
+@keyframes st-gl-block { 0% { opacity: 1; } 3% { opacity: 0; } 6% { opacity: 1; transform: translateX(var(--ga)); } 9% { opacity: 0; }
+  40% { opacity: 1; } 43% { opacity: 0; } 71% { opacity: 0; } 73% { opacity: 1; transform: translateX(var(--ga)); } 75% { opacity: 0; } }
+.streak-hud[data-anim='off'] .st-gl { display: none; }
 /* Rising arrows: chevrons keep floating up out of the tag. */
 .streak-hud .st-chev-rise { bottom: 70%; width: calc(14px * var(--hs, 1)); height: calc(9px * var(--hs, 1)); margin-left: -7px; animation: st-rise 0.9s ease-out both; }
 @keyframes st-rise { 0% { transform: translateY(6px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-30px); opacity: 0; } }
