@@ -1764,6 +1764,7 @@ function frameBody(now: number) {
     renderer.fpsPlayer = mode === 'practice' && !BOT ? 0 : null; // FPS Railgun: practice only
     renderer.viewer = BOT ? null : mode === 'online' && session ? session.local : 0; // brush hides others from this player
     renderer.render(s, p, Math.min(1, acc / TICK), dt, state.hitstop > 0);
+    if (s.horde && !BOT) sfx.moans(s.horde.z, s.phase === 'playing' ? dt : 0, audioView()); // the Manor's zombies groan as they shamble
     const toScreen = (x: number, y: number, z: number) => renderer.worldToScreen(x, y, z);
     const me = mode === 'online' && session ? session.local : 0;
     hud.update(s, toScreen, labels, BOT ? null : me, renderer.hiddenInBrush);
