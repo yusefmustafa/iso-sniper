@@ -7,3 +7,4 @@ config.aimInTime = 0;
 // tests/startShield.test.ts covers it on its own config.
 config.startShieldTime = 0;
 config.countdownMove = 0; // and the 3-2-1 freeze (tests/startShield.test.ts covers moving in it)
+config.respawnShieldMin = 0; // and any shot ending the respawn shield at once (tests/startShield.test.ts covers the 1 s minimum)

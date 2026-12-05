@@ -1,17 +1,18 @@
-// Usage: tools/spawn-deaths/run.sh (runs this per map in parallel). Env: MAPS, PLAYERS (2,4,6), SEEDS, CFG (JSON config overrides), OUT.
-// Headless: bots play single Blitz games per map; log deaths by time since respawn and cause.
+// Usage: tools/spawn-deaths/run.sh (runs this per map in parallel). Env: MAPS, PLAYERS (2,4), SEEDS, LEVEL (hard), CFG (JSON config overrides), OUT.
+// Headless: bots play single Blitz games per map; logs deaths by time since respawn and cause, kills at GO, no-sight time.
+import { writeFileSync } from 'fs';
 import { config as base, type Config } from '../../src/config';
-import { BotBrain } from '../../src/bot/brain';
+import { BotBrain, type BotLevel } from '../../src/bot/brain';
 import { rayToWorld } from '../../src/sim/arena';
 import { createGame, step } from '../../src/sim/sim';
 import { MAP_IDS } from '../../src/sim/types';
 import type { GameState } from '../../src/sim/types';
 
-const maps = (process.env.MAPS ?? MAP_IDS.filter((m) => !['heist', 'highway'].includes(m)).join(',')).split(',');
-const counts = (process.env.PLAYERS ?? '2,4,6').split(',').map(Number);
+const maps = (process.env.MAPS ?? MAP_IDS.join(',')).split(',');
+const counts = (process.env.PLAYERS ?? '2,4').split(',').map(Number);
 const seeds = Number(process.env.SEEDS ?? 12);
-const cfgOver = JSON.parse(process.env.CFG?.trim() || '{}');
-const cfg = { ...base, ...cfgOver } as Config;
+const level = (process.env.LEVEL ?? 'hard') as BotLevel;
+const cfg = { ...base, ...JSON.parse(process.env.CFG?.trim() || '{}') } as Config;
 const T = cfg.tickRate;
 
 function los(g: GameState, ax: number, az: number, bx: number, bz: number) {
@@ -19,58 +20,42 @@ function los(g: GameState, ax: number, az: number, bx: number, bz: number) {
   if (d < 1e-6) return true;
   return rayToWorld(g.arena, ax, az, dx / d, dz / d, d) >= d - 0.05;
 }
-type Death = { map: string; n: number; since: number; cause: string; seenAtSpawn: boolean; distAtSpawn: number; shotFirst: boolean };
-const deaths: Death[] = []; const starts: number[] = []; let games = 0;
-let respawns = 0; const respByKey: Record<string, number> = {};
+type Death = { map: string; n: number; since: number | null; life: number; first: boolean; cause: string; shotFirst: boolean };
+const deaths: Death[] = [];
+const games: { map: string; n: number; firstKill: number; aliveSamples: number; noSight: number }[] = [];
 for (const map of maps) for (const n of counts) for (let s = 0; s < seeds; s++) {
-  games++; if (games % 10 === 0) console.error(map, n, s);
   const g = createGame({ seed: 1000 + s * 7919 + n, players: n, rules: { mode: 'blitz', hp: 3, minutes: 1.25, map } as any }, cfg);
-  const bots = Array.from({ length: n }, () => new BotBrain('hard' as any));
-  const lastSpawn = Array(n).fill(-1e9); const spawnInfo: any[] = Array(n).fill(null); const shot = Array(n).fill(false);
-  let started = false; let goTick = -1;
+  const bots = Array.from({ length: n }, () => new BotBrain(level));
+  const lifeStart = Array(n).fill(-1), lastSpawn = Array(n).fill(-1), shot = Array(n).fill(false);
+  let goTick = -1; const rec = { map, n, firstKill: -1, aliveSamples: 0, noSight: 0 };
   for (let t = 0; t < T * 200; t++) {
-    const cmds = bots.map((b, i) => b.think(g, i, cfg));
-    step(g, cmds, cfg);
-    if (g.phase === 'playing' && !started) { started = true; goTick = g.tick; }
-    if (started && g.phase !== 'playing' && g.phase !== 'countdown') break;
-    for (const e of g.events as any[]) {
-      if (e.type === 'respawn') {
-        const p = g.players[e.player]; lastSpawn[e.player] = g.tick; shot[e.player] = false; respawns++;
-        const k = `${map}/${n}`; respByKey[k] = (respByKey[k] ?? 0) + 1;
-        const en = g.players.filter((q) => q.id !== p.id && q.hp > 0);
-        spawnInfo[e.player] = { seen: en.some((q) => los(g, q.x, q.z, p.x, p.z)), dist: Math.min(...en.map((q) => Math.hypot(q.x - p.x, q.z - p.z))) };
-      }
-      if (e.type === 'shot' && g.tick - lastSpawn[e.player] < 5 * T) shot[e.player] = true;
+    step(g, bots.map((b, i) => b.think(g, i, cfg)), cfg);
+    if (g.phase === 'playing' && goTick < 0) { goTick = g.tick; lifeStart.fill(g.tick); }
+    if (goTick >= 0 && g.phase !== 'playing' && g.phase !== 'countdown') break;
+    if (goTick >= 0 && t % 6 === 0) for (const p of g.players) {
+      if (p.hp <= 0) continue;
+      rec.aliveSamples++;
+      if (!g.players.some((q) => q.id !== p.id && q.hp > 0 && los(g, p.x, p.z, q.x, q.z))) rec.noSight++;
     }
-    for (const e of g.events as any[]) {
+    const ev = g.events as any[];
+    for (const e of ev) {
+      if (e.type === 'respawn') { lastSpawn[e.player] = lifeStart[e.player] = g.tick; shot[e.player] = false; }
+      if (e.type === 'shot' && lastSpawn[e.player] >= 0 && g.tick - lastSpawn[e.player] < 5 * T) shot[e.player] = true;
+    }
+    for (const e of ev) {
       if (e.type !== 'eliminated') continue;
-      const v = e.player; const since = (g.tick - lastSpawn[v]) / T;
-      if (lastSpawn[v] < 0) { starts.push((g.tick - goTick) / T); continue; } // first life of the game
+      const v = e.player;
+      if (rec.firstKill < 0) rec.firstKill = (g.tick - goTick) / T;
       let cause = 'shot';
-      const ev = g.events as any[];
       if (e.by === v) cause = 'env:' + (e.cause ?? '?');
       else if (ev.some((x) => x.type === 'blast' && x.hits.includes(v))) cause = 'grenade';
       else if (ev.some((x) => x.type === 'stormStrike' && x.hits.includes(v))) cause = 'lightning';
       else if (ev.some((x) => x.type === 'tripped' && x.player === v)) cause = 'tripwire';
-      else if (ev.some((x) => x.type === 'railBurn' && x.player === v)) cause = 'railTrail';
-      else { const sh = ev.find((x) => x.type === 'shot' && x.hits?.includes(v)); if (sh?.railshot) cause = 'railgun'; }
-      deaths.push({ map, n, since, cause, seenAtSpawn: spawnInfo[v]?.seen, distAtSpawn: spawnInfo[v]?.dist, shotFirst: shot[v] });
+      const first = lastSpawn[v] < 0;
+      deaths.push({ map, n, since: first ? null : (g.tick - lastSpawn[v]) / T, life: (g.tick - lifeStart[v]) / T, first, cause, shotFirst: shot[v] });
     }
   }
+  games.push(rec);
 }
-const W = [2, 3.5, 5];
-const fmt = (x: number) => (100 * x).toFixed(1) + '%';
-const row = (label: string, ds: Death[], r: number) => `${label.padEnd(16)} resp ${String(r).padStart(5)} deaths ${String(ds.length).padStart(5)}  ` + W.map((w) => `<${w}s ${fmt(ds.filter((d) => d.since < w).length / Math.max(1, r))}`).join('  ');
-console.log(row('ALL', deaths, respawns));
-for (const n of counts) console.log(row(`${n}p`, deaths.filter((d) => d.n === n), Object.entries(respByKey).filter(([k]) => k.endsWith('/' + n)).reduce((a, [, v]) => a + v, 0)));
-for (const m of maps) console.log(row(m, deaths.filter((d) => d.map === m), Object.entries(respByKey).filter(([k]) => k.startsWith(m + '/')).reduce((a, [, v]) => a + v, 0)));
-const early = deaths.filter((d) => d.since < 3.5);
-const by: Record<string, number> = {}; for (const d of early) by[d.cause] = (by[d.cause] ?? 0) + 1;
-console.log('causes <3.5s:', JSON.stringify(by));
-console.log('<3.5s: seen at spawn', early.filter((d) => d.seenAtSpawn).length, '/', early.length, ' victim shot first', early.filter((d) => d.shotFirst).length, ' median dist', early.map((d) => d.distAtSpawn).sort((a, b) => a - b)[early.length >> 1]?.toFixed(1));
-const hist: number[] = Array(10).fill(0); for (const d of deaths) if (d.since < 5) hist[Math.floor(d.since * 2)]++;
-console.log('hist (0.5s bins to 5s):', hist.join(' '));
-
-console.log('games', games, 'start deaths (first life) <1s', starts.filter((x) => x < 1).length, '<2s', starts.filter((x) => x < 2).length, '<3s', starts.filter((x) => x < 3).length, 'per game');
-import { writeFileSync } from 'fs';
-if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ deaths, starts, games, respByKey, respawns }));
+if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify({ deaths, games }));
+else console.log(JSON.stringify({ deaths: deaths.length, games: games.length }));

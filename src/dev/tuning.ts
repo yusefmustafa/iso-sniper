@@ -13,9 +13,9 @@ export function createTuningPanel(locked: () => boolean = () => false) {
       'phaseCharges', 'phaseDistance', 'phaseSlide', 'phaseTime', 'phaseCooldown', 'railshotShots', 'railshotBeamRadius', 'railTrailTime', 'grenadeShots', 'grenadeRadius', 'grenadeMinRange', 'grenadeRange', 'grenadeFlightTime', 'grenadeFlightPerMeter', 'grenadeBoltTime', 'grenadeKnockback',
       'ricochetShots', 'ricochetBounces', 'tripwireShots', 'shieldHits', 'shieldKnockback', 'tripwireSpeed', 'tripwireLifetime', 'tripwireSnap', 'tripwireMax'],
     'Hot streak': ['hotStreak', 'hotKills1', 'hotKills2', 'hotKills3', 'hotSpeed', 'hotRoll', 'hotReload', 'hotDash', 'hotStorm', 'stormFirst', 'stormInterval', 'stormJitter', 'stormDouble', 'stormWarn', 'stormMin', 'stormSpread', 'stormScatter', 'stormRadius', 'stormKnock'],
-    Match: ['maxHp', 'chargedDamage', 'roundsToWin', 'respawnTime', 'respawnInvulnTime', 'startShieldTime', 'countdownMove'],
+    Match: ['maxHp', 'chargedDamage', 'roundsToWin', 'respawnTime', 'respawnInvulnTime', 'startShieldTime', 'countdownMove', 'respawnShieldMin', 'respawnMiddle'],
   };
-  const ints = new Set(['rollStale', 'rollStaleMax', 'sprintHipfire', 'countdownMove', 'hotDash', 'hotStorm', 'hotStreak', 'hotKills1', 'hotKills2', 'hotKills3', 'hipBloom', 'powerups', 'phaseCharges', 'pickupMax', 'zombieDropDry', 'railshotShots', 'grenadeShots', 'ricochetShots', 'ricochetBounces', 'tripwireShots', 'shieldHits', 'tripwireSnap', 'tripwireMax', 'rollTowardCursor', 'chargedPierce', 'hitstopFrames', 'chargedHitstopFrames', 'maxHp', 'chargedDamage', 'roundsToWin']);
+  const ints = new Set(['rollStale', 'rollStaleMax', 'sprintHipfire', 'countdownMove', 'respawnMiddle', 'hotDash', 'hotStorm', 'hotStreak', 'hotKills1', 'hotKills2', 'hotKills3', 'hipBloom', 'powerups', 'phaseCharges', 'pickupMax', 'zombieDropDry', 'railshotShots', 'grenadeShots', 'ricochetShots', 'ricochetBounces', 'tripwireShots', 'shieldHits', 'tripwireSnap', 'tripwireMax', 'rollTowardCursor', 'chargedPierce', 'hitstopFrames', 'chargedHitstopFrames', 'maxHp', 'chargedDamage', 'roundsToWin']);
   for (const [name, keys] of Object.entries(groups)) {
     const f = gui.addFolder(name);
     for (const k of keys) {

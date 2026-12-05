@@ -627,7 +627,8 @@ const TRAIN: MapDef = {
   openEdges: true,
   duel: [{ x: -16.6, z: -5.4, aim: 0 }, { x: 16.6, z: 5.4, aim: Math.PI }],
   corners: [{ x: -5.2, z: 3.3 }, { x: 5.2, z: -3.3 }, { x: 16.6, z: -5.7 }, { x: -16.6, z: 5.7 }], // hidden from each other at the start (2026-12-01)
-  respawns: symPts([{ x: -16.6, z: -5.4 }, { x: 16.6, z: -5.4 }, { x: -10.2, z: -2.6 }, { x: -4.6, z: -6.2 }, { x: 1.1, z: -2.6 }, { x: 9.6, z: -6.2 }, { x: 5, z: -4.4 }]),
+  // One end spot on each side moved into cover (design review 2026-12-05: most spawn deaths in 4p): 16.6,-5.4 -> 14.8,-5, seen from 14% of the floor (was 25%).
+  respawns: symPts([{ x: -16.6, z: -5.4 }, { x: 14.8, z: -5 }, { x: -10.2, z: -2.6 }, { x: -4.6, z: -6.2 }, { x: 1.1, z: -2.6 }, { x: 9.6, z: -6.2 }, { x: 5, z: -4.4 }]),
   powerSpots: symPts([{ x: 0, z: 0 }, { x: -7.2, z: -2.4 }, { x: 15, z: -2.6 }]),
   practice: { x: -9.6, z: 4.4 },
 };
@@ -899,7 +900,8 @@ const POOL: MapDef = {
   movers: poolMovers,
   duel: duelAt(16),
   corners: [{ x: -18, z: -5 }, { x: 18, z: 5 }, { x: 2.5, z: -5.2 }, { x: -2.5, z: 5.2 }], // an open table: one pair can see each other (the resting balls hide more)
-  respawns: symPts([{ x: -16, z: 0 }, { x: -18, z: -5 }, { x: -13, z: 2.5 }, { x: -9, z: -5 }, { x: -0.5, z: -4.5 }, { x: 2.5, z: -5.2 }]),
+  // -16,0 (open felt, seen from 56% of the floor) moved behind the chalk cube to -12.6,-1.5 (22%), design review 2026-12-05.
+  respawns: symPts([{ x: -12.6, z: -1.5 }, { x: -18, z: -5 }, { x: -13, z: 2.5 }, { x: -9, z: -5 }, { x: -0.5, z: -4.5 }, { x: 2.5, z: -5.2 }]),
   powerSpots: symPts([{ x: 1.5, z: -3.5 }, { x: -12, z: -6 }]),
   practice: { x: -14, z: 3 },
 };
