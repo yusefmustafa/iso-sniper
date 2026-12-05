@@ -974,7 +974,7 @@ export class Hud {
     if (done) {
       actions = `<div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>`;
     } else {
-      actions = `<div class="actions"><button data-id="next" class="primary">Vote for the next map</button></div>`;
+      actions = ''; // the vote opens by itself after the countdown (yusef: no button)
     }
     const eyebrow = done ? `BLITZ OVER · FIRST TO ${need} · ${sr.winners.length} GAMES` : `GAME ${sr.game + 1} · ${escapeHtml(mapName(sr.maps[sr.game]).toUpperCase())} · FIRST TO ${need} WINS`;
     const head = tied ? 'IT\'S A DRAW' : (done ? `${whoUpper(winner)} ${wins(winner)}!` : `${whoUpper(winner)} ${wins(winner)} GAME ${sr.game + 1}`);
