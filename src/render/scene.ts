@@ -1004,7 +1004,7 @@ export class GameRenderer {
       top: p.stance === 'kneel' ? BODY_TOP.kneel : p.stance === 'roll' ? BODY_TOP.roll : BODY_TOP.stand,
     }));
     this.updateHitDiscs(state, positions);
-    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })), state.beast, state.horde, state.arena.movers);
+    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })), state.beast, state.horde, state.arena.movers, state.tornado, state.arena);
     if (this.theme) this.trauma = Math.max(this.trauma, this.theme.rumble());
     const lit = this.theme?.lighting();
     if (lit && this.theme) {
@@ -1372,5 +1372,6 @@ type CompileJob = { items: { obj: THREE.Object3D; see?: THREE.Material }[]; next
 const PINNED = new WeakSet<object>();
 
 function arenaKeyOf(a: Arena) {
-  return `${a.map ?? ''}:${a.width}x${a.depth}:${JSON.stringify(a.moverBase !== undefined ? a.boxes.slice(0, a.moverBase) : a.boxes)}:${a.table ? 'eight' : ''}`;
+  const boxes = a.rift ? a.rift.boxes : a.boxes; // the Old West tornado tearing it doesn't build a new map (its theme shows the tear)
+  return `${a.map ?? ''}:${a.width}x${a.depth}:${JSON.stringify(a.moverBase !== undefined ? boxes.slice(0, a.moverBase) : boxes)}:${a.table ? 'eight' : ''}`;
 }

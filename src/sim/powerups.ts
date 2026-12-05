@@ -2,6 +2,7 @@ import type { Config } from '../config';
 import { dcos, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { liveHoles, onFloor } from './arena';
+import { riftLine, riftSide } from './tornado';
 import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, powerupsOn, type Arena, type Box, type GameState, type Pickup, type PlayerState, type PowerupKind } from './types';
 
 /**
@@ -57,9 +58,13 @@ function clearOf(boxes: Box[], x: number, z: number, r: number): boolean {
  */
 export function phaseTarget(arena: Arena, x: number, z: number, dx: number, dz: number, dist: number, r: number) {
   const steps = Math.max(1, Math.ceil(dist / 0.1));
+  // The Old West tornado's chasm: a blink never takes you across it (yusef: "there is no way to cross over").
+  const rift = arena.rift ? riftLine(arena) : null;
+  const side = rift ? riftSide(rift, x, z) : 0;
   for (let i = steps; i > 0; i--) {
     const d = (dist * i) / steps;
     const tx = x + dx * d, tz = z + dz * d;
+    if (rift && riftSide(rift, tx, tz) !== side) continue;
     if (clearSpot(arena, tx, tz, r)) return { x: tx, z: tz };
   }
   return { x, z };

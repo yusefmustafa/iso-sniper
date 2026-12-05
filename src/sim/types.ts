@@ -281,13 +281,18 @@ export interface Arena {
   powerDrops?: boolean;
   /** The two fixed power-up pads (see MapDef.powerPads and padSpots in sim/powerups.ts). */
   powerPads?: { x: number; z: number }[];
+  /**
+   * The Old West tornado has torn this arena (sim/tornado.ts): how many slices of the chasm are
+   * open, and the cover, respawn points and drops it had before (to rebuild from, and for the renderer).
+   */
+  rift?: { stage: number; boxes: Box[]; respawns: { x: number; z: number }[]; holes?: Box[] };
 }
 
 /** 'vote': Blitz, before each game, everyone votes for its map (yusef 2026-12-05). */
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd' | 'vote';
 
 /** A mover's sound cues: the Highrise helicopter starting its fall, and hitting the pad. */
-export type MoverSound = 'bagWarn' | 'bagThrow' | 'bagBurst' | 'heliFall' | 'heliCrash' | 'hedgeWarn' | 'hedgeDown' | 'hedgeUp' | 'laserWarn' | 'laserOn' | 'laserOff' | 'laserZap' | 'carPass' | 'truckPass' | 'trainPass' | 'boatHorn';
+export type MoverSound = 'bagWarn' | 'bagThrow' | 'bagBurst' | 'heliFall' | 'heliCrash' | 'hedgeWarn' | 'hedgeDown' | 'hedgeUp' | 'laserWarn' | 'laserOn' | 'laserOff' | 'laserZap' | 'carPass' | 'truckPass' | 'trainPass' | 'boatHorn' | 'tornadoWarn' | 'tornadoTouch' | 'tornadoLift';
 
 export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
@@ -566,6 +571,7 @@ export interface GameState {
   strikes?: Strike[]; // lightning strikes called and waiting to hit (hot streak tier 3)
   beast?: BeastState; // the Lab's creature (sim/beast.ts), on that map only
   horde?: HordeState; // the Haunted Manor's zombies (sim/zombies.ts), on that map only
+  tornado?: { at: number }; // the Old West tornado (sim/tornado.ts): the tick its warning starts; set on the first tick played there, never edited
   waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;
