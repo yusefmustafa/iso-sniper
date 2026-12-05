@@ -29,9 +29,12 @@ const INSTRUMENT = () => {
   const Orig = window.RTCPeerConnection;
   window.RTCPeerConnection = function (...a) {
     const pc = new Orig(...a);
-    const rec = { created: performance.now(), states: [], local: {}, servers: (a[0]?.iceServers || []).map((s) => [].concat(s.urls).join(' ')) };
+    const rec = { created: performance.now(), states: [], local: {}, remote: {}, servers: (a[0]?.iceServers || []).map((s) => [].concat(s.urls).join(' ')) };
     log.pcs.push(rec);
     pc.addEventListener('icecandidate', (e) => { if (e.candidate?.type) rec.local[e.candidate.type] = (rec.local[e.candidate.type] || 0) + 1; });
+    const add = pc.addIceCandidate.bind(pc);
+    pc.addIceCandidate = (c, ...rest) => { const t = / typ (\w+)/.exec(c?.candidate || '')?.[1]; if (t) rec.remote[t] = (rec.remote[t] || 0) + 1; return add(c, ...rest); };
+    pc.addEventListener('icegatheringstatechange', () => rec.states.push(`gather-${pc.iceGatheringState}@${Math.round(performance.now() - rec.created)}`));
     pc.addEventListener('iceconnectionstatechange', () => rec.states.push(`${pc.iceConnectionState}@${Math.round(performance.now() - rec.created)}`));
     rec.pc = pc;
     return pc;
@@ -49,7 +52,7 @@ const paths = (page) => page.evaluate(async () => {
       stats.forEach((r) => { if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) pair ??= r; });
       if (pair) pair = `${stats.get(pair.localCandidateId)?.candidateType}->${stats.get(pair.remoteCandidateId)?.candidateType}`;
     } catch {}
-    out.push({ states: rec.states.join(' '), local: rec.local, pair, servers: rec.servers.length });
+    out.push({ states: rec.states.join(' '), local: rec.local, remote: rec.remote, pair, servers: rec.servers.length });
   }
   return out;
 }).catch(() => []);
@@ -111,6 +114,7 @@ async function guest(browser, room) {
   }
   await browser.close();
   fs.writeFileSync('join-probe.json', JSON.stringify(results, null, 1));
+  for (const r of results) for (const p of [...r.rtc, ...(r.hostRtc ?? [])]) console.log(`rtc ${r.label}: pair ${p.pair} | local ${JSON.stringify(p.local)} remote ${JSON.stringify(p.remote)} | ${p.states}`);
   const lines = results.filter((r) => !r.host).map((r) => `| ${r.label} | ${r.room} | ${r.ok ? `yes, ${(r.ms / 1000).toFixed(1)} s` : '**NO**'} | ${r.rtc.map((p) => p.pair || p.states || '-').join(', ')} | ${r.ok ? '' : (r.last?.message || r.last?.status || r.last?.kind || '')} |`);
   if (lines.length) {
     const table = ['| who | room | joined | ICE pair / states | what the game said |', '|---|---|---|---|---|', ...lines].join('\n');
