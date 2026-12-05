@@ -53,7 +53,7 @@ export const config = {
   kneelWindow: 0.25, // unused since the default Rail Shot was removed (2026-11-30)
 
   // Shooting
-  hipSpreadDeg: 12.9, // full spread width of a hip shot (the cone or crosshair shows it). Was 8 until 2026-11-29, 12 until 2026-12-02 (yusef: 7.5% less accurate). With hipBloom, the width while walking
+  hipSpreadDeg: 10, // full spread width of a hip shot (the cone or crosshair shows it). Was 8 until 2026-11-29, 12 until 2026-12-02 (yusef: 7.5% less accurate), 12.9 until 2026-12-05 (yusef: tighten to 10, reload unchanged). With hipBloom, the width while walking
   hipBloom: 0, // 1 = movement bloom (tried on by default 2026-12-02, yusef found it annoying, now off): hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting/rolling
   hipSpreadStillDeg: 12, // hipBloom: spread when standing still (yusef 2026-12-02: never tighter than the old fixed 12)
   hipSpreadSprintDeg: 20, // hipBloom: spread at full sprint speed, while sprinting and while rolling
@@ -72,6 +72,7 @@ export const config = {
   // Hit feel
   hitstopFrames: 4,
   chargedHitstopFrames: 8,
+  killHitstopFrames: 8, // a kill freezes the world this many ticks (a plain hit: hitstopFrames). Was 4, like a hit, until 2026-12-05
   knockback: 1.5, // meters of push on hit
   hitStunTime: 0.25, // after being hit: no move, shoot or roll
   invulnTime: 2.25, // (was 3 until 2026-11-28) after being hit: can't take damage (blinks white)

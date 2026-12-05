@@ -233,7 +233,9 @@ let state: GameState = createGame(); // rendered behind the lobby
 /** Dev only: scripted inputs for practice targets (by slot), for recording clips. */
 const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
 const devFireAims: number[] = [];
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), tutorialNext: () => tutorial?.skipStep(), touch, kbm, get tutorial() { return tutorial; },
+/** Dev builds: every practice shot of yours (tick, aimed, aim) for the stress tools (tools/touch-sprint-aim-stress.cjs). */
+const devShots: { tick: number; aimed: boolean; aim: number; t: number; lockErr: number | null }[] = [];
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, shots: devShots, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), tutorialNext: () => tutorial?.skipStep(), touch, kbm, get tutorial() { return tutorial; },
   /** tools/render-perf.cjs: add practice bots (spread round the arena) for render measurements. */
   spawnBots: (n: number) => { for (let i = 0; i < n; i++) { const sp = state.arena.spawns[(i + 1) % state.arena.spawns.length]; aimPoint = { x: sp.x, z: sp.z }; spawnTarget(true); } },
   /** tools/map-thumbs.cjs: the map with nobody on it, the camera on its middle. */
@@ -1634,6 +1636,11 @@ function tick() {
     if (ad < 2.5) aimPoint = ad > 0.01 ? { x: me.x + (ax / ad) * 2.5, z: me.z + (az / ad) * 2.5 } : { x: me.x + Math.cos(me.aim) * 2.5, z: me.z + Math.sin(me.aim) * 2.5 };
     if (import.meta.env.DEV && cmd.fire) devFireAims.push(cmd.aim); // stress tools read the aim each press went out with
     step(state, state.players.map((_, i) => (i === 0 ? cmd : sandboxCommand(i))));
+    if (import.meta.env.DEV) for (const e of state.events) if (e.type === 'shot' && e.player === 0) {
+      const lt = lockHook.lock.target, q = lt !== null ? state.players[lt] : undefined, m = state.players[0];
+      const lockErr = q ? Math.atan2(Math.sin(m.aim - aimThrough(m.x, m.z, q.x, q.z)), Math.cos(m.aim - aimThrough(m.x, m.z, q.x, q.z))) : null;
+      devShots.push({ tick: state.tick, aimed: e.aimed, aim: m.aim, t: performance.now(), lockErr });
+    }
     handleEvents(state.events);
     tutorial?.tick(state.players[0], cmd, state.events, 1 / config.tickRate);
     return;
@@ -1799,14 +1806,14 @@ function applyEmpoweredShot() {
 // Power-up F2 picks are game rules: practice uses them, and the host's copy of the config
 // (sent at match start) carries them to everyone. Set once per change so the ` panel can fine-tune.
 /** F2 "Spread grows with speed": still / walking / sprinting-rolling spread (degrees) and recovery (deg/s). */
-const HIP_SPREAD = 12.9; // constant hip spread with bloom off (yusef 2026-12-02: 7.5% less accurate than 12°)
+const HIP_SPREAD = 10; // constant hip spread with bloom off (12.9 from 2026-12-02; yusef 2026-12-05: tighten to 10°, reload unchanged)
 const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
   off: null, light: [12, 14, 17, 30], normal: [12, 15, 20, 20], strong: [12, 17, 24, 15],
 };
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.powerPads}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}|${settings.respawnShieldMin}|${settings.respawnMiddle}`;
+  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.killHitstop}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.powerPads}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}|${settings.respawnShieldMin}|${settings.respawnMiddle}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
@@ -1818,6 +1825,7 @@ function applyPowerupSettings() {
   else config.hipSpreadDeg = Number(settings.hipSpread) || HIP_SPREAD;
   config.adsSpeed = { '70': 3.3075, '55': 2.6, '50': 2.3625, '40': 1.89 }[settings.aimMoveSpeed] ?? 2.6; // Aim nerf 2026-12-05
   config.aimInTime = Number(settings.aimSettle) || 0;
+  config.killHitstopFrames = Number(settings.killHitstop) || 8; // kill freeze frames (2026-12-05)
   config.sprintHipfire = settings.sprintHipfire === 'on' ? 1 : 0;
   config.powerups = settings.powerups === 'on' ? 1 : 0;
   // Power-ups ~30% rarer since 2026-12-02 (yusef); 'old' keeps the earlier rate to compare.

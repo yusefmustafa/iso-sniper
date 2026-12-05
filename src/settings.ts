@@ -22,6 +22,8 @@ export interface Settings {
   aimSettle: '0' | '0.1' | '0.2' | '0.3';
   sprintHipfire: 'off' | 'on';
   hipSpread: '12.9' | '10' | '8';
+  killHitstop: '4' | '8' | '12';
+  killSound: 'punch' | 'old';
   /** 'cursor': the hip-fire cone ends at the cursor. 'full': it runs on to the first wall, as the bullet does. */
   coneLength: 'cursor' | 'full';
   /** With the full cone (which always runs to the arena edge): grey out the part behind cover, or color all of it. */
@@ -130,6 +132,7 @@ export interface Settings {
   reduceMotion: 'on' | 'off';
   /** 2: the phone default moved from 85% to 100% (a saved 85%, the old default, is moved up once). */
   sensV?: number;
+  hipV?: number; // 2 = the 12.9° -> 10° hip spread move (2026-12-05) has been applied
 }
 
 const KEY = 'snipefight:settings:v16'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail, v12 long-stride sprint, v13 full sprint, v14 faster roll cooldown, v15 faster touch Aim, v16 Raptor armor body)
@@ -146,7 +149,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '12.9', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -195,6 +198,11 @@ const clampSens = (v: unknown) => (typeof v === 'number' && isFinite(v) ? Math.m
 settings.aimSensitivity = clampSens(settings.aimSensitivity);
 // 2026-12-01 (yusef): phones default to 100% like everything else. A phone still on the old 85%
 // default moves up once; a sensitivity someone picked themselves stays.
+// 2026-12-05 (yusef): hip spread tightened to 10°. A dev build still on the old 12.9° default moves once.
+if (settings.hipV !== 2) {
+  if (settings.hipSpread === '12.9') settings.hipSpread = '10';
+  settings.hipV = 2;
+}
 if (settings.sensV !== 2) {
   if (isTouchDevice() && Math.abs(settings.aimSensitivity - 0.85) < 1e-6) settings.aimSensitivity = 1;
   settings.sensV = 2;
@@ -278,8 +286,18 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hipSpread', label: 'Hip spread', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). Full width of the hip spread when Spread grows with speed is off. 12.9° (default) lands about 1 in 3 perfect shots at 12 m; 10° about 43%; 8° about 54%.',
-    options: [{ value: '12.9', label: '12.9° (now)' }, { value: '10', label: '10°' }, { value: '8', label: '8°' }],
+    hint: 'Game rule (the host\'s pick applies online). Full width of the hip spread when Spread grows with speed is off. 10° (default since 2026-12-05) lands about 43% of perfect shots at 12 m; 12.9° (old) about 1 in 3; 8° about 54%. Reload is the same for all.',
+    options: [{ value: '12.9', label: '12.9° (old)' }, { value: '10', label: '10°' }, { value: '8', label: '8°' }],
+  },
+  {
+    key: 'killHitstop', label: 'Kill freeze', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). How long the whole game freezes on a kill, in 60 Hz frames. A hit that doesn\'t kill stays at 4. 4 = the old kill (same as a hit), 8 (default since 2026-12-05) = 0.13 s, 12 = 0.2 s.',
+    options: [{ value: '4', label: '4 (old)' }, { value: '8', label: '8' }, { value: '12', label: '12' }],
+  },
+  {
+    key: 'killSound', label: 'Kill sound', dev: true,
+    hint: 'What you hear when your shot kills. Punch (default since 2026-12-05) adds a short, heavy low thump on top of the hit tick and the explosion, no tone or chime. Old = the hit tick and explosion only.',
+    options: [{ value: 'punch', label: 'Punch' }, { value: 'old', label: 'Old' }],
   },
   {
     key: 'coneLength', label: 'Hip-fire cone', dev: true,

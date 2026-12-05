@@ -1,4 +1,5 @@
-import { emptyCommand, type Command } from '../sim/types';
+import { emptyCommand, type Command, type PlayerState } from '../sim/types';
+import { aimSettle } from '../sim/sim';
 import { PushHold } from '../render/stickAim';
 import { lockHook } from './lockOn';
 import { ScaledAim, aimSens } from './sensitivity';
@@ -46,6 +47,14 @@ export function aimAccelMult(speed: number, max: number) {
 
 interface Stick { id: number | null; ox: number; oy: number; x: number; y: number; moved: boolean }
 const stick = (): Stick => ({ id: null, ox: 0, oy: 0, x: 0, y: 0, moved: false });
+
+/** Safety cap, in ticks, on holding Aim for a lifted AIM shot (gun raise 0.2 s + settle up to 0.3 s is 30). */
+const AIM_SHOT_HOLD_MAX = 40;
+/** The local player's laser is up and settled, so an aimed shot goes out this tick. */
+function laserReady(p: Partial<PlayerState>) {
+  if (!p.ads || (p.gunRaiseTicks ?? 0) > 0) return false;
+  return aimSettle(p as PlayerState) >= 1;
+}
 
 /** A phone or tablet (a touch screen as the main pointer). `?touch` forces it on for testing. */
 export const isTouchDevice = () =>
@@ -96,6 +105,10 @@ export class TouchControls implements InputDevice {
   private shotQueued = false; // a shooting stick lifted: fire on the next tick
   private shotRoll = false; // ...still kneeling, if it was
   private shotAds = false; // ...with the laser, if it was ADS
+  // AIM lifted before its laser was ready (still rising after a sprint, or settling): the shot is an
+  // aimed one, so AIM stays held for the sim until the laser is ready and the shot goes (2026-12-05).
+  // Ticks left before giving up (a safety cap; it normally ends within the 0.4 s raise + settle).
+  private aimShotHold = 0;
   private adsFresh = false; // AIM just went down: start the laser in the hip spread next poll
   private adsOn = false; // AIM is held and its laser has started
   private adsMove = { x: 0, y: 0 }; // px the AIM thumb has moved since AIM went down
@@ -219,6 +232,7 @@ export class TouchControls implements InputDevice {
   releaseAll() {
     for (const s of [this.move, this.fire, this.ads]) s.id = null;
     this.rollHeld = this.rollLatched = this.shotQueued = this.rollTap = this.keepTap = false;
+    this.aimShotHold = 0;
     for (const drop of this.drops) drop();
     this.rollAt = -1e9;
     this.moveEl.classList.remove('on');
@@ -423,7 +437,7 @@ export class TouchControls implements InputDevice {
     // Lock-on (lockOn.ts): hip fire is always locked onto someone; the HIPFIRE stick only nudges
     // the lock onto whoever it points closest to. The laser is always aimed by hand (also on the
     // tick an AIM lift fires it).
-    const laser = adsDown || (this.shotQueued && this.shotAds);
+    const laser = adsDown || (this.shotQueued && this.shotAds) || this.aimShotHold > 0;
     const locked = lockHook.fn?.(playerPos, stickAim, laser, true) ?? null;
     if (locked !== null) { this.lastAim = locked; this.hasAimed = true; }
     // Once you've aimed, you keep facing that way (like a mouse cursor) instead of turning to where you walk.
@@ -431,12 +445,26 @@ export class TouchControls implements InputDevice {
     c.ads = adsDown;
     let aim = this.lastAim;
     let shotRoll = false;
+    const me = playerPos as Partial<PlayerState>;
+    if (this.aimShotHold > 0 && !adsDown) {
+      // Waiting on the laser for an AIM lift's shot (below): keep Aim held, aim where it was lifted.
+      // Let go once the laser is ready (this tick fires it), or if a hit knocked Aim down.
+      if (me.adsLock || (me.hp ?? 1) <= 0) this.aimShotHold = 0;
+      else {
+        c.aimActive = true; c.ads = true;
+        this.aimShotHold = laserReady(me) ? 0 : this.aimShotHold - 1;
+      }
+    } else if (adsDown) this.aimShotHold = 0;
     if (this.shotQueued) {
       // A shooting stick came up: one shot along the last aim (aimed if it was ADS).
       this.shotQueued = false;
       // Shot while holding ADS: the laser is knocked down until ADS is let go, and that lift doesn't shoot.
-      if (this.shotAds && (playerPos as { adsLock?: boolean }).adsLock) return this.finish(c, aim, inWindow);
+      if (this.shotAds && me.adsLock) return this.finish(c, aim, inWindow);
       c.aimActive = true; c.fire = true; c.ads = this.shotAds; shotRoll = this.shotRoll;
+      // AIM lifted before the laser was ready: the sim holds the click until it is (like a mouse click
+      // with Aim held), so keep Aim "held" until then instead of letting it fall to a hip shot.
+      // Not for the Rail Gun kneel or the grenade, which never settle.
+      if (this.shotAds && !this.shotRoll && !laserReady(me) && !(me.railshotShots! > 0) && !(me.fpsrailShots! > 0) && !(me.grenadeShots! > 0)) this.aimShotHold = AIM_SHOT_HOLD_MAX;
     }
     // Optional laser lean (F2, off by default): a hip shot spreads anyway.
     if (c.ads && this.assist) aim = this.assist(playerPos, aim);
