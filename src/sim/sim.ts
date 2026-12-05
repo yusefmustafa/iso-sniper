@@ -181,7 +181,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   state.events = [];
   state.tick++;
   updateMovers(state.arena, state.tick); // moving cover is where this tick puts it, on every peer
-  if (state.arena.rafts) carryRiders(state.arena, state.tick, state.players); // riders move with the Venice ferry
+  if (state.arena.rafts) { carryRiders(state.arena, state.tick, state.players); carryRiders(state.arena, state.tick, state.pickups); } // riders and power-ups move with the Venice ferry
 
   if (state.slowmoTicks > 0) state.slowmoTicks--;
 

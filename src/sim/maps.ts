@@ -1170,11 +1170,11 @@ const HEIST: MapDef = {
  * docks at either landing and ride it across (VENICE_FERRY). Turned 180 degrees about the middle.
  */
 export const VENICE = {
-  width: 40, depth: 26,
-  canal: 2.6, // half the Grand Canal's width (along x)
+  width: 40, depth: 28,
+  canal: 3.6, // half the Grand Canal's width (along x); wider since 2026-12-05 to give the ferry room
   rio: 1.8, // half the rio's width (along z)
-  bridgeX: 12, // the Grand Canal's bridges, at x = +-12
-  bridgeZ: 7.5, // the rio's bridges, at z = +-7.5
+  bridgeX: 14, // the Grand Canal's bridges, at x = +-14
+  bridgeZ: 8.5, // the rio's bridges, at z = +-8.5
   bridgeHalf: 1.5, // every bridge is 3 m wide
 };
 /** The bridges: walkable decks over the water. `along` is the way you walk over it. */
@@ -1193,7 +1193,10 @@ export const VENICE_BRIDGES: { x: number; z: number; w: number; d: number; along
  * A small felze (the gondola's black cabin) in the middle is cover that rides along; the deck
  * itself is floor, not cover. The gondola's tips stop just short of the bridges.
  */
-export const VENICE_FERRY = { dock: 6.6, wait: 180, cruise: 300, len: 5.6, beam: 3.6, pier: 2.6, cabin: { len: 2.4, wid: 1.2, h: 1.8 } };
+// 2026-12-05 (yusef: "make the boat a higher impact spot... maybe thinner but longer, you can make the
+// water bigger"): 10 m x 3 m (was 5.6 x 3.6) on a wider canal, and new power-ups go to its deck first
+// (MapDef.powerRaft) and ride along with it.
+export const VENICE_FERRY = { dock: 6.8, wait: 180, cruise: 300, len: 10, beam: 3.0, pier: 2.6, cabin: { len: 3.0, wid: 1.0, h: 1.8 } };
 const VF = VENICE_FERRY, VF_PERIOD = 2 * (VF.wait + VF.cruise);
 /** The fixed wooden docks, two at each landing (one from each bank), reaching from the bank to the moored boat's side. */
 export const VENICE_PIERS: Box[] = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => ({
@@ -1242,24 +1245,25 @@ const VENICE_MAP: MapDef = {
   id: 'venice', name: 'Venice', big: 1.2, width: VENICE.width, depth: VENICE.depth,
   boxes: sym([
     // The near-left campo: the winged lion, the Carnival mask stall, a stone bench, wine crates.
-    { x: -8, z: 6.2, w: 1.0, d: 1.0, h: 4.2, kind: 'column' },
-    { x: -14, z: 9.4, w: 2.8, d: 1.3, h: 2.3, kind: 'masks' },
-    { x: -16.2, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' }, // a stone bench block
-    { x: -4.6, z: 11.2, w: 1.6, d: 1.2, h: 1.6, kind: 'crates' },
+    { x: -8, z: 7.2, w: 1.0, d: 1.0, h: 4.2, kind: 'column' },
+    { x: -14, z: 10.4, w: 2.8, d: 1.3, h: 2.3, kind: 'masks' },
+    { x: -16.6, z: 4.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' }, // a stone bench block
+    { x: -4.6, z: 12.2, w: 1.6, d: 1.2, h: 1.6, kind: 'crates' },
     // The near-right campo: the well, a gelato cart, a fruit stall, the newsstand, a stone bench.
-    { x: 8.4, z: 8.2, w: 1.4, d: 1.4, h: 1.5, kind: 'well' },
-    { x: 15, z: 5.2, w: 2.0, d: 1.2, h: 2.0, kind: 'gelato' },
-    { x: 5, z: 11.2, w: 2.8, d: 1.3, h: 2.3, kind: 'stall' },
-    { x: 17.6, z: 11, w: 1.6, d: 1.6, h: 2.3, kind: 'kiosk' },
-    { x: 4.6, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
+    { x: 8.4, z: 9.2, w: 1.4, d: 1.4, h: 1.5, kind: 'well' },
+    { x: 17.4, z: 6.6, w: 2.0, d: 1.2, h: 2.0, kind: 'gelato' },
+    { x: 5, z: 12.2, w: 2.8, d: 1.3, h: 2.3, kind: 'stall' },
+    { x: 17.6, z: 12, w: 1.6, d: 1.6, h: 2.3, kind: 'kiosk' },
+    { x: 4.6, z: 4.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
   ]),
   holes: veniceWater,
   movers: [VENICE_FERRY_MOVER, VENICE_CABIN_MOVER],
-  duel: [{ x: -17, z: 7, aim: -0.39 }, { x: 17, z: -7, aim: Math.PI - 0.39 }],
-  corners: [{ x: -19, z: 12.2 }, { x: 19, z: -12.2 }, { x: 14, z: 11.5 }, { x: -14, z: -11.5 }], // out of each other's sight at the start
-  respawns: symPts([{ x: -17, z: 7 }, { x: -18.4, z: 12 }, { x: -11, z: 4.4 }, { x: -9.6, z: 11.6 }, { x: -4.2, z: 6.4 }, { x: 4.2, z: 7.4 }, { x: 11.4, z: 11.6 }, { x: 11.4, z: 4.6 }, { x: 18.4, z: 7.6 }]),
-  powerSpots: symPts([{ x: VENICE.bridgeX, z: 0 }, { x: 0, z: VENICE.bridgeZ }, { x: -11, z: 7.6 }, { x: 11.6, z: 8.2 }]),
-  practice: { x: -14, z: 6.2 },
+  powerRaft: true,
+  duel: [{ x: -17, z: 8, aim: -0.39 }, { x: 17, z: -8, aim: Math.PI - 0.39 }],
+  corners: [{ x: -19, z: 13.2 }, { x: 19, z: -13.2 }, { x: 14, z: 12.5 }, { x: -14, z: -12.5 }], // out of each other's sight at the start
+  respawns: symPts([{ x: -17, z: 8 }, { x: -18.4, z: 13 }, { x: -11, z: 5.4 }, { x: -9.6, z: 12.6 }, { x: -4.2, z: 7.4 }, { x: 4.2, z: 8.4 }, { x: 11.4, z: 12.6 }, { x: 11.4, z: 5.6 }, { x: 18.4, z: 9.2 }]),
+  powerSpots: symPts([{ x: VENICE.bridgeX, z: 0 }, { x: 0, z: VENICE.bridgeZ }, { x: -11, z: 8.6 }, { x: 11.6, z: 9.2 }]),
+  practice: { x: -14, z: 7.2 },
 };
 
 export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL, MANSION, GARDEN, HEIST, VENICE_MAP];

@@ -271,6 +271,8 @@ export interface Arena {
   openEdges?: boolean;
   /** A spot that gets each new power-up whenever it is free (see MapDef.powerFirst). */
   powerFirst?: { x: number; z: number };
+  /** New power-ups go to the raft's deck first (see MapDef.powerRaft). */
+  powerRaft?: boolean;
   /** Power-ups only drop from killed zombies, never spawn (see MapDef.powerDrops). */
   powerDrops?: boolean;
 }

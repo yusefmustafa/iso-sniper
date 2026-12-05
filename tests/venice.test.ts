@@ -22,7 +22,7 @@ describe('Venice', () => {
       const s = arena.width / VENICE.width;
       expect(new Set((arena.holes ?? []).map((h) => h.kind))).toEqual(new Set(['canal', 'rio']));
       // Step into the water and you end up on dry ground (the crossing's middle is too far from any bank to reach).
-      for (const [x, z] of [[-16, 0.5], [-5, -1], [5, 2], [16, -2], [0.5, -4], [-1, 4.5], [0, 11], [0, -11]]) {
+      for (const [x, z] of [[-16, 0.5], [-5, -1], [5, 2], [16, -2], [0.5, -5], [-1, 5.5], [0, 11], [0, -11]]) {
         const p = { x: x * s, z: z * s };
         resolveCircle(arena, p, R);
         expect(wet(arena, p.x, p.z), `${x},${z} -> ${p.x},${p.z}`).toBe(false);
@@ -54,10 +54,10 @@ describe('Venice', () => {
     // Wait for it to be docked at the near-left landing, then walk down the dock and aboard (beside the felze).
     while (moverPhase(g.arena.movers![0], g.tick + 1) !== 10) step(g, [emptyCommand(), emptyCommand()]);
     p.x = -F.dock; p.z = VENICE.canal + 1.2;
-    walk(40, 0, -1);
+    walk(70, 0, -1);
     expect(Math.abs(p.z)).toBeLessThan(F.beam / 2); // on the deck
-    // It pulls away: try to jump ship sideways, back toward the bank. The water holds you aboard.
-    while (moverPhase(g.arena.movers![0], g.tick + 1) < F.wait + 20) step(g, [emptyCommand(), emptyCommand()]);
+    // Once it has pulled clear of the dock, try to jump ship sideways, back toward the bank. The water holds you aboard.
+    while (moverPhase(g.arena.movers![0], g.tick + 1) < F.wait + 80) step(g, [emptyCommand(), emptyCommand()]);
     walk(60, 0, 1);
     expect(p.z).toBeLessThanOrEqual(F.beam / 2 + 1e-6);
     let wet = false;
@@ -76,6 +76,24 @@ describe('Venice', () => {
     p.x = F.dock;
     walk(60, 0, 1);
     expect(p.z).toBeGreaterThan(VENICE.canal);
+  });
+
+  it('new power-ups land on the ferry and ride across with it', () => {
+    const g = createGame({ seed: 5, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 5, map: 'venice' } });
+    g.phase = 'playing';
+    g.players[0].x = -18; g.players[0].z = 12; g.players[1].x = 18; g.players[1].z = -12; // away from it
+    let t = 0;
+    while (!g.pickups.length && t++ < 60 * 60) { g.players.forEach((p) => { p.invulnTicks = 999; }); step(g, [emptyCommand(), emptyCommand()]); }
+    expect(g.pickups.length).toBeGreaterThan(0);
+    const k = g.pickups[0], deck = g.arena.rafts![0];
+    expect(Math.abs(k.x - deck.x)).toBeLessThan(deck.w / 2);
+    expect(Math.abs(k.z - deck.z)).toBeLessThan(deck.d / 2);
+    const off = k.x - deck.x;
+    for (let i = 0; i < 200 && g.pickups.includes(k); i++) {
+      g.players.forEach((p) => { p.invulnTicks = 999; });
+      step(g, [emptyCommand(), emptyCommand()]);
+      expect(k.x - g.arena.rafts![0].x).toBeCloseTo(off, 6); // it stays on its spot on the deck
+    }
   });
 
   it('the docks stay put: with the ferry away, the end of a dock is the end of the line', () => {
