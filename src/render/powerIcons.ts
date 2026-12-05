@@ -378,14 +378,11 @@ export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.ba
     // with glasses ... and just a line going from end of circle to other end diagonally").
     // Then: "a wire going from one end to one end but walls connecting them... horizontally".
     const wy = 182;
-    g.beginPath(); g.roundRect(54, 158, 24, 46, 4); g.roundRect(178, 158, 24, 46, 4); g.fill(); // the two walls
+    g.beginPath(); g.roundRect(62, 158, 10, 46, 3); g.roundRect(184, 158, 10, 46, 3); g.fill(); // the two walls
     g.save(); // the wire, white hot like the in-game one, wall to wall
     g.shadowColor = '#ffffff'; g.shadowBlur = 10;
     g.strokeStyle = '#ffffff'; g.lineWidth = 5;
-    g.beginPath(); g.moveTo(78, wy); g.lineTo(178, wy); g.stroke();
-    g.restore();
-    g.save(); g.shadowBlur = 0; g.fillStyle = DARK; // brick courses on the walls
-    for (const x of [54, 178]) { g.fillRect(x, 172, 24, 3); g.fillRect(x, 188, 24, 3); g.fillRect(x + 11, 158, 3, 14); g.fillRect(x + 5, 175, 3, 13); g.fillRect(x + 16, 191, 3, 13); }
+    g.beginPath(); g.moveTo(72, wy); g.lineTo(184, wy); g.stroke();
     g.restore();
     // the fedora: crown with a pinched top, a wide brim
     g.beginPath();
