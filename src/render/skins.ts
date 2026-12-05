@@ -10,7 +10,7 @@ import { curve } from './ninja';
  *             and eyes that glow under the brim, heeled boots with spurs.
  *   santa:    the suit, the fur trim, the belly, the beard, the hat with the pom-pom.
  *   wizard:   a floor-length robe and a tall bent hat, both covered in stars, a long white beard.
- *   fishbowl: a retro tin robot whose head is a glass fishbowl with a goldfish in it.
+ *   fishbowl: Fishbot, a boxy steel robot whose head is a glass bowl of bright blue water with an orange goldfish in it.
  *   farmer:   denim overalls over a shirt, a straw hat, a stalk of wheat in the mouth.
  *   dino:     a scaly raptor-ish dinosaur in your color: long toothy snout, back spikes, a tail, clawed feet.
  *   alien:    the classic big-head grey: huge black eyes, thin neck, long fingers, a flight suit in your color.
@@ -395,79 +395,113 @@ export function buildSkin(V: SkinVariant, color: number, bones: Bones): SuitLook
     add(u, ball(0.085, 0.08, 0.085, 10, 8), team, [-0.005, S + 0.05, 0.25]);
     add(u, ball(0.085, 0.08, 0.085, 10, 8), team, [-0.005, S + 0.05, -0.25]);
   } else if (V === 'fishbowl') {
-    // ---------- A gunmetal work robot: riveted plate body with your color on the chest, shoulders and shins,
-    // hydraulic arms and legs with brass pistons and dark joints, coolant hoses up to its head: a glass fishbowl
-    // with a goldfish swimming in it (the pilot).
-    const tin = metal(0x646b74, 0.38); // gunmetal plate
-    const dkTin = metal(0x34383e, 0.45); // joints, frame
-    const rubber = std(0x1e2024, 0.7);
-    const brass = metal(0xc39a44, 0.3);
-    const hose = std(0x2a2d33, 0.55);
-    const glass = new THREE.MeshStandardMaterial({ color: 0xcfe8ff, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.22, depthWrite: false, envMapIntensity: 1.6 });
+    // ---------- Fishbot: a boxy steel robot piloted by a goldfish. A square chest housing in your color with a glowing
+    // core, an exposed segmented spine and waist, ball joints, piston limbs, block shoulders and feet, claw hands,
+    // and on top a glass bowl of bright blue water with an orange goldfish in it.
+    const steel = metal(0x8a929c, 0.32); // bright steel housing
+    const frame = metal(0x2c3036, 0.45); // frame, joints, discs
+    const rubber = std(0x18191c, 0.7);
+    const chrome = metal(0xd6dbe2, 0.18); // pistons
+    const hose = std(0x24272c, 0.55);
+    const core = std(0x9fe8ff, 0.2, 0, { emissive: new THREE.Color(0x40c8ff), emissiveIntensity: 1.6 });
+    core.userData.noShadow = true;
+    const lamp = std(0xffe08a, 0.4, 0, { emissive: new THREE.Color(0xffc040), emissiveIntensity: 1.2 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0xdff2ff, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.18, depthWrite: false, envMapIntensity: 1.6, side: THREE.DoubleSide });
     glass.userData.noShadow = true;
     envMats.push(glass);
-    const water = new THREE.MeshStandardMaterial({ color: 0x3a9ad9, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.35, depthWrite: false });
+    // Really blue water: saturated, mostly opaque, lit a little from inside so it reads from the iso camera.
+    // Only its far wall draws (BackSide), so it sits behind the goldfish instead of tinting it.
+    const water = new THREE.MeshStandardMaterial({ color: 0x0058ff, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.85, depthWrite: false,
+      emissive: new THREE.Color(0x0048ff), emissiveIntensity: 0.55, side: THREE.BackSide });
     water.userData.noShadow = true;
-    const fish = std(0xff8a1e, 0.45, 0, { emissive: new THREE.Color(0xff6a00), emissiveIntensity: 0.25 });
-    const lamp = std(0xffe08a, 0.4, 0, { emissive: new THREE.Color(0xffc040), emissiveIntensity: 1.2 });
-    const paint = std(0, 0.5, 0.35, { emissive: c, emissiveIntensity: 0.03 }); // your color as enamel on steel
-    const paintTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0x40444a), 0.18).multiplyScalar(0.7);
+    const surf = new THREE.MeshStandardMaterial({ color: 0x5ab4ff, roughness: 0.05, transparent: true, opacity: 0.8, depthWrite: false, emissive: new THREE.Color(0x2a8cff), emissiveIntensity: 0.3, side: THREE.DoubleSide });
+    surf.userData.noShadow = true;
+    const fish = std(0xff5e00, 0.4, 0, { emissive: new THREE.Color(0xff4800), emissiveIntensity: 0.75 });
+    const fin = std(0xffb03a, 0.4, 0, { emissive: new THREE.Color(0xff8a10), emissiveIntensity: 0.9 });
+    const paint = std(0, 0.45, 0.35, { emissive: c, emissiveIntensity: 0.04 }); // your color as enamel on steel
+    const paintTint = (hex: number) => new THREE.Color(hex).lerp(new THREE.Color(0x40444a), 0.12).multiplyScalar(0.82);
     paint.color.copy(paintTint(color));
     recolors.push((hex) => { paint.color.copy(paintTint(hex)); paint.emissive.setHex(hex); });
-    add(u, tp(-PI, PI, 0.97, 1.6, 0, 0.0), tin);
-    add(u, tp(-0.85, 0.85, 1.18, 1.52, 0.014, 0.02), paint); // the chest plate in your color
-    add(u, tp(PI - 0.9, PI + 0.9, 1.2, 1.5, 0.014, 0.02), paint); // and the back plate
-    add(u, tp(-0.38, 0.38, 1.24, 1.36, 0.036, 0.008), dkTin); // vent grille
-    for (const y of [1.265, 1.29, 1.315, 1.34]) add(u, tp(-0.34, 0.34, y, y + 0.008, 0.046, 0.004), rubber);
-    for (const [k, z] of [-0.05, 0, 0.05].entries()) add(u, new THREE.CylinderGeometry(0.013, 0.013, 0.012, 10).rotateZ(PI / 2), k === 1 ? glow : lamp, [torsoAt(P, 0, 1.44, 0.036)[0], 1.44, z]);
-    for (const a of [-0.8, -0.5, 0.5, 0.8]) for (const y of [1.2, 1.5]) add(u, ball(0.009, 0.009, 0.009, 6, 4), brass, torsoAt(P, a, y, 0.034)); // rivets
-    for (const y of [1.02, 1.06, 1.1, 1.14]) add(u, tp(-PI, PI, y, y + 0.022, 0.006, 0.008), dkTin); // ribbed waist
-    add(u, tp(-PI, PI, 1.57, 1.63, 0.02, 0.02), dkTin); // neck collar
-    // Coolant hoses from the back up into the bowl's seat.
-    for (const s of [-1, 1]) add(u, cable([[-0.16, 1.4, s * 0.1], [-0.2, 1.58, s * 0.11], [-0.1, 1.7, s * 0.08], [-0.02, 1.68, s * 0.07]], 0.016, 8), hose);
-    hipBand(-0.02, 0.12, 0.16, 0.215, tin, 0.02);
-    hipBand(0.08, 0.1, 0.165, 0.222, brass, 0.01);
-    for (const s of [-1, 1]) {
-      add(u, rbox(0.19, 0.13, 0.14, 0.03), paint, [-0.005, S + 0.07, s * 0.275]); // shoulder blocks
-      add(u, rbox(0.2, 0.025, 0.15, 0.01), dkTin, [-0.005, S + 0.005, s * 0.275]);
-      add(u, new THREE.CylinderGeometry(0.03, 0.03, 0.04, 12).rotateX(PI / 2), brass, [-0.005, S + 0.07, s * 0.355]);
+
+    // Torso: a square chest housing in your color with steel side panels, a glowing core and a vent; under it an
+    // exposed spine of stacked discs down to a steel pelvis block.
+    const cx = 0.005, chestY = 1.4;
+    add(u, rbox(0.3, 0.36, 0.44, 0.04), paint, [cx, chestY, 0]);
+    for (const sd of [-1, 1]) add(u, rbox(0.26, 0.3, 0.03, 0.01), steel, [cx, chestY, sd * 0.228]); // side panels
+    add(u, rbox(0.03, 0.3, 0.38, 0.01), steel, [cx - 0.16, chestY, 0]); // back panel
+    add(u, rbox(0.06, 0.14, 0.12, 0.02), frame, [cx - 0.19, chestY + 0.02, 0]); // backpack battery
+    add(u, new THREE.CylinderGeometry(0.055, 0.055, 0.03, 16).rotateZ(PI / 2), frame, [cx + 0.155, chestY + 0.04, 0]); // core ring
+    add(u, new THREE.CylinderGeometry(0.04, 0.04, 0.034, 16).rotateZ(PI / 2), core, [cx + 0.158, chestY + 0.04, 0]);
+    for (const y of [-0.08, -0.105, -0.13]) add(u, rbox(0.012, 0.012, 0.16, 0.004), rubber, [cx + 0.152, chestY + y, 0]); // vent slats
+    for (const [k, z] of [-0.13, 0.13].entries()) add(u, new THREE.CylinderGeometry(0.012, 0.012, 0.012, 10).rotateZ(PI / 2), k ? glow : lamp, [cx + 0.152, chestY + 0.13, z]);
+    for (const y of [-0.15, 0.15]) for (const z of [-0.19, 0.19]) add(u, ball(0.01, 0.01, 0.01, 6, 4), chrome, [cx + 0.152, chestY + y, z]); // bolts
+    for (let k = 0; k < 4; k++) add(u, new THREE.CylinderGeometry(0.1 - k * 0.006, 0.1 - k * 0.006, 0.035, 14), k % 2 ? frame : steel, [0.0, 1.17 - k * 0.045, 0]); // spine discs
+    add(u, new THREE.CylinderGeometry(0.045, 0.045, 0.22, 10), chrome, [0.0, 1.11, 0]); // spine rod
+    add(u, rbox(0.12, 0.06, 0.2, 0.02), frame, [0, 1.6, 0]); // neck mount
+    // Coolant hoses from the battery up into the bowl's seat.
+    for (const sd of [-1, 1]) add(u, cable([[-0.2, 1.46, sd * 0.06], [-0.22, 1.6, sd * 0.07], [-0.1, 1.7, sd * 0.07], [-0.02, 1.68, sd * 0.06]], 0.014, 8), hose);
+    // Block shoulders in your color on ball joints, with a steel cap.
+    for (const sd of [-1, 1]) {
+      add(u, ball(0.06, 0.06, 0.06, 10, 8), frame, [-0.005, S + 0.02, sd * 0.27]);
+      add(u, rbox(0.17, 0.11, 0.13, 0.025), paint, [-0.005, S + 0.08, sd * 0.29]);
+      add(u, rbox(0.18, 0.02, 0.14, 0.008), steel, [-0.005, S + 0.14, sd * 0.29]);
     }
-    // The bowl: glass, water up to the brim's line, a goldfish, a pebble floor, a rim.
-    const bc = at(0.0, 0.015, 0);
-    add(h, ball(0.16, 0.155, 0.16, 22, 16), glass, bc);
-    add(h, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu), t = lerp(1.25, PI, vv), st = Math.sin(t); return [bc[0] + (0.15 + o) * st * Math.cos(a), bc[1] + (0.145 + o) * Math.cos(t), bc[2] + (0.15 + o) * st * Math.sin(a)]; }, 20, 8, 0, 0, true), water);
-    add(h, patch((uu, vv) => { const a = lerp(-PI, PI, uu), r = 0.143 * vv; return [bc[0] + r * Math.cos(a), bc[1] + 0.145 * Math.cos(1.25), bc[2] + r * Math.sin(a)]; }, 20, 2, 0, 0, true), water); // the surface
-    add(h, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu); return [bc[0] + (0.12 + o) * Math.cos(a), bc[1] + 0.13 + lerp(0, 0.025, vv), bc[2] + (0.12 + o) * Math.sin(a)]; }, 20, 1, 0, 0.01, true), glass); // rim lip
-    add(h, ball(0.035, 0.026, 0.016, 10, 8), fish, at(0.04, 0.0, 0.02), [0, -0.4, 0]);
-    add(h, plate([[0, 0], [-0.04, 0.025], [-0.035, 0], [-0.04, -0.025]], 0.006, 0), fish, at(0.008, 0.0, 0.034), [0, -0.4, 0]); // tail
-    add(h, plate([[-0.012, 0], [0.012, 0], [-0.006, 0.02]], 0.004, 0), fish, at(0.04, 0.024, 0.02), [0, -0.4, 0]); // dorsal fin
-    for (const s of [-1, 1]) add(h, ball(0.005, 0.005, 0.005, 6, 4), dark, at(0.068, 0.006, 0.02 + s * 0.012 - 0.014 * 0.4));
-    for (let k = 0; k < 7; k++) add(h, ball(0.02, 0.012, 0.02, 6, 4), [std(0x6f8f5a, 0.9), std(0xb9a27a, 0.9), dkTin][k % 3], at(0.07 * Math.cos(k * 0.9), -0.11, 0.07 * Math.sin(k * 0.9)));
-    add(h, taper(0.11, 0.12, 0.05, 20), dkTin, at(0, -0.135, 0)); // the bowl's seat
+    // Pelvis block on the hips.
+    add(m, rbox(0.24, 0.12, 0.36, 0.03), steel, [0.0, HY + 0.07, 0]);
+    add(m, rbox(0.03, 0.06, 0.2, 0.01), paint, [0.122, HY + 0.07, 0]);
+
+    // The bowl: glass, blue water most of the way up, a big orange goldfish, pebbles, a steel rim and seat, an antenna.
+    const bc = at(0.0, 0.03, 0);
+    const lvl = 1.15; // the water line (polar angle from the top)
+    add(h, ball(0.165, 0.16, 0.165, 22, 16), glass, bc);
+    add(h, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu), t = lerp(lvl, PI, vv), st = Math.sin(t); return [bc[0] + (0.155 + o) * st * Math.cos(a), bc[1] + (0.15 + o) * Math.cos(t), bc[2] + (0.155 + o) * st * Math.sin(a)]; }, 20, 8, 0, 0, true), water);
+    add(h, patch((uu, vv) => { const a = lerp(-PI, PI, uu), r = 0.155 * Math.sin(lvl) * vv; return [bc[0] + r * Math.cos(a), bc[1] + 0.15 * Math.cos(lvl), bc[2] + r * Math.sin(a)]; }, 20, 2, 0, 0, true), surf);
+    add(h, patch((uu, vv, o) => { const a = lerp(-PI, PI, uu); return [bc[0] + (0.118 + o) * Math.cos(a), bc[1] + 0.135 + lerp(0, 0.025, vv), bc[2] + (0.118 + o) * Math.sin(a)]; }, 20, 1, 0, 0.012, true), chrome); // rim
+    // The goldfish: a plump orange body, a big forked tail, fins, eyes; facing forward-ish so it reads.
+    const fr: V3 = [0, 0.95, 0]; // side-on to the usual camera
+    add(h, ball(0.06, 0.044, 0.03, 12, 9), fish, at(0.02, -0.01, 0.0), fr);
+    add(h, plate([[0, 0], [-0.06, 0.045], [-0.045, 0], [-0.06, -0.045]], 0.008, 0), fin, at(0.02 - 0.05 * Math.cos(0.95), -0.01, 0.05 * Math.sin(0.95)), fr); // tail
+    add(h, plate([[-0.022, 0], [0.02, 0], [-0.012, 0.032]], 0.006, 0), fin, at(0.02, 0.03, 0.0), fr); // dorsal fin
+    for (const sd of [-1, 1]) {
+      const ex = 0.042, ez = sd * 0.024; // eyes near the nose, either side
+      add(h, ball(0.008, 0.008, 0.008, 6, 4), dark, at(0.02 + ex * Math.cos(0.95) + ez * Math.sin(0.95), 0.0, -ex * Math.sin(0.95) + ez * Math.cos(0.95)));
+    }
+    for (let k = 0; k < 8; k++) add(h, ball(0.02, 0.012, 0.02, 6, 4), [std(0xf2f2f2, 0.9), std(0xffd04a, 0.9), std(0x2a7a4a, 0.9)][k % 3], at(0.075 * Math.cos(k * 0.8), -0.12, 0.075 * Math.sin(k * 0.8)));
+    add(h, cable([at(-0.02, -0.11, -0.04), at(-0.03, -0.05, -0.05), at(-0.01, 0.0, -0.06)], 0.006, 5), std(0x2a9a4a, 0.8)); // weed
+    add(h, taper(0.115, 0.125, 0.06, 20), steel, at(0, -0.15, 0)); // the bowl's seat
+    add(h, taper(0.128, 0.128, 0.015, 20), paint, at(0, -0.125, 0)); // seat band in your color
+    add(h, new THREE.CylinderGeometry(0.004, 0.004, 0.14, 6), frame, at(-0.06, 0.04, -0.13)); // antenna
+    add(h, ball(0.013, 0.013, 0.013, 8, 6), glow, at(-0.06, 0.115, -0.13)); // the comm bead on its tip
+
     buildLegs((leg, _side, thigh, shin) => {
-      thigh([0.07, 0.07, 0.066, 0.062, 0.06], -T + 0.06, -0.04, 0, 0, dkTin);
-      thigh([0.09, 0.09, 0.084, 0.076, 0.07], -T + 0.12, -0.06, 0.004, 0.02, tin, 0); // thigh plate
-      add(leg.hip, new THREE.CylinderGeometry(0.012, 0.012, 0.3, 8), brass, [-0.085, -0.22, 0]); // hydraulic piston
-      add(leg.hip, ball(0.08, 0.06, 0.08, 10, 8), dkTin);
-      add(leg.knee, ball(0.072, 0.072, 0.072, 12, 9), dkTin);
-      add(leg.knee, new THREE.CylinderGeometry(0.03, 0.03, 0.12, 12).rotateX(PI / 2), brass, [0, 0, 0]); // knee axle
-      shin([0.06, 0.068, 0.072, 0.075, 0.078, 0.08], -SH + 0.06, -0.04, 0, 0, tin);
-      add(leg.knee, rbox(0.035, 0.22, 0.1, 0.012), paint, [0.07, -0.2, 0]); // shin guard in your color
-      add(leg.ankle, rbox(0.27, 0.09, 0.15, 0.025), dkTin, [0.05, -0.04, 0]);
-      add(leg.ankle, rbox(0.1, 0.06, 0.152, 0.015), tin, [0.14, -0.04, 0]);
-      add(leg.ankle, ball(0.06, 0.05, 0.06, 10, 8), brass, [0, 0.02, 0]);
+      // Piston legs: a dark frame strut, a steel plate, a chrome piston, ball joints, big block feet.
+      thigh([0.045, 0.045, 0.045, 0.045, 0.045], -T + 0.04, -0.04, 0, 0, frame);
+      add(leg.hip, rbox(0.12, T - 0.18, 0.12, 0.025), steel, [0.02, -T / 2, 0]);
+      add(leg.hip, rbox(0.02, T - 0.24, 0.08, 0.01), paint, [0.085, -T / 2, 0]); // thigh stripe in your color
+      add(leg.hip, new THREE.CylinderGeometry(0.014, 0.014, T * 0.7, 8), chrome, [-0.065, -T / 2, 0]);
+      add(leg.hip, ball(0.07, 0.07, 0.07, 10, 8), frame);
+      add(leg.knee, ball(0.068, 0.068, 0.068, 12, 9), frame);
+      add(leg.knee, new THREE.CylinderGeometry(0.035, 0.035, 0.15, 12).rotateX(PI / 2), steel); // knee axle
+      shin([0.042, 0.042, 0.042, 0.042, 0.042, 0.042], -SH + 0.04, -0.04, 0, 0, frame);
+      add(leg.knee, rbox(0.11, SH - 0.14, 0.11, 0.025), steel, [0.0, -SH / 2, 0]);
+      add(leg.knee, rbox(0.03, SH - 0.2, 0.09, 0.01), paint, [0.065, -SH / 2, 0]); // shin guard in your color
+      add(leg.knee, new THREE.CylinderGeometry(0.012, 0.012, SH * 0.65, 8), chrome, [-0.06, -SH / 2, 0]);
+      add(leg.ankle, ball(0.05, 0.05, 0.05, 10, 8), frame);
+      add(leg.ankle, rbox(0.28, 0.08, 0.16, 0.02), steel, [0.05, -0.045, 0]);
+      add(leg.ankle, rbox(0.06, 0.06, 0.162, 0.01), paint, [0.17, -0.05, 0]); // toe cap
+      add(leg.ankle, rbox(0.29, 0.02, 0.165, 0.006), rubber, [0.05, -0.088, 0]);
     });
     buildArms((_i, ua, fa, g) => {
-      // Hydraulic arms: a steel frame, a plate on each segment, a brass piston along it, claw hands.
-      ua([0.045, 0.045, 0.045, 0.045], -UA / 2, UA / 2, 0, 0, dkTin);
-      ua([0.064, 0.066, 0.06, 0.056], -UA / 2 + 0.05, UA / 2 - 0.05, 0.002, 0.016, tin);
-      fa([0.04, 0.04, 0.04, 0.04], -FA / 2, FA / 2, 0, 0, dkTin);
-      fa([0.054, 0.058, 0.062, 0.064], -FA / 2 + 0.05, FA / 2 - 0.03, 0.002, 0.016, paint);
-      armKit.add(g.upper, new THREE.CylinderGeometry(0.01, 0.01, UA * 0.8, 6), brass, [-0.07, 0, 0]);
-      armKit.add(g.fore, new THREE.CylinderGeometry(0.01, 0.01, FA * 0.7, 6), brass, [0.0, 0, -0.07]);
-      armKit.add(g.elbow, ball(0.058, 0.058, 0.058, 10, 8), dkTin);
-      armKit.add(g.hand, ball(0.045, 0.04, 0.048, 10, 8), dkTin);
-      for (const z of [-0.025, 0.025]) armKit.add(g.hand, rbox(0.07, 0.018, 0.016, 0.005), tin, [0.035, -0.02, z]); // claw fingers
+      // Piston arms: a dark strut, a steel housing on each segment, chrome pistons, ball joints, a three-claw hand.
+      ua([0.035, 0.035, 0.035, 0.035], -UA / 2, UA / 2, 0, 0, frame);
+      armKit.add(g.upper, rbox(0.085, UA - 0.1, 0.085, 0.02), steel, [0, 0, 0]);
+      armKit.add(g.upper, new THREE.CylinderGeometry(0.01, 0.01, UA * 0.75, 6), chrome, [-0.055, 0, 0]);
+      fa([0.032, 0.032, 0.032, 0.032], -FA / 2, FA / 2, 0, 0, frame);
+      armKit.add(g.fore, rbox(0.09, FA - 0.08, 0.09, 0.02), paint, [0, 0.0, 0]); // forearm housing in your color
+      armKit.add(g.fore, new THREE.CylinderGeometry(0.01, 0.01, FA * 0.65, 6), chrome, [0.0, 0, -0.055]);
+      armKit.add(g.elbow, ball(0.052, 0.052, 0.052, 10, 8), frame);
+      armKit.add(g.hand, rbox(0.06, 0.05, 0.07, 0.015), frame, [0.0, 0, 0]);
+      for (const z of [-0.025, 0, 0.025]) armKit.add(g.hand, rbox(0.06, 0.016, 0.014, 0.005), steel, [0.045, -0.02, z], [0, 0, -0.35]); // claw fingers
     });
   } else if (V === 'dino') {
     // ---------- A dinosaur: scaly hide in your color with a cream belly, a long toothy snout, spikes down the back,

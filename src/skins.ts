@@ -15,7 +15,7 @@ export const SKINS: { id: string; name: string; blurb: string }[] = [
   { id: 'cowboy', name: 'Cowboy', blurb: 'Duster, spurs and a hat with a brim you could land a plane on.' },
   { id: 'santa', name: 'Santa', blurb: "He's coming to town. With a sniper." },
   { id: 'wizard', name: 'Wizard', blurb: 'No wand. Just a sniper.' },
-  { id: 'fishbowl', name: 'Fishbowl', blurb: 'A tin robot with a goldfish at the controls.' },
+  { id: 'fishbowl', name: 'Fishbot', blurb: 'A steel robot with a goldfish at the controls.' },
   { id: 'farmer', name: 'Farmer', blurb: 'Overalls, straw hat, zero patience for pests.' },
   { id: 'dino', name: 'Dino', blurb: 'Sixty-six million years late to the fight.' },
   { id: 'alien', name: 'Alien', blurb: 'Came in peace. Brought a sniper anyway.' },
