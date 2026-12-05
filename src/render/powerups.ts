@@ -493,13 +493,13 @@ export class PowerupFx {
           v.tex.needsUpdate = true;
         }
       }
-      const floatOn = look === 'clock' && nextUp && !held;
+      const floatOn = (look === 'clock' || look === 'round') && nextUp && !held;
       v.float.visible = floatOn;
       if (floatOn) {
-        const k = Math.round(whole * 360);
+        const k = Math.round(whole * 360) + (look === 'clock' ? 0 : 1000);
         if (k !== v.floatDrawn) {
           v.floatDrawn = k;
-          drawFloatRing(v.floatCanvas.getContext('2d')!, whole);
+          drawFloatRing(v.floatCanvas.getContext('2d')!, whole, look === 'clock');
           v.floatTex.needsUpdate = true;
         }
         v.float.position.y = BADGE_Y + Math.sin(this.time * 2.2 + i) * 0.05; // bobs like a power-up does
