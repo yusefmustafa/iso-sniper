@@ -1521,3 +1521,10 @@ body.touchscreen .tut-card.big p { font-size: 14px; }
 body.touchscreen .tut-skip { font-size: 13px; padding: 12px 4px 12px 14px; margin: -6px 0; }
 body.touchscreen .tut-go button { padding: 12px 28px; font-size: 16px; }
 body.touchscreen .tut-card.pop:not(.big) { animation: none; }
+
+/* Rules: the Maps fact lists three picks, then "X more" opens the list (yusef 2026-12-05). */
+.join .rules-facts .maps-fact { flex-basis: 100%; }
+.join .rules-facts .more-maps { display: inline; margin: 0 0 0 4px; padding: 0; border: 0; background: none; font: inherit; font-weight: 800; color: var(--red); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
+.join .rules .map-step .value { white-space: normal; text-align: left; line-height: 1.15; }
+.join .rules .map-step .value .more { font-style: normal; color: var(--red); white-space: nowrap; }
+.map-grid.look button { cursor: default; }
