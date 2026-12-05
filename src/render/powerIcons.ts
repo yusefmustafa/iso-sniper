@@ -377,25 +377,26 @@ export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.ba
     // Tripwire (yusef 2026-12-05: "someone actually tripping over a wire... show them falling
     // over it"): a wire strung at shin height between two posts, a figure's shins caught on it,
     // the body falling forward over it with arms reaching for the floor.
-    const wy = 182;
+    // yusef: "just make it seem like the person is falling forward and is about to fall flat on
+    // their face": a stiff body tipping over like a plank, feet at the wire, arms out in front.
+    const wy = 184;
     stroke([[38, wy - 14], [38, wy + 14]], 8); // stakes
     stroke([[218, wy - 14], [218, wy + 14]], 8);
-    const parts = [
-      [[110, 110], [160, 136]], // torso
-      [[110, 110], [100, 148], [92, 184], [78, 190]], // back leg, the foot hooked on the wire
-      [[110, 110], [86, 118], [66, 104]], // other leg kicked out behind
-      [[158, 135], [184, 158], [198, 182]], // arms reaching for the floor
-      [[158, 135], [172, 164], [176, 188]],
-    ];
-    for (const p of parts) stroke(p, 12);
-    g.beginPath(); g.arc(178, 118, 15, 0, Math.PI * 2); g.fill(); // head
-    g.save(); // the wire, white hot like the in-game one, pulled where the foot catches it
+    for (const p of [
+      [[76, 186], [128, 150]], // legs, straight and together
+      [[86, 188], [132, 154]],
+      [[130, 152], [172, 120]], // body, in one straight line with the legs
+      [[170, 122], [208, 140]], // arms straight out in front, bracing
+      [[166, 126], [198, 154]],
+    ]) stroke(p, 12);
+    g.beginPath(); g.arc(188, 104, 16, 0, Math.PI * 2); g.fill(); // head, leading the fall
+    g.save(); // the wire across the ankles
     g.shadowColor = '#ffffff'; g.shadowBlur = 10;
     g.strokeStyle = '#ffffff'; g.lineWidth = 5;
-    g.beginPath(); g.moveTo(38, wy); g.lineTo(90, wy - 6); g.lineTo(218, wy); g.stroke();
+    g.beginPath(); g.moveTo(38, wy); g.lineTo(218, wy); g.stroke();
     g.restore();
     g.save(); g.shadowBlur = 0; g.globalAlpha = 0.5; g.lineWidth = 5; // the fall
-    g.beginPath(); g.arc(122, 150, 66, -Math.PI * 0.78, -Math.PI * 0.4); g.stroke();
+    g.beginPath(); g.arc(80, 186, 146, -Math.PI * 0.38, -Math.PI * 0.27); g.stroke();
     g.restore();
   }
   badgeCache.set(badgeKey(kind, outline), c);
