@@ -1506,8 +1506,9 @@ function padInMenu(cmd: Command) {
 
 function onResults(id: string) {
   if (id === 'leave') { leaveMatch(); return; }
+  // A map vote: the mouse stays free for the vote card (capturing it here hid the cursor and aimed the player, yusef 2026-12-05).
+  if (id.startsWith('map:')) { const i = MAP_IDS.indexOf(id.slice(4)); if (i >= 0) nextPick = 2 + i; return; }
   if (id === 'next') nextPick = 1;
-  else if (id.startsWith('map:')) { const i = MAP_IDS.indexOf(id.slice(4)); nextPick = i >= 0 ? 2 + i : 1; }
   else { playAgain = true; track('play_again', { where: mode, mode: state.rules.mode }); }
   // This click is a user gesture, so the mouse can be captured again for the next match.
   kbm.lockEnabled = true;
@@ -1709,7 +1710,11 @@ function frameBody(now: number) {
     document.body.classList.toggle('results-up', over);
     // The results card needs the mouse for its buttons; the next match takes it back.
     kbm.lockEnabled = !over && mode !== 'lobby';
-    if (over && kbm.locked) { sandboxFreeing = true; document.exitPointerLock?.(); }
+  }
+  // While a card is up (results, the map vote) the mouse stays free, even if something captured it since.
+  if (over) {
+    kbm.lockEnabled = false;
+    if (kbm.locked) { sandboxFreeing = true; document.exitPointerLock?.(); }
   }
   // The final results (not the standings between Blitz games): career, share card and highlight reel.
   const final = over && mode === 'online' && (!state.series || state.series.done);
