@@ -317,7 +317,7 @@ describe('the Lab creature can be killed (yusef 2026-12-02 night)', () => {
     expect(beastHealth({ ...g, players: [...g.players, g.players[0], g.players[0]] }, config)).toBe(4 * BEAST.hpPerPlayer); // 4 players
     expect(beastHealth({ ...g, sandbox: {} as GameState['sandbox'] }, config)).toBe(BEAST.hpPractice); // Practice
   });
-  it('when it dies it collapses (no blast), nobody dies, and everyone gets a power-up', () => {
+  it('when it dies nobody dies, and everyone gets a power-up as the 3-2-1 starts', () => {
     const { g, b } = loose();
     const p = g.players[0], q = g.players[1];
     b.x = 6; b.z = 3; b.act = 0; b.chargeCd = 1e6; b.spitCd = 1e6;
@@ -329,15 +329,17 @@ describe('the Lab creature can be killed (yusef 2026-12-02 night)', () => {
     expect(g.events.some((e) => e.type === 'beast' && e.what === 'die')).toBe(true);
     expect(g.beast!.phase).toBe(3);
     expect(g.events.some((e) => e.type === 'eliminated')).toBe(false);
-    expect(g.events.filter((e) => e.type === 'pickup').map((e) => (e as { player: number }).player)).toEqual([0]);
-    expect(g.beast!.owed).toBe(1 << 1);
-    // The death freeze, then everyone down comes back for the 3-2-1 and gets theirs.
-    let got = false;
-    for (let i = 0; i < 8 * config.tickRate && !got; i++) {
+    expect(g.events.some((e) => e.type === 'pickup')).toBe(false); // not yet: after the death animation
+    expect(g.beast!.owed).toBe(0b11);
+    // The death freeze (no power-ups), then as the 3-2-1 starts everyone (the one who was down is back) gets theirs.
+    const got: number[] = [];
+    while (g.phase === 'playing') {
       step(g, idle(g));
-      got = g.events.some((e) => e.type === 'pickup' && e.player === 1);
+      for (const e of g.events) if (e.type === 'pickup') got.push(e.player);
+      if (g.phase === 'playing') expect(got).toEqual([]);
     }
-    expect(got).toBe(true);
+    expect(g.phase).toBe('countdown');
+    expect(got.sort()).toEqual([0, 1]);
     expect(g.beast!.owed).toBe(0);
     // Gone: shots fly through where it was.
     expect(traceShot(g, 0, 0, 3, 1, 0, 0).dist).toBeGreaterThan(10);

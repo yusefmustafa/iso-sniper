@@ -335,16 +335,14 @@ export function beastHealth(state: GameState, cfg: Config): number {
   return BEAST.hpPerPlayer * state.players.length;
 }
 
-/** It dies: it collapses (no blast any more, yusef 2026-12-05) and every player gets a random power-up. */
+/** It dies: the death freeze starts (it bursts, look only) and every player is owed a random power-up. */
 function die(state: GameState, b: BeastState, hooks: BeastHooks) {
   b.phase = 3; b.t = 0; b.act = Act.None; b.volley = 0;
   state.events.push({ type: 'beast', what: 'die', x: b.x, z: b.z });
+  // The power-ups come once its death freeze is over, as the 3-2-1 starts (yusef 2026-12-05; sim.ts resumeAfterBoss).
   b.owed = 0;
-  for (const o of state.players) {
-    if (o.dummy) continue;
-    if (o.hp > 0) hooks.reward(o);
-    else b.owed |= 1 << o.id;
-  }
+  for (const o of state.players) if (!o.dummy) b.owed |= 1 << o.id;
+  void hooks;
 }
 
 /** A shot or blast struck it: it's hurt. Only a Rail Gun beam rocks it (and cancels a pounce or a swipe it's winding up). */
