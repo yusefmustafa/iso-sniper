@@ -163,7 +163,9 @@ export class BotBrain {
     const p = state.players[me];
     const o = this.pickTarget(state, p, dt);
     c.aimActive = true;
-    if (!o && p.hp > 0 && state.phase === 'playing') return this.roam(state, p, cfg, dt, c); // nobody to fight right now
+    // Move during 3-2-1 (Config.countdownMove): play the countdown like the game (the sim holds the shots).
+    const live = state.phase === 'playing' || (state.phase === 'countdown' && !!cfg.countdownMove && !!state.blitz && !state.pool && !state.eight);
+    if (!o && p.hp > 0 && live) return this.roam(state, p, cfg, dt, c); // nobody to fight right now
     if (!o || p.hp <= 0) { c.aim = this.aim; this.reset(); this.roamTo = null; return c; }
     this.roamTo = null;
     const dx = o.x - p.x, dz = o.z - p.z;
@@ -184,7 +186,7 @@ export class BotBrain {
       c.aim = this.aim;
       return c;
     }
-    if (state.phase !== 'playing') {
+    if (!live) {
       this.reset();
       this.aim = toward;
       c.aim = toward;

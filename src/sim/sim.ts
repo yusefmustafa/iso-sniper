@@ -208,16 +208,29 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
         const after = Math.ceil(state.phaseTicks / cfg.tickRate);
         if (after !== before && after > 0) state.events.push({ type: 'countdown', secondsLeft: after });
       }
-      // Players can aim during the countdown but not move or shoot.
+      // Players can aim during the countdown but not move or shoot. Blitz with Config.countdownMove:
+      // they can walk, sprint and roll too (no shooting, no Aim) once it is counting (not while a phone holds it).
+      const roam = !!cfg.countdownMove && !!state.blitz && !state.pool && !state.eight && !hold;
       state.players.forEach((p, i) => {
         const c = commands[i];
+        if (roam && !p.dummy && p.hp > 0) {
+          updatePlayer(state, p, c && { ...c, fire: false, ads: false }, cfg);
+          if (c) p.prevFire = c.fire;
+          p.fireBuffer = 0;
+          return;
+        }
         if (!p.dummy && c && c.aimActive) p.aim = c.aim;
         if (!p.dummy && c) p.aimDist = c.aimDist;
         if (c) { p.prevFire = c.fire; p.prevRoll = c.roll; }
       });
+      if (roam) separatePlayers(state, cfg);
       if (state.phaseTicks <= 0) {
         state.phase = 'playing';
         state.events.push({ type: 'countdown', secondsLeft: 0 });
+        // Blitz: everyone starts protected, like a respawn (ends early when you shoot).
+        if (state.blitz && !state.pool && !state.eight && cfg.startShieldTime > 0) {
+          for (const p of state.players) if (p.hp > 0 && !p.dummy) p.invulnTicks = Math.max(p.invulnTicks, secToTicks(cfg.startShieldTime, cfg));
+        }
       }
       return;
     }
