@@ -9,10 +9,10 @@ import { curve } from './ninja';
  *   static:  STATIC, a netrunner sniper. A deep peaked techwear hood (lit rim, short mantle) over a black respirator mask
  *            with a glowing visor bar and a monocle optic, a bandolier, a cropped high-collar jacket in your color over a gunmetal plate vest, and a
  *            bare cybernetic left arm (black alloy, glowing joints). Broad and street-tough, no robes or tails.
- *   bramble: BRAMBLE, a cybernetic ghillie sniper. A shaggy ghillie mantle (strands over the head, shoulders, back and
+ *   bramble: HIGHLANDER (was "Ghillie"), a cybernetic ghillie sniper. A shaggy ghillie mantle (strands over the head, shoulders, back and
  *            hips, some of them dyed your color) over armored plates in your color; one big glowing optic and a
  *            steel jaw look out from the shag; chrome piston shins.
- *   hollow:  DRIFTER, a wasteland gunfighter (sci-fi gun-world grit). A tattered, sun-faded combat poncho in your color
+ *   hollow:  GHOST (was "Drifter"), a wasteland gunfighter (sci-fi gun-world grit). A tattered, sun-faded combat poncho in your color
  *            over a worn plate carrier with pouches, a sand scarf, a hard gunmetal tech mask with a narrow black visor and
  *            twin jaw filters, a low helmet with goggles pushed up, cargo pants with a drop-leg holster.
  * Model space as in character.ts: +X forward, +Y up, +Z the character's right.
