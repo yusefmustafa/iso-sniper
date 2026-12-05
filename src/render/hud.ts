@@ -2,9 +2,10 @@ import { config } from '../config';
 import { settings } from '../settings';
 import type { LobbySlot } from '../net/lobby';
 import { MAPS } from '../sim/arena';
-import { DEFAULT_RULES, HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, powerupsOn, seriesWins, WINS_CHOICES, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
+import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, powerupsOn, seriesWins, WINS_CHOICES, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
 import { iconUrl, POWERUP_COLORS, POWERUP_NAMES, powerupTagline, powerupUses } from './powerIcons';
-import { playerStartHp } from '../sim/sim';
+import { playerStartHp, REVEAL_TIME, voters } from '../sim/sim';
+import { landTime, litAt } from './mapVote';
 import { HOT_TAG_COLORS, hotTier } from '../sim/hot';
 import { StreakHud } from './streakHud';
 import { escapeHtml, nameError, NAME_MAX } from '../net/names';
@@ -102,29 +103,6 @@ export function stepMap(id: string | undefined, by: number): string {
   return list[(i + by + list.length * 4) % list.length];
 }
 
-/** How many picked map names the rules show before "X more" (yusef 2026-12-05). */
-const MAPS_SHOWN = 3;
-
-/** Blitz's map playlist in short ("Venice only", "Venice, Lab, Sakura"); no playlist: "Firing Range + random". Past MAPS_SHOWN, `more` counts the rest. */
-export function mapsText(r: MatchRules): string {
-  const { text, more } = mapsShort(r);
-  return more ? `${text} +${more} more` : text;
-}
-
-/** The Maps fact: up to three names, then an "X more" link that opens the map list (anyone can look; only the host edits). */
-function mapsFact(r: MatchRules): string {
-  const { text, more } = mapsShort(r);
-  return `${escapeHtml(text)}${more ? ` <button class="linkish more-maps" data-id="mappicker" aria-haspopup="dialog">${more} more</button>` : ''}`;
-}
-
-export function mapsShort(r: MatchRules): { text: string; more: number } {
-  if (r.mode !== 'blitz') return { text: mapName(r.map), more: 0 };
-  const m = r.maps ?? [];
-  if (!m.length) return { text: !r.map || r.map === 'random' ? 'Random' : `${mapName(r.map)} + random`, more: 0 };
-  if (m.length === 1) return { text: `${mapName(m[0])} only`, more: 0 };
-  return { text: m.slice(0, MAPS_SHOWN).map(mapName).join(', '), more: Math.max(0, m.length - MAPS_SHOWN) };
-}
-
 /**
  * The rules at a glance: the mode, whether it's every player for themselves, the settings as
  * labeled facts (Time limit, Map...), and a line on how it plays. yusef 2026-11-30: one run-on
@@ -139,7 +117,7 @@ export function rulesSummary(r: MatchRules): { title: string; ffa: boolean; team
   const power: [string, string][] = powerupsOn(r) ? [] : [['Power-ups', 'Off']];
   if (r.mode === 'blitz') {
     return {
-      title: 'Blitz', ffa: !teams, teams, facts: [['Win', `first to ${wins} game${wins === 1 ? '' : 's'}`], ['Time limit', `${time} each`], ['Maps', mapsText(r)], ...power],
+      title: 'Blitz', ffa: !teams, teams, facts: [['Win', `first to ${wins} game${wins === 1 ? '' : 's'}`], ['Time limit', `${time} each`], ['Maps', 'Voted each game'], ...power],
       detail: teams
         ? `One-shot, one kill. First team to win ${wins} game${wins === 1 ? '' : 's'} wins.`
         : `One-shot, one kill. First to win ${wins} game${wins === 1 ? '' : 's'} wins.`,
@@ -344,7 +322,7 @@ export class Hud {
   showLobby(view: LobbyView) {
     if (this.lobbyWrap.style.display !== 'flex') this.clearMatch();
     this.lobbyWrap.style.display = 'flex';
-    if (view.kind !== 'room' || !(view.rules.mode === 'blitz' || (view.isHost && view.rules.mode === 'hp'))) this.closeMapPicker();
+    if (view.kind !== 'room' || !view.isHost || view.rules.mode !== 'hp') this.closeMapPicker();
     this.join.classList.add('lobby');
     this.score.style.display = 'none';
     this.tags.forEach((p) => (p.style.display = 'none'));
@@ -535,10 +513,11 @@ export class Hud {
             <button data-id="rule-min" data-slot="1" aria-label="Longer" ${r.minutes >= MINUTES_MAX ? 'disabled' : ''}>+</button></div></div>`
         : `<div class="field"><span>Health</span>${seg('rule-hp', HP_CHOICES.map((h) => [String(h), `${h} HP`]), String(r.hp), 'Health')}</div>`;
       // Blitz and HP pick a map; Pool Brawl and 8-Ball have their own tables.
-      const mapField = r.mode === 'blitz' || r.mode === 'hp'
-        ? `<div class="field"><span>${r.mode === 'blitz' ? 'Maps' : 'Map'}</span><div class="stepper map-step">
+      // HP picks its map here; Blitz votes on each game's map in the match (yusef 2026-12-05).
+      const mapField = r.mode === 'hp'
+        ? `<div class="field"><span>Map</span><div class="stepper map-step">
             <button data-id="rule-map" data-slot="-1" aria-label="Previous map">‹</button>
-            <button data-id="mappicker" class="value" title="${r.mode === 'blitz' ? 'Choose the maps' : 'Choose the map'}" aria-haspopup="dialog">${mapTile(r.map ?? 'random', 'mini')}<span>${escapeHtml(mapsShort(r).text)}${mapsShort(r).more ? ` <em class="more">+${mapsShort(r).more} more</em>` : ''}</span></button>
+            <button data-id="mappicker" class="value" title="Choose the map" aria-haspopup="dialog">${mapTile(r.map ?? 'random', 'mini')}<span>${escapeHtml(mapName(r.map))}</span></button>
             <button data-id="rule-map" data-slot="1" aria-label="Next map">›</button></div></div>`
         : '';
       // Blitz and HP: Teams off (every player for themselves) or on (everyone picks a team in their row).
@@ -556,7 +535,7 @@ export class Hud {
     return `<div class="rules${editing ? ' open' : ''}">
       <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}${ffa ? '<span class="ffa">Free-for-all</span>' : teams ? '<span class="ffa teams">Teams</span>' : ''}</p></div>
         ${view.isHost ? `<button data-id="customize" class="${editing ? 'primary' : ''}">${editing ? 'Done' : 'Customize'}</button>` : ''}</div>
-      ${editing || !facts.length ? '' : `<dl class="rules-facts">${facts.map(([k, v]) => `<div${k === 'Maps' ? ' class="maps-fact"' : ''}><dt>${escapeHtml(k)}</dt><dd>${k === 'Maps' ? mapsFact(r) : escapeHtml(v)}</dd></div>`).join('')}</dl>`}
+      ${editing || !facts.length ? '' : `<dl class="rules-facts">${facts.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl>`}
       ${editor}<p class="rules-detail">${escapeHtml(detail)}</p></div>`;
   }
 
@@ -585,49 +564,23 @@ export class Hud {
     else if (this.colorOpen) this.renderColors();
   }
 
-  /**
-   * The map picker: every map as a thumbnail card (Random first), the current one marked. HP: picking
-   * one sets it and closes. Blitz (yusef 2026-12-05: choose every map): tap maps in the order to play
-   * them, each shows its game number; tap again to drop it. Games past the list are random.
-   */
+  /** HP's map picker: every map as a thumbnail card (Random first), the current one marked. Picking one sets it and closes. (Blitz votes on each game's map instead.) */
   private openMapPicker(view: Extract<LobbyView, { kind: 'room' }>) {
     const r = view.rules;
-    const blitz = r.mode === 'blitz';
-    const look = !view.isHost; // a guest can see the host's picks but not change them
-    const ids = look ? (r.maps ?? []) : ['random', ...MAP_IDS];
-    let picks: string[] = blitz ? [...(r.maps ?? [])] : [];
-    this.mapPicker.setAttribute('aria-label', blitz ? 'Choose the maps' : 'Choose the map');
-    this.mapPicker.innerHTML = `<div class="sheet"><div class="map-picker-head"><p class="title">${blitz ? 'Maps' : 'Map'}</p>
-      ${blitz ? `<p class="note">${look ? 'The host\'s maps, in play order. The Blitz loops through them.' : 'Tap maps in the order to play them; the Blitz loops through your picks. One pick plays it every game.'}</p>` : ''}
-      ${blitz ? '<button class="map-picker-done primary" data-close>Done</button>' : '<button class="map-picker-x" data-close aria-label="Close">✕</button>'}</div>
-      <div class="map-grid${blitz ? ' playlist' : ''}${look ? ' look' : ''}" role="${blitz ? 'group' : 'radiogroup'}" aria-label="Maps">${ids.map((id) =>
-        `<button data-map="${id}" ${blitz ? 'aria-pressed="false"' : `role="radio" aria-checked="${id === r.map}"`}>${mapTile(id)}<span>${escapeHtml(id === 'random' ? 'Random' : mapName(id))}</span><b class="order"></b></button>`).join('')}</div></div>`;
+    const ids = ['random', ...MAP_IDS];
+    this.mapPicker.setAttribute('aria-label', 'Choose the map');
+    this.mapPicker.innerHTML = `<div class="sheet"><div class="map-picker-head"><p class="title">Map</p>
+      <button class="map-picker-x" data-close aria-label="Close">✕</button></div>
+      <div class="map-grid" role="radiogroup" aria-label="Maps">${ids.map((id) =>
+        `<button data-map="${id}" role="radio" aria-checked="${id === r.map}">${mapTile(id)}<span>${escapeHtml(id === 'random' ? 'Random' : mapName(id))}</span></button>`).join('')}</div></div>`;
     this.mapPicker.hidden = false;
     this.mapPicker.querySelector('[data-close]')!.addEventListener('click', () => this.closeMapPicker());
-    const mark = () => {
-      this.mapPicker.querySelectorAll<HTMLButtonElement>('button[data-map]').forEach((b) => {
-        const k = picks.indexOf(b.dataset.map!);
-        const on = b.dataset.map === 'random' ? !picks.length && view.rules.map === 'random' : k >= 0;
-        b.setAttribute('aria-pressed', String(on));
-        b.querySelector('.order')!.textContent = k >= 0 ? String(k + 1) : '';
-      });
-    };
-    if (blitz) mark();
     this.mapPicker.querySelectorAll<HTMLButtonElement>('button[data-map]').forEach((b) => b.addEventListener('click', () => {
       const map = b.dataset.map!;
-      if (look) return;
-      if (!blitz) {
-        this.closeMapPicker();
-        if (map !== view.rules.map) view.on('rules', JSON.stringify({ ...view.rules, map }));
-        return;
-      }
-      picks = map === 'random' ? [] : picks.includes(map) ? picks.filter((m) => m !== map) : [...picks, map];
-      // No picks: Random clears to every map random; dropping the last pick goes back to the default (Firing Range, then random).
-      view.rules = { ...view.rules, map: picks[0] ?? (map === 'random' ? 'random' : DEFAULT_RULES.map), maps: picks.length ? picks : undefined };
-      mark();
-      view.on('rules', JSON.stringify(view.rules));
+      this.closeMapPicker();
+      if (map !== view.rules.map) view.on('rules', JSON.stringify({ ...view.rules, map }));
     }));
-    const cur = this.mapPicker.querySelector<HTMLButtonElement>(blitz ? '[aria-pressed="true"]' : '[aria-checked="true"]');
+    const cur = this.mapPicker.querySelector<HTMLButtonElement>('[aria-checked="true"]');
     cur?.focus({ preventScroll: true });
     cur?.scrollIntoView({ block: 'nearest' });
   }
@@ -760,9 +713,10 @@ export class Hud {
   }
 
   /** End-of-match card: winner, final score and each player's stats. */
-  setResults(r: { names: string[]; photos: (string | null)[]; state: GameState; rematch: string; on: (id: string) => void } | null) {
+  setResults(r: { names: string[]; photos: (string | null)[]; state: GameState; rematch: string; me?: number; on: (id: string) => void } | null) {
     this.results.style.display = r ? 'flex' : 'none';
-    if (!r) { this.resultsKey = ''; this.mapMenu = false; return; }
+    if (!r) { this.resultsKey = ''; return; }
+    if (r.state.series && r.state.phase === 'vote') { this.voteCard(r, r.state.series); return; }
     if (r.state.series) { this.seriesResults(r, r.state.series); return; }
     const { stats, score } = r.state;
     const n = score.length;
@@ -855,18 +809,103 @@ export class Hud {
     b.replaceWith(fresh);
   }
 
-  private mapMenu = false; // "or choose another map" is open
-  private mapMenuGame = -1;
+  private voteLit = -2;
+  private voteLanded = false;
+  private voteShown = '';
+
+  /**
+   * Blitz's map vote before each game (yusef 2026-12-05): every map's thumbnail; tap one to vote
+   * (tap another to change it). Each voter's dot sits on their map. It ends after 10 s, or once
+   * everyone has voted; then a highlight hops between the voted maps, slows, and lands on the pick.
+   */
+  private voteCard(r: { names: string[]; state: GameState; me?: number; on: (id: string) => void }, sr: SeriesState) {
+    const st = r.state;
+    const need = seriesWins(st.rules);
+    const me = r.me ?? -1;
+    const who = voters(st);
+    const revealing = sr.pick >= 0;
+    const col = (i: number) => `style="--c:${hex(PLAYER_COLORS[i])}"`;
+    const key = JSON.stringify(['vote', sr.game, r.names, me]);
+    if (key !== this.resultsKey) {
+      // Drawn once per vote; votes, the clock and the reveal change it in place (no re-render jumps).
+      this.resultsKey = key;
+      this.voteLit = -2;
+      this.voteLanded = false;
+      this.voteShown = '';
+      const first = sr.game < 0;
+      const n = st.players.length;
+      const race = n === 2 && !teamsOn(st.rules) && !first
+        ? `<div class="vote-race"><span ${col(0)}>${sr.wins[0]}</span><i>–</i><span ${col(1)}>${sr.wins[1]}</span></div>` : '';
+      this.results.innerHTML = `<div class="card vote-card"><div class="card-body">
+        <div class="vote-head"><div><p class="eyebrow">BLITZ · GAME ${sr.game + 2} · FIRST TO ${need}</p>
+        <h1>${first ? 'VOTE: FIRST MAP' : 'VOTE: NEXT MAP'}</h1></div>${race}
+        <div class="vote-time"><b></b><span></span></div></div>
+        <div class="vote-grid" role="group" aria-label="Vote for the map">${MAP_IDS.map((id, m) =>
+          `<button data-id="map:${id}" data-m="${m}" class="vote-tile" aria-pressed="false">${mapTile(id)}<span class="nm">${escapeHtml(mapName(id))}</span><span class="dots"></span></button>`).join('')}</div>
+        <div class="vote-banner" aria-live="polite"></div></div></div>`;
+      this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => { if (sr.pick < 0 || st.phase !== 'vote') r.on(b.dataset.id!); }));
+      if (!this.results.contains(document.activeElement)) this.results.querySelector<HTMLButtonElement>('.vote-tile')?.focus({ preventScroll: true });
+      this.placeExtra(false);
+    }
+    const card = this.results.querySelector<HTMLElement>('.vote-card');
+    if (!card) return;
+    const tiles = [...this.results.querySelectorAll<HTMLElement>('.vote-tile')];
+    const tally = MAP_IDS.map((_, m) => who.filter((i) => sr.votes[i] === m).length);
+    const voted = tally.map((v, m) => (v > 0 ? m : -1)).filter((m) => m >= 0);
+    const candidates = voted.length ? voted : MAP_IDS.map((_, m) => m);
+    const shown = JSON.stringify([sr.votes, revealing]);
+    if (shown !== this.voteShown) {
+      this.voteShown = shown;
+      card.classList.toggle('revealing', revealing);
+      card.querySelector('h1')!.textContent = revealing ? 'MAP PICKED' : sr.game < 0 ? 'VOTE: FIRST MAP' : 'VOTE: NEXT MAP';
+      for (const el of tiles) {
+        const m = Number(el.dataset.m);
+        el.classList.toggle('mine', sr.votes[me] === m);
+        el.setAttribute('aria-pressed', String(sr.votes[me] === m));
+        el.classList.toggle('out', revealing && !candidates.includes(m));
+        (el as HTMLButtonElement).disabled = revealing;
+        const dots = el.querySelector<HTMLElement>('.dots')!;
+        const want = who.filter((i) => sr.votes[i] === m);
+        if (dots.dataset.who !== want.join()) {
+          dots.dataset.who = want.join();
+          dots.innerHTML = want.map((i) => `<i ${col(i)} title="${escapeHtml(r.names[i] ?? '')}"></i>`).join('');
+        }
+      }
+      const time = card.querySelector<HTMLElement>('.vote-time')!;
+      time.hidden = revealing;
+      time.querySelector('span')!.textContent = `${who.filter((i) => sr.votes[i] >= 0).length}/${who.length} voted`;
+    }
+    if (!revealing) {
+      const left = Math.max(0, Math.ceil(st.phaseTicks / config.tickRate));
+      const b = card.querySelector<HTMLElement>('.vote-time b')!;
+      if (b.textContent !== String(left)) { b.textContent = String(left); b.parentElement!.classList.toggle('low', left <= 3); }
+      return;
+    }
+    // The reveal: light one candidate at a time, slowing, then land on the pick.
+    const t = REVEAL_TIME - st.phaseTicks / config.tickRate;
+    const land = landTime(candidates.length);
+    const lit = t >= land ? sr.pick : candidates[litAt(t, candidates, sr.pick)];
+    if (lit !== this.voteLit) {
+      this.voteLit = lit;
+      for (const el of tiles) el.classList.toggle('lit', Number(el.dataset.m) === lit);
+    }
+    if (t >= land && !this.voteLanded) {
+      this.voteLanded = true;
+      card.classList.add('landed');
+      tiles.find((el) => Number(el.dataset.m) === sr.pick)?.classList.add('won');
+      const banner = card.querySelector<HTMLElement>('.vote-banner');
+      if (banner) banner.innerHTML = `<span>${escapeHtml(mapName(MAP_IDS[sr.pick]).toUpperCase())}</span>`;
+    }
+  }
 
   /**
    * Blitz is five games (yusef, 2026-11-30). After each game: the standings, then Next map (the
    * rotation's next) with "or choose another map" under it. After the fifth: the final results,
    * decided by games won, with the totals over all five.
    */
-  private seriesResults(r: { names: string[]; photos: (string | null)[]; state: GameState; rematch: string; on: (id: string) => void }, sr: SeriesState) {
+  private seriesResults(r: { names: string[]; photos: (string | null)[]; state: GameState; rematch: string; me?: number; on: (id: string) => void }, sr: SeriesState) {
     const { stats, score } = r.state;
     const need = seriesWins(r.state.rules);
-    if (this.mapMenuGame !== sr.game) { this.mapMenu = false; this.mapMenuGame = sr.game; }
     const n = score.length;
     const done = sr.done;
     const t = done ? sr.totals : stats;
@@ -878,11 +917,11 @@ export class Hud {
     const rival = teams ? order.find((i) => side(i) !== side(order[0])) : order[1];
     const tied = done && rival !== undefined && (teams ? sr.wins[rival] === sr.wins[order[0]] : sameStanding(sr, order[0], rival));
     if (teams) order.sort((a, b) => sr.wins[b] - sr.wins[a] || side(a) - side(b) || t.kills[b] - t.kills[a] || a - b);
-    // Between games the next map starts by itself: "Next map starting in 3, 2, 1" over the last 3 s.
+    // Between games the map vote opens by itself: "Map vote in 3, 2, 1".
     const left = done || r.state.slowmoTicks > 0 ? 99 : Math.max(1, Math.ceil(r.state.phaseTicks / config.tickRate));
     const count = left <= 3 ? left : 0;
     // The count changes in place: re-rendering the card every second made it jump (yusef: don't shake it).
-    const key = JSON.stringify([r.names, score, sr, r.rematch, this.mapMenu, r.photos[winner] ?? null]);
+    const key = JSON.stringify([r.names, score, sr, r.rematch, r.photos[winner] ?? null]);
     if (key === this.resultsKey) { this.setNextCount(count); return; }
     this.resultsKey = key;
     const col = (i: number) => `style="--c:${hex(PLAYER_COLORS[i])}"`;
@@ -896,7 +935,7 @@ export class Hud {
     // The games so far and the next one (the Blitz runs until someone has need).
     const chips = `<ol class="games">${sr.maps.slice(0, sr.winners.length + (done ? 0 : 1)).map((m, k) => {
       const w = sr.winners[k];
-      const cls = k < sr.winners.length ? 'played' : k === sr.game + 1 && !done ? 'next' : '';
+      const cls = k < sr.winners.length ? 'played' : '';
       return `<li class="${cls}" ${w !== undefined ? col(w) : ''} title="${escapeHtml(mapName(m))}${w !== undefined ? ` · ${who(w)}` : ''}"><span class="n">${k + 1}</span><span class="m">${escapeHtml(mapName(m))}</span>${w !== undefined ? `<span class="w">${who(w)}</span>` : ''}</li>`;
     }).join('')}</ol>`;
     const pct = (i: number) => (t.shots[i] ? `${Math.round((100 * t.hits[i]) / t.shots[i])}%` : '–');
@@ -929,18 +968,11 @@ export class Hud {
         <tr class="who"><th></th>${order.map((i) => `<td ${col(i)}>${name(i)}</td>`).join('')}</tr>
         ${rows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><th>${label}</th>${order.map((i) => `<td ${col(i)}>${f(i)}</td>`).join('')}</tr>`).join('')}</table>`;
     }
-    const thumb = (id: string) => `<img src="${mapThumb(id)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'" />`;
     let actions: string;
-    let mapList = '';
     if (done) {
       actions = `<div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>`;
     } else {
-      const next = sr.maps[sr.game + 1];
-      const menu = this.mapMenu ? `<div class="map-menu" role="listbox" aria-label="Choose the next map">${MAP_IDS.map((id) =>
-        `<button data-id="map:${id}" class="${id === next ? 'current' : ''}" role="option">${thumb(id)}<span>${escapeHtml(mapName(id))}</span></button>`).join('')}</div>` : '';
-      actions = `<div class="actions"><button data-id="next" class="primary next-map">${thumb(next)}<span><small>NEXT MAP · GAME ${sr.game + 2}</small>${escapeHtml(mapName(next))}</span></button></div>
-        <button class="choose-map" data-id="choose" aria-expanded="${this.mapMenu}">or choose another map</button>`;
-      mapList = menu;
+      actions = `<div class="actions"><button data-id="next" class="primary">Vote for the next map</button></div>`;
     }
     const eyebrow = done ? `BLITZ OVER · FIRST TO ${need} · ${sr.winners.length} GAMES` : `GAME ${sr.game + 1} · ${escapeHtml(mapName(sr.maps[sr.game]).toUpperCase())} · FIRST TO ${need} WINS`;
     const head = tied ? 'IT\'S A DRAW' : (done ? `${whoUpper(winner)} ${wins(winner)}!` : `${whoUpper(winner)} ${wins(winner)} GAME ${sr.game + 1}`);
@@ -951,19 +983,15 @@ export class Hud {
       <h1 ${tied ? '' : col(winner)}>${head}</h1>
       ${teams ? teamScoreLine(r.state, sr.wins, 'GAMES WON', true) : n === 2 ? `<div class="final"><span ${col(0)}>${sr.wins[0]}</span><i>–</i><span ${col(1)}>${sr.wins[1]}</span></div><p class="final-label">GAMES WON</p>` : ''}
       ${chips}
-      ${table}
-      ${mapList}</div>
+      ${table}</div>
       <div class="card-foot">${actions}
-      ${done ? (r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : '') : '<p class="next-count">Next map starting in <b></b></p>'}</div></div>`;
+      ${done ? (r.rematch ? `<p class="hint">${escapeHtml(r.rematch)}</p>` : '') : '<p class="next-count">Map vote in <b></b></p>'}</div></div>`;
     this.shownCount = -1;
     this.setNextCount(count);
     this.placeExtra(done);
-    // The map list sits at the end of the scrolling body, just above the buttons: bring it into view.
-    if (this.mapMenu) this.results.querySelector('.map-menu')?.scrollIntoView({ block: 'nearest' });
     const on = r.on;
     this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.id!;
-      if (id === 'choose') { this.mapMenu = !this.mapMenu; this.resultsKey = ''; this.setResults(r); return; }
       on(id);
     }));
   }
@@ -1135,7 +1163,7 @@ export class Hud {
     };
     const tally = (i: number) => (bz ? `<span class="kills">${state.score[i]}</span>${balls(i)}` : dots(state.score[i], PLAYER_COLORS[i]));
     const middle = bz
-      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : state.pool ? 'MOST POINTS' : state.series ? `GAME ${state.series.game + 1} · FIRST TO ${seriesWins(state.rules)}` : 'MOST KILLS'}</small></div>`
+      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : state.pool ? 'MOST POINTS' : state.series ? (state.phase === 'vote' ? 'MAP VOTE' : `GAME ${state.series.game + 1} · FIRST TO ${seriesWins(state.rules)}`) : 'MOST KILLS'}</small></div>`
       : '';
     let html: string;
     if (n === 2) {
@@ -1324,10 +1352,7 @@ export function nextRules(r: MatchRules, id: string, v: string): MatchRules {
   if (id === 'rule-power') return { ...r, powerups: v !== '0' };
   if (id === 'rule-teams') return { ...r, teams: v === '1' ? TEAM_PICKS : 0 };
   if (id === 'rule-map') {
-    const map = stepMap(r.map, Number(v) || 1);
-    // Blitz with picked maps: the arrows swap the first pick (Random drops the list).
-    if (r.mode === 'blitz' && r.maps?.length) return { ...r, map, maps: map === 'random' ? undefined : [map, ...r.maps.slice(1).filter((m) => m !== map)] };
-    return { ...r, map };
+    return { ...r, map: stepMap(r.map, Number(v) || 1) };
   }
   if (id === 'rule-min') {
     const m = v === 'cycle' ? (r.minutes >= MINUTES_MAX ? MINUTES_MIN : r.minutes + MINUTES_STEP) : r.minutes + Number(v) * MINUTES_STEP;

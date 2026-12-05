@@ -218,7 +218,7 @@ describe('match rules', () => {
     run();
     host.start();
     run();
-    expect(started[0]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 10, map: 'range' });
+    expect(started[0]!.rules).toEqual({ mode: 'blitz', hp: 3, minutes: 10, map: 'range', vote: true }); // a room's Blitz votes on its first map too
     expect(started[1]!.rules).toEqual(started[0]!.rules);
   });
 });

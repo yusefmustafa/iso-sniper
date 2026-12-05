@@ -781,11 +781,11 @@ function menuWarmStep(now: number) {
   try { void Promise.resolve(step()).finally(next); } catch (e) { next(); throw e; }
 }
 
-/** Between Blitz games, build the next map out of sight while the standings are up (and the first map again after the final). */
+/** Blitz: once the map vote has its pick, build that map out of sight while the reveal plays. */
 function prefetchNextMap() {
   const sr = state.series;
-  if (!sr || state.phase !== 'matchEnd' || state.slowmoTicks !== 0) return;
-  const next = sr.done ? sr.maps[0] : sr.maps[sr.game + 1];
+  if (!sr || state.phase !== 'vote' || sr.pick < 0) return;
+  const next = MAP_IDS[sr.pick];
   if (next) renderer.prefetchMap(next, state.players.length);
 }
 
@@ -1490,7 +1490,7 @@ function menuLayer(): Layer | null {
 /** Start on a controller: opens and closes the in-match menu (and closes Settings over it). */
 function padStart() {
   if (mode === 'lobby' || BOT) return;
-  if (state.phase === 'matchEnd') return; // the results card: Start is the rematch (through the sim)
+  if (state.phase === 'matchEnd' || state.phase === 'vote') return; // the results card: Start is the rematch (through the sim); the map vote
   if (settingsUi.open) { document.querySelector<HTMLElement>('.settings-x')?.click(); return; }
   menuOpen = !menuOpen;
   if (menuOpen && kbm.locked) { sandboxFreeing = true; document.exitPointerLock?.(); }
@@ -1700,7 +1700,8 @@ function frameBody(now: number) {
     if (renderer.firstPerson) cursor.clear(); // the scope is the crosshair
     else cursor.draw(s, renderer.positions, sources, toScreen, renderer.screenToWorld, dt);
   }
-  const over = mode !== 'lobby' && state.phase === 'matchEnd' && state.slowmoTicks === 0;
+  // The results card, and Blitz's map vote before each game.
+  const over = mode !== 'lobby' && ((state.phase === 'matchEnd' && state.slowmoTicks === 0) || state.phase === 'vote');
   music?.update(musicScene(over));
   if (over !== resultsShown) {
     resultsShown = over;
@@ -1715,7 +1716,7 @@ function frameBody(now: number) {
   else if (!final && postMatchFor) { postMatchFor = null; postMatch.reset(); }
   hud.resultsExtra = final ? postMatch : null;
   hud.setResults(over ? {
-    names, photos: slotPhotos, state, on: onResults,
+    names, photos: slotPhotos, state, on: onResults, me: mode === 'online' && session ? session.local : 0,
     rematch: input.active === touch ? '' : mode === 'online' ? 'Or anyone presses Enter or Start.' : 'Or press Enter or Start.',
   } : null);
   const paused = mode !== 'lobby' && menuOpen && !kbm.locked && !settingsUi.open;
