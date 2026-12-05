@@ -378,13 +378,13 @@ export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.ba
     // over it"): a wire strung at shin height between two posts, a figure's shins caught on it,
     // the body falling forward over it with arms reaching for the floor.
     // yusef: "just make it seem like the person is falling forward and is about to fall flat on
-    // their face": a stiff body tipping over like a plank, feet at the wire, arms out in front.
+    // their face": a body tipping over like a plank, one leg stepped over the wire, the other foot caught on it, arms out in front.
     const wy = 184;
     stroke([[38, wy - 14], [38, wy + 14]], 8); // stakes
     stroke([[218, wy - 14], [218, wy + 14]], 8);
     for (const p of [
-      [[76, 186], [128, 150]], // legs, straight and together
-      [[86, 188], [132, 154]],
+      [[78, 192], [130, 152]], // back leg, its foot caught behind the wire
+      [[130, 152], [158, 170], [154, 194]], // front leg, already stepped over the wire
       [[130, 152], [172, 120]], // body, in one straight line with the legs
       [[170, 122], [208, 140]], // arms straight out in front, bracing
       [[166, 126], [198, 154]],
