@@ -6,7 +6,11 @@
 // Ape and Junkie (hobo) were removed 2026-12-05 (yusef); a saved pick of either falls back to the default (cleanSkin).
 export const SKINS: { id: string; name: string; blurb: string }[] = [
   // Condor/Swift/Argus (bulwark/vesper/argus) were pulled from the Locker 2026-12-05 (no identity); bodies stay in F2.
-  { id: 'raptor', name: 'Kestrel', blurb: 'Kestrel Line duelist. Beak visor, the Wing on his shoulder.' },
+  // The free lineup (yusef 2026-12-05). Ids are internal and never shown.
+  { id: 'raptor', name: 'Recon', blurb: 'Armored marksman. Beak visor, a winged shoulder.' },
+  { id: 'static', name: 'Static', blurb: 'Netrunner sniper. Deep hood, cyber arms, a monocle optic.' },
+  { id: 'bramble', name: 'Ghillie', blurb: 'Cybernetic ghillie. One eye in the bushes.' },
+  { id: 'hollow', name: 'Drifter', blurb: 'Wasteland gunfighter. Torn poncho, hard mask.' },
   { id: 'cowboy', name: 'Cowboy', blurb: 'Duster, spurs and a hat with a brim you could land a plane on.' },
   { id: 'santa', name: 'Santa', blurb: "He's coming to town. With a sniper." },
   { id: 'wizard', name: 'Wizard', blurb: 'No wand. Just a sniper.' },
@@ -20,7 +24,7 @@ export const DEFAULT_SKIN = 'raptor';
 
 /** Guns: shown in the Locker, locked until rifle customization lands. */
 export const GUNS: { id: string; name: string; locked: boolean }[] = [
-  { id: 'rail', name: 'Kestrel Rifle', locked: false },
+  { id: 'rail', name: 'Rail Rifle', locked: false },
   { id: 'locked1', name: 'Locked', locked: true },
   { id: 'locked2', name: 'Locked', locked: true },
   { id: 'locked3', name: 'Locked', locked: true },
@@ -29,7 +33,7 @@ export const GUNS: { id: string; name: string; locked: boolean }[] = [
 export const isSkin = (v: unknown): v is string => typeof v === 'string' && SKINS.some((s) => s.id === v);
 /** A skin id from the network or storage, or the default. */
 export const cleanSkin = (v: unknown): string => (isSkin(v) ? v : DEFAULT_SKIN);
-export const skinName = (id: string) => SKINS.find((s) => s.id === id)?.name ?? 'Kestrel';
+export const skinName = (id: string) => SKINS.find((s) => s.id === id)?.name ?? 'Recon';
 
 const KEY = 'snipefight:skin';
 export function loadSkin(): string {
