@@ -404,7 +404,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'rollInvuln', label: 'Roll i-frames', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). The start of every roll (and hot Phase dash) dodges player attacks: bullets and Rail Gun beams pass through, grenades, lightning strikes, tripwires and Rail trails miss. Map hazards (trains, traffic, drops, the Lab creature, zombies) still hit. Default 0.12 s (2026-12-05). Off = no i-frames, as before.',
+    hint: 'Game rule (the host\'s pick applies online). The start of every roll (and hot Phase dash) dodges player attacks: bullets and Rail Gun beams pass through, grenades, lightning strikes, tripwires and Rail trails miss. Map hazards (trains, traffic, drops, the Experiment, zombies) still hit. Default 0.12 s (2026-12-05). Off = no i-frames, as before.',
     options: [{ value: '0.12', label: '0.12 s' }, { value: '0.08', label: '0.08 s' }, { value: '0.2', label: '0.2 s' }, { value: '0', label: 'Off (old)' }],
   },
   {

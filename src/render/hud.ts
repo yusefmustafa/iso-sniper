@@ -1,4 +1,6 @@
 import { config } from '../config';
+import { BossHud } from './bossHud';
+import { bossFight } from '../sim/beast';
 import { settings } from '../settings';
 import type { LobbySlot } from '../net/lobby';
 import { MAPS } from '../sim/arena';
@@ -253,6 +255,7 @@ export class Hud {
   private colorCtx: { current: number; skin: string; taken: number[]; stageIndex: number; on: On } | null = null;
   /** The map picker: a modal of map thumbnails for the room's (first) map (yusef 2026-12-04). */
   private mapPicker: HTMLElement;
+  readonly boss: BossHud; // the Experiment's banner and health bar
 
   constructor(parent: HTMLElement) {
     if (isTouchDevice()) this.scheme = 'touch';
@@ -264,6 +267,7 @@ export class Hud {
     this.score = el('div', 'score', this.root);
     this.banner = el('div', 'banner', this.root);
     this.sub = el('div', 'banner-sub', this.root);
+    this.boss = new BossHud(this.root);
     this.waitNote = el('div', 'wait-note', this.root);
     this.lobbyWrap = el('div', 'lobby-wrap', this.root);
     this.join = el('div', 'join', this.lobbyWrap);
@@ -1109,6 +1113,7 @@ export class Hud {
     this.bannerUntil = 0;
     this.banner.style.opacity = this.sub.style.opacity = '0';
     this.banner.classList.remove('pop');
+    this.boss.update(null, false);
     this.waitKey = '';
     this.waitNote.textContent = '';
     this.waitNote.style.opacity = '0';
@@ -1140,6 +1145,7 @@ export class Hud {
     const now = performance.now();
     const visible = now < this.bannerUntil;
     this.banner.style.opacity = this.sub.style.opacity = visible ? '1' : '0';
+    this.boss.update(state, true);
     // Someone else's phone is still in portrait (yours shows the turn-sideways card instead).
     const others = state.phase === 'countdown' ? state.players.filter((p) => state.waiting & (1 << p.id) && p.id !== me) : [];
     const wait = others.length ? `Waiting for ${others.map((p) => labels[p.id] || 'a player').join(', ')}…` : '';
@@ -1161,7 +1167,7 @@ export class Hud {
     };
     const tally = (i: number) => (bz ? `<span class="kills">${state.score[i]}</span>${balls(i)}` : dots(state.score[i], PLAYER_COLORS[i]));
     const middle = bz
-      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : state.pool ? 'MOST POINTS' : state.series ? (state.phase === 'vote' ? 'MAP VOTE' : `GAME ${state.series.game + 1} · FIRST TO ${seriesWins(state.rules)}`) : 'MOST KILLS'}</small></div>`
+      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : bossFight(state) ? 'CLOCK PAUSED' : state.pool ? 'MOST POINTS' : state.series ? (state.phase === 'vote' ? 'MAP VOTE' : `GAME ${state.series.game + 1} · FIRST TO ${seriesWins(state.rules)}`) : 'MOST KILLS'}</small></div>`
       : '';
     let html: string;
     if (n === 2) {
