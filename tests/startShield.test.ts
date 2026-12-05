@@ -23,7 +23,7 @@ describe('Blitz game start', () => {
   });
 
   it('shooting ends the start protection', () => {
-    const cfg = { ...config, startShieldTime: 2 };
+    const cfg = { ...config, startShieldTime: 2, respawnShieldMin: 0 };
     const g = createGame({ seed: 3, players: 2, rules: blitz() }, cfg);
     run(g, [], cfg.countdownTime * cfg.tickRate + 1, cfg);
     const fire = { ...emptyCommand(), aimActive: true, aim: g.players[0].aim, fire: true };
@@ -32,7 +32,7 @@ describe('Blitz game start', () => {
     expect(g.players[1].invulnTicks).toBeGreaterThan(0);
   });
 
-  it('frozen in the 3-2-1 with countdownMove 0; with 1 you walk and Aim but do not shoot', () => {
+  it('frozen in the 3-2-1 with countdownMove 0; with 1 you walk but Aim and shots wait for GO', () => {
     const walk = { ...emptyCommand(), moveX: 1, aimActive: true, ads: true, fire: true };
     for (const move of [0, 1]) {
       const cfg = { ...config, countdownMove: move };
@@ -43,7 +43,7 @@ describe('Blitz game start', () => {
       if (move) expect(g.players[0].x).toBeGreaterThan(x0 + 3); else expect(g.players[0].x).toBe(x0);
       expect(g.events.some((e) => e.type === 'shot')).toBe(false);
       expect(g.stats.shots[0]).toBe(0);
-      expect(g.players[0].ads).toBe(!!move);
+      expect(g.players[0].ads).toBe(false);
     }
   });
 
@@ -53,5 +53,24 @@ describe('Blitz game start', () => {
     const x0 = g.players[0].x;
     run(g, [{ ...emptyCommand(), moveX: 1 }, { ...emptyCommand(), wait: true }], cfg.tickRate, cfg);
     expect(g.players[0].x).toBe(x0);
+  });
+
+  it('a shot in the first second after a respawn keeps the shield until that second is over', () => {
+    for (const min of [0, 1]) {
+      const cfg = { ...config, respawnShieldMin: min, countdownMove: 0 };
+      const g = createGame({ seed: 3, players: 2, rules: blitz() }, cfg);
+      run(g, [], cfg.countdownTime * cfg.tickRate + 1, cfg);
+      const p = g.players[0];
+      p.hp = 0; g.blitz!.respawnTicks[0] = 1; // back next tick
+      run(g, [], 1, cfg);
+      expect(g.players[0].invulnTicks).toBe(cfg.respawnInvulnTime * cfg.tickRate);
+      run(g, [{ ...emptyCommand(), aimActive: true, aim: g.players[0].aim }], 12, cfg); // 0.2 s in, button up
+      const aim = g.players[0].aim;
+      run(g, [{ ...emptyCommand(), aimActive: true, aim, fire: true }], 2, cfg);
+      expect(g.stats.shots[0]).toBe(1);
+      const left = g.players[0].invulnTicks;
+      if (min) expect(left).toBeGreaterThan(cfg.tickRate * 0.7); else expect(left).toBe(0);
+      if (min) expect(left).toBeLessThanOrEqual(cfg.tickRate * 0.8);
+    }
   });
 });

@@ -99,11 +99,15 @@ export interface Settings {
   /** Game rule: tier 3 calls the lightning storm that kills enemies. */
   hotStorm: 'on' | 'off';
   /** Game rule (Blitz): protection for everyone as a game's 3-2-1 ends, like a respawn's (seconds, or off). */
-  goShield: 'off' | '2' | '3'; // new key 2026-12-05 when the default went to off, so an older saved '2' doesn't stick
+  goShield: 'off' | '0.75' | '2' | '3'; // new key 2026-12-05 when the default went to off, so an older saved '2' doesn't stick
   /** Game rule (Blitz): walk, sprint, roll and Aim during a game's 3-2-1 (no shooting). New key 2026-12-05 when it became the default, so an older saved 'off' doesn't stick. */
   countdownPlay: 'off' | 'on';
   /** Game rule (Blitz): how long the respawn protection lasts (seconds; it ends early when you shoot). */
   respawnShield: '2' | '2.5' | '3';
+  /** Game rule (Blitz): a shot in the first second after a respawn leaves the shield up until that second is over. */
+  respawnShieldMin: '1' | '0';
+  /** Game rule (Blitz 1v1): respawns favour the middle third of the map. */
+  respawnMiddle: 'on' | 'off';
   /** Look only: the aura on a hot player. Gold energy (default), the player's colour, the first fire look, or none. */
   hotLook: 'surge' | 'energy' | 'color' | 'fire' | 'off';
   /** Dev (look only): how the AMPED UP! / OVERCHARGED! / STORM SURGER! tag over a hot player's head levels up. */
@@ -143,7 +147,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '12.9', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', hotLook: 'surge', streakTagAnim: 'reel',
+  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -439,18 +443,28 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'goShield', label: 'Shield at GO', dev: true,
-    hint: 'Game rule (Blitz; the host\'s pick applies online). When a game\'s 3-2-1 ends, everyone gets the respawn protection (blinking white, bullets and hazards can\'t hurt you) for this long, or until they shoot. Off is the default (yusef 2026-12-05). Bot test, deaths in the first second after GO: frozen 3-2-1 + off about 1 game in 4; Move + Aim 3-2-1 + off almost 1 a game; with a 2 s shield, none.',
-    options: [{ value: 'off', label: 'Off' }, { value: '2', label: '2 s' }, { value: '3', label: '3 s' }],
+    hint: 'Game rule (Blitz; the host\'s pick applies online). When a game\'s 3-2-1 ends, everyone gets the respawn protection (blinking white, bullets and hazards can\'t hurt you) for this long, or until they shoot. Off is the default (yusef 2026-12-05). Bot test (2026-12-05 evening, Move during 3-2-1 with Aim held to GO), games with a kill in the first second after GO: off 34% of 1v1 / 64% of 4p; 0.75 s 0% / 0%. A frozen 3-2-1 with no shield: 1% / 11%.',
+    options: [{ value: 'off', label: 'Off' }, { value: '0.75', label: '0.75 s' }, { value: '2', label: '2 s' }, { value: '3', label: '3 s' }],
   },
   {
-    key: 'countdownPlay', label: 'Move + Aim during 3-2-1', dev: true,
-    hint: 'Game rule (Blitz; the host\'s pick applies online). On (default since 2026-12-05): during a game\'s 3-2-1 you can walk, sprint, roll and Aim, but not shoot (no power-ups are out yet). It stays frozen while a phone player is still turning sideways. Off: frozen until GO, as before. Pairs with Shield at GO: without it, players walk into sight of each other and deaths in the first second after GO went from 1 game in 4 to almost 1 a game (bot test).',
+    key: 'countdownPlay', label: 'Move during 3-2-1', dev: true,
+    hint: 'Game rule (Blitz; the host\'s pick applies online). On (default since 2026-12-05): during a game\'s 3-2-1 you can walk, sprint and roll. Aim and shooting wait for GO, so the 0.2 s Aim settle starts at GO (design review 2026-12-05). It stays frozen while a phone player is still turning sideways. Off: frozen until GO, as before. Pairs with Shield at GO: without it, players walk into sight of each other and deaths in the first second after GO went from 1 game in 4 to almost 1 a game (bot test).',
     options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
   },
   {
     key: 'respawnShield', label: 'Respawn shield', dev: true,
     hint: 'Game rule (Blitz; the host\'s pick applies online). How long you are protected after a respawn. It always ends early the moment you shoot. 2 s is the default.',
     options: [{ value: '2', label: '2 s' }, { value: '2.5', label: '2.5 s' }, { value: '3', label: '3 s' }],
+  },
+  {
+    key: 'respawnShieldMin', label: 'Shot keeps respawn shield', dev: true,
+    hint: 'Game rule (Blitz; the host\'s pick applies online). 1 s (default, design review 2026-12-05): a shot in the first second after you respawn doesn\'t drop the shield at once; it drops when that second is over. Off: any shot drops it, as before.',
+    options: [{ value: '1', label: '1 s' }, { value: '0', label: 'Off (old)' }],
+  },
+  {
+    key: 'respawnMiddle', label: '1v1 respawns', dev: true,
+    hint: 'Game rule (Blitz 1v1; the host\'s pick applies online). Middle (default, design review 2026-12-05): among the safe respawn points (out of the enemy\'s sight, 8 m or more away), ones in the middle third of the map win, so duels find each other sooner. Anywhere: the farthest safe point, as before.',
+    options: [{ value: 'on', label: 'Middle' }, { value: 'off', label: 'Anywhere (old)' }],
   },
   {
     key: 'hotLook', label: 'Hot streak look', dev: true,
