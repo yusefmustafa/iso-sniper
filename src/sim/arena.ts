@@ -171,16 +171,18 @@ export const FIRST_MAP = 'range';
 export const ROTATION_MAPS: readonly string[] = MAP_IDS.filter((id) => id !== FIRST_MAP);
 
 /**
- * A Blitz's five maps: `first`, then four different maps drawn from ROTATION_MAPS with the
- * match seed (so every peer draws the same ones).
+ * A Blitz's maps: `first`, or the host's `picked` list in order (yusef 2026-12-05), then different
+ * maps drawn from ROTATION_MAPS with the match seed (so every peer draws the same ones).
  */
-export function seriesMaps(first: string, seed: number, games: number): string[] {
-  const pool = ROTATION_MAPS.filter((id) => id !== first);
+export function seriesMaps(first: string, seed: number, games: number, picked: readonly string[] = []): string[] {
+  const head = picked.length ? picked.slice(0, games) : [first];
+  const pool = ROTATION_MAPS.filter((id) => !head.includes(id));
   let h = Math.imul((seed >>> 0) ^ 0x2545f491, 0x9e3779b1) >>> 0;
   const next = () => { h = (Math.imul(h ^ (h >>> 15), 0x85ebca6b) + 0x6d2b79f5) >>> 0; return h; };
   for (let i = pool.length - 1; i > 0; i--) { const j = next() % (i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   // Six players can need more games than there are maps: go round the shuffled list again.
-  const out = [first];
+  const out = [...head];
+  if (!pool.length) pool.push(...head); // every map picked: go round the picks again
   for (let i = 0; out.length < games && pool.length; i++) out.push(pool[i % pool.length]);
   return out;
 }

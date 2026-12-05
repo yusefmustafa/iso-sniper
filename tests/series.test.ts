@@ -131,6 +131,28 @@ describe('Blitz series', () => {
     expect(g.arena.map).toBe('range');
   });
 
+  it('the host picks every map, in order; random maps fill in after the picks (yusef 2026-12-05)', () => {
+    const picks = ['venice', 'lab', 'range', 'garden'];
+    const rules = cleanRules({ ...DEFAULT_RULES, map: 'west', maps: [...picks, 'lab', 'nope', 7] });
+    expect(rules.maps).toEqual(picks); // only real maps, each once
+    expect(rules.map).toBe('venice'); // the first pick is the first map
+    expect(cleanRules({ mode: 'hp', maps: picks }).maps).toBeUndefined(); // Blitz only
+    const g = createGame({ seed: 5, players: 2, rules });
+    const maps = g.series!.maps;
+    expect(maps.slice(0, 4)).toEqual(picks);
+    expect(new Set(maps.slice(0, MAP_IDS.length)).size).toBe(MAP_IDS.length); // the rest: the other maps, no repeats
+    expect(g.arena.map).toBe('venice');
+    finishGame(g, 0); step(g, press(g, { next: 1 }));
+    expect(g.arena.map).toBe('lab');
+    // Play again keeps the picks.
+    finishGame(g, 0); step(g, press(g, { next: 1 })); finishGame(g, 0);
+    expect(g.series!.done).toBe(true);
+    step(g, press(g, { start: true }));
+    expect(g.series!.maps.slice(0, 4)).toEqual(picks);
+    // Every map picked: the list goes round again for a long Blitz.
+    expect(seriesMaps('range', 1, SERIES_MAX_GAMES, MAP_IDS)).toHaveLength(SERIES_MAX_GAMES);
+  });
+
   it('rolls back cleanly: clones and hashes carry the series', () => {
     const g = createGame({ seed: 5, rules: DEFAULT_RULES });
     finishGame(g, 0);

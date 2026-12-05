@@ -88,7 +88,7 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
   const rules = opts.rules ? { ...opts.rules } : { mode: 'hp' as const, hp: cfg.maxHp, minutes: 1 };
   const seed = opts.seed ?? 12345;
   // Blitz plays a series of maps; the first is the room's pick.
-  const series = rules.mode === 'blitz' ? newSeries(n, pickMap(rules.map, seed), seed) : undefined;
+  const series = rules.mode === 'blitz' ? newSeries(n, pickMap(rules.map, seed), seed, rules.maps) : undefined;
   const state: GameState = {
     tick: 0, seed: opts.seed ?? 12345, phase: 'countdown', phaseTicks: secToTicks(cfg.countdownTime, cfg),
     round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : series ? series.maps[0] : pickMap(rules.map, seed), teamList(rules)), events: [],
@@ -107,8 +107,8 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
 /** Each slot's team for the map's start points, in a team match. */
 const teamList = (r: MatchRules) => (teamsOn(r) ? r.team : undefined);
 
-const newSeries = (n: number, first: string, seed: number) => ({
-  maps: seriesMaps(first, seed, SERIES_MAX_GAMES), game: 0, wins: Array(n).fill(0), winners: [], scores: [], totals: emptyStats(n), done: false,
+const newSeries = (n: number, first: string, seed: number, picked?: readonly string[]) => ({
+  maps: seriesMaps(first, seed, SERIES_MAX_GAMES, picked), game: 0, wins: Array(n).fill(0), winners: [], scores: [], totals: emptyStats(n), done: false,
 });
 
 const newBlitz = (n: number, rules: MatchRules, cfg: Config) =>
@@ -1314,9 +1314,9 @@ function newGame(state: GameState, cfg: Config) {
 /** Start a fresh match keeping the same players (and dummy setting). */
 export function restartMatch(state: GameState, cfg: Config = defaultConfig): void {
   if (state.series) {
-    // A new Blitz: the first map again, and four fresh ones after it.
+    // A new Blitz: the first map again (and the rest of the host's picks), fresh random ones after.
     const first = state.series.maps[0];
-    state.series = newSeries(state.players.length, first, (nextRandom(state) * 0x7fffffff) | 0);
+    state.series = newSeries(state.players.length, first, (nextRandom(state) * 0x7fffffff) | 0, state.rules.maps);
     if (state.arena.map !== first) { state.arena = defaultArena(state.players.length, first, teamList(state.rules)); updateMovers(state.arena, state.tick); }
     newGame(state, cfg);
     return;

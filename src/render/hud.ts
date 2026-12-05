@@ -2,7 +2,7 @@ import { config } from '../config';
 import { settings } from '../settings';
 import type { LobbySlot } from '../net/lobby';
 import { MAPS } from '../sim/arena';
-import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, SERIES_WINS, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
+import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, SERIES_MAX_GAMES, SERIES_WINS, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
 import { iconUrl, POWERUP_COLORS, POWERUP_NAMES, powerupTagline, powerupUses } from './powerIcons';
 import { playerStartHp } from '../sim/sim';
 import { HOT_TAG_COLORS, hotTier } from '../sim/hot';
@@ -100,6 +100,13 @@ export function stepMap(id: string | undefined, by: number): string {
   return list[(i + by + list.length * 4) % list.length];
 }
 
+/** Blitz's picked maps in short ("Venice, Lab +2"), else the one map's name. */
+export function mapsText(r: MatchRules): string {
+  const m = r.mode === 'blitz' ? r.maps ?? [] : [];
+  if (m.length < 2) return mapName(r.map);
+  return m.length <= 2 ? m.map(mapName).join(', ') : `${mapName(m[0])}, ${mapName(m[1])} +${m.length - 2}`;
+}
+
 /**
  * The rules at a glance: the mode, whether it's every player for themselves, the settings as
  * labeled facts (Time limit, Map...), and a line on how it plays. yusef 2026-11-30: one run-on
@@ -112,7 +119,7 @@ export function rulesSummary(r: MatchRules): { title: string; ffa: boolean; team
   const teamNote = teams ? ' Teammates can\'t hurt each other.' : '';
   if (r.mode === 'blitz') {
     return {
-      title: 'Blitz', ffa: !teams, teams, facts: [['Win', `first to ${SERIES_WINS} games`], ['Time limit', `${time} each`], ['First map', where]],
+      title: 'Blitz', ffa: !teams, teams, facts: [['Win', `first to ${SERIES_WINS} games`], ['Time limit', `${time} each`], [r.maps && r.maps.length > 1 ? 'Maps' : 'First map', mapsText(r)]],
       detail: teams
         ? `One-shot, one kill. First team to win ${SERIES_WINS} games wins.`
         : `One-shot, one kill. First to win ${SERIES_WINS} games wins.`,
@@ -509,9 +516,9 @@ export class Hud {
         : `<div class="field"><span>Health</span>${seg('rule-hp', HP_CHOICES.map((h) => [String(h), `${h} HP`]), String(r.hp), 'Health')}</div>`;
       // Blitz and HP pick a map; Pool Brawl and 8-Ball have their own tables.
       const mapField = r.mode === 'blitz' || r.mode === 'hp'
-        ? `<div class="field"><span>${r.mode === 'blitz' ? 'First map' : 'Map'}</span><div class="stepper map-step">
+        ? `<div class="field"><span>${r.mode === 'blitz' ? (r.maps && r.maps.length > 1 ? 'Maps' : 'First map') : 'Map'}</span><div class="stepper map-step">
             <button data-id="rule-map" data-slot="-1" aria-label="Previous map">‹</button>
-            <button data-id="mappicker" class="value" title="Choose the map" aria-haspopup="dialog">${mapTile(r.map ?? 'random', 'mini')}<span>${escapeHtml(mapName(r.map))}</span></button>
+            <button data-id="mappicker" class="value" title="${r.mode === 'blitz' ? 'Choose the maps' : 'Choose the map'}" aria-haspopup="dialog">${mapTile(r.map ?? 'random', 'mini')}<span>${escapeHtml(mapsText(r))}</span></button>
             <button data-id="rule-map" data-slot="1" aria-label="Next map">›</button></div></div>`
         : '';
       // Blitz and HP: Teams off (every player for themselves) or on (everyone picks a team in their row).
@@ -553,24 +560,45 @@ export class Hud {
     else if (this.colorOpen) this.renderColors();
   }
 
-  /** The map picker: every map as a thumbnail card (Random first), the current one marked. Picking one sets it and closes. */
+  /**
+   * The map picker: every map as a thumbnail card (Random first), the current one marked. HP: picking
+   * one sets it and closes. Blitz (yusef 2026-12-05: choose every map): tap maps in the order to play
+   * them, each shows its game number; tap again to drop it. Games past the list are random.
+   */
   private openMapPicker(view: Extract<LobbyView, { kind: 'room' }>) {
     const r = view.rules;
+    const blitz = r.mode === 'blitz';
     const ids = ['random', ...MAP_IDS];
-    this.mapPicker.setAttribute('aria-label', r.mode === 'blitz' ? 'Choose the first map' : 'Choose the map');
-    this.mapPicker.innerHTML = `<div class="sheet"><div class="map-picker-head"><p class="title">${r.mode === 'blitz' ? 'First map' : 'Map'}</p>
-      ${r.mode === 'blitz' ? '<p class="note">The series starts here; the next maps are picked at random.</p>' : ''}
-      <button class="map-picker-x" data-close aria-label="Close">✕</button></div>
-      <div class="map-grid" role="radiogroup" aria-label="Maps">${ids.map((id) =>
-        `<button data-map="${id}" role="radio" aria-checked="${id === r.map}">${mapTile(id)}<span>${escapeHtml(id === 'random' ? 'Random' : mapName(id))}</span></button>`).join('')}</div></div>`;
+    let picks: string[] = blitz ? (r.maps?.length ? [...r.maps] : r.map && r.map !== 'random' ? [r.map] : []) : [];
+    this.mapPicker.setAttribute('aria-label', blitz ? 'Choose the maps' : 'Choose the map');
+    this.mapPicker.innerHTML = `<div class="sheet"><div class="map-picker-head"><p class="title">${blitz ? 'Maps' : 'Map'}</p>
+      ${blitz ? '<p class="note">Tap maps in the order you want to play them. After your picks, maps are random.</p>' : ''}
+      ${blitz ? '<button class="map-picker-done primary" data-close>Done</button>' : '<button class="map-picker-x" data-close aria-label="Close">✕</button>'}</div>
+      <div class="map-grid${blitz ? ' playlist' : ''}" role="${blitz ? 'group' : 'radiogroup'}" aria-label="Maps">${ids.map((id) =>
+        `<button data-map="${id}" ${blitz ? 'aria-pressed="false"' : `role="radio" aria-checked="${id === r.map}"`}>${mapTile(id)}<span>${escapeHtml(id === 'random' ? (blitz ? 'All random' : 'Random') : mapName(id))}</span><b class="order"></b></button>`).join('')}</div></div>`;
     this.mapPicker.hidden = false;
     this.mapPicker.querySelector('[data-close]')!.addEventListener('click', () => this.closeMapPicker());
+    const mark = () => {
+      this.mapPicker.querySelectorAll<HTMLButtonElement>('button[data-map]').forEach((b) => {
+        const k = picks.indexOf(b.dataset.map!);
+        const on = b.dataset.map === 'random' ? !picks.length : k >= 0;
+        b.setAttribute('aria-pressed', String(on));
+        b.querySelector('.order')!.textContent = k >= 0 ? String(k + 1) : '';
+      });
+    };
+    if (blitz) mark();
     this.mapPicker.querySelectorAll<HTMLButtonElement>('button[data-map]').forEach((b) => b.addEventListener('click', () => {
       const map = b.dataset.map!;
-      this.closeMapPicker();
-      if (map !== view.rules.map) view.on('rules', JSON.stringify({ ...view.rules, map }));
+      if (!blitz) {
+        this.closeMapPicker();
+        if (map !== view.rules.map) view.on('rules', JSON.stringify({ ...view.rules, map }));
+        return;
+      }
+      picks = map === 'random' ? [] : picks.includes(map) ? picks.filter((m) => m !== map) : [...picks, map].slice(0, SERIES_MAX_GAMES);
+      mark();
+      view.on('rules', JSON.stringify({ ...view.rules, map: picks[0] ?? 'random', maps: picks.length ? picks : undefined }));
     }));
-    const cur = this.mapPicker.querySelector<HTMLButtonElement>('[aria-checked="true"]');
+    const cur = this.mapPicker.querySelector<HTMLButtonElement>(blitz ? '[aria-pressed="true"]' : '[aria-checked="true"]');
     cur?.focus({ preventScroll: true });
     cur?.scrollIntoView({ block: 'nearest' });
   }
@@ -1263,7 +1291,12 @@ export function nextRules(r: MatchRules, id: string, v: string): MatchRules {
   if (id === 'rule-mode') return { ...r, mode: (v === 'hp' || v === 'pool' || v === 'eight') && modeAllowed(v) ? v : 'blitz' };
   if (id === 'rule-hp') return { ...r, hp: Number(v) };
   if (id === 'rule-teams') return { ...r, teams: v === '1' ? TEAM_PICKS : 0 };
-  if (id === 'rule-map') return { ...r, map: stepMap(r.map, Number(v) || 1) };
+  if (id === 'rule-map') {
+    const map = stepMap(r.map, Number(v) || 1);
+    // Blitz with picked maps: the arrows swap the first pick (Random drops the list).
+    if (r.mode === 'blitz' && r.maps?.length) return { ...r, map, maps: map === 'random' ? undefined : [map, ...r.maps.slice(1).filter((m) => m !== map)] };
+    return { ...r, map };
+  }
   if (id === 'rule-min') {
     const m = v === 'cycle' ? (r.minutes >= MINUTES_MAX ? MINUTES_MIN : r.minutes + MINUTES_STEP) : r.minutes + Number(v) * MINUTES_STEP;
     return { ...r, minutes: Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) };
