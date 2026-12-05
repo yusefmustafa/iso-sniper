@@ -517,7 +517,9 @@ export class Hud {
       // Blitz and HP: Teams off (every player for themselves) or on (everyone picks a team in their row).
       const teamField = r.mode === 'blitz' || r.mode === 'hp'
         ? `<div class="field"><span>Teams</span>${seg('rule-teams', [['0', 'Off'], ['1', 'On']], r.teams ? '1' : '0', 'Teams')}</div>` : '';
-      editor = `<div class="field"><span>Mode</span>${seg('rule-mode', ([['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl'], ['eight', '8-Ball']] as [string, string][]).filter(([m]) => modeAllowed(m)), r.mode, 'Mode')}</div>${teamField}${mapField}${r.mode === 'eight' ? '' : field}`;
+      const modes = ([['blitz', 'Blitz'], ['hp', 'HP'], ['pool', 'Pool Brawl'], ['eight', '8-Ball']] as [string, string][]).filter(([m]) => modeAllowed(m));
+      // Prod offers Blitz only (HP is dev only since 2026-12-05): no Mode row with a single choice.
+      editor = `${modes.length > 1 ? `<div class="field"><span>Mode</span>${seg('rule-mode', modes, r.mode, 'Mode')}</div>` : ''}${teamField}${mapField}${r.mode === 'eight' ? '' : field}`;
     }
     return `<div class="rules${editing ? ' open' : ''}">
       <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}${ffa ? '<span class="ffa">Free-for-all</span>' : teams ? '<span class="ffa teams">Teams</span>' : ''}</p></div>
