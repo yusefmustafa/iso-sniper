@@ -12,6 +12,7 @@ import { buildNinja, type NinjaVariant } from './ninja';
 import { buildOperator, type OperatorVariant } from './operator';
 import { buildSpartan, type SpartanVariant } from './spartan';
 import { buildTrooper, TROOPER_VARIANTS } from './troopers';
+import { buildRogue, ROGUE_VARIANTS } from './rogues';
 import { buildSkin, SKIN_VARIANTS } from './skins';
 import { withDetail, SHADOW_DETAIL } from './detail';
 import { rigidSkin, shadowProxy, rebindClone, lightenGroup, SHADOW_PROXY } from './rigidSkin';
@@ -22,6 +23,7 @@ const LOOKS: Record<string, { overTac: boolean; build: (color: number, b: LookBo
   ...Object.fromEntries((['heavy', 'mech', 'exo'] as MechVariant[]).map((v) => [v, { overTac: true, build: (c: number, b: LookBones) => buildMech(v, c, b) }])),
   ...Object.fromEntries((['vanguard', 'ranger', 'cyborg'] as SoldierVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildSoldier(v, c, b) }])),
   ...Object.fromEntries((['vigil', 'hawk', 'raptor'] as SpartanVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildSpartan(v, c, b) }])),
+  ...Object.fromEntries(ROGUE_VARIANTS.map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildRogue(v, c, b) }])),
   ...Object.fromEntries(TROOPER_VARIANTS.map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildTrooper(v, c, b) }])),
   ...Object.fromEntries(SKIN_VARIANTS.map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildSkin(v, c, b) }])),
   ...Object.fromEntries((['wraith', 'marshal', 'lancer'] as OperatorVariant[]).map((v) => [v, { overTac: false, build: (c: number, b: LookBones) => buildOperator(v, c, b) }])),

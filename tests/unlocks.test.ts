@@ -9,7 +9,7 @@ function memStore(kills: number, seen: string[] | null = null) {
 }
 
 describe.runIf(UNLOCKS)('character unlocks', () => {
-  test('every skin has a kill count, only the armored snipers are free, and no two locked ones share one', () => {
+  test('every skin has a kill count, only the free characters are free, and no two locked ones share one', () => {
     for (const s of SKINS) expect(UNLOCK_KILLS[s.id], s.id).toBeTypeOf('number');
     expect(killsFor(DEFAULT_SKIN)).toBe(0);
     for (const id of FREE_SKINS) expect(killsFor(id), id).toBe(0);
@@ -18,7 +18,7 @@ describe.runIf(UNLOCKS)('character unlocks', () => {
     expect(counts.filter((k) => k === 0)).toHaveLength(0);
   });
 
-  test('a fresh player has only the armored snipers and sees no dots', () => {
+  test('a fresh player has only the free characters and sees no dots', () => {
     const m = memStore(0);
     setProgressStore(m.store);
     expect(SKINS.filter((s) => isUnlocked(s.id)).map((s) => s.id)).toEqual([...FREE_SKINS]);
