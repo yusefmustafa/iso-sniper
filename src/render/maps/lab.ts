@@ -720,17 +720,33 @@ export const lab: ThemeFn = (ctx) => {
   for (const m of [pounceRing, pounceFill]) { m.rotation.x = -Math.PI / 2; m.visible = false; m.renderOrder = 3; group.add(m); }
   const ringShown = { x: 0, z: 0 };
 
-  // When it dies (no blast since 2026-12-05) it keels over and lies there, in a pool of its own acid.
+  // Its death (yusef 2026-12-05): the game freezes with the camera on it; it thrashes and swells for
+  // BEAST.deathBurst s, then bursts (a flash, chunks of it everywhere, an acid splash where it stood).
+  // Look only: the blast hurts nobody.
   const splat = new THREE.Mesh(new THREE.CircleGeometry(1, 40), new THREE.MeshStandardMaterial({ color: 0x5aa01a, emissive: 0x3a7a0a, emissiveIntensity: 0.8, roughness: 0.1, transparent: true, opacity: 0.8, depthWrite: false }));
   splat.rotation.x = -Math.PI / 2; splat.visible = false; group.add(splat);
-  let dead = false, deadT = 0;
-  const fall = (x: number, z: number) => {
-    dead = true; deadT = 0;
+  const boomFlash = glowSprite(0, 1.5, 0, 1, 0xf0ffd0, 0);
+  group.add(boomFlash);
+  const gibMats = [0x7a1a2c, 0x4a2248, 0xb89ca0, 0x9aff3a].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.25, metalness: 0.1, emissive: c === 0x9aff3a ? 0x4a8a1a : 0x1a050c }));
+  const gibGeo = new THREE.IcosahedronGeometry(0.16, 0);
+  const BOOM_T = 0.45;
+  let dead = false, burst = false, boomT = 0;
+  const blowUp = (x: number, z: number) => {
+    burst = true; boomT = BOOM_T;
+    boomFlash.position.set(x, 1.5, z);
     splat.position.set(x, 0.03, z); splat.scale.setScalar(0.3); splat.visible = true;
+    for (let i = 0; i < (low ? 30 : 70); i++) {
+      const a = Math.random() * Math.PI * 2, sp = 3 + Math.random() * 9;
+      const m = new THREE.Mesh(gibGeo, gibMats[i % gibMats.length]);
+      m.position.set(x, 0.8 + Math.random() * 2, z);
+      m.scale.set(0.6 + Math.random() * 1.6, 0.5 + Math.random(), 0.6 + Math.random() * 1.4);
+      group.add(m);
+      shards.push({ m, vx: Math.cos(a) * sp, vy: 3 + Math.random() * 7, vz: Math.sin(a) * sp, sx: (Math.random() - 0.5) * 14, sz: (Math.random() - 0.5) * 14, rest: false });
+    }
   };
 
   const resetTank = () => {
-    dead = false; deadT = 0; splat.visible = false;
+    dead = burst = false; boomT = 0; splat.visible = false; (boomFlash.material as THREE.SpriteMaterial).opacity = 0;
     broke = false; crackU = 0; alarm = 0;
     tankGlass.visible = fluid.visible = cracks.visible = true; remains.visible = false; spill.visible = false; spill.scale.set(0.01, 1, 0.01);
     crackMat.opacity = 0;
@@ -763,30 +779,37 @@ export const lab: ThemeFn = (ctx) => {
     const u = b ? Math.max(0, Math.min(1, 1 - b.actTicks / Math.max(1, n * 60))) : 0;
     shown.sac += ((act === Act.SpitWind ? 1 : 0) - shown.sac) * Math.min(1, dt * 8);
     if (act === Act.SwipeWind) shown.swiped = true; else if (act !== Act.Recover) shown.swiped = false;
-    if (phase === 3 && !dead) fall(tx, tz); // missed the event (a rollback, a late join)
-    if (phase < 3 && dead) { dead = false; splat.visible = false; } // a rollback undid the kill
+    dead = phase === 3;
+    const deathT = dead && b ? b.t / 60 : 0;
+    if (dead && !burst && deathT >= BEAST.deathBurst) blowUp(shown.x, shown.z);
+    if (!dead && burst) { burst = false; splat.visible = false; } // a rollback undid the kill
     pose(beast, f.time, shown.gait, caged || dead ? 0 : shown.speed, caged || dead ? 0 : act, u, caged, dead ? 0 : shown.sac, shown.swiped);
     // In a pounce it flies: a high arc from where it sprang to the ring.
     const arc = act === Act.Pounce && !dead ? Math.sin(u * Math.PI) * 2.6 : 0;
     beast.root.position.set(shown.x, caged ? 0.25 + Math.sin(f.time * 0.8) * 0.12 + (phase === 1 ? Math.sin(f.time * 30) * 0.04 : 0) : arc, shown.z);
     beast.root.rotation.set(caged ? Math.sin(f.time * 0.5) * 0.1 : 0, -shown.facing, phase === 1 ? Math.sin(f.time * 17) * 0.12 : 0);
-    if (dead) {
-      // Keels over onto its side and sinks into the floor a little.
-      deadT += dt;
-      const k = Math.min(1, deadT / 0.7), e = k * k * (3 - 2 * k);
-      beast.root.rotation.set(e * -1.45, -shown.facing, e * 0.25, 'YXZ');
-      beast.root.position.y = -0.15 * e;
-      splat.scale.setScalar(splat.scale.x + (2.6 - splat.scale.x) * Math.min(1, dt * 2));
+    // Dying: it thrashes and swells, then bursts.
+    const swell = dead && !burst ? Math.min(1, deathT / BEAST.deathBurst) : 0;
+    if (swell > 0) {
+      beast.root.position.x += Math.sin(f.time * 61) * 0.06 * swell; beast.root.position.z += Math.sin(f.time * 47) * 0.06 * swell;
+      beast.root.rotation.z = Math.sin(f.time * 37) * 0.15 * swell;
     }
-    beast.root.scale.setScalar(caged ? 0.95 : 1.46);
+    beast.root.scale.setScalar(caged ? 0.95 : 1.46 * (1 + 0.22 * swell * swell));
+    if (boomT > 0 || splat.visible) {
+      boomT = Math.max(0, boomT - dt);
+      (boomFlash.material as THREE.SpriteMaterial).opacity = (boomT / BOOM_T) ** 1.2;
+      boomFlash.scale.setScalar(4 + (1 - boomT / BOOM_T) * 12);
+      splat.scale.setScalar(splat.scale.x + (2.8 - splat.scale.x) * Math.min(1, dt * 6));
+    }
     beastLight.position.set(shown.x, 2.2, shown.z);
     beastLight.intensity = caged ? 0 : 9 + shown.sac * 20;
     beastPool.position.set(shown.x, 0.025, shown.z);
     (beastPool.material as THREE.MeshBasicMaterial).opacity = caged ? 0 : 0.22 + shown.sac * 0.3;
     beast.eyes.color.setHex(caged && phase === 0 ? 0x8a7a3a : 0xffd23a);
-    beast.root.visible = true;
-    if (dead) beastLight.intensity = 0;
-    beastPool.visible = !dead;
+    beast.root.visible = !burst;
+    if (burst) beastLight.intensity = 0;
+    else if (dead) beastLight.intensity = 12 + 30 * swell; // the acid glow builds up before it bursts
+    beastPool.visible = !burst;
     // The pounce's landing ring.
     const ringOn = !dead && !!b && (act === Act.PounceWind || act === Act.Pounce);
     pounceRing.visible = pounceFill.visible = ringOn;
@@ -809,7 +832,6 @@ export const lab: ThemeFn = (ctx) => {
     lighting: () => ({ k: 1 - alarm * 0.62, red: alarm * 0.55 }),
     onBeast: (e) => {
       if (e.what === 'loose' && !broke) { broke = true; const q = nearestTo(e.x, e.z); shatter(q.x, q.z); }
-      if (e.what === 'die' && !dead) fall(e.x, e.z);
     },
     update: (f) => {
       const dt = Math.min(0.05, f.dt);

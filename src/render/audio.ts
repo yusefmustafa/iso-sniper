@@ -918,11 +918,13 @@ export class Sfx {
           } else if (e.what === 'swipe') {
             this.burst({ dur: 0.18, gain: 0.6, freq: 1800, q: 0.7, type: 'bandpass' }); // the whoosh
           } else if (e.what === 'die') {
-            // It dies (no blast since 2026-12-05): a long dying groan, then the heavy body hits the floor.
-            this.tone({ freq: 150, to: 45, dur: 1.4, gain: 0.55, type: 'sawtooth' });
-            this.tone({ freq: 95, to: 30, dur: 1.2, gain: 0.35, type: 'square', delay: 0.1 });
-            this.tone({ freq: 60, to: 25, dur: 0.5, gain: 0.9, type: 'sine', delay: 0.9 });
-            this.burst({ dur: 0.4, gain: 0.55, freq: 380, q: 0.6, type: 'lowpass', delay: 0.9 });
+            // It dies (2026-12-05): a dying screech while it swells...
+            this.tone({ freq: 150, to: 220, dur: 0.45, gain: 0.55, type: 'sawtooth' });
+            this.tone({ freq: 95, to: 30, dur: 0.45, gain: 0.35, type: 'square', delay: 0.05 });
+            // ...cut short: it bursts (BEAST.deathBurst s in), a wet crack and a huge low boom.
+            this.burst({ dur: 0.08, gain: 1, freq: 2200, q: 0.5, type: 'highpass', delay: 0.45 });
+            this.tone({ freq: 70, to: 22, dur: 1.2, gain: 1, type: 'sine', delay: 0.45 });
+            this.burst({ dur: 1.4, gain: 0.7, freq: 380, q: 0.4, type: 'lowpass', delay: 0.47 });
           } else if (e.what === 'land') {
             // The pounce slams down.
             this.tone({ freq: 70, to: 30, dur: 0.4, gain: 0.8, type: 'sine' });
