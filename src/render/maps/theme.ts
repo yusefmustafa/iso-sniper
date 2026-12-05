@@ -137,6 +137,9 @@ export class ThemeInstance {
     });
   }
 
+  /** The fading cover pieces (each drawn over one box), for hiding the ones a rocket blew up (render/coverBreak.ts). */
+  get coverObjects(): { obj: THREE.Object3D; x: number; z: number }[] { return this.occluders; }
+
   /** How hard the map is shaking the camera right now (0 to 1). */
   rumble(): number { return this.build.rumble?.() ?? 0; }
 

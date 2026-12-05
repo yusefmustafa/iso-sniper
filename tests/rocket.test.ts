@@ -144,3 +144,43 @@ describe('Rocket Launcher knockback', () => {
     expect(far.z).toBeCloseTo(-9, 0);
   });
 });
+
+describe('Rocket Launcher breaks cover', () => {
+  it('blows up the cover it reaches (not set pieces), shots then pass where it stood, and it is back next round', async () => {
+    const { rayToWorld } = await import('../src/sim/arena');
+    const g = duel();
+    g.arena = { ...g.arena, boxes: [
+      { x: 0, z: 0, w: 1, d: 3, h: 1.6, kind: 'crate' },
+      { x: 0.5, z: 2.6, w: 1, d: 1, h: 3, kind: 'pillar' },
+      { x: 2, z: -1, w: 1, d: 1, h: 1.6, kind: 'barrel' },
+      { x: 0, z: 8, w: 1, d: 1, h: 1.6, kind: 'crate' }, // too far
+    ] as never };
+    const intact = g.arena;
+    run(g, 1, () => cmd({ fire: true, aim: 0 }));
+    const ev = run(g, 60, () => cmd({ aim: 0 }));
+    const br = of(ev, 'coverBroken');
+    expect(br).toHaveLength(1);
+    expect(br[0].boxes).toEqual([0, 2]);
+    expect(g.broken).toEqual([0, 2]);
+    expect(g.arena.intact).toBe(intact);
+    expect(rayToWorld(g.arena, -5, 0, 1, 0, 20)).toBeGreaterThan(10); // nothing in the way now
+    expect(rayToWorld(intact, -5, 0, 1, 0, 20)).toBeLessThan(5);
+    // A clone hashes the same and keeps the broken cover.
+    expect(hashState(cloneState(g))).toBe(hashState(g));
+    // Next round: all back.
+    const { resetRound } = await import('../src/sim/sim');
+    resetRound(g);
+    expect(g.broken).toBeUndefined();
+    expect(g.arena).toBe(intact);
+  });
+
+  it('F2 rocketBreaks 0 keeps cover standing', () => {
+    const g = duel();
+    g.arena = { ...g.arena, boxes: [{ x: 0, z: 0, w: 1, d: 3, h: 1.6, kind: 'crate' }] as never };
+    const cfg = { ...config, rocketBreaks: 0 };
+    const c0 = cmd({ fire: true, aim: 0 }), c1 = cmd({ aim: Math.PI });
+    step(g, [c0, c1], cfg);
+    for (let i = 0; i < 60; i++) step(g, [cmd({ aim: 0 }), c1], cfg);
+    expect(g.broken).toBeUndefined();
+  });
+});

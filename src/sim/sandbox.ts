@@ -1,6 +1,7 @@
 import { config as defaultConfig, type Config } from '../config';
 import { defaultArena, MAPS, resolveCircle } from './arena';
 import { datan2 } from './dmath';
+import { restoreCover } from './cover';
 import { practicePickups } from './powerups';
 import { rangeTargets } from './rangeTargets';
 import { newPlayer } from './sim';
@@ -79,6 +80,7 @@ export function resetSandbox(state: GameState, cfg: Config = defaultConfig) {
   state.pickups = practicePickups(state.sandbox?.testPads ?? true, state.arena, state.arena.spawns[0]);
   state.wires = [];
   state.rails = [];
+  restoreCover(state);
   if (state.sandbox) state.sandbox.respawnTicks = state.players.map(() => 0);
   for (const t of state.sandbox?.targets ?? []) t.down = 0;
 }

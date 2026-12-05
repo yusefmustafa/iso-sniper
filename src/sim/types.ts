@@ -298,6 +298,8 @@ export interface Arena {
   powerRaft?: boolean;
   /** Power-ups only drop from killed zombies, never spawn (see MapDef.powerDrops). */
   powerDrops?: boolean;
+  /** This arena with cover blown up by rockets: the map as built (no cover missing). See sim/cover.ts. */
+  intact?: Arena;
   /** The two fixed power-up pads (see MapDef.powerPads and padSpots in sim/powerups.ts). */
   powerPads?: { x: number; z: number }[];
 }
@@ -324,6 +326,7 @@ export type SimEvent =
   | { type: 'gunDrop'; player: number; x: number; z: number; aim: number; rpg?: boolean } // the last grenade (or rocket: rpg) is spent, or the launcher was swapped for another gun power-up
   | { type: 'rocket'; rocket: number; player: number; fromX: number; fromZ: number; dirX: number; dirZ: number; dist: number } // a rocket leaves the tube (dist: where it would go off if nothing is in the way)
   | { type: 'shoved'; player: number; by: number; dirX: number; dirZ: number; dist: number } // a rocket's blast threw this player back (outside its kill ring)
+  | { type: 'coverBroken'; boxes: number[]; x: number; z: number } // a rocket blew these pieces of cover apart (indices into the map's boxes)
   | { type: 'rocketBlast'; rocket: number; player: number; x: number; z: number; dirX: number; dirZ: number; hits: number[] } // it went off (hits: everyone in the blast, the shooter too)
   | { type: 'grenade'; grenade: number; player: number; fromX: number; fromZ: number; toX: number; toZ: number; ticks: number } // a grenade is lobbed
   | { type: 'zombie'; what: 'climb' | 'in' | 'claw' | 'swipe' | 'maul' | 'hit' | 'die'; i: number; x: number; z: number; fromX?: number; fromZ?: number } // the Haunted Manor's zombies (sim/zombies.ts)
@@ -586,6 +589,10 @@ export interface GameState {
   rails: RailTrail[]; // Rail Gun trails still burning
   grenades: Grenade[]; // grenades in the air (owner -1: the Lab creature's acid)
   rockets: Rocket[]; // Rocket Launcher rockets in flight
+  /** Cover a rocket blew up this game (indices into the map's boxes; the arena is swapped for one without them, see sim/cover.ts). */
+  broken?: number[];
+  /** Practice only: ticks until blown-up cover comes back. */
+  coverBack?: number;
   strikes?: Strike[]; // lightning strikes called and waiting to hit (hot streak tier 3)
   beast?: BeastState; // the Lab's creature (sim/beast.ts), on that map only
   horde?: HordeState; // the Haunted Manor's zombies (sim/zombies.ts), on that map only

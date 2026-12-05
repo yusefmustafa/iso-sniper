@@ -11,6 +11,7 @@ import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
 import { GrenadeFx } from './grenades';
 import { RocketFx } from './rockets';
+import { CoverBreaker } from './coverBreak';
 import { PoolFx } from './pool';
 import { POWERUP_COLORS } from './powerIcons';
 import { MAX_PLAYERS, POWERUP_KINDS, type Arena, type GameState, type PlayerState, type SimEvent } from '../sim/types';
@@ -112,6 +113,7 @@ export class GameRenderer {
   private rangeTargets = new RangeTargetsFx(this.scene);
   private grenades = new GrenadeFx(this.scene);
   private rockets = new RocketFx(this.scene);
+  private cover = new CoverBreaker();
   private rail: RailFx;
   private eight = new EightFx(this.scene);
   private hot = new HotAuraFx(this.scene, PLAYER_COLORS);
@@ -989,6 +991,8 @@ export class GameRenderer {
     // The arena is rebuilt when the map changes (the 8-Ball table has its own room).
     const a = state.arena;
     this.syncArena(state);
+    // Cover a rocket blew up: gone from the picture, in pieces.
+    for (const b of this.cover.sync(state, this.theme?.group ?? this.arenaGroup, this.theme?.coverObjects)) this.rockets.shatter(b);
     // Eight turns the camera square to the table so the whole table fits the screen.
     // Practice can turn and tilt the camera (sandbox sliders, render/camTune.ts); 8-Ball keeps its own view.
     const yaw = a.table ? 0 : Math.PI / 4 + (camTune.yaw * Math.PI) / 180;
@@ -1400,6 +1404,7 @@ type CompileJob = { items: { obj: THREE.Object3D; see?: THREE.Material }[]; next
 
 const PINNED = new WeakSet<object>();
 
-function arenaKeyOf(a: Arena) {
+function arenaKeyOf(arena: Arena) {
+  const a = arena.intact ?? arena; // cover blown up by rockets doesn't make it a different map
   return `${a.map ?? ''}:${a.width}x${a.depth}:${JSON.stringify(a.moverBase !== undefined ? a.boxes.slice(0, a.moverBase) : a.boxes)}:${a.table ? 'eight' : ''}`;
 }

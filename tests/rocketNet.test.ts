@@ -22,8 +22,8 @@ function play(n: number, rules: MatchRules, frames: number, map = 'range') {
   const clock = () => net.now;
   const sessions = net.meshes.map((m, i) => new RollbackSession(createGame({ seed: 11 + n, players: n, rules: { ...rules, map } }), { self: m.selfId, host: net.ids[0], owners: net.ids, local: i }, m, cfg, { clock }));
   const brains = sessions.map(() => new BotBrain('hard'));
-  let rockets = 0, blasts = 0, kills = 0;
-  const count = (ev: SimEvent[]) => { for (const e of ev) { if (e.type === 'rocket') rockets++; if (e.type === 'rocketBlast') { blasts++; kills += e.hits.length; } } };
+  let rockets = 0, blasts = 0, kills = 0, broke = 0;
+  const count = (ev: SimEvent[]) => { for (const e of ev) { if (e.type === 'rocket') rockets++; if (e.type === 'coverBroken') broke += e.boxes.length; if (e.type === 'rocketBlast') { blasts++; kills += e.hits.length; } } };
   for (let i = 0; i < frames; i++) {
     sessions.forEach((s, k) => { const ev = s.tick({ ...brains[k].think(s.state, s.local, cfg), start: false }); if (k === 0) count(ev); });
     net.advance(1000 / 60);
@@ -32,7 +32,7 @@ function play(n: number, rules: MatchRules, frames: number, map = 'range') {
   const [a, ...rest] = sessions;
   let common = 0;
   for (const [f, h] of a.hashes.local) if (rest.every((b) => b.hashes.local.get(f) === h)) common++;
-  return { sessions, common, rockets, blasts, kills };
+  return { sessions, common, rockets, blasts, kills, broke };
 }
 
 describe('Rocket Launcher online (bots, rollback)', () => {
@@ -49,7 +49,7 @@ describe('Rocket Launcher online (bots, rollback)', () => {
       for (const s of r.sessions) expect(s.stats.desyncFrame, 'desync').toBeNull();
       expect(r.common, 'matching hashes').toBeGreaterThan(5);
       expect(r.rockets, 'rockets fired (bots are random: at least one)').toBeGreaterThan(0);
-      console.log(`${label}: ${r.rockets} rockets, ${r.blasts} blasts, ${r.kills} caught, ${r.common} matching hashes`);
+      console.log(`${label}: ${r.rockets} rockets, ${r.blasts} blasts, ${r.kills} caught, ${r.broke} cover broken, ${r.common} matching hashes`);
     }, 120000);
   }
 
@@ -58,7 +58,7 @@ describe('Rocket Launcher online (bots, rollback)', () => {
       const r = play(4, { mode: 'blitz', hp: 3, minutes: 1 }, 2400, map);
       for (const s of r.sessions) expect(s.stats.desyncFrame, 'desync').toBeNull();
       expect(r.common, 'matching hashes').toBeGreaterThan(5);
-      console.log(`${map}: ${r.rockets} rockets, ${r.blasts} blasts, ${r.kills} caught`);
+      console.log(`${map}: ${r.rockets} rockets, ${r.blasts} blasts, ${r.kills} caught, ${r.broke} cover broken`);
     }, 120000);
   }
 });
