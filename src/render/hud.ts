@@ -117,7 +117,7 @@ export function rulesSummary(r: MatchRules): { title: string; ffa: boolean; team
   const power: [string, string][] = powerupsOn(r) ? [] : [['Power-ups', 'Off']];
   if (r.mode === 'blitz') {
     return {
-      title: 'Blitz', ffa: !teams, teams, facts: [['Win', `first to ${wins} game${wins === 1 ? '' : 's'}`], ['Time limit', `${time} each`], ['Maps', 'Voted each game'], ...power],
+      title: 'Blitz', ffa: !teams, teams, facts: [['Win', `first to ${wins} game${wins === 1 ? '' : 's'}`], ['Time limit', `${time} each`], ...power],
       detail: teams
         ? `One-shot, one kill. First team to win ${wins} game${wins === 1 ? '' : 's'} wins.`
         : `One-shot, one kill. First to win ${wins} game${wins === 1 ? '' : 's'} wins.`,
