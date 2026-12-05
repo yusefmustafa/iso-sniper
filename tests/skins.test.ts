@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, test } from 'vitest';
 import { buildSkin, SKIN_VARIANTS } from '../src/render/skins';
 import { buildSpartan } from '../src/render/spartan';
+import { buildTrooper, TROOPER_VARIANTS } from '../src/render/troopers';
 import { withDetail } from '../src/render/detail';
 import { cleanSkin, SKINS } from '../src/skins';
 
@@ -21,10 +22,20 @@ const tris = (parts: THREE.Object3D[]) => {
 
 describe('skins', () => {
   test('every Locker skin has a body, and an unknown skin falls back to the default', () => {
-    expect(SKINS.map((s) => s.id).filter((id) => id !== 'raptor').sort()).toEqual([...SKIN_VARIANTS].sort());
+    expect(SKINS.map((s) => s.id).filter((id) => id !== 'raptor').sort()).toEqual([...SKIN_VARIANTS, ...TROOPER_VARIANTS].sort());
     expect(cleanSkin('wizard')).toBe('wizard');
     expect(cleanSkin('../../x')).toBe('raptor');
     expect(cleanSkin(undefined)).toBe('raptor');
+  });
+
+  test('the armored snipers build two arms and recolor', () => {
+    for (const v of TROOPER_VARIANTS) {
+      const look = withDetail(0.4, () => buildTrooper(v, 0x3dd6ff, bones() as never));
+      expect(look.arms).toHaveLength(2);
+      expect(tris(look.parts), v).toBeGreaterThan(1500);
+      look.recolor(0x7ee05a);
+      expect(look.glow.color.getHex()).toBe(0x7ee05a);
+    }
   });
 
   test('each skin builds two arms and stays no heavier than the Raptor in a match', () => {
