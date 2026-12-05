@@ -380,34 +380,41 @@ export function buildRogue(variant: RogueVariant, color: number, bones: Bones): 
   } else {
     // Trench: a black rubber gas mask with two round glass eyes glowing your color, a snout with an exhale valve and a
     // filter can on the left cheek; a domed steel tin hat with a wide brim and a band in your color.
-    const jut = (a: number, t: number): V3 => [0.022 * Math.max(0, Math.cos(a)) ** 2 * Math.max(0, t - 1.4), -0.008 * Math.max(0, t - 1.9), 0];
-    add(h, sphere([0.122, 0.136, 0.106], -PI, PI, 0.6, 2.6, 0, 0.012, jut, 24, 12), rubber);
+    const jut = (a: number, t: number): V3 => [0.04 * Math.max(0, Math.cos(a)) ** 2 * Math.max(0, t - 1.3), -0.01 * Math.max(0, t - 1.9), 0];
+    add(h, sphere([0.124, 0.138, 0.108], -PI, PI, 0.6, 2.6, 0, 0.012, jut, 24, 12), rubber);
+    // Big round eyes in chrome rims that stand proud of the face, so they show under the brim from above.
     for (const s of [-1, 1]) {
-      const e: V3 = [hc[0] + 0.108, hc[1] + 0.02, hc[2] + s * 0.046];
-      const r: V3 = [0, -s * 0.38, 0];
-      add(h, new THREE.CylinderGeometry(0.033, 0.035, 0.024, 18).rotateZ(PI / 2), gun, e, r); // lens rim
-      add(h, new THREE.CylinderGeometry(0.026, 0.026, 0.026, 18).rotateZ(PI / 2), glow, e, r);
-      add(h, new THREE.CylinderGeometry(0.01, 0.01, 0.028, 10).rotateZ(PI / 2), hot, e, r);
+      const e: V3 = [hc[0] + 0.135, hc[1] + 0.022, hc[2] + s * 0.05];
+      const r: V3 = [0, -s * 0.42, -0.25];
+      add(h, new THREE.CylinderGeometry(0.042, 0.044, 0.036, 20).rotateZ(PI / 2), chrome, e, r); // lens rim
+      add(h, new THREE.CylinderGeometry(0.034, 0.034, 0.04, 20).rotateZ(PI / 2), glow, e, r);
+      add(h, new THREE.CylinderGeometry(0.014, 0.014, 0.042, 10).rotateZ(PI / 2), hot, e, r);
     }
-    const snout: V3 = [hc[0] + 0.13, hc[1] - 0.06, hc[2]];
-    add(h, new THREE.CylinderGeometry(0.028, 0.034, 0.05, 14).rotateZ(PI / 2 + 0.5), rubber, snout);
-    add(h, new THREE.CylinderGeometry(0.03, 0.03, 0.018, 14).rotateZ(PI / 2 + 0.5), gun, [snout[0] + 0.022, snout[1] - 0.012, snout[2]]);
-    for (let k = -1; k <= 1; k++) add(h, rbox(0.004, 0.03, 0.006, 0.002), rib, [snout[0] + 0.033, snout[1] - 0.017, snout[2] + k * 0.012], [0, 0, 0.5]); // valve grille
-    const can: V3 = [hc[0] + 0.085, hc[1] - 0.08, hc[2] - 0.085];
+    // A long snout running forward and down into a big filter can: the gas-mask silhouette.
+    const snout: V3 = [hc[0] + 0.15, hc[1] - 0.06, hc[2]];
+    const sr: V3 = [0, 0, PI / 2 + 0.75];
+    add(h, new THREE.CylinderGeometry(0.03, 0.04, 0.07, 16), rubber, snout, sr);
+    for (const d of [-0.02, 0, 0.02]) add(h, new THREE.CylinderGeometry(0.039, 0.039, 0.008, 16).translate(0, d, 0), rib, snout, sr); // ribbing
+    const can: V3 = [hc[0] + 0.195, hc[1] - 0.105, hc[2]];
+    add(h, new THREE.CylinderGeometry(0.052, 0.052, 0.075, 18), gun, can, sr);
+    add(h, new THREE.CylinderGeometry(0.054, 0.054, 0.016, 18), paint, can, sr); // band in your color
+    add(h, new THREE.CylinderGeometry(0.044, 0.044, 0.08, 18), chrome, can, sr); // end caps
+    for (let k = -1; k <= 1; k++) add(h, rbox(0.006, 0.006, 0.07, 0.002), rib, [can[0] + 0.03, can[1] - 0.026, can[2] + k * 0.0], [0, 0, 0.75 + k * 0.6]); // grille
+    // A small second filter on the left cheek.
+    const can2: V3 = [hc[0] + 0.09, hc[1] - 0.075, hc[2] - 0.09];
     const cr: V3 = [0.5, 0.6, 1.0];
-    add(h, new THREE.CylinderGeometry(0.044, 0.044, 0.07, 16), gun, can, cr);
-    add(h, new THREE.CylinderGeometry(0.046, 0.046, 0.012, 16), paint, can, cr);
-    for (const d of [-0.026, 0.026]) add(h, new THREE.CylinderGeometry(0.046, 0.046, 0.006, 16).translate(0, d, 0), rib, can, cr);
+    add(h, new THREE.CylinderGeometry(0.032, 0.032, 0.05, 14), gun, can2, cr);
+    add(h, new THREE.CylinderGeometry(0.034, 0.034, 0.01, 14), rib, can2, cr);
     // The tin hat.
-    const lift = (): V3 => [0, 0.045, 0];
+    const lift = (): V3 => [-0.01, 0.055, 0];
     add(h, sphere([0.152, 0.128, 0.148], -PI, PI, 0, 1.28, 0, 0.012, lift, 28, 8), gun);
     add(h, sphere([0.152, 0.128, 0.148], -PI, PI, 1.04, 1.2, 0.012, 0.006, lift, 28, 1), paint); // band in your color
     add(h, patch((uu, vv, o) => {
       const a = lerp(-PI, PI, uu), k = vv;
-      const rx = lerp(0.143, 0.2, k), rz = lerp(0.139, 0.194, k);
-      return [hc[0] + rx * Math.cos(a), hc[1] + 0.082 - 0.024 * k * k + o, hc[2] + rz * Math.sin(a)];
+      const rx = lerp(0.143, Math.cos(a) > 0 ? lerp(0.19, 0.17, Math.cos(a)) : 0.19, k), rz = lerp(0.139, 0.185, k);
+      return [hc[0] - 0.01 + rx * Math.cos(a), hc[1] + 0.092 - 0.02 * k * k + o, hc[2] + rz * Math.sin(a)];
     }, 32, 3, 0, 0.008, true), gun); // the wide brim
-    add(h, ball(0.012, 0.008, 0.012, 8, 6), gun, [hc[0], hc[1] + 0.175, hc[2]]); // vent knob
+    add(h, ball(0.012, 0.008, 0.012, 8, 6), gun, [hc[0] - 0.01, hc[1] + 0.185, hc[2]]); // vent knob
     // Mask straps disappearing under the hat, and the neck covered by the scarf.
     for (const s of [-1, 1]) add(h, sphere([0.124, 0.138, 0.108], s > 0 ? 1.1 : -2.0, s > 0 ? 2.0 : -1.1, 1.2, 1.26, 0.006, 0.004, undefined, 8, 1), leather);
   }
