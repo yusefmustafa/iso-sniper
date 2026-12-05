@@ -264,7 +264,7 @@ describe('Heist', () => {
       x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
     });
     let burns = 0, games = 0;
-    for (const seed of [3, 4]) {
+    for (const seed of [3, 4, 5, 6, 7, 8]) {
       const g = createGame({ seed, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1.25, map: 'heist' } });
       const bots = [new BotBrain('normal'), new BotBrain('hard')];
       for (let t = 0; t < sec(80); t++) {
@@ -276,6 +276,8 @@ describe('Heist', () => {
     }
     spy.mockRestore();
     console.log('heist bot laser burns over', games, 'games:', burns);
-    expect(burns).toBeLessThanOrEqual(4);
+    // About 2 burns a game (20-game runs: 2.1 at the old 70% Aim speed, 2.3 at 55%). Was <= 4 over two
+    // games, which sat right at that average; six games with room for 3 a game (2026-12-05, Aim nerf).
+    expect(burns).toBeLessThanOrEqual(3 * games);
   });
 });

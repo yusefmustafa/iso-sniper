@@ -163,6 +163,16 @@ export const holdsRailGun = (p: PlayerState) => p.railshotShots > 0 || p.fpsrail
 export const fpsScoped = (p: PlayerState, cfg: Config = defaultConfig) =>
   p.fpsrailShots > 0 && p.hp > 0 && isCharged(p, cfg);
 
+/**
+ * Aim settle (aimInTime, 2026-12-05): 0..1 how far the laser is into its settle. An aimed rifle shot
+ * waits for 1. Kneels (Rail Gun), grenades and the pool modes don't settle.
+ */
+export const aimSettle = (p: PlayerState, cfg: Config = defaultConfig) => {
+  const need = secToTicks(cfg.aimInTime, cfg);
+  return !p.ads || need <= 0 || p.stance === 'kneel' ? 1 : Math.min(1, p.adsTicks / need);
+};
+const settles = (state: GameState, p: PlayerState) => p.ads && p.stance !== 'kneel' && !state.eight && !state.pool && p.grenadeShots <= 0;
+
 /** Can this player's gun fire or aim right now (ignoring the bolt)? */
 export const gunUp = (p: PlayerState) => p.stance !== 'roll' && p.stance !== 'sprint' && p.gunRaiseTicks === 0;
 
@@ -502,7 +512,9 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
 
   // A hipfire press interrupts a sprint: the gun snaps up and the shot goes out this tick.
   // Sprint resumes on its own after a short pause if the button is still held.
-  if (p.stance === 'sprint' && p.fireBuffer > 0 && p.boltTicks === 0 && !wantsAds) {
+  // With sprintHipfire the shot goes out from the sprint and the sprint carries on (below).
+  const sprintHip = cfg.sprintHipfire >= 0.5 && !state.eight && !state.pool;
+  if (p.stance === 'sprint' && p.fireBuffer > 0 && p.boltTicks === 0 && !wantsAds && !sprintHip) {
     p.stance = 'normal';
     p.gunRaiseTicks = 0;
     p.sprintBlockTicks = secToTicks(cfg.sprintShotPause, cfg);
@@ -523,8 +535,9 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (canAds) {
     if (!p.ads) { p.ads = true; p.adsTicks = 0; }
     const wasCharged = isCharged(p, cfg);
-    // The charge only builds while the chamber is loaded.
-    if (p.boltTicks === 0) p.adsTicks++;
+    // The charge only builds while the chamber is loaded. Standing Aim keeps counting through the
+    // reload, so the settle (aimInTime) is paid once per Aim, not once per shot.
+    if (p.boltTicks === 0 || (p.stance !== 'kneel' && !state.eight)) p.adsTicks++;
     if (!wasCharged && isCharged(p, cfg)) state.events.push({ type: 'charged', player: p.id });
   } else {
     p.ads = false; p.adsTicks = 0;
@@ -543,7 +556,10 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     p.fireBuffer = 0;
     if (!isCharged(p, cfg) || !holdsRailGun(p)) p.railWindTicks = 0;
     else if (--p.railWindTicks === 0) fire(state, p, cfg);
-  } else if (p.fireBuffer > 0 && p.boltTicks === 0 && p.stance !== 'roll' && p.stance !== 'sprint') {
+  } else if (p.fireBuffer > 0 && settles(state, p) && aimSettle(p, cfg) < 1) {
+    // Aim settle: the press waits (held, not dropped) until the laser has settled.
+    p.fireBuffer = Math.max(p.fireBuffer, 2);
+  } else if (p.fireBuffer > 0 && p.boltTicks === 0 && p.stance !== 'roll' && (p.stance !== 'sprint' || (sprintHip && !wantsAds))) {
     p.fireBuffer = 0;
     const windup = secToTicks(cfg.railWindupTime, cfg);
     if (windup > 0 && p.railshotShots > 0 && p.fpsrailShots === 0 && isCharged(p, cfg)) {

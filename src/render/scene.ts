@@ -4,7 +4,7 @@ import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
 import { settings, shakeScale } from '../settings';
 import { config } from '../config';
 import { PALETTE } from '../colors';
-import { chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, pathLegs, secToTicks, shotMods, shotOrigin, shotPath, shotRadius, spawnIndex, traceShot } from '../sim/sim';
+import { aimSettle, chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, pathLegs, secToTicks, shotMods, shotOrigin, shotPath, shotRadius, spawnIndex, traceShot } from '../sim/sim';
 import { BRUSH_SEE, concealed, defaultArena, rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
@@ -1172,14 +1172,16 @@ export class GameRenderer {
       const winding = p.railWindTicks > 0;
       const pulse = winding ? (0.45 + 0.75 * wind) * (1 + Math.sin(this.time * 70) * 0.25) : wide ? 1 + Math.sin(this.time * 30) * 0.12 : 1;
       const progress = chargeProgress(p);
-      const outerW = (wide ? Math.max(0.16, beamR * 2) : 0.07 + progress * 0.04) * pulse;
-      const coreW = winding ? 0.05 + 0.06 * wind : wide ? 0.05 : 0.025;
+      // Aim settle (aimInTime): the laser comes up thin and faint and firms up once a shot can go.
+      const settle = aimSettle(p);
+      const outerW = (wide ? Math.max(0.16, beamR * 2) : 0.07 + progress * 0.04) * pulse * (settle < 1 ? 0.45 + 0.35 * settle : 1);
+      const coreW = winding ? 0.05 + 0.06 * wind : wide ? 0.05 : 0.025 * (settle < 1 ? 0.5 + 0.3 * settle : 1);
       for (const [m, w] of [[v.laserOuter, outerW], [v.laserCore, coreW]] as const) {
         m.scale.set(dist, w, w);
         m.position.set(ox + fwdX * dist / 2, AIM_HEIGHT, oz + fwdZ * dist / 2);
         m.rotation.y = -p.aim;
       }
-      (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = wide ? (outerW > 0.25 ? 0.5 : 0.85) : 0.4 + progress * 0.3;
+      (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = wide ? (outerW > 0.25 ? 0.5 : 0.85) : (0.4 + progress * 0.3) * (settle < 1 ? 0.35 + 0.4 * settle : 1);
       // Gold while a charged Rail Shot is super, green while shots ricochet, violet while the next one strings a tripwire.
       if (winding) (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.4 * wind;
       (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
