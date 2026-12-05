@@ -34,7 +34,7 @@ import { Music, type MusicScene } from './render/music';
 import { VolumeWidget } from './render/volumeWidget';
 import { readOnlyAudioPrefs } from './audioPrefs';
 import { AimCursor } from './render/cursor';
-import { stickDistance } from './render/stickAim';
+import { STICK_FAR, STICK_NEAR, stickDistance } from './render/stickAim';
 import { settings, SettingsUi } from './settings';
 import { analytics, track } from './analytics';
 import { escapeHtml } from './net/names';
@@ -1533,12 +1533,15 @@ function aimDistance(me: PlayerState, cmd: Command, s: GameState): number {
   if (input.active === kbm) {
     const c = kbm.cursor;
     const w = c ? renderer.screenToFloor(c.x, c.y) : null;
-    return w ? Math.hypot(w.x - o.x, w.z - o.z) : config.grenadeRange * 0.6;
+    return w ? Math.hypot(w.x - o.x, w.z - o.z) : 8;
   }
   const t = lockHook.lock.target;
   const locked = t !== null && t !== me.id && !cmd.ads ? s.players[t] ?? lockHook.lock.pos : null; // (past the players: a Practice target)
   if (locked && (!('hp' in locked) || locked.hp > 0)) return Math.hypot(locked.x - o.x, locked.z - o.z);
-  return stickDistance(input.active.aimPush ?? 0.55);
+  const push = input.active.aimPush ?? 0.55;
+  // Grenade Launcher: a full push reaches the far corner of the map (it lobs anywhere on it).
+  if (me.grenadeShots > 0) return STICK_NEAR + (Math.max(STICK_FAR, Math.hypot(s.arena.width, s.arena.depth)) - STICK_NEAR) * Math.min(1, Math.max(0, push));
+  return stickDistance(push);
 }
 
 function tick() {

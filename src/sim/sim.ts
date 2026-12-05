@@ -1114,7 +1114,7 @@ export const grenadeFlightTicks = (dist: number, cfg: Config = defaultConfig) =>
  * shared so the aim preview and the shell in the air draw the same curve.
  */
 export const grenadeArcHeight = (u: number, dist: number, muzzleY: number) =>
-  muzzleY * (1 - u) + 4 * (2.2 + 0.32 * dist) * u * (1 - u);
+  muzzleY * (1 - u) + 4 * (2.2 + 0.32 * Math.min(dist, 13) + 0.1 * Math.max(0, dist - 13)) * u * (1 - u); // past 13 m it climbs slower, so a whole-map lob stays on screen
 
 /**
  * Grenade Launcher: lob one grenade to where the player points. It goes up in a high arc over
