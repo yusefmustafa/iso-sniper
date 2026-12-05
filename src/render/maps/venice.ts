@@ -598,8 +598,8 @@ export const venice: ThemeFn = (ctx) => {
         // A traghetto (yusef 2026-12-04: "go for the more iconic look"; then, with the docks apart
         // from it, "a singular color like white"; then "give it its own color, but keep it Venice"): a big
         // gondola in the classic glossy black, thin gold trim and the steel ferro, ends
-        // sweeping up into the steel ferro at one end and the curl at the other, a gondolier standing
-        // on each, passengers on the boards between. You board it from the fixed docks at each landing.
+        // sweeping up into the steel ferro at one end and the curl at the other, passengers on the
+        // boards between. No gondoliers (yusef 2026-12-05: they looked like barriers). You board it from the fixed docks at each landing.
         const L = m.len, beam = m.wid, top = -0.04, BLACK = 0x141418, GOLD = 0xc8a040, STEEL = 0xdcdcdc, len = L + 2.3;
         k.part(hullGeo(len, beam, 0.55, 1), BLACK, 0, WATER_Y - 0.12, 0, { mat: 'glossy' });
         k.part(hullGeo(len - 0.3, beam - 0.2, 0.06, 1), 0x1c1c22, 0, top - 0.06, 0, { mat: 'glossy' }); // the gunwale band
@@ -622,17 +622,6 @@ export const venice: ThemeFn = (ctx) => {
           k.box(0, top, sz * (beam / 2 - 0.18), L * 0.5, 0.3, 0.14, BLACK, { mat: 'glossy' });
           k.box(0, top + 0.3, sz * (beam / 2 - 0.18), L * 0.5, 0.03, 0.15, GOLD, { mat: 'metal', shadow: false });
           for (const ex of [-1, 1]) k.box(ex * (L / 2 - 0.6), top, sz * (beam / 2 - 0.3), 0.9, 0.36, 0.34, BLACK, { mat: 'satin' });
-        }
-        // A gondolier on each end, in the striped shirt and straw boater, leaning on a long oar.
-        for (const e of [-1, 1]) {
-          const x = e * (L / 2 + 0.5), y = top + 0.06;
-          k.box(x, y, 0, 0.22, 0.72, 0.3, 0x1a1a22);
-          for (let i = 0; i < 4; i++) k.box(x, y + 0.72 + i * 0.13, 0, 0.32, 0.07, 0.38, i % 2 ? 0xf4f4f4 : 0x1a2a6a);
-          k.sphere(x, y + 1.4, 0, 0.13, 0xe0a882, { seg: 8 });
-          k.cyl(x, y + 1.49, 0, 0.27, 0.04, 0xe8d08a, { seg: 12 });
-          k.cyl(x, y + 1.53, 0, 0.16, 0.11, 0xe8d08a, { seg: 12 });
-          k.cyl(x, y + 1.55, 0, 0.165, 0.035, 0xc8202a, { seg: 12, shadow: false });
-          k.part(new THREE.CylinderGeometry(0.03, 0.03, 3.6, 6), 0xc8a878, x - e * 0.4, y + 0.9, 0.9, { rx: 0.6, rz: e * 0.35, mat: 'satin' });
         }
         k.flush();
         const wakes = [-1, 1].map((e) => {
