@@ -12,7 +12,7 @@ import type { WireCmd } from './codec';
  *   u8 tag (IN_TAG) · u8 slots n · u32 fr · u32 ts · u32 echo · u16 hold · u8 d · u8 flags
  *   n × i32 ack
  *   flags&1: u32 hash frame, u32 hash
- *   u8 groups, each: u8 slot · u32 first frame · u8 runs, each run: u8 count · i8 mx · i8 mz · u16 aim · u24 flags (codec.ts uses bits 0-19)
+ *   u8 groups, each: u8 slot · u32 first frame · u8 runs, each run: u8 count · i8 mx · i8 mz · u16 aim · u24 flags (codec.ts uses bits 0-21)
  * Clock fields are whole milliseconds; the rtt maths only needs that.
  */
 export const IN_TAG = 0x49; // 'I'

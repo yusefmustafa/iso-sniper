@@ -88,9 +88,9 @@ export const config = {
   grenadeShots: 3, // grenades per pickup, then you drop the launcher
   grenadeRadius: 1.8, // blast radius (the ring on the floor): anyone whose body touches it is hit
   grenadeMinRange: 2.5, // the closest it can land (meters from the muzzle)
-  grenadeRange: 13, // the farthest it can land
+  grenadeRange: 100, // the farthest it can land: the whole map (yusef, 2026-12-05; was 13). The arena's edge stops it first; the wire carries up to 102.3 m
   grenadeFlightTime: 0.5, // seconds in the air at point blank...
-  grenadeFlightPerMeter: 0.02, // ...plus this per meter (13 m: 0.76 s). The marker shows the whole time
+  grenadeFlightPerMeter: 0.02, // ...plus this per meter (13 m: 0.76 s, 40 m: 1.3 s). The marker shows the whole time
   grenadeBoltTime: 0, // reload between grenades: none, fire them as fast as you click (yusef, 2026-12-02; was 0.9 s)
   grenadeKnockback: 2.2, // meters of push away from the blast
   ricochetShots: 3, // Ricochet: this many rifle shots bounce off walls and cover (angle in = angle out)...
