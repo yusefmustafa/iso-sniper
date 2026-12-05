@@ -135,8 +135,15 @@ export function resetRound(state: GameState, cfg: Config = defaultConfig) {
 export const hitRadius = (p: PlayerState, cfg: Config = defaultConfig) =>
   p.stance === 'kneel' ? cfg.kneelRadius : cfg.playerRadius;
 
-/** How wide a body is to a bullet: its body plus shotHitPad (bodies keep hitRadius for moving and bumping). */
-export const shotRadius = (p: PlayerState, cfg: Config = defaultConfig) => hitRadius(p, cfg) + cfg.shotHitPad;
+/**
+ * How wide a player is to an attack (a shot, beam, wire, blast or lightning) whose body reach is `r`:
+ * with a Shield up, the bubble is the target, so anything that reaches the bubble breaks it, even if
+ * it would have missed the body inside (yusef 2026-12-05). Moving, bumping and melee keep the body.
+ */
+export const attackRadius = (p: PlayerState, r: number, cfg: Config = defaultConfig) => (p.shield > 0 ? Math.max(r, cfg.shieldRadius) : r);
+
+/** How wide a body is to a bullet: its body plus shotHitPad (bodies keep hitRadius for moving and bumping), or the Shield bubble. */
+export const shotRadius = (p: PlayerState, cfg: Config = defaultConfig) => attackRadius(p, hitRadius(p, cfg) + cfg.shotHitPad, cfg);
 
 /**
  * The Rail Gun (power-up) shot only charges in its kneel: holding a Rail Gun, Aim drops you into a
@@ -1111,7 +1118,7 @@ function tickRails(state: GameState, cfg: Config) {
       const t = len2 > 1e-9 ? Math.max(0, Math.min(1, ((o.x - w.ax) * lx + (o.z - w.az) * lz) / len2)) : 0;
       const cx = w.ax + lx * t, cz = w.az + lz * t;
       const ex = o.x - cx, ez = o.z - cz;
-      const r = hitRadius(o, cfg) + cfg.railshotBeamRadius;
+      const r = attackRadius(o, hitRadius(o, cfg), cfg) + cfg.railshotBeamRadius; // the trail burns the bubble first
       const d2 = ex * ex + ez * ez;
       if (d2 >= r * r) continue;
       w.caught |= 1 << o.id;
@@ -1161,7 +1168,7 @@ function tickWires(state: GameState, cfg: Config) {
       const t = Math.max(0, Math.min(w.grown, (o.x - w.ax) * ux + (o.z - w.az) * uz));
       const cx = w.ax + ux * t, cz = w.az + uz * t;
       const ex = o.x - cx, ez = o.z - cz;
-      const r = hitRadius(o, cfg);
+      const r = attackRadius(o, hitRadius(o, cfg), cfg); // a Shield bubble trips it first
       const d2 = ex * ex + ez * ez;
       if (d2 >= r * r) continue;
       // Thrown off the wire, to whichever side they were on.
@@ -1238,7 +1245,7 @@ function tickGrenades(state: GameState, cfg: Config) {
     for (const o of state.players) {
       if (o.id === g.owner || o.hp <= 0 || allies(state, g.owner, o.id)) continue;
       const d = dhypot(o.x - g.tx, o.z - g.tz);
-      if (d < cfg.grenadeRadius + hitRadius(o, cfg)) hits.push({ o, d });
+      if (d < cfg.grenadeRadius + attackRadius(o, hitRadius(o, cfg), cfg)) hits.push({ o, d });
     }
     state.events.push({ type: 'blast', grenade: g.id, player: g.owner, x: g.tx, z: g.tz, hits: hits.map((h) => h.o.id) });
     const owner = state.players[g.owner];
