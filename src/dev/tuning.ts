@@ -6,7 +6,7 @@ export function createTuningPanel(locked: () => boolean = () => false) {
   const gui = new GUI({ title: 'Tuning (`)' });
   const groups: Record<string, (keyof typeof config)[]> = {
     Movement: ['walkSpeed', 'sprintSpeed', 'adsSpeed', 'aimInTime', 'accelTime', 'stopTime', 'sprintRampTime', 'gunRaiseTime', 'sprintShotPause', 'sprintHipfire'],
-    Roll: ['rollDistance', 'rollTime', 'rollCooldown', 'rollEarlyBuffer', 'rollEndSpeedFactor', 'rollTowardCursor', 'kneelWindow', 'rollStale', 'rollStaleMax', 'rollStaleWindow', 'rollStaleDistance', 'rollStaleCooldown'],
+    Roll: ['rollDistance', 'rollInvulnTime', 'rollTime', 'rollCooldown', 'rollEarlyBuffer', 'rollEndSpeedFactor', 'rollTowardCursor', 'kneelWindow', 'rollStale', 'rollStaleMax', 'rollStaleWindow', 'rollStaleDistance', 'rollStaleCooldown'],
     Shooting: ['hipSpreadDeg', 'hipBloom', 'hipSpreadStillDeg', 'hipSpreadSprintDeg', 'hipBloomRecover', 'boltTime', 'kneelChargeTime', 'railWindupTime', 'railWindupLockAim', 'aimShotRadius', 'chargedBeamRadius', 'chargedBoltTime', 'chargedPierce', 'inputBuffer'],
     'Hit feel': ['hitstopFrames', 'chargedHitstopFrames', 'knockback', 'hitStunTime', 'invulnTime', 'selfKnockback', 'knockbackTime', 'finalShotSlowmo', 'finalShotSlowmoTime'],
     'Power-ups': ['powerups', 'pickupFirstDelay', 'pickupInterval', 'pickupMax', 'pickupLifetime', 'zombieDropChance', 'zombieDropDry', 'pickupRadius', 'pickupPadRespawn',

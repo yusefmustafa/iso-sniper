@@ -1792,13 +1792,12 @@ const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.rollCooldown}|${settings.rollBackoff}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}`;
+  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
-  // Roll back-off test (2026-12-05): [on, max level, window s, distance step, cooldown step].
-  const backoff = ({ off: [0, 3, 0.6, 0.1, 0.5], mild: [1, 3, 0.6, 0.1, 0.5], strong: [1, 2, 1, 0.15, 1] } as const)[settings.rollBackoff] ?? [0, 3, 0.6, 0.1, 0.5];
-  [config.rollStale, config.rollStaleMax, config.rollStaleWindow, config.rollStaleDistance, config.rollStaleCooldown] = backoff;
+  config.rollInvulnTime = Number(settings.rollInvuln) || 0; // roll i-frames (2026-12-05)
+  config.rollDistance = Number(settings.rollLength) || 4.5;
   const bloom = settings.spreadBloom in BLOOM_PRESETS ? BLOOM_PRESETS[settings.spreadBloom] : null;
   config.hipBloom = bloom ? 1 : 0;
   if (bloom) [config.hipSpreadStillDeg, config.hipSpreadDeg, config.hipSpreadSprintDeg, config.hipBloomRecover] = bloom;

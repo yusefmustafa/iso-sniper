@@ -62,7 +62,7 @@ export function tickStorms(state: GameState, cfg: Config, kill: (owner: PlayerSt
     list.splice(i, 1);
     const hits: number[] = [];
     for (const q of state.players) {
-      if (q.hp <= 0 || q.id === s.owner || allies(state, s.owner, q.id) || q.invulnTicks > 0) continue;
+      if (q.hp <= 0 || q.id === s.owner || allies(state, s.owner, q.id) || q.invulnTicks > 0 || q.rollGuardTicks > 0) continue; // a roll's i-frames dodge it
       const dx = q.x - s.x, dz = q.z - s.z, d = dhypot(dx, dz);
       if (d > cfg.stormRadius + cfg.playerRadius) continue;
       hits.push(q.id);
