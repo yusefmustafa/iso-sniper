@@ -264,7 +264,8 @@ export const HELI_WRECK: MoverDef = {
 const HIGHRISE: MapDef = {
   id: 'highrise', name: 'Highrise', width: 40, depth: 26,
   boxes: sym([
-    { x: -8.4, z: -6.4, w: 3.4, d: 3, h: 2.8, kind: 'stairhouse' },
+    // No stairwell houses (2026-12-05): they were the biggest blocks near the middle and 1v1s spent about half their time
+    // with nobody in sight. (The AC units by the pad stay: they keep the four start corners hidden from each other.)
     { x: -4.2, z: 5.6, w: 2.2, d: 1.6, h: 1.8, kind: 'ac' },
     { x: -12.6, z: 3.4, w: 1.6, d: 2.2, h: 1.8, kind: 'ac' },
     { x: -1.6, z: -9.6, w: 6, d: 0.9, h: 1.7, kind: 'duct' },
@@ -734,7 +735,7 @@ const LAB: MapDef = {
     { x: LAB_TANK.x, z: LAB_TANK.z, w: 1.8, d: 1.8, h: 3.6, kind: 'tank' }, // its partner across the room is a sample freezer
     { x: 0, z: 0, w: 2.6, d: 1, h: 1.5, kind: 'bench' }, // the middle: a lab bench
     { x: -4.2, z: -8.8, w: 3.2, d: 1, h: 1.5, kind: 'console' },
-    { x: -7.4, z: -3.6, w: 3, d: 1, h: 1.5, kind: 'bench' },
+    // (The benches at -7.4, -3.6 and 7.4, 3.6 came out 2026-12-05 to open the middle up for 1v1.)
     { x: -10.6, z: 4.2, w: 1, d: 3, h: 1.5, kind: 'bench' },
     { x: -15.2, z: -6.6, w: 1, d: 2.4, h: 2.2, kind: 'rack' },
     { x: -13.6, z: 10, w: 1.4, d: 1.4, h: 2.4, kind: 'pod' },
@@ -983,44 +984,46 @@ export const MAZE = {
   windows: 100,
 };
 const HALF_LAYOUTS: string[][] = [
-  // 0, Rings: three nested hedge rings around the middle, two ways through each.
+  // 0, Rings: two hedge rings round an open plaza in the middle, two ways through each. The inner ring
+  // came out 2026-12-05 (1v1s spent two thirds of their time with nobody in sight); one short hedge
+  // stays in the middle so the four start corners stay hidden from each other.
   [
     '...................',
     '.####.##.####.####.',
     '.#...............#.',
-    '...#.######.####.#.',
+    '...#.##......###.#.',
     '.#.#...........#...',
-    '.#.#.##.##.###.#.#.',
-    '.#...............#.',
+    '.#.#...........#.#.',
+    '.#.......#.......#.',
   ],
-  // 1, Lanes: long hedges across the garden, gaps staggered, long sightlines down the rows.
+  // 1, Lanes: long hedges across the garden, gaps staggered, long sightlines down the rows, open in the middle.
   [
     '...................',
     '...##.##...##.##...',
     '...................',
-    '##.##.####.##.#####',
-    '.......#.......#...',
-    '.....#####.........',
-    '...#.....#.....#...',
+    '##.##......##.#####',
+    '...............#...',
+    '...................',
+    '...#...........#...',
   ],
-  // 2, Crosses: open lawn dotted with plus-shaped hedges.
+  // 2, Crosses: open lawn dotted with plus-shaped hedges, none in the middle.
   [
     '...................',
     '...................',
-    '.....#...#...#.....',
-    '....###.###.###....',
-    '.....#...#...#.....',
+    '.....#.......#.....',
+    '....###.....###....',
+    '.....#.......#.....',
     '#.##...............',
-    '.........#.........',
+    '...................',
   ],
-  // 3, Stairs: two long staircase hedges stepping across the garden from corner to corner.
+  // 3, Stairs: two staircase hedges stepping in from the corners, with a gap in the middle.
   [
     '...............#...',
     '...##.##...........',
     '.......#.......#...',
-    '.......##.##.......',
-    '...........#.......',
-    '...#.......##.##...',
+    '.......##..........',
+    '...................',
+    '...#..........##...',
     '...#...........#...',
   ],
 ];
