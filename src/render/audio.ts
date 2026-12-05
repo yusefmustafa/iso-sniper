@@ -569,7 +569,8 @@ export class Sfx {
    */
   intro(cue: IntroCue, delay = 0) {
     if (sfxGain() === 0 || !this.running) return; // suspended: it would only pile up and play late
-    this.out = this.bus(CENTRE, 1);
+    this.introOut ??= this.bus(CENTRE, 1); // one bus for all the beats, so a skip can fade them out together
+    this.out = this.introOut;
     this.rate = 1;
     const d = delay;
     try {
@@ -618,6 +619,19 @@ export class Sfx {
     } finally {
       this.out = null;
     }
+  }
+
+  private introOut: GainNode | null = null;
+  /** The intro was skipped: fade out whatever of its sound is still playing (or scheduled just ahead) in 80 ms. */
+  stopIntro() {
+    const g = this.introOut, ctx = this.ctx;
+    this.introOut = null;
+    if (!g || !ctx) return;
+    const t = ctx.currentTime;
+    g.gain.cancelScheduledValues(t);
+    g.gain.setValueAtTime(g.gain.value, t);
+    g.gain.linearRampToValueAtTime(0, t + 0.08);
+    setTimeout(() => g.disconnect(), 200);
   }
 
   /** Filtered noise whose band slides from `f0` to `f1` while it fades (a scrape, a passing rush). */

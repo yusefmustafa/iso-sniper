@@ -140,6 +140,7 @@ if (!BOT) setIntroAudio({
   ready: () => (autoplay ??= sfx.tryAutoplay().then((ok) => { if (ok) music?.unlock(sfx.context); return ok; })),
   starting: () => music?.preloadMenu(),
   cue: (name, delay) => sfx.intro(name, delay),
+  stop: () => sfx.stopIntro(),
 });
 /**
  * The match music: which track and which Blitz game. Set once on FIGHT (and only for a new game), so a rollback,
