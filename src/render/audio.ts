@@ -76,6 +76,11 @@ const VOICE_CAP = 4;
 const VOICE_WINDOW = 0.09;
 
 /** Sounds that are about the match, not a place in it: always centred, never capped. */
+/**
+ * Rail Gun charge-up cues keep one pitch every time (yusef 2026-12-05: the random ±5% made the charge sound
+ * higher or lower from one charge to the next, which read like it meant something).
+ */
+const STEADY_PITCH = new Set<SimEvent['type']>(['kneel', 'charged', 'railWindup']);
 const UI_SOUNDS = new Set<SimEvent['type']>(['countdown', 'clock', 'overtime', 'matchWon', 'roundWon', 'roundStart', 'eightTurn', 'eightGroups', 'eightWin', 'eightLive', 'mapPicked']);
 
 /**
@@ -537,7 +542,7 @@ export class Sfx {
       // Experiment can't swallow its death sound (2026-12-05: offline, the last shots used up the cap).
       if (!UI_SOUNDS.has(e.type) && !bossDeath && this.capped('what' in e ? `${e.type}:${e.what}` : e.type)) continue;
       // A little variety: ±5% pitch and ±1.5 dB, so repeated shots aren't machine-identical.
-      this.rate = 1 + (Math.random() - 0.5) * 0.1;
+      this.rate = STEADY_PITCH.has(e.type) ? 1 : 1 + (Math.random() - 0.5) * 0.1;
       const vary = Math.pow(10, (Math.random() * 3 - 1.5) / 20);
       this.out = this.bus(spot, UI_SOUNDS.has(e.type) || bossDeath ? 1 : vary);
       try {

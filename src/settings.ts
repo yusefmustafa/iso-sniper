@@ -510,7 +510,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'badgeShape', label: 'Power-up badge shape', dev: true,
-    hint: 'Look only, takes effect after a reload. Circles (default, yusef 2026-12-05): every power-up badge is a circle like its pad, told apart by color and picture. Shapes: the old look, each power-up its own outline (Rail Gun hexagon, Grenade Launcher square, Ricochet diamond, Tripwire triangle, Shield pentagon).',
+    hint: 'Look only, takes effect after a reload. Circles (default, yusef 2026-12-05): every power-up badge is a circle like its pad, told apart by color and picture. Shapes: the old look, each power-up its own outline (Rail Gun hexagon, Grenades square, Ricochet diamond, Tripwire triangle, Shield pentagon).',
     options: [{ value: 'circle', label: 'Circles' }, { value: 'shapes', label: 'Old shapes' }],
   },
   {
