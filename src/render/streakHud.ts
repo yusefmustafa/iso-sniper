@@ -18,27 +18,8 @@ const reduced = () => {
   try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
 };
 
-/** TV snow: a small tile of random grey pixels (rows a touch brighter or darker, like scan lines), made once. */
-let noiseUrl = '';
-function noise(): string {
-  if (noiseUrl) return noiseUrl;
-  const c = document.createElement('canvas');
-  c.width = 96; c.height = 48;
-  const g = c.getContext('2d');
-  if (!g) return '';
-  const img = g.createImageData(96, 48);
-  for (let y = 0; y < 48; y++) {
-    const row = 0.75 + Math.random() * 0.5;
-    for (let x = 0; x < 96; x++) {
-      const v = Math.min(255, Math.round((Math.random() < 0.12 ? 0 : 60 + Math.random() * 195) * row));
-      const i = (y * 96 + x) * 4;
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 255;
-    }
-  }
-  g.putImageData(img, 0, 0);
-  noiseUrl = c.toDataURL();
-  return noiseUrl;
-}
+/** Bad-signal row colours: a TV rainbow. */
+const TV_COLORS = ['#ff3b3b', '#ff9a1a', '#ffe11a', '#3bff6a', '#1ae8ff', '#3b6bff', '#d93bff'];
 
 export class StreakHud {
   readonly el: HTMLDivElement;
@@ -91,24 +72,48 @@ export class StreakHud {
     const anim = reduced() ? 'off' : settings.streakTagAnim;
     this.el.dataset.anim = anim;
     this.rank.innerHTML = anim === 'rank' ? CHEVRON.repeat(tier) : '';
-    if (up) { this.burst(performance.now(), 420); this.levelUp(anim, was > 0 ? oldText : ''); if (anim !== 'off') this.staticFx(); }
+    if (up) { this.burst(performance.now(), 420); this.levelUp(anim, was > 0 ? oldText : ''); if (anim !== 'off') this.tvFx(); }
   }
 
   /**
-   * The level-up TV static (yusef 2026-12-05: "staticy like TV static", replaced the band glitch): a copy of
-   * the words filled with flickering snow in the tier's colour, and a snowy box crackling over the tag;
-   * style.css runs it (a burst on the level up that tunes in clean, then two short crackles).
+   * The level-up bad-TV-signal look (yusef 2026-12-05: "multiple colors and if you go down a row it like
+   * indents"): copies of the words, each showing one horizontal row in its own colour, pushed sideways;
+   * style.css flicks them (settings.streakTagTv): staircase (each row further over than the one above,
+   * swinging back and forth), tear (random amounts, clashing colours) or roll (a band rolls down the words).
    */
-  private staticFx() {
+  private tvFx() {
     this.win.querySelector('.st-tv')?.remove();
+    this.win.classList.remove('tv-roll');
+    const kind = settings.streakTagTv ?? 'stair';
     const tv = document.createElement('div');
-    tv.className = 'st-tv';
-    const words = document.createElement('span');
-    words.textContent = this.text.textContent ?? '';
-    tv.append(words, document.createElement('b'));
-    tv.addEventListener('animationend', (e) => { if (e.target === tv) tv.remove(); });
-    this.el.style.setProperty('--noise', `url(${noise()})`);
+    tv.className = `st-tv ${kind}`;
+    const ROWS = kind === 'stair' ? 6 : 7, word = this.text.textContent ?? '';
+    const rnd = (m: number) => `${Math.round((Math.random() * 2 - 1) * m)}px`;
+    const start = Math.floor(Math.random() * TV_COLORS.length);
+    for (let k = 0; k < ROWS; k++) {
+      const r = document.createElement('span');
+      r.textContent = word;
+      const top = (k / ROWS) * 100, bot = 100 - ((k + 1) / ROWS) * 100;
+      r.style.clipPath = `inset(${top.toFixed(1)}% -60px ${bot.toFixed(1)}% -60px)`;
+      if (kind === 'stair') {
+        // Each row a step further over than the one above, centred on the middle row; it swings back and forth.
+        const step = (k - (ROWS - 1) / 2) * 3.2;
+        r.style.setProperty('--t1', `${step.toFixed(1)}px`); r.style.setProperty('--t2', `${(-step * 1.6).toFixed(1)}px`); r.style.setProperty('--t3', `${(step * 2.2).toFixed(1)}px`);
+        r.style.setProperty('--c', TV_COLORS[(start + k) % TV_COLORS.length]);
+      } else if (kind === 'tear') {
+        const m = Math.random() < 0.3 ? 16 : 8;
+        r.style.setProperty('--t1', rnd(m)); r.style.setProperty('--t2', rnd(m)); r.style.setProperty('--t3', rnd(m));
+        r.style.setProperty('--c', Math.random() < 0.3 ? '#ffffff' : TV_COLORS[Math.floor(Math.random() * TV_COLORS.length)]);
+      } else {
+        r.style.setProperty('--t1', rnd(12)); r.style.setProperty('--t2', rnd(10)); r.style.setProperty('--t3', rnd(14));
+        r.style.setProperty('--c', TV_COLORS[(start + k) % TV_COLORS.length]);
+        r.style.animationDelay = `${k * 28}ms`; // rolls down the words
+      }
+      tv.append(r);
+    }
+    tv.lastChild?.addEventListener('animationend', () => tv.remove());
     this.win.append(tv);
+    if (kind === 'roll') this.win.classList.add('tv-roll');
     this.replay(this.text, 'tv');
   }
 
