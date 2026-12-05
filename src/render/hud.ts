@@ -100,10 +100,12 @@ export function stepMap(id: string | undefined, by: number): string {
   return list[(i + by + list.length * 4) % list.length];
 }
 
-/** Blitz's picked maps in short ("Venice, Lab +2"), else the one map's name. */
+/** Blitz's picked maps in short ("Venice, Lab +2", "Firing Range, then random"), else the one map's name. */
 export function mapsText(r: MatchRules): string {
-  const m = r.mode === 'blitz' ? r.maps ?? [] : [];
-  if (m.length < 2) return mapName(r.map);
+  if (r.mode !== 'blitz') return mapName(r.map);
+  const m = r.maps?.length ? r.maps : r.map && r.map !== 'random' ? [r.map] : [];
+  if (!m.length) return 'All random';
+  if (m.length === 1) return `${mapName(m[0])}, then random`;
   return m.length <= 2 ? m.map(mapName).join(', ') : `${mapName(m[0])}, ${mapName(m[1])} +${m.length - 2}`;
 }
 
@@ -119,7 +121,7 @@ export function rulesSummary(r: MatchRules): { title: string; ffa: boolean; team
   const teamNote = teams ? ' Teammates can\'t hurt each other.' : '';
   if (r.mode === 'blitz') {
     return {
-      title: 'Blitz', ffa: !teams, teams, facts: [['Win', `first to ${SERIES_WINS} games`], ['Time limit', `${time} each`], [r.maps && r.maps.length > 1 ? 'Maps' : 'First map', mapsText(r)]],
+      title: 'Blitz', ffa: !teams, teams, facts: [['Win', `first to ${SERIES_WINS} games`], ['Time limit', `${time} each`], ['Maps', mapsText(r)]],
       detail: teams
         ? `One-shot, one kill. First team to win ${SERIES_WINS} games wins.`
         : `One-shot, one kill. First to win ${SERIES_WINS} games wins.`,
@@ -516,7 +518,7 @@ export class Hud {
         : `<div class="field"><span>Health</span>${seg('rule-hp', HP_CHOICES.map((h) => [String(h), `${h} HP`]), String(r.hp), 'Health')}</div>`;
       // Blitz and HP pick a map; Pool Brawl and 8-Ball have their own tables.
       const mapField = r.mode === 'blitz' || r.mode === 'hp'
-        ? `<div class="field"><span>${r.mode === 'blitz' ? (r.maps && r.maps.length > 1 ? 'Maps' : 'First map') : 'Map'}</span><div class="stepper map-step">
+        ? `<div class="field"><span>${r.mode === 'blitz' ? 'Maps' : 'Map'}</span><div class="stepper map-step">
             <button data-id="rule-map" data-slot="-1" aria-label="Previous map">‹</button>
             <button data-id="mappicker" class="value" title="${r.mode === 'blitz' ? 'Choose the maps' : 'Choose the map'}" aria-haspopup="dialog">${mapTile(r.map ?? 'random', 'mini')}<span>${escapeHtml(mapsText(r))}</span></button>
             <button data-id="rule-map" data-slot="1" aria-label="Next map">›</button></div></div>`
