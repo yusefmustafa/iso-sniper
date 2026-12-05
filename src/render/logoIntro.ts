@@ -9,6 +9,10 @@
 // mute a page until its first click unless they allow it autoplay; the intro never waits for one (yusef 2026-12-03):
 // where it starts muted, a click mid-intro brings the rest of its beats in.
 
+// Skip (yusef 2026-12-05): any click, tap, key or controller button ends the intro at once, with no on-screen hint.
+// It cuts straight to the finished menu (yusef 2026-12-05: no glide or fade-in, just the UI); the menu music keeps
+// playing, and the intro's sound effects still ringing are faded out.
+
 import { INTRO_FRAME, LOGO_VIEWBOX, logoSvg } from './logo';
 import { INTRO_CUES } from './audio';
 import { introAudio } from './introAudio';
@@ -17,7 +21,8 @@ const SRC = 'logo/intro.mp4';
 const START_DELAY_MS = 400; // a short beat after the menu appears, so the eye is free
 const GIVE_UP_MS = 3000;    // if it hasn't started playing by then (slow network, Low Power Mode), skip it
 const CUE_LEAD = 0.05;  // fire a beat this early (scheduled exactly on the audio clock), so a frame's lag never makes it late
-const CUE_LATE = 0.35;  // a beat this far past (a long stall) is dropped rather than played off the picture
+const CUE_LATE = 0.35;
+const SKIP_CLICK_MS = 700; // a skipping click's trailing 'click' event in this window is swallowed, so it presses nothing  // a beat this far past (a long stall) is dropped rather than played off the picture
 
 const VERT = 'attribute vec2 p; varying vec2 uv; void main() { uv = vec2((p.x + 1.0) * 0.5, (1.0 - p.y) * 0.5); gl_Position = vec4(p, 0.0, 1.0); }';
 const FRAG = 'precision mediump float; varying vec2 uv; uniform sampler2D t; void main() {'
@@ -56,7 +61,7 @@ export function noMediaChrome(v: HTMLVideoElement) {
   v.tabIndex = -1;
 }
 
-export function playLogoIntro(wrap: HTMLElement, done: () => void) {
+export function playLogoIntro(wrap: HTMLElement, done: (skipped: boolean) => void) {
   let finished = false;
   // The live layer: starts at the intro's first frame (nothing shown yet), then follows the video's clock.
   const tmp = document.createElement('div');
@@ -81,12 +86,14 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   video.setAttribute('muted', ''); video.setAttribute('playsinline', '');
   noMediaChrome(video);
   if (!early) video.src = SRC;
-  const finish = () => {
+  let unlisten = () => {};
+  const finish = (skipped = false) => {
     if (finished) return;
     finished = true;
+    unlisten();
     canvas.remove(); video.remove(); overlay.remove();
     video.removeAttribute('src'); video.load();
-    done();
+    done(skipped);
   };
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
   if (!gl || video.error) { finish(); return; }
@@ -134,9 +141,10 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
     if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); else requestAnimationFrame(loop);
   };
   video.addEventListener('ended', () => { draw(); finish(); }, { once: true });
-  video.addEventListener('error', finish, { once: true });
+  video.addEventListener('error', () => finish(), { once: true });
   // The menu re-renders around the logo by moving its node, and taking a video out of the page pauses it: carry on.
-  video.addEventListener('pause', () => { if (!finished && !video.ended && video.currentTime > 0) setTimeout(() => { if (!finished) video.play().catch(finish); }, 0); });
+  video.addEventListener('pause', () => { if (!finished && !video.ended && video.currentTime > 0) setTimeout(() => { if (!finished) video.play().catch(() => finish()); }, 0); });
+  unlisten = listenForSkip(() => { if (finished) return; audio?.stop(); finish(true); });
   wrap.prepend(canvas);
   wrap.append(overlay, video);
   seek(0);
@@ -144,10 +152,52 @@ export function playLogoIntro(wrap: HTMLElement, done: () => void) {
   // give-up clock only runs from the play() call, so a page busy booting (and firing timers late) doesn't skip it.
   const start = () => setTimeout(() => {
     if (finished) return;
-    const skip = setTimeout(finish, GIVE_UP_MS);
+    const skip = setTimeout(() => finish(), GIVE_UP_MS);
     audio?.starting();
-    video.play().then(() => { clearTimeout(skip); loop(); }, finish);
+    video.play().then(() => { clearTimeout(skip); loop(); }, () => finish());
   }, START_DELAY_MS);
   void audio?.ready(); // ask the browser now whether it allows sound without a click
   start();
+}
+
+/** Calls `skip` on the first click, tap, key or controller button; returns a function that stops listening. */
+function listenForSkip(skip: () => void): () => void {
+  let raf = 0;
+  const onPointer = (e: PointerEvent) => {
+    if (e.button > 0 && e.pointerType === 'mouse' && e.button !== 2) return; // middle/side buttons: ignore
+    skip();
+    // The menu is still hidden under the pointer now, but it comes in as the logo glides up: make sure this same
+    // press can't land as a click on a menu button that just appeared under it.
+    const until = performance.now() + SKIP_CLICK_MS;
+    const eat = (c: Event) => { if (performance.now() < until) { c.preventDefault(); c.stopPropagation(); } };
+    window.addEventListener('click', eat, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', eat, { capture: true }), SKIP_CLICK_MS);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    // Not the browser's own keys (reload, dev tools, zoom...), nor a modifier on its own.
+    if (/^F\d+$/.test(e.key) || ['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab'].includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+    e.preventDefault();
+    skip();
+  };
+  // Controller: any button newly pressed (one already held when the intro started doesn't count).
+  const held = new Set<string>();
+  const pads = () => [...(navigator.getGamepads?.() ?? [])].filter((p): p is Gamepad => !!p);
+  for (const p of pads()) p.buttons.forEach((b, i) => { if (b.pressed) held.add(`${p.index}:${i}`); });
+  const poll = () => {
+    for (const p of pads()) p.buttons.forEach((b, i) => {
+      const k = `${p.index}:${i}`;
+      if (!b.pressed) held.delete(k);
+      // Let the menu's controller nav see this press while the menu is still hidden, so it doesn't press a button too.
+      else if (!held.has(k)) { held.add(k); setTimeout(skip, 0); }
+    });
+    raf = requestAnimationFrame(poll);
+  };
+  window.addEventListener('pointerdown', onPointer, true);
+  window.addEventListener('keydown', onKey, true);
+  raf = requestAnimationFrame(poll);
+  return () => {
+    window.removeEventListener('pointerdown', onPointer, true);
+    window.removeEventListener('keydown', onKey, true);
+    cancelAnimationFrame(raf);
+  };
 }

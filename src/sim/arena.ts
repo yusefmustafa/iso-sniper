@@ -171,10 +171,12 @@ export const FIRST_MAP = 'range';
 export const ROTATION_MAPS: readonly string[] = MAP_IDS.filter((id) => id !== FIRST_MAP);
 
 /**
- * A Blitz's five maps: `first`, then four different maps drawn from ROTATION_MAPS with the
- * match seed (so every peer draws the same ones).
+ * A Blitz's maps. With the host's `picked` list (yusef 2026-12-05) the series plays exactly those,
+ * looping in order (one pick = that map every game). Without one: `first`, then different maps
+ * drawn from ROTATION_MAPS with the match seed (so every peer draws the same ones).
  */
-export function seriesMaps(first: string, seed: number, games: number): string[] {
+export function seriesMaps(first: string, seed: number, games: number, picked: readonly string[] = []): string[] {
+  if (picked.length) return Array.from({ length: games }, (_, i) => picked[i % picked.length]);
   const pool = ROTATION_MAPS.filter((id) => id !== first);
   let h = Math.imul((seed >>> 0) ^ 0x2545f491, 0x9e3779b1) >>> 0;
   const next = () => { h = (Math.imul(h ^ (h >>> 15), 0x85ebca6b) + 0x6d2b79f5) >>> 0; return h; };

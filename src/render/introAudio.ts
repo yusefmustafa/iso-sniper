@@ -9,6 +9,8 @@ export interface IntroAudio {
   starting(): void;
   /** Play one beat of the intro's sound `delay` seconds from now. */
   cue(name: IntroCue, delay: number): void;
+  /** The intro was skipped: fade out its beats still ringing (or scheduled a moment ahead). */
+  stop(): void;
 }
 
 let hooks: IntroAudio | null = null;

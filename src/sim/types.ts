@@ -384,6 +384,15 @@ export interface MatchRules {
   hp: number; // HP mode: health per player (1, 3 or 5)
   minutes: number; // Blitz: length of each game, in 15 second steps (1 to 10 minutes)
   map?: string; // Blitz and HP: a map id from MAP_ORDER, or 'random' (picked from the match seed)
+  /**
+   * Blitz: the maps the host picked, in game order (yusef 2026-12-05: choose every map in a Blitz).
+   * The series loops through them (one pick = that map every game). When set, `map` is its first entry.
+   */
+  maps?: string[];
+  /** Blitz: game wins that take the series, WINS_CHOICES (yusef 2026-12-05: games in series). Missing = SERIES_WINS. */
+  wins?: number;
+  /** Blitz and HP: false turns power-up spawns and zombie drops off (hot streaks still happen). Missing = on. */
+  powerups?: boolean;
   /** Blitz and HP: 0 (or missing) every player for themselves, else Teams is on and players pick from this many (3). See sim/teams.ts. */
   teams?: number;
   /** Each player slot's team (0-based), set by the host when the match starts. */
@@ -408,6 +417,14 @@ export function cleanRules(r: unknown): MatchRules {
   const minutes = Number.isFinite(m) ? Math.max(MINUTES_MIN, Math.min(MINUTES_MAX, m)) : DEFAULT_RULES.minutes;
   const map = typeof o.map === 'string' && (o.map === 'random' || MAP_IDS.includes(o.map)) ? o.map : DEFAULT_RULES.map;
   const out: MatchRules = { mode, hp, minutes, map };
+  // Blitz: the picked maps, in order (each once).
+  if (mode === 'blitz' && Array.isArray(o.maps)) {
+    const maps = o.maps.filter((m, i, a): m is string => typeof m === 'string' && MAP_IDS.includes(m) && a.indexOf(m) === i);
+    if (maps.length) { out.maps = maps; out.map = maps[0]; }
+  }
+  // Blitz: first to how many game wins.
+  if (mode === 'blitz' && WINS_CHOICES.includes(Number(o.wins)) && Number(o.wins) !== SERIES_WINS) out.wins = Number(o.wins);
+  if ((mode === 'blitz' || mode === 'hp') && o.powerups === false) out.powerups = false;
   // Teams: Blitz and HP only.
   const teams = Number(o.teams);
   // Teams is on or off (yusef 2026-12-02): any count (1 from a URL, 2 or 3 saved by the first version) means on.
@@ -446,6 +463,14 @@ export interface BlitzState {
 export const SERIES_WINS = 3; // first to 3 game wins (yusef, 2026-12-01; was a fixed 5 games)
 /** The most games a Blitz can take: every player one win short, then one more (9 with four players). */
 export const SERIES_MAX_GAMES = (SERIES_WINS - 1) * MAX_PLAYERS + 1;
+/** The room's Blitz length choices: first to 1 to 5 game wins (yusef 2026-12-05). */
+export const WINS_CHOICES = [1, 2, 3, 4, 5];
+/** Game wins that take this Blitz. */
+export const seriesWins = (r: MatchRules | undefined) => r?.wins ?? SERIES_WINS;
+/** The most games a Blitz to `wins` can last with `players` (every game has a winner). */
+export const seriesGames = (wins: number, players: number) => (wins - 1) * players + 1;
+/** Power-ups spawn (and Haunted Manor zombies drop them) in this match. */
+export const powerupsOn = (r: MatchRules | undefined) => r?.powerups !== false;
 /** Command.next during a Blitz game in a dev build: end the game now (yusef: step through the series fast). */
 export const SKIP_GAME = 31;
 export interface SeriesState {

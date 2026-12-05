@@ -2,7 +2,7 @@ import type { Config } from '../config';
 import { dcos, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { onFloor } from './arena';
-import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, type Arena, type Box, type GameState, type Pickup, type PlayerState, type PowerupKind } from './types';
+import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, powerupsOn, type Arena, type Box, type GameState, type Pickup, type PlayerState, type PowerupKind } from './types';
 
 /**
  * Power-ups: bubbles on the floor that you run into to take.
@@ -159,7 +159,7 @@ export function tickPickups(state: GameState, cfg: Config) {
   if (state.sandbox) {
     for (const k of state.pickups) if (k.cooldown > 0) k.cooldown--;
     state.pickups = state.pickups.filter((k) => k.pad || k.life <= 0 || --k.life > 0); // zombie drops
-  } else if (cfg.powerups >= 0.5) {
+  } else if (cfg.powerups >= 0.5 && powerupsOn(state.rules)) {
     // Untaken bubbles pop after a while, so the map keeps changing.
     state.pickups = state.pickups.filter((k) => k.life <= 0 || --k.life > 0);
     // The Haunted Manor has no spawns: its power-ups drop from zombies (dropPickup).
@@ -220,7 +220,7 @@ export function pickSpawnKind(r: number): PowerupKind {
  * power-ups are off for the match, or the floor already has the most it can hold.
  */
 export function dropPickup(state: GameState, cfg: Config, x: number, z: number): boolean {
-  if (!state.sandbox && cfg.powerups < 0.5) return false;
+  if (!state.sandbox && (cfg.powerups < 0.5 || !powerupsOn(state.rules))) return false;
   if (state.pickups.filter((k) => !k.pad).length >= cfg.pickupMax) return false;
   const q = (v: number) => Math.round(v * 20) / 20 || 0;
   state.pickups.push({ id: state.nextPickupId++, kind: pickSpawnKind(nextRandom(state)), x: q(x), z: q(z), life: Math.max(1, secToTicks(cfg.pickupLifetime, cfg)), pad: false, cooldown: 0 });
