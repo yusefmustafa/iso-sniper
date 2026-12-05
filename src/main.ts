@@ -2,7 +2,7 @@ import './style.css';
 import { allies, sideOf, TEAM_COLOR, TEAM_NAMES, teamsOn } from './sim/teams';
 import { config, type Config } from './config';
 import { BotBrain, type BotLevel } from './bot/brain';
-import { CAREER_STATS, DEV_TOOLS, modeAllowed } from './devTools';
+import { CAREER_STATS, DEV_TOOLS, modeAllowed, PARKED } from './devTools';
 import { KeyboardMouse } from './input/keyboardMouse';
 import { InputManager } from './input/manager';
 import { isTouchDevice, TouchControls } from './input/touch';
@@ -911,7 +911,7 @@ function startPractice(tutorialMap = false) {
   if (!tutorialMap && tutorial) { tutorial.destroy(); tutorial = null; afterTutorial = null; } // picked another map mid-tutorial
   if (!MAPS[sb.map] || sb.map === 'table' || sb.map === 'range') sb.map = 'yard'; // the Firing Range map is 'yard'
   const map = tutorialMap ? 'yard' : sb.map; // the tutorial is always on the Firing Range map
-  state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, DEV_TOOLS, map); // test power-ups (FPS Railgun): dev builds only
+  state = createSandbox((Math.random() * 2 ** 31) | 0, undefined, PARKED, map); // test power-ups (FPS Railgun): parked (devTools.ts)
   const home = state.arena.spawns[0];
   aimPoint = { x: home.x + 10, z: home.z + 5 }; // until the cursor moves in the game: open ground in front of you
   if (![1, 2, 3].includes(sb.dummyHp)) sb.dummyHp = DUMMY_HP_DEFAULT;

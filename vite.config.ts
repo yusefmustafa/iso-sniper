@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,5 +35,7 @@ export default defineConfig(({ mode }) => {
     base: './', // relative paths, so the build works on any static host or subfolder (the dev build lives in /dev/)
     build: { target: 'es2022' },
     plugins: devTools ? [devBuildPage()] : [],
+    // Tests run with the parked content on (src/devTools.ts PARKED), so its code stays covered.
+    test: { env: { VITE_PARKED: '1' } },
   };
 });
