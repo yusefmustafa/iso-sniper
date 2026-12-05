@@ -35,6 +35,13 @@ export interface MapDef {
   powerFirst?: { x: number; z: number };
   /** New power-ups go to an end of the raft's deck whenever it's free (the Venice ferry), and ride with it. */
   powerRaft?: boolean;
+  /**
+   * The two fixed power-up pads (yusef 2026-12-05): every match spawn goes to a free pad, after a
+   * 3 s countdown ring on it, so everyone knows when and where the next one comes. A symmetric
+   * pair in contested ground. Not on a map whose power-ups ride a raft (its deck ends are the pads)
+   * or only drop from zombies.
+   */
+  powerPads?: { x: number; z: number }[];
   /** Power-ups never spawn on their own here: they only drop from killed zombies (the Haunted Manor). */
   powerDrops?: boolean;
   /** Practice: where you stand. The power-up pads run in a row from here (see practicePads). */
@@ -71,6 +78,7 @@ export function mapForPlayers(map: MapDef, players: number): MapDef {
     ...(map.brush ? { brush: map.brush.map(box) } : {}),
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map(pt) } : {}),
     ...(map.powerFirst ? { powerFirst: pt(map.powerFirst) } : {}),
+    ...(map.powerPads ? { powerPads: map.powerPads.map(pt) } : {}),
     ...(map.powerRaft ? { powerRaft: true } : {}),
     ...(map.decks ? { decks: map.decks.map(box) } : {}),
     ...(map.practice ? { practice: pt(map.practice) } : {}),
@@ -247,6 +255,7 @@ export function defaultArena(players = 2, mapId = DEFAULT_MAP, team?: number[]):
     ...(map.powerFirst ? { powerFirst: { ...map.powerFirst } } : {}),
     ...(map.powerRaft ? { powerRaft: true } : {}),
     ...(map.powerDrops ? { powerDrops: true } : {}),
+    ...(map.powerPads ? { powerPads: map.powerPads.map((k) => ({ ...k })) } : {}),
     ...(map.decks ? { decks: map.decks.map((k) => ({ ...k })) } : {}),
     ...(map.openEdges ? { openEdges: true } : {}),
   };

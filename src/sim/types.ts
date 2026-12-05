@@ -278,6 +278,8 @@ export interface Arena {
   powerRaft?: boolean;
   /** Power-ups only drop from killed zombies, never spawn (see MapDef.powerDrops). */
   powerDrops?: boolean;
+  /** The two fixed power-up pads (see MapDef.powerPads and padSpots in sim/powerups.ts). */
+  powerPads?: { x: number; z: number }[];
 }
 
 /** 'vote': Blitz, before each game, everyone votes for its map (yusef 2026-12-05). */
@@ -549,6 +551,8 @@ export interface GameState {
   eight?: EightState; // 8-Ball matches only
   pickups: Pickup[]; // power-ups on the floor
   pickupClock: number; // ticks until the next random power-up spawn
+  /** Power-up pads: the pad whose countdown ring is running (the next spawn goes there), or -1. */
+  padNext: number;
   nextPickupId: number;
   wires: Tripwire[]; // tripwires strung across the map
   rails: RailTrail[]; // Rail Gun trails still burning

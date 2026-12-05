@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import { config } from '../src/config';
+import { createGame, secToTicks, step } from '../src/sim/sim';
+import { defaultArena } from '../src/sim/arena';
+import { clearSpot, padSpots } from '../src/sim/powerups';
+import { cloneState, hashState } from '../src/net/snapshot';
+import { emptyCommand, MAP_IDS, type GameState } from '../src/sim/types';
+
+const T = (s: number) => secToTicks(s);
+const idle = (g: GameState) => g.players.map(() => emptyCommand());
+
+/** A Blitz game on `map`, past the 3-2-1, everyone parked far from the pads. */
+function game(map: string, seed = 5): GameState {
+  const g = createGame({ seed, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 3, map } });
+  while (g.phase !== 'playing') step(g, idle(g));
+  return g;
+}
+
+describe('power-up pads (2026-12-05)', () => {
+  it('every live map but the Haunted Manor has two pads, clear of cover at 2 and 6 players', () => {
+    for (const id of MAP_IDS) {
+      for (const n of [2, 6]) {
+        const a = defaultArena(n, id);
+        const pads = padSpots(a, config);
+        if (id === 'mansion') { expect(pads).toBeUndefined(); continue; }
+        expect(pads, id).toBeDefined();
+        expect(pads!.length, id).toBe(2);
+        for (const p of pads!) expect(clearSpot(a, p.x, p.z, 1), `${id} ${n}p (${p.x}, ${p.z})`).toBe(true);
+      }
+    }
+  });
+
+  it('a countdown ring runs on a free pad for padWarnTime, then the power-up appears there', () => {
+    const g = game('range');
+    const pads = padSpots(g.arena, config)!;
+    g.pickups = [];
+    g.pickupClock = T(config.padWarnTime) + 5;
+    for (let i = 0; i < 5; i++) step(g, idle(g));
+    expect(g.padNext).toBe(-1);
+    step(g, idle(g)); // the clock reads padWarnTime: a pad is picked
+    expect(g.padNext).toBeGreaterThanOrEqual(0);
+    const pad = pads[g.padNext];
+    for (let i = 0; i < T(config.padWarnTime) - 2; i++) { step(g, idle(g)); expect(g.pickups.length).toBe(0); }
+    step(g, idle(g));
+    expect(g.pickups.length).toBe(1);
+    expect(g.padNext).toBe(-1);
+    expect([g.pickups[0].x, g.pickups[0].z]).toEqual([pad.x, pad.z]);
+  });
+
+  it('a power-up on a pad never pops; with both pads full the clock waits', () => {
+    const g = game('highrise');
+    g.pickups = [];
+    g.pickupClock = 1;
+    for (let i = 0; i < T(config.pickupInterval) + 2; i++) step(g, idle(g));
+    expect(g.pickups.length).toBe(2);
+    const pads = padSpots(g.arena, config)!;
+    expect(new Set(g.pickups.map((k) => `${k.x},${k.z}`))).toEqual(new Set(pads.map((p) => `${p.x},${p.z}`)));
+    for (let i = 0; i < T(config.pickupLifetime + 20); i++) step(g, idle(g));
+    expect(g.pickups.length).toBe(2);
+    expect(g.pickupClock).toBe(T(config.pickupInterval));
+    expect(g.padNext).toBe(-1);
+    // Take one: the next comes to that pad a full interval later.
+    const k = g.pickups[0];
+    g.players[0].x = k.x; g.players[0].z = k.z;
+    step(g, idle(g));
+    expect(g.pickups.length).toBe(1);
+    g.players[0].x = -15; g.players[0].z = 0;
+    let t = 0;
+    while (g.pickups.length < 2 && t < T(30)) { step(g, idle(g)); t++; }
+    expect(Math.abs(t - T(config.pickupInterval))).toBeLessThanOrEqual(2);
+    expect([g.pickups[1].x, g.pickups[1].z]).toEqual([k.x, k.z]);
+  });
+
+  it('Venice: the pads are the two ends of the ferry deck, and the power-up rides it', () => {
+    const g = game('venice');
+    g.pickups = [];
+    g.pickupClock = 1;
+    for (let i = 0; i < 3; i++) step(g, idle(g));
+    expect(g.pickups.length).toBe(1);
+    const raft0 = { ...g.arena.rafts![0] };
+    for (let i = 0; i < T(4); i++) step(g, idle(g));
+    const raft1 = g.arena.rafts![0];
+    expect(Math.hypot(raft1.x - raft0.x, raft1.z - raft0.z)).toBeGreaterThan(0.5); // the ferry moved...
+    expect(Math.abs(Math.abs(g.pickups[0].x - raft1.x) - (raft1.w / 2 - 1))).toBeLessThan(0.06);
+    expect(Math.abs(g.pickups[0].z - raft1.z)).toBeLessThan(0.06); // ...and the power-up is still on its deck end
+  });
+
+  it('the Haunted Manor keeps zombie drops only', () => {
+    const g = game('mansion');
+    g.pickupClock = 1;
+    for (let i = 0; i < T(3); i++) step(g, idle(g));
+    expect(g.padNext).toBe(-1);
+  });
+
+  it('pads are in the rollback hash and a snapshot copy runs the same', () => {
+    const g = game('lab', 9);
+    g.pickups = []; g.pickupClock = T(config.padWarnTime) + 2;
+    for (let i = 0; i < 4; i++) step(g, idle(g));
+    expect(g.padNext).toBeGreaterThanOrEqual(0);
+    const c = cloneState(g);
+    expect(hashState(c)).toBe(hashState(g));
+    c.padNext = 1 - c.padNext;
+    expect(hashState(c)).not.toBe(hashState(g));
+    const d = cloneState(g);
+    for (let i = 0; i < T(5); i++) { step(g, idle(g)); step(d, idle(d)); }
+    expect(hashState(d)).toBe(hashState(g));
+  });
+
+  it('F2 Power-up pads Off goes back to random spots', () => {
+    const was = config.powerPads;
+    config.powerPads = 0;
+    try { expect(padSpots(defaultArena(2, 'range'), config)).toBeUndefined(); } finally { config.powerPads = was; }
+  });
+});
