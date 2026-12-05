@@ -31,10 +31,10 @@ describe.runIf(UNLOCKS)('character unlocks', () => {
     setProgressStore(m.store);
     unseenSkins(); // seeds the seen list
     m.get().k = 9;
-    expect(unlockedBetween(2, 9)).toEqual(['cowboy', 'ape']);
-    expect(unseenSkins()).toEqual(['cowboy', 'ape']);
+    expect(unlockedBetween(2, 9)).toEqual(['cowboy', 'farmer']);
+    expect(unseenSkins()).toEqual(['cowboy', 'farmer']);
     markUnlocksSeen();
     expect(unseenSkins()).toEqual([]);
-    expect(usableSkin('ape')).toBe('ape');
+    expect(usableSkin('farmer')).toBe('farmer');
   });
 });

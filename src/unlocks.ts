@@ -12,7 +12,7 @@ import { DEFAULT_SKIN, SKINS } from './skins';
 
 /** Total kills each skin needs, in unlock order. */
 export const UNLOCK_KILLS: Readonly<Record<string, number>> = {
-  raptor: 0, cowboy: 3, ape: 8, hobo: 15, farmer: 25, santa: 40, wizard: 60, fishbowl: 85, dino: 115, alien: 150, ratking: 200,
+  raptor: 0, cowboy: 3, farmer: 8, santa: 15, wizard: 25, fishbowl: 40, dino: 60, alien: 85, ratking: 115,
 };
 
 export interface ProgressStore {
