@@ -17,7 +17,9 @@ export const config = {
   // Movement
   walkSpeed: 4.725, // movement speeds were +5% on 2026-11-28 (from 4.5 / 7.5 / 1.5, roll 5 m)
   sprintSpeed: 9.5, // +12% on 2026-12-01 (from 8.465; +7.5% on 2026-11-30 from 7.875)
-  adsSpeed: 3.3075, // 70% of walkSpeed (2026-12-02; was 2.3625 = half, before that 1.575 = a third)
+  adsSpeed: 2.6, // 55% of walkSpeed (2026-12-05 nerf, yusef: Aim too cheap; F2 'Aim move speed'). Was 3.3075 = 70% from 2026-12-02, before that 2.3625 = half, 1.575 = a third
+  aimInTime: 0.2, // an aimed shot can't go off until the laser has been up this long (a click sooner waits for it). 0 = instant, as before 2026-12-05 (F2 'Aim settle time')
+  sprintHipfire: 0, // 1 = a hip shot fired while sprinting keeps the sprint going (no sprintShotPause). F2 'Hipfire keeps sprint'; off = as before 2026-12-05
   accelTime: 0.08, // time to reach full speed from rest
   stopTime: 0.06, // time to stop from full speed
   sprintRampTime: 0.15,

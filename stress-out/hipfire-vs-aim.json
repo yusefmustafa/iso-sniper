@@ -6,7 +6,7 @@
   "aimShotRadius": 0.02,
   "walkSpeed": 4.725,
   "sprintSpeed": 9.5,
-  "adsSpeed": 3.3075,
+  "adsSpeed": 2.6,
   "gunRaiseTime": 0.2,
   "sprintShotPause": 0.35,
   "boltTime": 0.9
@@ -214,7 +214,8 @@
     4.72,
     4.72,
     4.72
-   ]
+   ],
+   "rules": "before"
   },
   {
    "from": "walk",
@@ -234,7 +235,8 @@
     4.72,
     4.72,
     4.72
-   ]
+   ],
+   "rules": "before"
   },
   {
    "from": "walk",
@@ -254,7 +256,8 @@
     4.72,
     4.72,
     4.72
-   ]
+   ],
+   "rules": "before"
   },
   {
    "from": "walk",
@@ -274,7 +277,8 @@
     4.72,
     4.72,
     4.72
-   ]
+   ],
+   "rules": "before"
   },
   {
    "from": "sprint",
@@ -294,7 +298,8 @@
     9.5,
     9.5,
     9.5
-   ]
+   ],
+   "rules": "before"
   },
   {
    "from": "sprint",
@@ -314,7 +319,8 @@
     9.5,
     9.5,
     9.5
-   ]
+   ],
+   "rules": "before"
   },
   {
    "from": "sprint",
@@ -334,7 +340,8 @@
     9.5,
     9.5,
     9.5
-   ]
+   ],
+   "rules": "before"
   },
   {
    "from": "sprint",
@@ -354,7 +361,344 @@
     9.5,
     9.5,
     9.5
-   ]
+   ],
+   "rules": "before"
+  },
+  {
+   "from": "walk",
+   "shot": "none",
+   "ticksToShot": -1,
+   "aimed": null,
+   "meters1s": 4.725,
+   "lostM": 0,
+   "speedAt": [
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72
+   ],
+   "rules": "now"
+  },
+  {
+   "from": "walk",
+   "shot": "hip",
+   "ticksToShot": 0,
+   "aimed": false,
+   "meters1s": 4.725,
+   "lostM": 0,
+   "speedAt": [
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72
+   ],
+   "rules": "now"
+  },
+  {
+   "from": "walk",
+   "shot": "aimTap",
+   "ticksToShot": 11,
+   "aimed": true,
+   "meters1s": 4.3,
+   "lostM": 0.425,
+   "speedAt": [
+    2.6,
+    2.6,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72
+   ],
+   "rules": "now"
+  },
+  {
+   "from": "walk",
+   "shot": "aimHold0.3",
+   "ticksToShot": 18,
+   "aimed": true,
+   "meters1s": 4.052,
+   "lostM": 0.673,
+   "speedAt": [
+    2.6,
+    2.6,
+    2.6,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72
+   ],
+   "rules": "now"
+  },
+  {
+   "from": "sprint",
+   "shot": "none",
+   "ticksToShot": -1,
+   "aimed": null,
+   "meters1s": 9.5,
+   "lostM": 0,
+   "speedAt": [
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5
+   ],
+   "rules": "now"
+  },
+  {
+   "from": "sprint",
+   "shot": "hip",
+   "ticksToShot": 0,
+   "aimed": false,
+   "meters1s": 7.665,
+   "lostM": 1.835,
+   "speedAt": [
+    4.72,
+    4.72,
+    4.72,
+    6.32,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5
+   ],
+   "rules": "now"
+  },
+  {
+   "from": "sprint",
+   "shot": "aimTap",
+   "ticksToShot": 23,
+   "aimed": true,
+   "meters1s": 6.957,
+   "lostM": 2.543,
+   "speedAt": [
+    4.72,
+    4.72,
+    2.6,
+    2.6,
+    7.91,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5
+   ],
+   "rules": "now"
+  },
+  {
+   "from": "sprint",
+   "shot": "aimHold0.3",
+   "ticksToShot": 23,
+   "aimed": true,
+   "meters1s": 6.957,
+   "lostM": 2.543,
+   "speedAt": [
+    4.72,
+    4.72,
+    2.6,
+    2.6,
+    7.91,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5
+   ],
+   "rules": "now"
+  },
+  {
+   "from": "walk",
+   "shot": "none",
+   "ticksToShot": -1,
+   "aimed": null,
+   "meters1s": 4.725,
+   "lostM": 0,
+   "speedAt": [
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72
+   ],
+   "rules": "nowSprintHip"
+  },
+  {
+   "from": "walk",
+   "shot": "hip",
+   "ticksToShot": 0,
+   "aimed": false,
+   "meters1s": 4.725,
+   "lostM": 0,
+   "speedAt": [
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72
+   ],
+   "rules": "nowSprintHip"
+  },
+  {
+   "from": "walk",
+   "shot": "aimTap",
+   "ticksToShot": 11,
+   "aimed": true,
+   "meters1s": 4.3,
+   "lostM": 0.425,
+   "speedAt": [
+    2.6,
+    2.6,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72
+   ],
+   "rules": "nowSprintHip"
+  },
+  {
+   "from": "walk",
+   "shot": "aimHold0.3",
+   "ticksToShot": 18,
+   "aimed": true,
+   "meters1s": 4.052,
+   "lostM": 0.673,
+   "speedAt": [
+    2.6,
+    2.6,
+    2.6,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72,
+    4.72
+   ],
+   "rules": "nowSprintHip"
+  },
+  {
+   "from": "sprint",
+   "shot": "none",
+   "ticksToShot": -1,
+   "aimed": null,
+   "meters1s": 9.5,
+   "lostM": 0,
+   "speedAt": [
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5
+   ],
+   "rules": "nowSprintHip"
+  },
+  {
+   "from": "sprint",
+   "shot": "hip",
+   "ticksToShot": 0,
+   "aimed": false,
+   "meters1s": 9.5,
+   "lostM": 0,
+   "speedAt": [
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5
+   ],
+   "rules": "nowSprintHip"
+  },
+  {
+   "from": "sprint",
+   "shot": "aimTap",
+   "ticksToShot": 23,
+   "aimed": true,
+   "meters1s": 6.957,
+   "lostM": 2.543,
+   "speedAt": [
+    4.72,
+    4.72,
+    2.6,
+    2.6,
+    7.91,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5
+   ],
+   "rules": "nowSprintHip"
+  },
+  {
+   "from": "sprint",
+   "shot": "aimHold0.3",
+   "ticksToShot": 23,
+   "aimed": true,
+   "meters1s": 6.957,
+   "lostM": 2.543,
+   "speedAt": [
+    4.72,
+    4.72,
+    2.6,
+    2.6,
+    7.91,
+    9.5,
+    9.5,
+    9.5,
+    9.5,
+    9.5
+   ],
+   "rules": "nowSprintHip"
   }
  ],
  "engagement": {
@@ -371,14 +715,14 @@
    "garden",
    "venice"
   ],
-  "aimShots": 1796,
-  "hipShots": 52,
+  "aimShots": 1766,
+  "hipShots": 48,
   "aim": {
-   "p10": 8.4,
-   "p25": 10.2,
+   "p10": 8.3,
+   "p25": 10,
    "median": 11.9,
    "p75": 14.3,
-   "p90": 18.2,
+   "p90": 18.9,
    "bands": [
     {
      "band": "0-4",
@@ -386,28 +730,28 @@
     },
     {
      "band": "4-6.5",
-     "share": 0.028
+     "share": 0.034
     },
     {
      "band": "6.5-10",
-     "share": 0.197
+     "share": 0.215
     },
     {
      "band": "10-14",
-     "share": 0.497
+     "share": 0.473
     },
     {
      "band": "14-19",
-     "share": 0.184
+     "share": 0.174
     },
     {
      "band": "19-99",
-     "share": 0.087
+     "share": 0.099
     }
    ]
   },
   "hip": {
-   "median": 4.3
+   "median": 4.5
   }
  },
  "spreadTable": [
