@@ -45,7 +45,7 @@ import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './re
 import { freeColor, isColor, PALETTE } from './colors';
 import { cleanSkin, DEFAULT_SKIN, isSkin, loadSkin, saveSkin } from './skins';
 import { isUnlocked, usableSkin } from './unlocks';
-import { GameRenderer } from './render/scene';
+import { GameRenderer, WARM_AGAIN, type WarmStep } from './render/scene';
 import { blockIfSoftwareRendering } from './render/hwaccel';
 import { MatchRecorder, type MatchRecording } from './replay/recorder';
 import { CareerScreen, PostMatchPanel } from './render/postMatch';
@@ -765,22 +765,38 @@ function loadingText(): [string, string] {
  * into a match then has almost nothing left to do. Picking a match part way through is fine: its loading screen
  * does whatever is left. `?warm=off` skips it (measuring).
  */
-let menuWarm: (() => void | Promise<unknown>)[] | null = BOT || params.get('warm') === 'off' ? [] : null;
+let menuWarm: WarmStep[] | null = BOT || params.get('warm') === 'off' ? [] : null;
 let menuWarmBusy = false;
 const MENU_WARM_AFTER_MS = 600; // after the intro (or the menu's first paint), so neither stutters
+// Only while the mouse, keys and controller are still: someone heading for Create match mustn't click into a
+// step (a click waits for whatever the page is doing, and the menu looked stuck while the clips played on).
+const MENU_WARM_QUIET_MS = 700;
+let lastMenuInput = 0;
+for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'focusin']) {
+  addEventListener(ev, () => { lastMenuInput = performance.now(); }, { capture: true, passive: true });
+}
 let menuIdleSince = 0;
 function menuWarmStep(now: number) {
   if (menuWarm?.length === 0 || menuWarmBusy) return;
   if (logoIntroBusy() || document.hidden || loadingUi?.visible) { menuIdleSince = 0; return; }
   if (!menuIdleSince) { menuIdleSince = now; return; }
-  if (now - menuIdleSince < MENU_WARM_AFTER_MS) return;
+  if (now - menuIdleSince < MENU_WARM_AFTER_MS || performance.now() - lastMenuInput < MENU_WARM_QUIET_MS) return;
   menuWarm ??= renderer.warmSteps(state, 'yard', 2); // 'yard' is the Firing Range
   const step = menuWarm.shift();
   if (!step) return;
   menuWarmBusy = true;
-  const next = () => setTimeout(() => { menuWarmBusy = false; }, 60);
-  try { void Promise.resolve(step()).finally(next); } catch (e) { next(); throw e; }
+  const t = performance.now();
+  const next = (again?: unknown) => {
+    if (again === WARM_AGAIN) menuWarm?.unshift(step); // a few shaders at a time: the rest on the next quiet frame
+    if (WARM_LOG) warmLog.push([Math.round(t), Math.round(performance.now() - t)]);
+    setTimeout(() => { menuWarmBusy = false; }, again === WARM_AGAIN ? 16 : 60);
+  };
+  try { void Promise.resolve(step()).then(next, () => next()); } catch (e) { next(); throw e; }
 }
+/** `?warmlog`: [start, ms] of each menu warm-up step in window.__warmlog (measuring the menu's stalls). */
+const WARM_LOG = params.has('warmlog');
+const warmLog: number[][] = [];
+if (WARM_LOG) (window as unknown as { __warmlog: number[][] }).__warmlog = warmLog;
 
 /** Blitz: once the map vote has its pick, build that map out of sight while the reveal plays. */
 function prefetchNextMap() {
