@@ -10,10 +10,10 @@ import { UI_FONT } from './uiFont';
  * extra room is for marks that start outside it (chevrons). Up on the canvas points away from the
  * camera, so numerals read upright.
  */
-export type PadLook = 'clock' | 'round' | 'wipe' | 'scope' | 'hex' | 'pips' | 'chevrons' | 'fill' | 'count';
+export type PadLook = 'clock' | 'hexagon' | 'wipe' | 'scope' | 'hex' | 'pips' | 'chevrons' | 'fill' | 'count';
 export const PAD_LOOKS: { value: PadLook; label: string }[] = [
-  { value: 'clock', label: 'Floating hexagon (default)' },
-  { value: 'round', label: 'Floating ring' },
+  { value: 'clock', label: 'Floating ring (default)' },
+  { value: 'hexagon', label: 'Floating hexagon' },
   { value: 'wipe', label: 'Grey circle fill on the floor' },
   { value: 'scope', label: 'Ring (first look)' },
   { value: 'hex', label: 'A: Hex segments' },
@@ -195,14 +195,14 @@ export function drawPad(g: CanvasRenderingContext2D, look: PadLook, d: PadDraw) 
       break;
     }
     case 'clock':
-    case 'round':
+    case 'hexagon':
     case 'wipe': {
       // 'wipe' (yusef 2026-12-05): a plain flat grey circle that fills round like a clock hand
       // over the whole wait for this pad's next power-up; full, it becomes the power-up.
       // 'clock' (yusef later, the pick): the same grey circle with no fill; the progress is a ring
       // floating in the air where the power-up will appear (powerups.ts, drawFloatRing).
       const r = R * 0.98;
-      const hex = look === 'clock';
+      const hex = look === 'hexagon';
       const disc = (rr: number) => { g.beginPath(); if (hex) hexPath(g, C, C, rr, 0); else g.arc(C, C, rr, 0, Math.PI * 2); };
       disc(r + 3);
       g.fillStyle = 'rgba(0,0,0,0.35)'; g.fill(); // a thin dark edge: reads on bright floors
@@ -222,12 +222,12 @@ export function drawPad(g: CanvasRenderingContext2D, look: PadLook, d: PadDraw) 
 }
 
 /**
- * The floating progress meter ('clock' and 'round' looks). 'clock' (yusef 2026-12-05: "maybe the
- * circle should be a hexagon"): a pointy-top hexagon like the Rail Gun badge, its edge drawn in
- * white clockwise from the top point; 'round' is the same as a ring.
+ * The floating progress meter ('clock' and 'hexagon' looks). 'clock' (default): a ring whose white arc
+ * runs clockwise from the top. 'hexagon' (tried 2026-12-05, yusef went back to circles and made
+ * every badge a circle): a pointy-top hexagon, its edge drawn clockwise from the top point.
  */
 export const FLOAT_PX = 128;
-export function drawFloatRing(g: CanvasRenderingContext2D, f: number, hex = true) {
+export function drawFloatRing(g: CanvasRenderingContext2D, f: number, hex = false) {
   const c = FLOAT_PX / 2, r = FLOAT_PX * (hex ? 0.39 : 0.36), w = FLOAT_PX * 0.085;
   g.clearRect(0, 0, FLOAT_PX, FLOAT_PX);
   g.lineCap = 'butt'; g.lineJoin = 'round';

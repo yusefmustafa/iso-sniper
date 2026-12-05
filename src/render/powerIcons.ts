@@ -2,6 +2,7 @@ import { config } from '../config';
 import { usesFor } from '../sim/powerups';
 import type { PowerupKind } from '../sim/types';
 import { UI_FONT } from './uiFont';
+import { settings } from '../settings';
 
 /** Each power-up's color: the bubble, its icon, the pickup burst and the chip over your head. */
 export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, grenade: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff, fpsrail: 0xff9e2c };
@@ -150,13 +151,16 @@ const shade = (hex: number, amt: number) => {
 };
 
 const DARK = '#0e1016'; // the panel, and cut-outs in the glyphs
-const badgeCache = new Map<PowerupKind, HTMLCanvasElement>();
-const urls = new Map<PowerupKind, string>();
+const badgeCache = new Map<string, HTMLCanvasElement>(); // keyed kind|shape
+const urls = new Map<string, string>();
+type BadgeShape = 'circle' | 'shapes';
+const badgeKey = (kind: PowerupKind, shape: BadgeShape) => `${kind}|${shape}`;
 
 /**
  * The badge, in the game's own look (like the HUD cards and lasers): a dark panel with a thin
- * glowing edge in the power-up's color, each kind its own shape so they differ even without
- * color, and a flat glyph in that color with a soft glow. 256 px, transparent around it.
+ * glowing edge in the power-up's color and a flat glyph in that color with a soft glow. 256 px,
+ * transparent around it. Every panel is a circle, like the pads (yusef 2026-12-05); F2 'Power-up
+ * badge shape' brings back the old per-kind shapes:
  *   Phase (circle): a stick figure sprinting.
  *   Rail Gun (hexagon): a twin-rail rifle with coil bands, a white-hot bolt leaving the muzzle.
  *   Grenade Launcher (rounded square): a stubby launcher with a drum, a grenade arcing out of it.
@@ -164,8 +168,8 @@ const urls = new Map<PowerupKind, string>();
  *   Tripwire (triangle): a spy gadget, a laser emitter beaming to a receiver.
  *   Shield (pentagon, point down): a heater shield.
  */
-export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
-  const hit = badgeCache.get(kind);
+export function badgeCanvas(kind: PowerupKind, outline: BadgeShape = settings.badgeShape ?? 'circle'): HTMLCanvasElement {
+  const hit = badgeCache.get(badgeKey(kind, outline));
   if (hit) return hit;
   const c = document.createElement('canvas');
   c.width = c.height = 256;
@@ -177,9 +181,10 @@ export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
   g.lineCap = 'round';
 
   // ---- the panel
+  const round = outline !== 'shapes';
   const shape = (inset: number) => {
     g.beginPath();
-    if (kind === 'phase') g.arc(128, 128, 110 - inset, 0, Math.PI * 2);
+    if (round || kind === 'phase') g.arc(128, 128, 110 - inset, 0, Math.PI * 2);
     else if (kind === 'railshot' || kind === 'fpsrail') poly(6, 116 - inset, Math.PI / 6, 18);
     else if (kind === 'grenade') poly(4, 150 - inset * 1.41, Math.PI / 4, 30);
     else if (kind === 'ricochet') poly(4, 122 - inset, 0, 20);
@@ -346,14 +351,14 @@ export function badgeCanvas(kind: PowerupKind): HTMLCanvasElement {
     g.fillStyle = '#ff4d5e'; // the spy's red lights
     g.beginPath(); g.arc(107, 94, 5, 0, Math.PI * 2); g.arc(181, 163, 3, 0, Math.PI * 2); g.fill();
   }
-  badgeCache.set(kind, c);
+  badgeCache.set(badgeKey(kind, outline), c);
   return c;
 }
 
 /** The badge as an image URL, for the HTML chips, pop-ups and the HUD card. */
-export function iconUrl(kind: PowerupKind): string {
-  let u = urls.get(kind);
-  if (!u) { u = badgeCanvas(kind).toDataURL(); urls.set(kind, u); }
+export function iconUrl(kind: PowerupKind, shape: BadgeShape = settings.badgeShape ?? 'circle'): string {
+  let u = urls.get(badgeKey(kind, shape));
+  if (!u) { u = badgeCanvas(kind, shape).toDataURL(); urls.set(badgeKey(kind, shape), u); }
   return u;
 }
 
