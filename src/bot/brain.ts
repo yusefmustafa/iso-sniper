@@ -7,7 +7,7 @@ import { hazardClock, laserLines, roundTick } from '../sim/hazards';
 import { HEIST_LASER, laserAt } from '../sim/maps';
 import { EightBot } from './eightball';
 import { emptyMask, flowTo, markBox, markSegment, navGrid, steerAlong, walkable, type NavGrid } from './nav';
-import { aimThrough, grenadeFlightTicks, gunUp, hitRadius, holdsRailGun, isCharged, shotMods, shotOrigin, shotPath } from '../sim/sim';
+import { aimThrough, attackRadius, grenadeFlightTicks, gunUp, hitRadius, holdsRailGun, isCharged, shotMods, shotOrigin, shotPath } from '../sim/sim';
 import { POWERUP_CATEGORY, POWERUP_FIELD, emptyCommand, type Command, type GameState, type Pickup, type PlayerState, type PowerupKind } from '../sim/types';
 
 /**
@@ -685,7 +685,7 @@ export class BotBrain {
       if (seen === undefined) { seen = Math.random() < this.skill.grenadeAware; this.seenGrenades.set(g.id, seen); }
       if (!seen) continue;
       if ((g.total - g.ticks) / cfg.tickRate < this.skill.reaction) continue;
-      const reach = cfg.grenadeRadius + hitRadius(p, cfg) + 0.35; // a little margin
+      const reach = cfg.grenadeRadius + attackRadius(p, hitRadius(p, cfg), cfg) + 0.35; // a little margin (a Shield bubble is a bigger target)
       const ex = p.x - g.tx, ez = p.z - g.tz, ed = Math.hypot(ex, ez);
       const need = reach - ed;
       if (need <= 0) continue;

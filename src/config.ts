@@ -118,6 +118,7 @@ export const config = {
   ricochetBounces: 2, // ...each up to this many times (1 until 2026-12-02, yusef)
   tripwireShots: 1, // Tripwire: this many rifle shots string a wire
   shieldHits: 1, // Shield: the bubble absorbs this many hits, then breaks
+  shieldRadius: 1, // Shield: the bubble is the target while it's up. Shots, beams, wires, blasts and lightning that reach it break it, body hit or not (yusef 2026-12-05). Drawn 1.05 m round the hips, about 0.95-1.05 m wide where shots fly
   shieldKnockback: 0.9, // meters a shot that breaks the shield still pushes you
   tripwireSpeed: 45, // m/s the wire grows from where the shot landed back to the wall behind the shooter
   tripwireLifetime: 12, // seconds a wire stays up (0 = until someone trips it or the round ends)
