@@ -40,6 +40,9 @@ export class GrenadeFx {
     scene.add(this.light);
   }
 
+  /** The thrower's colour (set by the scene): a marker is theirs, so it never reads as a red map hazard. */
+  colorOf: (owner: number) => number = () => WARN;
+
   private add(v: Grenade, arena: Arena): View {
     const shell = new THREE.Group();
     const acid = v.owner < 0;
@@ -65,7 +68,7 @@ export class GrenadeFx {
     for (const b of arena.boxes) if (Math.abs(v.tx - b.x) <= b.w / 2 && Math.abs(v.tz - b.z) <= b.d / 2) floorY = Math.max(floorY, b.h + 0.035);
     const marker = new THREE.Group();
     marker.position.set(v.tx, floorY, v.tz);
-    const mat = (o: number) => new THREE.MeshBasicMaterial({ color: acid ? ACID : WARN, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+    const mat = (o: number) => new THREE.MeshBasicMaterial({ color: acid ? ACID : this.colorOf(v.owner), transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
     const ring = new THREE.Mesh(this.ringGeo, mat(0.95));
     const fill = new THREE.Mesh(this.discGeo, mat(0.28));
     const back = new THREE.Mesh(this.discGeo, mat(0.1));

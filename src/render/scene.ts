@@ -114,6 +114,7 @@ export class GameRenderer {
   private rangeTargets = new RangeTargetsFx(this.scene);
   private grenades = new GrenadeFx(this.scene);
   private rockets = new RocketFx(this.scene);
+  private readonly ownerColor = (owner: number) => PLAYER_COLORS[owner] ?? 0xffffff;
   private cover = new CoverBreaker();
   private rail: RailFx;
   private eight = new EightFx(this.scene);
@@ -172,6 +173,7 @@ export class GameRenderer {
    * it then never touches the page (no rail flash overlay, no resize listener).
    */
   constructor(private canvas: HTMLCanvasElement, private fixed: { w: number; h: number } | null = null) {
+    this.grenades.colorOf = this.rockets.colorOf = this.ownerColor; // a player's markers in their own colour
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: fixed ? 'default' : 'high-performance' });
     this.rail = new RailFx(this.scene, !fixed && typeof document !== 'undefined' ? document.body : null);
     // Phones and tablets start lighter (fewer pixels, smaller shadow map); see also adaptQuality.
@@ -1220,7 +1222,7 @@ export class GameRenderer {
       (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = wide ? (outerW > 0.25 ? 0.5 : 0.85) : (0.4 + progress * 0.3) * (settle < 1 ? 0.35 + 0.4 * settle : 1);
       // Gold while a charged Rail Shot is super, green while shots ricochet, violet while the next one strings a tripwire.
       if (winding) (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.4 * wind;
-      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
+      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : v.color); // plain Aim: the player's own colour, never the hazard red (yusef 2026-12-06)
       // Ricochet, for you only: where the shot goes after each wall (the sim's own bounces, so it's exact).
       if (p.id === this.viewer && mods.ricochet && !state.eight && !state.pool) this.drawBounce(state, p, o0.x, o0.z, fwdX, fwdZ, beamR, pierces, superShot);
     }
