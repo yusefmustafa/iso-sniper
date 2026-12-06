@@ -93,6 +93,9 @@ export class RocketFx {
     return new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, ...(additive ? { blending: THREE.AdditiveBlending } : {}) });
   }
 
+  /** The shooter's colour (set by the scene): its floor line is theirs, not a red map hazard. */
+  colorOf: (owner: number) => number = () => WARN;
+
   private add(r: Rocket): View {
     const group = new THREE.Group();
     const along = (geo: THREE.BufferGeometry) => geo.rotateZ(-Math.PI / 2);
@@ -110,7 +113,7 @@ export class RocketFx {
     flame.position.x = -0.34; flame.scale.setScalar(0.45);
     group.add(flame);
     this.scene.add(group);
-    const line = new THREE.Mesh(this.planeGeo, this.basic(WARN, 0.35, false));
+    const line = new THREE.Mesh(this.planeGeo, this.basic(this.colorOf(r.owner), 0.35, false));
     const ring = new THREE.Mesh(this.thinRingGeo, this.basic(WARN, 0.75, false));
     line.renderOrder = ring.renderOrder = 2;
     this.scene.add(line, ring);
