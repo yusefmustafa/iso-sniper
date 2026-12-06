@@ -5,7 +5,7 @@ import { UI_FONT } from './uiFont';
 import { settings } from '../settings';
 
 /** Each power-up's color: the bubble, its icon, the pickup burst and the chip over your head. */
-export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, grenade: 0xff6b4a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff, fpsrail: 0xff9e2c, rocket: 0xff3d7f };
+export const POWERUP_COLORS: Record<PowerupKind, number> = { phase: 0x6fe7ff, railshot: 0xffd23f, grenade: 0xff8c1a, ricochet: 0x8dff5a, tripwire: 0xd27bff, shield: 0x5b8cff, fpsrail: 0xff9e2c, rocket: 0xff3b30 }; // yusef 2026-12-05: Grenades orange, Launcher red (brighter than the Red player's 0xe8202a)
 /** The name tag on the floor under a power-up, where a long name would shrink too small to read. */
 const FLOOR_NAMES: Partial<Record<PowerupKind, string>> = {}; // (the Grenade Launcher's was GRENADES; it's called that everywhere now, yusef 2026-12-05)
 export const POWERUP_NAMES: Record<PowerupKind, string> = { phase: 'PHASE', railshot: 'RAILGUN', grenade: 'GRENADES', ricochet: 'RICOCHET', tripwire: 'TRIPWIRE', shield: 'SHIELD', fpsrail: 'FPS RAILGUN', rocket: 'LAUNCHER' }; // (was ROCKET LAUNCHER; yusef 2026-12-05: "call it launcher")
@@ -21,7 +21,7 @@ export function powerupTagline(kind: PowerupKind): string {
   if (kind === 'fpsrail') return 'Aim to scope in: first person, can\'t be hit, one lethal beam';
   if (kind === 'grenade') return 'Lob grenades that explode where they land';
   if (kind === 'ricochet') return 'Bullets that bounce off the wall';
-  if (kind === 'rocket') return 'Kneel and fire a rocket that blows up everything near it';
+  if (kind === 'rocket') return 'Fire a rocket that blows up everything near it';
   if (kind === 'shield') return n === 1 ? 'Blocks the next hit' : `Blocks the next ${n} hits`;
   return 'A deadly wire trap between walls';
 }

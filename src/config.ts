@@ -118,15 +118,13 @@ export const config = {
   // killing everything around it"; you kneel and put it over your shoulder like an RPG). Shooting
   // kneels you and shoulders the tube (rocketShoulderTime, the tell), then the rocket flies straight
   // along the aim and goes off on the first thing it meets or at the spot you aimed at.
-  rocketShots: 2, // rockets per pickup, then you drop the tube
+  rocketShots: 1, // rockets per pickup (yusef 2026-12-05: one shot), then the tube is thrown away
   rocketSpeed: 32, // m/s in flight (12 m in 0.38 s): fast, but you can see it coming and roll
   rocketRadius: 3, // blast radius: anyone whose body touches it dies, whatever their HP (grenade: 1.8)
   rocketRange: 40, // farthest it flies before going off on its own (aimed spot, if nearer, wins)
-  rocketMinRange: 4, // the closest spot you can aim it at (it still goes off on cover closer than this)
   rocketShoulderTime: 0.3, // the kneel and shoulder before a rocket can leave (any press waits for it)
   rocketBoltTime: 0.7, // reload between the two rockets
   rocketKnockback: 3.2, // meters a survivor (Shield, respawn protection) is thrown
-  rocketSelf: 1, // 1 = your own blast kills you too (it is a point off in Blitz), 0 = owner immune like grenades
   rocketBreaks: 1, // 1 = a blast destroys every piece of cover it reaches for the rest of the game (not walls or set pieces, sim/cover.ts), 0 = cover is indestructible
   rocketCoverBack: 8, // Practice only: seconds until blown-up cover comes back
   rocketShoveRange: 3.5, // past the kill ring, this many more meters of blast throw enemies back (yusef 2026-12-05: "knock back enemies")

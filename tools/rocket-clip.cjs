@@ -1,4 +1,4 @@
-// Records the Rocket Launcher in Practice: kneel + shoulder, the rocket, the blast.
+// Records the Launcher in Practice: rifle out, hold Aim (kneel, tube over the shoulder, the path), fire, the blast.
 // Run `npm run dev -- --port 5179` first, then: node tools/rocket-clip.cjs [out.mp4] [stills-dir]
 // The page clock is faked and stepped one 60 fps frame at a time (true speed even on a slow GPU).
 const { chromium } = require('playwright');
@@ -48,7 +48,7 @@ const TMP = path.join(__dirname, '..', 'raw-clips', 'rocket-frames');
       }
       if (best) { p.x = best.sx; p.z = best.b.z; q.x = best.ex; q.z = best.b.z; }
     }
-    p.hp = 3; q.hp = 3; p.invulnTicks = q.invulnTicks = 0; p.rocketShots = 2;
+    p.hp = 3; q.hp = 3; p.invulnTicks = q.invulnTicks = 0; p.rocketShots = 1;
   }, !!process.env.COVER);
   await W(800);
   const body = (i) => page.evaluate((i) => { const r = document.querySelectorAll('.nametag')[i].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height + 60 }; }, i);
@@ -56,19 +56,25 @@ const TMP = path.join(__dirname, '..', 'raw-clips', 'rocket-frames');
   const c = { x: (me.x + d.x) / 2, y: (me.y + d.y) / 2 };
   crop = { x: Math.round(Math.min(Math.max(c.x - 480, 0), 320)), y: Math.round(Math.min(Math.max(c.y - 270, 0), 180)), width: 960, height: 540 };
   if (process.env.COVER) { await page.evaluate(() => { const s = window.__snipe.state; const [p, q] = s.players; window.__aim = window.__snipe.aimThrough(p.x, p.z, q.x, q.z); }); }
-  await page.mouse.move(d.x, d.y + 10); await W(300);
+  const feet = await page.evaluate(() => { const q = window.__snipe.state.players[1]; return window.__snipe.toScreen(q.x, q.z); });
+  await page.mouse.move(feet.x, feet.y - Number(process.env.AIMY || 30)); await W(300);
   await W(300, true);
-  await page.mouse.down(); await W(33, true); await page.mouse.up();
-  await W(180, true);
+  await page.screenshot({ path: path.join(STILLS, 'rifle-carried.png'), clip: { x: me.x - 160, y: me.y - 200, width: 320, height: 260 } });
+  await page.mouse.down({ button: 'right' }); await W(150, true);
+  await page.screenshot({ path: path.join(STILLS, 'shouldering.png'), clip: crop });
+  await W(450, true);
+  await page.screenshot({ path: path.join(STILLS, 'kneel-path.png'), clip: crop });
   await page.screenshot({ path: path.join(STILLS, 'kneel-shoulder.png'), clip: { x: me.x - 160, y: me.y - 200, width: 320, height: 260 } });
+  await page.mouse.down(); await W(33, true); await page.mouse.up();
+  await W(150, true); await page.mouse.up({ button: 'right' });
   await W(400, true);
-  const at = await page.evaluate(() => window.__snipe.state.rockets.length);
+  const at = await page.evaluate(() => { const s = window.__snipe.state; return JSON.stringify({ r: s.rockets, p: s.players.map((q) => [q.x, q.z, q.aim, q.hp, q.dummy]) }); });
   await W(1900, true);
   const s = await page.evaluate(() => { const s = window.__snipe.state; return { dummyHp: s.players[1].hp, kills: s.stats.kills[0] }; });
   console.log('rockets in flight mid-clip', at, s, 'frames', n);
   await ctx.close(); await b.close();
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', String(FPS), '-i', path.join(TMP, '%04d.png'),
-    '-filter_complex', '[0:v]split[x][y];[y]trim=start=0.45:end=1.6,setpts=PTS-STARTPTS,setpts=3*PTS[slow];[x][slow]concat=n=2:v=1:a=0,format=yuv420p[out]',
+    '-filter_complex', '[0:v]split[x][y];[y]trim=start=1.0:end=2.1,setpts=PTS-STARTPTS,setpts=3*PTS[slow];[x][slow]concat=n=2:v=1:a=0,format=yuv420p[out]',
     '-map', '[out]', '-r', String(FPS), '-c:v', 'libx264', '-crf', '23', '-preset', 'medium', '-movflags', '+faststart', OUT]);
   console.log('wrote', OUT, '(real speed, then the blast at third speed)');
 })();
