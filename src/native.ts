@@ -90,6 +90,7 @@ export async function nativeShare(opts: { title: string; text: string; url: stri
  */
 function startAppLog() {
   // What the netcode needs from the web view, once at start.
+  void selfTest();
   console.log(`SNIPEFIGHT_APPLOG env secure=${isSecureContext} rtc=${typeof RTCPeerConnection !== 'undefined'} subtle=${!!globalThis.crypto?.subtle} ws=${typeof WebSocket !== 'undefined'} origin=${location.origin} ua=${navigator.userAgent}`);
   let frames = 0;
   let last = performance.now();
@@ -117,4 +118,41 @@ function startAppLog() {
     console.log(parts.join(' '));
     frames = 0; worst = 0; last = now;
   }, 5000);
+}
+
+/** `?applog` checks, each reported as one line: the signaling relay answers, and two WebRTC peers
+ *  inside this web view can open a data channel to each other (no network involved). */
+async function selfTest() {
+  const log = (m: string) => console.log(`SNIPEFIGHT_APPLOG check ${m}`);
+  for (const url of new URLSearchParams(location.search).get('relay')?.split(',') ?? []) {
+    const t0 = performance.now();
+    const res = await new Promise<string>((done) => {
+      try {
+        const ws = new WebSocket(url);
+        const timer = setTimeout(() => { done('timeout'); ws.close(); }, 8000);
+        ws.onopen = () => { clearTimeout(timer); done('open'); ws.close(); };
+        ws.onerror = () => { clearTimeout(timer); done('error'); };
+      } catch (e) { done(`throws ${String(e)}`); }
+    });
+    log(`relay ${url} ${res} ${Math.round(performance.now() - t0)}ms`);
+  }
+  try {
+    const t0 = performance.now();
+    const a = new RTCPeerConnection();
+    const b = new RTCPeerConnection();
+    a.onicecandidate = (e) => { if (e.candidate) void b.addIceCandidate(e.candidate); };
+    b.onicecandidate = (e) => { if (e.candidate) void a.addIceCandidate(e.candidate); };
+    const opened = new Promise<string>((done) => {
+      b.ondatachannel = (e) => { e.channel.onmessage = (m) => done(`ok echo=${String(m.data)}`); };
+      setTimeout(() => done('timeout'), 10000);
+    });
+    const ch = a.createDataChannel('t');
+    ch.onopen = () => ch.send('hi');
+    await a.setLocalDescription(await a.createOffer());
+    await b.setRemoteDescription(a.localDescription!);
+    await b.setLocalDescription(await b.createAnswer());
+    await a.setRemoteDescription(b.localDescription!);
+    log(`webrtc-loopback ${await opened} ${Math.round(performance.now() - t0)}ms`);
+    a.close(); b.close();
+  } catch (e) { log(`webrtc-loopback throws ${String(e)}`); }
 }
