@@ -1167,7 +1167,11 @@ export class Hud {
       const left = pl.owned[i] - pl.sunk[i];
       return `<span class="pool-left" title="Balls left">${left > 0 ? Array.from({ length: left }, () => '<i></i>').join('') : '<i class="eight">8</i>'}</span>`;
     };
-    const tally = (i: number) => (bz ? `<span class="kills">${state.score[i]}</span>${balls(i)}` : dots(state.score[i], PLAYER_COLORS[i]));
+    // Blitz series: games won so far, a pip per game it takes (filled = won), beside the kills (yusef 2026-12-06).
+    const sr = state.series && state.series.game >= 0 ? state.series : undefined;
+    const need = seriesWins(state.rules);
+    const winPips = (won: number) => (sr ? `<span class="series-wins" title="Games won">${Array.from({ length: need }, (_, k) => `<i${k < won ? ' class="on"' : ''}></i>`).join('')}</span>` : '');
+    const tally = (i: number) => (bz ? `<span class="kills">${state.score[i]}</span>${balls(i)}${winPips(sr?.wins[i] ?? 0)}` : dots(state.score[i], PLAYER_COLORS[i]));
     const middle = bz
       ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : bossFight(state) ? 'CLOCK PAUSED' : state.pool ? 'MOST POINTS' : state.series ? (state.phase === 'vote' ? 'MAP VOTE' : `GAME ${state.series.game + 1} · FIRST TO ${seriesWins(state.rules)}`) : 'MOST KILLS'}</small></div>`
       : '';
@@ -1186,7 +1190,7 @@ export class Hud {
       // Teams: the clock (or round), then each team: its name, its score, and who's on it (struck through while down).
       const teamSide = (t: number) => {
         const members = state.players.filter((p) => sideOf(state, p.id) === t);
-        const score = bz ? `<span class="kills">${sideTotal(state, t, state.score)}</span>` : dots(state.score[members[0]?.id ?? 0] ?? 0, PALETTE[TEAM_COLOR[t]].hex);
+        const score = bz ? `<span class="kills">${sideTotal(state, t, state.score)}</span>${winPips(sr?.wins[members[0]?.id ?? 0] ?? 0)}` : dots(state.score[members[0]?.id ?? 0] ?? 0, PALETTE[TEAM_COLOR[t]].hex);
         const who = members.map((p) => `<i class="${p.hp > 0 ? '' : 'down'}${p.id === me ? ' me' : ''}">${escapeHtml(labels[p.id] ?? '')}</i>`).join('');
         return `<div class="side team" style="--c:${teamHex(t)}"><span class="name">${escapeHtml(TEAM_NAMES[t].toUpperCase())}</span> ${score}<span class="members">${who}</span></div>`;
       };
