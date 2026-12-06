@@ -8,17 +8,15 @@ import { smokeTexture } from './death';
 import { POWERUP_COLORS } from './powerIcons';
 
 /**
- * The Rocket Launcher, render only. The sim keeps the rockets (state.rockets); this draws them.
+ * The Launcher, render only. The sim keeps the rockets (state.rockets); this draws them.
  *
  *   update(): each rocket in flight: an original rocket (dark motor, olive warhead, a band in the
  *            power-up's color) with a white-hot flame and a smoke trail, plus a warning line on the
  *            floor from the rocket to where it will go off, for everyone (no blast ring: no radius shown).
- *   blast():  it goes off, and it is meant to feel catastrophic (yusef 2026-12-05: "one punch man
- *            punch style"): a white flash, a light pillar shooting up, a red fireball, a dome and a
- *            crisp white ring exactly at the kill radius (so what you see is what kills), a second
- *            shockwave tearing on out past it, speed streaks, dust blown outward along the floor,
- *            debris flung up and out, glowing cracks burnt into the floor, and a big light. The
- *            camera side (shake, zoom punch, screen flash) is in scene.ts and respects Reduce motion.
+ *   blast():  it goes off, meant to feel catastrophic (yusef 2026-12-05: "one punch man punch style"):
+ *            a solid dome of fire exactly at the kill radius (what you see is what kills), a light
+ *            pillar, dark smoke rising, debris flung out, and a big orange light. No floor effects
+ *            (yusef 2026-12-06: choppy). Camera side (shake, zoom punch, screen flash) is in scene.ts.
  */
 
 const WARN = 0xff2a3c;
@@ -33,13 +31,15 @@ interface Fx {
 }
 
 /**
- * The blast's kill dome (exactly the blast radius, unit hemisphere scaled to R): a see-through energy
- * shell with a bright fresnel rim, hex cells and bands scrolling up, a hot band where it meets the floor
- * and a white flash as it snaps out. Additive, both faces, no depth test: it shows over cover.
+ * The blast's kill dome (exactly the blast radius, unit hemisphere scaled to R): a solid ball of fire
+ * (yusef 2026-12-06: "more firey... orange red shader", "less see through"). Rolling flame noise climbs
+ * up it, white-yellow where it faces you, orange, then deep red to the rim, with dark soot licks; as it
+ * dies it cools to red and burns away in holes (a noise dissolve, not a flat fade). Front faces only,
+ * normal blending (solid, not additive glow), no depth test: it shows over cover.
  */
-function blastDomeMaterial(color: number) {
+function blastDomeMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(color) }, uTime: { value: 0 }, uFade: { value: 1 }, uFlash: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uFade: { value: 1 }, uFlash: { value: 1 }, uSeed: { value: Math.random() * 50 } },
     vertexShader: `
       varying vec3 vN; varying vec3 vV; varying vec3 vP;
       void main() {
@@ -50,84 +50,56 @@ function blastDomeMaterial(color: number) {
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: `
-      uniform vec3 uColor; uniform float uTime; uniform float uFade; uniform float uFlash;
+      uniform float uTime; uniform float uFade; uniform float uFlash; uniform float uSeed;
       varying vec3 vN; varying vec3 vV; varying vec3 vP;
-      float hexEdge(vec2 p) {
-        p *= vec2(1.0, 1.1547);
-        vec2 a = mod(p, vec2(1.0, 1.732)) - vec2(0.5, 0.866);
-        vec2 b = mod(p + vec2(0.5, 0.866), vec2(1.0, 1.732)) - vec2(0.5, 0.866);
-        vec2 g = dot(a, a) < dot(b, b) ? a : b;
-        vec2 q = abs(g);
-        float d = max(q.x * 0.866 + q.y * 0.5, q.y);
-        return smoothstep(0.40, 0.48, d);
+      float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float noise(vec3 x) {
+        vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
       }
+      float fbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; } return v; }
       void main() {
-        vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
-        float fres = pow(1.0 - abs(dot(n, normalize(vV))), 2.2);
+        float facing = abs(dot(normalize(vN), normalize(vV)));
         float h = clamp(vP.y, 0.0, 1.0);
-        float ang = atan(vP.z, vP.x);
-        vec2 uv = vec2(ang * 3.0, h * 4.0 - uTime * 1.6);
-        float hex = hexEdge(uv * 1.6);
-        float bands = pow(0.5 + 0.5 * sin((h * 9.0 - uTime * 7.0) * 3.14159), 6.0);
-        float base = smoothstep(0.18, 0.0, h);
-        float a = 0.12 + 0.85 * fres + 0.45 * hex * (0.35 + fres) + 0.3 * bands + 0.6 * base;
-        vec3 col = mix(uColor, vec3(1.0), clamp(fres * 0.3 + base * 0.35 + hex * 0.15 + uFlash, 0.0, 1.0));
-        gl_FragColor = vec4(col * a * uFade * (gl_FrontFacing ? 1.0 : 0.45), 1.0);
+        // Flames rolling up and out: warp the lookup with a slower noise, scroll it upward.
+        vec3 q = vP * 2.4 + vec3(uSeed, -uTime * 1.9, uSeed * 0.7);
+        float w = fbm(q * 0.7 + vec3(0.0, -uTime * 0.6, 0.0));
+        float n = fbm(q + w * 1.6);
+        float cool = 1.0 - uFade; // 0 hot -> 1 burnt out
+        // Heat: hottest where it faces you and low down, licked by the noise; cools as it dies.
+        float heat = clamp(n * 1.25 + pow(facing, 1.6) * 0.42 - (1.0 - facing) * 0.25 - h * 0.15 - cool * 0.75, 0.0, 1.0);
+        vec3 col = mix(vec3(0.32, 0.03, 0.02), vec3(0.85, 0.10, 0.04), smoothstep(0.05, 0.35, heat));
+        col = mix(col, vec3(1.0, 0.45, 0.06), smoothstep(0.35, 0.6, heat));
+        col = mix(col, vec3(1.0, 0.85, 0.35), smoothstep(0.62, 0.85, heat));
+        col = mix(col, vec3(1.0, 0.98, 0.9), smoothstep(0.88, 1.0, heat));
+        // Dark soot licks in the cooler folds.
+        col *= mix(0.45, 1.0, smoothstep(0.22, 0.42, n + facing * 0.15));
+        col = mix(col, vec3(1.0, 0.95, 0.85), uFlash);
+        // Burns away in holes as it dies; the rim goes a touch thinner than the face.
+        float alive = n + 0.35 - cool * 1.25;
+        float a = smoothstep(0.0, 0.12, alive) * mix(0.82, 0.97, facing);
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(col * 1.25, a);
       }`,
-    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.FrontSide, toneMapped: false,
   }) as THREE.ShaderMaterial & { opacity: number };
-}
-
-let crackTex: THREE.CanvasTexture | null = null;
-/** Jagged cracks running out from the middle (white on transparent), for the burnt floor. */
-function cracks(): THREE.CanvasTexture {
-  if (crackTex) return crackTex;
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d')!;
-  g.strokeStyle = '#ffffff'; g.lineCap = 'round'; g.lineJoin = 'round';
-  // A crater-ish blot in the middle.
-  const blot = g.createRadialGradient(128, 128, 0, 128, 128, 46);
-  blot.addColorStop(0, 'rgba(255,255,255,0.95)'); blot.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = blot; g.beginPath(); g.arc(128, 128, 46, 0, Math.PI * 2); g.fill();
-  let seed = 7;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const branch = (x: number, y: number, a: number, len: number, w: number, depth: number) => {
-    let px = x, py = y;
-    const steps = 6;
-    g.lineWidth = w;
-    g.beginPath(); g.moveTo(px, py);
-    for (let i = 0; i < steps; i++) {
-      a += (rnd() - 0.5) * 0.7;
-      px += Math.cos(a) * len / steps; py += Math.sin(a) * len / steps;
-      g.lineTo(px, py);
-      if (depth > 0 && rnd() < 0.28) { g.stroke(); branch(px, py, a + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.5), len * 0.45, w * 0.6, depth - 1); g.lineWidth = w; g.beginPath(); g.moveTo(px, py); }
-    }
-    g.stroke();
-  };
-  for (let i = 0; i < 11; i++) branch(128, 128, (i / 11) * Math.PI * 2 + rnd() * 0.4, 70 + rnd() * 50, 4.5, 2);
-  crackTex = new THREE.CanvasTexture(c);
-  crackTex.colorSpace = THREE.SRGBColorSpace;
-  return crackTex;
 }
 
 export class RocketFx {
   private views = new Map<number, View>();
   private fx: Fx[] = [];
   private smoke = smokeTexture();
-  private ballGeo = new THREE.SphereGeometry(1, 20, 14);
   private domeGeo = new THREE.SphereGeometry(1, 48, 18, 0, Math.PI * 2, 0, Math.PI / 2);
-  private ringGeo = new THREE.RingGeometry(0.95, 1, 72).rotateX(-Math.PI / 2);
   private thinRingGeo = new THREE.RingGeometry(0.985, 1, 72).rotateX(-Math.PI / 2);
   private planeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  private streakGeo = new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0).rotateX(-Math.PI / 2); // grows out from its base
   private pillarGeo = new THREE.CylinderGeometry(1, 1, 1, 18, 1, true).translate(0, 0.5, 0);
   private chunkGeo = new THREE.BoxGeometry(1, 1, 1);
   private motor = new THREE.MeshStandardMaterial({ color: 0x23262d, roughness: 0.5, metalness: 0.6 });
   private olive = new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.6, metalness: 0.2 });
   private band = new THREE.MeshStandardMaterial({ color: ROSE, roughness: 0.4, metalness: 0.3, emissive: ROSE, emissiveIntensity: 0.9 });
   private chunkMat = new THREE.MeshStandardMaterial({ color: 0x3a3b40, roughness: 0.9, metalness: 0.05 });
-  private light = new THREE.PointLight(0xffd0d8, 0, 22, 1.6); // always in the scene (adding lights recompiles shaders)
+  private light = new THREE.PointLight(0xffa860, 0, 22, 1.6); // always in the scene (adding lights recompiles shaders)
   private lightT = 0;
   private flashEl: HTMLDivElement | null = null;
   private flashT = 0;
@@ -263,84 +235,32 @@ export class RocketFx {
     void arena;
     const R = config.rocketRadius;
     const lite = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; // phones: fewer bits
-    // 1. The instant: a white-hot flash ball and a light pillar shooting up into the sky.
-    const flash = new THREE.Mesh(this.ballGeo, this.basic(0xffffff, 1));
-    flash.position.set(x, y + 0.6, z);
-    this.grow(flash, flash.material as THREE.MeshBasicMaterial, 0.16, 0.4, R * 0.85, 1);
-    const pillar = new THREE.Mesh(this.pillarGeo, this.basic(0xfff0f4, 0.9));
+    // 1. A light pillar shooting up into the sky.
+    const pillar = new THREE.Mesh(this.pillarGeo, this.basic(0xffd9a8, 0.9));
     pillar.position.set(x, y, z);
     this.push({ obj: pillar, mats: [pillar.material as THREE.MeshBasicMaterial], life: 0.4, max: 0.4, peak: 0.9, tick: (f, k) => {
       const w = 0.9 * (1 - k) ** 2 + 0.05;
       pillar.scale.set(w, 18 * Math.min(1, k * 6), w);
       (f.mats[0]).opacity = 0.9 * (1 - k);
     } });
-    // 2. The fireball: red over a white core, swelling then gone.
-    const ball = new THREE.Mesh(this.ballGeo, this.basic(0xff2a48, 0.85));
-    ball.position.set(x, y + 0.7, z);
-    this.grow(ball, ball.material as THREE.MeshBasicMaterial, 0.55, 0.5, R * 0.7, 0.85, 0.2);
-    const core = new THREE.Mesh(this.ballGeo, this.basic(0xfff2d8, 1));
-    core.position.set(x, y + 0.7, z);
-    this.grow(core, core.material as THREE.MeshBasicMaterial, 0.3, 0.3, R * 0.42, 1, 0.3);
-    // 3. The kill radius, honest (yusef 2026-12-06: "like a dome... a cool shader... even if you're behind
-    // something, if you're in the 3D dome, you get it"): an energy dome of exactly R that snaps out, holds
-    // and fades, drawn over cover (no depth test) so the whole kill volume reads.
-    const domeMat = blastDomeMaterial(ROSE);
+    // 2. The kill radius, honest (yusef 2026-12-06: "like a dome... even if you're behind something, if
+    // you're in the 3D dome, you get it"; then "more firey... orange red", "less see through"): a solid
+    // dome of fire of exactly R that snaps out white-hot, rolls, cools and burns away, drawn over cover
+    // (no depth test) so the whole kill volume reads. No floor rings, disc, streaks, dust or cracks under
+    // it any more (yusef 2026-12-06: "remove the ground effect. it's a bit choppy").
+    const domeMat = blastDomeMaterial();
     const dome = new THREE.Mesh(this.domeGeo, domeMat);
     dome.position.set(x, y, z); dome.renderOrder = 4; dome.frustumCulled = false;
-    const domeLife = 1.4;
+    const domeLife = 1.5;
     this.push({ obj: dome, mats: [domeMat], life: domeLife, max: domeLife, peak: 1, tick: (_f, k, dt) => {
       const t = k * domeLife;
       const grow = Math.min(1, t / 0.11);
       dome.scale.setScalar(R * (1 - (1 - grow) ** 3) || 0.01);
       domeMat.uniforms.uTime.value += dt;
-      domeMat.uniforms.uFade.value = t < 0.85 ? 1 : Math.max(0, 1 - (t - 0.85) / (domeLife - 0.85));
-      domeMat.uniforms.uFlash.value = Math.max(0, 1 - t / 0.12);
+      domeMat.uniforms.uFade.value = t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / (domeLife - 0.55));
+      domeMat.uniforms.uFlash.value = Math.max(0, 1 - t / 0.1) ** 2;
       domeMat.opacity = domeMat.uniforms.uFade.value;
     } });
-    const edge = new THREE.Mesh(this.ringGeo, this.basic(0xffffff, 1));
-    edge.position.set(x, y + 0.06, z); edge.renderOrder = 3;
-    this.push({ obj: edge, mats: [edge.material as THREE.MeshBasicMaterial], life: 0.6, max: 0.6, peak: 1, tick: (f, k) => {
-      edge.scale.setScalar(R * Math.min(1, 0.2 + k * 8));
-      f.mats[0].opacity = k < 0.45 ? 1 : 1 - (k - 0.45) / 0.55;
-    } });
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), this.basic(ROSE, 0.4));
-    disc.position.set(x, y + 0.05, z);
-    this.grow(disc, disc.material as THREE.MeshBasicMaterial, 0.4, R * 0.3, R, 0.4, 0.2);
-    // 4. The shockwave tearing on out past it (spectacle, not damage: faint, and it keeps going).
-    for (const [life, to, peak] of [[0.5, R * 2.8, 0.55], [0.75, R * 4.2, 0.25]] as const) {
-      const w = new THREE.Mesh(this.ringGeo, this.basic(0xffe8ee, peak));
-      w.position.set(x, y + 0.07, z);
-      this.grow(w, w.material as THREE.MeshBasicMaterial, life, R * 0.6, to, peak);
-    }
-    // 5. Speed streaks: white rays shooting out along the floor.
-    const nStreak = lite ? 10 : 18;
-    for (let i = 0; i < nStreak; i++) {
-      const a = (i / nStreak) * Math.PI * 2 + Math.random() * 0.3;
-      const s = new THREE.Mesh(this.streakGeo, this.basic(i % 3 ? 0xffffff : ROSE, 0.9));
-      s.position.set(x + Math.cos(a) * R * 0.3, y + 0.1 + Math.random() * 0.3, z + Math.sin(a) * R * 0.3);
-      s.rotation.y = -a;
-      const len = R * (1.4 + Math.random() * 1.4), wide = 0.06 + Math.random() * 0.1;
-      this.push({ obj: s, mats: [s.material as THREE.MeshBasicMaterial], life: 0.32, max: 0.32, peak: 0.9, tick: (f, k) => {
-        s.scale.set(len * (1 - (1 - k) ** 3), 1, wide * (1 - k));
-        s.position.x += Math.cos(a) * 0.12; s.position.z += Math.sin(a) * 0.12;
-        f.mats[0].opacity = 0.9 * (1 - k);
-      } });
-    }
-    // 6. Dust blown outward along the floor, rolling and spreading.
-    const nDust = lite ? 9 : 16;
-    for (let i = 0; i < nDust; i++) {
-      const a = (i / nDust) * Math.PI * 2 + Math.random() * 0.4;
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smoke, color: i % 2 ? 0x6e6a66 : 0x9a948c, transparent: true, opacity: 0, depthWrite: false }));
-      s.position.set(x + Math.cos(a) * R * 0.25, y + 0.35, z + Math.sin(a) * R * 0.25);
-      const out = R * (1.4 + Math.random() * 1.2), life = 1.6 + Math.random() * 1;
-      const sx = s.position.x, sz = s.position.z;
-      this.push({ obj: s, mats: [s.material], life, max: life, peak: 0.6, tick: (f, k) => {
-        const e = 1 - (1 - Math.min(1, k * 2.2)) ** 3; // shoots out, then hangs
-        s.position.set(sx + Math.cos(a) * out * e, y + 0.35 + 0.8 * k, sz + Math.sin(a) * out * e);
-        s.scale.setScalar(1.2 + 2.6 * Math.sqrt(k));
-        f.mats[0].opacity = 0.6 * Math.min(1, k * 10) * (1 - k);
-      } });
-    }
     // Dark smoke rising out of the middle.
     for (let i = 0; i < (lite ? 4 : 7); i++) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smoke, color: 0x2e2f33, transparent: true, opacity: 0, depthWrite: false }));
@@ -361,13 +281,6 @@ export class RocketFx {
       this.push({ obj: m, mats: [this.chunkMat], life: 1.4, max: 1.4, peak: 1, vel: new THREE.Vector3(Math.cos(a) * sp, 4 + Math.random() * 7, Math.sin(a) * sp), gravity: 24, floor: true, spin: 10 + Math.random() * 10,
         tick: (_f, k) => { if (k > 0.8) m.scale.multiplyScalar(0.9); } });
     }
-    // 8. Cracks burnt into the floor: glowing hot first, then dark scars that fade over a few seconds.
-    const glow = new THREE.Mesh(this.planeGeo, new THREE.MeshBasicMaterial({ map: cracks(), color: 0xff6a8a, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-    glow.position.set(x, y + 0.03, z); glow.scale.set(R * 2.3, 1, R * 2.3); glow.rotation.y = Math.random() * Math.PI;
-    this.push({ obj: glow, mats: [glow.material as THREE.MeshBasicMaterial], life: 1.2, max: 1.2, peak: 1 });
-    const scar = new THREE.Mesh(this.planeGeo, new THREE.MeshBasicMaterial({ map: cracks(), color: 0x000000, transparent: true, opacity: 0.85, depthWrite: false }));
-    scar.position.set(x, y + 0.025, z); scar.scale.set(R * 2.3, 1, R * 2.3); scar.rotation.y = glow.rotation.y;
-    this.push({ obj: scar, mats: [scar.material as THREE.MeshBasicMaterial], life: 7, max: 7, peak: 0.85, tick: (f, k) => { f.mats[0].opacity = 0.85 * Math.min(1, (1 - k) * 3); } });
     // 9. Light, and the screen flash (gentler with Reduce motion).
     this.light.position.set(x - dx * 0.5, y + 2, z - dz * 0.5);
     this.lightT = 0.5;
