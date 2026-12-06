@@ -706,7 +706,9 @@ export class Character {
     // A Phase blink uses the roll stance for its short recovery, but the body doesn't tumble.
     const rolling = p.stance === 'roll' && !p.rollPhased;
     const rifleStyle = settings.rifleStyle;
-    const rocket = (p.rocketShots ?? 0) > 0;
+    // Launcher (yusef 2026-12-05): you keep carrying the rifle; the tube only comes out for the Aim
+    // kneel, swung up onto the shoulder (rpgAmt), and goes with the shot.
+    const rocket = (p.rocketShots ?? 0) > 0 && (p.stance === 'kneel' || this.rpgAmt > 0.3);
     const rifleOut = p.grenadeShots === 0 && !rocket;
     this.rifle.visible = rifleOut && rifleStyle === 'classic';
     this.cyber.rifle.group.visible = rifleOut && rifleStyle === 'cyber';
@@ -827,7 +829,7 @@ export class Character {
       this.cadence = cadence;
       this.aimAmt += ((eyeAim && p.ads && !sprinting && !rolling ? 1 : 0) - this.aimAmt) * k(16);
       this.kneel += ((p.stance === 'kneel' ? 1 : 0) - this.kneel) * k(16);
-      this.rpgAmt += ((rocket && p.stance === 'kneel' ? 1 : 0) - this.rpgAmt) * k(15);
+      this.rpgAmt += (((p.rocketShots ?? 0) > 0 && p.stance === 'kneel' ? 1 : 0) - this.rpgAmt) * k(15);
       // Blink skid: snaps low (one knee nearly down, leaning back against the slide), then rises out of it.
       this.skid += ((skidding && !slideOn ? 1 : 0) - this.skid) * k(skidding ? 60 : 10);
       this.gunDown += ((sprinting || rolling || p.gunRaiseTicks > 0 ? 1 : 0) - this.gunDown) * k(rolling ? 24 : 12);

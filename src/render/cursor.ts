@@ -242,48 +242,52 @@ export class AimCursor {
   }
 
   /**
-   * Rocket Launcher: a straight dashed line on the floor along the aim to where the rocket would go
-   * off (the spot you point at, or the first cover or wall in the way), and the blast ring there,
-   * exactly the kill radius. If that ring would reach you, it turns red and pulses: you'd blow
-   * yourself up. A ring in the middle fills while the tube is being shouldered or reloaded.
+   * Launcher, kneeling with Aim held (yusef 2026-12-05: "show like a path, not a beam", "do not show
+   * the radius"): a lane on the floor as wide as the rocket's flight, with chevrons running down it to
+   * the first thing it would hit (cover, a wall), and a short bar where it stops. No blast ring.
+   * Faint while the tube is still going up on the shoulder or reloading; a ring at the bar fills then.
    */
-  private drawRocketAim(state: GameState, p: GameState['players'][number], i: number, pos: { x: number; z: number }, toScreen: ToScreen) {
+  private drawRocketPath(state: GameState, p: GameState['players'][number], i: number, pos: { x: number; z: number }, toScreen: ToScreen) {
     const g = this.g;
-    const t = rocketTarget(state, { x: pos.x, z: pos.z, aim: p.aim, aimDist: p.aimDist }, config);
-    const self = Math.hypot(t.x - pos.x, t.z - pos.z) < config.rocketRadius + config.playerRadius;
-    const color = self ? '#ff3344' : `#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}`;
-    const ready = p.boltTicks === 0 && state.phase !== 'countdown' && p.stance !== 'roll' && p.stance !== 'sprint';
-    const pulse = self ? 0.6 + 0.4 * Math.sin(performance.now() / 70) : 1;
-    const a = (ready ? 1 : 0.45) * pulse;
-    const floor = 0.03;
-    // The line: dashes from the tube to the blast.
-    const n = Math.max(4, Math.round(t.hit / 0.5));
-    for (let k = 0; k < n; k++) {
-      const u0 = k / n, u1 = (k + 0.55) / n;
-      const q0 = toScreen(t.ox + t.dx * t.hit * u0, floor, t.oz + t.dz * t.hit * u0);
-      const q1 = toScreen(t.ox + t.dx * t.hit * u1, floor, t.oz + t.dz * t.hit * u1);
-      g.globalAlpha = a * 0.55; g.strokeStyle = 'rgba(10,12,16,0.7)'; g.lineWidth = 4;
+    const t = rocketTarget(state, { x: pos.x, z: pos.z, aim: p.aim, aimDist: 0 }, config);
+    const color = `#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}`;
+    const ready = isCharged(p, config) && p.boltTicks === 0 && state.phase !== 'countdown';
+    const a = ready ? 1 : 0.4;
+    const floor = 0.03, half = 0.3; // lane half-width (m)
+    const len = Math.max(0.5, t.hit);
+    const nx = -t.dz, nz = t.dx; // across the lane
+    const at = (d: number, side: number) => toScreen(t.ox + t.dx * d + nx * side, floor, t.oz + t.dz * d + nz * side);
+    const fade = (d: number) => 1 - 0.55 * Math.min(1, d / 30);
+    // The lane: a faint fill and two edges.
+    const l0 = at(0.4, -half), r0 = at(0.4, half), l1 = at(len, -half), r1 = at(len, half);
+    g.globalAlpha = 0.13 * a; g.fillStyle = color;
+    g.beginPath(); g.moveTo(l0.x, l0.y); g.lineTo(l1.x, l1.y); g.lineTo(r1.x, r1.y); g.lineTo(r0.x, r0.y); g.closePath(); g.fill();
+    for (const side of [-half, half]) {
+      const q0 = at(0.4, side), q1 = at(len, side);
+      g.globalAlpha = 0.5 * a; g.strokeStyle = 'rgba(10,12,16,0.7)'; g.lineWidth = 3.5;
       g.beginPath(); g.moveTo(q0.x, q0.y); g.lineTo(q1.x, q1.y); g.stroke();
-      g.globalAlpha = a * 0.9; g.strokeStyle = color; g.lineWidth = 2;
+      g.globalAlpha = 0.85 * a; g.strokeStyle = color; g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(q0.x, q0.y); g.lineTo(q1.x, q1.y); g.stroke();
     }
-    // The blast ring on the floor: exactly what it kills.
-    g.beginPath();
-    for (let k = 0; k <= 48; k++) {
-      const ang = (k / 48) * Math.PI * 2;
-      const q = toScreen(t.x + Math.cos(ang) * config.rocketRadius, floor, t.z + Math.sin(ang) * config.rocketRadius);
-      if (k === 0) g.moveTo(q.x, q.y); else g.lineTo(q.x, q.y);
+    // Chevrons down the lane, drifting forward so it reads as a direction of travel.
+    const step = 1.4, drift = ((performance.now() / 1000) * 2.2) % step;
+    for (let d = 1 + drift; d < len - 0.3; d += step) {
+      const tip = at(d + 0.35, 0), l = at(d - 0.15, -half * 0.75), r = at(d - 0.15, half * 0.75);
+      g.globalAlpha = 0.55 * a * fade(d); g.strokeStyle = 'rgba(10,12,16,0.7)'; g.lineWidth = 4.5;
+      g.beginPath(); g.moveTo(l.x, l.y); g.lineTo(tip.x, tip.y); g.lineTo(r.x, r.y); g.stroke();
+      g.globalAlpha = 0.95 * a * fade(d); g.strokeStyle = color; g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(l.x, l.y); g.lineTo(tip.x, tip.y); g.lineTo(r.x, r.y); g.stroke();
     }
-    g.closePath();
-    g.globalAlpha = 0.16 * a; g.fillStyle = color; g.fill();
-    g.globalAlpha = 0.7 * a; g.strokeStyle = 'rgba(10,12,16,0.7)'; g.lineWidth = 4; g.stroke();
-    g.globalAlpha = a; g.strokeStyle = color; g.lineWidth = 2; g.stroke();
-    const c = toScreen(t.x, floor, t.z);
-    g.globalAlpha = a; g.fillStyle = color;
-    g.beginPath(); g.arc(c.x, c.y, 3, 0, Math.PI * 2); g.fill();
-    // Shouldering (the kneel) or reloading: a ring filling in the middle.
-    const frac = p.boltTicks > 0 ? 1 - p.boltTicks / Math.max(1, p.boltTotalTicks) : p.stance === 'kneel' ? chargeProgress(p, config) : 1;
+    // Where it stops: a bar across the lane.
+    const e0 = at(len, -half * 1.4), e1 = at(len, half * 1.4);
+    g.globalAlpha = 0.7 * a; g.strokeStyle = 'rgba(10,12,16,0.75)'; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(e0.x, e0.y); g.lineTo(e1.x, e1.y); g.stroke();
+    g.globalAlpha = a; g.strokeStyle = color; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(e0.x, e0.y); g.lineTo(e1.x, e1.y); g.stroke();
+    // Shouldering or reloading: a ring filling at the bar.
+    const frac = p.boltTicks > 0 ? 1 - p.boltTicks / Math.max(1, p.boltTotalTicks) : chargeProgress(p, config);
     if (frac < 1) {
+      const c = at(len, 0);
       g.globalAlpha = 0.9;
       g.lineWidth = 4; g.strokeStyle = 'rgba(10,12,16,0.75)';
       g.beginPath(); g.arc(c.x, c.y, 12, 0, Math.PI * 2); g.stroke();
@@ -303,7 +307,8 @@ export class AimCursor {
       const src = sources[i];
       if (!src || p.dummy || p.hp <= 0) return;
       // Grenade Launcher: no crosshair, a landing marker on the floor instead.
-      if (p.rocketShots > 0) { this.drawRocketAim(state, p, i, positions[i], toScreen); return; }
+      // Launcher: kneeling with Aim shows the rocket's path; standing, hip fire is a normal shot (normal crosshair).
+      if (p.rocketShots > 0 && p.stance === 'kneel') { this.drawRocketPath(state, p, i, positions[i], toScreen); return; }
       if (p.grenadeShots > 0) { this.drawGrenadeAim(state, p, i, positions[i], src, toScreen, toWorld); return; }
       // A charged Rail Gun: cover doesn't cut the cone.
       const railshot = (p.railshotShots > 0 || p.fpsrailShots > 0) && isCharged(p, config); // only the charged Rail Shot is super

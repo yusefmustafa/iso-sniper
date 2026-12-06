@@ -220,14 +220,14 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
   const WHAT: Record<string, string> = {
     railshot: 'One lethal beam that goes through walls.',
     grenade: 'They explode where they land.',
-    rocket: 'You kneel to fire. The blast kills everything near it, you too.',
+    rocket: 'One rocket. The blast kills everything near it.',
     ricochet: 'Your shots bounce off walls.',
     tripwire: 'Your shot leaves a wire that kills whoever touches it.',
   };
   const HOW: Record<string, Record<ControlScheme, string>> = {
     railshot: { kbm: 'Hold right click to charge, then left click.', pad: 'Hold LT to charge, then pull RT.', touch: 'Hold AIM to charge, then let go.' },
     grenade: { kbm: 'Left click lobs one where you point.', pad: 'Pull RT to lob one at your target.', touch: 'Tap SHOOT to lob one at your target.' },
-    rocket: { kbm: 'Left click fires one at where you point.', pad: 'Pull RT to fire one at your target.', touch: 'Tap SHOOT to fire one at your target.' },
+    rocket: { kbm: 'Hold right click to kneel, then left click.', pad: 'Hold LT to kneel, then pull RT.', touch: 'Hold AIM to kneel, then let go.' },
     ricochet: { kbm: 'Hold right click to see the path.', pad: 'Hold LT to see the path.', touch: 'Hold AIM to see the path.' },
     tripwire: all('Shoot across the dummy\'s path.'),
   };

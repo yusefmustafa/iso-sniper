@@ -1179,7 +1179,7 @@ export class GameRenderer {
 
     // Laser: from the muzzle to the first wall or player along the aim.
     const mods = shotMods(p);
-    const showLaser = alive && p.ads && state.phase !== 'countdown' && !mods.grenade && !hidden; // the launcher shows its landing marker instead
+    const showLaser = alive && p.ads && state.phase !== 'countdown' && !mods.grenade && !(p.rocketShots > 0 && p.stance === 'kneel') && !hidden; // the grenades show a landing marker, the Launcher's kneel a path (cursor.ts)
     v.laserOuter.visible = v.laserCore.visible = showLaser;
     if (showLaser) {
       // The exact line a shot takes (the sim's), so whatever the laser stops on is what a shot hits,

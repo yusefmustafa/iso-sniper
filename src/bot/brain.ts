@@ -450,7 +450,7 @@ export class BotBrain {
       }
       if (this.plan !== 'reposition') this.toPlan('reposition');
     }
-    // Rocket Launcher: line it up and fire (the sim kneels and shoulders it). Only when the blast
+    // Launcher: line it up, hold Aim (kneel + shoulder), fire. Only when the blast
     // lands on them (straight at them, or cover next to them) and well clear of ourselves.
     else if (rocket && !this.poolPick) {
       const knows = visible ? reacted : this.hiddenFor < 3;
@@ -462,8 +462,10 @@ export class BotBrain {
         lined = safe && onThem;
       }
       this.lobT = lined ? this.lobT + dt : 0;
-      if (lined && this.lobT > this.skill.reaction * 0.8) {
-        this.fireTicks = 2; this.fireAds = false; this.lobT = 0;
+      // Like the Rail Gun: hold Aim to kneel and shoulder it, and fire once it's up.
+      if (lined) c.ads = true;
+      if (lined && this.lobT > this.skill.reaction * 0.8 && isCharged(p, cfg)) {
+        this.fireTicks = 2; this.fireAds = true; this.lobT = 0;
         this.lobErr = (Math.random() * 2 - 1) * this.skill.grenadeError;
         this.lobAngErr = (Math.random() * 2 - 1) * this.skill.grenadeError / Math.max(4, dist);
       }

@@ -17,9 +17,10 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, powerupsOn, type Arena,
  *            where you point; each blows up where it lands, hitting anyone inside grenadeRadius.
  *            A marker on the floor shows where it will land, to you while aiming it and to
  *            everyone once it is in the air.
- *   Rocket Launcher  rocketShots rockets: a press kneels you and shoulders the tube (rocketShoulderTime), then
- *            a fast rocket flies straight along the aim and goes off on the first thing it meets or
- *            at the spot you aimed at, killing everyone inside rocketRadius (you too, rocketSelf).
+ *   Launcher rocketShots rockets, like the Rail Gun: hip fire shoots normal bullets; holding Aim kneels and
+ *            shoulders the tube (rocketShoulderTime), and a shot from there sends a fast rocket straight
+ *            along the aim. It goes off on the first thing it meets (or at rocketRange), killing every
+ *            enemy inside rocketRadius. Never its shooter.
  *   Ricochet the next ricochetShots rifle shots bounce once off the first wall they hit, like a
  *            ball off a cushion (angle in = angle out), and fly on.
  *   Tripwire the next rifle shot strings a deadly wire: it anchors where the shot lands, then

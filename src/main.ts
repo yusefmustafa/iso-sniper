@@ -1602,15 +1602,13 @@ function aimDistance(me: PlayerState, cmd: Command, s: GameState): number {
   const push = input.active.aimPush ?? 0.55;
   // Grenade Launcher: a full push reaches the far corner of the map (it lobs anywhere on it).
   if (me.grenadeShots > 0) return STICK_NEAR + (Math.max(STICK_FAR, Math.hypot(s.arena.width, s.arena.depth)) - STICK_NEAR) * Math.min(1, Math.max(0, push));
-  // Rocket Launcher: a full push sends it its whole range (it goes off where the stick points, or on the first thing in the way).
-  if (me.rocketShots > 0) return STICK_NEAR + (Math.max(STICK_FAR, config.rocketRange) - STICK_NEAR) * Math.min(1, Math.max(0, push));
   return stickDistance(push);
 }
 
 function tick() {
   if (mode === 'online' && session) {
     const me = session.state.players[session.local];
-    kbm.aimAtFloor = me.grenadeShots > 0 || me.rocketShots > 0;
+    kbm.aimAtFloor = me.grenadeShots > 0;
     // While the tab is hidden the player can't see or steer: stand still (keys and pads can stick when focus leaves).
     const cmd = BOT ? botCommand(session.local, session.state) : document.hidden ? { ...emptyCommand(), aim: me.aim } : input.command(me);
     if (!BOT) padInMenu(cmd);
@@ -1644,7 +1642,7 @@ function tick() {
   if (mode === 'practice') {
     prev = state.players.map((p) => ({ x: p.x, z: p.z }));
     const me = state.players[0];
-    kbm.aimAtFloor = me.grenadeShots > 0 || me.rocketShots > 0;
+    kbm.aimAtFloor = me.grenadeShots > 0;
     const cmd = input.command(me);
     padInMenu(cmd);
     cmd.aimDist = aimDistance(me, cmd, state);
