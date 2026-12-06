@@ -14,8 +14,8 @@ export const HOT_TIERS = 3;
 /** What players see for each tier (yusef 2026-12-03). */
 /** Tier names exactly as players see them (yusef 2026-12-05: "Amped Up! -> In the Static! -> Storm Surging!", then "capitalize the hotness levels... like AMPED UP!"). */
 export const HOT_NAMES = ['', 'AMPED UP!', 'IN THE STATIC!', 'STORM SURGING!'];
-/** The over-head tag's colour per tier, the same for every player: thunder yellow, light blue (In the Static!; yusef 2026-12-05: red was hard to see), white hot. */
-export const HOT_TAG_COLORS = ['#ffffff', '#ffd31a', '#38b6ff', '#ffffff'];
+/** The over-head tag's colour per tier, the same for every player: thunder yellow, deep electric blue (IN THE STATIC!; light blue #38b6ff was hard to read, yusef 2026-12-06; yusef 2026-12-05: red was hard to see), white hot. */
+export const HOT_TAG_COLORS = ['#ffffff', '#ffd31a', '#1f74ff', '#ffffff'];
 
 /** 0 (not hot) to 3 for this many kills in a row. */
 export function tierFor(streak: number, cfg: Config): number {
