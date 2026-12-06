@@ -355,7 +355,7 @@ function onLobby(id: string, value?: string) {
   } else if (id === 'joincode' && value !== undefined) {
     const r = parseCode(value);
     const err = nameError(myName);
-    if (lobby.kind === 'menu') lobby = { ...lobby, name: myName, message: err ? 'Type your name first, then join.' : r ? undefined : 'That code doesn\'t look right. It has 8 letters and numbers, like ABCD EFGH.' };
+    if (lobby.kind === 'menu') lobby = { ...lobby, name: myName, message: err ? 'Type your name first, then join.' : r ? undefined : 'Invalid code' };
     if (!r || err) return;
     saveName(myName);
     history.replaceState(null, '', `#${r}`);
@@ -859,7 +859,7 @@ function toMenu(message?: string) {
   if (!message && roomFromHash() && !BOT) showInvite();
 }
 
-function endOnline(message: string) {
+function endOnline(message?: string) {
   cancelLoading();
   leaveOnline();
   matchLive = false;
@@ -1500,7 +1500,7 @@ const leftMatch = (how: string) => {
   track('match_left', { how, phase: state.phase, mode: state.rules.mode, game: state.series ? state.series.game + 1 : state.round, secs: Math.round((performance.now() - matchT0) / 1000) });
   matchLive = false;
 };
-const leaveMatch = () => { leftMatch('menu'); return mode === 'online' ? endOnline('You left the match.') : toMenu(); };
+const leaveMatch = () => { leftMatch('menu'); return mode === 'online' ? endOnline() : toMenu(); };
 let wasLocked = false;
 // Alt-tab (or any focus loss) also drops pointer lock. That isn't the player pressing Esc,
 // so it doesn't open the menu: they just click back in to keep playing.
