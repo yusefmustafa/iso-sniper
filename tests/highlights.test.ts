@@ -65,7 +65,9 @@ describe('recorder', () => {
     const brains = live.players.map(() => new BotBrain('hard'));
     const hashes = new Map<number, number>();
     let kills = 0;
-    for (let f = 0; f < 60 * 600 && !rec.finished; f++) {
+    // A Blitz series of bots is usually 5-8 minutes, but bots roll Math.random: give it room (a run
+    // that hit 10 minutes failed the Pages deploy on 2026-12-06).
+    for (let f = 0; f < 60 * 1800 && !rec.finished; f++) {
       const cmds = live.players.map((_, i) => encodeCommand(brains[i].think(live, i, cfg)));
       if (f % 997 === 0) hashes.set(f, hashState(live));
       rec.feed(cmds);
@@ -77,7 +79,7 @@ describe('recorder', () => {
     const m = rec.finished!;
     expect(m.kills.length).toBe(kills);
     for (const [f, h] of hashes) if (f > 0) expect(hashState(m.stateAt(f))).toBe(h);
-  }, 30_000);
+  }, 90_000);
 });
 
 
