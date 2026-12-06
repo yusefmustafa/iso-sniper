@@ -1572,10 +1572,10 @@ body.vote-blank .results { background: radial-gradient(ellipse at 50% 40%, #1a0b
   pointer-events: none; background: linear-gradient(90deg, rgba(10,10,11,0.9) 70%, rgba(10,10,11,0)); border-left: calc(4px * var(--hs)) solid var(--red);
   padding: calc(8px * var(--hs)) calc(44px * var(--hs)) calc(8px * var(--hs)) calc(14px * var(--hs)); max-width: 60vw; }
 .boss-banner.in { transform: translateX(0); opacity: 1; visibility: visible; transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.2s ease; }
-/* Once it's in, the banner fades out and back in 3 times, smoothly (yusef 2026-12-05: "just fade it in and
-   out quickly"; the white flash before was too much). Opacity only, about 1.5 per second, then it holds. */
-.boss-banner.in { animation: bb-fade 0.7s ease-in-out 0.45s 3; }
-@keyframes bb-fade { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+/* Once it's in, the banner blinks off and on 3 times, then holds (yusef 2026-12-05: "blink it in and out";
+   not a fade, and not the white flash from before). Hard on/off of the banner itself, 2 per second. */
+.boss-banner.in { animation: bb-blink 0.5s steps(1, end) 0.45s 3; }
+@keyframes bb-blink { 0% { opacity: 0; } 50% { opacity: 1; } }
 .boss-banner .bb-title { font-family: var(--tac-font); font-size: calc(26px * var(--hs)); line-height: 1; letter-spacing: 0.04em; color: var(--ink); white-space: nowrap; }
 .boss-banner .bb-new { color: var(--red-hi); }
 body.touchscreen .boss-banner .bb-title { font-size: 20px; }
