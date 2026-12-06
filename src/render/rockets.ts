@@ -32,6 +32,52 @@ interface Fx {
   vel?: THREE.Vector3; spin?: number; gravity?: number; floor?: boolean; hold?: number;
 }
 
+/**
+ * The blast's kill dome (exactly the blast radius, unit hemisphere scaled to R): a see-through energy
+ * shell with a bright fresnel rim, hex cells and bands scrolling up, a hot band where it meets the floor
+ * and a white flash as it snaps out. Additive, both faces, no depth test: it shows over cover.
+ */
+function blastDomeMaterial(color: number) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(color) }, uTime: { value: 0 }, uFade: { value: 1 }, uFlash: { value: 1 } },
+    vertexShader: `
+      varying vec3 vN; varying vec3 vV; varying vec3 vP;
+      void main() {
+        vP = position;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vN = normalize(mat3(modelMatrix) * normal);
+        vV = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor; uniform float uTime; uniform float uFade; uniform float uFlash;
+      varying vec3 vN; varying vec3 vV; varying vec3 vP;
+      float hexEdge(vec2 p) {
+        p *= vec2(1.0, 1.1547);
+        vec2 a = mod(p, vec2(1.0, 1.732)) - vec2(0.5, 0.866);
+        vec2 b = mod(p + vec2(0.5, 0.866), vec2(1.0, 1.732)) - vec2(0.5, 0.866);
+        vec2 g = dot(a, a) < dot(b, b) ? a : b;
+        vec2 q = abs(g);
+        float d = max(q.x * 0.866 + q.y * 0.5, q.y);
+        return smoothstep(0.40, 0.48, d);
+      }
+      void main() {
+        vec3 n = normalize(vN) * (gl_FrontFacing ? 1.0 : -1.0);
+        float fres = pow(1.0 - abs(dot(n, normalize(vV))), 2.2);
+        float h = clamp(vP.y, 0.0, 1.0);
+        float ang = atan(vP.z, vP.x);
+        vec2 uv = vec2(ang * 3.0, h * 4.0 - uTime * 1.6);
+        float hex = hexEdge(uv * 1.6);
+        float bands = pow(0.5 + 0.5 * sin((h * 9.0 - uTime * 7.0) * 3.14159), 6.0);
+        float base = smoothstep(0.18, 0.0, h);
+        float a = 0.12 + 0.85 * fres + 0.45 * hex * (0.35 + fres) + 0.3 * bands + 0.6 * base;
+        vec3 col = mix(uColor, vec3(1.0), clamp(fres * 0.3 + base * 0.35 + hex * 0.15 + uFlash, 0.0, 1.0));
+        gl_FragColor = vec4(col * a * uFade * (gl_FrontFacing ? 1.0 : 0.45), 1.0);
+      }`,
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false,
+  }) as THREE.ShaderMaterial & { opacity: number };
+}
+
 let crackTex: THREE.CanvasTexture | null = null;
 /** Jagged cracks running out from the middle (white on transparent), for the burnt floor. */
 function cracks(): THREE.CanvasTexture {
@@ -70,7 +116,7 @@ export class RocketFx {
   private fx: Fx[] = [];
   private smoke = smokeTexture();
   private ballGeo = new THREE.SphereGeometry(1, 20, 14);
-  private domeGeo = new THREE.SphereGeometry(1, 28, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+  private domeGeo = new THREE.SphereGeometry(1, 48, 18, 0, Math.PI * 2, 0, Math.PI / 2);
   private ringGeo = new THREE.RingGeometry(0.95, 1, 72).rotateX(-Math.PI / 2);
   private thinRingGeo = new THREE.RingGeometry(0.985, 1, 72).rotateX(-Math.PI / 2);
   private planeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
@@ -235,10 +281,22 @@ export class RocketFx {
     const core = new THREE.Mesh(this.ballGeo, this.basic(0xfff2d8, 1));
     core.position.set(x, y + 0.7, z);
     this.grow(core, core.material as THREE.MeshBasicMaterial, 0.3, 0.3, R * 0.42, 1, 0.3);
-    // 3. The kill radius, honest: a dome snapping out to exactly R, and a crisp white ring on the floor at R that holds a moment.
-    const dome = new THREE.Mesh(this.domeGeo, this.basic(0xffd6e0, 0.5));
-    dome.position.set(x, y, z);
-    this.grow(dome, dome.material as THREE.MeshBasicMaterial, 0.28, 0.2, R, 0.5, 0.3);
+    // 3. The kill radius, honest (yusef 2026-12-06: "like a dome... a cool shader... even if you're behind
+    // something, if you're in the 3D dome, you get it"): an energy dome of exactly R that snaps out, holds
+    // and fades, drawn over cover (no depth test) so the whole kill volume reads.
+    const domeMat = blastDomeMaterial(ROSE);
+    const dome = new THREE.Mesh(this.domeGeo, domeMat);
+    dome.position.set(x, y, z); dome.renderOrder = 4; dome.frustumCulled = false;
+    const domeLife = 1.4;
+    this.push({ obj: dome, mats: [domeMat], life: domeLife, max: domeLife, peak: 1, tick: (_f, k, dt) => {
+      const t = k * domeLife;
+      const grow = Math.min(1, t / 0.11);
+      dome.scale.setScalar(R * (1 - (1 - grow) ** 3) || 0.01);
+      domeMat.uniforms.uTime.value += dt;
+      domeMat.uniforms.uFade.value = t < 0.85 ? 1 : Math.max(0, 1 - (t - 0.85) / (domeLife - 0.85));
+      domeMat.uniforms.uFlash.value = Math.max(0, 1 - t / 0.12);
+      domeMat.opacity = domeMat.uniforms.uFade.value;
+    } });
     const edge = new THREE.Mesh(this.ringGeo, this.basic(0xffffff, 1));
     edge.position.set(x, y + 0.06, z); edge.renderOrder = 3;
     this.push({ obj: edge, mats: [edge.material as THREE.MeshBasicMaterial], life: 0.6, max: 0.6, peak: 1, tick: (f, k) => {

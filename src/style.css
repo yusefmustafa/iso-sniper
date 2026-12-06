@@ -314,7 +314,7 @@ body.playing.results-up #game { cursor: default; }
   border-left: 6px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
 .controls tr.clip-on .play { opacity: 1; color: var(--red); }
 .controls .clip-tip { margin-top: 10px; }
-.controls .clip { position: absolute; left: 12px; right: 12px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; z-index: 3;
+.controls .clip { position: absolute; top: 0; left: 12px; right: 12px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; z-index: 3;
   background: #111112; border: 1px solid rgba(232,32,42,0.55); box-shadow: 0 10px 30px rgba(0,0,0,0.6);
   opacity: 0; visibility: hidden; transform: scale(0.97); transition: opacity 0.12s, transform 0.12s, visibility 0s 0.12s; pointer-events: none; }
 .controls .clip.show { opacity: 1; visibility: visible; transform: none; transition: opacity 0.12s, transform 0.12s; }

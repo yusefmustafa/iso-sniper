@@ -313,6 +313,9 @@ export function creature(): Creature {
   return { root, hips, body, neck, head, jaw, sac, sacMat, legs, big, small, eyes, strands, tumors };
 }
 
+/** Its size in the tank: small enough, hunched and folded up, that nothing pokes through the glass (tests/labTank.test.ts). */
+export const CAGED_SCALE = 0.88;
+
 /** Swipe timing, as fractions of its wind-up and its recovery: it cocks back over the first SLASH_WIND of the
  * wind-up, the slash starts there (the sim lands the hit at the end of the wind-up) and its follow-through ends
  * SLASH_REC into the recovery. */
@@ -338,7 +341,7 @@ export function pose(c: Creature, t: number, gait: number, speed: number, act: n
   // A lurching, lopsided gait: the heavy side drags.
   let lean = 0.35, tilt = 0.12, headR = 0.35, jawOpen = 0.35 + 0.1 * Math.sin(t * 2.3), crouch = 0;
   let bigUp = 0, bigFwd = 0, smallFwd = 0, rise = 0;
-  if (caged) { lean = 0.9; crouch = 0.6; jawOpen = 0.15; headR = 0.6; }
+  if (caged) { lean = 0.5; crouch = 0.6; jawOpen = 0.15; headR = 0.6; }
   else if (act === Act.PounceWind) { const k = Math.min(1, u * 1.6); lean = 0.35 + 0.5 * k; crouch = 0.7 * k; bigUp = k; jawOpen = 1; headR = -0.4 * k; } // coiled to spring, claw back
   else if (act === Act.Pounce) { lean = 0.7 - 0.3 * u; crouch = 0.4 * Math.max(0, 1 - u * 2); bigUp = 1 - u; bigFwd = u * 1.3; jawOpen = 1; } // flying, the claw coming down
   else if (act === Act.Recover && swiped) { const r = Math.max(0, (u - SLASH_REC) / (1 - SLASH_REC)); lean = 0.75 - 0.35 * r; jawOpen = 0.9 - 0.3 * r; headR = 0.25; }
@@ -368,11 +371,13 @@ export function pose(c: Creature, t: number, gait: number, speed: number, act: n
   c.head.rotation.z = headR * 0.4 + Math.sin(t * 1.9) * 0.08;
   c.head.rotation.x = Math.sin(t * 1.1) * 0.12;
   c.jaw.rotation.z = -0.15 - jawOpen * 0.7;
+  // In the tank the huge arm is folded up against its chest, hooks curled in: anything looser pokes
+  // out through the glass (yusef 2026-12-05; tests/labTank.test.ts keeps it inside).
   // The huge arm hangs and drags, swings up overhead to rear, forward to charge, down to maul.
   const bigSw = -Math.sin(gait) * 0.35 * run;
-  c.big.root.rotation.z = caged ? 0.9 : bigSw + lean * 0.7 - 0.15 + bigUp * 2.6 + bigFwd * 1.1;
-  c.big.root.rotation.x = caged ? -0.3 : -0.25 - bigUp * 0.3;
-  c.big.mid.rotation.z = caged ? 1.6 : 0.35 + bigUp * 0.6 + bigFwd * 0.2 + Math.sin(t * 1.7) * 0.05;
+  c.big.root.rotation.z = caged ? 0 : bigSw + lean * 0.7 - 0.15 + bigUp * 2.6 + bigFwd * 1.1;
+  c.big.root.rotation.x = caged ? 0.3 : -0.25 - bigUp * 0.3;
+  c.big.mid.rotation.z = caged ? 1.8 : 0.35 + bigUp * 0.6 + bigFwd * 0.2 + Math.sin(t * 1.7) * 0.05;
   c.big.root.rotation.y = 0;
   // The swipe (yusef 2026-12-05: "a side to side actual brutal swipe"): the huge arm comes up level and out
   // to its side, cocked back behind it with the torso wound away, then whips flat across its front and on
@@ -387,7 +392,7 @@ export function pose(c: Creature, t: number, gait: number, speed: number, act: n
     c.body.rotation.y += sw.twist * o;
     c.hips.rotation.y += sw.twist * 0.35 * o;
   }
-  c.big.end.rotation.z = 0.2 + Math.sin(t * 3) * 0.1;
+  c.big.end.rotation.z = caged ? 1.8 : 0.2 + Math.sin(t * 3) * 0.1;
   smallFwd = act === Act.SpitWind ? 1 : 0;
   c.small.root.rotation.z = caged ? 1.4 : Math.sin(gait) * 0.5 * run + lean * 0.6 + smallFwd * 0.8 + (act === Act.PounceWind ? 1.8 * Math.min(1, u * 2) : 0);
   c.small.root.rotation.x = caged ? 0.4 : 0.2 + Math.sin(t * 7) * 0.05;
@@ -843,7 +848,7 @@ export const lab: ThemeFn = (ctx) => {
       beast.root.position.x += Math.sin(f.time * 61) * 0.06 * swell; beast.root.position.z += Math.sin(f.time * 47) * 0.06 * swell;
       beast.root.rotation.z = Math.sin(f.time * 37) * 0.15 * swell;
     }
-    beast.root.scale.setScalar(caged ? 0.95 : 1.46 * (1 + 0.22 * swell * swell));
+    beast.root.scale.setScalar(caged ? CAGED_SCALE : 1.46 * (1 + 0.22 * swell * swell));
     if (boomT > 0 || splat.visible) {
       boomT = Math.max(0, boomT - dt);
       (boomFlash.material as THREE.SpriteMaterial).opacity = (boomT / BOOM_T) ** 1.2;
