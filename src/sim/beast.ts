@@ -38,7 +38,8 @@ export const BEAST = {
   // floor following you, then a flight to where the ring was, and a slam that kills inside the ring.
   pounceMin: 3.5, pounceRange: 14, pounceWindup: 0.7, pounceTime: 0.6, pounceRadius: 1.8, pounceRecover: 0.55, pounceCooldown: 2.6, pounceLock: 0.3,
   // Spitting at everyone (yusef 2026-12-05): each heave sends one glob at every player in reach.
-  spitMin: 3, spitMax: 22, spitWindup: 0.6, spitVolley: 3, spitGap: 0.6, spitCooldown: 2.6, spitSlow: 1.4, // acid flies 1.4x as long as a grenade over the same distance
+  spitMin: 3, spitMax: 22, spitWindup: 0.6, spitVolley: 2, spitGap: 0.6, spitCooldown: 3.2, // 2 heaves, 3.2 s apart (yusef 2026-12-05: "the vomit phase shoots a lot"; was 3 and 2.6)
+  spitSlow: 1.4, // acid flies 1.4x as long as a grenade over the same distance
   // Health: a bullet 1, a grenade 2, a Rail Gun beam 3. hpPerPlayer for each player in the game: about
   // 45 s of the lobby shooting it (yusef 2026-12-05; tools/boss-ttk measures it with bots). Practice: one player.
   // yusef 2026-12-05 playtest: harder but shorter ("went on too long" with him and a bot): 16 -> 11 per
