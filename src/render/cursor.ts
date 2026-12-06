@@ -1,7 +1,8 @@
 import { config } from '../config';
 import { settings } from '../settings';
-import { rayToWorld } from '../sim/arena';
-import { chargeProgress, grenadeArcHeight, grenadeTarget, rocketTarget, gunUp, hipSpreadDeg, isCharged } from '../sim/sim';
+import { rayToCircle, rayToWorld } from '../sim/arena';
+import { allies } from '../sim/teams';
+import { attackRadius, chargeProgress, dodging, grenadeArcHeight, hitRadius, grenadeTarget, rocketTarget, gunUp, hipSpreadDeg, isCharged } from '../sim/sim';
 import type { Arena, GameState } from '../sim/types';
 import { AIM_HEIGHT, PLAYER_COLORS } from './scene';
 import { playerAtCrosshair, stickDistance } from './stickAim';
@@ -247,9 +248,17 @@ export class AimCursor {
    * the first thing it would hit (cover, a wall), and a short bar where it stops. No blast ring.
    * Faint while the tube is still going up on the shoulder or reloading; a ring at the bar fills then.
    */
-  private drawRocketPath(state: GameState, p: GameState['players'][number], i: number, pos: { x: number; z: number }, toScreen: ToScreen) {
+  private drawRocketPath(state: GameState, p: GameState['players'][number], i: number, pos: { x: number; z: number }, toScreen: ToScreen, positions: { x: number; z: number }[]) {
     const g = this.g;
     const t = rocketTarget(state, { x: pos.x, z: pos.z, aim: p.aim, aimDist: 0 }, config);
+    // It stops on the first enemy in the way too, where they are drawn now (yusef 2026-12-06: "if
+    // rocket launcher is gonna hit an enemy then the projection should stop"), the sim's own test.
+    for (const q of state.players) {
+      if (q.id === p.id || q.hp <= 0 || allies(state, p.id, q.id) || dodging(q)) continue;
+      const at = positions[q.id] ?? q;
+      const d = rayToCircle(t.ox, t.oz, t.dx, t.dz, at.x, at.z, attackRadius(q, hitRadius(q, config) + 0.1, config));
+      if (d < t.hit) t.hit = d;
+    }
     const color = `#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}`;
     const ready = isCharged(p, config) && p.boltTicks === 0 && state.phase !== 'countdown';
     const a = ready ? 1 : 0.4;
@@ -311,7 +320,7 @@ export class AimCursor {
       // Grenade Launcher: no crosshair, a landing marker on the floor instead.
       // Launcher: kneeling with Aim shows the rocket's path; standing, hip fire is a normal shot (normal crosshair).
       // (the crosshair still draws on top: it shows exactly where the mouse is aiming)
-      if (p.rocketShots > 0 && p.stance === 'kneel') this.drawRocketPath(state, p, i, positions[i], toScreen);
+      if (p.rocketShots > 0 && p.stance === 'kneel') this.drawRocketPath(state, p, i, positions[i], toScreen, positions);
       if (p.grenadeShots > 0) { this.drawGrenadeAim(state, p, i, positions[i], src, toScreen, toWorld); return; }
       // A charged Rail Gun: cover doesn't cut the cone.
       const railshot = (p.railshotShots > 0 || p.fpsrailShots > 0) && isCharged(p, config); // only the charged Rail Shot is super
