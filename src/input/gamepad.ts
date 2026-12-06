@@ -8,6 +8,8 @@ import { screenToWorldDir, type InputDevice } from './devices';
 const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11 };
 const DEADZONE = 0.2;
 const AIM_DEADZONE = 0.35;
+/** A stick pushed this far counts as "using the controller" (takes over from touch or mouse). Past any drift. */
+const WAKE_AXIS = 0.5;
 
 /** Radial deadzone with rescale, so small stick drift is ignored but full range is kept. */
 function stick(x: number, y: number, dz: number): { x: number; y: number; mag: number } {
@@ -22,6 +24,9 @@ export class Gamepad implements InputDevice {
   readonly label: string;
   private prevButtons: boolean[] = [];
   private nowButtons: boolean[] = [];
+  /** A stick is pushed past WAKE_AXIS (now / at the last tick). null until the first read, so a stick resting off centre never counts. */
+  private nowStick = false;
+  private prevStick: boolean | null = null;
   private lastAim = 0;
   private scaled = new ScaledAim();
   private push = new PushHold();
@@ -46,6 +51,8 @@ export class Gamepad implements InputDevice {
   private read() {
     const p = this.pad();
     this.nowButtons = p ? p.buttons.map((b) => b.pressed || b.value > 0.5) : [];
+    this.nowStick = !!p && [0, 1, 2, 3].some((i) => Math.abs(p.axes[i] ?? 0) > WAKE_AXIS);
+    if (this.prevStick === null) this.prevStick = this.nowStick;
     return p;
   }
 
@@ -92,9 +99,14 @@ export class Gamepad implements InputDevice {
   /** Start aiming from here (after the FPS Railgun scope turned you). */
   setAim(a: number) { this.lastAim = a; }
 
+  /**
+   * A button press, or a stick pushed out: either one makes this the player's device. The stick counts too
+   * (yusef 2026-12-06, ROG Ally: a handheld with a touch screen started on touch, and pushing the left stick
+   * alone never moved the player, because only a button press switched to the controller).
+   */
   anyPressed() {
     this.read();
-    return this.nowButtons.some((v, i) => v && !this.prevButtons[i]);
+    return this.nowButtons.some((v, i) => v && !this.prevButtons[i]) || (this.nowStick && !this.prevStick);
   }
 
   startPressed() {
@@ -102,5 +114,5 @@ export class Gamepad implements InputDevice {
     return !!this.nowButtons[BTN.START] && !this.prevButtons[BTN.START];
   }
 
-  endTick() { this.prevButtons = this.nowButtons.slice(); }
+  endTick() { this.prevButtons = this.nowButtons.slice(); this.prevStick = this.nowStick; }
 }

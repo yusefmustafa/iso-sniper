@@ -168,7 +168,9 @@ export class TouchControls implements InputDevice {
       const seq = ++this.touchSeq;
       setTimeout(() => { if (seq !== this.touchSeq) return; if (this.anyHeld()) this.releaseAll(); }, 80);
     };
-    window.addEventListener('touchstart', (e) => { this.touchSeq++; this.reconcile(e); }, { capture: true, passive: true }); // a new finger: that check is off
+    // A new finger: that check is off. Any finger on the screen also means "I'm on touch now": on a handheld with a
+    // controller too (ROG Ally) the touch controls hide while the controller plays, and a tap brings them back.
+    window.addEventListener('touchstart', (e) => { this.touchSeq++; this.pressed = true; this.reconcile(e); }, { capture: true, passive: true });
     window.addEventListener('touchend', noFingers, { capture: true, passive: true });
     window.addEventListener('touchcancel', noFingers, { capture: true, passive: true });
     window.addEventListener('blur', () => this.releaseAll());

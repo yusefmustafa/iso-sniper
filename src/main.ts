@@ -1680,6 +1680,8 @@ function tick() {
     tutorial?.tick(state.players[0], cmd, state.events, 1 / config.tickRate);
     return;
   }
+  // On the menus too: the Controls panel shows the scheme of whatever you last used (a stick, a key, a tap).
+  input.pickActive();
   input.endTick();
 }
 
@@ -1806,7 +1808,8 @@ function frameBody(now: number) {
   settingsUi.setAvailable(false); // Settings is in the front screen's footer and the in-match menu
   if (volumeUi) volumeUi.visible = (mode === 'lobby' || over || paused) && !settingsUi.open;
   sandboxPanel.set(sandboxView());
-  if (touch) touch.visible = mode !== 'lobby' && !over && !paused && !settingsUi.open && !renderer.firstPerson;
+  // Only while touch is what you're playing with: a controller or keyboard hides them (a tap brings them back).
+  if (touch) touch.visible = input.active === touch && mode !== 'lobby' && !over && !paused && !settingsUi.open && !renderer.firstPerson;
   updateScope();
   if (mode !== 'lobby' && !blocked && !loading) renderer.adaptQuality(dt); // loading frames say nothing about the GPU
   // The roll direction setting is a game rule; online matches run on the host's copy of the config.
