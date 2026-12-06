@@ -95,7 +95,7 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
   const voteFirst = !!series && !!rules.vote;
   if (series && !voteFirst) { series.maps.push(pickMap(rules.map, seed)); series.game = 0; }
   const state: GameState = {
-    tick: 0, seed: opts.seed ?? 12345, phase: voteFirst ? 'vote' : 'countdown', phaseTicks: secToTicks(voteFirst ? VOTE_TIME : cfg.countdownTime, cfg),
+    tick: 0, seed: opts.seed ?? 12345, phase: voteFirst ? 'vote' : 'countdown', phaseTicks: secToTicks(voteFirst ? FIRST_VOTE_TIME : cfg.countdownTime, cfg),
     round: 1, score: Array(n).fill(0), hitstop: 0, slowmoTicks: 0, players: [], stats: emptyStats(n), arena: rules.mode === 'eight' ? eightArena(n) : defaultArena(n, rules.mode === 'pool' ? 'table' : series ? series.maps[0] ?? VOTE_BACKDROP : pickMap(rules.map, seed), teamList(rules)), events: [],
     rules, blitz: rules.mode === 'blitz' || rules.mode === 'pool' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
     pool: rules.mode === 'pool' ? newPool(n, cfg) : undefined,
@@ -286,8 +286,8 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
       // machines restart on the same tick. Between Blitz games it starts the next map instead.
       if (state.slowmoTicks !== 0) return;
       if (state.series && !state.series.done) {
-        // The standings stay up a moment, then the vote on the next map opens by itself.
-        if (--state.phaseTicks <= 0) startVote(state, cfg);
+        // Straight into the vote on the next map; the game's stats share its screen (yusef 2026-12-06).
+        startVote(state, cfg);
       } else if (commands.some((c) => c?.start)) restartMatch(state, cfg);
       return;
     case 'vote':
@@ -459,7 +459,6 @@ function endBlitz(state: GameState, winner: number, cfg: Config, timeUp: boolean
       t.deaths[i] += g.deaths[i]; t.pickups[i] += g.pickups[i]; t.longest[i] = Math.max(t.longest[i], g.longest[i]);
     }
     sr.done = sr.wins[winner] >= seriesWins(state.rules) || sr.game >= seriesGames(seriesWins(state.rules), state.players.length) - 1;
-    state.phaseTicks = secToTicks(SERIES_NEXT_TIME, cfg); // counts down once the slow motion is over
   }
   state.slowmoTicks = secToTicks(cfg.finalShotSlowmoTime / cfg.finalShotSlowmo, cfg);
   state.events.push({ type: 'matchWon', player: winner, timeUp });
@@ -1635,10 +1634,12 @@ export function respawn(state: GameState, id: number, cfg: Config = defaultConfi
   if (state.sandbox) state.sandbox.respawnTicks[id] = 0;
 }
 
-/** Seconds the standings stay up between Blitz games before the map vote opens. */
-export const SERIES_NEXT_TIME = 3;
-/** The map vote's longest time (yusef 2026-12-05: 10 s, over as soon as everyone has voted). */
-export const VOTE_TIME = 10;
+/**
+ * The map vote's longest time, over as soon as everyone has voted. Between games it shares one
+ * screen with the game's stats, 25 s in all (yusef 2026-12-06); the first map's vote is 10 s.
+ */
+export const VOTE_TIME = 25;
+export const FIRST_VOTE_TIME = 10;
 /** Seconds the vote's result is revealed (the roulette, then the pick lands) before its game starts. */
 export const REVEAL_TIME = 2.6;
 /** The sim's stand-in arena before the first map vote resolves (the plain practice yard, quick to build). */
@@ -1649,7 +1650,7 @@ export function startVote(state: GameState, cfg: Config = defaultConfig): void {
   const sr = state.series;
   if (!sr || sr.done) return;
   state.phase = 'vote';
-  state.phaseTicks = secToTicks(VOTE_TIME, cfg);
+  state.phaseTicks = secToTicks(sr.game < 0 ? FIRST_VOTE_TIME : VOTE_TIME, cfg);
   sr.votes = state.players.map(() => -1);
   sr.pick = -1;
 }

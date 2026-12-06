@@ -10,6 +10,7 @@ import { touchAssist } from './input/assist';
 import { FpsAim } from './input/fpsAim';
 import { Gamepad, padAim, padScreen } from './input/gamepad';
 import { aimSens } from './input/sensitivity';
+import { showPadReadout } from './input/padReadout';
 import { MenuNav, type Layer } from './input/menuNav';
 import { FpsTouch, ScopeHud } from './render/scope';
 import { BRUSH_SEE, concealed, PRACTICE_MAPS, MAPS, rayToWorld, resolveCircle } from './sim/arena';
@@ -113,6 +114,7 @@ const params = new URLSearchParams(location.search);
 const LOCAL_NET = params.get('net') === 'local';
 // `?delay=N` pins the input delay at N frames; by default it starts at 2 and rises with the ping (up to 4).
 const FIXED_DELAY = params.has('delay') ? Number(params.get('delay')) : null;
+if (params.has('pads')) showPadReadout(() => input.active.id); // what each controller reports (any build)
 const RELAYS = params.get('relay')?.split(','); // override the public Nostr relays (testing)
 const FORCE_RELAY = params.has('forcerelay'); // connect only through the TURN relay (testing it)
 void getTurnServers(); // fetch relay credentials now so joining a room doesn't wait on them
@@ -1554,22 +1556,24 @@ function menuLayer(): Layer | null {
   if (colors && !colors.hidden) return { root: colors, back: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) };
   const wrap = document.querySelector<HTMLElement>('.lobby-wrap');
   if (wrap?.classList.contains('show-controls')) return { root: wrap.querySelector<HTMLElement>('.controls')!, back: click('.sheet-close', wrap) };
+  const career = document.querySelector<HTMLElement>('.career-screen');
+  if (career && !career.hidden) return { root: career, back: () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' })) };
+  // B is only offered (and its hint only shown) where it does something (yusef 2026-12-06, ROG Ally: "B to go back
+  // shows, but it doesn't work most of the time": the front screen and rooms showed it with nothing to go back to).
   const results = document.querySelector<HTMLElement>('.results');
   if (results && results.style.display !== 'none' && results.firstElementChild) {
-    return { root: results, back: () => { const c = results.querySelector<HTMLElement>('.choose-map[aria-expanded="true"]'); c?.click(); } };
+    const open = results.querySelector<HTMLElement>('.choose-map[aria-expanded="true"]');
+    return { root: results, back: open ? () => open.click() : undefined };
   }
   const pause = document.querySelector<HTMLElement>('.hud > .pause');
   if (pause && pause.style.display !== 'none' && pause.firstElementChild) return { root: pause, back: click('[data-id="resume"]', pause) };
   if (mode === 'lobby' && wrap && wrap.style.display !== 'none' && !wrap.classList.contains('intro-hold')) {
-    return {
-      root: wrap,
-      back: () => {
-        const code = wrap.querySelector<HTMLElement>('.code-entry');
-        if (code && !code.hidden) { wrap.querySelector<HTMLElement>('[data-id="showcode"]')?.click(); return; }
-        // Back out of an invite or a connection attempt; a room needs its Leave button pressed on purpose.
-        if (lobby.kind === 'invite' || lobby.kind === 'connecting') wrap.querySelector<HTMLElement>('[data-id="cancel"]')?.click();
-      },
-    };
+    // Back out of the join code box, an invite or a connection attempt; a room needs its Leave button pressed on purpose.
+    const code = wrap.querySelector<HTMLElement>('.code-entry');
+    const showcode = code && !code.hidden ? wrap.querySelector<HTMLElement>('[data-id="showcode"]') : null;
+    const cancel = lobby.kind === 'invite' || lobby.kind === 'connecting' ? wrap.querySelector<HTMLElement>('[data-id="cancel"]') : null;
+    const target = showcode ?? cancel;
+    return { root: wrap, back: target ? () => target.click() : undefined };
   }
   return null;
 }

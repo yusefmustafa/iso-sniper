@@ -20,8 +20,11 @@ permissions:
   pages: write
   id-token: write
 
+# Runs that will deploy share one group (a newer deploy cancels an older one). A workflow_run that the build
+# job's `if` will skip (e.g. Checks finishing on the dev -> main promote PR) gets a group of its own: in the
+# shared group it cancelled the real main deploy and then skipped, so a promote deployed nothing (2026-12-06).
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'workflow_run' && (github.event.workflow_run.conclusion != 'success' || github.event.workflow_run.event != 'push') && format('pages-skip-{0}', github.run_id) || 'pages' }}
   cancel-in-progress: true
 
 jobs:
