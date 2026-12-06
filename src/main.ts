@@ -519,7 +519,7 @@ function peerLeft(id: string) {
 
 /** We're alone and nobody came back in time: back to the room (the link still works), or the menu. */
 function giveUpWaiting(who: string) {
-  if (creator && roomId) goOnline(roomId, true, `${who} left. Your link still works: send it again.`);
+  if (creator && roomId) goOnline(roomId, true, `${who} left.`);
   else endOnline(`${who} left, so the match was closed.`);
 }
 
