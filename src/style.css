@@ -1663,3 +1663,10 @@ body.touchscreen .boss-banner .bb-sub { font-size: 12px; }
 }
 .results .vote-stats tr { display: table-row !important; } /* the phone rule that trims result tables doesn't apply here */
 body.vote-up .hud > .score { visibility: hidden; } /* the vote card has the series score */
+/* Edge tiles (the Firing Range, top-left) were cut off when voted or picked: the card body scrolls, so it clips
+   whatever pokes past it. The grid keeps a margin of room for the glow and the scale (yusef 2026-12-06). */
+.vote-grid, .vote-card.between .vote-grid { padding: 14px; }
+.vote-card.landed .vote-tile.won { animation-name: vote-land-in; }
+@keyframes vote-land-in { 0% { transform: scale(1.04); } 35% { transform: scale(1.14); } 100% { transform: scale(1.08); } }
+.vote-card.revealing .vote-tile.lit { transform: scale(1.04); }
+@media (max-height: 500px), (max-width: 560px) { .vote-grid, .vote-card.between .vote-grid { padding: 7px; } }
