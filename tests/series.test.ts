@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
-import { createGame, REVEAL_TIME, secToTicks, SERIES_NEXT_TIME, step, VOTE_TIME } from '../src/sim/sim';
+import { createGame, FIRST_VOTE_TIME, REVEAL_TIME, secToTicks, step, VOTE_TIME } from '../src/sim/sim';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, SERIES_MAX_GAMES, SERIES_WINS, SKIP_GAME, type Command, type GameState } from '../src/sim/types';
 import { cloneState, hashState } from '../src/net/snapshot';
 import { decodeCommand, encodeCommand } from '../src/net/codec';
@@ -39,23 +39,25 @@ describe('Blitz series', () => {
     expect(g.arena.map).toBe('range');
   });
 
-  it('between games: the standings, then the map vote opens by itself (or on Next)', () => {
+  it('between games: straight from the win to one screen with the stats and the map vote, 25 s (yusef 2026-12-06)', () => {
     expect(SERIES_WINS).toBe(3);
     expect(SERIES_MAX_GAMES).toBe(2 * MAX_PLAYERS + 1);
+    expect(VOTE_TIME).toBe(25);
     const g = createGame({ seed: 5, rules: DEFAULT_RULES });
-    finishGame(g, 1);
+    finishGame(g, 1); // runs out the final-kill slow motion
+    expect(g.phase).toBe('vote');
     expect(g.series!.wins).toEqual([0, 1]);
     expect(g.series!.totals.kills).toEqual([0, 3]);
-    for (let i = 0; i < secToTicks(SERIES_NEXT_TIME) - 2; i++) step(g, idle(g)); // finishGame already ran its first tick
-    expect(g.phase).toBe('matchEnd');
-    step(g, idle(g));
-    expect(g.phase).toBe('vote');
+    expect(g.score).toEqual([0, 3]); // the game's stats stay for the screen
+    expect(g.stats.kills).toEqual([0, 3]);
     expect(g.series!.votes).toEqual([-1, -1]);
-    // Nothing skips the wait (yusef: no button), not even Enter/Start.
-    const h = createGame({ seed: 5, rules: DEFAULT_RULES });
-    finishGame(h, 0);
-    step(h, press(h, { start: true, next: 1 }, 1));
-    expect(h.phase).toBe('matchEnd');
+    expect(g.phaseTicks).toBe(secToTicks(VOTE_TIME));
+    // Nothing skips it but voting (Enter/Start do nothing).
+    step(g, press(g, { start: true, next: 1 }, 1));
+    expect(g.series!.pick).toBe(-1);
+    // The first map's vote is shorter (nothing to read on it).
+    const r = createGame({ seed: 5, rules: cleanRules({ ...DEFAULT_RULES, vote: true }) });
+    expect(r.phaseTicks).toBe(secToTicks(FIRST_VOTE_TIME));
   });
 
   it('the vote: over once everyone has voted; most votes wins; then the reveal, then the game there (yusef 2026-12-05)', () => {

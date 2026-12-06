@@ -715,9 +715,10 @@ export class Hud {
   /** End-of-match card: winner, final score and each player's stats. */
   setResults(r: { names: string[]; photos: (string | null)[]; state: GameState; rematch: string; me?: number; on: (id: string) => void } | null) {
     this.results.style.display = r ? 'flex' : 'none';
-    if (!r) { this.resultsKey = ''; document.body.classList.remove('vote-blank'); return; }
+    if (!r) { this.resultsKey = ''; document.body.classList.remove('vote-blank', 'vote-up'); return; }
     // The first map vote covers the whole screen: no map is shown before one is picked.
     document.body.classList.toggle('vote-blank', !!r.state.series && r.state.phase === 'vote' && r.state.series.game < 0);
+    document.body.classList.toggle('vote-up', !!r.state.series && r.state.phase === 'vote');
     if (r.state.series && r.state.phase === 'vote') { this.voteCard(r, r.state.series); return; }
     if (r.state.series) { this.seriesResults(r, r.state.series); return; }
     const { stats, score } = r.state;
@@ -820,6 +821,29 @@ export class Hud {
    * (tap another to change it). Each voter's dot sits on their map. It ends after 10 s, or once
    * everyone has voted; then a highlight hops between the voted maps, slows, and lands on the pick.
    */
+  /** The game just played, for the between-games screen: the winner, the series score, and each player's game. */
+  private gameResult(r: { names: string[]; state: GameState }, sr: SeriesState, need: number): string {
+    const st = r.state;
+    const n = st.players.length;
+    const teams = teamsOn(st.rules);
+    const side = (i: number) => sideOf(st, i);
+    const col = (i: number) => `style="--c:${hex(PLAYER_COLORS[i])}"`;
+    const g = sr.game;
+    const winner = sr.winners[sr.winners.length - 1] ?? 0;
+    const name = (i: number) => escapeHtml(r.names[i] ?? '');
+    const head = teams ? `${teamLabel(side(winner))} WINS` : `${escapeHtml((r.names[winner] ?? '').toUpperCase())} ${(r.names[winner] ?? '').toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}`;
+    const s = st.stats;
+    const pct = (i: number) => (s.shots[i] ? `${Math.round((100 * s.hits[i]) / s.shots[i])}%` : '–');
+    const pips = (i: number) => `<span class="pips">${Array.from({ length: need }, (_, k) => `<i class="${k < sr.wins[i] ? 'on' : ''}"></i>`).join('')}</span>`;
+    const order = seriesOrder(sr, n);
+    if (teams) order.sort((a, b) => sr.wins[b] - sr.wins[a] || side(a) - side(b) || st.score[b] - st.score[a] || a - b);
+    const rows = order.map((i) => `<tr ${col(i)}><td class="who">${name(i)}${teams ? ` <small>${escapeHtml(TEAM_NAMES[side(i)] ?? '')}</small>` : ''}</td><td>${pips(i)}</td><td>${st.score[i]}</td><td>${s.deaths[i]}</td><td>${pct(i)}</td></tr>`).join('');
+    const race = n === 2 && !teams ? `<div class="final"><span ${col(0)}>${sr.wins[0]}</span><i>–</i><span ${col(1)}>${sr.wins[1]}</span></div>` : '';
+    return `<p class="eyebrow">GAME ${g + 1} · ${escapeHtml(mapName(sr.maps[g]).toUpperCase())} · FIRST TO ${need}</p>
+      <h1 ${col(winner)}>${head} GAME ${g + 1}</h1>${race}
+      <table class="vote-stats"><tr><th></th><th>Games</th><th>Kills</th><th>Deaths</th><th>Acc.</th></tr>${rows}</table>`;
+  }
+
   private voteCard(r: { names: string[]; state: GameState; me?: number; on: (id: string) => void }, sr: SeriesState) {
     const st = r.state;
     const need = seriesWins(st.rules);
@@ -835,16 +859,21 @@ export class Hud {
       this.voteLanded = false;
       this.voteShown = '';
       const first = sr.game < 0;
-      const n = st.players.length;
-      const race = n === 2 && !teamsOn(st.rules) && !first
-        ? `<div class="vote-race"><span ${col(0)}>${sr.wins[0]}</span><i>–</i><span ${col(1)}>${sr.wins[1]}</span></div>` : '';
-      this.results.innerHTML = `<div class="card vote-card"><div class="card-body">
-        <div class="vote-head"><div><p class="eyebrow">BLITZ · GAME ${sr.game + 2} · FIRST TO ${need}</p>
-        <h1>${first ? 'VOTE: FIRST MAP' : 'VOTE: NEXT MAP'}</h1></div>${race}
-        <div class="vote-time"><b></b><span></span></div></div>
-        <div class="vote-grid" role="group" aria-label="Vote for the map">${MAP_IDS.map((id, m) =>
-          `<button data-id="map:${id}" data-m="${m}" class="vote-tile" aria-pressed="false">${mapTile(id)}<span class="nm">${escapeHtml(mapName(id))}</span><span class="dots"></span></button>`).join('')}</div>
-        <div class="vote-banner" aria-live="polite"></div></div></div>`;
+      const grid = `<div class="vote-grid" role="group" aria-label="Vote for the map">${MAP_IDS.map((id, m) =>
+          `<button data-id="map:${id}" data-m="${m}" class="vote-tile" aria-pressed="false">${mapTile(id)}<span class="nm">${escapeHtml(mapName(id))}</span><span class="dots"></span></button>`).join('')}</div>`;
+      const clock = '<div class="vote-time"><b></b><span></span></div>';
+      if (first) {
+        this.results.innerHTML = `<div class="card vote-card"><div class="card-body">
+          <div class="vote-head"><div><p class="eyebrow">BLITZ · GAME 1 · FIRST TO ${need}</p>
+          <h1 class="vote-title">VOTE: FIRST MAP</h1></div>${clock}</div>
+          ${grid}<div class="vote-banner" aria-live="polite"></div></div></div>`;
+      } else {
+        // Between games, one screen (yusef 2026-12-06): who won, the game's stats and the series so far, beside the vote.
+        this.results.innerHTML = `<div class="card vote-card between"><div class="card-body">
+          <div class="vote-cols"><section class="vote-result">${this.gameResult(r, sr, need)}</section>
+          <section class="vote-pick"><div class="vote-head"><h2 class="vote-title">VOTE: NEXT MAP</h2>${clock}</div>
+          ${grid}<div class="vote-banner" aria-live="polite"></div></section></div></div></div>`;
+      }
       this.results.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => { if (sr.pick < 0 || st.phase !== 'vote') r.on(b.dataset.id!); }));
       if (!this.results.contains(document.activeElement)) this.results.querySelector<HTMLButtonElement>('.vote-tile')?.focus({ preventScroll: true });
       this.placeExtra(false);
@@ -859,7 +888,7 @@ export class Hud {
     if (shown !== this.voteShown) {
       this.voteShown = shown;
       card.classList.toggle('revealing', revealing);
-      card.querySelector('h1')!.textContent = revealing ? 'MAP PICKED' : sr.game < 0 ? 'VOTE: FIRST MAP' : 'VOTE: NEXT MAP';
+      card.querySelector('.vote-title')!.textContent = revealing ? 'MAP PICKED' : sr.game < 0 ? 'VOTE: FIRST MAP' : 'VOTE: NEXT MAP';
       for (const el of tiles) {
         const m = Number(el.dataset.m);
         el.classList.toggle('mine', sr.votes[me] === m);
