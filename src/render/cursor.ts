@@ -253,7 +253,9 @@ export class AimCursor {
     const color = `#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}`;
     const ready = isCharged(p, config) && p.boltTicks === 0 && state.phase !== 'countdown';
     const a = ready ? 1 : 0.4;
-    const floor = 0.03, half = 0.3; // lane half-width (m)
+    // At rifle height, like the Aim laser and the Rail Gun beam, so it runs through the cursor (on the
+    // floor it sat visibly off the cursor: yusef 2026-12-06). The rocket flies at this height too.
+    const floor = AIM_HEIGHT, half = 0.3; // lane half-width (m)
     const len = Math.max(0.5, t.hit);
     const nx = -t.dz, nz = t.dx; // across the lane
     const at = (d: number, side: number) => toScreen(t.ox + t.dx * d + nx * side, floor, t.oz + t.dz * d + nz * side);
