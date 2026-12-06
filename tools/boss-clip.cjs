@@ -27,6 +27,9 @@ const TMP = path.join(OUT, 'frames');
   const W = async (ms, rec) => {
     for (let i = 0; i < Math.round(ms / FRAME); i++) {
       await page.clock.runFor(FRAME);
+      // CSS animations and transitions run on the real clock, not the faked one: screenshots are slow, so
+      // without this a 1.7 s pop-up is over in a frame or two of the clip. Hold each one and step it by hand.
+      await page.evaluate((f) => { for (const a of document.getAnimations()) { if (!a.__held) { a.__held = 1; a.pause(); a.currentTime = 0; } else a.currentTime = (a.currentTime ?? 0) + f; } }, FRAME);
       if (rec) await page.screenshot({ path: path.join(TMP, `${String(n++).padStart(5, '0')}.jpg`), quality: 90 });
     }
   };
@@ -57,7 +60,7 @@ const TMP = path.join(OUT, 'frames');
     // Jump cut: 4 shots left.
     await st(() => { const b = window.__snipe.state.beast; if (b && b.phase === 2) b.hp = Math.min(b.hp, 4); });
     await W(300);
-    await W(9000, true);
+    await W(12000, true); // its death, the freeze, the power-ups and the whole 3-2-1
   }
   console.log('frames', n, 'beast', await st(() => JSON.stringify({ phase: window.__snipe.state.beast?.phase, hp: window.__snipe.state.beast?.hp })));
   await b.close();
