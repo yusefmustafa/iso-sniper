@@ -120,6 +120,7 @@ export interface Settings {
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
   badgeShape: 'circle' | 'shapes'; // yusef 2026-12-05: every power-up badge a circle, like the pad
+  padGlow: 'off' | 'soft' | 'strong'; // a glow on the floor and up to the pad meter (yusef 2026-12-06)
   padStyle: PadLook; // (was padLook: renamed 2026-12-05 so the grey circle default replaces saved jam picks)
   /** Dev (look only): name tags under the power-ups on the floor. */
   powerupNames: 'on' | 'off';
@@ -155,7 +156,7 @@ const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
-  powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
+  powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
   try {
@@ -512,6 +513,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'badgeShape', label: 'Power-up badge shape', dev: true,
     hint: 'Look only, takes effect after a reload. Circles (default, yusef 2026-12-05): every power-up badge is a circle like its pad, told apart by color and picture. Shapes: the old look, each power-up its own outline (Rail Gun hexagon, Grenades square, Ricochet diamond, Tripwire triangle, Shield pentagon).',
     options: [{ value: 'circle', label: 'Circles' }, { value: 'shapes', label: 'Old shapes' }],
+  },
+  {
+    key: 'padGlow', label: 'Power-up pad glow', dev: true,
+    hint: 'Look only. While a pad counts down, a soft white glow on the floor and a faint light column up to the floating meter, with bands drifting up. Off, Soft (default) or Strong.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'soft', label: 'Soft' }, { value: 'strong', label: 'Strong' }],
   },
   {
     key: 'padStyle', label: 'Power-up pad look', dev: true,

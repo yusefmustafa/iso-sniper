@@ -226,7 +226,7 @@ export function drawPad(g: CanvasRenderingContext2D, look: PadLook, d: PadDraw) 
  * every badge a circle): a pointy-top hexagon, its edge drawn clockwise from the top point.
  */
 export const FLOAT_PX = 128;
-const FLAT_GREY = '#8c8e94'; // one grey for the floor circle and the meter; holds up on dark and sand floors
+const FLAT_GREY = '#6a6c73'; // one grey for the floor circle and the meter; holds up on dark and sand floors
 export function drawFloatRing(g: CanvasRenderingContext2D, f: number, hex = false) {
   const c = FLOAT_PX / 2, r = FLOAT_PX * (hex ? 0.39 : 0.4), w = FLOAT_PX * 0.085;
   g.clearRect(0, 0, FLOAT_PX, FLOAT_PX);

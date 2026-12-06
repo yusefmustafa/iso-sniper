@@ -265,8 +265,9 @@ if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { 
     while (state.phase !== 'playing') step(state, state.players.map(() => emptyCommand()));
   },
   /** tools/pad-shots.cjs: a pad look (padLooks.ts), and both pads in use at once so a picture shows both states. */
-  padJam: (look: string, both = true) => {
+  padJam: (look: string, both = true, glow?: string) => {
     (settings as unknown as Record<string, string>).padStyle = look;
+    if (glow) (settings as unknown as Record<string, string>).padGlow = glow;
     config.padMax = both ? 2 : 1;
   },
   /** tools/pad-shots.cjs: where a world point is on screen (CSS px). */
