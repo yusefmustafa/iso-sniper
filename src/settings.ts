@@ -122,6 +122,7 @@ export interface Settings {
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
   badgeShape: 'circle' | 'shapes'; // yusef 2026-12-05: every power-up badge a circle, like the pad
+  blastLook: 'toon' | 'pixel' | 'smooth'; // the Launcher's fire dome (yusef 2026-12-06: "more retro")
   padGlow: 'off' | 'soft' | 'strong'; // a glow on the floor and up to the pad meter (yusef 2026-12-06)
   padStyle: PadLook; // (was padLook: renamed 2026-12-05 so the grey circle default replaces saved jam picks)
   /** Dev (look only): name tags under the power-ups on the floor. */
@@ -158,7 +159,7 @@ const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
-  powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
+  powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastLook: 'toon', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
   try {
@@ -520,6 +521,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'badgeShape', label: 'Power-up badge shape', dev: true,
     hint: 'Look only, takes effect after a reload. Circles (default, yusef 2026-12-05): every power-up badge is a circle like its pad, told apart by color and picture. Shapes: the old look, each power-up its own outline (Rail Gun hexagon, Grenades square, Ricochet diamond, Tripwire triangle, Shield pentagon).',
     options: [{ value: 'circle', label: 'Circles' }, { value: 'shapes', label: 'Old shapes' }],
+  },
+  {
+    key: 'blastLook', label: 'Launcher blast look', dev: true,
+    hint: 'Look only. The fire dome a Launcher rocket leaves (exactly its kill radius). Cartoon (default): flat hard-edged bands of fire colour rushing out to a bright rim, cooling a band at a time. Pixel: chunky pixels, five flat colours with an ordered dither, flames at 12 frames a second. Smooth: the earlier rolling fire.',
+    options: [{ value: 'toon', label: 'Cartoon' }, { value: 'pixel', label: 'Pixel' }, { value: 'smooth', label: 'Smooth' }],
   },
   {
     key: 'padGlow', label: 'Power-up pad glow', dev: true,
