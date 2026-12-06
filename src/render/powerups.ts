@@ -44,7 +44,7 @@ const WHITE = new THREE.Color(0xffffff);
  * cover. A dark disc with a white rim and four ticks; while its countdown runs a white arc sweeps
  * round it and the disc lights up, then flashes as the power-up appears.
  */
-interface PadView { group: THREE.Group; disc: THREE.Mesh; rim: THREE.Mesh; ticks: THREE.Mesh; arc: THREE.Mesh; arcBack: THREE.Mesh; fill: THREE.Mesh; was: boolean; plate: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; drawn: string; float: THREE.Sprite; floatCanvas: HTMLCanvasElement; floatTex: THREE.CanvasTexture; floatDrawn: number }
+interface PadView { group: THREE.Group; disc: THREE.Mesh; rim: THREE.Mesh; ticks: THREE.Mesh; arc: THREE.Mesh; arcBack: THREE.Mesh; fill: THREE.Mesh; was: boolean; plate: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; drawn: string; float: THREE.Sprite; floatCanvas: HTMLCanvasElement; floatTex: THREE.CanvasTexture; floatDrawn: number; glow: THREE.Mesh; beam: THREE.Mesh }
 const PAD_R = 1.05; // the pad's radius on the floor (a power-up's pickup reach is ~0.95 m)
 const PAD_Y = 0.035;
 const ARC_SEGS = 64;
@@ -151,15 +151,25 @@ export class PowerupFx {
       floatCanvas.width = floatCanvas.height = FLOAT_PX;
       const floatTex = new THREE.CanvasTexture(floatCanvas);
       floatTex.colorSpace = THREE.SRGBColorSpace;
-      const float = new THREE.Sprite(new THREE.SpriteMaterial({ map: floatTex, transparent: true, depthWrite: false, toneMapped: false }));
+      const float = new THREE.Sprite(new THREE.SpriteMaterial({ map: floatTex, transparent: true, opacity: 0.72, depthWrite: false, toneMapped: false })); // a little see-through, like a ghost
       float.position.y = BADGE_Y;
       float.scale.setScalar(BADGE_SIZE);
       float.visible = false;
+      // Optional glow (yusef 2026-12-06 "a shader of sorts to the bottom and top", F2 'Pad glow'): a soft
+      // white pool on the floor and a faint light column up to the meter, with bands drifting up. Two
+      // cheap additive meshes on shared textures; white, never red (red reads as danger).
+      const glow = new THREE.Mesh(flat(new THREE.PlaneGeometry(PAD_R * 2.6, PAD_R * 2.6)), new THREE.MeshBasicMaterial({ map: padGlowTex(), transparent: true, opacity: 0, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }));
+      glow.position.y = PAD_Y + 0.006;
+      glow.renderOrder = -1.5;
+      const beamTex = padBeamTex().clone();
+      beamTex.wrapT = THREE.RepeatWrapping; beamTex.needsUpdate = true;
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.62, BADGE_Y + 0.4, 24, 1, true).translate(0, (BADGE_Y + 0.4) / 2, 0),
+        new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
       const group = new THREE.Group();
-      group.add(disc, fill, rim, ticks, arcBack, arc, plate, float);
+      group.add(disc, fill, rim, ticks, arcBack, arc, plate, glow, beam, float);
       group.visible = false;
       scene.add(group);
-      this.pads.push({ group, disc, rim, ticks, arc, arcBack, fill, was: false, plate, canvas, tex, drawn: '', float, floatCanvas, floatTex, floatDrawn: -1 });
+      this.pads.push({ group, disc, rim, ticks, arc, arcBack, fill, was: false, plate, canvas, tex, drawn: '', float, floatCanvas, floatTex, floatDrawn: -1, glow, beam });
     }
     // One dropped launcher (grenades) or empty rocket tube per player, reused.
     for (let i = 0; i < 6; i++) {
@@ -508,7 +518,17 @@ export class PowerupFx {
           drawFloatRing(v.floatCanvas.getContext('2d')!, whole, look === 'hexagon');
           v.floatTex.needsUpdate = true;
         }
-        v.float.position.y = BADGE_Y + Math.sin(this.time * 2.2 + i) * 0.05; // bobs like a power-up does
+        // A see-through ghost drifting slowly up and down (yusef 2026-12-06).
+        v.float.position.y = BADGE_Y + Math.sin(this.time * 1.6 + i) * 0.11;
+      }
+      const glowAmt = { off: 0, soft: 1, strong: 1.8 }[settings.padGlow ?? 'soft'] ?? 1;
+      const glowOn = floatOn && glowAmt > 0;
+      v.glow.visible = v.beam.visible = glowOn;
+      if (glowOn) {
+        const breathe = 0.85 + 0.15 * Math.sin(this.time * 1.6 + i);
+        (v.glow.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (0.18 + 0.22 * whole) * glowAmt * breathe);
+        (v.beam.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (0.1 + 0.14 * whole) * glowAmt * breathe);
+        ((v.beam.material as THREE.MeshBasicMaterial).map as THREE.Texture).offset.y = -this.time * 0.35;
       }
       v.group.scale.setScalar(scope ? 1 + beat * 0.04 : 1);
       if (v.was && !nextUp && held && look !== 'clock') this.flatRing(at.x, at.z, PAD_LIT, PAD_R * 1.2, 0.45, 0.9, 3); // it appeared
@@ -711,4 +731,33 @@ function mergeFlat(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
     out.setAttribute(name, new THREE.BufferAttribute(arr, size));
   }
   return out;
+}
+
+let glowTex: THREE.Texture | null = null;
+/** A soft white pool of light for the pad glow. */
+function padGlowTex(): THREE.Texture {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,0.9)'); r.addColorStop(0.45, 'rgba(255,255,255,0.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  glowTex = new THREE.CanvasTexture(c);
+  return glowTex;
+}
+let beamTexBase: THREE.Texture | null = null;
+/** The light column: bright at the floor, gone at the top, with soft bands that drift up. */
+function padBeamTex(): THREE.Texture {
+  if (beamTexBase) return beamTexBase;
+  const c = document.createElement('canvas'); c.width = 4; c.height = 128;
+  const g = c.getContext('2d')!;
+  for (let y = 0; y < 128; y++) {
+    const up = 1 - y / 127; // canvas top = column top
+    const fade = Math.pow(1 - up, 1.6); // strongest at the floor
+    const band = 0.65 + 0.35 * Math.sin((y / 128) * Math.PI * 2 * 4);
+    g.fillStyle = `rgba(255,255,255,${(fade * band).toFixed(3)})`;
+    g.fillRect(0, y, 4, 1);
+  }
+  beamTexBase = new THREE.CanvasTexture(c);
+  return beamTexBase;
 }
