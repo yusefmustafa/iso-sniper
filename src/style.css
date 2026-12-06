@@ -906,13 +906,13 @@ body.touchscreen .scope-hint { display: none; }
 .sandbox .cam-tune .presets button.on { background: var(--red); color: #fff; border-color: var(--red); }
 .sandbox .cam-tune .seg-row { flex-wrap: wrap; }
 
-/* Practice: the map picker at the top of the sandbox panel. */
-.sandbox .map-row { cursor: default; }
-.sandbox .map-row:hover { background: none; }
-.sandbox .map-pick { display: flex; align-items: center; margin-left: auto; gap: 2px; border: 1px solid rgba(255,255,255,0.14); border-radius: 6px; overflow: hidden; }
-.sandbox .map-pick b { min-width: 92px; text-align: center; font-size: 12px; padding: 0 4px; white-space: nowrap; }
-.sandbox .map-pick button { padding: 3px 9px; border: 0; background: none; color: var(--quiet); font-size: 14px; line-height: 1; }
-.sandbox .map-pick button:hover { background: rgba(255,255,255,0.08); color: #fff; }
+/* Practice: the map button at the top of the sandbox panel; it opens the map grid (yusef 2026-12-06). */
+.sandbox .map-row { padding: 5px 8px; }
+.sandbox .map-pick { display: flex; align-items: center; gap: 7px; margin-left: auto; min-width: 0; }
+.sandbox .map-pick img { width: 40px; height: 22px; object-fit: cover; border-radius: 3px; flex: none; }
+.sandbox .map-pick b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sandbox .map-pick i { font-style: normal; color: var(--quiet); font-size: 10px; }
+.sandbox .map-row:hover .map-pick i { color: #fff; }
 
 /* ---------------------------------------------------------------- Blitz series results (2026-11-30) */
 .results .card.series { width: min(560px, 100%); }
