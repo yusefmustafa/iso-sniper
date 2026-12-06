@@ -89,6 +89,8 @@ export async function nativeShare(opts: { title: string; text: string; url: stri
  * which the mobile workflow reads.
  */
 function startAppLog() {
+  // What the netcode needs from the web view, once at start.
+  console.log(`SNIPEFIGHT_APPLOG env secure=${isSecureContext} rtc=${typeof RTCPeerConnection !== 'undefined'} subtle=${!!globalThis.crypto?.subtle} ws=${typeof WebSocket !== 'undefined'} origin=${location.origin} ua=${navigator.userAgent}`);
   let frames = 0;
   let last = performance.now();
   let worst = 0;
