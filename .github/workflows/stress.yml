@@ -8,6 +8,7 @@ name: FFA stress test
 #
 # Run it from the Actions tab, or push a commit whose message contains [stress]
 # (a push plays 6 players in 2 teams; [stress4] plays the old 4-player free-for-all).
+# Add [live] (or fill the form's base) to play the live site, e.g. https://snipefight.com/ with its TURN relay.
 # Results: the run's summary page, and the "videos" artifact.
 
 on:
@@ -22,6 +23,9 @@ on:
       teams:
         description: 'Teams (0 = off, 1 = on)'
         default: '1'
+      base:
+        description: 'Play a live site instead of a build of this branch (e.g. https://snipefight.com/); empty = build and serve this branch'
+        default: ''
   push:
     branches: ['claude/**']
 
@@ -54,6 +58,7 @@ jobs:
         env:
           IN_PLAYERS: ${{ github.event.inputs.players }}
           IN_TEAMS: ${{ github.event.inputs.teams }}
+          IN_BASE: ${{ github.event.inputs.base }}
           MSG: ${{ github.event.head_commit.message }}
           SLOT: ${{ matrix.slot }}
         run: |
@@ -61,6 +66,9 @@ jobs:
           case "$MSG" in *"[stress4]"*) players=4; teams=0 ;; esac
           echo "players=$players" >> "$GITHUB_OUTPUT"
           echo "teams=$teams" >> "$GITHUB_OUTPUT"
+          # The live site: the Actions form's base, or https://snipefight.com/ for a push with [live] in its message.
+          base="${IN_BASE:-}"; case "$MSG" in *"[live]"*) base="https://snipefight.com/" ;; esac
+          echo "base=$base" >> "$GITHUB_OUTPUT"
           if [ "$SLOT" -lt "$players" ]; then echo "play=1" >> "$GITHUB_OUTPUT"; else echo "play=0" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
         if: steps.seat.outputs.play == '1'
@@ -77,9 +85,9 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.55.0
           if [ "$RUNNER_OS" = "Linux" ]; then npx playwright install --with-deps chromium; else npx playwright install chromium; fi
       - run: npm run build
-        if: steps.seat.outputs.play == '1'
+        if: steps.seat.outputs.play == '1' && steps.seat.outputs.base == ''
       - name: Serve the build
-        if: steps.seat.outputs.play == '1'
+        if: steps.seat.outputs.play == '1' && steps.seat.outputs.base == ''
         run: |
           npx vite preview --port 4173 --strictPort > preview.log 2>&1 &
           for i in $(seq 1 60); do curl -sf http://localhost:4173/ > /dev/null && exit 0; sleep 1; done
@@ -92,10 +100,11 @@ jobs:
           PLAYERS: ${{ steps.seat.outputs.players }}
           TEAMS: ${{ steps.seat.outputs.teams }}
           HOSTS: ${{ matrix.host }}
+          BASE: ${{ steps.seat.outputs.base || 'http://localhost:4173/' }}
         run: |
           m=$(( MINUTES > 15 ? 15 : MINUTES ))
           host=0; if [ "$HOSTS" = "1" ]; then host="$PLAYERS"; fi
-          node tools/stress.cjs --room "$ROOM" --host "$host" --name "${{ matrix.name }}" --level "${{ matrix.level }}" --minutes "$m" --wait 420 --out stress-out --query "teams=$TEAMS"
+          node tools/stress.cjs --base "$BASE" --room "$ROOM" --host "$host" --name "${{ matrix.name }}" --level "${{ matrix.level }}" --minutes "$m" --wait 420 --out stress-out --query "teams=$TEAMS"
       - uses: actions/upload-artifact@v4
         if: always() && steps.seat.outputs.play == '1'
         with:
