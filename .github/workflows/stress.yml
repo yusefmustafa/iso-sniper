@@ -9,6 +9,8 @@ name: FFA stress test
 # Run it from the Actions tab, or push a commit whose message contains [stress]
 # (a push plays 6 players in 2 teams; [stress4] plays the old 4-player free-for-all).
 # Add [live] (or fill the form's base) to play the live site, e.g. https://snipefight.com/ with its TURN relay.
+# Note (2026-12-06): every run since 2026-12-02 has failed to form a room on GitHub machines while the
+# Join probe (join-probe.yml) shows the same machines joining live rooms; check that first.
 # Results: the run's summary page, and the "videos" artifact.
 
 on:
