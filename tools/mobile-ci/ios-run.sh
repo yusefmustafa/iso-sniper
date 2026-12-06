@@ -35,17 +35,43 @@ xcrun simctl status_bar "$UDID" override --time 9:41 || true
 for attempt in 1 2 3; do xcrun simctl install "$UDID" "$APP_PATH" && break; echo "install failed, retrying"; sleep 15; done
 shot() { xcrun simctl io "$UDID" screenshot "$OUT/ios-$1.png" >/dev/null 2>&1; echo "screenshot $1"; }
 
-# --console-pty: the app's stdout (Capacitor prints the page's console lines there) into a file.
-xcrun simctl launch --console-pty --terminate-running-process "$UDID" "$BUNDLE" > "$OUT/ios-console.txt" 2>&1 &
+# Starts the app in the background with its stdout (Capacitor prints the page's console lines
+# there) going to $2, and waits until it is running.
+launch() {
+  xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null
+  xcrun simctl launch --console-pty "$UDID" "$BUNDLE" > "$1" 2>&1 &
+  for _ in $(seq 1 90); do
+    xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -q "$BUNDLE" && { echo "app running"; return; }
+    sleep 2
+  done
+  echo "app did not start within 3 minutes"
+}
+
+# 1) Cold start to the menu (logo intro first).
+launch "$OUT/ios-console-menu.txt"
 sleep 8; shot 1-intro
 sleep 14; shot 2-menu
 
+# 2) Join the bot's room. (A snipefight:// link opened from outside makes iOS ask "Open in
+# Snipefight?", which nobody can tap here, so this run starts the app on a small page instead
+# that goes to ./?autojoin=Tester&applog#ROOM. Deep links themselves are tested on Android.)
 bash tools/mobile-ci/host-bot.sh
-sleep 5
-xcrun simctl openurl "$UDID" "snipefight://join/$ROOM?autojoin=Tester&applog"
+APP_COPY="$OUT/ci-app/App.app"
+rm -rf "$OUT/ci-app"; mkdir -p "$OUT/ci-app"; cp -R "$APP_PATH" "$APP_COPY"
+printf '<!doctype html><script>location.replace("./?autojoin=Tester&applog#%s")</script>' "$ROOM" > "$APP_COPY/public/ci.html"
+python3 - "$APP_COPY/capacitor.config.json" <<'PY'
+import json, sys
+p = sys.argv[1]; c = json.load(open(p))
+c.setdefault('server', {})['appStartPath'] = 'ci.html'
+json.dump(c, open(p, 'w'))
+PY
+xcrun simctl install "$UDID" "$APP_COPY"
+launch "$OUT/ios-console.txt"
 sleep 20; shot 3-joined
 sleep 25; shot 4-match
 sleep 25; shot 5-match-later
 sleep 10
+xcrun simctl install "$UDID" "$APP_PATH" # put the plain build back
+rm -rf "$OUT/ci-app"
 
 bash tools/mobile-ci/summary.sh iOS "$OUT/ios-console.txt"

@@ -19,6 +19,8 @@ public class MainActivity extends BridgeActivity {
         // Draw into the camera cutout in landscape.
         getWindow().getAttributes().layoutInDisplayCutoutMode =
             WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        // Behind the game (and in any strip an older WebView leaves around the camera cutout): game black.
+        getWindow().getDecorView().setBackgroundColor(0xFF0D0D0E);
         hideSystemBars();
     }
 

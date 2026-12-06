@@ -7,6 +7,11 @@ for f in "$OUT"/*.png; do
   [ -e "$f" ] || continue
   name=$(basename "$f" .png)
   tmp="$OUT/$name.small.jpg"
+  # iOS simulator screenshots come out in portrait framebuffer order: turn landscape games upright.
+  if command -v sips >/dev/null && [[ $name == ios-* ]]; then
+    w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}'); h=$(sips -g pixelHeight "$f" | awk '/pixelHeight/{print $2}')
+    [ "$h" -gt "$w" ] && sips -r 270 "$f" >/dev/null
+  fi
   if command -v sips >/dev/null; then sips -s format jpeg -s formatOptions 70 -Z 1400 "$f" --out "$tmp" >/dev/null
   elif command -v convert >/dev/null; then convert "$f" -resize '1400x1400>' -quality 70 "$tmp"
   else cp "$f" "$tmp"; fi
