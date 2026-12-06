@@ -13,4 +13,5 @@ platform="$1"; log="$2"
     if echo "$lines" | grep -q 'mode=online'; then echo; echo "**Online match reached: the app joined the bot's room over WebRTC and played.**"; fi
   fi
   echo; echo "### Host bot (headless Chromium on the same runner)"; echo '```'; tail -20 "$OUT/host-bot.log" 2>/dev/null; echo '```'
-} >> "${GITHUB_STEP_SUMMARY:-/dev/stdout}"
+} | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+bash tools/mobile-ci/dump-shots.sh

@@ -6,7 +6,7 @@ set -uo pipefail
 : "${ROOM:?}" "${OUT:?}" "${APP_PATH:?}"
 BUNDLE=com.snipefight.app
 
-# Newest available iPhone (not Pro Max / Plus / e: a typical phone size).
+# Newest standard iPhone (e.g. "iPhone 17"; not Pro Max / Plus / Air / e: a typical phone size).
 UDID=$(xcrun simctl list devices available -j | python3 -c '
 import json,sys,re
 d=json.load(sys.stdin)["devices"]
@@ -17,14 +17,22 @@ for rt,devs in d.items():
     for x in devs:
         n=x["name"]
         if n.startswith("iPhone") and not re.search(r"Max|Plus|SE|\be\b", n):
-            k=(ver, n)
+            plain=bool(re.fullmatch(r"iPhone \d+", n))  # a standard model, e.g. "iPhone 17"
+            k=(plain, ver, n)
             if best is None or k>best[0]: best=(k, x["udid"], n, rt)
 print(best[1]); print(best[2], best[3], file=sys.stderr)')
 echo "Simulator $UDID"
-xcrun simctl boot "$UDID" || true
-xcrun simctl bootstatus "$UDID" -b
+boot() { xcrun simctl boot "$UDID" 2>/dev/null; xcrun simctl bootstatus "$UDID" -b 2>&1 | tail -3; }
+# A fresh runner's simulator sometimes fails its first-boot data migration: erase and boot again.
+for attempt in 1 2 3; do
+  out=$(boot); echo "$out"
+  echo "$out" | grep -qi "failed" || break
+  echo "Boot attempt $attempt failed; erasing the simulator"
+  xcrun simctl shutdown "$UDID" 2>/dev/null; xcrun simctl erase "$UDID"
+done
+plutil -p "$APP_PATH/Info.plist" | grep -E 'CFBundleIdentifier|CFBundleURLSchemes' -A1 || true
 xcrun simctl status_bar "$UDID" override --time 9:41 || true
-xcrun simctl install "$UDID" "$APP_PATH"
+for attempt in 1 2 3; do xcrun simctl install "$UDID" "$APP_PATH" && break; echo "install failed, retrying"; sleep 15; done
 shot() { xcrun simctl io "$UDID" screenshot "$OUT/ios-$1.png" >/dev/null 2>&1; echo "screenshot $1"; }
 
 # --console-pty: the app's stdout (Capacitor prints the page's console lines there) into a file.
