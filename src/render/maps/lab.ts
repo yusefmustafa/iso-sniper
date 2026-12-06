@@ -308,8 +308,28 @@ export function creature(): Creature {
     return { root: r0, mid, end };
   };
   const big = arm(new THREE.Vector3(0, 0.84, 0.66), 0.55, 0.62, 0.18, 0.22, 0.55, 5, 50, flesh, purple);
+  big.root.rotation.order = 'YXZ'; // yaw last, so the swipe can swing the raised arm flat around it
   const small = arm(new THREE.Vector3(0.02, 0.9, -0.4), 0.38, 0.36, 0.065, 0.055, 0.1, 3, 60, pale, flesh);
   return { root, hips, body, neck, head, jaw, sac, sacMat, legs, big, small, eyes, strands, tumors };
+}
+
+/** Swipe timing, as fractions of its wind-up and its recovery: it cocks back over the first SLASH_WIND of the
+ * wind-up, the slash starts there (the sim lands the hit at the end of the wind-up) and its follow-through ends
+ * SLASH_REC into the recovery. */
+const SLASH_WIND = 0.68, SLASH_REC = 0.3;
+export const SLASH_FROM = -0.75, SLASH_TO = 2.6; // arm yaw: behind its side -> across its front -> past the far side
+/** Where the swipe is: p 0 (cocked) .. 1 (follow-through done), how far the arm is out level, its yaw and the torso twist. */
+export function slash(act: number, u: number, swiped: boolean): { p: number; out: number; yaw: number; twist: number } | null {
+  let p: number, out: number;
+  if (act === Act.SwipeWind) {
+    out = 1 - (1 - Math.min(1, u / SLASH_WIND)) ** 2;
+    p = u < SLASH_WIND ? 0 : ((u - SLASH_WIND) / (1 - SLASH_WIND)) ** 2 * 0.45; // accelerating into the hit
+  } else if (act === Act.Recover && swiped) {
+    const k = Math.min(1, u / SLASH_REC);
+    p = 0.45 + 0.55 * (1 - (1 - k) ** 3); // whipping on through, slowing at the end
+    out = u < SLASH_REC ? 1 : 1 - ((u - SLASH_REC) / (1 - SLASH_REC)) ** 1.5;
+  } else return null;
+  return { p, out, yaw: SLASH_FROM + (SLASH_TO - SLASH_FROM) * p, twist: -0.6 + 1.25 * p };
 }
 
 /** Pose the creature for this frame. `gait` is a walking phase; `act`/`u` what it's doing and how far in. */
@@ -321,11 +341,11 @@ export function pose(c: Creature, t: number, gait: number, speed: number, act: n
   if (caged) { lean = 0.9; crouch = 0.6; jawOpen = 0.15; headR = 0.6; }
   else if (act === Act.PounceWind) { const k = Math.min(1, u * 1.6); lean = 0.35 + 0.5 * k; crouch = 0.7 * k; bigUp = k; jawOpen = 1; headR = -0.4 * k; } // coiled to spring, claw back
   else if (act === Act.Pounce) { lean = 0.7 - 0.3 * u; crouch = 0.4 * Math.max(0, 1 - u * 2); bigUp = 1 - u; bigFwd = u * 1.3; jawOpen = 1; } // flying, the claw coming down
-  else if (act === Act.Recover && swiped) { lean = 0.8; bigFwd = 1.2; bigUp = 0; jawOpen = 0.8; } // the claw just came down across its front
+  else if (act === Act.Recover && swiped) { const r = Math.max(0, (u - SLASH_REC) / (1 - SLASH_REC)); lean = 0.75 - 0.35 * r; jawOpen = 0.9 - 0.3 * r; headR = 0.25; }
   else if (act === Act.Recover) { lean = 0.5; headR = 0.5 + Math.sin(t * 18) * 0.25; }
   else if (act === Act.SpitWind) { const k = Math.min(1, u * 1.4); lean = 0.35 - 0.45 * k; jawOpen = 0.8; headR = -0.3 * k; }
   else if (act === Act.Stagger) { lean = 0.35 - 0.55 * (1 - u); tilt = 0.12 + 0.3 * (1 - u); jawOpen = 1; }
-  else if (act === Act.SwipeWind) { const k = Math.min(1, u * 1.6); lean = 0.35 - 0.3 * k; bigUp = k * 0.9; jawOpen = 0.6 + 0.4 * k; headR = -0.2 * k; }
+  else if (act === Act.SwipeWind) { const k = 1 - (1 - Math.min(1, u / SLASH_WIND)) ** 2; lean = 0.35 - 0.25 * k + 0.4 * Math.max(0, (u - SLASH_WIND) / (1 - SLASH_WIND)); crouch = 0.25 * k; jawOpen = 0.6 + 0.4 * k; headR = -0.3 * k; }
   else if (act === Act.Feed) { lean = 0.85; crouch = 0.3; bigUp = Math.abs(Math.sin(t * 9)); bigFwd = 0.6; jawOpen = 0.7 + 0.3 * Math.sin(t * 14); }
   else if (act === Act.Leap) { lean = 0.8 - 0.4 * u; crouch = 0.5 * (1 - u); rise = Math.sin(u * Math.PI) * 0.55; bigFwd = 1 - u; }
   const step = fast ? 0.85 : 0.6;
@@ -353,6 +373,20 @@ export function pose(c: Creature, t: number, gait: number, speed: number, act: n
   c.big.root.rotation.z = caged ? 0.9 : bigSw + lean * 0.7 - 0.15 + bigUp * 2.6 + bigFwd * 1.1;
   c.big.root.rotation.x = caged ? -0.3 : -0.25 - bigUp * 0.3;
   c.big.mid.rotation.z = caged ? 1.6 : 0.35 + bigUp * 0.6 + bigFwd * 0.2 + Math.sin(t * 1.7) * 0.05;
+  c.big.root.rotation.y = 0;
+  // The swipe (yusef 2026-12-05: "a side to side actual brutal swipe"): the huge arm comes up level and out
+  // to its side, cocked back behind it with the torso wound away, then whips flat across its front and on
+  // past the other side, the torso unwinding with it, before it all sags back.
+  const sw = caged ? null : slash(act, u, swiped);
+  if (sw) {
+    const o = sw.out, mix = (a: number, b: number) => a + (b - a) * o;
+    c.big.root.rotation.z = mix(c.big.root.rotation.z, 0.15 + sw.p * 0.35);
+    c.big.root.rotation.x = mix(c.big.root.rotation.x, -1.35);
+    c.big.root.rotation.y = sw.yaw * o;
+    c.big.mid.rotation.z = mix(c.big.mid.rotation.z, 1.1 - sw.p * 0.95); // elbow cocked, then flung straight
+    c.body.rotation.y += sw.twist * o;
+    c.hips.rotation.y += sw.twist * 0.35 * o;
+  }
   c.big.end.rotation.z = 0.2 + Math.sin(t * 3) * 0.1;
   smallFwd = act === Act.SpitWind ? 1 : 0;
   c.small.root.rotation.z = caged ? 1.4 : Math.sin(gait) * 0.5 * run + lean * 0.6 + smallFwd * 0.8 + (act === Act.PounceWind ? 1.8 * Math.min(1, u * 2) : 0);
@@ -563,6 +597,12 @@ export const lab: ThemeFn = (ctx) => {
   const beast = creature();
   group.add(beast.root);
   beast.root.position.set(tankBox.x, 0, tankBox.z);
+  // The swipe's streak: a flat arc at claw height that trails the claw as it whips across, then fades.
+  const ARC_FROM = SLASH_FROM - 0.6, ARC_TO = SLASH_TO + 0.65, ARC_SEG = 32, ARC_TAIL = 1.7;
+  const slashArc = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.6, ARC_SEG, 1, ARC_FROM - Math.PI / 2, ARC_TO - ARC_FROM),
+    new THREE.MeshBasicMaterial({ color: 0xffe2c8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  slashArc.rotation.x = -Math.PI / 2; slashArc.position.y = 1.15; slashArc.visible = false;
+  beast.root.add(slashArc);
   // A sickly green light rides with it (so it stands out of the red), and a glow on the floor under it.
   const beastLight = new THREE.PointLight(ACID, 0, 7, 1.6);
   const beastPool = lightPool(0, 0, 2.2, ACID, 0);
@@ -775,7 +815,7 @@ export const lab: ThemeFn = (ctx) => {
     let dd = want - shown.facing; while (dd > Math.PI) dd -= 2 * Math.PI; while (dd < -Math.PI) dd += 2 * Math.PI;
     shown.facing += dd * Math.min(1, dt * 12);
     const act = b?.act ?? 0;
-    const n = act === Act.PounceWind ? BEAST.pounceWindup : act === Act.Pounce ? BEAST.pounceTime : act === Act.SpitWind ? BEAST.spitWindup : act === Act.Leap ? BEAST.leapTime : act === Act.Stagger ? BEAST.railStagger : act === Act.Feed ? BEAST.feed : act === Act.SwipeWind ? BEAST.swipeWindup : act === Act.Recover ? BEAST.pounceRecover : 1;
+    const n = act === Act.PounceWind ? BEAST.pounceWindup : act === Act.Pounce ? BEAST.pounceTime : act === Act.SpitWind ? BEAST.spitWindup : act === Act.Leap ? BEAST.leapTime : act === Act.Stagger ? BEAST.railStagger : act === Act.Feed ? BEAST.feed : act === Act.SwipeWind ? BEAST.swipeWindup : act === Act.Recover ? (shown.swiped ? BEAST.swipeRecover : BEAST.pounceRecover) : 1;
     const u = b ? Math.max(0, Math.min(1, 1 - b.actTicks / Math.max(1, n * 60))) : 0;
     shown.sac += ((act === Act.SpitWind ? 1 : 0) - shown.sac) * Math.min(1, dt * 8);
     if (act === Act.SwipeWind) shown.swiped = true; else if (act !== Act.Recover) shown.swiped = false;
@@ -784,6 +824,15 @@ export const lab: ThemeFn = (ctx) => {
     if (dead && !burst && deathT >= BEAST.deathBurst) blowUp(shown.x, shown.z);
     if (!dead && burst) { burst = false; splat.visible = false; } // a rollback undid the kill
     pose(beast, f.time, shown.gait, caged || dead ? 0 : shown.speed, caged || dead ? 0 : act, u, caged, dead ? 0 : shown.sac, shown.swiped);
+    const sl = caged || dead ? null : slash(act, u, shown.swiped);
+    slashArc.visible = !!sl && sl.p > 0.02 && sl.out > 0.05;
+    if (sl && slashArc.visible) {
+      const head = (sl.yaw + sl.twist - ARC_FROM) / (ARC_TO - ARC_FROM), tail = head - ARC_TAIL / (ARC_TO - ARC_FROM);
+      const a = Math.max(0, Math.floor(tail * ARC_SEG)), z = Math.min(ARC_SEG, Math.ceil(head * ARC_SEG));
+      slashArc.geometry.setDrawRange(a * 6, Math.max(0, z - a) * 6);
+      const gone = act === Act.Recover ? Math.max(0, 1 - u / (SLASH_REC * 1.5)) : 1; // gone soon after the follow-through
+      (slashArc.material as THREE.MeshBasicMaterial).opacity = 0.38 * Math.min(1, sl.p * 4) * gone;
+    }
     // In a pounce it flies: a high arc from where it sprang to the ring.
     const arc = act === Act.Pounce && !dead ? Math.sin(u * Math.PI) * 2.6 : 0;
     beast.root.position.set(shown.x, caged ? 0.25 + Math.sin(f.time * 0.8) * 0.12 + (phase === 1 ? Math.sin(f.time * 30) * 0.04 : 0) : arc, shown.z);

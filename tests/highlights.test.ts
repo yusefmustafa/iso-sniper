@@ -57,14 +57,17 @@ describe('highlights', () => {
 
 describe('recorder', () => {
   test('rebuilds any moment of a bot match exactly, and finds the kills', () => {
-    const rules: MatchRules = { mode: 'blitz', hp: 3, minutes: 1, map: 'yard' };
+    // One game (wins: 1): bots aim with Math.random, so a first-to-3 series with boss fights (the clock stops) could outlast the 10 min cap now and then.
+    const rules: MatchRules = { mode: 'blitz', hp: 3, minutes: 1, map: 'yard', wins: 1 };
     const cfg = { ...config };
     const live = createGame({ seed: 7, players: 3, rules }, cfg);
     const rec = new MatchRecorder(7, 3, rules, cfg);
     const brains = live.players.map(() => new BotBrain('hard'));
     const hashes = new Map<number, number>();
     let kills = 0;
-    for (let f = 0; f < 60 * 600 && !rec.finished; f++) {
+    // A Blitz series of bots is usually 5-8 minutes, but bots roll Math.random: give it room (a run
+    // that hit 10 minutes failed the Pages deploy on 2026-12-06).
+    for (let f = 0; f < 60 * 1800 && !rec.finished; f++) {
       const cmds = live.players.map((_, i) => encodeCommand(brains[i].think(live, i, cfg)));
       if (f % 997 === 0) hashes.set(f, hashState(live));
       rec.feed(cmds);
@@ -76,7 +79,7 @@ describe('recorder', () => {
     const m = rec.finished!;
     expect(m.kills.length).toBe(kills);
     for (const [f, h] of hashes) if (f > 0) expect(hashState(m.stateAt(f))).toBe(h);
-  }, 30_000);
+  }, 90_000);
 });
 
 

@@ -38,7 +38,7 @@ import { STICK_FAR, STICK_NEAR, stickDistance } from './render/stickAim';
 import { settings, SettingsUi } from './settings';
 import { analytics, track } from './analytics';
 import { escapeHtml } from './net/names';
-import { Hud, logoIntroBusy, rulesSummary, type LobbyView } from './render/hud';
+import { Hud, logoIntroBusy, openMapGrid, rulesSummary, type LobbyView } from './render/hud';
 import { AttractReel } from './render/attract';
 import { LoadingScreen } from './render/loading';
 import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './render/scene';
@@ -519,7 +519,7 @@ function peerLeft(id: string) {
 
 /** We're alone and nobody came back in time: back to the room (the link still works), or the menu. */
 function giveUpWaiting(who: string) {
-  if (creator && roomId) goOnline(roomId, true, `${who} left. Your link still works: send it again.`);
+  if (creator && roomId) goOnline(roomId, true, `${who} left.`);
   else endOnline(`${who} left, so the match was closed.`);
 }
 
@@ -1151,10 +1151,16 @@ function sandboxAction(a: string) {
   else if (what === 'clear') while (state.players.length > 1) removeTarget(state.players.length - 1);
   else if (what === 'mode') { const t = sbSlots[Number(arg)]; if (t && !t.bot) t.mode = DUMMY_MODES[(DUMMY_MODES.indexOf(t.mode) + 1) % DUMMY_MODES.length]; }
   else if (what === 'map') {
-    // Practice on another map: start over there (the targets go; it's a new field).
     const list = PRACTICE_MAPS.map((m) => m.id);
+    // The map button opens a grid of every map to jump straight to one (yusef 2026-12-06; was ‹ › cycling).
+    if (arg === 'open') {
+      openMapGrid(list, state.arena.map ?? sb.map, (id) => sandboxAction(`map:${id}`),
+        () => document.querySelector<HTMLElement>('.sandbox .map-row')?.focus({ preventScroll: true }));
+      return;
+    }
+    // Practice on another map: start over there (the targets go; it's a new field).
     const i = Math.max(0, list.indexOf(sb.map));
-    sb.map = MAPS[arg] && arg !== 'table' && arg !== 'range' ? arg : list[(i + (arg === 'prev' ? -1 : 1) + list.length) % list.length];
+    sb.map = list.includes(arg) ? arg : list[(i + (arg === 'prev' ? -1 : 1) + list.length) % list.length];
     saveSandbox();
     startPractice();
     return;
@@ -1233,7 +1239,7 @@ function sandboxView(): SandboxView | null {
     full: state.players.length >= MAX_PLAYERS,
     youTakeDamage: sb.youTakeDamage, targetsTakeDamage: sb.targetsTakeDamage, botsFight: sb.botsFight, dummyHp: sb.dummyHp, botLevel: sb.botLevel, speed: sb.speed,
     stats: { shots: st.shots[0], hits: st.hits[0], charged: st.charged[0], longest: st.longest[0] },
-    map: MAPS[state.arena.map ?? 'yard']?.name ?? 'Arena',
+    map: MAPS[state.arena.map ?? 'yard']?.name ?? 'Arena', mapId: state.arena.map ?? 'yard',
     free: !kbm.locked, collapsed: sb.collapsed, cam: DEV_TOOLS ? sb.cam : undefined, dev: DEV_TOOLS,
   };
 }
@@ -1524,8 +1530,8 @@ function menuLayer(): Layer | null {
   if (settingsUi.open) {
     return { root: document.querySelector<HTMLElement>('.settings-panel')!, back: click('.settings-x'), tabs: (by) => settingsUi.cycleTab(by) };
   }
-  const maps = document.querySelector<HTMLElement>('.map-picker');
-  if (maps && !maps.hidden) return { root: maps, back: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) };
+  const maps = document.querySelector<HTMLElement>('.map-picker:not([hidden])');
+  if (maps) return { root: maps, back: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) };
   const colors = document.querySelector<HTMLElement>('.color-panel');
   if (colors && !colors.hidden) return { root: colors, back: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) };
   const wrap = document.querySelector<HTMLElement>('.lobby-wrap');
@@ -1674,6 +1680,8 @@ function tick() {
     tutorial?.tick(state.players[0], cmd, state.events, 1 / config.tickRate);
     return;
   }
+  // On the menus too: the Controls panel shows the scheme of whatever you last used (a stick, a key, a tap).
+  input.pickActive();
   input.endTick();
 }
 
@@ -1800,7 +1808,8 @@ function frameBody(now: number) {
   settingsUi.setAvailable(false); // Settings is in the front screen's footer and the in-match menu
   if (volumeUi) volumeUi.visible = (mode === 'lobby' || over || paused) && !settingsUi.open;
   sandboxPanel.set(sandboxView());
-  if (touch) touch.visible = mode !== 'lobby' && !over && !paused && !settingsUi.open && !renderer.firstPerson;
+  // Only while touch is what you're playing with: a controller or keyboard hides them (a tap brings them back).
+  if (touch) touch.visible = input.active === touch && mode !== 'lobby' && !over && !paused && !settingsUi.open && !renderer.firstPerson;
   updateScope();
   if (mode !== 'lobby' && !blocked && !loading) renderer.adaptQuality(dt); // loading frames say nothing about the GPU
   // The roll direction setting is a game rule; online matches run on the host's copy of the config.

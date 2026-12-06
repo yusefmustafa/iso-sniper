@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { config } from '../config';
 import { rayToWorld } from '../sim/arena';
+import { SHOULDER_HEIGHT } from './character';
 import type { Arena, GameState, Rocket } from '../sim/types';
 import { settings } from '../settings';
 import { smokeTexture } from './death';
@@ -22,7 +23,7 @@ import { POWERUP_COLORS } from './powerIcons';
 
 const WARN = 0xff2a3c;
 const ROSE = POWERUP_COLORS.rocket; // (red since 2026-12-05; was hot rose)
-const FLY_Y = 0.95; // a kneeling shoulder
+const FLY_Y = SHOULDER_HEIGHT; // the aim line's height, the same as the Aim laser and the kneel's path (so it flies where the cursor is)
 
 interface View { group: THREE.Group; flame: THREE.Sprite; line: THREE.Mesh; ring: THREE.Mesh; puffT: number }
 interface Fx {
@@ -173,12 +174,13 @@ export class RocketFx {
         s.position.set(x - r.dx * 0.35 + (Math.random() - 0.5) * 0.06, FLY_Y + (Math.random() - 0.5) * 0.06, z - r.dz * 0.35 + (Math.random() - 0.5) * 0.06);
         this.grow(s, s.material, 0.5 + Math.random() * 0.25, 0.18, 0.7, 0.45, 0.1);
       }
-      // Its warning: a line on the floor to where it goes off. No blast ring (yusef 2026-12-05: "do not show the radius").
+      // Its warning: a thin line ahead of it, at its own height (on the floor it looked offset from the
+      // rocket, yusef 2026-12-06), to where it goes off. No blast ring (yusef 2026-12-05: "do not show the radius").
       const end = Math.min(r.left, rayToWorld(state.arena, x, z, r.dx, r.dz, r.left + back));
       const ex = x + r.dx * end, ez = z + r.dz * end;
-      v.line.position.set((x + ex) / 2, 0.04, (z + ez) / 2);
+      v.line.position.set((x + ex) / 2, FLY_Y, (z + ez) / 2);
       v.line.rotation.y = -Math.atan2(r.dz, r.dx);
-      v.line.scale.set(Math.max(0.01, end), 1, 0.12);
+      v.line.scale.set(Math.max(0.01, end), 1, 0.06);
       v.ring.visible = false;
     }
     for (const id of [...this.views.keys()]) if (!live.has(id)) this.remove(id);

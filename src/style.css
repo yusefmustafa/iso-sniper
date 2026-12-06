@@ -60,6 +60,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .streak-hud canvas { position: absolute; left: -16px; top: -16px; }
 .touchscreen .streak-hud span { font-size: 15px; }
 .touchscreen .streak-hud[data-tier='3'] span { font-size: 17px; }
+/* Readability (yusef 2026-12-06 "hot streak is still hard to see", picked by tier in streakHud.ts): C heavy black outline for AMPED UP! / STORM SURGING!, D white letters with a blue edge for IN THE STATIC!. */
+.streak-hud[data-style='c'] span, .streak-hud[data-style='c'][data-tier] span { font-size: calc(24px * var(--hs, 1)); text-shadow: 2px 0px 0 #000, -2px 0px 0 #000, 0px 2px 0 #000, 0px -2px 0 #000, 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 4px 0 rgba(0,0,0,0.55); }
+.streak-hud[data-style='d'] span, .streak-hud[data-style='d'][data-tier] span { color: #fff; text-shadow: 2px 0px 0 var(--c), -2px 0px 0 var(--c), 0px 2px 0 var(--c), 0px -2px 0 var(--c), 2px 2px 0 var(--c), -2px 2px 0 var(--c), 2px -2px 0 var(--c), -2px -2px 0 var(--c), 0 3px 0 #000, 0 0 12px var(--c); }
+.touchscreen .streak-hud[data-style='c'] span, .touchscreen .streak-hud[data-style='c'][data-tier] span { font-size: 18px; }
 .streak-hud .st-win { position: relative; }
 .streak-hud { transition: opacity 0.35s ease, transform 0.35s ease; }
 .streak-hud.leaving { opacity: 0; transform: translateX(-50%) translateY(-8px); }
@@ -92,6 +96,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
   40% { opacity: 1; transform: translateX(var(--t2)); } 42% { opacity: 1; transform: translateX(calc(var(--t1) * -0.6)); } 44% { opacity: 0; transform: none; }
   71% { opacity: 1; transform: translateX(var(--t3)); } 73% { opacity: 1; transform: translateX(calc(var(--t2) * -0.7)); } 75% { opacity: 0; transform: none; } }
 .streak-hud[data-anim='off'] .st-tv { display: none; }
+/* Hard static (yusef 2026-12-06 "more aggressive and clear that it's a level up"): more, longer tears, and the tag slams in with a white flash. */
+.streak-hud[data-static='hard'] .st-win > span.tv { animation-name: st-tv-hide-hard; }
+.streak-hud[data-static='hard'] .st-win.reeling > span.tv { animation: st-reel-in 0.45s cubic-bezier(0.25, 1.35, 0.45, 1) both, st-tv-hide-hard 2s steps(1, end) both; }
+.streak-hud[data-static='hard'] .st-win.bump > span.tv { animation: st-bump 0.35s ease-out, st-tv-hide-hard 2s steps(1, end) both; }
+.streak-hud[data-static='hard'] .st-tv > span { animation-name: st-tv-row-hard; }
+.streak-hud[data-static='hard'] .st-win.slam { animation: st-slam 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes st-slam { 0% { transform: scale(1.9); filter: brightness(3.5); } 35% { transform: scale(0.92); filter: brightness(1.8); } 100% { transform: none; filter: none; } }
+@keyframes st-tv-hide-hard { 0% { opacity: 0; } 20% { opacity: 1; } 34% { opacity: 0; } 40% { opacity: 1; } 58% { opacity: 0; } 63% { opacity: 1; } 80% { opacity: 0; } 84% { opacity: 1; } }
+@keyframes st-tv-row-hard {
+  0% { opacity: 1; transform: translateX(var(--t1)); } 2% { opacity: 1; transform: translateX(calc(var(--t2) * -1)); }
+  4% { opacity: 1; transform: translateX(var(--t3)); } 6% { opacity: 1; transform: translateX(calc(var(--t1) * -1.4)); }
+  8% { opacity: 1; transform: translateX(var(--t2)); } 10% { opacity: 1; transform: translateX(calc(var(--t3) * -0.8)); }
+  12% { opacity: 1; transform: translateX(calc(var(--t1) * 1.6)); } 14% { opacity: 1; transform: translateX(calc(var(--t2) * 0.6)); }
+  16% { opacity: 1; transform: translateX(calc(var(--t3) * -0.5)); } 18% { opacity: 1; transform: translateX(calc(var(--t1) * 0.3)); } 20% { opacity: 0; transform: none; }
+  34% { opacity: 1; transform: translateX(var(--t3)); } 36% { opacity: 1; transform: translateX(calc(var(--t1) * -1.2)); } 38% { opacity: 1; transform: translateX(var(--t2)); } 40% { opacity: 0; transform: none; }
+  58% { opacity: 1; transform: translateX(calc(var(--t2) * -1)); } 60% { opacity: 1; transform: translateX(var(--t3)); } 63% { opacity: 0; transform: none; }
+  80% { opacity: 1; transform: translateX(var(--t1)); } 82% { opacity: 1; transform: translateX(calc(var(--t3) * -0.6)); } 84% { opacity: 0; transform: none; } }
 /* Rising arrows: chevrons keep floating up out of the tag. */
 .streak-hud .st-chev-rise { bottom: 70%; width: calc(14px * var(--hs, 1)); height: calc(9px * var(--hs, 1)); margin-left: -7px; animation: st-rise 0.9s ease-out both; }
 @keyframes st-rise { 0% { transform: translateY(6px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-30px); opacity: 0; } }
@@ -906,13 +927,13 @@ body.touchscreen .scope-hint { display: none; }
 .sandbox .cam-tune .presets button.on { background: var(--red); color: #fff; border-color: var(--red); }
 .sandbox .cam-tune .seg-row { flex-wrap: wrap; }
 
-/* Practice: the map picker at the top of the sandbox panel. */
-.sandbox .map-row { cursor: default; }
-.sandbox .map-row:hover { background: none; }
-.sandbox .map-pick { display: flex; align-items: center; margin-left: auto; gap: 2px; border: 1px solid rgba(255,255,255,0.14); border-radius: 6px; overflow: hidden; }
-.sandbox .map-pick b { min-width: 92px; text-align: center; font-size: 12px; padding: 0 4px; white-space: nowrap; }
-.sandbox .map-pick button { padding: 3px 9px; border: 0; background: none; color: var(--quiet); font-size: 14px; line-height: 1; }
-.sandbox .map-pick button:hover { background: rgba(255,255,255,0.08); color: #fff; }
+/* Practice: the map button at the top of the sandbox panel; it opens the map grid (yusef 2026-12-06). */
+.sandbox .map-row { padding: 5px 8px; }
+.sandbox .map-pick { display: flex; align-items: center; gap: 7px; margin-left: auto; min-width: 0; }
+.sandbox .map-pick img { width: 40px; height: 22px; object-fit: cover; border-radius: 3px; flex: none; }
+.sandbox .map-pick b { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sandbox .map-pick i { font-style: normal; color: var(--quiet); font-size: 10px; }
+.sandbox .map-row:hover .map-pick i { color: #fff; }
 
 /* ---------------------------------------------------------------- Blitz series results (2026-11-30) */
 .results .card.series { width: min(560px, 100%); }

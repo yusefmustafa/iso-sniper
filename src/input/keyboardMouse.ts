@@ -108,8 +108,9 @@ export class KeyboardMouse implements InputDevice {
   poll(playerPos: { x: number; z: number }): Command {
     const c = emptyCommand();
     const k = (code: string) => this.keys.has(code);
-    const sx = (k('KeyD') ? 1 : 0) - (k('KeyA') ? 1 : 0);
-    const sy = (k('KeyW') ? 1 : 0) - (k('KeyS') ? 1 : 0);
+    // Arrow keys move too (a handheld's controls in "desktop" mode send them from the D-pad).
+    const sx = (k('KeyD') || k('ArrowRight') ? 1 : 0) - (k('KeyA') || k('ArrowLeft') ? 1 : 0);
+    const sy = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
     const len = Math.hypot(sx, sy) || 1;
     const d = screenToWorldDir(sx / len, sy / len);
     c.moveX = d.x; c.moveZ = d.z;

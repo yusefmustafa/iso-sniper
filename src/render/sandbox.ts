@@ -1,6 +1,7 @@
 import { escapeHtml } from '../net/names';
 import { DEFAULT_CAM, type CamTune } from './camTune';
 import { DEV_TOOLS } from '../devTools';
+import { mapThumb } from './hud';
 
 /** 'patrol' is the tutorial's: back and forth along a fixed line, whatever you do (not in the panel's cycle). */
 export type DummyMode = 'still' | 'strafe' | 'shoot' | 'both' | 'patrol';
@@ -11,6 +12,7 @@ export const SPEEDS = [1, 0.5, 0.25];
 export interface SandboxView {
   targets: { label: string; color: number; bot: boolean; mode: DummyMode; down: boolean }[];
   map: string; // the map's name
+  mapId: string;
   full: boolean;
   youTakeDamage: boolean;
   targetsTakeDamage: boolean;
@@ -131,7 +133,7 @@ export class SandboxPanel {
       : '<p class="empty">Nothing to shoot. Spawn a dummy or a bot.</p>';
     this.body.innerHTML = `
       <button class="head" data-a="collapse"><b>FIRING RANGE</b><span class="hint">${view.free ? 'Click the game' : `${k('Tab')} to click`}</span>${k('H')}</button>
-      <div class="row map-row"><span>Map</span><div class="map-pick"><button data-a="map:prev" aria-label="Previous map">‹</button><b>${escapeHtml(view.map)}</b><button data-a="map:next" aria-label="Next map">›</button></div></div>
+      <button class="row map-row" data-a="map:open" aria-haspopup="dialog" title="Choose the map"><span>Map</span><span class="map-pick"><img src="${mapThumb(view.mapId)}" alt="" draggable="false" onerror="this.style.visibility='hidden'" /><b>${escapeHtml(view.map)}</b><i aria-hidden="true">▾</i></span></button>
       <div class="grid2">
         <button class="big" data-a="dummy" ${view.full ? 'disabled' : ''}>+ Dummy ${k('1')}</button>
         <button class="big" data-a="bot" ${view.full ? 'disabled' : ''}>+ Bot ${k('2')}</button>

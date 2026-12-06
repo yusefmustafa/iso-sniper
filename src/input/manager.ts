@@ -40,13 +40,18 @@ export class InputManager {
     return this.devices.some((d) => d.startPressed());
   }
 
-  command(position: { x: number; z: number }): Command {
+  /** Whichever device was just used (a press, a stick pushed out, a tap) becomes the active one. */
+  pickActive() {
     for (const d of this.devices) if (d !== this.active && d.anyPressed()) {
       // The old device lets go of whatever it held: a shot it had queued must not fire later, the next time it
       // is used (touch: lift SHOOT just after a key press, and the next tap seconds later fired it).
       (this.active as { releaseAll?: () => void }).releaseAll?.();
       this.active = d;
     }
+  }
+
+  command(position: { x: number; z: number }): Command {
+    this.pickActive();
     const c = this.active.poll(position);
     c.start = this.anyStart();
     return c;
