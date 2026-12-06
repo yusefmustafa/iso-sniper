@@ -210,8 +210,9 @@ export class RocketFx {
 
   /** The rocket went off at (x, z), flying along (dx, dz). */
   blast(x: number, z: number, dx: number, dz: number, arena: Arena) {
-    let y = 0;
-    for (const b of arena.boxes) if (Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - b.z) <= b.d / 2) y = Math.max(y, b.h);
+    // Always on the ground (yusef 2026-12-06: a blast against cover was sitting on top of it).
+    const y = 0;
+    void arena;
     const R = config.rocketRadius;
     const lite = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches; // phones: fewer bits
     // 1. The instant: a white-hot flash ball and a light pillar shooting up into the sky.

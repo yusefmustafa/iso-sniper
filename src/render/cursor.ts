@@ -308,7 +308,8 @@ export class AimCursor {
       if (!src || p.dummy || p.hp <= 0) return;
       // Grenade Launcher: no crosshair, a landing marker on the floor instead.
       // Launcher: kneeling with Aim shows the rocket's path; standing, hip fire is a normal shot (normal crosshair).
-      if (p.rocketShots > 0 && p.stance === 'kneel') { this.drawRocketPath(state, p, i, positions[i], toScreen); return; }
+      // (the crosshair still draws on top: it shows exactly where the mouse is aiming)
+      if (p.rocketShots > 0 && p.stance === 'kneel') this.drawRocketPath(state, p, i, positions[i], toScreen);
       if (p.grenadeShots > 0) { this.drawGrenadeAim(state, p, i, positions[i], src, toScreen, toWorld); return; }
       // A charged Rail Gun: cover doesn't cut the cone.
       const railshot = (p.railshotShots > 0 || p.fpsrailShots > 0) && isCharged(p, config); // only the charged Rail Shot is super

@@ -125,7 +125,7 @@ export const config = {
   rocketShoulderTime: 0.3, // the kneel and shoulder before a rocket can leave (any press waits for it)
   rocketBoltTime: 0.7, // reload between the two rockets
   rocketKnockback: 3.2, // meters a survivor (Shield, respawn protection) is thrown
-  rocketBreaks: 1, // 1 = a blast destroys every piece of cover it reaches for the rest of the game (not walls or set pieces, sim/cover.ts), 0 = cover is indestructible
+  rocketBreaks: 0, // off (yusef 2026-12-06: "don't destroy assets anymore"). 1 = a blast destroys every piece of cover it reaches for the rest of the game (not walls or set pieces, sim/cover.ts)
   rocketCoverBack: 8, // Practice only: seconds until blown-up cover comes back
   rocketShoveRange: 3.5, // past the kill ring, this many more meters of blast throw enemies back (yusef 2026-12-05: "knock back enemies")
   rocketShove: 4.5, // meters someone right at the kill ring's edge is thrown, fading to a third of it at the far edge
