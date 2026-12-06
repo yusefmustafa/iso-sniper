@@ -62,6 +62,7 @@ export class StreakHud {
     this.color = color;
     this.el.style.setProperty('--c', color);
     this.el.dataset.tier = String(tier);
+    this.el.dataset.style = settings.streakTagStyle ?? 'a';
     // Only a level up shows it, briefly (yusef 2026-12-04: don't keep the status on the player).
     this.show(up && tier > 0);
     if (up) this.shownUntil = performance.now() + SHOW_MS;
@@ -90,13 +91,16 @@ export class StreakHud {
       r.textContent = word;
       const top = (k / ROWS) * 100, bot = 100 - ((k + 1) / ROWS) * 100;
       r.style.clipPath = `inset(${top.toFixed(1)}% -60px ${bot.toFixed(1)}% -60px)`;
-      const step = (k - (ROWS - 1) / 2) * 3.2; // centred on the middle row
+      const hard = settings.streakTagStatic !== 'normal';
+      const step = (k - (ROWS - 1) / 2) * (hard ? 6 : 3.2) + (hard ? (Math.random() * 2 - 1) * 2 : 0); // centred on the middle row
       r.style.setProperty('--t1', `${step.toFixed(1)}px`); r.style.setProperty('--t2', `${(-step * 1.6).toFixed(1)}px`); r.style.setProperty('--t3', `${(step * 2.2).toFixed(1)}px`);
       tv.append(r);
     }
     tv.lastChild?.addEventListener('animationend', () => tv.remove());
     this.win.append(tv);
     this.replay(this.text, 'tv');
+    this.el.dataset.static = settings.streakTagStatic ?? 'normal';
+    if (this.el.dataset.static === 'hard') this.replay(this.win, 'slam');
   }
 
   /** Restart a CSS animation class on an element. */
