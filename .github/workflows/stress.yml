@@ -36,7 +36,7 @@ permissions:
 
 jobs:
   play:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stress]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stress]') || contains(github.event.head_commit.message, '[stress4]')
     # Pinned Linux images: ubuntu-latest (26.04) has no Playwright 1.55 browser build.
     strategy:
       fail-fast: false
