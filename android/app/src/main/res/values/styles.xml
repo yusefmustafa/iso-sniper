@@ -13,6 +13,8 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- Game black behind the web view (older WebViews leave a strip by the camera cutout). -->
+        <item name="android:windowBackground">@android:color/black</item>
     </style>
 
 

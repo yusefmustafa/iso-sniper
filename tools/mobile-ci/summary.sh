@@ -8,6 +8,8 @@ platform="$1"; log="$2"
   echo
   lines=$(grep -o 'SNIPEFIGHT_APPLOG.*' "$log" || true)
   if [ -z "$lines" ]; then echo "No app log lines (the game page never reported in)."; else
+    echo "Web view checks:"; echo; echo '```'; echo "$lines" | grep -E 'APPLOG (env|check)'; echo '```'; echo
+    lines=$(echo "$lines" | grep -vE 'APPLOG (env|check)')
     echo "Every 5 s from inside the app (fps = frames per second in the web view; peers = WebRTC connections):"
     echo; echo '```'; echo "$lines" | tail -40; echo '```'
     if echo "$lines" | grep -q 'mode=online'; then echo; echo "**Online match reached: the app joined the bot's room over WebRTC and played.**"; fi
