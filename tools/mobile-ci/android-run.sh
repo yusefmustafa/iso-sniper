@@ -10,6 +10,7 @@ PKG=com.snipefight.app
 # launcher behind the game) off the screenshots.
 adb shell settings put global hide_error_dialogs 1 || true
 adb shell settings put global anr_show_background 0 || true
+adb shell settings put secure immersive_mode_confirmations confirmed || true # the one-time "Viewing full screen" tip
 shot() { adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; sleep 1; adb exec-out screencap -p > "$OUT/android-$1.png"; echo "screenshot $1"; }
 
 adb install -r "$APK"
@@ -26,8 +27,13 @@ sleep 14; shot 2-menu
 # 2) Join the bot's room through a deep link, as a player named Tester, with the in-app log on.
 bash tools/mobile-ci/host-bot.sh
 sleep 5
-adb shell am start -W -a android.intent.action.VIEW -d "'snipefight://join/$ROOM?autojoin=Tester&applog'" "$PKG"
-sleep 20; shot 3-joined
+# (attract=off: no menu reel behind the lobby; the emulator draws WebGL in software and is slow.)
+join() { adb shell am start -W -a android.intent.action.VIEW -d "'snipefight://join/$ROOM?autojoin=Tester&applog&attract=off&try=$1'" "$PKG"; }
+join 1
+# The software-drawn emulator is slow enough that finding the host can time out: try once more.
+for _ in $(seq 1 12); do grep -q 'SNIPEFIGHT_APPLOG.*peers=1' "$OUT/android-logcat.txt" && break; sleep 5; done
+grep -q 'SNIPEFIGHT_APPLOG.*peers=1' "$OUT/android-logcat.txt" || { echo "no connection yet, joining again"; join 2; sleep 30; }
+shot 3-joined
 sleep 25; shot 4-match
 sleep 25; shot 5-match-later
 sleep 10
