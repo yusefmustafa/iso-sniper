@@ -1339,7 +1339,39 @@ export class Hud {
 }
 
 /** A map's small picture for the Next map button and the map list (public/maps/, made by tools/map-thumbs.cjs). */
-export const mapThumb = (id: string) => `${import.meta.env.BASE_URL}maps/${id}.jpg`;
+export const mapThumb = (id: string) => `${import.meta.env.BASE_URL}maps/${id === 'yard' ? 'range' : id}.jpg`; // Practice's Firing Range ('yard') looks like the match one
+/**
+ * A map picker on its own (Practice's map button, yusef 2026-12-06): the same thumbnail grid as the room's,
+ * in a modal over everything. Picking a map closes it and calls onPick; Esc, ✕ or a tap outside just closes.
+ */
+export function openMapGrid(ids: readonly string[], current: string, onPick: (id: string) => void, onClose?: () => void) {
+  document.querySelector('.map-picker.standalone')?.remove();
+  const box = document.createElement('div');
+  box.className = 'map-picker standalone';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-label', 'Choose the map');
+  box.innerHTML = `<div class="sheet"><div class="map-picker-head"><p class="title">Map</p>
+    <button class="map-picker-x" data-close aria-label="Close">✕</button></div>
+    <div class="map-grid" role="radiogroup" aria-label="Maps">${ids.map((id) =>
+      `<button data-map="${id}" role="radio" aria-checked="${id === current}">${mapTile(id)}<span>${escapeHtml(mapName(id))}</span></button>`).join('')}</div></div>`;
+  const close = () => { if (!box.isConnected) return; box.remove(); document.removeEventListener('keydown', onKey, true); onClose?.(); };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  box.addEventListener('click', (e) => { if (e.target === box) close(); });
+  // Clicks here must not reach the game (no shot, no mouse capture).
+  for (const ev of ['mousedown', 'pointerdown', 'touchstart'] as const) box.addEventListener(ev, (e) => e.stopPropagation());
+  box.querySelector('[data-close]')!.addEventListener('click', close);
+  box.querySelectorAll<HTMLButtonElement>('button[data-map]').forEach((b) => b.addEventListener('click', () => {
+    close();
+    if (b.dataset.map !== current) onPick(b.dataset.map!);
+  }));
+  document.body.append(box);
+  const cur = box.querySelector<HTMLButtonElement>('[aria-checked="true"]');
+  cur?.focus({ preventScroll: true });
+  cur?.scrollIntoView({ block: 'nearest' });
+  return close;
+}
 /** A map's picture for the pickers; Random gets a big red question mark instead. */
 function mapTile(id: string, cls = '') {
   return id === 'random' ? `<i class="map-tile random ${cls}" aria-hidden="true">?</i>`
