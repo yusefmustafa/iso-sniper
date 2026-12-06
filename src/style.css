@@ -1155,13 +1155,6 @@ body.attract:not(.playing) .attract-bg { display: block; }
 .attract-veil { position: absolute; inset: 0; z-index: 1000; background:
   radial-gradient(ellipse 75% 70% at 50% 50%, transparent 35%, rgba(5,5,6, 0.72) 100%),
   linear-gradient(rgba(8,8,9, 0.14), rgba(8,8,9, 0.14)); }
-.attract-caption { position: absolute; z-index: 1001; right: 20px; bottom: 16px; /* bottom-left is the volume control */
-  font: 700 12px/1 var(--tac-font); letter-spacing: 0.22em; text-transform: uppercase; color: rgba(244,244,244, 0.42);
-  opacity: 0; transition: opacity 0.8s ease 0.4s; }
-.attract-caption::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%;
-  background: var(--red); vertical-align: 1px; box-shadow: 0 0 6px var(--red); }
-.attract-caption.on { opacity: 1; }
-@media (max-width: 900px), (max-height: 500px) { .attract-caption { display: none; } }
 
 /* Music volume: bottom-left corner of the menus and the results card (not during play). */
 .vol-widget { position: fixed; left: 14px; bottom: 14px; z-index: 1002; display: none; align-items: center; gap: 6px;
