@@ -1,4 +1,6 @@
 import { config } from '../config';
+import { BossHud } from './bossHud';
+import { bossFight } from '../sim/beast';
 import { settings } from '../settings';
 import type { LobbySlot } from '../net/lobby';
 import { MAPS } from '../sim/arena';
@@ -177,7 +179,7 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** Uses left of each power-up a player holds. */
 const held = (p: PlayerState): Record<PowerupKind, number> => ({
-  phase: p.phaseCharges, railshot: p.railshotShots, grenade: p.grenadeShots, ricochet: p.ricochetShots, tripwire: p.tripwireShots, shield: p.shield, fpsrail: p.fpsrailShots,
+  phase: p.phaseCharges, railshot: p.railshotShots, grenade: p.grenadeShots, ricochet: p.ricochetShots, tripwire: p.tripwireShots, shield: p.shield, fpsrail: p.fpsrailShots, rocket: p.rocketShots,
 });
 /** A row of pips: filled for uses left, hollow for used. */
 const usePips = (left: number, max: number) => Array.from({ length: Math.max(max, left) }, (_, i) => `<i data-on="${i < left}"></i>`).join('');
@@ -253,6 +255,7 @@ export class Hud {
   private colorCtx: { current: number; skin: string; taken: number[]; stageIndex: number; on: On } | null = null;
   /** The map picker: a modal of map thumbnails for the room's (first) map (yusef 2026-12-04). */
   private mapPicker: HTMLElement;
+  readonly boss: BossHud; // the Experiment's banner and health bar
 
   constructor(parent: HTMLElement) {
     if (isTouchDevice()) this.scheme = 'touch';
@@ -264,6 +267,7 @@ export class Hud {
     this.score = el('div', 'score', this.root);
     this.banner = el('div', 'banner', this.root);
     this.sub = el('div', 'banner-sub', this.root);
+    this.boss = new BossHud(this.root);
     this.waitNote = el('div', 'wait-note', this.root);
     this.lobbyWrap = el('div', 'lobby-wrap', this.root);
     this.join = el('div', 'join', this.lobbyWrap);
@@ -307,7 +311,7 @@ export class Hud {
       el('div', 'buffs', t);
       const pop = el('div', 'pu-pop', t);
       this.pops.push(pop);
-      this.streaks.push(new StreakHud(t)); // "AMPED UP!" etc. over their head while hot
+      this.streaks.push(new StreakHud(t)); // "Amped Up!" etc. over their head while hot
       // Done once it has played: a tag hidden while you're dead would replay it on respawn.
       pop.addEventListener('animationend', (e) => { if (e.target === pop) pop.classList.remove('go'); });
       this.tags.push(t);
@@ -378,13 +382,9 @@ export class Hud {
         if (!s) return '';
         const you = i === view.local ? ' <em>(you)</em>' : '';
         const level = s.bot ? ` <em>${s.bot}</em>` : '';
-        // A checkmark on the left says who is ready at a glance; the host and bots always are.
-        const ready = !!s.name && (i === 0 || !!s.bot || (s.linked && s.ready));
-        const check = !s.name || !s.linked ? 'wait' : ready ? 'on' : 'off';
-        const mark = `<span class="check" data-state="${check}" aria-hidden="true">${ready ? '✓' : ''}</span>`;
+        // No ready-up (yusef 2026-12-05): a seat only says when someone is still on the way in.
         const role = i === 0 ? '<em class="role">host</em>' : s.bot ? '<em class="role">bot</em>' : '';
-        const state = !s.name ? '<span class="wait">joining…</span>' : !s.linked ? '<span class="wait">connecting…</span>'
-          : ready ? '<span class="ready">READY</span>' : '<span class="notready">NOT READY</span>';
+        const state = !s.name ? '<span class="wait">joining…</span>' : !s.linked ? '<span class="wait">connecting…</span>' : '';
         const remove = view.isHost && s.bot ? `<button class="x" data-id="removebot" data-slot="${i}" title="Remove bot" aria-label="Remove bot">✕</button>` : '';
         // Teams on: a team column on every seat (yusef 2026-12-02). Scroll through Red, Blue and Green
         // with the arrows (or a tap on the name). The host can move anyone, everyone else themselves.
@@ -399,7 +399,7 @@ export class Hud {
           ? avatar(view.photos[i] ?? null, s.name || view.name, 'pick', 'data-id="pickphoto" role="button" tabindex="0" title="Change your photo"')
           : avatar(view.photos[i] ?? null, s.bot ? 'Bot' : s.name || '?');
         // A team row is tight: the bot's level makes way for the team chip.
-        return `<div class="slot${i === view.local ? ' mine' : ''}${ready ? ' is-ready' : ''}${teams ? ' teamed' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${mark}${face}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${teams ? '' : level}${chip}${state}${remove}</div>`;
+        return `<div class="slot${i === view.local ? ' mine' : ''}${teams ? ' teamed' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${face}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${teams ? '' : level}${chip}${state}${remove}</div>`;
       };
       const me = view.local !== null ? view.slots[view.local] : null;
       let actions = '';
@@ -408,29 +408,29 @@ export class Hud {
       } else if (view.nameTaken) {
         actions = `<p class="hint warn">Someone in this match already uses that name. Pick another.</p>${nameBox(view.name, 'rename', 'Use this name')}`;
       } else if (view.isHost) {
-        // The host is always ready and starts the match; guests ready up.
-        const waiting = view.slots.filter((s, i) => s && i > 0 && !s.bot && (!s.ready || !s.linked)).length;
+        // No ready-up: the host starts whenever they like. Start only waits for anyone still joining or connecting.
+        const coming = view.slots.filter((s, i) => s && i > 0 && !s.bot && (!s.name || !s.linked)).length;
         actions = `<button data-id="start" class="primary start" ${view.canStart ? '' : 'disabled'}>Start match</button>`;
-        actions += `<p class="hint">${filled < 2 ? 'Send the code or link to up to five friends.'
-          : waiting ? `${filled - waiting} of ${filled} ready. Waiting for ${waiting === 1 ? 'a player' : `${waiting} players`}…`
+        const hint = filled < 2 ? 'Send the code or link to up to five friends.'
+          : coming ? `Waiting for ${coming === 1 ? 'a player' : `${coming} players`} to connect…`
           // (Teams on with everyone on one team: Start stays off, so say why.)
-          : !view.canStart && view.rules.teams ? 'Put someone on another team to start.' : 'Everyone is ready. Start when you like.'}</p>`;
-
+          : !view.canStart && view.rules.teams ? 'Put someone on another team to start.' : '';
+        if (hint) actions += `<p class="hint">${hint}</p>`;
       } else if (me) {
-        actions = btn('ready', me.ready ? 'Not ready' : 'Ready', !me.ready);
-        actions += `<p class="hint">${me.ready ? 'Waiting for the host to start…' : 'Ready up, then the host starts the match.'}</p>`;
+        actions = '<p class="hint">Waiting for the host to start…</p>';
       }
       const open = MAX_PLAYERS - filled;
       // Inviting, in one block at the top: the code to read out, then the link itself with its Copy button in one row.
       // The link is a read-only box (scrolls sideways when long; a tap selects all of it so it can be copied by hand).
       const shown = view.link ? view.link.replace(/^https?:\/\//, '') : '';
+      // The player count sits at the top: on the join code's row, or on its own when the room is full (no invite box).
+      const count = `<span class="player-count">${filled}/${MAX_PLAYERS} players</span>`;
       const invite = view.code && open > 0 ? `<div class="invite-box"><div class="code-row"><p class="eyebrow">Join code</p>
-          <p class="join-code">${escapeHtml(formatCode(view.code))}</p></div>
+          <p class="join-code">${escapeHtml(formatCode(view.code))}</p>${count}</div>
           ${view.link ? `<div class="link-row"><input class="link-url" readonly value="${escapeHtml(shown)}" aria-label="Invite link" spellcheck="false" />
-          ${btn('copy', view.copied ? 'Copied ✓' : this.shareLabel, true)}</div>` : ''}</div>` : '';
-      // Open seats fold into one row; the host can fill one with a bot from there.
-      const openRow = open > 0 ? `<div class="slot open-row"><span>${open === 1 ? '1 open seat' : `${open} open seats`}</span>
-          ${view.isHost && view.hostFound ? '<button class="addbot" data-id="addbot">+ Add a bot</button>' : ''}</div>` : '';
+          ${btn('copy', view.copied ? 'Copied ✓' : this.shareLabel, true)}</div>` : ''}</div>` : `<p class="count-row">${count}</p>`;
+      // Under the seats: just the host's Add a bot button while there's room (no row around it).
+      const openRow = open > 0 && view.isHost && view.hostFound ? '<div class="addbot-row"><button class="addbot" data-id="addbot">+ Add a bot</button></div>' : '';
       // The lineup: everyone's character, with their name under it; yours has the color button.
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
       const cols = seated.map(({ s, i }) => `<div class="col" style="--c:${view.rules.teams ? teamHex(s.team ?? 0) : hex(PALETTE[s.color]?.hex ?? 0xffffff)}">
@@ -1113,6 +1113,7 @@ export class Hud {
     this.bannerUntil = 0;
     this.banner.style.opacity = this.sub.style.opacity = '0';
     this.banner.classList.remove('pop');
+    this.boss.update(null, false);
     this.waitKey = '';
     this.waitNote.textContent = '';
     this.waitNote.style.opacity = '0';
@@ -1133,9 +1134,11 @@ export class Hud {
     this.score.style.display = 'flex';
   }
 
-  flash(text: string, sub = '', seconds = 1.2, now = performance.now()) {
+  /** A big centred message (`subAbove`: the small line goes over it, as a lead-in: "The fight continues in" / 3). */
+  flash(text: string, sub = '', seconds = 1.2, now = performance.now(), subAbove = false) {
     this.banner.textContent = text;
     this.sub.textContent = sub;
+    this.sub.classList.toggle('above', subAbove);
     this.banner.classList.remove('pop'); void this.banner.offsetWidth; this.banner.classList.add('pop');
     this.bannerUntil = now + seconds * 1000;
   }
@@ -1144,6 +1147,7 @@ export class Hud {
     const now = performance.now();
     const visible = now < this.bannerUntil;
     this.banner.style.opacity = this.sub.style.opacity = visible ? '1' : '0';
+    this.boss.update(state, true);
     // Someone else's phone is still in portrait (yours shows the turn-sideways card instead).
     const others = state.phase === 'countdown' ? state.players.filter((p) => state.waiting & (1 << p.id) && p.id !== me) : [];
     const wait = others.length ? `Waiting for ${others.map((p) => labels[p.id] || 'a player').join(', ')}…` : '';
@@ -1165,7 +1169,7 @@ export class Hud {
     };
     const tally = (i: number) => (bz ? `<span class="kills">${state.score[i]}</span>${balls(i)}` : dots(state.score[i], PLAYER_COLORS[i]));
     const middle = bz
-      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : state.pool ? 'MOST POINTS' : state.series ? (state.phase === 'vote' ? 'MAP VOTE' : `GAME ${state.series.game + 1} · FIRST TO ${seriesWins(state.rules)}`) : 'MOST KILLS'}</small></div>`
+      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : bossFight(state) ? 'CLOCK PAUSED' : state.pool ? 'MOST POINTS' : state.series ? (state.phase === 'vote' ? 'MAP VOTE' : `GAME ${state.series.game + 1} · FIRST TO ${seriesWins(state.rules)}`) : 'MOST KILLS'}</small></div>`
       : '';
     let html: string;
     if (n === 2) {
@@ -1237,7 +1241,7 @@ export class Hud {
       }
     });
     this.lastHeld.length = n;
-    // Hot players wear their tier over their head ("AMPED UP!", "OVERCHARGED!", "STORM SURGER!").
+    // Hot players wear their tier over their head ("Amped Up!", "In the Static!", "Storm Surging!").
     this.streaks.forEach((s, i) => {
       const p = i < n ? state.players[i] : undefined;
       const tier = p && p.hp > 0 ? hotTier(p, config) : 0;

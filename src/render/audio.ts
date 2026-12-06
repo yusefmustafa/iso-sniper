@@ -2,6 +2,7 @@ import type { MoverSound, SimEvent } from '../sim/types';
 import { HOPS } from './mapVote';
 import { onAudioPrefs, sfxGain } from '../audioPrefs';
 import { HELI } from '../sim/maps';
+import { settings } from '../settings';
 
 const SFX_MASTER = 0.5;
 /** The Highrise helicopter's fall, in seconds (sim/maps.ts HELI.fall is in 60 Hz ticks). */
@@ -66,6 +67,21 @@ export function softClip(n = 2049, knee = 0.8, ceil = 0.98): Float32Array<ArrayB
   return c;
 }
 
+/**
+ * The Haunted Manor zombies' voices (yusef 2026-12-05: "actual arggghh sounds, not retro bit sounds").
+ * Real recorded vocals from artisticdude's "Zombies Sound Pack" (CC0), trimmed, levelled and cut to
+ * small mono MP3s: see src/assets/sfx/CREDITS.md. groan = shambling and climbing in, snarl = it raises
+ * its arms to swipe, death = it goes down.
+ */
+const ZOMBIE_VOICE_URLS = import.meta.glob('../assets/sfx/zombie/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+type VoiceKind = 'groan' | 'snarl' | 'death';
+/** Under the gunfire: a shot peaks near 1, these sit about 9-14 dB below it before distance falloff. */
+const VOICE_LEVEL: Record<VoiceKind, number> = { groan: 0.2, snarl: 0.3, death: 0.34 };
+/** A full hall of zombies is a few voices, not a wall of noise: at most this many at once... */
+const VOICES_AT_ONCE = 3;
+/** ...and at most this many of them idle groans (a snarl or a death always has room for itself). */
+const GROANS_AT_ONCE = 2;
+
 /** One sound's mix: where it is, how loud, and whether it's someone else's (a little darker). */
 interface Spot { pan: number; gain: number; theirs: boolean; offscreen: boolean }
 const CENTRE: Spot = { pan: 0, gain: 1, theirs: false, offscreen: false };
@@ -75,6 +91,11 @@ const VOICE_CAP = 4;
 const VOICE_WINDOW = 0.09;
 
 /** Sounds that are about the match, not a place in it: always centred, never capped. */
+/**
+ * Rail Gun charge-up cues keep one pitch every time (yusef 2026-12-05: the random ±5% made the charge sound
+ * higher or lower from one charge to the next, which read like it meant something).
+ */
+const STEADY_PITCH = new Set<SimEvent['type']>(['kneel', 'charged', 'railWindup']);
 const UI_SOUNDS = new Set<SimEvent['type']>(['countdown', 'clock', 'overtime', 'matchWon', 'roundWon', 'roundStart', 'eightTurn', 'eightGroups', 'eightWin', 'eightLive', 'mapPicked']);
 
 /**
@@ -94,6 +115,13 @@ export class Sfx {
   private out: AudioNode | null = null;
   private rate = 1;
   private recent = new Map<string, number[]>();
+  private voices: Record<VoiceKind, AudioBuffer[]> = { groan: [], snarl: [], death: [] };
+  private lastVoice: Record<VoiceKind, number> = { groan: -1, snarl: -1, death: -1 };
+  private voicesPlaying = 0;
+  private groansPlaying = 0;
+  /** Seconds until each zombie slot's next idle groan. */
+  private moanIn: number[] = [];
+  private lastMoan = -1;
 
   constructor() {
     onAudioPrefs(() => { if (this.ctx && this.master) this.master.gain.setTargetAtTime(SFX_MASTER * sfxGain(), this.ctx.currentTime, 0.03); });
@@ -134,6 +162,72 @@ export class Sfx {
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    void this.loadVoices(ctx);
+  }
+
+  /** Fetch and decode the zombie voices (about 115 KB in all), quietly: a sound that isn't in yet just isn't played. */
+  private async loadVoices(ctx: BaseAudioContext) {
+    if (typeof fetch === 'undefined') return;
+    await Promise.all(Object.entries(ZOMBIE_VOICE_URLS).sort(([a], [b]) => a.localeCompare(b)).map(async ([path, url]) => {
+      const kind = (path.match(/(groan|snarl|death)-\d+\.mp3$/)?.[1] ?? '') as VoiceKind | '';
+      if (!kind) return;
+      try {
+        const buf = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+        if (this.ctx === ctx) this.voices[kind].push(buf);
+      } catch { /* offline tools, a blocked fetch: the zombie just stays quiet */ }
+    }));
+  }
+
+  /**
+   * One zombie vocal into the current bus: a random take (never the same one twice running), pitched
+   * 0-12% down at random so a crowd doesn't sound like one zombie on a loop. False if there was no room.
+   */
+  private voice(kind: VoiceKind, delay = 0): boolean {
+    const { ctx } = this;
+    const out = this.out ?? this.master;
+    const takes = this.voices[kind];
+    if (!ctx || !out || takes.length === 0) return false;
+    if (this.voicesPlaying >= VOICES_AT_ONCE) return false;
+    if (kind === 'groan' && this.groansPlaying >= GROANS_AT_ONCE) return false;
+    let i = Math.floor(Math.random() * takes.length);
+    if (takes.length > 1 && i === this.lastVoice[kind]) i = (i + 1 + Math.floor(Math.random() * (takes.length - 1))) % takes.length;
+    this.lastVoice[kind] = i;
+    const src = ctx.createBufferSource();
+    src.buffer = takes[i];
+    src.playbackRate.value = 0.88 + Math.random() * 0.12;
+    const g = ctx.createGain();
+    g.gain.value = VOICE_LEVEL[kind];
+    src.connect(g).connect(out);
+    this.voicesPlaying++;
+    if (kind === 'groan') this.groansPlaying++;
+    src.onended = () => { this.voicesPlaying--; if (kind === 'groan') this.groansPlaying--; };
+    src.start(ctx.currentTime + delay);
+    return true;
+  }
+
+  /**
+   * The Manor's idle groans, called every frame (there's no sim event for "a zombie is shambling about").
+   * Each zombie that's up and walking groans every 3.5-8.5 s, placed where it is like any other map sound,
+   * with the caps above and at least 0.6 s between any two, so a full hall murmurs rather than roars.
+   * `dt` 0 (countdown, round over) holds the timers.
+   */
+  moans(zombies: readonly { on: number; phase: number; act: number; x: number; z: number }[], dt: number, view: AudioView) {
+    if (sfxGain() === 0 || !this.running || !this.ctx || this.voices.groan.length === 0) return;
+    const now = this.ctx.currentTime;
+    zombies.forEach((z, i) => {
+      if (!z.on || z.phase !== 1) { this.moanIn[i] = 0.8 + Math.random() * 3; return; }
+      this.moanIn[i] = (this.moanIn[i] ?? 1 + Math.random() * 3) - dt;
+      if (this.moanIn[i] > 0 || z.act !== 0 /* ZAct.Walk: a swipe has its own snarl */) return;
+      this.moanIn[i] = 3.5 + Math.random() * 5;
+      if (now - this.lastMoan < 0.6) { this.moanIn[i] = 0.6 + Math.random(); return; }
+      const pl = view.place(z.x, z.z);
+      this.out = this.bus({ pan: pl.pan, gain: pl.near, theirs: true, offscreen: pl.offscreen }, 1);
+      try {
+        if (this.voice('groan')) this.lastMoan = now;
+      } finally {
+        this.out = null;
+      }
+    });
   }
 
   /** A bus for one sound, placed in the mix. */
@@ -385,6 +479,30 @@ export class Sfx {
           this.tone({ freq: 247, dur: 0.22, gain: 0.06, type: 'square', delay: d });
         }
         break;
+      // The Old West tornado: a hand-cranked siren wailing up and down over a rising wind (the warning),
+      // a deep roar as it touches down that holds while it tears across, and the roar falling away as it lifts.
+      case 'tornadoWarn':
+        for (let i = 0; i < 3; i++) {
+          this.tone({ freq: 330, to: 880, dur: 0.8, gain: 0.07, type: 'sawtooth', delay: i * 1.6 });
+          this.tone({ freq: 880, to: 300, dur: 0.8, gain: 0.07, type: 'sawtooth', delay: i * 1.6 + 0.8 });
+        }
+        for (let i = 0; i < 5; i++) this.burst({ dur: 1.2, gain: 0.08 + i * 0.05, freq: 300 + i * 120, q: 0.6, type: 'bandpass', delay: i * 1 });
+        break;
+      case 'tornadoTouch':
+        this.tone({ freq: 60, to: 28, dur: 1.4, gain: 0.8, type: 'sine' });
+        this.burst({ dur: 0.9, gain: 0.6, freq: 260, q: 0.5, type: 'lowpass' });
+        for (let i = 0; i < 6; i++) {
+          this.burst({ dur: 1.1, gain: 0.32, freq: 160 + (i % 3) * 70, q: 0.5, type: 'lowpass', delay: 0.3 + i * 0.85 });
+          this.burst({ dur: 1, gain: 0.12, freq: 900 + (i % 2) * 400, q: 0.7, type: 'bandpass', delay: 0.5 + i * 0.85 });
+          this.tone({ freq: 38 + (i % 2) * 6, dur: 1.1, gain: 0.25, type: 'sine', delay: 0.3 + i * 0.85 });
+        }
+        for (let i = 0; i < 12; i++) this.burst({ dur: 0.05, gain: 0.18, freq: 600 + Math.random() * 900, q: 2, type: 'bandpass', delay: 0.6 + Math.random() * 4.4 }); // wood cracking
+        break;
+      case 'tornadoLift':
+        this.whoosh(1.4, 0.3);
+        this.burst({ dur: 2.4, gain: 0.25, freq: 200, q: 0.5, type: 'lowpass' });
+        this.tone({ freq: 45, to: 25, dur: 2.2, gain: 0.25, type: 'sine' });
+        break;
       case 'laserZap':
         this.tone({ freq: 2400, to: 300, dur: 0.18, gain: 0.25, type: 'sawtooth' });
         this.burst({ dur: 0.15, gain: 0.35, freq: 3000, q: 0.7, type: 'highpass' });
@@ -503,7 +621,7 @@ export class Sfx {
   /** Where an event happens, for placing it (null: it's about the match, play it centred). */
   private static where(e: SimEvent, view: AudioView): { x: number; z: number } | null {
     if (UI_SOUNDS.has(e.type)) return null;
-    if (e.type === 'shot' || e.type === 'grenade' || e.type === 'phase') return { x: e.fromX, z: e.fromZ };
+    if (e.type === 'shot' || e.type === 'grenade' || e.type === 'rocket' || e.type === 'phase') return { x: e.fromX, z: e.fromZ };
     if (e.type === 'tripwire') return { x: e.ax, z: e.az };
     if ('x' in e && 'z' in e) return { x: e.x, z: e.z };
     if ('player' in e) return view.pos(e.player);
@@ -524,17 +642,21 @@ export class Sfx {
     for (const e of events) {
       // Place it: panned to where it is on screen, quieter further away, other players' a bit darker.
       let spot = CENTRE;
-      const at = view ? Sfx.where(e, view) : null;
+      // The Experiment's death is the whole room's moment (every camera is on it): full volume, centred.
+      const bossDeath = e.type === 'beast' && e.what === 'die';
+      const at = view && !bossDeath ? Sfx.where(e, view) : null;
       if (view && at) {
         const pl = view.place(at.x, at.z);
         const who = Sfx.who(e);
         spot = { pan: pl.pan, gain: pl.near, theirs: who !== me, offscreen: pl.offscreen };
       }
-      if (!UI_SOUNDS.has(e.type) && this.capped(e.type)) continue;
+      // The voice cap counts each kind of map sound on its own ('beast' hit vs die), so a burst of hits on the
+      // Experiment can't swallow its death sound (2026-12-05: offline, the last shots used up the cap).
+      if (!UI_SOUNDS.has(e.type) && !bossDeath && this.capped('what' in e ? `${e.type}:${e.what}` : e.type)) continue;
       // A little variety: ±5% pitch and ±1.5 dB, so repeated shots aren't machine-identical.
-      this.rate = 1 + (Math.random() - 0.5) * 0.1;
+      this.rate = STEADY_PITCH.has(e.type) ? 1 : 1 + (Math.random() - 0.5) * 0.1;
       const vary = Math.pow(10, (Math.random() * 3 - 1.5) / 20);
-      this.out = this.bus(spot, UI_SOUNDS.has(e.type) ? 1 : vary);
+      this.out = this.bus(spot, UI_SOUNDS.has(e.type) || bossDeath ? 1 : vary);
       try {
         this.event(e, me, view);
       } finally {
@@ -737,6 +859,16 @@ export class Sfx {
           this.burst({ dur: 0.55, gain: 0.5, freq: 520, q: 0.5, type: 'lowpass', delay: 0.01 });
           this.burst({ dur: 0.9, gain: 0.07, freq: 2600, q: 0.6, type: 'bandpass', delay: 0.12 });
           // (No chimes on a kill or your own death: yusef, 2026-12-03. The boom is enough.)
+          // Your shot killed them: a heavy punch on top, centred, felt in the chest (2026-12-05, F2 'Kill sound').
+          // Only low thumps and noise, no pitch you could hum: it lands with the kill freeze, not as a jingle.
+          if (e.by === me && e.player !== me && settings.killSound !== 'old') {
+            this.centred(() => {
+              this.burst({ dur: 0.025, gain: 0.55, freq: 1800, q: 0.7, type: 'highpass' }); // the snap
+              this.tone({ freq: 120, to: 32, dur: 0.34, gain: 1, type: 'sine' }); // sub drop
+              this.burst({ dur: 0.16, gain: 0.85, freq: 420, q: 0.9, type: 'lowpass' }); // body slam
+              this.tone({ freq: 75, to: 42, dur: 0.11, gain: 0.3, type: 'square' }); // grit
+            });
+          }
           break;
         case 'ballHit':
           // Pool Brawl: a ball slams into someone.
@@ -861,20 +993,37 @@ export class Sfx {
           this.tone({ freq: 85, to: 28, dur: 0.55, gain: 1, type: 'sine' });
           this.burst({ dur: 0.7, gain: 0.55, freq: 420, q: 0.4, type: 'lowpass', delay: 0.01 });
           break;
+        case 'rocket':
+          // Launch: a hard backblast thump off the shoulder, then the motor's tearing hiss as it goes.
+          this.tone({ freq: 110, to: 42, dur: 0.22, gain: 0.95, type: 'sine' });
+          this.burst({ dur: 0.12, gain: 0.8, freq: 900, q: 0.5, type: 'lowpass' });
+          this.burst({ dur: 0.05, gain: 0.45, freq: 3000, q: 0.7, type: 'highpass' });
+          this.whoosh(0.55, 0.5);
+          break;
+        case 'rocketBlast':
+          // It goes off: a split-second crack, a huge sub drop, a long rolling roar, then debris
+          // rattling down (no tones on top: it's all noise and sub).
+          this.burst({ dur: 0.08, gain: 1, freq: 2200, q: 0.5, type: 'highpass' });
+          this.tone({ freq: 72, to: 20, dur: 1.3, gain: 1, type: 'sine' });
+          this.tone({ freq: 140, to: 40, dur: 0.35, gain: 0.6, type: 'triangle' });
+          this.burst({ dur: 1.4, gain: 0.85, freq: 380, q: 0.35, type: 'lowpass', delay: 0.01 });
+          this.burst({ dur: 0.9, gain: 0.4, freq: 160, q: 0.5, type: 'lowpass', delay: 0.25 });
+          for (let i = 0; i < 6; i++) this.burst({ dur: 0.04 + Math.random() * 0.04, gain: 0.16, freq: 1200 + Math.random() * 1800, q: 2, type: 'bandpass', delay: 0.35 + i * 0.09 + Math.random() * 0.06 });
+          break;
         case 'zombie':
-          // The Mansion's zombies: splintering boards, groans, a wet swipe, a thud.
+          // The Manor's zombies: splintering boards, real recorded groans and snarls (see voice()), a swipe, a thud.
           if (e.what === 'climb') {
             this.burst({ dur: 0.18, gain: 0.5, freq: 1200, q: 0.8, type: 'bandpass' }); // a board gives
-            this.tone({ freq: 110, to: 80, dur: 0.9, gain: 0.18, type: 'sawtooth', delay: 0.15 }); // a groan
+            this.voice('groan', 0.15); // and it groans its way over the sill
           } else if (e.what === 'claw') {
-            this.tone({ freq: 140, to: 95, dur: 0.5, gain: 0.2, type: 'sawtooth' });
+            this.voice('snarl'); // arms up: the tell before the swipe
           } else if (e.what === 'swipe') {
             this.burst({ dur: 0.14, gain: 0.35, freq: 1500, q: 0.8, type: 'bandpass' });
           } else if (e.what === 'hit') {
             this.burst({ dur: 0.08, gain: 0.35, freq: 600, q: 1, type: 'lowpass' });
           } else if (e.what === 'die') {
-            this.tone({ freq: 90, to: 50, dur: 0.6, gain: 0.25, type: 'sawtooth' });
-            this.burst({ dur: 0.3, gain: 0.4, freq: 300, q: 0.6, type: 'lowpass', delay: 0.25 }); // hits the floor
+            this.voice('death');
+            this.burst({ dur: 0.3, gain: 0.4, freq: 300, q: 0.6, type: 'lowpass', delay: 0.3 }); // hits the floor
           }
           break;
         case 'beast':
@@ -897,8 +1046,8 @@ export class Sfx {
           } else if (e.what === 'rear' || e.what === 'heave') {
             this.tone({ freq: e.what === 'rear' ? 95 : 160, to: e.what === 'rear' ? 140 : 80, dur: 0.45, gain: 0.35, type: 'sawtooth' });
             this.burst({ dur: 0.4, gain: 0.25, freq: 600, q: 1.5, type: 'bandpass' });
-          } else if (e.what === 'charge') {
-            this.tone({ freq: 160, to: 60, dur: 0.5, gain: 0.45, type: 'sawtooth' });
+          } else if (e.what === 'pounce') {
+            this.tone({ freq: 160, to: 60, dur: 0.5, gain: 0.45, type: 'sawtooth' }); // it launches with a roar
           } else if (e.what === 'spit') {
             this.burst({ dur: 0.2, gain: 0.45, freq: 900, q: 2, type: 'bandpass' }); // a wet hork
             this.tone({ freq: 300, to: 120, dur: 0.18, gain: 0.2, type: 'triangle' });
@@ -906,13 +1055,24 @@ export class Sfx {
             this.tone({ freq: 120, to: 170, dur: 0.35, gain: 0.4, type: 'sawtooth' }); // a snarl as the claw goes up
           } else if (e.what === 'swipe') {
             this.burst({ dur: 0.18, gain: 0.6, freq: 1800, q: 0.7, type: 'bandpass' }); // the whoosh
-          } else if (e.what === 'boom') {
-            // It bursts: a wet crack, a huge low boom and a long rumbling splatter.
-            this.burst({ dur: 0.08, gain: 1, freq: 2200, q: 0.5, type: 'highpass' });
-            this.tone({ freq: 70, to: 22, dur: 1.2, gain: 1, type: 'sine' });
-            this.tone({ freq: 150, to: 40, dur: 0.8, gain: 0.5, type: 'sawtooth', delay: 0.02 });
-            this.burst({ dur: 1.4, gain: 0.7, freq: 380, q: 0.4, type: 'lowpass', delay: 0.02 });
-          } else if (e.what === 'slam') {
+          } else if (e.what === 'die') {
+            // Its death (yusef 2026-12-05: a proper boss death sound), timed to the freeze-cam: a long agonised
+            // roar climbing as it swells (BEAST.deathBurst = 0.45 s), then it bursts: a wet crack, a huge
+            // sub boom, a splatter of chunks raining down, and a long low rumble under the 3-2-1.
+            this.tone({ freq: 110, to: 260, dur: 0.48, gain: 0.6, type: 'sawtooth' });
+            this.tone({ freq: 165, to: 390, dur: 0.48, gain: 0.35, type: 'square' });
+            this.burst({ dur: 0.45, gain: 0.35, freq: 900, q: 1.2, type: 'bandpass' }); // the rasp in its throat
+            this.tone({ freq: 55, to: 80, dur: 0.45, gain: 0.5, type: 'sine' }); // pressure building
+            const at = 0.45;
+            this.burst({ dur: 0.1, gain: 1, freq: 2400, q: 0.5, type: 'highpass', delay: at });
+            this.tone({ freq: 90, to: 20, dur: 1.6, gain: 1, type: 'sine', delay: at });
+            this.tone({ freq: 160, to: 35, dur: 0.9, gain: 0.55, type: 'sawtooth', delay: at + 0.01 });
+            this.burst({ dur: 1.8, gain: 0.8, freq: 340, q: 0.4, type: 'lowpass', delay: at + 0.01 });
+            this.burst({ dur: 0.5, gain: 0.5, freq: 1300, q: 0.8, type: 'bandpass', delay: at + 0.03 }); // wet splash
+            for (let i = 0; i < 7; i++) this.burst({ dur: 0.07, gain: 0.25, freq: 500 + Math.random() * 700, q: 2, type: 'bandpass', delay: at + 0.35 + Math.random() * 0.9 }); // chunks landing
+            this.tone({ freq: 40, to: 28, dur: 2.2, gain: 0.35, type: 'sine', delay: at + 0.4 }); // the rumble
+          } else if (e.what === 'land') {
+            // The pounce slams down.
             this.tone({ freq: 70, to: 30, dur: 0.4, gain: 0.8, type: 'sine' });
             this.burst({ dur: 0.25, gain: 0.5, freq: 400, q: 0.6, type: 'lowpass' });
           } else if (e.what === 'maul') {

@@ -1,6 +1,7 @@
 import { config as defaultConfig, type Config } from '../config';
 import { defaultArena, MAPS, resolveCircle } from './arena';
 import { datan2 } from './dmath';
+import { restoreCover } from './cover';
 import { practicePickups } from './powerups';
 import { rangeTargets } from './rangeTargets';
 import { newPlayer } from './sim';
@@ -27,7 +28,7 @@ export function createSandbox(seed: number, cfg: Config = defaultConfig, testPad
     tick: 0, seed, phase: 'playing', phaseTicks: 0, round: 1, score: [0], hitstop: 0, slowmoTicks: 0,
     players: [], stats: emptyStats(1), arena, events: [], rules: { mode: 'hp', hp: cfg.maxHp, minutes: 1 },
     sandbox: { youTakeDamage: true, targetsTakeDamage: true, respawnTicks: [0], testPads, ...(arena.map === 'yard' ? { targets: rangeTargets(cfg.tickRate) } : {}) },
-    pickups: practicePickups(testPads, arena, you), pickupClock: 0, nextPickupId: 100, wires: [], rails: [], grenades: [], waiting: 0,
+    pickups: practicePickups(testPads, arena, you), pickupClock: 0, padNext: -1, padLast: -1, padWait: 0, nextPickupId: 100, wires: [], rails: [], grenades: [], rockets: [], waiting: 0,
   };
   state.players.push(newPlayer(0, state, false, cfg));
   // The first dummy stands in the middle of the Arena (8 m ahead of you on a themed map), slid out of any cover.
@@ -79,6 +80,7 @@ export function resetSandbox(state: GameState, cfg: Config = defaultConfig) {
   state.pickups = practicePickups(state.sandbox?.testPads ?? true, state.arena, state.arena.spawns[0]);
   state.wires = [];
   state.rails = [];
+  restoreCover(state);
   if (state.sandbox) state.sandbox.respawnTicks = state.players.map(() => 0);
   for (const t of state.sandbox?.targets ?? []) t.down = 0;
 }

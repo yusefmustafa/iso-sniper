@@ -3,16 +3,18 @@ import { carryRiders, defaultArena, moverAt, moverMoving, moverPhase, pickMap, r
 import { datan2, dcos, dhypot, dsin } from './dmath';
 import { nextRandom } from './rng';
 import { shotHitsTarget, targetX, tickTargets, TARGET_DOWN_TIME, TARGET_RADIUS } from './rangeTargets';
-import { phaseTarget, resetPickups, tickPickups } from './powerups';
+import { grant, phaseTarget, pickSpawnKind, resetPickups, tickPickups } from './powerups';
 import { checkOvertime, newPool, rayToBalls, strikeBall, tickPool } from './pool';
 import { newEight, eightArena, eightCanShoot, eightFire, tickEight } from './eightball';
 import { blastZombies, hurtZombie, newHorde, rayToZombies, tickHorde, ZOMBIE, type HordeHooks } from './zombies';
-import { BEAST, beastLoose, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
+import { BEAST, beastLoose, bossFight, deathFrozen, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
 import { hazardClock, hazardCue, laserDist, laserNow, roundTick } from './hazards';
 import { HEIST_LASER } from './maps';
+import { inTornadoPath, riftDist, riftLine, riftSide, riftStage, TORNADO, TORNADO_MAP, tornadoAt, tornadoStart, tornArena, untorn, warnTicks } from './tornado';
 import { countKill, hotDashes, hotReload, hotRoll, hotRun, tickStorms, tickSurgers } from './hot';
+import { breakCover, coverInBlast, restoreCover } from './cover';
 import { allies, sideMembers, sideOf, sides, sideTotal, teamsOn } from './teams';
-import { emptyStats, type SeriesState, MAP_IDS, MAX_PLAYERS, seriesGames, seriesWins, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type MoverDef } from './types';
+import { emptyStats, powerupsOn, type SeriesState, MAP_IDS, MAX_PLAYERS, seriesGames, seriesWins, SKIP_GAME, type Arena, type Command, type GameState, type MatchRules, type PlayerState, type Tripwire, type Grenade, type Rocket, type MoverDef } from './types';
 
 /**
  * The game rules. step() is a pure function of (state, commands, config):
@@ -70,10 +72,10 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
   return {
     id, x: s.x, z: s.z, vx: 0, vz: 0, aim: s.aim, hp: playerStartHp(state, dummy, cfg, id),
     stance: 'normal', ads: false, adsTicks: 0, boltTicks: 0, boltTotalTicks: 1, gunRaiseTicks: 0,
-    rollTicks: 0, rollTotalTicks: 1, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999,
+    rollTicks: 0, rollTotalTicks: 1, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999, rollStale: 0, rollLevel: 0, rollRestTicks: 0, rollGuardTicks: 0,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
-    phaseCharges: 0, rollPhased: false, railshotShots: 0, grenadeShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0,
+    phaseCharges: 0, rollPhased: false, railshotShots: 0, grenadeShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0, rocketShots: 0, rocketQueued: 0, shovedBy: -1, shovedTicks: 0,
     railWindTicks: 0, aimDist: 8, streak: 0, stormTicks: 0, bloom: cfg.hipSpreadStillDeg,
   };
 }
@@ -98,7 +100,7 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
     rules, blitz: rules.mode === 'blitz' || rules.mode === 'pool' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
     pool: rules.mode === 'pool' ? newPool(n, cfg) : undefined,
     series,
-    pickups: [], pickupClock: 0, nextPickupId: 1, wires: [], rails: [], grenades: [], waiting: 0,
+    pickups: [], pickupClock: 0, padNext: -1, padLast: -1, padWait: 0, nextPickupId: 1, wires: [], rails: [], grenades: [], rockets: [], waiting: 0,
   };
   resetPickups(state, cfg);
   for (let i = 0; i < n; i++) state.players.push(newPlayer(i, state, i > 0 && !!opts.dummyP2, cfg));
@@ -121,8 +123,12 @@ export function resetRound(state: GameState, cfg: Config = defaultConfig) {
   // HP mode: whoever survived the round keeps their hot streak into the next one.
   state.players = state.players.map((p) => ({ ...newPlayer(p.id, state, p.dummy, cfg), streak: p.hp > 0 ? p.streak : 0 }));
   resetPickups(state, cfg); // HP mode: every round starts with a clean floor
+  restoreCover(state); // and every piece of cover the rockets blew up is back
   state.beast = undefined; // the Lab's creature is back in its tank (a new one is made on the first tick played)
   state.horde = undefined; // the Mansion's zombies: a fresh night
+  // The Old West tornado: the ground is whole again and a new one comes (set on the first tick played).
+  state.tornado = undefined;
+  if (state.arena.rift) state.arena = untorn(state.arena);
   // Movers that play once a round (the Highrise crash) start over. A new arena object, not an
   // edit, so a snapshot from before the reset keeps the old timing (rollback).
   const ms = state.arena.movers;
@@ -135,15 +141,25 @@ export function resetRound(state: GameState, cfg: Config = defaultConfig) {
 export const hitRadius = (p: PlayerState, cfg: Config = defaultConfig) =>
   p.stance === 'kneel' ? cfg.kneelRadius : cfg.playerRadius;
 
-/** How wide a body is to a bullet: its body plus shotHitPad (bodies keep hitRadius for moving and bumping). */
-export const shotRadius = (p: PlayerState, cfg: Config = defaultConfig) => hitRadius(p, cfg) + cfg.shotHitPad;
+/**
+ * How wide a player is to an attack (a shot, beam, wire, blast or lightning) whose body reach is `r`:
+ * with a Shield up, the bubble is the target, so anything that reaches the bubble breaks it, even if
+ * it would have missed the body inside (yusef 2026-12-05). Moving, bumping and melee keep the body.
+ */
+export const attackRadius = (p: PlayerState, r: number, cfg: Config = defaultConfig) => (p.shield > 0 ? Math.max(r, cfg.shieldRadius) : r);
+
+/** How wide a body is to a bullet: its body plus shotHitPad (bodies keep hitRadius for moving and bumping), or the Shield bubble. */
+export const shotRadius = (p: PlayerState, cfg: Config = defaultConfig) => attackRadius(p, hitRadius(p, cfg) + cfg.shotHitPad, cfg);
 
 /**
  * The Rail Gun (power-up) shot only charges in its kneel: holding a Rail Gun, Aim drops you into a
  * kneel and you can't fire until it has charged (kneelChargeTime). Without one, Aim never kneels.
  */
-export const chargeTicksFor = (_p: PlayerState, cfg: Config = defaultConfig) =>
-  secToTicks(cfg.kneelChargeTime, cfg);
+export const chargeTicksFor = (p: PlayerState, cfg: Config = defaultConfig) =>
+  secToTicks(p.rocketShots > 0 ? cfg.rocketShoulderTime : cfg.kneelChargeTime, cfg); // Rocket Launcher: the shoulder
+
+/** Holding the Rocket Launcher: shooting kneels you and shoulders the tube first. */
+export const holdsRocket = (p: Pick<PlayerState, 'rocketShots'>) => p.rocketShots > 0;
 
 /** 0..1 progress of the empowered charge; 0 unless kneeling in focus. */
 export const chargeProgress = (p: PlayerState, cfg: Config = defaultConfig) =>
@@ -171,9 +187,27 @@ export const aimSettle = (p: PlayerState, cfg: Config = defaultConfig) => {
   const need = secToTicks(cfg.aimInTime, cfg);
   return !p.ads || need <= 0 || p.stance === 'kneel' ? 1 : Math.min(1, p.adsTicks / need);
 };
-const settles = (state: GameState, p: PlayerState) => p.ads && p.stance !== 'kneel' && !state.eight && !state.pool && p.grenadeShots <= 0;
+/**
+ * Aim is held but the laser isn't up yet because the gun is still rising after a sprint
+ * (gunRaiseTime). A click now is meant as an aimed shot, so it waits rather than hip-firing.
+ * A hit (adsLock) cancels Aim, so a click then is a hip shot as before.
+ */
+export const aimRaising = (state: GameState, p: PlayerState, wantsAds: boolean) =>
+  wantsAds && !p.adsLock && !p.ads && p.stance === 'normal' && p.gunRaiseTicks > 0 && !state.eight && !state.pool && p.grenadeShots <= 0 && p.rocketShots <= 0;
+const settles = (state: GameState, p: PlayerState) => p.ads && p.stance !== 'kneel' && !state.eight && !state.pool && p.grenadeShots <= 0 && p.rocketShots <= 0;
 
 /** Can this player's gun fire or aim right now (ignoring the bolt)? */
+/** Roll back-off (Config.rollStale): share of rollDistance the current roll covers (1 when off or fresh). */
+export const rollStaleDist = (p: PlayerState, cfg: Config) =>
+  p.rollLevel > 0 ? Math.max(0.3, 1 - cfg.rollStaleDistance * p.rollLevel) : 1;
+/** Roll back-off: how much longer the current roll's cooldown is ((1 + rollStaleCooldown) ^ level). */
+export function rollStaleCooldown(p: PlayerState, cfg: Config) {
+  let m = 1;
+  for (let i = 0; i < p.rollLevel; i++) m *= 1 + cfg.rollStaleCooldown;
+  return m;
+}
+/** In a roll's opening i-frames (Config.rollInvulnTime): player attacks pass through or miss. Map hazards don't care. */
+export const dodging = (p: PlayerState) => p.rollGuardTicks > 0;
 export const gunUp = (p: PlayerState) => p.stance !== 'roll' && p.stance !== 'sprint' && p.gunRaiseTicks === 0;
 
 /** Advance the game by one tick. Mutates state; read state.events afterwards for effects. */
@@ -181,7 +215,8 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   state.events = [];
   state.tick++;
   updateMovers(state.arena, state.tick); // moving cover is where this tick puts it, on every peer
-  if (state.arena.rafts) carryRiders(state.arena, state.tick, state.players); // riders move with the Venice ferry
+  if (state.arena.rafts) { carryRiders(state.arena, state.tick, state.players); carryRiders(state.arena, state.tick, state.pickups); } // riders and power-ups move with the Venice ferry
+  if (state.tornado) syncRift(state); // the Old West tornado's chasm opens behind it, on every peer on the same tick
 
   if (state.slowmoTicks > 0) state.slowmoTicks--;
 
@@ -208,16 +243,30 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
         const after = Math.ceil(state.phaseTicks / cfg.tickRate);
         if (after !== before && after > 0) state.events.push({ type: 'countdown', secondsLeft: after });
       }
-      // Players can aim during the countdown but not move or shoot.
+      // Players can aim during the countdown but not move or shoot. Blitz with Config.countdownMove:
+      // they can walk, sprint and roll too once it is counting (not while a phone holds it). Aim and shooting
+      // wait for GO, so nobody has a settled laser parked on a spawn when it ends (design review 2026-12-05).
+      const roam = !!cfg.countdownMove && !!state.blitz && !state.pool && !state.eight && !hold;
       state.players.forEach((p, i) => {
         const c = commands[i];
+        if (roam && !p.dummy && p.hp > 0) {
+          updatePlayer(state, p, c && { ...c, fire: false, ads: false }, cfg);
+          if (c) p.prevFire = c.fire;
+          p.fireBuffer = 0;
+          return;
+        }
         if (!p.dummy && c && c.aimActive) p.aim = c.aim;
         if (!p.dummy && c) p.aimDist = c.aimDist;
         if (c) { p.prevFire = c.fire; p.prevRoll = c.roll; }
       });
+      if (roam) separatePlayers(state, cfg);
       if (state.phaseTicks <= 0) {
         state.phase = 'playing';
         state.events.push({ type: 'countdown', secondsLeft: 0 });
+        // Blitz: everyone starts protected, like a respawn (ends early when you shoot).
+        if (state.blitz && !state.pool && !state.eight && cfg.startShieldTime > 0) {
+          for (const p of state.players) if (p.hp > 0 && !p.dummy) p.invulnTicks = Math.max(p.invulnTicks, secToTicks(cfg.startShieldTime, cfg));
+        }
       }
       return;
     }
@@ -248,6 +297,12 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
       break;
   }
 
+  // The Experiment just died: the whole game holds still while it blows up, then counts back in.
+  if (state.beast && deathFrozen(state, cfg)) {
+    state.beast.t++;
+    if (!deathFrozen(state, cfg)) resumeAfterBoss(state, cfg);
+    return;
+  }
   if (state.blitz) tickClock(state, cfg);
   // Dev builds: Auto-win game ends a Blitz game now with whoever pressed it as the winner (the lowest slot if two did).
   const auto = cfg.devSkip && state.series && state.phase === 'playing' ? commands.findIndex((c) => c?.next === SKIP_GAME) : -1;
@@ -274,6 +329,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   if (state.phase === 'playing') tickRails(state, cfg);
   if (state.phase === 'playing') tickWires(state, cfg);
   if (state.phase === 'playing') tickGrenades(state, cfg);
+  if (state.phase === 'playing' && state.rockets.length && tickRockets(state, cfg)) return;
   if (state.phase === 'playing') tickSurgers(state, cfg); // hot streak tier 3: the storm calls strikes round them
   if (state.phase === 'playing') tickStorms(state, cfg, (owner, q, dx, dz) => applyHit(state, owner, q, false, dx, dz, cfg, cfg.stormKnock, q.hp)); // hot streak tier 3: lightning
   if (state.phase === 'playing' && state.arena.map === 'lab') {
@@ -284,7 +340,73 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
     state.horde ??= newHorde();
     if (tickHorde(state, cfg, hordeHooks(state, cfg))) return;
   }
+  if (state.coverBack && --state.coverBack <= 0) { restoreCover(state); state.events.push({ type: 'coverBroken', boxes: [], x: 0, z: 0 }); } // Practice: the blown-up cover is back
+  if (state.phase === 'playing' && state.arena.map === TORNADO_MAP && !state.pool && !state.eight) {
+    state.tornado ??= { at: tornadoStart(state) };
+    if (tickTornado(state, cfg)) return;
+  }
   if (state.phase === 'playing' && !state.pool) tickPickups(state, cfg); // no power-ups on the pool table (yet)
+}
+
+// ---------------------------------------------------------------- The Old West tornado
+
+/**
+ * The tornado's chasm (sim/tornado.ts): swap in the arena with as many slices open as the funnel
+ * has passed, and its sound cues. Runs at the top of every tick (hitstop too), a pure function of
+ * the tick. A power-up left in the chasm goes with it; a Practice pad moves to open ground on its side.
+ */
+function syncRift(state: GameState) {
+  const t = state.tornado!;
+  if (state.arena.map !== TORNADO_MAP) return;
+  const since = state.tick - t.at, warn = warnTicks();
+  const at = tornadoAt(state);
+  if (since === 0) state.events.push({ type: 'mover', what: 'tornadoWarn', x: at.x, z: at.z });
+  else if (since === warn) state.events.push({ type: 'mover', what: 'tornadoTouch', x: at.x, z: at.z });
+  else if (at.phase === 'gone' && tornadoAt(state, state.tick - 1).phase === 'run') state.events.push({ type: 'mover', what: 'tornadoLift', x: at.x, z: at.z });
+  const stage = riftStage(state);
+  if ((state.arena.rift?.stage ?? 0) === stage) return;
+  state.arena = tornArena(state.arena, stage);
+  const r = riftLine(state.arena);
+  const holes = state.arena.holes ?? [];
+  const inHole = (x: number, z: number, pad: number) => holes.some((h) => h.kind === 'chasm' && Math.abs(x - h.x) < h.w / 2 + pad && Math.abs(z - h.z) < h.d / 2 + pad);
+  state.pickups = state.pickups.filter((k) => {
+    if (!inHole(k.x, k.z, 0.5)) return true;
+    if (!k.pad) return false;
+    // Out across the tear onto its own side, past the rim.
+    const side = riftSide(r, k.x, k.z), d = riftDist(r, k.x, k.z);
+    const push = side * (r.half + 1.2) - d;
+    k.x = Math.round((k.x + r.nx * push) * 20) / 20 || 0;
+    k.z = Math.round((k.z + r.nz * push) * 20) / 20 || 0;
+    k.x = Math.max(-r.hx + 1, Math.min(r.hx - 1, k.x)); k.z = Math.max(-r.hz + 1, Math.min(r.hz - 1, k.z));
+    return true;
+  });
+}
+
+/** Swept-up check reaches back this many ticks of the funnel's run (a hitstop freezes the check, not the funnel). */
+const SWEEP_BACK = 12;
+/**
+ * The funnel sweeps up everyone it passes over (yusef: "if a player is in the tornado path, they
+ * die"). Its path was marked for TORNADO.warn seconds, so respawn protection and a Shield don't
+ * save you. A death by the map: -1 in Blitz, cause 'tornado'. Returns true if that ended the game.
+ */
+function tickTornado(state: GameState, cfg: Config): boolean {
+  const now = tornadoAt(state);
+  if (now.phase !== 'run' || !now.r) return false;
+  const r = now.r;
+  const back = Math.max(0, now.along - (SWEEP_BACK / cfg.tickRate) * r.speed);
+  for (const p of state.players) {
+    if (p.hp <= 0) continue;
+    // Distance from the bit of path the funnel swept since the last check.
+    const a = Math.max(back, Math.min(now.along, (p.x - r.x0) * r.ux + (p.z - r.z0) * r.uz));
+    const cx = r.x0 + r.ux * a, cz = r.z0 + r.uz * a;
+    const dx = p.x - cx, dz = p.z - cz, d = Math.sqrt(dx * dx + dz * dz);
+    if (d > r.kill) continue;
+    // Flung up and out the way it's turning.
+    const ox = d > 1e-6 ? dx / d : r.nx, oz = d > 1e-6 ? dz / d : r.nz;
+    p.shield = 0; p.invulnTicks = 0;
+    if (applyHit(state, p, p, false, ox, oz, cfg, cfg.knockback, p.hp, 'tornado')) return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------- Blitz
@@ -293,6 +415,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
 function tickClock(state: GameState, cfg: Config) {
   const b = state.blitz!;
   if (b.overtime || b.clock <= 0) return;
+  if (bossFight(state)) return; // the Experiment is out: the clock waits until it's dead
   const before = Math.ceil(b.clock / cfg.tickRate);
   b.clock--;
   const after = Math.ceil(b.clock / cfg.tickRate);
@@ -353,9 +476,13 @@ function endBlitz(state: GameState, winner: number, cfg: Config, timeUp: boolean
 const RESPAWN_NEAR = 8;
 const BEAST_AWAY = 10;
 const ZOMBIE_AWAY = 5;
-export function respawnPoint(state: GameState, id: number): { x: number; z: number } {
+export function respawnPoint(state: GameState, id: number, cfg: Config = defaultConfig): { x: number; z: number } {
   const pts = state.arena.respawns.length ? state.arena.respawns : state.arena.spawns;
   const alive = state.players.filter((q) => q.id !== id && q.hp > 0 && !allies(state, q.id, id)); // teammates are no threat
+  // 1v1: the start sides' axis (the duel spots sit at its two ends) and a third of the map along it.
+  const a0 = state.arena.spawns[0], alongX = !a0 || Math.abs(a0.x) >= Math.abs(a0.z);
+  const middle = cfg.respawnMiddle && state.players.length === 2 && !state.arena.rift ? (alongX ? state.arena.width : state.arena.depth) / 6 : 0;
+  const half = state.arena.rift && state.arena.map === TORNADO_MAP ? riftHalf(state, id) : 0;
   const safety = pts.map((r, i) => {
     let d = Infinity, seen = false;
     for (const q of alive) {
@@ -369,10 +496,15 @@ export function respawnPoint(state: GameState, id: number): { x: number; z: numb
     // The Lab's creature, once it's out: never right next to it.
     const bst = state.beast;
     if (bst && beastLoose(state) && (r.x - bst.x) * (r.x - bst.x) + (r.z - bst.z) * (r.z - bst.z) < BEAST_AWAY * BEAST_AWAY) seen = true;
+    // The Old West tornado: never in its path or the chasm, and once it has torn the map, on the half this player belongs on.
+    const banned = (inTornadoPath(state, r.x, r.z, TORNADO.respawnPad * riftLine(state.arena).s))
+      || (!!half && riftSide(riftLine(state.arena), r.x, r.z) !== half);
     // The Mansion's zombies: not into their arms.
     if (state.horde?.z.some((z) => z.on && (r.x - z.x) * (r.x - z.x) + (r.z - z.z) * (r.z - z.z) < ZOMBIE_AWAY * ZOMBIE_AWAY)) seen = true;
-    // 0: hidden and not close, 1: hidden but close, 2: in someone's sight.
-    const rank = seen ? 2 : d < RESPAWN_NEAR * RESPAWN_NEAR ? 1 : 0;
+    // 0: hidden and not close, 1: hidden but close, 2: in someone's sight. 1v1 (Config.respawnMiddle): within
+    // each, a point in the middle third (between the two start sides) beats an outer one, so duels find each other.
+    const safe = seen ? 2 : d < RESPAWN_NEAR * RESPAWN_NEAR ? 1 : 0;
+    const rank = banned ? 9 : middle ? safe * 2 + (Math.abs(alongX ? r.x : r.z) <= middle ? 0 : 1) : safe;
     return { i, d, rank };
   });
   safety.sort((a, b) => a.rank - b.rank || b.d - a.d || a.i - b.i);
@@ -381,12 +513,47 @@ export function respawnPoint(state: GameState, id: number): { x: number; z: numb
   return pts[pick.i];
 }
 
+/**
+ * Which half of the torn Old West a player comes back on (1 or -1). Two sides (a duel, or two
+ * teams): always their own start's half, so each side keeps its ground. More sides (a free-for-all):
+ * the half with fewer enemies standing on it, then fewer players, so nobody is left alone on an
+ * empty half for long and nobody piles in where everyone already is; an even split is a coin toss.
+ */
+function riftHalf(state: GameState, id: number): number {
+  const r = riftLine(state.arena);
+  if (sides(state).length === 2) {
+    const s = state.arena.spawns[spawnIndex(id, state)];
+    return s ? riftSide(r, s.x, s.z) : 1;
+  }
+  let a = 0, b = 0, na = 0, nb = 0;
+  for (const q of state.players) {
+    if (q.id === id || q.hp <= 0) continue;
+    const s = riftSide(r, q.x, q.z);
+    if (s > 0) na++; else nb++;
+    if (allies(state, q.id, id)) continue;
+    if (s > 0) a++; else b++;
+  }
+  if (a !== b) return a < b ? 1 : -1;
+  if (na !== nb) return na < nb ? 1 : -1;
+  return nextRandom(state) < 0.5 ? 1 : -1;
+}
+
+/**
+ * Shooting ends your respawn protection, so nobody fires from behind it for long. A shot inside the
+ * first respawnShieldMin seconds leaves it up until that mark (you can fire back without dying on the
+ * spot to someone who waited the shield out). Measured from respawnInvulnTime, the shield's full length.
+ */
+function shotEndsShield(p: PlayerState, cfg: Config) {
+  const keep = secToTicks(cfg.respawnShieldMin, cfg) - (secToTicks(cfg.respawnInvulnTime, cfg) - p.invulnTicks);
+  p.invulnTicks = keep > 0 ? Math.min(p.invulnTicks, keep) : 0;
+}
+
 /** Bring a Blitz player back at a respawn point, briefly invulnerable (until the time runs out or they shoot). */
 function blitzRespawn(state: GameState, id: number, cfg: Config) {
   const old = state.players[id];
   // Pool Brawl: a shot player comes back where they fell (a pocketed one at a respawn point).
   const pool = state.pool;
-  const at = pool?.spot[id] ? { x: pool.spotX[id], z: pool.spotZ[id] } : respawnPoint(state, id);
+  const at = pool?.spot[id] ? { x: pool.spotX[id], z: pool.spotZ[id] } : respawnPoint(state, id, cfg);
   if (pool) pool.spot[id] = 0;
   const p = newPlayer(id, state, old.dummy, cfg);
   p.x = at.x; p.z = at.z;
@@ -418,6 +585,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (p.fireBuffer > 0) p.fireBuffer--;
   if (p.rollBuffer > 0) p.rollBuffer--;
   if (p.rollCooldownTicks > 0) p.rollCooldownTicks--;
+  if (p.rollGuardTicks > 0) p.rollGuardTicks--;
   if (p.gunRaiseTicks > 0) p.gunRaiseTicks--;
   if (p.sprintBlockTicks > 0) p.sprintBlockTicks--;
   if (p.boltTicks > 0) {
@@ -425,6 +593,11 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     if (p.boltTicks === 0 && p.boltTotalTicks > 1) state.events.push({ type: 'boltReady', player: p.id }); // no reload click after a 1-tick bolt (the launcher)
   }
   if (p.stance !== 'roll') p.sinceRollTicks++;
+  // Roll back-off wears off a level for every rollStaleWindow the roll sits ready and unused.
+  if (p.stance !== 'roll' && p.rollCooldownTicks === 0 && p.rollStale > 0) {
+    p.rollRestTicks++;
+    if (p.rollRestTicks >= Math.max(1, secToTicks(cfg.rollStaleWindow, cfg))) { p.rollStale--; p.rollRestTicks = 0; }
+  }
   updateBloom(p, cfg);
   if (p.invulnTicks > 0) p.invulnTicks--;
 
@@ -433,6 +606,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
 
   // Hit stun: input is ignored for a moment (aim still follows the cursor). Held buttons are
   // tracked so nothing fires the instant the stun ends, and buffered presses are dropped.
+  if (p.shovedTicks > 0 && --p.shovedTicks === 0) p.shovedBy = -1;
   if (p.stunTicks > 0) {
     p.stunTicks--;
     if (c) { if (c.aimActive) p.aim = c.aim; p.aimDist = c.aimDist; p.prevFire = c.fire; p.prevRoll = c.roll; }
@@ -447,6 +621,10 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   const mlen = dhypot(mx, mz);
   if (mlen > 1) { mx /= mlen; mz /= mlen; }
   const moving = mlen > 0.15;
+  // Launcher: works like the Rail Gun (yusef 2026-12-05). Hip fire shoots normal bullets; holding
+  // Aim kneels and shoulders the tube (rocketShoulderTime), and a press from there fires the rocket.
+  const rocketOk = p.rocketShots > 0 && !state.pool && !state.eight;
+  p.rocketQueued = 0; // (no queued presses any more; the field stays for the wire layout)
   // Rail Gun wind-up: you stay in the kneel until the shot goes off.
   const winding = p.railWindTicks > 0;
   const wantsAds = !!c?.ads || winding;
@@ -463,6 +641,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   // Roll start (buffered press)
   if (p.rollBuffer > 0 && p.rollCooldownTicks === 0 && p.stance !== 'roll' && !winding) {
     p.rollBuffer = 0;
+    p.rocketQueued = 0; // rolling out of the shoulder drops the press (you keep the rocket)
     // Roll toward the move direction (falls back to the aim when standing still), or always toward the aim.
     const towardAim = cfg.rollTowardCursor >= 0.5 || !moving;
     const dx = towardAim ? dcos(p.aim) : mx / Math.max(mlen, 1e-6);
@@ -470,16 +649,26 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     const n = dhypot(dx, dz) || 1;
     p.rollDirX = dx / n; p.rollDirZ = dz / n;
     p.stance = 'roll';
+    p.rollGuardTicks = secToTicks(cfg.rollInvulnTime, cfg); // i-frames: counted down from the next tick
     p.ads = false; p.adsTicks = 0;
     p.gunRaiseTicks = 0;
     const hotDash = p.phaseCharges === 0 && hotDashes(p, cfg);
+    // Roll back-off: this roll is taken at the current level, and the next one goes up a level.
+    // Phase blinks from charges are left alone.
+    p.rollLevel = 0;
+    if (cfg.rollStale >= 0.5 && p.phaseCharges === 0) {
+      p.rollLevel = p.rollStale;
+      p.rollRestTicks = 0;
+      p.rollStale = Math.min(Math.max(0, Math.round(cfg.rollStaleMax)), p.rollStale + 1);
+    }
+    const stale = rollStaleDist(p, cfg);
     if (p.phaseCharges > 0 || hotDash) {
       // Phase: the roll becomes a blink. Most of the distance is instant (over cover if there's
       // room on the far side), the rest a quick skid that still counts as a roll (so roll into
       // focus still kneels). Uses one charge. A hot streak's Phase dash (tier 2) is nerfed: it
       // covers a roll's distance and keeps the roll's cooldown, and needs no charges.
       if (!hotDash) p.phaseCharges--;
-      const jump = Math.max(0, (hotDash ? cfg.rollDistance : cfg.phaseDistance) - cfg.phaseSlide);
+      const jump = Math.max(0, (hotDash ? cfg.rollDistance * stale : cfg.phaseDistance) - cfg.phaseSlide);
       const to = phaseTarget(state.arena, p.x, p.z, p.rollDirX, p.rollDirZ, jump, cfg.playerRadius);
       state.events.push({ type: 'phase', player: p.id, fromX: p.x, fromZ: p.z, toX: to.x, toZ: to.z });
       p.x = to.x; p.z = to.z;
@@ -487,7 +676,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
       p.rollTicks = Math.max(1, secToTicks(cfg.phaseTime, cfg));
     } else {
       p.rollPhased = false;
-      p.rollTicks = p.rollTotalTicks = Math.max(1, secToTicks(cfg.rollTime / hotRoll(p, cfg), cfg)); // hot: same distance, quicker
+      p.rollTicks = p.rollTotalTicks = Math.max(1, secToTicks(cfg.rollTime * stale / hotRoll(p, cfg), cfg)); // hot: same distance, quicker. Back-off: shorter, same speed
       state.events.push({ type: 'roll', player: p.id });
     }
   }
@@ -497,12 +686,12 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     p.stance = 'normal';
     p.sinceRollTicks = 0;
     const dashed = p.rollPhased && p.phaseCharges === 0 && hotDashes(p, cfg); // a hot dash keeps the roll's cooldown
-    p.rollCooldownTicks = secToTicks(p.rollPhased && !dashed ? cfg.phaseCooldown : cfg.rollCooldown / hotRoll(p, cfg), cfg);
+    p.rollCooldownTicks = secToTicks(p.rollPhased && !dashed ? cfg.phaseCooldown : cfg.rollCooldown * rollStaleCooldown(p, cfg) / hotRoll(p, cfg), cfg);
     p.rollPhased = false;
   }
   // Rail Gun: Aim drops you into the kneel (planted, charging). Letting go of Aim, or the shot
   // going out, stands you up. Move input is ignored while kneeling.
-  const railGun = holdsRailGun(p);
+  const railGun = holdsRailGun(p) || rocketOk; // the Rocket Launcher kneels the same way
   if (p.stance === 'normal' && wantsAds && railGun && !p.adsLock && p.gunRaiseTicks === 0) {
     p.stance = 'kneel';
     p.ads = false; // the charge starts with the kneel
@@ -538,7 +727,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     // The charge only builds while the chamber is loaded. Standing Aim keeps counting through the
     // reload, so the settle (aimInTime) is paid once per Aim, not once per shot.
     if (p.boltTicks === 0 || (p.stance !== 'kneel' && !state.eight)) p.adsTicks++;
-    if (!wasCharged && isCharged(p, cfg)) state.events.push({ type: 'charged', player: p.id });
+    if (!wasCharged && isCharged(p, cfg) && p.rocketShots <= 0) state.events.push({ type: 'charged', player: p.id }); // (the rocket's shoulder has no chime)
   } else {
     p.ads = false; p.adsTicks = 0;
   }
@@ -558,6 +747,10 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     else if (--p.railWindTicks === 0) fire(state, p, cfg);
   } else if (p.fireBuffer > 0 && settles(state, p) && aimSettle(p, cfg) < 1) {
     // Aim settle: the press waits (held, not dropped) until the laser has settled.
+    p.fireBuffer = Math.max(p.fireBuffer, 2);
+  } else if (p.fireBuffer > 0 && aimRaising(state, p, wantsAds)) {
+    // Aim held while the gun is still coming up from a sprint: the click waits for the laser
+    // (then its settle, above) instead of going out as a hip shot. Same as after a roll (2026-12-05).
     p.fireBuffer = Math.max(p.fireBuffer, 2);
   } else if (p.fireBuffer > 0 && p.boltTicks === 0 && p.stance !== 'roll' && (p.stance !== 'sprint' || (sprintHip && !wantsAds))) {
     p.fireBuffer = 0;
@@ -593,7 +786,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     // which is close to walking speed so the roll hands its momentum to the run.
     const end = cfg.rollEndSpeedFactor;
     const hold = 0.5;
-    const peak = cfg.rollDistance / (rollSec * (hold + (1 - hold) * (1 + end) / 2));
+    const peak = cfg.rollDistance * rollStaleDist(p, cfg) / (rollSec * (hold + (1 - hold) * (1 + end) / 2));
     const u = t < hold ? 0 : (t - hold) / (1 - hold);
     const f = 1 - (1 - end) * u * u * (3 - 2 * u);
     p.vx = p.rollDirX * peak * f;
@@ -760,7 +953,7 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
   if (!opts.throughCover && state.horde) wallDist = Math.min(wallDist, rayToZombies(state, ox, oz, dx, dz).t);
   const found: { id: number; t: number }[] = [];
   for (const o of state.players) {
-    if (o.id === shooter || o.hp <= 0 || allies(state, shooter, o.id)) continue; // shots pass through teammates
+    if (o.id === shooter || o.hp <= 0 || allies(state, shooter, o.id) || dodging(o)) continue; // shots pass through teammates and rollers' i-frames
     const r = shotRadius(o, cfg);
     let t = rayToCircle(ox, oz, dx, dz, o.x, o.z, r);
     if (t === Infinity && beam > 0) {
@@ -790,9 +983,11 @@ export function openArena(arena: Arena): Arena {
 
 /** How this player's next shot behaves, for the sim and for the cone, laser and HUD. */
 export const shotMods = (p: PlayerState) => {
-  const grenade = p.grenadeShots > 0;
-  // Ricochet and Tripwire are rifle rounds: they wait while the launcher is out (they share its slot anyway).
-  return { railshot: p.railshotShots > 0 || p.fpsrailShots > 0, grenade, ricochet: !grenade && p.ricochetShots > 0, tripwire: !grenade && p.tripwireShots > 0 };
+  const rocket = p.rocketShots > 0;
+  const grenade = p.grenadeShots > 0 && !rocket;
+  const launcher = grenade || rocket;
+  // Ricochet and Tripwire are rifle rounds: they wait while a launcher is out (they share its slot anyway).
+  return { railshot: !rocket && (p.railshotShots > 0 || p.fpsrailShots > 0), grenade, rocket, ricochet: !launcher && p.ricochetShots > 0, tripwire: !launcher && p.tripwireShots > 0 };
 };
 
 /**
@@ -827,6 +1022,7 @@ export function hipSpreadDeg(p: Pick<PlayerState, 'vx' | 'vz'> & { bloom?: numbe
 function fire(state: GameState, p: PlayerState, cfg: Config) {
   if (state.eight) { eightFire(state, p, cfg); return; }
   const { railshot: superLoaded, grenade, ricochet, tripwire } = shotMods(p);
+  if (p.rocketShots > 0 && !state.pool && isCharged(p, cfg)) { fireRocket(state, p, cfg); return; } // Launcher: only from its kneel; hip fire stays a bullet
   if (grenade && !state.pool) { fireGrenade(state, p, cfg); return; }
   if (state.pool) { firePool(state, p, cfg); return; }
   if (ricochet) p.ricochetShots--;
@@ -877,7 +1073,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   // A shot that hits an invulnerable player stops on them but does nothing (a piercing one goes on through).
   state.stats.shots[p.id]++;
   // Blitz: shooting ends your respawn protection, so nobody fires from behind it.
-  if (state.blitz) p.invulnTicks = 0;
+  if (state.blitz) shotEndsShield(p, cfg);
   let landed = !!target;
   if (target) { state.stats.hits[p.id]++; state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], target.t); }
   for (const h of hits) {
@@ -1033,11 +1229,11 @@ function tickRails(state: GameState, cfg: Config) {
     const lx = w.bx - w.ax, lz = w.bz - w.az;
     const len2 = lx * lx + lz * lz;
     for (const o of state.players) {
-      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
+      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || dodging(o) || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
       const t = len2 > 1e-9 ? Math.max(0, Math.min(1, ((o.x - w.ax) * lx + (o.z - w.az) * lz) / len2)) : 0;
       const cx = w.ax + lx * t, cz = w.az + lz * t;
       const ex = o.x - cx, ez = o.z - cz;
-      const r = hitRadius(o, cfg) + cfg.railshotBeamRadius;
+      const r = attackRadius(o, hitRadius(o, cfg), cfg) + cfg.railshotBeamRadius; // the trail burns the bubble first
       const d2 = ex * ex + ez * ez;
       if (d2 >= r * r) continue;
       w.caught |= 1 << o.id;
@@ -1082,12 +1278,12 @@ function tickWires(state: GameState, cfg: Config) {
     if (w.life > 0 && --w.life === 0) { state.wires = state.wires.filter((q) => q !== w); continue; }
     const ux = (w.bx - w.ax) / w.len, uz = (w.bz - w.az) / w.len;
     for (const o of state.players) {
-      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
+      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || dodging(o) || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
       // Distance from their body to the formed part of the wire.
       const t = Math.max(0, Math.min(w.grown, (o.x - w.ax) * ux + (o.z - w.az) * uz));
       const cx = w.ax + ux * t, cz = w.az + uz * t;
       const ex = o.x - cx, ez = o.z - cz;
-      const r = hitRadius(o, cfg);
+      const r = attackRadius(o, hitRadius(o, cfg), cfg); // a Shield bubble trips it first
       const d2 = ex * ex + ez * ez;
       if (d2 >= r * r) continue;
       // Thrown off the wire, to whichever side they were on.
@@ -1148,7 +1344,7 @@ function fireGrenade(state: GameState, p: PlayerState, cfg: Config) {
   p.grenadeShots--;
   if (p.grenadeShots === 0) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim });
   state.stats.shots[p.id]++;
-  if (state.blitz) p.invulnTicks = 0; // shooting ends your respawn protection
+  if (state.blitz) shotEndsShield(p, cfg); // shooting ends your respawn protection
 }
 
 /**
@@ -1164,7 +1360,7 @@ function tickGrenades(state: GameState, cfg: Config) {
     for (const o of state.players) {
       if (o.id === g.owner || o.hp <= 0 || allies(state, g.owner, o.id)) continue;
       const d = dhypot(o.x - g.tx, o.z - g.tz);
-      if (d < cfg.grenadeRadius + hitRadius(o, cfg)) hits.push({ o, d });
+      if (d < cfg.grenadeRadius + attackRadius(o, hitRadius(o, cfg), cfg)) hits.push({ o, d });
     }
     state.events.push({ type: 'blast', grenade: g.id, player: g.owner, x: g.tx, z: g.tz, hits: hits.map((h) => h.o.id) });
     const owner = state.players[g.owner];
@@ -1183,7 +1379,7 @@ function tickGrenades(state: GameState, cfg: Config) {
     if (state.horde) blastZombies(state, cfg, g.tx, g.tz, cfg.grenadeRadius, 2);
     if (!owner && g.owner >= 0) continue;
     for (const { o } of hits) {
-      if (o.invulnTicks > 0 || o.hp <= 0) continue;
+      if (o.invulnTicks > 0 || dodging(o) || o.hp <= 0) continue;
       if (!landed && owner) { landed = true; state.stats.hits[g.owner]++; }
       if (owner) state.stats.longest[g.owner] = Math.max(state.stats.longest[g.owner], dhypot(o.x - g.ox, o.z - g.oz));
       // Thrown straight out from the blast (a dead-center hit goes along the grenade's flight).
@@ -1195,6 +1391,145 @@ function tickGrenades(state: GameState, cfg: Config) {
       if (applyHit(state, owner ?? o, o, false, nx, nz, cfg, cfg.grenadeKnockback, owner ? undefined : o.hp, owner ? undefined : 'acid')) return; // the round or match just ended
     }
   }
+}
+
+// ---------------------------------------------------------------- Rocket Launcher
+
+/**
+ * Where a rocket fired now would go off if nothing got in its way first: straight out along the
+ * aim, up to rocketRange.
+ * `hit` is how far it really gets: cover, a wall or the Experiment stop it sooner (players move, so
+ * they aren't counted here; the flight checks them every tick). Shared with the aim marker.
+ */
+export function rocketTarget(state: Pick<GameState, 'arena' | 'beast' | 'horde'>, p: Pick<PlayerState, 'x' | 'z' | 'aim' | 'aimDist'>, cfg: Config = defaultConfig) {
+  const o = shotOrigin(p.x, p.z, p.aim);
+  const dx = dcos(p.aim), dz = dsin(p.aim);
+  const dist = cfg.rocketRange; // straight on until it hits something (yusef 2026-12-05: no aimed spot, "just let the user take the shot")
+  let hit = rayToWorld(state.arena, o.x, o.z, dx, dz, dist);
+  if (state.beast) hit = Math.min(hit, rayToBeast(state as GameState, o.x, o.z, dx, dz));
+  if (state.horde) hit = Math.min(hit, rayToZombies(state as GameState, o.x, o.z, dx, dz).t);
+  return { ox: o.x, oz: o.z, dx, dz, dist, hit, x: o.x + dx * hit, z: o.z + dz * hit };
+}
+
+/** Rocket Launcher: one rocket leaves the shouldered tube along the aim (no spread). After the last one the tube is dropped. */
+function fireRocket(state: GameState, p: PlayerState, cfg: Config) {
+  const t = rocketTarget(state, p, cfg);
+  const r: Rocket = { id: state.nextPickupId++, owner: p.id, ox: t.ox, oz: t.oz, x: t.ox, z: t.oz, dx: t.dx, dz: t.dz, left: t.dist };
+  state.rockets.push(r);
+  state.events.push({ type: 'rocket', rocket: r.id, player: p.id, fromX: t.ox, fromZ: t.oz, dirX: t.dx, dirZ: t.dz, dist: t.hit });
+  p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(cfg.rocketBoltTime, cfg));
+  p.rocketShots--;
+  // A short shove back off the shoulder (the backblast), and up out of the kneel unless Aim is still held.
+  p.knockX = -t.dx * 0.35 / cfg.knockbackTime;
+  p.knockZ = -t.dz * 0.35 / cfg.knockbackTime;
+  p.knockTicks = secToTicks(cfg.knockbackTime, cfg);
+  if (p.rocketShots === 0) {
+    state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim, rpg: true });
+    if (p.stance === 'kneel' && !holdsRailGun(p)) p.stance = 'normal';
+  }
+  state.stats.shots[p.id]++;
+  if (state.blitz) shotEndsShield(p, cfg); // shooting ends your respawn protection
+}
+
+/**
+ * Fly the rockets: each tick one moves rocketSpeed / tickRate meters, and goes off at the first thing
+ * on that stretch (cover, a wall, a player who isn't a teammate or mid-dodge, the Experiment, a
+ * zombie) or at the spot it was aimed at. Returns true when a blast ended the round or match.
+ */
+function tickRockets(state: GameState, cfg: Config): boolean {
+  const stepLen = cfg.rocketSpeed / cfg.tickRate;
+  for (const r of [...state.rockets]) {
+    const seg = Math.min(stepLen, r.left);
+    let t = rayToWorld(state.arena, r.x, r.z, r.dx, r.dz, seg);
+    let boom = t < seg || seg >= r.left;
+    for (const o of state.players) {
+      if (o.id === r.owner || o.hp <= 0 || allies(state, r.owner, o.id) || dodging(o)) continue;
+      const d = rayToCircle(r.x, r.z, r.dx, r.dz, o.x, o.z, attackRadius(o, hitRadius(o, cfg) + 0.1, cfg)); // a Shield bubble stops it first
+      if (d <= t) { t = d; boom = true; }
+    }
+    if (state.beast) { const d = rayToBeast(state, r.x, r.z, r.dx, r.dz); if (d <= t) { t = d; boom = true; } }
+    if (state.horde) { const d = rayToZombies(state, r.x, r.z, r.dx, r.dz).t; if (d <= t) { t = d; boom = true; } }
+    r.x += r.dx * t; r.z += r.dz * t; r.left -= t;
+    if (!boom) continue;
+    state.rockets = state.rockets.filter((q) => q !== r);
+    if (rocketBlast(state, r, cfg)) return true;
+  }
+  return false;
+}
+
+/**
+ * A rocket goes off at (r.x, r.z): everyone whose body is inside rocketRadius dies, whatever their
+ * HP, cover or not (yusef: "killing everything around it"). Teammates are spared (no friendly fire)
+ * and so is a roller in their i-frames; a Shield bubble or respawn protection still saves you, and you
+ * are thrown clear. The shooter is never hurt by their own blast (yusef 2026-12-05: no power-up hurts its user).
+ */
+function rocketBlast(state: GameState, r: Rocket, cfg: Config): boolean {
+  const R = cfg.rocketRadius;
+  const owner = state.players[r.owner];
+  const hits: PlayerState[] = [];
+  for (const o of state.players) {
+    if (o.hp <= 0 || dodging(o)) continue;
+    if (o.id === r.owner || allies(state, r.owner, o.id)) continue;
+    if (dhypot(o.x - r.x, o.z - r.z) < R + attackRadius(o, hitRadius(o, cfg), cfg)) hits.push(o);
+  }
+  state.events.push({ type: 'rocketBlast', rocket: r.id, player: r.owner, x: r.x, z: r.z, dirX: r.dx, dirZ: r.dz, hits: hits.map((o) => o.id) });
+  // It blows apart every piece of cover it reaches (not walls or set pieces: sim/cover.ts), for the rest of the game.
+  if (cfg.rocketBreaks >= 0.5) {
+    const broken = coverInBlast(state, r.x, r.z, R);
+    if (broken.length) {
+      breakCover(state, broken);
+      state.events.push({ type: 'coverBroken', boxes: broken, x: r.x, z: r.z });
+      if (state.sandbox) state.coverBack = secToTicks(cfg.rocketCoverBack, cfg); // Practice: it comes back after a while
+    }
+  }
+  let landed = false;
+  state.sandbox?.targets?.forEach((tg, index) => {
+    if (tg.down > 0) return;
+    const x = targetX(tg, state.tick);
+    if (dhypot(x - r.x, tg.z - r.z) >= R + TARGET_RADIUS) return;
+    tg.down = secToTicks(TARGET_DOWN_TIME, cfg);
+    state.events.push({ type: 'targetHit', player: r.owner, target: index, x, z: tg.z });
+    landed = true;
+  });
+  if (state.beast && beastLoose(state) && dhypot(state.beast.x - r.x, state.beast.z - r.z) < R + BEAST.body) staggerBeast(state, cfg, false, r.x, r.z, 3);
+  if (state.horde) blastZombies(state, cfg, r.x, r.z, R, 2);
+  if (!owner) return false;
+  // Past the kill ring: the blast throws enemies back (strongest at the ring, fading out), staggers
+  // them and cancels Aim. Not teammates or the shooter, not a roller's i-frames. A map death soon
+  // after (blown into a train, the laser, traffic) is the shooter's kill (rocketShoveCredit).
+  const far = R + cfg.rocketShoveRange;
+  for (const o of state.players) {
+    if (o.hp <= 0 || o.id === r.owner || hits.includes(o) || allies(state, r.owner, o.id) || dodging(o)) continue;
+    const ex = o.x - r.x, ez = o.z - r.z, ed = dhypot(ex, ez), edge = ed - hitRadius(o, cfg);
+    if (edge >= far) continue;
+    const u = Math.max(0, Math.min(1, (edge - R) / Math.max(0.01, cfg.rocketShoveRange)));
+    const dist = cfg.rocketShove * (1 - (2 / 3) * u);
+    const nx = ed > 1e-3 ? ex / ed : r.dx, nz = ed > 1e-3 ? ez / ed : r.dz;
+    o.knockX = nx * dist / cfg.knockbackTime; o.knockZ = nz * dist / cfg.knockbackTime;
+    o.knockTicks = secToTicks(cfg.knockbackTime, cfg);
+    o.stunTicks = Math.max(o.stunTicks, secToTicks(cfg.rocketShoveStun, cfg));
+    o.ads = false; o.adsTicks = 0; o.adsLock = true; o.railWindTicks = 0; o.rocketQueued = 0;
+    if (o.stance === 'kneel' || o.stance === 'sprint') o.stance = 'normal';
+    o.shovedBy = r.owner; o.shovedTicks = secToTicks(cfg.rocketShoveCredit, cfg);
+    state.events.push({ type: 'shoved', player: o.id, by: r.owner, dirX: nx, dirZ: nz, dist });
+  }
+  for (const o of hits) {
+    if (o.hp <= 0) continue;
+    if (o.invulnTicks <= 0 && !landed) { landed = true; state.stats.hits[r.owner]++; }
+    if (o.invulnTicks <= 0) state.stats.longest[r.owner] = Math.max(state.stats.longest[r.owner], dhypot(o.x - r.ox, o.z - r.oz));
+    if (o.invulnTicks > 0 && o.shield <= 0) {
+      // Respawn protection: no harm, but the blast still throws you.
+      const ex = o.x - r.x, ez = o.z - r.z, ed = dhypot(ex, ez) || 1;
+      o.knockX = ex / ed * cfg.rocketKnockback / cfg.knockbackTime; o.knockZ = ez / ed * cfg.rocketKnockback / cfg.knockbackTime;
+      o.knockTicks = secToTicks(cfg.knockbackTime, cfg);
+      continue;
+    }
+    const ex = o.x - r.x, ez = o.z - r.z, ed = dhypot(ex, ez);
+    const nx = ed > 1e-3 ? ex / ed : r.dx, nz = ed > 1e-3 ? ez / ed : r.dz;
+    if (applyHit(state, owner, o, false, nx, nz, cfg, cfg.rocketKnockback, o.hp)) return true;
+  }
+  if (landed) state.hitstop = Math.max(state.hitstop, cfg.killHitstopFrames);
+  return false;
 }
 
 /** One player is struck by p's shot. Returns true when that ended the round or match. */
@@ -1211,6 +1546,8 @@ export function killPlayer(state: GameState, id: number, cfg: Config = defaultCo
 
 function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boolean, dx: number, dz: number, cfg: Config, knockback = cfg.knockback,
   damage = charged ? cfg.chargedDamage : 1, cause?: string): boolean {
+  // Blown into the map's hazard by a rocket a moment ago: that's the shooter's kill (not your own rocket, not the dev "Kill me").
+  if (p.id === o.id && cause && cause !== 'rocket' && o.shovedTicks > 0 && state.players[o.shovedBy] && o.shovedBy !== o.id) p = state.players[o.shovedBy];
   // Shield: the bubble takes the hit instead (any hit, empowered shots and tripwires too) and
   // breaks. You keep your HP, aim and footing; the shot only nudges you.
   if (o.shield > 0) {
@@ -1234,12 +1571,15 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
   o.invulnTicks = harmless ? 0 : secToTicks(cfg.invulnTime, cfg);
   // Getting shot breaks your aim.
   // Getting hit cancels focus and any charge (empowered shot included); focus needs a fresh press.
-  o.ads = false; o.adsTicks = 0; o.adsLock = true; o.railWindTicks = 0;
+  o.ads = false; o.adsTicks = 0; o.adsLock = true; o.railWindTicks = 0; o.rocketQueued = 0;
   if (o.stance === 'kneel') o.stance = 'normal';
   state.hitstop = charged ? cfg.chargedHitstopFrames : cfg.hitstopFrames;
   state.events.push({ type: 'hit', player: o.id, by: p.id, damage, dirX: dx, dirZ: dz });
 
   if (o.hp > 0) return false;
+  // A kill freezes the world longer than a plain hit (killHitstopFrames, 2026-12-05). It's sim state,
+  // so every peer freezes on the same ticks and rollback replays it exactly. A map death keeps the short one.
+  if (p.id !== o.id) state.hitstop = Math.max(state.hitstop, charged ? Math.max(cfg.chargedHitstopFrames, cfg.killHitstopFrames) : cfg.killHitstopFrames);
   // Dying drops every power-up you held.
   clearPowerups(o);
   // Last one standing wins the round. In a duel that is the first kill.
@@ -1280,7 +1620,7 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
 
 /** Take away every power-up a player holds (on death). */
 export function clearPowerups(p: PlayerState) {
-  p.phaseCharges = 0; p.rollPhased = false; p.railshotShots = 0; p.grenadeShots = 0; p.ricochetShots = 0; p.tripwireShots = 0; p.shield = 0; p.fpsrailShots = 0;
+  p.phaseCharges = 0; p.rollPhased = false; p.railshotShots = 0; p.grenadeShots = 0; p.ricochetShots = 0; p.tripwireShots = 0; p.shield = 0; p.fpsrailShots = 0; p.rocketShots = 0; p.rocketQueued = 0;
 }
 
 /** Seconds a knocked-out player stays down in the practice sandbox. */
@@ -1388,6 +1728,24 @@ export function restartMatch(state: GameState, cfg: Config = defaultConfig): voi
 
 // ---------------------------------------------------------------- The Lab's creature
 
+/**
+ * After the Experiment's death freeze: everyone who is down comes back now (so the fight restarts with
+ * everybody), everyone gets their power-up, then "The fight continues in" 3-2-1 SNIPE! (the countdown phase).
+ */
+function resumeAfterBoss(state: GameState, cfg: Config) {
+  for (const p of state.players) {
+    if (p.hp > 0) continue;
+    if (state.blitz) blitzRespawn(state, p.id, cfg);
+    else if (state.sandbox) respawn(state, p.id, cfg);
+  }
+  // Everyone gets their power-up now, as the countdown starts (yusef 2026-12-05: after the death animation).
+  const b = state.beast!, hooks = beastHooks(state, cfg);
+  for (const p of state.players) if (b.owed & (1 << p.id) && p.hp > 0) { b.owed &= ~(1 << p.id); hooks.reward(p); }
+  state.phase = 'countdown';
+  state.phaseTicks = secToTicks(cfg.countdownTime, cfg);
+  state.events.push({ type: 'countdown', secondsLeft: Math.ceil(cfg.countdownTime) });
+}
+
 /** The creature, in its tank (the Lab's middle). */
 function labBeast(state: GameState) {
   const tank = state.arena.boxes.find((b) => b.kind === 'tank');
@@ -1396,10 +1754,10 @@ function labBeast(state: GameState) {
 
 function beastHooks(state: GameState, cfg: Config): BeastHooks {
   return {
-    kill: (o) => {
+    kill: (o, cause) => {
       const b = state.beast!;
       const ex = o.x - b.x, ez = o.z - b.z, ed = dhypot(ex, ez) || 1;
-      return applyHit(state, o, o, false, ex / ed, ez / ed, cfg, cfg.grenadeKnockback, o.hp, b.phase === 3 ? 'mutantBoom' : 'mutant'); // phase 3: it blew up
+      return applyHit(state, o, o, false, ex / ed, ez / ed, cfg, cfg.grenadeKnockback, o.hp, cause ?? 'mutant');
     },
     spit: (ox, oz, tx, tz) => {
       const ticks = Math.round(grenadeFlightTicks(dhypot(tx - ox, tz - oz), cfg) * BEAST.spitSlow);
@@ -1407,6 +1765,17 @@ function beastHooks(state: GameState, cfg: Config): BeastHooks {
     },
     hitRadius: (o) => hitRadius(o, cfg),
     settle: (o) => resolveCircle(state.arena, o, cfg.playerRadius),
+    dodging: (o) => dodging(o),
+    reward: (o) => {
+      // Power-ups off for the match: no reward (as with the pads and zombie drops).
+      if (!state.sandbox && (cfg.powerups < 0.5 || !powerupsOn(state.rules))) return;
+      const kind = pickSpawnKind(nextRandom(state));
+      const dropped = grant(o, kind, cfg);
+      state.events.push({ type: 'pickup', player: o.id, kind, x: o.x, z: o.z });
+      state.stats.pickups[o.id]++;
+      if (dropped.includes('grenade')) state.events.push({ type: 'gunDrop', player: o.id, x: o.x, z: o.z, aim: o.aim });
+      if (dropped.includes('rocket')) state.events.push({ type: 'gunDrop', player: o.id, x: o.x, z: o.z, aim: o.aim, rpg: true });
+    },
   };
 }
 

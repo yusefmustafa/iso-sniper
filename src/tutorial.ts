@@ -74,7 +74,7 @@ interface Step {
 }
 
 const SECTIONS = ['Controls', 'Get hot', 'Power-ups'];
-const DAMAGE_KINDS: PowerupKind[] = ['railshot', 'grenade', 'ricochet', 'tripwire'];
+const DAMAGE_KINDS: PowerupKind[] = ['railshot', 'grenade', 'rocket', 'ricochet', 'tripwire'];
 
 /** A spot near `from` (offset by dx, dz), kept inside the Firing Range's open floor. */
 const near = (from: { x: number; z: number }, dx: number, dz: number) => ({
@@ -154,7 +154,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
     check: (t) => t.me.hp > 0 && t.me.streak >= goal,
   });
   steps.push(
-    { section: 1, card: true, title: 'Get hot', text: `Kills in a row level you up: ${HOT_NAMES[1]} at ${tiers[0]}, ${HOT_NAMES[2]} at ${tiers[1]}, ${HOT_NAMES[3]} at ${tiers[2]}.`,
+    { section: 1, card: true, title: 'Get hot', text: `Kills in a row level you up. ${tiers[0]}: ${HOT_NAMES[1]} ${tiers[1]}: ${HOT_NAMES[2]} ${tiers[2]}: ${HOT_NAMES[3]}`,
       enter: (w) => {
         w.clearTargets();
         const me = w.state.players[0];
@@ -219,13 +219,15 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
   );
   const WHAT: Record<string, string> = {
     railshot: 'One lethal beam that goes through walls.',
-    grenade: 'Grenades that explode where they land.',
+    grenade: 'They explode where they land.',
+    rocket: 'One rocket. The blast kills everything near it.',
     ricochet: 'Your shots bounce off walls.',
     tripwire: 'Your shot leaves a wire that kills whoever touches it.',
   };
   const HOW: Record<string, Record<ControlScheme, string>> = {
     railshot: { kbm: 'Hold right click to charge, then left click.', pad: 'Hold LT to charge, then pull RT.', touch: 'Hold AIM to charge, then let go.' },
     grenade: { kbm: 'Left click lobs one where you point.', pad: 'Pull RT to lob one at your target.', touch: 'Tap SHOOT to lob one at your target.' },
+    rocket: { kbm: 'Hold right click to kneel, then left click.', pad: 'Hold LT to kneel, then pull RT.', touch: 'Hold AIM to kneel, then let go.' },
     ricochet: { kbm: 'Hold right click to see the path.', pad: 'Hold LT to see the path.', touch: 'Hold AIM to see the path.' },
     tripwire: all('Shoot across the dummy\'s path.'),
   };

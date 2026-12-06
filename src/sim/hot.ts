@@ -12,8 +12,9 @@ import { dcos, dhypot, dsin } from './dmath';
  */
 export const HOT_TIERS = 3;
 /** What players see for each tier (yusef 2026-12-03). */
-export const HOT_NAMES = ['', 'Amped Up', 'Overcharged', 'Storm Surger'];
-/** The over-head tag's colour per tier, the same for every player: thunder yellow, light blue (Overcharged; yusef 2026-12-05: red was hard to see), white hot. */
+/** Tier names exactly as players see them (yusef 2026-12-05: "Amped Up! -> In the Static! -> Storm Surging!", then "capitalize the hotness levels... like AMPED UP!"). */
+export const HOT_NAMES = ['', 'AMPED UP!', 'IN THE STATIC!', 'STORM SURGING!'];
+/** The over-head tag's colour per tier, the same for every player: thunder yellow, light blue (In the Static!; yusef 2026-12-05: red was hard to see), white hot. */
 export const HOT_TAG_COLORS = ['#ffffff', '#ffd31a', '#38b6ff', '#ffffff'];
 
 /** 0 (not hot) to 3 for this many kills in a row. */
@@ -62,9 +63,9 @@ export function tickStorms(state: GameState, cfg: Config, kill: (owner: PlayerSt
     list.splice(i, 1);
     const hits: number[] = [];
     for (const q of state.players) {
-      if (q.hp <= 0 || q.id === s.owner || allies(state, s.owner, q.id) || q.invulnTicks > 0) continue;
+      if (q.hp <= 0 || q.id === s.owner || allies(state, s.owner, q.id) || q.invulnTicks > 0 || q.rollGuardTicks > 0) continue; // a roll's i-frames dodge it
       const dx = q.x - s.x, dz = q.z - s.z, d = dhypot(dx, dz);
-      if (d > cfg.stormRadius + cfg.playerRadius) continue;
+      if (d > cfg.stormRadius + (q.shield > 0 ? Math.max(cfg.playerRadius, cfg.shieldRadius) : cfg.playerRadius)) continue; // a Shield bubble in reach takes it (sim attackRadius)
       hits.push(q.id);
     }
     state.events.push({ type: 'stormStrike', strike: s.id, owner: s.owner, x: s.x, z: s.z, hits });
@@ -79,7 +80,7 @@ export function tickStorms(state: GameState, cfg: Config, kill: (owner: PlayerSt
 }
 
 /**
- * Tier 3 (lightning, yusef 2026-12-05): the storm strikes intermittently round the Storm Surger, on an
+ * Tier 3 (lightning, yusef 2026-12-05): the storm strikes intermittently round the tier-3 player, on an
  * irregular timer, now and then two at once, at the spot inside stormSpread nearest the closest enemy
  * (scattered a little). Not tied to dashing; a strike kills whoever it catches (never them or their team).
  */

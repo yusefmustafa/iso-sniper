@@ -384,7 +384,7 @@ describe('blitz', () => {
     expect(g.score).toEqual([1, 0]);
     expect(ev.some((e) => e.type === 'eliminated')).toBe(true);
     expect(g.phase).toBe('playing'); // no rounds: play goes on
-    const back = run(g, T(config.respawnTime) + config.hitstopFrames + 2, () => cmd({ aim: 0 }));
+    const back = run(g, T(config.respawnTime) + config.killHitstopFrames + 2, () => cmd({ aim: 0 }));
     expect(back.some((e) => e.type === 'respawn' && e.player === 1)).toBe(true);
     const p = g.players[1];
     expect(p.hp).toBe(1);
@@ -496,13 +496,13 @@ describe('blitz', () => {
 describe('hip spread bloom', () => {
   it('is off by default: one constant hip spread', () => {
     expect(config.hipBloom).toBe(0);
-    expect(config.hipSpreadDeg).toBeCloseTo(12.9);
+    expect(config.hipSpreadDeg).toBeCloseTo(10); // 12.9 until 2026-12-05
   });
 
   it('is fixed when off and follows movement when on', async () => {
     const { bloomTarget, hipSpreadDeg } = await import('../src/sim/sim');
     const { config } = await import('../src/config');
-    const cfg = { ...config, hipBloom: 0 };
+    const cfg = { ...config, hipBloom: 0, hipSpreadStillDeg: 12, hipSpreadDeg: 15, hipSpreadSprintDeg: 20 }; // the F2 'normal' bloom preset
     const p = { vx: 0, vz: 0 } as Parameters<typeof bloomTarget>[0];
     expect(hipSpreadDeg(p, cfg)).toBe(cfg.hipSpreadDeg);
     cfg.hipBloom = 1;

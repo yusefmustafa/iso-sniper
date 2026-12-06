@@ -123,7 +123,17 @@ interface Peer {
   away: boolean; // said its app went to the background
 }
 
-const keyOf = (frame: number, e: SimEvent) => `${frame}:${e.type}:${'player' in e ? e.player : ''}`;
+/**
+ * An event's identity for firing it once across rollbacks: its frame, type, player, and for events with no
+ * player the sub-kind and slot (the Experiment's 'hit' and 'die' land on the same tick; several zombies act at
+ * once), plus how many such events came before it on that frame.
+ */
+const keyOf = (frame: number, e: SimEvent, seen: Map<string, number>) => {
+  const base = `${frame}:${e.type}:${'player' in e ? e.player : ''}:${'what' in e ? e.what : ''}:${'i' in e ? e.i : ''}`;
+  const n = seen.get(base) ?? 0;
+  seen.set(base, n + 1);
+  return n ? `${base}#${n}` : base;
+};
 /** Frames of history kept for rolling back past confirmed inputs (a drop can rewind to an agreed frame). */
 const SNAP_KEEP = 180;
 
@@ -571,8 +581,9 @@ export class RollbackSession {
     const cmds = this.commandsFor(f);
     this.history?.set(f, cmds.map(encodeCommand));
     step(this.state, cmds, this.cfg);
+    const seen = new Map<string, number>();
     for (const e of this.state.events) {
-      const k = keyOf(this.state.tick, e);
+      const k = keyOf(this.state.tick, e, seen);
       if (this.fired.has(k)) continue;
       this.fired.add(k);
       events.push(e);

@@ -4,6 +4,7 @@ import { aimSens, SENS_MAX, SENS_MIN } from './input/sensitivity';
 import { DEV_TOOLS } from './devTools';
 import { audioPrefs, setAudioPrefs } from './audioPrefs';
 import { MUSIC_CREDIT } from './render/volumeWidget';
+import { PAD_LOOKS, type PadLook } from './render/padLooks';
 
 /**
  * Player preferences (display only, never sent to the sim or the other player).
@@ -22,6 +23,8 @@ export interface Settings {
   aimSettle: '0' | '0.1' | '0.2' | '0.3';
   sprintHipfire: 'off' | 'on';
   hipSpread: '12.9' | '10' | '8';
+  killHitstop: '4' | '8' | '12';
+  killSound: 'punch' | 'old';
   /** 'cursor': the hip-fire cone ends at the cursor. 'full': it runs on to the first wall, as the bullet does. */
   coneLength: 'cursor' | 'full';
   /** With the full cone (which always runs to the arena edge): grey out the part behind cover, or color all of it. */
@@ -39,7 +42,7 @@ export interface Settings {
   /** Look only. Streaks of wind rushing past while sprinting. */
   sprintWind: 'off' | 'subtle' | 'strong';
   /** Look only. Tactical: a faceted mannequin with a plate carrier in a muted take on your color. Robot: the first white robot. */
-  bodyStyle: 'tactical' | 'vigil' | 'hawk' | 'raptor' | 'wraith' | 'marshal' | 'lancer' | 'ronin' | 'shade' | 'specter' | 'warden' | 'titan' | 'vanguard' | 'ranger' | 'cyborg' | 'heavy' | 'mech' | 'exo' | 'cyber' | 'robot';
+  bodyStyle: 'tactical' | 'vigil' | 'hawk' | 'raptor' | 'bulwark' | 'vesper' | 'argus' | 'static' | 'bramble' | 'hollow' | 'trench' | 'wraith' | 'marshal' | 'lancer' | 'ronin' | 'shade' | 'specter' | 'warden' | 'titan' | 'vanguard' | 'ranger' | 'cyborg' | 'heavy' | 'mech' | 'exo' | 'cyber' | 'robot';
   rifleStyle: 'cyber' | 'classic' | 'heavy';
   /** Look only. Tactical: a low, bent-knee walk with a steady rifle and the hips doing the work. Old: the first, bouncier walk. */
   walkStyle: 'tactical' | 'old';
@@ -54,7 +57,11 @@ export interface Settings {
    */
   rollDirection: 'move' | 'cursor';
   /** Game rule: seconds after a roll before the next one (online, the host's pick). */
-  rollCooldown: '1' | '0.7' | '0.5';
+  rollCooldown: '1' | '0.85' | '0.7' | '0.5';
+  /** Game rule: seconds of i-frames at the start of a roll (Config.rollInvulnTime). */
+  rollInvuln: '0.12' | '0.08' | '0.2' | '0';
+  /** Game rule: roll distance in meters (Config.rollDistance). */
+  rollLength: '4.5' | '5.25';
   /** How well a bot added to an online room plays (and the sandbox's first default). */
   botLevel: 'easy' | 'normal' | 'hard';
   /** Dev: camera framing. 'equal': every screen shape sees the same arena area. 'wide': fixed height, wider screens see more (the old way). */
@@ -80,6 +87,8 @@ export interface Settings {
   /** Power-ups (game rules: practice uses them, and online the host's picks apply to everyone). */
   powerups: 'on' | 'off';
   pickupRate: 'few' | 'normal' | 'lots' | 'old';
+  powerPads: 'on' | 'off';
+  padMax: '1' | '2';
   phaseDistance: 'short' | 'normal' | 'long';
   /** Game rule: how much of the blink is the slide at the end (the total distance stays the same). Renamed from phaseSkid when Slight became the default. */
   phaseSlideLen: 'slight' | 'short' | 'medium' | 'long';
@@ -93,13 +102,25 @@ export interface Settings {
   hotStreakAt: '3-6-9' | '3-5-7' | '3-4-5' | '2-3-4' | '1-2-3';
   /** Game rule: tier 3 calls the lightning storm that kills enemies. */
   hotStorm: 'on' | 'off';
+  /** Game rule (Blitz): protection for everyone as a game's 3-2-1 ends, like a respawn's (seconds, or off). */
+  goShield: 'off' | '0.75' | '2' | '3'; // new key 2026-12-05 when the default went to off, so an older saved '2' doesn't stick
+  /** Game rule (Blitz): walk, sprint, roll and Aim during a game's 3-2-1 (no shooting). New key 2026-12-05 when it became the default, so an older saved 'off' doesn't stick. */
+  countdownPlay: 'off' | 'on';
+  /** Game rule (Blitz): how long the respawn protection lasts (seconds; it ends early when you shoot). */
+  respawnShield: '2' | '2.5' | '3';
+  /** Game rule (Blitz): a shot in the first second after a respawn leaves the shield up until that second is over. */
+  respawnShieldMin: '1' | '0';
+  /** Game rule (Blitz 1v1): respawns favour the middle third of the map. */
+  respawnMiddle: 'on' | 'off';
   /** Look only: the aura on a hot player. Gold energy (default), the player's colour, the first fire look, or none. */
   hotLook: 'surge' | 'energy' | 'color' | 'fire' | 'off';
-  /** Dev (look only): how the AMPED UP! / OVERCHARGED! / STORM SURGER! tag over a hot player's head levels up. */
+  /** Dev (look only): how the Amped Up! / In the Static! / Storm Surging! tag over a hot player's head levels up. */
   streakTagAnim: 'reel' | 'arrows' | 'rocket' | 'rank' | 'off';
   tripwireSnap: 'snap' | 'stay';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
+  badgeShape: 'circle' | 'shapes'; // yusef 2026-12-05: every power-up badge a circle, like the pad
+  padStyle: PadLook; // (was padLook: renamed 2026-12-05 so the grey circle default replaces saved jam picks)
   /** Dev (look only): name tags under the power-ups on the floor. */
   powerupNames: 'on' | 'off';
   /**
@@ -115,6 +136,7 @@ export interface Settings {
   reduceMotion: 'on' | 'off';
   /** 2: the phone default moved from 85% to 100% (a saved 85%, the old default, is moved up once). */
   sensV?: number;
+  hipV?: number; // 2 = the 12.9° -> 10° hip spread move (2026-12-05) has been applied
 }
 
 const KEY = 'snipefight:settings:v16'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail, v12 long-stride sprint, v13 full sprint, v14 faster roll cooldown, v15 faster touch Aim, v16 Raptor armor body)
@@ -131,9 +153,9 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '12.9', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', powerups: 'on', pickupRate: 'normal', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', hotLook: 'surge', streakTagAnim: 'reel',
-  powerupLook: 'badge', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
+  powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
   try {
@@ -180,6 +202,11 @@ const clampSens = (v: unknown) => (typeof v === 'number' && isFinite(v) ? Math.m
 settings.aimSensitivity = clampSens(settings.aimSensitivity);
 // 2026-12-01 (yusef): phones default to 100% like everything else. A phone still on the old 85%
 // default moves up once; a sensitivity someone picked themselves stays.
+// 2026-12-05 (yusef): hip spread tightened to 10°. A dev build still on the old 12.9° default moves once.
+if (settings.hipV !== 2) {
+  if (settings.hipSpread === '12.9') settings.hipSpread = '10';
+  settings.hipV = 2;
+}
 if (settings.sensV !== 2) {
   if (isTouchDevice() && Math.abs(settings.aimSensitivity - 0.85) < 1e-6) settings.aimSensitivity = 1;
   settings.sensV = 2;
@@ -209,7 +236,7 @@ const choices: Choice<keyof Settings>[] = [
   {
     key: 'bodyStyle', label: 'Body', dev: true,
     hint: 'Look only. Vigil, Hawk and Raptor: an armored super-soldier in heavy powered armor (thick chest plate, big layered pauldrons, gauntlets, tassets, armored legs and boots over a dark ribbed undersuit) with a big helmet. Vigil: wide gold visor, heavy brow, vented mouth guard. Hawk: the sniper, a dark visor with a targeting optic built into the right side and a glowing ranging slit. Raptor: angular helmet, V-shaped chrome visor, center keel, swept cheek guards. Wraith, Marshal and Lancer: a lean marksman with a field soldier\'s kit and a full helmet whose dark visor covers the whole face (smooth helmet sides, no ear discs). Wraith: player-color suit under a slim plate carrier, belt and thigh holster, rounded helmet with a wraparound visor. Marshal: player-color field jacket with a high collar and pushed-up sleeves, pale chest plate and one big left pauldron, dark cargo pants; helmet with a brow brim, jaw guard and cheek plates. Lancer: the leanest, a glossy one-piece suit with black side panels, long gauntlets and knee-high boots; swept-back helmet with a crest and a tall visor. Ronin and Shade: a slim cyber ninja sniper (glossy black suit, thin steel plates, glowing seams, high collar). Ronin: one mirror-black faceplate over the whole face. Shade: a solid steel face with no visor, just two glowing eye slits. Specter, Warden and Titan: fully armored power suits with a full helmet (no face or hair). Specter: a sleek muscle suit with team-color muscle plates over a ribbed undersuit and a wraparound visor. Warden: a response trooper with layered chest and belly plates, stacked shoulder plates, a respirator helmet with a visor slit, a load belt and thigh rigs. Titan: a heavy frame with big shoulder blocks, chunky gauntlets and knee guards, skirt plates and a visor-band helmet. Vanguard, Ranger and Cyborg: a human cyber soldier (team-color field jacket, plate carrier, cargo pants, boots) with light augments. Vanguard: mask and glowing visor band, cyber forearm. Ranger: respirator and glowing goggles. Cyborg: metal jaw, one cyber eye, cyber arm. Heavy, Mech and Exo: armored sniper looks over the Tactical body (helmets, hard plates, no cloth). Heavy: thick chest and big boxy shoulders, wide visor slit. Mech: stepped shoulder blocks, pistons, one big glowing sniper lens. Exo: the plate carrier with an exoskeleton frame and a wraparound visor. Cyber: the hooded cyber sniper (layered armor in your color over a dark suit, hooded helmet with a glowing visor, a rangefinder that flips down when you aim, cloth tails, a glowing power cell). Tactical: the faceted mannequin with a plate carrier. Robot: the first white robot with color trim.',
-    options: [{ value: 'ronin', label: 'Ronin' }, { value: 'vigil', label: 'Vigil' }, { value: 'hawk', label: 'Hawk' }, { value: 'raptor', label: 'Raptor' }, { value: 'wraith', label: 'Wraith' }, { value: 'marshal', label: 'Marshal' }, { value: 'lancer', label: 'Lancer' }, { value: 'tactical', label: 'Tactical' }, { value: 'shade', label: 'Shade' }, { value: 'specter', label: 'Specter' }, { value: 'warden', label: 'Warden' }, { value: 'titan', label: 'Titan' }, { value: 'vanguard', label: 'Vanguard' }, { value: 'ranger', label: 'Ranger' }, { value: 'cyborg', label: 'Cyborg' }, { value: 'heavy', label: 'Heavy' }, { value: 'mech', label: 'Mech' }, { value: 'exo', label: 'Exo' }, { value: 'cyber', label: 'Cyber (hooded)' }, { value: 'robot', label: 'Robot' }],
+    options: [{ value: 'ronin', label: 'Ronin' }, { value: 'vigil', label: 'Vigil' }, { value: 'hawk', label: 'Hawk' }, { value: 'raptor', label: 'Recon (raptor)' }, { value: 'static', label: 'Cyber (static)' }, { value: 'bramble', label: 'Highlander (bramble)' }, { value: 'hollow', label: 'Ghost (hollow)' }, { value: 'trench', label: 'Trench' }, { value: 'bulwark', label: 'Condor (bulwark)' }, { value: 'vesper', label: 'Swift (vesper)' }, { value: 'argus', label: 'Argus' }, { value: 'wraith', label: 'Wraith' }, { value: 'marshal', label: 'Marshal' }, { value: 'lancer', label: 'Lancer' }, { value: 'tactical', label: 'Tactical' }, { value: 'shade', label: 'Shade' }, { value: 'specter', label: 'Specter' }, { value: 'warden', label: 'Warden' }, { value: 'titan', label: 'Titan' }, { value: 'vanguard', label: 'Vanguard' }, { value: 'ranger', label: 'Ranger' }, { value: 'cyborg', label: 'Cyborg' }, { value: 'heavy', label: 'Heavy' }, { value: 'mech', label: 'Mech' }, { value: 'exo', label: 'Exo' }, { value: 'cyber', label: 'Old hooded (cyber)' }, { value: 'robot', label: 'Robot' }],
   },
   {
     key: 'rifleStyle', label: 'Rifle model', dev: true,
@@ -263,8 +290,18 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hipSpread', label: 'Hip spread', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). Full width of the hip spread when Spread grows with speed is off. 12.9° (default) lands about 1 in 3 perfect shots at 12 m; 10° about 43%; 8° about 54%.',
-    options: [{ value: '12.9', label: '12.9° (now)' }, { value: '10', label: '10°' }, { value: '8', label: '8°' }],
+    hint: 'Game rule (the host\'s pick applies online). Full width of the hip spread when Spread grows with speed is off. 10° (default since 2026-12-05) lands about 43% of perfect shots at 12 m; 12.9° (old) about 1 in 3; 8° about 54%. Reload is the same for all.',
+    options: [{ value: '12.9', label: '12.9° (old)' }, { value: '10', label: '10°' }, { value: '8', label: '8°' }],
+  },
+  {
+    key: 'killHitstop', label: 'Kill freeze', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). How long the whole game freezes on a kill, in 60 Hz frames. A hit that doesn\'t kill stays at 4. 4 = the old kill (same as a hit), 8 (default since 2026-12-05) = 0.13 s, 12 = 0.2 s.',
+    options: [{ value: '4', label: '4 (old)' }, { value: '8', label: '8' }, { value: '12', label: '12' }],
+  },
+  {
+    key: 'killSound', label: 'Kill sound', dev: true,
+    hint: 'What you hear when your shot kills. Punch (default since 2026-12-05) adds a short, heavy low thump on top of the hit tick and the explosion, no tone or chime. Old = the hit tick and explosion only.',
+    options: [{ value: 'punch', label: 'Punch' }, { value: 'old', label: 'Old' }],
   },
   {
     key: 'coneLength', label: 'Hip-fire cone', dev: true,
@@ -364,7 +401,17 @@ const choices: Choice<keyof Settings>[] = [
   {
     key: 'rollCooldown', label: 'Roll cooldown', dev: true,
     hint: 'Game rule. Time after a roll ends before you can roll again. A press up to 0.3 s early waits and goes off when it is ready.',
-    options: [{ value: '1', label: '1 s' }, { value: '0.7', label: '0.7 s' }, { value: '0.5', label: '0.5 s' }],
+    options: [{ value: '1', label: '1 s' }, { value: '0.85', label: '0.85 s' }, { value: '0.7', label: '0.7 s (now)' }, { value: '0.5', label: '0.5 s' }],
+  },
+  {
+    key: 'rollInvuln', label: 'Roll i-frames', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). The start of every roll (and hot Phase dash) dodges player attacks: bullets and Rail Gun beams pass through, grenades, lightning strikes, tripwires and Rail trails miss. Map hazards (trains, traffic, drops, the Experiment, zombies) still hit. Default 0.12 s (2026-12-05). Off = no i-frames, as before.',
+    options: [{ value: '0.12', label: '0.12 s' }, { value: '0.08', label: '0.08 s' }, { value: '0.2', label: '0.2 s' }, { value: '0', label: 'Off (old)' }],
+  },
+  {
+    key: 'rollLength', label: 'Roll distance', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). Same roll time, so a shorter roll is also slower. 4.5 m default since 2026-12-05 (roll spam no longer beats sprinting). 5.25 m = the old roll.',
+    options: [{ value: '4.5', label: '4.5 m' }, { value: '5.25', label: '5.25 m (old)' }],
   },
   {
     key: 'powerups', label: 'Power-ups in matches', dev: true,
@@ -375,6 +422,16 @@ const choices: Choice<keyof Settings>[] = [
     key: 'pickupRate', label: 'Power-up spawns', dev: true,
     hint: 'Game rule. Few: every 20 s, 1 at a time. Normal: every 14 s, up to 2. Lots: every 9 s, up to 3. The first one comes 9 s in. Manor zombies drop one 25% of the time (Few 18%, Lots 35%). Old: the rate before 2026-12-02 (every 10 s, first at 6 s, zombies 35%).',
     options: [{ value: 'few', label: 'Few' }, { value: 'normal', label: 'Normal' }, { value: 'lots', label: 'Lots' }, { value: 'old', label: 'Old' }],
+  },
+  {
+    key: 'powerPads', label: 'Power-up pads', dev: true,
+    hint: 'Game rule (2026-12-05). On: power-ups only spawn on each map\'s two fixed pads, after a 3 s countdown ring on the pad, and wait there until taken (Venice: the two ends of the ferry; Haunted Manor: zombie drops as before). Off: random spots that pop after 25 s, as before.',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off (old)' }],
+  },
+  {
+    key: 'padMax', label: 'Power-ups on the pads', dev: true,
+    hint: 'Game rule. 1: one power-up out at a time, and the pads take turns (so one player can\'t take both). 2: both pads can hold one at once (the first version).',
+    options: [{ value: '1', label: 'One at a time' }, { value: '2', label: 'Both pads' }],
   },
   {
     key: 'phaseDistance', label: 'Phase distance', dev: true,
@@ -412,19 +469,54 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {
+    key: 'goShield', label: 'Shield at GO', dev: true,
+    hint: 'Game rule (Blitz; the host\'s pick applies online). When a game\'s 3-2-1 ends, everyone gets the respawn protection (blinking white, bullets and hazards can\'t hurt you) for this long, or until they shoot. Off is the default (yusef 2026-12-05). Bot test (2026-12-05 evening, Move during 3-2-1 with Aim held to GO), games with a kill in the first second after GO: off 34% of 1v1 / 64% of 4p; 0.75 s 0% / 0%. A frozen 3-2-1 with no shield: 1% / 11%.',
+    options: [{ value: 'off', label: 'Off' }, { value: '0.75', label: '0.75 s' }, { value: '2', label: '2 s' }, { value: '3', label: '3 s' }],
+  },
+  {
+    key: 'countdownPlay', label: 'Move during 3-2-1', dev: true,
+    hint: 'Game rule (Blitz; the host\'s pick applies online). On (default since 2026-12-05): during a game\'s 3-2-1 you can walk, sprint and roll. Aim and shooting wait for GO, so the 0.2 s Aim settle starts at GO (design review 2026-12-05). It stays frozen while a phone player is still turning sideways. Off: frozen until GO, as before. Pairs with Shield at GO: without it, players walk into sight of each other and deaths in the first second after GO went from 1 game in 4 to almost 1 a game (bot test).',
+    options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
+  },
+  {
+    key: 'respawnShield', label: 'Respawn shield', dev: true,
+    hint: 'Game rule (Blitz; the host\'s pick applies online). How long you are protected after a respawn. It always ends early the moment you shoot. 2 s is the default.',
+    options: [{ value: '2', label: '2 s' }, { value: '2.5', label: '2.5 s' }, { value: '3', label: '3 s' }],
+  },
+  {
+    key: 'respawnShieldMin', label: 'Shot keeps respawn shield', dev: true,
+    hint: 'Game rule (Blitz; the host\'s pick applies online). 1 s (default, design review 2026-12-05): a shot in the first second after you respawn doesn\'t drop the shield at once; it drops when that second is over. Off: any shot drops it, as before.',
+    options: [{ value: '1', label: '1 s' }, { value: '0', label: 'Off (old)' }],
+  },
+  {
+    key: 'respawnMiddle', label: '1v1 respawns', dev: true,
+    hint: 'Game rule (Blitz 1v1; the host\'s pick applies online). Middle (default, design review 2026-12-05): among the safe respawn points (out of the enemy\'s sight, 8 m or more away), ones in the middle third of the map win, so duels find each other sooner. Anywhere: the farthest safe point, as before.',
+    options: [{ value: 'on', label: 'Middle' }, { value: 'off', label: 'Anywhere (old)' }],
+  },
+  {
     key: 'hotLook', label: 'Hot streak look', dev: true,
     hint: 'Look only. Surge (default): lightning. Electric veins crawl over the body, your colour parts pulse, bolts crackle over you, leap off into the air and strike the floor with sparks (3, 5, then 9 at once by tier), and a buff ring turns at your feet. A new tier sets every bolt off at once with a shockwave. Gold energy / Player colour: a super-saiyan aura around the body. Fire: the first look. Off: nothing (the speed boost still applies).',
     options: [{ value: 'surge', label: 'Surge' }, { value: 'energy', label: 'Gold energy' }, { value: 'color', label: 'Player colour' }, { value: 'fire', label: 'Fire' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'streakTagAnim', label: 'Streak tag level-up', dev: true,
-    hint: 'Look only. How the tag over a hot player\'s head (AMPED UP! / OVERCHARGED! / STORM SURGER!) shows a level up. Reel (default): the words roll upward like a slot reel to the new tier, an arrow shoots up beside them. Rising arrows: chevrons keep floating up out of the tag, more per tier. Rocket: the tag launches up off the head, stretches, flashes and settles, three chevrons fire upward. Rank chevrons: 1/2/3 stacked chevrons beside the words like a rank badge, the new one slides in. Off: no animation.',
+    hint: 'Look only. How the tag over a hot player\'s head (Amped Up! / In the Static! / Storm Surging!) shows a level up. Reel (default): the words roll upward like a slot reel to the new tier, an arrow shoots up beside them. Rising arrows: chevrons keep floating up out of the tag, more per tier. Rocket: the tag launches up off the head, stretches, flashes and settles, three chevrons fire upward. Rank chevrons: 1/2/3 stacked chevrons beside the words like a rank badge, the new one slides in. Off: no animation.',
     options: [{ value: 'reel', label: 'Reel' }, { value: 'arrows', label: 'Rising arrows' }, { value: 'rocket', label: 'Rocket' }, { value: 'rank', label: 'Rank chevrons' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'powerupLook', label: 'Power-up look', dev: true,
     hint: 'Look only. Badges: a bold sticker per power-up (its own shape and picture) that bobs, wobbles and sparkles. Bubbles: the first look, a small icon in a glass bubble.',
     options: [{ value: 'badge', label: 'Badges' }, { value: 'bubble', label: 'Old bubbles' }],
+  },
+  {
+    key: 'badgeShape', label: 'Power-up badge shape', dev: true,
+    hint: 'Look only, takes effect after a reload. Circles (default, yusef 2026-12-05): every power-up badge is a circle like its pad, told apart by color and picture. Shapes: the old look, each power-up its own outline (Rail Gun hexagon, Grenades square, Ricochet diamond, Tripwire triangle, Shield pentagon).',
+    options: [{ value: 'circle', label: 'Circles' }, { value: 'shapes', label: 'Old shapes' }],
+  },
+  {
+    key: 'padStyle', label: 'Power-up pad look', dev: true,
+    hint: 'Look only (design jam, 2026-12-05). How the power-up pads and their countdown look. Floating clock (default, picked by yusef): a plain grey circle on the floor and a grey disc in the air that fills white like a clock over the whole wait for its next power-up, which appears when it is full. Floating hexagon: the same as a hexagon. Grey circle fill: the floor circle fills instead. Ring: the first look. A: a hex plate whose six edges light up in turn. B: a diamond with three pips that go out 3, 2, 1. C: a square plate with four chevrons closing in. D: a plate that fills up like a charge bar. E: a hex plate with 3, 2, 1 painted big on it.',
+    options: PAD_LOOKS,
   },
   {
     key: 'powerupNames', label: 'Power-up names on the floor', dev: true,

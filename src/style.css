@@ -25,6 +25,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .banner { position: absolute; top: 38%; left: 0; right: 0; text-align: center; font-size: 64px; font-weight: 900;
   letter-spacing: 0.06em; text-shadow: 0 4px 24px rgba(0,0,0,0.6); opacity: 0; transition: opacity 0.2s; }
 .banner.pop { animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
+.banner-sub.above { top: calc(38% - 34px); font-size: 24px; color: var(--ink); letter-spacing: 0.04em; }
 .banner-sub { position: absolute; top: calc(38% + 84px); left: 0; right: 0; text-align: center; font-size: 18px;
   color: var(--quiet); opacity: 0; transition: opacity 0.2s; }
 .wait-note { position: absolute; top: calc(38% + 120px); left: 0; right: 0; text-align: center; font-size: 18px; font-weight: 700;
@@ -47,7 +48,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .buff i[data-on='false'], .held-pips i[data-on='false'] { background: transparent; box-shadow: inset 0 0 0 calc(1.5px * var(--hs)) rgba(255,255,255,0.3); }
 @keyframes buff-in { from { transform: scale(0.2); } to { transform: scale(1); } }
 
-/* A hot player's tier over their head (yusef 2026-12-04): AMPED UP! / OVERCHARGED! / STORM SURGER!, lightning crackling around it. */
+/* A hot player's tier over their head (yusef 2026-12-04): Amped Up! / In the Static! / Storm Surging!, lightning crackling around it. */
 .streak-hud { position: absolute; left: 50%; bottom: calc(100% + 2px); transform: translateX(-50%); display: none; pointer-events: none; }
 .streak-hud span { display: block; font-family: var(--tac-font); font-weight: 700; font-size: calc(20px * var(--hs, 1)); letter-spacing: 0.06em; color: var(--c, #fff); white-space: nowrap;
   padding: 1px 6px; line-height: 1; text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 8px var(--c), 0 0 16px var(--c); }
@@ -164,7 +165,7 @@ body:not(.touchscreen) { --hs: 1.25; }
 .touchscreen .buff i { width: 4px; height: 4px; box-shadow: none; }
 .touchscreen .pu-pop img { width: 30px; height: 30px; }
 .touchscreen .pu-name { font-size: 17px; }
-/* Over a hot player's AMPED UP! / OVERCHARGED! / STORM SURGER! tag, not on top of it. */
+/* Over a hot player's Amped Up! / In the Static! / Storm Surging! tag, not on top of it. */
 .nametag.hot-tag .pu-pop { bottom: calc(100% + calc(30px * var(--hs))); }
 .touchscreen .nametag.hot-tag .pu-pop { bottom: calc(100% + 24px); }
 
@@ -257,7 +258,7 @@ body.playing.results-up #game { cursor: default; }
 .join button:disabled { opacity: 0.4; cursor: not-allowed; }
 /* The room: Start (or Ready) stays in reach at the bottom while the seats scroll, on every screen (a 1366x768 laptop
    had it below the fold). Sticky, so it draws over the seats: a disabled one is solid, never see-through. */
-.join:not(.front) button.start, .join:not(.front) button[data-id='ready'] { position: sticky; bottom: 4px; z-index: 2; box-shadow: 0 -8px 20px rgba(10,10,11,0.9); }
+.join:not(.front) button.start { position: sticky; bottom: 4px; z-index: 2; box-shadow: 0 -8px 20px rgba(10,10,11,0.9); }
 .join:not(.front) button.start:disabled { opacity: 1; background: #3b1517; border-color: #3b1517; color: rgba(255,255,255,0.42); }
 .join .invite { color: var(--ink); font-size: 15px; }
 .join h1 + .slot { margin-top: 20px; }
@@ -351,6 +352,8 @@ body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-scrim,
 .join .slot.open b { color: var(--quiet); }
 .join .slot .x { display: inline-block; margin: 0 0 0 calc(10px * var(--hs)); padding: calc(2px * var(--hs)) calc(8px * var(--hs)); width: auto; min-width: 0; font-size: calc(12px * var(--hs)); line-height: 1.4; background: transparent; border: calc(1px * var(--hs)) solid rgba(255,255,255,0.18); color: var(--quiet); }
 .join .slot .x:hover { color: #fff; border-color: rgba(255,255,255,0.4); }
+/* A bot's ✕ sits at the right end of its seat (the READY tag used to push it there). */
+.join .slot > .x { margin-left: auto; }
 .feed { position: absolute; top: calc(18px * var(--hs)); left: calc(18px * var(--hs)); display: flex; flex-direction: column; align-items: flex-start; gap: calc(4px * var(--hs)); pointer-events: none; }
 .feed .line { font-size: calc(13px * var(--hs)); font-weight: 700; color: var(--quiet); background: rgba(10,10,11, 0.6); padding: calc(4px * var(--hs)) calc(10px * var(--hs)); border-radius: calc(8px * var(--hs)); transition: opacity 0.4s; }
 .feed .line b { color: var(--c); }
@@ -369,19 +372,10 @@ body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-scrim,
 .score.many .round small { font-size: calc(9px * var(--hs)); color: var(--quiet); letter-spacing: 0.08em; }
 .score.many .side.out { opacity: 0.45; }
 
-/* Ready-up checkmarks in the match room */
-.join .slot .check { flex: none; width: 24px; height: 24px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
-  font-size: 15px; font-weight: 900; line-height: 1; border: 2px solid rgba(255,255,255,0.28); color: #0d1a10; }
-.join .slot .check[data-state='on'] { background: #4fdc7a; border-color: #4fdc7a; box-shadow: 0 0 10px rgba(79,220,122,0.45); }
-.join .slot .check[data-state='off'] { border-style: solid; border-color: rgba(255,255,255,0.35); }
-.join .slot .check[data-state='wait'] { border-style: dashed; animation: spin 2.4s linear infinite; }
-.join .slot .check[data-state='empty'] { border-style: dotted; border-color: rgba(255,255,255,0.15); }
+/* Match room seats */
 @keyframes spin { to { transform: rotate(360deg); } }
-.join .slot .ready { margin-left: auto; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; color: #4fdc7a; }
-.join .slot .notready { margin-left: auto; font-size: 12px; font-weight: 800; letter-spacing: 0.06em; color: #ff9a6b; }
 .join .slot .role { text-transform: uppercase; font-size: 11px; letter-spacing: 0.08em; }
-.join .slot:not(.is-ready):not(.open) { background: rgba(255,255,255,0.015); }
-.join .slot.is-ready { background: rgba(79,220,122,0.06); }
+.join .slot:not(.open) { background: rgba(255,255,255,0.015); }
 
 /* Profile photos */
 .avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
@@ -527,6 +521,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   .controls td { padding: 3px 6px 3px 0; }
   .banner { font-size: 40px; top: 30%; }
   .banner-sub { top: calc(30% + 54px); font-size: 15px; }
+  .banner-sub.above { top: calc(30% - 26px); font-size: 18px; }
   .wait-note { top: calc(30% + 84px); font-size: 15px; }
   .score { top: calc(8px + env(safe-area-inset-top)); padding: 6px 12px; font-size: 12px; }
   .net { top: calc(10px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); }
@@ -584,7 +579,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   .join .profile .stage { width: 101px; min-height: 131px; }
 }
 
-/* Room: invite box on top, one row for open seats, Leave in the footer. */
+/* Room: invite box on top (with the X/6 players count), Add a bot under the seats, Leave in the footer. */
 .join .invite-box { display: flex; flex-direction: column; align-items: stretch; gap: 10px; text-align: left; margin: 14px 0 6px;
   padding: 12px 14px; border-radius: 12px; background: rgba(232,32,42,0.06); border: 1px solid rgba(232,32,42,0.3); }
 .join .invite-box .eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--quiet); }
@@ -598,9 +593,10 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   font: inherit; font-size: 15px; color: var(--ink); background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.14);
   text-overflow: ellipsis; white-space: nowrap; cursor: text; -webkit-user-select: all; user-select: all; }
 .join .invite-box input.link-url:focus { outline: none; border-color: rgba(255,255,255,0.4); text-overflow: clip; }
-.join .slot.open-row { justify-content: space-between; border-style: dashed; border-color: rgba(255,255,255,0.18); color: var(--quiet);
-  font-size: 14px; padding: 8px 8px 8px 16px; min-height: 48px; }
-.join .slot.open-row .addbot { width: auto; margin: 0; padding: 7px 12px; font-size: 13px; }
+.join .player-count { margin-left: auto; font-size: 14px; letter-spacing: 0.04em; color: var(--quiet); white-space: nowrap; }
+.join .count-row { display: flex; margin: 14px 0 6px; }
+.join .addbot-row { display: flex; justify-content: flex-end; margin: 2px 0 8px; padding-right: 8px; }
+.join .addbot-row .addbot { width: auto; margin: 0; padding: 7px 12px; font-size: 13px; }
 .controls .tabs button { white-space: nowrap; }
 @media (max-width: 420px) {
   .controls .tabs button { padding: 6px 9px; font-size: 11px; }
@@ -1225,7 +1221,7 @@ body.attract:not(.playing) .attract-bg { display: block; }
 @media (max-width: 560px) { .score.teams .side.team .members { display: none; } }
 .join .slot.teamed { gap: 8px; }
 .join .slot.teamed b { flex: 0 1 auto; min-width: 4.5em; }
-.join .slot.teamed > em, .join .slot.teamed .team-chip, .join .slot.teamed .check { flex: none; }
+.join .slot.teamed > em, .join .slot.teamed .team-chip { flex: none; }
 /* Five or six players: a wider card, and the win pips sit under the number so columns stay narrow. */
 .results .card.six { width: min(760px, 100%); }
 .results .card.six table.ffa tr.who td { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
@@ -1234,8 +1230,7 @@ body.attract:not(.playing) .attract-bg { display: block; }
   .join .slot.teamed { padding: 10px 10px; gap: 6px; }
   .join .slot.teamed .role, .join .slot.teamed > em:not(.role) { display: none; }
   .join .slot.teamed .team-chip { margin-left: 2px; padding: 2px 7px; }
-  .join .slot.teamed .ready, .join .slot.teamed .notready { font-size: 11px; }
-  .join .slot.teamed .x { margin-left: 4px; }
+  .join .slot.teamed .x { margin-left: auto; }
 }
 
 /* Final results: the highlight reel, share buttons and career line (render/postMatch.ts). */
@@ -1577,3 +1572,40 @@ body.touchscreen .tut-card.pop:not(.big) { animation: none; }
 /* The first map vote: no map behind it yet (yusef 2026-12-05), just the card on black. */
 body.vote-blank #game, body.vote-blank .hud > :not(.results) { visibility: hidden; }
 body.vote-blank .results { background: radial-gradient(ellipse at 50% 40%, #1a0b0c 0%, #0a0a0b 70%); }
+
+/* The Experiment boss fight (render/bossHud.ts): banner sliding in from the left, health bar along the top. */
+.boss-banner { position: absolute; left: 0; top: 24%; transform: translateX(-105%); opacity: 0; visibility: hidden;
+  transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.3s ease, visibility 0s linear 0.45s;
+  pointer-events: none; background: linear-gradient(90deg, rgba(10,10,11,0.9) 70%, rgba(10,10,11,0)); border-left: calc(4px * var(--hs)) solid var(--red);
+  padding: calc(8px * var(--hs)) calc(44px * var(--hs)) calc(8px * var(--hs)) calc(14px * var(--hs)); max-width: 60vw; }
+.boss-banner.in { transform: translateX(0); opacity: 1; visibility: visible; transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.2s ease; }
+/* Once it's in, the whole banner blinks to grab you (yusef 2026-12-05: "slide it in and blink the message",
+   then "still easily ignored... blink it"): it flashes white and back 8 times, then keeps a slow red
+   heartbeat on its edge while it's up. The words never vanish, so it reads while it blinks. */
+.boss-banner.in { animation: bb-flash 0.4s steps(1, end) 0.45s 8, bb-beat 1.2s ease-in-out 3.65s infinite; }
+.boss-banner.in .bb-title { animation: bb-ink 0.4s steps(1, end) 0.45s 8; }
+.boss-banner.in .bb-sub { animation: bb-ink-sub 0.4s steps(1, end) 0.45s 8; }
+/* White, not red: the Experiment's room glows red, so a red flash melts into it. */
+@keyframes bb-flash { 0% { background: #fff; border-left-color: var(--red); box-shadow: 0 0 calc(30px * var(--hs)) rgba(255,255,255,0.75); }
+  50% { background: linear-gradient(90deg, rgba(10,10,11,0.9) 70%, rgba(10,10,11,0)); border-left-color: var(--red); box-shadow: none; } }
+@keyframes bb-ink { 0% { color: #0a0a0b; } 50% { color: var(--ink); } }
+@keyframes bb-ink-sub { 0% { color: #2a2a2c; } 50% { color: #cfcfcf; } }
+@keyframes bb-beat { 50% { border-left-color: #fff; } }
+.boss-banner .bb-title { font-family: var(--tac-font); font-size: calc(26px * var(--hs)); line-height: 1; letter-spacing: 0.04em; color: var(--ink); white-space: nowrap; }
+.boss-banner .bb-new { color: var(--red-hi); }
+body.touchscreen .boss-banner .bb-title { font-size: 20px; }
+body.touchscreen .boss-banner .bb-sub { font-size: 12px; }
+.boss-banner .bb-sub { margin-top: calc(4px * var(--hs)); font-family: var(--tac-font); font-size: calc(14px * var(--hs)); line-height: 1.1; color: #cfcfcf; letter-spacing: 0.03em; }
+.boss-bar { position: absolute; top: calc(62px * var(--hs)); left: 50%; transform: translateX(-50%); width: min(560px, 70vw); pointer-events: none;
+  opacity: 0; transition: opacity 0.6s ease 0.5s; }
+.boss-bar.on { opacity: 1; transition-delay: 0s; }
+.boss-bar .bbar-name { font-family: var(--tac-font); font-size: calc(16px * var(--hs)); letter-spacing: 0.14em; color: var(--ink); text-align: center; margin-bottom: calc(3px * var(--hs)); text-shadow: 0 1px 2px #000; }
+.boss-bar .bbar-track { position: relative; height: calc(14px * var(--hs)); background: rgba(10,10,11,0.85); border: 2px solid rgba(255,255,255,0.85); }
+.boss-bar .bbar-fill, .boss-bar .bbar-chip { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; }
+.boss-bar .bbar-chip { background: #fff; }
+.boss-bar .bbar-fill { background: var(--red); }
+.boss-bar.hit .bbar-fill { background: #fff; }
+.boss-bar.low .bbar-fill { animation: bbar-low 0.3s steps(2) infinite; }
+@keyframes bbar-low { 50% { background: var(--red-hi); } }
+.boss-bar .bbar-notches { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), rgba(0,0,0,0.55) calc(10% - 2px) 10%); }
+@media (prefers-reduced-motion: reduce) { .boss-banner { transition: none; } } /* the blink stays: it's a flash, not motion */

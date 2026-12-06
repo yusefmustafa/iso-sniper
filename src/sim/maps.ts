@@ -230,6 +230,7 @@ const HIGHWAY: MapDef = {
   corners: [{ x: -20.5, z: -3.5 }, { x: 20.5, z: 3.5 }, { x: -1.5, z: 5.5 }, { x: 1.5, z: -5.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -18.5, z: 0 }, { x: -18.5, z: -6.6 }, { x: -18.5, z: 6.6 }, { x: -11, z: -12 }, { x: -9.6, z: 2.4 }, { x: -1, z: -2.4 }, { x: 2, z: -11.8 }]),
   powerSpots: symPts([{ x: 0, z: -2.2 }, { x: -14.4, z: -2.2 }, { x: -6, z: 12 }]),
+  powerPads: symPts([{ x: 0, z: -2.2 }]), // the two power-up pads (yusef 2026-12-05)
   practice: { x: -11.5, z: 2 },
 };
 
@@ -263,7 +264,8 @@ export const HELI_WRECK: MoverDef = {
 const HIGHRISE: MapDef = {
   id: 'highrise', name: 'Highrise', width: 40, depth: 26,
   boxes: sym([
-    { x: -8.4, z: -6.4, w: 3.4, d: 3, h: 2.8, kind: 'stairhouse' },
+    // No stairwell houses (2026-12-05): they were the biggest blocks near the middle and 1v1s spent about half their time
+    // with nobody in sight. (The AC units by the pad stay: they keep the four start corners hidden from each other.)
     { x: -4.2, z: 5.6, w: 2.2, d: 1.6, h: 1.8, kind: 'ac' },
     { x: -12.6, z: 3.4, w: 1.6, d: 2.2, h: 1.8, kind: 'ac' },
     { x: -1.6, z: -9.6, w: 6, d: 0.9, h: 1.7, kind: 'duct' },
@@ -277,6 +279,7 @@ const HIGHRISE: MapDef = {
   corners: [{ x: -18.5, z: -11.5 }, { x: 18.5, z: 11.5 }, { x: -8.5, z: 10.5 }, { x: 8.5, z: -10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -1, z: 8.2 }, { x: -6.4, z: -1.8 }, { x: -12.8, z: 10.6 }]),
   powerSpots: symPts([{ x: 0, z: 4.6 }, { x: -12.2, z: -1.4 }, { x: -9, z: 9.8 }]), // (0, 0) is under the wreck
+  powerPads: symPts([{ x: 0, z: -6.5 }]), // the two power-up pads, far apart: one player can't run both, and no cover between them and the camera (yusef 2026-12-05)
   practice: { x: -14, z: 0 },
 };
 
@@ -505,6 +508,7 @@ const AIRPORT: MapDef = {
   corners: [{ x: -21.5, z: -8.5 }, { x: 21.5, z: 8.5 }, { x: -6.5, z: 12.5 }, { x: 6.5, z: -12.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -11.8, z: -2.6 }, { x: 1.4, z: -11.6 }, { x: -7.6, z: -3.2 }, { x: -13.8, z: 12 }]),
   powerSpots: symPts([{ x: 0, z: -3.6 }, { x: -12.6, z: 3.4 }, { x: -9.6, z: -12 }]),
+  powerPads: symPts([{ x: 0, z: -8 }]), // the two power-up pads, far apart: one player can't run both (yusef 2026-12-05)
   practice: { x: -16.5, z: 3 },
 };
 
@@ -621,10 +625,16 @@ const TRAIN: MapDef = {
     { x: 12.2, z: -4.6, w: 2.6, d: 1.6, h: 1.7, kind: 'crate2' },
   ]),
   holes: holesFrom(trainWalk, TRAIN_W, TRAIN_D),
+  // The trains run on past both ends of the arena, so its edges are invisible walls. Those stopped
+  // shots (yusef 2026-12-05: at the right end, Aiming at someone on the other train put the laser into
+  // that train's side): the arena edge is open air here, so only cover and range stop a shot.
+  openEdges: true,
   duel: [{ x: -16.6, z: -5.4, aim: 0 }, { x: 16.6, z: 5.4, aim: Math.PI }],
   corners: [{ x: -5.2, z: 3.3 }, { x: 5.2, z: -3.3 }, { x: 16.6, z: -5.7 }, { x: -16.6, z: 5.7 }], // hidden from each other at the start (2026-12-01)
-  respawns: symPts([{ x: -16.6, z: -5.4 }, { x: 16.6, z: -5.4 }, { x: -10.2, z: -2.6 }, { x: -4.6, z: -6.2 }, { x: 1.1, z: -2.6 }, { x: 9.6, z: -6.2 }, { x: 5, z: -4.4 }]),
+  // One end spot on each side moved into cover (design review 2026-12-05: most spawn deaths in 4p): 16.6,-5.4 -> 14.8,-5, seen from 14% of the floor (was 25%).
+  respawns: symPts([{ x: -16.6, z: -5.4 }, { x: 14.8, z: -5 }, { x: -10.2, z: -2.6 }, { x: -4.6, z: -6.2 }, { x: 1.1, z: -2.6 }, { x: 9.6, z: -6.2 }, { x: 5, z: -4.4 }]),
   powerSpots: symPts([{ x: 0, z: 0 }, { x: -7.2, z: -2.4 }, { x: 15, z: -2.6 }]),
+  powerPads: symPts([{ x: 5, z: -4.7 }]), // the two power-up pads, far apart: one player can't run both, and no cover between them and the camera (yusef 2026-12-05)
   practice: { x: -9.6, z: 4.4 },
 };
 
@@ -673,6 +683,7 @@ const TEMPLE: MapDef = {
   corners: [{ x: -21, z: -14 }, { x: -21, z: 14 }, { x: 16, z: -14.4 }, { x: 16, z: 14.4 }],
   respawns: symPts([{ x: 0, z: -13.6 }, { x: -21, z: -6 }, { x: -14.4, z: -13.8 }, { x: 10.6, z: -8.8 }, { x: -3.4, z: -10.2 }, { x: 20.6, z: -8 }, { x: -9, z: -2.4 }, { x: 11.4, z: -2.6 }], flipZ),
   powerSpots: symPts([{ x: 0, z: -2.6 }, { x: -18, z: -5.4 }, { x: 5.4, z: -13.8 }, { x: 21, z: -1 }], flipZ),
+  powerPads: [{ x: -6.5, z: 0 }, { x: 9.5, z: 0 }], // the two power-up pads, far apart: one player can't run both (yusef 2026-12-05)
   practice: { x: -11, z: -1.6 },
 };
 
@@ -703,6 +714,7 @@ const WEST: MapDef = {
   corners: [{ x: -17.5, z: -11.5 }, { x: 17.5, z: 11.5 }, { x: -8, z: 11.5 }, { x: 8, z: -11.5 }],
   respawns: symPts([{ x: -16.8, z: 0 }, { x: -18, z: -11 }, { x: -18, z: 11 }, { x: -10.4, z: -11.2 }, { x: -7.4, z: 9.6 }, { x: -2.2, z: -3.6 }, { x: -12.4, z: 0.6 }]),
   powerSpots: symPts([{ x: 0, z: -2.2 }, { x: -10.4, z: -5.4 }, { x: -11.2, z: 10.6 }]),
+  powerPads: symPts([{ x: 0, z: -8 }]), // the two power-up pads, far apart: one player can't run both (yusef 2026-12-05)
   practice: { x: -13, z: 0.6 },
 };
 
@@ -718,12 +730,13 @@ const WEST: MapDef = {
 // the tube in the middle"). It's on the line between the two duel spawns, so neither is nearer it.
 export const LAB_TANK = { x: 0, z: -9, r: 1.3 };
 const LAB: MapDef = {
-  id: 'lab', name: 'Lab', big: 1.2, width: 38, depth: 26,
+  id: 'lab', name: 'Experiment', // the map id stays 'lab' (saved picks, links, thumbnails); yusef 2026-12-05 renamed it
+  big: 1.2, width: 38, depth: 26,
   boxes: sym([
     { x: LAB_TANK.x, z: LAB_TANK.z, w: 1.8, d: 1.8, h: 3.6, kind: 'tank' }, // its partner across the room is a sample freezer
     { x: 0, z: 0, w: 2.6, d: 1, h: 1.5, kind: 'bench' }, // the middle: a lab bench
     { x: -4.2, z: -8.8, w: 3.2, d: 1, h: 1.5, kind: 'console' },
-    { x: -7.4, z: -3.6, w: 3, d: 1, h: 1.5, kind: 'bench' },
+    // (The benches at -7.4, -3.6 and 7.4, 3.6 came out 2026-12-05 to open the middle up for 1v1.)
     { x: -10.6, z: 4.2, w: 1, d: 3, h: 1.5, kind: 'bench' },
     { x: -15.2, z: -6.6, w: 1, d: 2.4, h: 2.2, kind: 'rack' },
     { x: -13.6, z: 10, w: 1.4, d: 1.4, h: 2.4, kind: 'pod' },
@@ -736,6 +749,7 @@ const LAB: MapDef = {
   corners: [{ x: -17, z: -11.5 }, { x: 17, z: 11.5 }, { x: -8, z: 11.5 }, { x: 8, z: -11.5 }],
   respawns: symPts([{ x: -16.4, z: 0 }, { x: -17.4, z: -11.2 }, { x: -17.4, z: 11.2 }, { x: -12, z: -11.2 }, { x: -7.4, z: 9.6 }, { x: -7.4, z: -1.6 }, { x: -12.8, z: 0.4 }]),
   powerSpots: symPts([{ x: -3, z: -3 }, { x: -12.4, z: -3.6 }, { x: -10.6, z: 10.8 }]),
+  powerPads: symPts([{ x: -0.5, z: -6.5 }]), // the two power-up pads, far apart: one player can't run both, and no cover between them and the camera (yusef 2026-12-05)
   practice: { x: -13, z: 0.4 },
 };
 
@@ -760,6 +774,7 @@ const RANGE: MapDef = {
   corners: [{ x: -18.5, z: -9 }, { x: 18.5, z: 9 }, { x: -5.5, z: 11 }, { x: 5.5, z: -11 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16, z: 0 }, { x: -16, z: -9 }, { x: -16, z: 9 }, { x: -6, z: -10 }, { x: -6, z: 10 }, { x: -4, z: 4 }, { x: -12, z: 1 }]),
   powerSpots: symPts([{ x: 0, z: 4.6 }, { x: -12.5, z: -3 }]),
+  powerPads: symPts([{ x: -2.5, z: -6.5 }]), // the two power-up pads, far apart: one player can't run both, and no cover between them and the camera (yusef 2026-12-05)
   practice: { x: -11.5, z: 2 },
 };
 
@@ -783,7 +798,7 @@ export const POOL_HALL = {
   ball: 0.8, // radius
   speed: 15, // m/s off the cue; it slows evenly to a stop where the roll ends
   every: 7 * 60, // ticks between strikes
-  warn: 2 * 60, // the route lights up and the cue lines up this long before the strike
+  warn: 2 * 60, // the route lights up this long before the strike (the cue only shows for the hit)
   first: 7 * 60, // the first strike: 4 s after the countdown
   strikes: 8, // the cycle: 8 strikes, then it all starts over (every ball back where it began)
 };
@@ -895,8 +910,10 @@ const POOL: MapDef = {
   movers: poolMovers,
   duel: duelAt(16),
   corners: [{ x: -18, z: -5 }, { x: 18, z: 5 }, { x: 2.5, z: -5.2 }, { x: -2.5, z: 5.2 }], // an open table: one pair can see each other (the resting balls hide more)
-  respawns: symPts([{ x: -16, z: 0 }, { x: -18, z: -5 }, { x: -13, z: 2.5 }, { x: -9, z: -5 }, { x: -0.5, z: -4.5 }, { x: 2.5, z: -5.2 }]),
+  // -16,0 (open felt, seen from 56% of the floor) moved behind the chalk cube to -12.6,-1.5 (22%), design review 2026-12-05.
+  respawns: symPts([{ x: -12.6, z: -1.5 }, { x: -18, z: -5 }, { x: -13, z: 2.5 }, { x: -9, z: -5 }, { x: -0.5, z: -4.5 }, { x: 2.5, z: -5.2 }]),
   powerSpots: symPts([{ x: 1.5, z: -3.5 }, { x: -12, z: -6 }]),
+  powerPads: symPts([{ x: 0, z: -8 }]), // the two power-up pads, far apart: one player can't run both (yusef 2026-12-05)
   practice: { x: -14, z: 3 },
 };
 
@@ -968,44 +985,46 @@ export const MAZE = {
   windows: 100,
 };
 const HALF_LAYOUTS: string[][] = [
-  // 0, Rings: three nested hedge rings around the middle, two ways through each.
+  // 0, Rings: two hedge rings round an open plaza in the middle, two ways through each. The inner ring
+  // came out 2026-12-05 (1v1s spent two thirds of their time with nobody in sight); one short hedge
+  // stays in the middle so the four start corners stay hidden from each other.
   [
     '...................',
     '.####.##.####.####.',
     '.#...............#.',
-    '...#.######.####.#.',
+    '...#.##......###.#.',
     '.#.#...........#...',
-    '.#.#.##.##.###.#.#.',
-    '.#...............#.',
+    '.#.#...........#.#.',
+    '.#.......#.......#.',
   ],
-  // 1, Lanes: long hedges across the garden, gaps staggered, long sightlines down the rows.
+  // 1, Lanes: long hedges across the garden, gaps staggered, long sightlines down the rows, open in the middle.
   [
     '...................',
     '...##.##...##.##...',
     '...................',
-    '##.##.####.##.#####',
-    '.......#.......#...',
-    '.....#####.........',
-    '...#.....#.....#...',
+    '##.##......##.#####',
+    '...............#...',
+    '...................',
+    '...#...........#...',
   ],
-  // 2, Crosses: open lawn dotted with plus-shaped hedges.
+  // 2, Crosses: open lawn dotted with plus-shaped hedges, none in the middle.
   [
     '...................',
     '...................',
-    '.....#...#...#.....',
-    '....###.###.###....',
-    '.....#...#...#.....',
+    '.....#.......#.....',
+    '....###.....###....',
+    '.....#.......#.....',
     '#.##...............',
-    '.........#.........',
+    '...................',
   ],
-  // 3, Stairs: two long staircase hedges stepping across the garden from corner to corner.
+  // 3, Stairs: two staircase hedges stepping in from the corners, with a gap in the middle.
   [
     '...............#...',
     '...##.##...........',
     '.......#.......#...',
-    '.......##.##.......',
-    '...........#.......',
-    '...#.......##.##...',
+    '.......##..........',
+    '...................',
+    '...#..........##...',
     '...#...........#...',
   ],
 ];
@@ -1089,6 +1108,7 @@ const GARDEN: MapDef = {
   corners: [{ x: -14, z: -8 }, { x: 14, z: 8 }, { x: 10, z: -4 }, { x: -10, z: 4 }], // out of each other's sight in the first maze
   respawns: symPts([{ x: -18, z: 0 }, { x: -14, z: -8 }, { x: -14, z: 8 }, { x: -10, z: -8 }, { x: -10, z: 8 }, { x: -6, z: 0 }, { x: -2, z: -8 }, { x: -14, z: 4 }]),
   powerSpots: symPts([{ x: -2, z: 0 }, { x: -10, z: -4 }, { x: -6, z: 12 }]),
+  powerPads: symPts([{ x: -1.5, z: -8.5 }]), // the two power-up pads, far apart: one player can't run both, and no cover between them and the camera (yusef 2026-12-05)
   practice: { x: -14, z: 0 },
 };
 
@@ -1149,6 +1169,7 @@ const HEIST: MapDef = {
   corners: [{ x: -18.4, z: -11.4 }, { x: 18.4, z: 11.4 }, { x: 7, z: -11.4 }, { x: -7, z: 11.4 }], // out of each other's sight at the start
   respawns: symPts([{ x: -17, z: 0 }, { x: -17.6, z: -10.6 }, { x: -17.6, z: 10.6 }, { x: -10, z: -9.6 }, { x: -10.6, z: 8.6 }, { x: -6, z: 0 }, { x: 0, z: -8 }, { x: -12, z: -2 }]),
   powerSpots: symPts([{ x: 0, z: -5 }, { x: -10.4, z: 0.4 }, { x: -9, z: 11 }]),
+  powerPads: symPts([{ x: 0, z: -5 }]), // the two power-up pads (yusef 2026-12-05)
   practice: { x: -14, z: 0 },
 };
 
@@ -1166,11 +1187,11 @@ const HEIST: MapDef = {
  * docks at either landing and ride it across (VENICE_FERRY). Turned 180 degrees about the middle.
  */
 export const VENICE = {
-  width: 40, depth: 26,
-  canal: 2.6, // half the Grand Canal's width (along x)
+  width: 40, depth: 28,
+  canal: 3.6, // half the Grand Canal's width (along x); wider since 2026-12-05 to give the ferry room
   rio: 1.8, // half the rio's width (along z)
-  bridgeX: 12, // the Grand Canal's bridges, at x = +-12
-  bridgeZ: 7.5, // the rio's bridges, at z = +-7.5
+  bridgeX: 14, // the Grand Canal's bridges, at x = +-14
+  bridgeZ: 8.5, // the rio's bridges, at z = +-8.5
   bridgeHalf: 1.5, // every bridge is 3 m wide
 };
 /** The bridges: walkable decks over the water. `along` is the way you walk over it. */
@@ -1189,7 +1210,10 @@ export const VENICE_BRIDGES: { x: number; z: number; w: number; d: number; along
  * A small felze (the gondola's black cabin) in the middle is cover that rides along; the deck
  * itself is floor, not cover. The gondola's tips stop just short of the bridges.
  */
-export const VENICE_FERRY = { dock: 6.6, wait: 180, cruise: 300, len: 5.6, beam: 3.6, pier: 2.6, cabin: { len: 2.4, wid: 1.2, h: 1.8 } };
+// 2026-12-05 (yusef: "make the boat a higher impact spot... maybe thinner but longer, you can make the
+// water bigger"): 10 m x 3 m (was 5.6 x 3.6) on a wider canal, and new power-ups go to its deck first
+// (MapDef.powerRaft) and ride along with it.
+export const VENICE_FERRY = { dock: 6.8, wait: 180, cruise: 300, len: 10, beam: 3.0, pier: 2.6, cabin: { len: 3.0, wid: 1.0, h: 1.8 } };
 const VF = VENICE_FERRY, VF_PERIOD = 2 * (VF.wait + VF.cruise);
 /** The fixed wooden docks, two at each landing (one from each bank), reaching from the bank to the moored boat's side. */
 export const VENICE_PIERS: Box[] = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => ({
@@ -1238,24 +1262,25 @@ const VENICE_MAP: MapDef = {
   id: 'venice', name: 'Venice', big: 1.2, width: VENICE.width, depth: VENICE.depth,
   boxes: sym([
     // The near-left campo: the winged lion, the Carnival mask stall, a stone bench, wine crates.
-    { x: -8, z: 6.2, w: 1.0, d: 1.0, h: 4.2, kind: 'column' },
-    { x: -14, z: 9.4, w: 2.8, d: 1.3, h: 2.3, kind: 'masks' },
-    { x: -16.2, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' }, // a stone bench block
-    { x: -4.6, z: 11.2, w: 1.6, d: 1.2, h: 1.6, kind: 'crates' },
+    { x: -8, z: 7.2, w: 1.0, d: 1.0, h: 4.2, kind: 'column' },
+    { x: -14, z: 10.4, w: 2.8, d: 1.3, h: 2.3, kind: 'masks' },
+    { x: -16.6, z: 4.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' }, // a stone bench block
+    { x: -4.6, z: 12.2, w: 1.6, d: 1.2, h: 1.6, kind: 'crates' },
     // The near-right campo: the well, a gelato cart, a fruit stall, the newsstand, a stone bench.
-    { x: 8.4, z: 8.2, w: 1.4, d: 1.4, h: 1.5, kind: 'well' },
-    { x: 15, z: 5.2, w: 2.0, d: 1.2, h: 2.0, kind: 'gelato' },
-    { x: 5, z: 11.2, w: 2.8, d: 1.3, h: 2.3, kind: 'stall' },
-    { x: 17.6, z: 11, w: 1.6, d: 1.6, h: 2.3, kind: 'kiosk' },
-    { x: 4.6, z: 3.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
+    { x: 8.4, z: 9.2, w: 1.4, d: 1.4, h: 1.5, kind: 'well' },
+    { x: 17.4, z: 6.6, w: 2.0, d: 1.2, h: 2.0, kind: 'gelato' },
+    { x: 5, z: 12.2, w: 2.8, d: 1.3, h: 2.3, kind: 'stall' },
+    { x: 17.6, z: 12, w: 1.6, d: 1.6, h: 2.3, kind: 'kiosk' },
+    { x: 4.6, z: 4.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
   ]),
   holes: veniceWater,
   movers: [VENICE_FERRY_MOVER, VENICE_CABIN_MOVER],
-  duel: [{ x: -17, z: 7, aim: -0.39 }, { x: 17, z: -7, aim: Math.PI - 0.39 }],
-  corners: [{ x: -19, z: 12.2 }, { x: 19, z: -12.2 }, { x: 14, z: 11.5 }, { x: -14, z: -11.5 }], // out of each other's sight at the start
-  respawns: symPts([{ x: -17, z: 7 }, { x: -18.4, z: 12 }, { x: -11, z: 4.4 }, { x: -9.6, z: 11.6 }, { x: -4.2, z: 6.4 }, { x: 4.2, z: 7.4 }, { x: 11.4, z: 11.6 }, { x: 11.4, z: 4.6 }, { x: 18.4, z: 7.6 }]),
-  powerSpots: symPts([{ x: VENICE.bridgeX, z: 0 }, { x: 0, z: VENICE.bridgeZ }, { x: -11, z: 7.6 }, { x: 11.6, z: 8.2 }]),
-  practice: { x: -14, z: 6.2 },
+  powerRaft: true,
+  duel: [{ x: -17, z: 8, aim: -0.39 }, { x: 17, z: -8, aim: Math.PI - 0.39 }],
+  corners: [{ x: -19, z: 13.2 }, { x: 19, z: -13.2 }, { x: 14, z: 12.5 }, { x: -14, z: -12.5 }], // out of each other's sight at the start
+  respawns: symPts([{ x: -17, z: 8 }, { x: -18.4, z: 13 }, { x: -11, z: 5.4 }, { x: -9.6, z: 12.6 }, { x: -4.2, z: 7.4 }, { x: 4.2, z: 8.4 }, { x: 11.4, z: 12.6 }, { x: 11.4, z: 5.6 }, { x: 18.4, z: 9.2 }]),
+  powerSpots: symPts([{ x: VENICE.bridgeX, z: 0 }, { x: 0, z: VENICE.bridgeZ }, { x: -11, z: 8.6 }, { x: 11.6, z: 9.2 }]),
+  practice: { x: -14, z: 7.2 },
 };
 
 export const THEMED_MAPS: MapDef[] = [RANGE, BARN, FOREST, HIGHWAY, HIGHRISE, CONCERT, RING, AIRPORT, DINER, SLUMS, TRAIN, TEMPLE, WEST, LAB, POOL, MANSION, GARDEN, HEIST, VENICE_MAP];

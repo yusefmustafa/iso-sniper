@@ -1,12 +1,14 @@
 import { allies } from '../sim/teams';
+import { Act, BEAST, bossFight } from '../sim/beast';
 import { config as defaultConfig, type Config } from '../config';
 import { BRUSH_SEE, concealed, moverAt, moverMoving, rayToWorld } from '../sim/arena';
 import { rayToBalls } from '../sim/pool';
 import { hazardClock, laserLines, roundTick } from '../sim/hazards';
 import { HEIST_LASER, laserAt } from '../sim/maps';
 import { EightBot } from './eightball';
+import { riftAlong, riftDist, riftLine, riftSide, tornadoAt, tornadoLive } from '../sim/tornado';
 import { emptyMask, flowTo, markBox, markSegment, navGrid, steerAlong, walkable, type NavGrid } from './nav';
-import { aimThrough, grenadeFlightTicks, gunUp, hitRadius, holdsRailGun, isCharged, shotMods, shotOrigin, shotPath } from '../sim/sim';
+import { aimThrough, attackRadius, grenadeFlightTicks, rocketTarget, gunUp, hitRadius, holdsRailGun, isCharged, shotMods, shotOrigin, shotPath } from '../sim/sim';
 import { POWERUP_CATEGORY, POWERUP_FIELD, emptyCommand, type Command, type GameState, type Pickup, type PlayerState, type PowerupKind } from '../sim/types';
 
 /**
@@ -64,7 +66,7 @@ const SKILLS: Record<BotLevel, Skill> = {
 const NOOB: Skill = { reaction: 0.9, aimTime: [1.1, 1.9], aimError: 0.3, settle: 3, dodge: 0.15, turnRate: 3, railDodge: 0.2, hipRange: 0, wallbang: 0, bank: false, hazardSense: 0.3, railAware: 0.1, grenadeAware: 0.2, grenadeError: 2.5, grenadeLead: 0 };
 
 /** What a power-up is worth to the bot (0..~1.2) before distance. */
-const PICKUP_VALUE: Record<PowerupKind, number> = { railshot: 1.2, shield: 1.1, grenade: 1, phase: 0.7, ricochet: 0.6, tripwire: 0.6, fpsrail: 0 };
+const PICKUP_VALUE: Record<PowerupKind, number> = { railshot: 1.2, shield: 1.1, grenade: 1, phase: 0.7, ricochet: 0.6, tripwire: 0.6, fpsrail: 0, rocket: 1.2 };
 
 type Plan = 'reposition' | 'aim' | 'bank' | 'fence';
 
@@ -163,7 +165,9 @@ export class BotBrain {
     const p = state.players[me];
     const o = this.pickTarget(state, p, dt);
     c.aimActive = true;
-    if (!o && p.hp > 0 && state.phase === 'playing') return this.roam(state, p, cfg, dt, c); // nobody to fight right now
+    // Move during 3-2-1 (Config.countdownMove): play the countdown like the game (the sim holds the shots).
+    const live = state.phase === 'playing' || (state.phase === 'countdown' && !!cfg.countdownMove && !!state.blitz && !state.pool && !state.eight);
+    if (!o && p.hp > 0 && live) return this.roam(state, p, cfg, dt, c); // nobody to fight right now
     if (!o || p.hp <= 0) { c.aim = this.aim; this.reset(); this.roamTo = null; return c; }
     this.roamTo = null;
     const dx = o.x - p.x, dz = o.z - p.z;
@@ -184,7 +188,7 @@ export class BotBrain {
       c.aim = this.aim;
       return c;
     }
-    if (state.phase !== 'playing') {
+    if (!live) {
       this.reset();
       this.aim = toward;
       c.aim = toward;
@@ -199,6 +203,7 @@ export class BotBrain {
     const mods = shotMods(p);
     const rail = holdsRailGun(p) && p.fpsrailShots === 0;
     const launcher = mods.grenade;
+    const rocket = mods.rocket;
     const loaded = p.boltTicks === 0;
     const protectedFoe = o.invulnTicks > 0; // a shot would do nothing (respawn or hit protection)
     this.updateNav(state, p, cfg, dt);
@@ -218,6 +223,14 @@ export class BotBrain {
         const o2 = shotOrigin(p.x, p.z, this.aim);
         this.lobDist = Math.hypot(lx - o2.x, lz - o2.z) + this.lobErr;
         target = aimThrough(p.x, p.z, lx, lz) + this.lobAngErr;
+      } else if (rocket) {
+        // A rocket is fast but not instant, and the shoulder takes a moment: lead them by both,
+        // and set it to go off right where they'll be (so a near miss still catches them).
+        const t = this.skill.grenadeLead * (cfg.rocketShoulderTime * (p.stance === 'kneel' ? 0.3 : 1) + dist / cfg.rocketSpeed);
+        const lx = o.x + o.vx * t, lz = o.z + o.vz * t;
+        const o2 = shotOrigin(p.x, p.z, this.aim);
+        this.lobDist = Math.hypot(lx - o2.x, lz - o2.z) + this.lobErr * 0.5;
+        target = aimThrough(p.x, p.z, lx, lz) + this.lobAngErr * 0.5;
       } else target = aimThrough(p.x, p.z, o.x + o.vx * lead, o.z + o.vz * lead);
     }
     this.err *= Math.pow(0.5, dt / this.skill.settle);
@@ -232,6 +245,7 @@ export class BotBrain {
     // Range it likes: well inside a Grenade Launcher's reach, a bit closer behind a Shield.
     let keep = this.wantDist;
     if (launcher) keep = Math.min(keep, Math.min(cfg.grenadeRange, 13) * 0.65); // close enough that a lob lands before they can walk out of it
+    else if (rocket) keep = Math.max(cfg.rocketRadius + 4, Math.min(keep, 13)); // never inside its own blast
     else if (p.shield > 0) keep = Math.min(keep, rand(6, 9));
     let mx = 0, mz = 0, sprint = false;
     let pathing = false; // following a path around cover (it knows where the edges are)
@@ -254,8 +268,9 @@ export class BotBrain {
       // A Rail Gun goes through cover: no need to walk around it. Ease in a little.
       mx = ux * 0.3; mz = uz * 0.3;
     } else {
-      // Out of sight: find the way around the cover to them.
-      const m = this.goTo(p, o.x, o.z);
+      // Out of sight: find the way around the cover to them (across the Old West chasm: to the rim opposite them).
+      const at = this.thisSide(state, p, o.x, o.z);
+      const m = this.goTo(p, at.x, at.z);
       mx = m.x; mz = m.z; pathing = true;
       sprint = dist > 10;
     }
@@ -278,7 +293,17 @@ export class BotBrain {
     if (bst && bst.phase === 2) {
       const ex = p.x - bst.x, ez = p.z - bst.z, ed = Math.hypot(ex, ez);
       if (ed < 9 && ed > 1e-3) { const w = (9 - ed) * (bst.target === p.id ? 0.9 : 0.4); mx += (ex / ed) * w; mz += (ez / ed) * w; }
-    }
+      // Its pounce's landing ring: get out from under it (rolling out below, once it's in the air).
+      if (bst.act === Act.PounceWind || bst.act === Act.Pounce) {
+        const rx = p.x - bst.aimX, rz = p.z - bst.aimZ, rd = Math.hypot(rx, rz), reach = BEAST.pounceRadius + hitRadius(p, cfg) + 0.6;
+        if (rd < reach) {
+          const ux = rd > 1e-3 ? rx / rd : 1, uz = rd > 1e-3 ? rz / rd : 0;
+          const w = 4 * (reach - rd + 0.5);
+          mx += ux * w; mz += uz * w;
+          this.pounceEsc = { x: ux, z: uz, air: bst.act === Act.Pounce };
+        } else this.pounceEsc = null;
+      } else this.pounceEsc = null;
+    } else this.pounceEsc = null;
     // The Mansion's zombies: slow, so just keep out of arm's reach.
     for (const z of state.horde?.z ?? []) {
       if (!z.on) continue;
@@ -299,7 +324,7 @@ export class BotBrain {
       if (!urgent || d.t < urgent.t) urgent = { x: ex, z: ez, t: d.t };
     }
     // The Heist laser coming round: keep walking ahead of it.
-    const sweepEsc = this.laserEscape(state, p);
+    const sweepEsc = this.laserEscape(state, p) ?? this.tornadoEscape(state, p);
     if (sweepEsc) { mx += sweepEsc.x * sweepEsc.w; mz += sweepEsc.z * sweepEsc.w; }
     // Lethal lines nearby push us off them.
     for (const l of lines) {
@@ -367,13 +392,22 @@ export class BotBrain {
     }
     // A grenade coming down on us: get out from under it. Walk straight out of the blast, or roll
     // out if there isn't time to walk (once it noticed: harder bots notice every one).
-    const esc = this.grenadeEscape(state, p, cfg);
+    const esc = this.grenadeEscape(state, p, cfg) ?? this.rocketEscape(state, p, cfg);
     if (esc) {
       c.moveX = esc.x; c.moveZ = esc.z; c.sprint = esc.need > 0.6 && p.stance !== 'roll';
       if (esc.roll && canRoll && this.rollTicks === 0 && this.safeRoll(state, p, esc.x, esc.z, lines, cfg)) {
         this.startRoll(esc.x, esc.z, 2);
         this.toPlan('reposition');
       }
+    }
+    // Under the Experiment's landing ring once it's in the air: walk out, roll out if needed.
+    if (this.pounceEsc) {
+      c.moveX = this.pounceEsc.x; c.moveZ = this.pounceEsc.z; c.sprint = p.stance !== 'roll';
+      if (this.pounceEsc.air && Math.random() < this.skill.dodge * 4 * dt && canRoll && this.rollTicks === 0 && this.safeRoll(state, p, this.pounceEsc.x, this.pounceEsc.z, lines, cfg)) {
+        this.startRoll(this.pounceEsc.x, this.pounceEsc.z, 2);
+        this.toPlan('reposition');
+      }
+      if (this.plan !== 'reposition') this.toPlan('reposition');
     }
     // The Heist laser a few seconds off: drop the fight and walk ahead of it (sprinting if it's close).
     if (sweepEsc && sweepEsc.w > 2) {
@@ -416,6 +450,27 @@ export class BotBrain {
       }
       if (this.plan !== 'reposition') this.toPlan('reposition');
     }
+    // Launcher: line it up, hold Aim (kneel + shoulder), fire. Only when the blast
+    // lands on them (straight at them, or cover next to them) and well clear of ourselves.
+    else if (rocket && !this.poolPick) {
+      const knows = visible ? reacted : this.hiddenFor < 3;
+      let lined = loaded && knows && o.hp > 0 && !protectedFoe && !p.adsLock && aimedErr < 0.05 && p.stance !== 'roll' && p.stance !== 'sprint' && dist > cfg.rocketRadius + 1.5;
+      if (lined) {
+        const t = rocketTarget(state, { x: p.x, z: p.z, aim: this.aim, aimDist: this.lobDist }, cfg);
+        const safe = t.hit > cfg.rocketRadius + 1;
+        const onThem = Math.hypot(t.x - o.x, t.z - o.z) < cfg.rocketRadius + 0.2 || (visible && t.hit >= dist - 0.6);
+        lined = safe && onThem;
+      }
+      this.lobT = lined ? this.lobT + dt : 0;
+      // Like the Rail Gun: hold Aim to kneel and shoulder it, and fire once it's up.
+      if (lined) c.ads = true;
+      if (lined && this.lobT > this.skill.reaction * 0.8 && isCharged(p, cfg)) {
+        this.fireTicks = 2; this.fireAds = true; this.lobT = 0;
+        this.lobErr = (Math.random() * 2 - 1) * this.skill.grenadeError;
+        this.lobAngErr = (Math.random() * 2 - 1) * this.skill.grenadeError / Math.max(4, dist);
+      }
+      if (this.plan !== 'reposition') this.toPlan('reposition');
+    }
     // Hip fire: someone right on top of us who is a threat.
     // Holding a Rail Gun, Aim means a long kneel: when that isn't safe, fight from the hip a bit farther out.
     else if (canShoot && p.stance !== 'roll' && p.stance !== 'kneel' && this.plan === 'reposition'
@@ -427,7 +482,7 @@ export class BotBrain {
 
     switch (this.plan) {
       case 'reposition': {
-        if (launcher || p.stance === 'roll' || this.goal && !visible) break;
+        if (launcher || rocket || p.stance === 'roll' || this.goal && !visible) break;
         // A Rail Gun kneels for a while: not with someone else watching, or the target aiming at us.
         const exposed = this.railExposed = rail && p.shield === 0 && (threatened || state.players.some((q) => q.id !== p.id && q.id !== o.id && q.hp > 0 && !allies(state, q.id, p.id)
           && Math.hypot(q.x - p.x, q.z - p.z) < 18 && this.lineOfSight(state, q, p)));
@@ -506,12 +561,31 @@ export class BotBrain {
     return c;
   }
 
+  private bossLast: { x: number; z: number } | null = null;
+  private pounceEsc: { x: number; z: number; air: boolean } | null = null; // under the Experiment's landing ring: which way out
+  /**
+   * The Experiment as a target the rest of the brain can fight like a player: its spot, its speed
+   * (from where it was last tick), protected (nothing to shoot yet) while still in its tank or in the air.
+   */
+  private bossTarget(state: GameState, p: PlayerState, dt: number): PlayerState | null {
+    const b = state.beast!;
+    if (b.phase !== 2) { this.bossLast = null; this.target = -1; return null; }
+    const last = this.bossLast ?? { x: b.x, z: b.z };
+    this.bossLast = { x: b.x, z: b.z };
+    if (this.target !== -2) { this.seenFor = 0; this.hiddenFor = 0; this.railCommit = false; }
+    this.target = -2;
+    return { ...p, id: -2, x: b.x, z: b.z, vx: (b.x - last.x) / dt, vz: (b.z - last.z) / dt, hp: 1, shield: 0, ads: false, stance: 'normal',
+      invulnTicks: b.act === Act.Leap || b.act === Act.Pounce ? 1 : 0 };
+  }
+
   /**
    * Who to fight. In a duel, the other player. In a free-for-all it sticks with its target for a
    * moment, then picks again: the nearest it can see, preferring anyone aiming at it or kneeling
    * with a Rail Gun, and passing over anyone protected (their shot would do nothing).
    */
   private pickTarget(state: GameState, p: PlayerState, dt: number): PlayerState | null {
+    // The Experiment's boss fight: nobody can hurt anybody, so everyone goes for it.
+    if (bossFight(state)) return this.bossTarget(state, p, dt);
     const others = state.players.filter((q) => q.id !== p.id && q.hp > 0 && !allies(state, q.id, p.id)); // never a teammate
     if (others.length <= 1) { this.target = others[0]?.id ?? -1; return others[0] ?? null; }
     this.retarget -= dt;
@@ -543,11 +617,12 @@ export class BotBrain {
    */
   private pickPickup(state: GameState, p: PlayerState, o: PlayerState, visible: boolean, dist: number, cfg: Config): Pickup | null {
     if (!state.pickups.length || state.pool) return null;
-    const bulletHeld = (['railshot', 'grenade', 'ricochet', 'tripwire'] as const).find((k) => p[POWERUP_FIELD[k]] > 0);
+    const bulletHeld = (['railshot', 'grenade', 'rocket', 'ricochet', 'tripwire'] as const).find((k) => p[POWERUP_FIELD[k]] > 0);
     let best: Pickup | null = null, bestScore = 0.12;
     for (const k of state.pickups) {
       // Practice pads are the player's to try things with (they refill every few seconds): leave them.
       if (k.cooldown > 0 || k.pad) continue;
+      if (this.across(state, p, k.x, k.z)) continue; // over the Old West chasm: out of reach
       let v = PICKUP_VALUE[k.kind];
       if (k.kind === 'shield' && p.shield > 0) v = 0;
       if (k.kind === 'phase' && p.phaseCharges >= 2) v *= 0.2;
@@ -600,6 +675,12 @@ export class BotBrain {
       markSegment(g, mask, w.ax, w.az, w.bx, w.bz, ENEMY_WIRE_MARGIN);
     }
     for (const l of this.heistLaser(state)) markSegment(g, mask, l.ax, l.az, l.bx, l.bz, ENEMY_WIRE_MARGIN);
+    // The Old West tornado's marked path, from the warning until the funnel has gone by: never path across it.
+    const tw = tornadoAt(state);
+    if ((tw.phase === 'warn' || tw.phase === 'run') && tw.r) {
+      const r = tw.r, from = tw.phase === 'run' ? Math.max(0, tw.along - r.kill) : 0;
+      markSegment(g, mask, r.x0 + r.ux * from, r.z0 + r.uz * from, r.x0 + r.ux * r.total, r.z0 + r.uz * r.total, r.kill + 0.4);
+    }
         // Things that move changed the way: plan it again soon.
     if (ms || state.wires.length || this.mask?.some((v) => v)) this.flowT = Math.min(this.flowT, 0.05);
     this.mask = mask;
@@ -644,7 +725,7 @@ export class BotBrain {
       if (seen === undefined) { seen = Math.random() < this.skill.grenadeAware; this.seenGrenades.set(g.id, seen); }
       if (!seen) continue;
       if ((g.total - g.ticks) / cfg.tickRate < this.skill.reaction) continue;
-      const reach = cfg.grenadeRadius + hitRadius(p, cfg) + 0.35; // a little margin
+      const reach = cfg.grenadeRadius + attackRadius(p, hitRadius(p, cfg), cfg) + 0.35; // a little margin (a Shield bubble is a bigger target)
       const ex = p.x - g.tx, ez = p.z - g.tz, ed = Math.hypot(ex, ez);
       const need = reach - ed;
       if (need <= 0) continue;
@@ -656,6 +737,35 @@ export class BotBrain {
       if (!best || left < best.left) best = { x, z, need, roll: walk > left - 0.05, left };
     }
     for (const id of [...this.seenGrenades.keys()]) if (!live.has(id)) this.seenGrenades.delete(id);
+    return best;
+  }
+
+  private seenRockets = new Map<number, boolean>(); // rocket id -> did we notice it
+  /**
+   * An enemy rocket in flight whose blast would catch us (its line runs within the blast of us, or
+   * it goes off near us): which way to go (straight off its line), how far, and whether to roll.
+   * Like grenades, it only reacts to rockets it noticed (skill.grenadeAware, once per rocket).
+   */
+  private rocketEscape(state: GameState, p: PlayerState, cfg: Config): { x: number; z: number; need: number; roll: boolean } | null {
+    if (p.invulnTicks > 30) return null;
+    let best: { x: number; z: number; need: number; roll: boolean; left: number } | null = null;
+    const live = new Set<number>();
+    for (const r of state.rockets) {
+      live.add(r.id);
+      if (r.owner === p.id || allies(state, r.owner, p.id)) continue;
+      let seen = this.seenRockets.get(r.id);
+      if (seen === undefined) { seen = Math.random() < this.skill.grenadeAware; this.seenRockets.set(r.id, seen); }
+      if (!seen) continue;
+      const along = Math.max(0, Math.min(r.left, (p.x - r.x) * r.dx + (p.z - r.z) * r.dz));
+      const bx = r.x + r.dx * along, bz = r.z + r.dz * along; // nearest point of its path to us
+      const ex = p.x - bx, ez = p.z - bz, ed = Math.hypot(ex, ez);
+      const need = cfg.rocketRadius + hitRadius(p, cfg) + 0.4 - ed;
+      if (need <= 0) continue;
+      const left = along / cfg.rocketSpeed;
+      const x = ed > 0.05 ? ex / ed : -r.dz, z = ed > 0.05 ? ez / ed : r.dx;
+      if (!best || left < best.left) best = { x, z, need, roll: need / (cfg.walkSpeed * 0.95) > left - 0.05, left };
+    }
+    for (const id of [...this.seenRockets.keys()]) if (!live.has(id)) this.seenRockets.delete(id);
     return best;
   }
 
@@ -703,6 +813,36 @@ export class BotBrain {
     // Urgent when it's close, and always worth a sprint once it's out-walking us.
     const w = Math.max(3.2 * (1 - eta / 4) + 0.6, speed > 3.6 ? 3 : 0);
     return { x: -p.z / r, z: p.x / r, w };
+  }
+
+  /**
+   * The Old West tornado: from its warning until it has passed, get off its marked path, out to
+   * the near side of it (sprinting). Null when we're clear of it or it has gone by.
+   */
+  private tornadoEscape(state: GameState, p: PlayerState): { x: number; z: number; w: number } | null {
+    const t = tornadoAt(state);
+    if ((t.phase !== 'warn' && t.phase !== 'run') || !t.r) return null;
+    const r = t.r, d = riftDist(r, p.x, p.z);
+    if (Math.abs(d) > r.kill + 0.9) return null;
+    if (t.phase === 'run' && riftAlong(r, p.x, p.z) < t.along - r.kill) return null; // it's been and gone here
+    const side = d >= 0 ? 1 : -1;
+    return { x: r.nx * side, z: r.nz * side, w: 3.2 };
+  }
+
+  /** Is (x, z) over the Old West chasm from us (from the tornado's warning on: don't head that way)? */
+  private across(state: GameState, p: PlayerState, x: number, z: number): boolean {
+    if (!tornadoLive(state)) return false;
+    const r = riftLine(state.arena);
+    return riftSide(r, x, z) !== riftSide(r, p.x, p.z);
+  }
+
+  /** (x, z), or if that's over the Old West chasm, the spot on our rim straight across from it (to shoot over). */
+  private thisSide(state: GameState, p: PlayerState, x: number, z: number): { x: number; z: number } {
+    if (!this.across(state, p, x, z)) return { x, z };
+    const r = riftLine(state.arena);
+    const want = riftSide(r, p.x, p.z) * (r.half + 2.5 * r.s), d = riftDist(r, x, z);
+    const hx = state.arena.width / 2 - 1, hz = state.arena.depth / 2 - 1;
+    return { x: Math.max(-hx, Math.min(hx, x + r.nx * (want - d))), z: Math.max(-hz, Math.min(hz, z + r.nz * (want - d))) };
   }
 
   /** Where moving vehicles will be over the next moment that our body is (or will be) too. */
@@ -852,7 +992,7 @@ export class BotBrain {
     this.roamT -= dt;
     const arrived = this.roamTo && Math.hypot(this.roamTo.x - p.x, this.roamTo.z - p.z) < 1.2;
     if (!this.roamTo || arrived || this.roamT <= 0) {
-      const up = state.pickups.filter((k) => !k.pad && k.cooldown === 0);
+      const up = state.pickups.filter((k) => !k.pad && k.cooldown === 0 && !this.across(state, p, k.x, k.z));
       const near = up.sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
       if (near && Math.random() < 0.8) this.roamTo = { x: near.x, z: near.z };
       else {
@@ -860,11 +1000,14 @@ export class BotBrain {
         const hx = state.arena.width / 2 - 3, hz = state.arena.depth / 2 - 3;
         const a = Math.random() * Math.PI * 2, r = rand(4, 9);
         this.roamTo = { x: Math.max(-hx, Math.min(hx, p.x + Math.cos(a) * r)), z: Math.max(-hz, Math.min(hz, p.z + Math.sin(a) * r)) };
+        if (this.across(state, p, this.roamTo.x, this.roamTo.z)) this.roamTo = this.thisSide(state, p, this.roamTo.x, this.roamTo.z);
       }
       this.roamT = rand(1.2, 2.6);
       this.roamSprint = Math.random() < 0.4;
     }
     let { x: mx, z: mz } = this.goTo(p, this.roamTo.x, this.roamTo.z);
+    const esc = this.tornadoEscape(state, p);
+    if (esc) { mx = esc.x * esc.w; mz = esc.z * esc.w; this.roamSprint = true; }
     for (const d of this.vehicleDangers(state, p, cfg)) {
       const side = (p.x - d.x) * -d.hz + (p.z - d.z) * d.hx >= 0 ? 1 : -1;
       mx += -d.hz * side * 3; mz += d.hx * side * 3;

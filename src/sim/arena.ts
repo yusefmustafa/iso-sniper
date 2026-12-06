@@ -29,8 +29,19 @@ export interface MapDef {
   powerSpots?: { x: number; z: number }[];
   /** Floor outside the arena's rectangle (the Highrise crane's jib), joined to it. See Arena.decks. */
   decks?: Box[];
+  /** The rectangle's edges are open air, not walls: they stop bodies but not shots. See Arena.openEdges. */
+  openEdges?: boolean;
   /** A spot a new power-up goes to whenever it is free (the Highrise crane tip); otherwise powerSpots. */
   powerFirst?: { x: number; z: number };
+  /** New power-ups go to an end of the raft's deck whenever it's free (the Venice ferry), and ride with it. */
+  powerRaft?: boolean;
+  /**
+   * The two fixed power-up pads (yusef 2026-12-05): every match spawn goes to a free pad, after a
+   * 3 s countdown ring on it, so everyone knows when and where the next one comes. A symmetric
+   * pair in contested ground. Not on a map whose power-ups ride a raft (its deck ends are the pads)
+   * or only drop from zombies.
+   */
+  powerPads?: { x: number; z: number }[];
   /** Power-ups never spawn on their own here: they only drop from killed zombies (the Haunted Manor). */
   powerDrops?: boolean;
   /** Practice: where you stand. The power-up pads run in a row from here (see practicePads). */
@@ -67,6 +78,8 @@ export function mapForPlayers(map: MapDef, players: number): MapDef {
     ...(map.brush ? { brush: map.brush.map(box) } : {}),
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map(pt) } : {}),
     ...(map.powerFirst ? { powerFirst: pt(map.powerFirst) } : {}),
+    ...(map.powerPads ? { powerPads: map.powerPads.map(pt) } : {}),
+    ...(map.powerRaft ? { powerRaft: true } : {}),
     ...(map.decks ? { decks: map.decks.map(box) } : {}),
     ...(map.practice ? { practice: pt(map.practice) } : {}),
     // Vehicles drive the longer path at the same speed.
@@ -240,8 +253,11 @@ export function defaultArena(players = 2, mapId = DEFAULT_MAP, team?: number[]):
     ...(map.brush ? { brush: map.brush.map((k) => ({ ...k })) } : {}),
     ...(map.powerSpots ? { powerSpots: map.powerSpots.map((k) => ({ ...k })) } : {}),
     ...(map.powerFirst ? { powerFirst: { ...map.powerFirst } } : {}),
+    ...(map.powerRaft ? { powerRaft: true } : {}),
     ...(map.powerDrops ? { powerDrops: true } : {}),
+    ...(map.powerPads ? { powerPads: map.powerPads.map((k) => ({ ...k })) } : {}),
     ...(map.decks ? { decks: map.decks.map((k) => ({ ...k })) } : {}),
+    ...(map.openEdges ? { openEdges: true } : {}),
   };
   if (map.movers?.length) {
     arena.movers = map.movers;
@@ -363,17 +379,17 @@ export function liveHoles(arena: Arena): Box[] | undefined {
 }
 
 /**
- * Anyone standing on a raft (their center on its deck last tick) moves with it this tick. Called
+ * Anyone (or any power-up) on a raft (center on its deck last tick) moves with it this tick. Called
  * right after updateMovers, so a rider and the raft's cabin move together.
  */
-export function carryRiders(arena: Arena, tick: number, bodies: { x: number; z: number; hp: number }[]): void {
+export function carryRiders(arena: Arena, tick: number, bodies: { x: number; z: number; hp?: number }[]): void {
   for (const m of arena.movers ?? []) {
     if (!m.raft) continue;
     const a = moverAt(m, tick - 1), b = moverAt(m, tick);
     const dx = b.x - a.x, dz = b.z - a.z;
     if (dx === 0 && dz === 0) continue;
     for (const p of bodies) {
-      if (p.hp <= 0) continue;
+      if (p.hp !== undefined && p.hp <= 0) continue;
       if (Math.abs(p.x - a.x) <= a.w / 2 && Math.abs(p.z - a.z) <= a.d / 2) { p.x += dx; p.z += dz; }
     }
   }
@@ -497,7 +513,9 @@ export function rayHitWorld(arena: Arena, ox: number, oz: number, dx: number, dz
   // Arena walls: distance to leaving the inner rectangle.
   const hx = arena.width / 2, hz = arena.depth / 2;
   const wall = (t: number, wx: number, wz: number) => { if (t < best) { best = t; nx = wx; nz = wz; } };
-  if (!arena.decks) {
+  if (arena.openEdges) {
+    // Open air all round (the Bullet Train's roofs): nothing out there stops a shot but its range.
+  } else if (!arena.decks) {
     if (dx > 1e-9) wall((hx - ox) / dx, -1, 0);
     if (dx < -1e-9) wall((-hx - ox) / dx, 1, 0);
     if (dz > 1e-9) wall((hz - oz) / dz, 0, -1);

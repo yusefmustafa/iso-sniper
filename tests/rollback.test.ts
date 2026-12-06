@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
+import { BotBrain } from '../src/bot/brain';
 import { decodeCommand, encodeCommand } from '../src/net/codec';
 import { loopbackMesh, type LinkOpts } from '../src/net/mesh';
 import { RollbackSession, type RollbackOptions } from '../src/net/rollback';
@@ -368,5 +369,23 @@ describe('pool brawl online', () => {
       expect(s.state.score).toEqual(a.state.score);
       expect(s.state.pool!.balls.map((b) => b.down)).toEqual(a.state.pool!.balls.map((b) => b.down));
     }
+  });
+});
+
+describe('events across rollbacks', () => {
+  it("the Experiment's death reaches the screen online (its 'die' lands on the same tick as the killing 'hit')", () => {
+    const rules = { mode: 'blitz' as const, hp: 3, minutes: 1, map: 'lab' };
+    const { net: link, sessions } = mesh(2, { latencyMs: 70, jitterMs: 15, random: lcg(5) }, {}, () => createGame({ seed: 9, players: 2, rules }));
+    const bots = sessions.map(() => new BotBrain('hard'));
+    let died = 0, hits = 0;
+    for (let f = 0; f < 60 * 120 && !died; f++) {
+      sessions.forEach((s, i) => {
+        for (const e of s.tick(bots[i].think(s.state, i))) if (e.type === 'beast' && i === 0) { if (e.what === 'die') died++; if (e.what === 'hit') hits++; }
+      });
+      link.advance(1000 / 60);
+    }
+    expect(sessions[0].state.beast!.phase).toBe(3);
+    expect(hits).toBeGreaterThan(5);
+    expect(died).toBe(1);
   });
 });

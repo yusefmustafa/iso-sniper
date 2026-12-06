@@ -174,7 +174,7 @@ describe('FPS Railgun (practice test)', () => {
     // Production practice has no test pads, even after a reset.
     const prod = createSandbox(1, undefined, false);
     expect(prod.pickups.some((k) => k.kind === 'fpsrail')).toBe(false);
-    expect(prod.pickups.length).toBe(5); // no Phase pad since 2026-12-02 (a hot streak gives the dash)
+    expect(prod.pickups.length).toBe(6); // (Rocket Launcher added 2026-12-05) no Phase pad since 2026-12-02 (a hot streak gives the dash)
     resetSandbox(prod);
     expect(prod.pickups.some((k) => k.kind === 'fpsrail')).toBe(false);
   });
@@ -330,7 +330,7 @@ describe('pickups', () => {
 
   it('practice has a pad for every power-up, which refills after being taken', () => {
     const g = createSandbox(1);
-    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fpsrail', 'grenade', 'railshot', 'ricochet', 'shield', 'tripwire']);
+    expect(g.pickups.map((k) => k.kind).sort()).toEqual(['fpsrail', 'grenade', 'railshot', 'ricochet', 'rocket', 'shield', 'tripwire']);
     const pad = g.pickups.find((q) => q.kind === 'grenade')!;
     g.players[0].x = pad.x; g.players[0].z = pad.z;
     step(g, [emptyCommand(), emptyCommand()]);
@@ -609,14 +609,15 @@ describe('death', () => {
 });
 
 describe('spawn rates', () => {
-  it('spawns every power-up equally often, except the Shield at half', () => {
+  it('spawns every power-up equally often, except the Shield at half and the Rocket Launcher at 3/4', () => {
     const counts = new Map<string, number>();
     const N = 60000;
     for (let i = 0; i < N; i++) { const k = pickSpawnKind((i + 0.5) / N); counts.set(k, (counts.get(k) ?? 0) + 1); }
-    const others = MATCH_SPAWN_KINDS.filter((k) => k !== 'shield');
+    const others = MATCH_SPAWN_KINDS.filter((k) => k !== 'shield' && k !== 'rocket');
     const each = counts.get(others[0])!;
     for (const k of others) expect(Math.abs(counts.get(k)! - each)).toBeLessThanOrEqual(2);
     expect(Math.abs(counts.get('shield')! - each / 2)).toBeLessThanOrEqual(2);
+    expect(Math.abs(counts.get('rocket')! - each * 0.75)).toBeLessThanOrEqual(2);
     expect(counts.has('fpsrail')).toBe(false);
   });
 });

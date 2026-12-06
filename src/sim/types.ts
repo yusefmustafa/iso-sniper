@@ -53,6 +53,10 @@ export interface PlayerState {
   rollDirZ: number;
   rollCooldownTicks: number;
   sinceRollTicks: number; // ticks since the last roll ended (for the kneel window)
+  rollGuardTicks: number; // >0 in a roll's opening i-frames (Config.rollInvulnTime): player attacks pass through / miss
+  rollStale: number; // roll back-off level (Config.rollStale): goes up a level per roll, wears off over time
+  rollLevel: number; // the back-off level the current roll (and its cooldown) was taken at
+  rollRestTicks: number; // ticks the roll has sat ready and unused since a back-off level last wore off
   fireBuffer: number; // ticks left on a buffered shot press
   rollBuffer: number; // ticks left on a buffered roll press
   knockX: number; // knockback velocity
@@ -77,6 +81,10 @@ export interface PlayerState {
   shield: number; // Shield: hits a bubble shield will still absorb (it breaks on the first)
   fpsrailShots: number; // FPS Railgun (practice test): a Rail Gun whose charged shot is aimed in first person
   railWindTicks: number; // Rail Gun: >0 while the shot winds up after the press (it goes off when this reaches 0)
+  rocketShots: number; // Rocket Launcher: rockets left (fired from a kneel with the tube on the shoulder)
+  rocketQueued: number; // Rocket Launcher: 1 while a press waits for the tube to be shouldered (then it fires)
+  shovedBy: number; // who last blew this player back with a rocket (-1: nobody); a map death soon after is their kill
+  shovedTicks: number; // ticks left that a map death still counts as shovedBy's kill
   bloom: number; // hip spread right now in degrees (hipBloom): jumps up with speed, recovers over time
   streak: number; // kills in a row since this player last died (sim/hot.ts: 'hot' tiers)
   stormTicks: number; // tier 3: ticks until the next lightning strike around them (0 = not started)
@@ -92,7 +100,7 @@ export interface Strike {
 }
 
 /** The power-ups. Order matters: it is the index the RNG picks and the hash stores. */
-export const POWERUP_KINDS = ['phase', 'railshot', 'grenade', 'ricochet', 'tripwire', 'shield', 'fpsrail'] as const;
+export const POWERUP_KINDS = ['phase', 'railshot', 'grenade', 'ricochet', 'tripwire', 'shield', 'fpsrail', 'rocket'] as const;
 export type PowerupKind = (typeof POWERUP_KINDS)[number];
 
 /**
@@ -101,12 +109,12 @@ export type PowerupKind = (typeof POWERUP_KINDS)[number];
  */
 export type PowerupCategory = 'bullet' | 'dash' | 'shield';
 export const POWERUP_CATEGORY: Record<PowerupKind, PowerupCategory> = {
-  phase: 'dash', railshot: 'bullet', grenade: 'bullet', ricochet: 'bullet', tripwire: 'bullet', shield: 'shield', fpsrail: 'bullet',
+  phase: 'dash', railshot: 'bullet', grenade: 'bullet', ricochet: 'bullet', tripwire: 'bullet', shield: 'shield', fpsrail: 'bullet', rocket: 'bullet',
 };
 
 /** The player field that counts what is left of each power-up. */
 export const POWERUP_FIELD = {
-  phase: 'phaseCharges', railshot: 'railshotShots', grenade: 'grenadeShots', ricochet: 'ricochetShots', tripwire: 'tripwireShots', shield: 'shield', fpsrail: 'fpsrailShots',
+  phase: 'phaseCharges', railshot: 'railshotShots', grenade: 'grenadeShots', ricochet: 'ricochetShots', tripwire: 'tripwireShots', shield: 'shield', fpsrail: 'fpsrailShots', rocket: 'rocketShots',
 } as const satisfies Record<PowerupKind, keyof PlayerState>;
 
 /**
@@ -121,6 +129,21 @@ export interface Grenade {
   tx: number; tz: number; // where it lands and blows up
   ticks: number; // ticks until it lands
   total: number; // ticks of flight it started with
+}
+
+/**
+ * A rocket in flight from a Rocket Launcher (2026-12-05). It flies straight and fast along the aim
+ * line from where it left the tube, and blows up on the first thing it meets: cover, a wall, a
+ * player (not a teammate, not a roller's i-frames), the Experiment, a zombie, or the spot the
+ * player aimed at (`left` meters of flight remaining).
+ */
+export interface Rocket {
+  id: number;
+  owner: number;
+  ox: number; oz: number; // where it left the tube
+  x: number; z: number; // where it is now
+  dx: number; dz: number; // unit direction
+  left: number; // meters until it reaches the aimed spot and goes off there
 }
 
 /** A power-up bubble on the floor. Run into it to take it. */
@@ -264,17 +287,33 @@ export interface Arena {
    * out over the drop there is no wall at all.
    */
   decks?: Box[];
+  /**
+   * The rectangle's edges are open air, not walls (the Bullet Train: the trains run on past both
+   * ends and there's only sky off the sides). Bodies still stop there; shots fly on to their range.
+   */
+  openEdges?: boolean;
   /** A spot that gets each new power-up whenever it is free (see MapDef.powerFirst). */
   powerFirst?: { x: number; z: number };
+  /** New power-ups go to the raft's deck first (see MapDef.powerRaft). */
+  powerRaft?: boolean;
   /** Power-ups only drop from killed zombies, never spawn (see MapDef.powerDrops). */
   powerDrops?: boolean;
+  /** This arena with cover blown up by rockets: the map as built (no cover missing). See sim/cover.ts. */
+  intact?: Arena;
+  /** The two fixed power-up pads (see MapDef.powerPads and padSpots in sim/powerups.ts). */
+  powerPads?: { x: number; z: number }[];
+  /**
+   * The Old West tornado has torn this arena (sim/tornado.ts): how many slices of the chasm are
+   * open, and the cover, respawn points and drops it had before (to rebuild from, and for the renderer).
+   */
+  rift?: { stage: number; boxes: Box[]; respawns: { x: number; z: number }[]; holes?: Box[] };
 }
 
 /** 'vote': Blitz, before each game, everyone votes for its map (yusef 2026-12-05). */
 export type Phase = 'countdown' | 'playing' | 'roundEnd' | 'matchEnd' | 'vote';
 
 /** A mover's sound cues: the Highrise helicopter starting its fall, and hitting the pad. */
-export type MoverSound = 'bagWarn' | 'bagThrow' | 'bagBurst' | 'heliFall' | 'heliCrash' | 'hedgeWarn' | 'hedgeDown' | 'hedgeUp' | 'laserWarn' | 'laserOn' | 'laserOff' | 'laserZap' | 'carPass' | 'truckPass' | 'trainPass' | 'boatHorn';
+export type MoverSound = 'bagWarn' | 'bagThrow' | 'bagBurst' | 'heliFall' | 'heliCrash' | 'hedgeWarn' | 'hedgeDown' | 'hedgeUp' | 'laserWarn' | 'laserOn' | 'laserOff' | 'laserZap' | 'carPass' | 'truckPass' | 'trainPass' | 'boatHorn' | 'tornadoWarn' | 'tornadoTouch' | 'tornadoLift';
 
 export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
@@ -289,10 +328,14 @@ export type SimEvent =
   | { type: 'bumped'; player: number; x: number; z: number; kind: string } // a moving vehicle shoved someone out of its way
   | { type: 'pickup'; player: number; kind: PowerupKind; x: number; z: number }
   | { type: 'phase'; player: number; fromX: number; fromZ: number; toX: number; toZ: number }
-  | { type: 'gunDrop'; player: number; x: number; z: number; aim: number } // the last grenade is spent (or the launcher was swapped for another gun power-up)
+  | { type: 'gunDrop'; player: number; x: number; z: number; aim: number; rpg?: boolean } // the last grenade (or rocket: rpg) is spent, or the launcher was swapped for another gun power-up
+  | { type: 'rocket'; rocket: number; player: number; fromX: number; fromZ: number; dirX: number; dirZ: number; dist: number } // a rocket leaves the tube (dist: where it would go off if nothing is in the way)
+  | { type: 'shoved'; player: number; by: number; dirX: number; dirZ: number; dist: number } // a rocket's blast threw this player back (outside its kill ring)
+  | { type: 'coverBroken'; boxes: number[]; x: number; z: number } // a rocket blew these pieces of cover apart (indices into the map's boxes)
+  | { type: 'rocketBlast'; rocket: number; player: number; x: number; z: number; dirX: number; dirZ: number; hits: number[] } // it went off (hits: everyone in the blast, the shooter too)
   | { type: 'grenade'; grenade: number; player: number; fromX: number; fromZ: number; toX: number; toZ: number; ticks: number } // a grenade is lobbed
   | { type: 'zombie'; what: 'climb' | 'in' | 'claw' | 'swipe' | 'maul' | 'hit' | 'die'; i: number; x: number; z: number; fromX?: number; fromZ?: number } // the Haunted Manor's zombies (sim/zombies.ts)
-  | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'charge' | 'slam' | 'heave' | 'spit' | 'hit' | 'maul' | 'boom' | 'claw' | 'swipe'; x: number; z: number; fromX?: number; fromZ?: number } // the Lab's creature (sim/beast.ts)
+  | { type: 'beast'; what: 'crack' | 'loose' | 'rear' | 'pounce' | 'land' | 'heave' | 'spit' | 'hit' | 'maul' | 'die' | 'claw' | 'swipe'; x: number; z: number; fromX?: number; fromZ?: number } // the Experiment (sim/beast.ts); rear/pounce carry the landing spot in fromX/fromZ
   | { type: 'blast'; grenade: number; player: number; x: number; z: number; hits: number[] } // it landed and went off (hits: everyone in the blast)
   | { type: 'shieldBreak'; player: number; by: number; dirX: number; dirZ: number } // a Shield bubble took a hit and broke
   | { type: 'targetHit'; player: number; target: number; x: number; z: number } // Practice Range: a pop-up target knocked down
@@ -487,9 +530,9 @@ export interface SeriesState {
   done: boolean; // someone has SERIES_WINS games: the final results
 }
 
-/** The Lab's creature (sim/beast.ts). */
+/** The Experiment, the creature on the Experiment map (sim/beast.ts): a boss once it's out. */
 export interface BeastState {
-  phase: number; // 0 in its tank, 1 the glass is cracking, 2 loose, 3 dead (it blew up)
+  phase: number; // 0 in its tank, 1 the glass is cracking, 2 loose, 3 dead
   t: number; // ticks in this phase (in the tank: ticks played so far)
   x: number; z: number;
   facing: number;
@@ -497,12 +540,13 @@ export interface BeastState {
   retarget: number; // ticks to its next pick
   act: number; // what it's doing (Act in sim/beast.ts)
   actTicks: number;
-  dirX: number; dirZ: number; // a charge's heading (the leap: where it started)
-  aimX: number; aimZ: number; // where the acid goes (the leap: where it lands)
-  chargeCd: number; spitCd: number;
+  dirX: number; dirZ: number; // a leap or pounce: where it started
+  aimX: number; aimZ: number; // a leap or pounce: where it lands
+  chargeCd: number; spitCd: number; // chargeCd: ticks to its next pounce
   volley: number; // globs left in this run of spitting
   hp: number; hpMax: number; // its health once out (set when it gets out, from the time left)
   wx: number; wz: number; nav: number; // its waypoint around cover, and ticks to the next one
+  owed: number; // once dead: player slots (bits) still owed their power-up (they were down when it died)
 }
 
 /** One of the Haunted Manor's zombies (sim/zombies.ts): a fixed slot, `on` while it's up. */
@@ -539,13 +583,25 @@ export interface GameState {
   eight?: EightState; // 8-Ball matches only
   pickups: Pickup[]; // power-ups on the floor
   pickupClock: number; // ticks until the next random power-up spawn
+  /** Power-up pads: the pad whose countdown ring is running (the next spawn goes there), or -1. */
+  padNext: number;
+  /** Power-up pads: the pad the last power-up went to (the next goes to the other), or -1. */
+  padLast: number;
+  /** Power-up pads: how many ticks the running wait for padNext lasts in all (the grey circle's fill). */
+  padWait: number;
   nextPickupId: number;
   wires: Tripwire[]; // tripwires strung across the map
   rails: RailTrail[]; // Rail Gun trails still burning
   grenades: Grenade[]; // grenades in the air (owner -1: the Lab creature's acid)
+  rockets: Rocket[]; // Rocket Launcher rockets in flight
+  /** Cover a rocket blew up this game (indices into the map's boxes; the arena is swapped for one without them, see sim/cover.ts). */
+  broken?: number[];
+  /** Practice only: ticks until blown-up cover comes back. */
+  coverBack?: number;
   strikes?: Strike[]; // lightning strikes called and waiting to hit (hot streak tier 3)
   beast?: BeastState; // the Lab's creature (sim/beast.ts), on that map only
   horde?: HordeState; // the Haunted Manor's zombies (sim/zombies.ts), on that map only
+  tornado?: { at: number }; // the Old West tornado (sim/tornado.ts): the tick its warning starts; set on the first tick played there, never edited
   waiting: number; // bit per player slot: holding the first countdown (a phone not yet turned sideways)
   /** Practice sandbox only (offline). No rounds: knocked-out players come back where they were placed. */
   sandbox?: SandboxRules;

@@ -1,4 +1,4 @@
-import type { GameState, MatchRules } from './types';
+import type { BeastState, GameState, MatchRules } from './types';
 
 /**
  * Team play (yusef, 2026-12-02): Blitz and HP have Teams on or off (yusef: not a pick of 2 or 3).
@@ -17,7 +17,7 @@ export const TEAM_DEAL = 2;
 export const TEAM_NAMES = ['Red', 'Blue', 'Green'];
 export const TEAM_COLOR = [0, 1, 2]; // indices into PALETTE
 
-type HasRules = Pick<GameState, 'rules'>;
+type HasRules = Pick<GameState, 'rules'> & { beast?: BeastState };
 
 /** Is this a team match (with every slot given a team)? */
 export const teamsOn = (r: Pick<MatchRules, 'teams' | 'team'>): boolean => (r.teams ?? 0) >= 2 && Array.isArray(r.team) && r.team.length > 0;
@@ -25,8 +25,16 @@ export const teamsOn = (r: Pick<MatchRules, 'teams' | 'team'>): boolean => (r.te
 /** The team of a player slot, or -1 in a free-for-all. */
 export const teamOf = (s: HasRules, id: number): number => (teamsOn(s.rules) ? s.rules.team![id] ?? -1 : -1);
 
-/** Two different players on the same team (who can't hurt each other). */
-export const allies = (s: HasRules, a: number, b: number): boolean => a !== b && teamsOn(s.rules) && s.rules.team![a] === s.rules.team![b];
+/**
+ * Two different players who can't hurt each other: on the same team, or anyone while the Experiment
+ * is out (the boss fight, yusef 2026-12-05: "Settle your differences later"; sim/beast.ts bossFight).
+ * Only player slots: the map's own (owner -1, the Experiment's acid) still hurts everyone.
+ */
+export const allies = (s: HasRules, a: number, b: number): boolean => a !== b && a >= 0 && b >= 0
+  && ((teamsOn(s.rules) && s.rules.team![a] === s.rules.team![b]) || truce(s));
+
+/** The Experiment's boss fight is on (from the glass cracking until it dies): nobody hurts anybody. */
+const truce = (s: HasRules) => !!s.beast && (s.beast.phase === 1 || s.beast.phase === 2);
 
 /** What a player plays for: their team in a team match, else themselves (by slot). */
 export const sideOf = (s: HasRules, id: number): number => (teamsOn(s.rules) ? s.rules.team![id] ?? id : id);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { isTouchDevice } from '../input/touch';
 import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
 import { settings, shakeScale } from '../settings';
+import { BEAST } from '../sim/beast';
 import { config } from '../config';
 import { PALETTE } from '../colors';
 import { aimSettle, chargeProgress, fpsScoped, hitRadius, isCharged, MUZZLE_OFFSET, pathLegs, secToTicks, shotMods, shotOrigin, shotPath, shotRadius, spawnIndex, traceShot } from '../sim/sim';
@@ -9,6 +10,9 @@ import { BRUSH_SEE, concealed, defaultArena, rayToWorld } from '../sim/arena';
 import { PowerupFx } from './powerups';
 import { RailFx } from './rail';
 import { GrenadeFx } from './grenades';
+import { RocketFx } from './rockets';
+import { CoverBreaker } from './coverBreak';
+import { pristine } from '../sim/cover';
 import { PoolFx } from './pool';
 import { POWERUP_COLORS } from './powerIcons';
 import { MAX_PLAYERS, POWERUP_KINDS, type Arena, type GameState, type PlayerState, type SimEvent } from '../sim/types';
@@ -109,6 +113,9 @@ export class GameRenderer {
   private powerups = new PowerupFx(this.scene, PLAYER_COLORS);
   private rangeTargets = new RangeTargetsFx(this.scene);
   private grenades = new GrenadeFx(this.scene);
+  private rockets = new RocketFx(this.scene);
+  private readonly ownerColor = (owner: number) => PLAYER_COLORS[owner] ?? 0xffffff;
+  private cover = new CoverBreaker();
   private rail: RailFx;
   private eight = new EightFx(this.scene);
   private hot = new HotAuraFx(this.scene, PLAYER_COLORS);
@@ -166,6 +173,7 @@ export class GameRenderer {
    * it then never touches the page (no rail flash overlay, no resize listener).
    */
   constructor(private canvas: HTMLCanvasElement, private fixed: { w: number; h: number } | null = null) {
+    this.grenades.colorOf = this.rockets.colorOf = this.ownerColor; // a player's markers in their own colour
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: fixed ? 'default' : 'high-performance' });
     this.rail = new RailFx(this.scene, !fixed && typeof document !== 'undefined' ? document.body : null);
     // Phones and tablets start lighter (fewer pixels, smaller shadow map); see also adaptQuality.
@@ -544,6 +552,29 @@ export class GameRenderer {
         this.muzzleLight.intensity = 20;
         this.spawnSparks(e.fromX, e.fromZ, 0xffd08a, 5);
         this.addTrauma(0.12);
+      } else if (e.type === 'rocket') {
+        // Fired off the shoulder: a big backblast, the tube kicks, the camera jolts.
+        this.views[e.player].char.recoil = 1.6;
+        this.muzzleLight.position.set(e.fromX, 1, e.fromZ);
+        this.muzzleLight.intensity = 40;
+        this.spawnSparks(e.fromX, e.fromZ, 0xfff0d0, 8);
+        this.spawnSparks(e.fromX - e.dirX * 1.1, e.fromZ - e.dirZ * 1.1, 0xc9ccd2, 10); // the backblast out the back of the tube
+        this.addTrauma(0.25);
+      } else if (e.type === 'shoved') {
+        // Thrown back by a rocket's blast: a kick of dust where they were, a jolt.
+        const o = state.players[e.player];
+        if (o) { this.spawnSparks(o.x, o.z, 0xd8d0c4, 10); this.views[e.player].hitDir = { x: e.dirX, z: e.dirZ }; }
+        this.addTrauma(0.2);
+      } else if (e.type === 'rocketBlast') {
+        this.rockets.blast(e.x, e.z, e.dirX, e.dirZ, state.arena);
+        this.spawnSparks(e.x, e.z, 0xffffff, 26);
+        this.spawnSparks(e.x, e.z, POWERUP_COLORS.rocket, 20);
+        for (const id of e.hits) {
+          const o = state.players[id];
+          if (o) this.spawnSparks(o.x, o.z, o.invulnTicks > 0 ? 0xffffff : PLAYER_COLORS[id], 16);
+        }
+        this.addTrauma(1);
+        if (shakeScale() > 0) this.zoomVel -= 14 * shakeScale(); // a hard zoom-in punch that springs back
       } else if (e.type === 'blast') {
         this.grenades.blast(e.x, e.z, state.arena, e.player < 0);
         this.spawnSparks(e.x, e.z, e.player < 0 ? 0x9aff3a : 0xffb04a, 22);
@@ -592,13 +623,14 @@ export class GameRenderer {
         if (e.what === 'hit' || e.what === 'die') this.spawnSparks(e.x, e.z, 0x8a2a2a, e.what === 'die' ? 18 : 8);
         if (e.what === 'maul') this.addTrauma(0.3);
       } else if (e.type === 'beast') {
-        // The Lab's creature: the map draws it; the camera feels it.
+        // The Experiment: the map draws it; the camera feels it.
         this.theme?.beastEvent(e);
-        const kick = { crack: 0.35, loose: 0.7, slam: 0.5, maul: 0.45, charge: 0.15, spit: 0.1, boom: 1, swipe: 0.2 } as Record<string, number>;
+        const kick = { crack: 0.35, loose: 0.7, land: 0.55, maul: 0.45, pounce: 0.15, spit: 0.1, die: 0.6, swipe: 0.2 } as Record<string, number>;
         if (kick[e.what]) this.addTrauma(kick[e.what]);
         if (e.what === 'hit') this.spawnSparks(e.x, e.z, 0x9aff3a, 10);
         if (e.what === 'spit') this.spawnSparks(e.x, e.z, 0x9aff3a, 8);
-        if (e.what === 'boom') { this.spawnSparks(e.x, e.z, 0x9aff3a, 40); this.spawnSparks(e.x, e.z, 0xff3a4a, 30); }
+        if (e.what === 'land') this.spawnSparks(e.x, e.z, 0xd8d0c0, 16); // debris off the floor
+        if (e.what === 'die') this.spawnSparks(e.x, e.z, 0x9aff3a, 24);
       } else if (e.type === 'bumped') {
         this.theme?.bump(e.x, e.z, e.kind);
         this.spawnSparks(e.x, e.z, 0xffe2b0, 8);
@@ -626,7 +658,7 @@ export class GameRenderer {
         this.addTrauma(0.3);
         this.zoomVel -= 9; // a quick zoom-in punch that springs back
       } else if (e.type === 'gunDrop') {
-        this.powerups.dropGun(e.player, e.x, e.z, e.aim, PLAYER_COLORS[e.player]);
+        this.powerups.dropGun(e.player, e.x, e.z, e.aim, PLAYER_COLORS[e.player], !!e.rpg);
       } else if (e.type === 'eightHit') {
         this.spawnSparks(e.x, e.z, e.ball === 0 ? 0xffffff : 0xff5050, e.rail ? 20 : 8);
         this.addTrauma(e.rail ? 0.45 : 0.1 + 0.15 * Math.min(1, e.power));
@@ -661,6 +693,7 @@ export class GameRenderer {
         this.powerups.clear();
         this.rail.clear();
         this.grenades.clear();
+        this.rockets.clear();
         this.hot.clear();
         this.storm.clear();
       }
@@ -700,6 +733,7 @@ export class GameRenderer {
     this.powerups.snap(-1, x, z);
     this.powerups.shieldBreak(x, z);
     this.grenades.warm(state.arena);
+    this.rockets.warm(state.arena);
     this.hot.warm();
     this.storm.onEvent({ type: 'stormMark', strike: -1, owner: 0, x, z, ticks: 30 });
     this.storm.onEvent({ type: 'stormStrike', strike: -1, owner: 0, x, z, hits: [] });
@@ -709,6 +743,7 @@ export class GameRenderer {
     this.powerups.clear();
     this.rail.warm(false);
     this.grenades.clear();
+    this.rockets.clear();
     this.hot.clear();
     this.storm.clear();
     for (const t of this.tracers) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); (t.mesh.material as THREE.Material).dispose(); }
@@ -959,6 +994,8 @@ export class GameRenderer {
     // The arena is rebuilt when the map changes (the 8-Ball table has its own room).
     const a = state.arena;
     this.syncArena(state);
+    // Cover a rocket blew up: gone from the picture, in pieces.
+    for (const b of this.cover.sync(state, this.theme?.group ?? this.arenaGroup, this.theme?.coverObjects)) this.rockets.shatter(b);
     // Eight turns the camera square to the table so the whole table fits the screen.
     // Practice can turn and tilt the camera (sandbox sliders, render/camTune.ts); 8-Ball keeps its own view.
     const yaw = a.table ? 0 : Math.PI / 4 + (camTune.yaw * Math.PI) / 180;
@@ -1002,7 +1039,7 @@ export class GameRenderer {
       top: p.stance === 'kneel' ? BODY_TOP.kneel : p.stance === 'roll' ? BODY_TOP.roll : BODY_TOP.stand,
     }));
     this.updateHitDiscs(state, positions);
-    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })), state.beast, state.horde, state.arena.movers);
+    this.theme?.update(dt, state.tick - 1 + alpha, state.players.map((p, i) => ({ x: positions[i].x, z: positions[i].z, alive: p.hp > 0 })), state.beast, state.horde, state.arena.movers, state.tornado, state.arena);
     if (this.theme) this.trauma = Math.max(this.trauma, this.theme.rumble());
     const lit = this.theme?.lighting();
     if (lit && this.theme) {
@@ -1046,6 +1083,7 @@ export class GameRenderer {
     this.rangeTargets.update(state, state.tick - 1 + alpha, dt);
     this.rail.update(state, dt);
     this.grenades.update(state, alpha, dt);
+    this.rockets.update(state, alpha, dt);
     this.pool.update(state, alpha, dt);
     this.eight.update(state, alpha, dt);
     this.hot.update(state, positions, this.hiddenInBrush, this.camera, this.renderer.domElement.height, dt);
@@ -1143,7 +1181,7 @@ export class GameRenderer {
 
     // Laser: from the muzzle to the first wall or player along the aim.
     const mods = shotMods(p);
-    const showLaser = alive && p.ads && state.phase !== 'countdown' && !mods.grenade && !hidden; // the launcher shows its landing marker instead
+    const showLaser = alive && p.ads && state.phase !== 'countdown' && !mods.grenade && !(p.rocketShots > 0 && p.stance === 'kneel') && !hidden; // the grenades show a landing marker, the Launcher's kneel a path (cursor.ts)
     v.laserOuter.visible = v.laserCore.visible = showLaser;
     if (showLaser) {
       // The exact line a shot takes (the sim's), so whatever the laser stops on is what a shot hits,
@@ -1184,7 +1222,7 @@ export class GameRenderer {
       (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = wide ? (outerW > 0.25 ? 0.5 : 0.85) : (0.4 + progress * 0.3) * (settle < 1 ? 0.35 + 0.4 * settle : 1);
       // Gold while a charged Rail Shot is super, green while shots ricochet, violet while the next one strings a tripwire.
       if (winding) (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.4 * wind;
-      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : 0xff2a2a);
+      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : v.color); // plain Aim: the player's own colour, never the hazard red (yusef 2026-12-06)
       // Ricochet, for you only: where the shot goes after each wall (the sim's own bounces, so it's exact).
       if (p.id === this.viewer && mods.ricochet && !state.eight && !state.pool) this.drawBounce(state, p, o0.x, o0.z, fwdX, fwdZ, beamR, pierces, superShot);
     }
@@ -1261,6 +1299,9 @@ export class GameRenderer {
         if (k.pad || k.cooldown > 0) continue;
         if (fitsInView([...pos, ...extra, k], aspect, maxZoom, settings.cameraView, this.yaw, this.foreshorten)) extra.push({ x: k.x, z: k.z });
       }
+      // ...and so does the pad whose countdown ring is running, so you see where the next one comes.
+      const pad = this.powerups.padFocus;
+      if (pad && fitsInView([...pos, ...extra, pad], aspect, maxZoom, settings.cameraView, this.yaw, this.foreshorten)) extra.push({ x: pad.x, z: pad.z });
     }
     // A Rail Gun beam's far end stays in the shot for a moment (as far as the max zoom allows).
     this.beamFocus = this.beamFocus.filter((b) => (b.life -= dt) > 0);
@@ -1271,7 +1312,11 @@ export class GameRenderer {
     }
     // Eight-ball: the camera holds still on the whole table (and the walkway around it).
     const table = state.arena.table;
-    const cx = table ? 0 : (minX + maxX) / 2, cz = table ? 0.6 : (minZ + maxZ) / 2;
+    let cx = table ? 0 : (minX + maxX) / 2, cz = table ? 0.6 : (minZ + maxZ) / 2;
+    // The Experiment's death: everyone's camera goes to it and moves in while it blows up, then heads back.
+    const boss = state.beast;
+    const deathCam = !!boss && boss.phase === 3 && state.phase === 'playing' && boss.t < BEAST.deathCam * config.tickRate;
+    if (deathCam) { cx = boss.x; cz = boss.z; }
 
     // Critically damped spring toward the target: smooth, never overshoots.
     // The attract reel's camera eases along much more slowly, like a broadcast camera.
@@ -1294,7 +1339,7 @@ export class GameRenderer {
     const want = table
       ? Math.max(state.arena.depth * 0.65 + 2.5, (state.arena.width + 0.5) / aspect)
       : viewHeight(sw, sh, aspect, maxZoom, settings.cameraView, CAMERA_ZOOM[settings.cameraZoom]);
-    const zoomTo = this.attract ? Math.max(want, 19) + Math.sin(this.time * 0.11) : want; // never a close-up behind the menu, breathing slowly
+    const zoomTo = deathCam ? 11 : this.attract ? Math.max(want, 19) + Math.sin(this.time * 0.11) : want; // never a close-up behind the menu, breathing slowly
     if ((this.attract || this.cutNext) && this.camSnap) {
       this.cutNext = false;
       // A new map in the reel: start framed, not gliding in from the last one.
@@ -1362,6 +1407,8 @@ type CompileJob = { items: { obj: THREE.Object3D; see?: THREE.Material }[]; next
 
 const PINNED = new WeakSet<object>();
 
-function arenaKeyOf(a: Arena) {
+function arenaKeyOf(arena: Arena) {
+  // Neither the Old West tornado tearing it (its theme shows the tear) nor cover blown up by rockets builds a new map.
+  const a = pristine(arena);
   return `${a.map ?? ''}:${a.width}x${a.depth}:${JSON.stringify(a.moverBase !== undefined ? a.boxes.slice(0, a.moverBase) : a.boxes)}:${a.table ? 'eight' : ''}`;
 }

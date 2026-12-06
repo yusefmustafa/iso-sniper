@@ -1,7 +1,7 @@
 import { HOT_NAMES } from '../sim/hot';
 import { settings } from '../settings';
 /**
- * A hot player's tier over their head (yusef 2026-12-04): "AMPED UP!", "OVERCHARGED!" or "STORM SURGER!"
+ * A hot player's tier over their head (yusef 2026-12-04): "Amped Up!", "In the Static!" or "Storm Surging!"
  * pops up on their name tag when they reach that tier, for everyone, rolls up to it, stays ~2 s and fades
  * (yusef: show the level up, don't keep the status on the player). Thin crisp lightning crackles around it. Look only.
  * A level up animates per the dev toggle settings.streakTagAnim (yusef wanted it to read as "levelling up"):
@@ -67,7 +67,7 @@ export class StreakHud {
     if (up) this.shownUntil = performance.now() + SHOW_MS;
     if (tier <= 0 || !up) { this.clearCanvas(); this.fx.textContent = ''; this.win.querySelector('.st-old')?.remove(); return; }
     const oldText = this.text.textContent ?? '';
-    this.text.textContent = `${(HOT_NAMES[tier] ?? '').toUpperCase()}!`;
+    this.text.textContent = HOT_NAMES[tier] ?? '';
     const anim = reduced() ? 'off' : settings.streakTagAnim;
     this.el.dataset.anim = anim;
     this.rank.innerHTML = anim === 'rank' ? CHEVRON.repeat(tier) : '';

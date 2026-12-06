@@ -1,7 +1,7 @@
 import { config } from '../config';
 import { settings } from '../settings';
 import { rayToWorld } from '../sim/arena';
-import { chargeProgress, grenadeArcHeight, grenadeTarget, gunUp, hipSpreadDeg, isCharged } from '../sim/sim';
+import { chargeProgress, grenadeArcHeight, grenadeTarget, rocketTarget, gunUp, hipSpreadDeg, isCharged } from '../sim/sim';
 import type { Arena, GameState } from '../sim/types';
 import { AIM_HEIGHT, PLAYER_COLORS } from './scene';
 import { playerAtCrosshair, stickDistance } from './stickAim';
@@ -241,6 +241,62 @@ export class AimCursor {
     g.globalAlpha = 1;
   }
 
+  /**
+   * Launcher, kneeling with Aim held (yusef 2026-12-05: "show like a path, not a beam", "do not show
+   * the radius"): a lane on the floor as wide as the rocket's flight, with chevrons running down it to
+   * the first thing it would hit (cover, a wall), and a short bar where it stops. No blast ring.
+   * Faint while the tube is still going up on the shoulder or reloading; a ring at the bar fills then.
+   */
+  private drawRocketPath(state: GameState, p: GameState['players'][number], i: number, pos: { x: number; z: number }, toScreen: ToScreen) {
+    const g = this.g;
+    const t = rocketTarget(state, { x: pos.x, z: pos.z, aim: p.aim, aimDist: 0 }, config);
+    const color = `#${PLAYER_COLORS[i].toString(16).padStart(6, '0')}`;
+    const ready = isCharged(p, config) && p.boltTicks === 0 && state.phase !== 'countdown';
+    const a = ready ? 1 : 0.4;
+    const floor = 0.03, half = 0.3; // lane half-width (m)
+    const len = Math.max(0.5, t.hit);
+    const nx = -t.dz, nz = t.dx; // across the lane
+    const at = (d: number, side: number) => toScreen(t.ox + t.dx * d + nx * side, floor, t.oz + t.dz * d + nz * side);
+    const fade = (d: number) => 1 - 0.55 * Math.min(1, d / 30);
+    // The lane: a faint fill and two edges.
+    const l0 = at(0.4, -half), r0 = at(0.4, half), l1 = at(len, -half), r1 = at(len, half);
+    g.globalAlpha = 0.13 * a; g.fillStyle = color;
+    g.beginPath(); g.moveTo(l0.x, l0.y); g.lineTo(l1.x, l1.y); g.lineTo(r1.x, r1.y); g.lineTo(r0.x, r0.y); g.closePath(); g.fill();
+    for (const side of [-half, half]) {
+      const q0 = at(0.4, side), q1 = at(len, side);
+      g.globalAlpha = 0.5 * a; g.strokeStyle = 'rgba(10,12,16,0.7)'; g.lineWidth = 3.5;
+      g.beginPath(); g.moveTo(q0.x, q0.y); g.lineTo(q1.x, q1.y); g.stroke();
+      g.globalAlpha = 0.85 * a; g.strokeStyle = color; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(q0.x, q0.y); g.lineTo(q1.x, q1.y); g.stroke();
+    }
+    // Chevrons down the lane, drifting forward so it reads as a direction of travel.
+    const step = 1.4, drift = ((performance.now() / 1000) * 2.2) % step;
+    for (let d = 1 + drift; d < len - 0.3; d += step) {
+      const tip = at(d + 0.35, 0), l = at(d - 0.15, -half * 0.75), r = at(d - 0.15, half * 0.75);
+      g.globalAlpha = 0.55 * a * fade(d); g.strokeStyle = 'rgba(10,12,16,0.7)'; g.lineWidth = 4.5;
+      g.beginPath(); g.moveTo(l.x, l.y); g.lineTo(tip.x, tip.y); g.lineTo(r.x, r.y); g.stroke();
+      g.globalAlpha = 0.95 * a * fade(d); g.strokeStyle = color; g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(l.x, l.y); g.lineTo(tip.x, tip.y); g.lineTo(r.x, r.y); g.stroke();
+    }
+    // Where it stops: a bar across the lane.
+    const e0 = at(len, -half * 1.4), e1 = at(len, half * 1.4);
+    g.globalAlpha = 0.7 * a; g.strokeStyle = 'rgba(10,12,16,0.75)'; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(e0.x, e0.y); g.lineTo(e1.x, e1.y); g.stroke();
+    g.globalAlpha = a; g.strokeStyle = color; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(e0.x, e0.y); g.lineTo(e1.x, e1.y); g.stroke();
+    // Shouldering or reloading: a ring filling at the bar.
+    const frac = p.boltTicks > 0 ? 1 - p.boltTicks / Math.max(1, p.boltTotalTicks) : chargeProgress(p, config);
+    if (frac < 1) {
+      const c = at(len, 0);
+      g.globalAlpha = 0.9;
+      g.lineWidth = 4; g.strokeStyle = 'rgba(10,12,16,0.75)';
+      g.beginPath(); g.arc(c.x, c.y, 12, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 2.5; g.strokeStyle = '#e8ebf0';
+      g.beginPath(); g.arc(c.x, c.y, 12, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); g.stroke();
+    }
+    g.globalAlpha = 1;
+  }
+
   draw(state: GameState, positions: { x: number; z: number }[], sources: (AimSource | null)[], toScreen: ToScreen, toWorld: ToWorld, dt: number) {
     this.clear();
     const g = this.g;
@@ -251,6 +307,8 @@ export class AimCursor {
       const src = sources[i];
       if (!src || p.dummy || p.hp <= 0) return;
       // Grenade Launcher: no crosshair, a landing marker on the floor instead.
+      // Launcher: kneeling with Aim shows the rocket's path; standing, hip fire is a normal shot (normal crosshair).
+      if (p.rocketShots > 0 && p.stance === 'kneel') { this.drawRocketPath(state, p, i, positions[i], toScreen); return; }
       if (p.grenadeShots > 0) { this.drawGrenadeAim(state, p, i, positions[i], src, toScreen, toWorld); return; }
       // A charged Rail Gun: cover doesn't cut the cone.
       const railshot = (p.railshotShots > 0 || p.fpsrailShots > 0) && isCharged(p, config); // only the charged Rail Shot is super

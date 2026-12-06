@@ -1,7 +1,8 @@
 import type { Config } from '../config';
 import { dcos, dsin } from './dmath';
 import { nextRandom } from './rng';
-import { onFloor } from './arena';
+import { liveHoles, onFloor } from './arena';
+import { riftLine, riftSide } from './tornado';
 import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, powerupsOn, type Arena, type Box, type GameState, type Pickup, type PlayerState, type PowerupKind } from './types';
 
 /**
@@ -16,6 +17,10 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, powerupsOn, type Arena,
  *            where you point; each blows up where it lands, hitting anyone inside grenadeRadius.
  *            A marker on the floor shows where it will land, to you while aiming it and to
  *            everyone once it is in the air.
+ *   Launcher rocketShots rockets, like the Rail Gun: hip fire shoots normal bullets; holding Aim kneels and
+ *            shoulders the tube (rocketShoulderTime), and a shot from there sends a fast rocket straight
+ *            along the aim. It goes off on the first thing it meets (or at rocketRange), killing every
+ *            enemy inside rocketRadius. Never its shooter.
  *   Ricochet the next ricochetShots rifle shots bounce once off the first wall they hit, like a
  *            ball off a cushion (angle in = angle out), and fly on.
  *   Tripwire the next rifle shot strings a deadly wire: it anchors where the shot lands, then
@@ -26,8 +31,9 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, powerupsOn, type Arena,
  * Shield). You hold one per category: a new pickup replaces the old one in its category, and
  * power-ups from different categories work together.
  *
- * Online matches spawn them (all of them) at random clear spots from the match seed (deterministic, so
- * every peer agrees). The practice sandbox has a fixed row of pads that refill instead.
+ * Online matches spawn them on each map's two fixed pads (padSpots, since 2026-12-05): a 3 s countdown
+ * ring on the pad first, so everyone knows when and where the next one comes. F2 'Power-up pads' Off
+ * goes back to random clear spots from the match seed (deterministic, so every peer agrees). The practice sandbox has a fixed row of pads that refill instead.
  */
 
 const secToTicks = (s: number, cfg: Config) => Math.round(s * cfg.tickRate);
@@ -35,7 +41,8 @@ const secToTicks = (s: number, cfg: Config) => Math.round(s * cfg.tickRate);
 /** True when a circle of radius r at (x, z) is inside the arena and touches no cover. */
 export function clearSpot(arena: Arena, x: number, z: number, r: number): boolean {
   if (!onFloor(arena, x, z, r)) return false;
-  return clearOf(arena.boxes, x, z, r) && (!arena.holes || clearOf(arena.holes, x, z, r));
+  const holes = liveHoles(arena); // a raft's deck is floor
+  return clearOf(arena.boxes, x, z, r) && (!holes || clearOf(holes, x, z, r));
 }
 
 function clearOf(boxes: Box[], x: number, z: number, r: number): boolean {
@@ -55,9 +62,13 @@ function clearOf(boxes: Box[], x: number, z: number, r: number): boolean {
  */
 export function phaseTarget(arena: Arena, x: number, z: number, dx: number, dz: number, dist: number, r: number) {
   const steps = Math.max(1, Math.ceil(dist / 0.1));
+  // The Old West tornado's chasm: a blink never takes you across it (yusef: "there is no way to cross over").
+  const rift = arena.rift ? riftLine(arena) : null;
+  const side = rift ? riftSide(rift, x, z) : 0;
   for (let i = steps; i > 0; i--) {
     const d = (dist * i) / steps;
     const tx = x + dx * d, tz = z + dz * d;
+    if (rift && riftSide(rift, tx, tz) !== side) continue;
     if (clearSpot(arena, tx, tz, r)) return { x: tx, z: tz };
   }
   return { x, z };
@@ -70,10 +81,11 @@ export function phaseTarget(arena: Arena, x: number, z: number, dx: number, dz: 
 export const PRACTICE_PADS: { kind: PowerupKind; x: number; z: number }[] = [
   { kind: 'railshot', x: -16.8, z: -2.8 },
   { kind: 'grenade', x: -15, z: -4.6 },
-  { kind: 'ricochet', x: -13.2, z: -6.4 },
-  { kind: 'tripwire', x: -11.4, z: -8.2 },
-  { kind: 'shield', x: -9.6, z: -10 },
-  { kind: 'fpsrail', x: -7.8, z: -11.8 }, // a practice-only test: never spawns in matches
+  { kind: 'rocket', x: -13.2, z: -6.4 },
+  { kind: 'ricochet', x: -11.4, z: -8.2 },
+  { kind: 'tripwire', x: -9.6, z: -10 },
+  { kind: 'shield', x: -7.8, z: -11.8 },
+  { kind: 'fpsrail', x: -6, z: -13.6 }, // a practice-only test: never spawns in matches
 ];
 
 /** Kinds that are internal tests: only dev builds give them a practice pad. */
@@ -124,6 +136,7 @@ export function resetPickups(state: GameState, cfg: Config) {
   state.wires = [];
   state.rails = [];
   state.grenades = [];
+  state.rockets = [];
   state.strikes = [];
   if (state.sandbox) {
     for (const k of state.pickups) k.cooldown = 0;
@@ -131,11 +144,60 @@ export function resetPickups(state: GameState, cfg: Config) {
   }
   state.pickups = [];
   state.pickupClock = secToTicks(cfg.pickupFirstDelay, cfg);
+  state.padNext = -1;
+  state.padLast = -1;
+  state.padWait = 0;
+}
+
+/**
+ * Where the power-up pads are right now (yusef 2026-12-05): the map's two fixed pads, or on Venice
+ * the two ends of the ferry's deck, riding with it. Undefined when this map has none, or the F2
+ * 'Power-up pads' rule is off (then spawns go to random spots as before).
+ */
+export function padSpots(arena: Arena, cfg: Config): { x: number; z: number }[] | undefined {
+  if (cfg.powerPads < 0.5 || arena.powerDrops) return undefined;
+  const raft = arena.powerRaft ? arena.rafts?.[0] : undefined;
+  if (raft) return [-1, 1].map((s) => ({ x: raft.x + s * (raft.w / 2 - 1), z: raft.z })); // each end of the deck
+  return arena.powerPads?.length ? arena.powerPads : undefined;
+}
+
+/** A pad is taken while a power-up sits on it. */
+const PAD_HELD = 0.6 * 0.6;
+const padFree = (state: GameState, pad: { x: number; z: number }) => !state.pickups.some((k) => (k.x - pad.x) ** 2 + (k.z - pad.z) ** 2 < PAD_HELD);
+
+/**
+ * Pads: the spawn clock only runs while a pad has room. When it starts, the next pad is picked
+ * (state.padNext, its wait in state.padWait), and at zero the power-up appears there.
+ * A power-up on a pad never pops on its own: it waits for someone to take it.
+ */
+function tickPads(state: GameState, cfg: Config, pads: { x: number; z: number }[]) {
+  const free = pads.map((_, i) => i).filter((i) => padFree(state, pads[i]));
+  // One out at a time by default (yusef 2026-12-05: with two out, one player could grab both).
+  const room = state.pickups.filter((k) => !k.pad).length < Math.min(pads.length, Math.max(1, cfg.pickupMax), Math.max(1, cfg.padMax));
+  if (state.padNext >= 0 && (!room || !free.includes(state.padNext))) state.padNext = -1; // (can't happen: only spawns fill a pad)
+  if (!room || !free.length) return; // every pad is full: the clock waits
+  // The next pad is picked as soon as its wait starts (yusef 2026-12-05: a grey circle fills over the
+  // whole wait, then becomes the power-up), and padWait keeps how long that wait is, for the fill.
+  if (state.padNext < 0) {
+    state.padWait = Math.max(1, state.pickupClock);
+    // Pads take turns: the next one goes to a pad other than the last one's, so neither side owns them.
+    const pick = free.filter((i) => i !== state.padLast);
+    const from = pick.length ? pick : free;
+    state.padNext = from[((state.seed >>> 0) + state.round) % from.length]; // no RNG draw: the first pick comes from the seed
+  }
+  if (--state.pickupClock > 0) return;
+  state.pickupClock = Math.max(1, secToTicks(cfg.pickupInterval, cfg));
+  const at = state.padNext >= 0 ? state.padNext : free[0];
+  const pad = pads[at];
+  state.padNext = -1;
+  state.padLast = at;
+  const q = (v: number) => Math.round(v * 20) / 20 || 0;
+  state.pickups.push({ id: state.nextPickupId++, kind: pickSpawnKind(nextRandom(state)), x: q(pad.x), z: q(pad.z), life: 0, pad: false, cooldown: 0 });
 }
 
 /** Uses a fresh pickup of this kind gives. */
 export function usesFor(kind: PowerupKind, cfg: Config): number {
-  const n = { phase: cfg.phaseCharges, railshot: cfg.railshotShots, grenade: cfg.grenadeShots, ricochet: cfg.ricochetShots, tripwire: cfg.tripwireShots, shield: cfg.shieldHits, fpsrail: cfg.railshotShots }[kind];
+  const n = { phase: cfg.phaseCharges, railshot: cfg.railshotShots, grenade: cfg.grenadeShots, ricochet: cfg.ricochetShots, tripwire: cfg.tripwireShots, shield: cfg.shieldHits, fpsrail: cfg.railshotShots, rocket: cfg.rocketShots }[kind];
   return Math.max(1, Math.round(n));
 }
 
@@ -160,10 +222,12 @@ export function tickPickups(state: GameState, cfg: Config) {
     for (const k of state.pickups) if (k.cooldown > 0) k.cooldown--;
     state.pickups = state.pickups.filter((k) => k.pad || k.life <= 0 || --k.life > 0); // zombie drops
   } else if (cfg.powerups >= 0.5 && powerupsOn(state.rules)) {
-    // Untaken bubbles pop after a while, so the map keeps changing.
+    // Untaken bubbles pop after a while, so the map keeps changing (not on a pad: life 0).
     state.pickups = state.pickups.filter((k) => k.life <= 0 || --k.life > 0);
+    const pads = padSpots(state.arena, cfg);
     // The Haunted Manor has no spawns: its power-ups drop from zombies (dropPickup).
-    if (--state.pickupClock <= 0 && !state.arena.powerDrops) {
+    if (pads) tickPads(state, cfg, pads);
+    else if (--state.pickupClock <= 0 && !state.arena.powerDrops) {
       state.pickupClock = Math.max(1, secToTicks(cfg.pickupInterval, cfg));
       if (state.pickups.length < cfg.pickupMax) spawnRandom(state, cfg);
     }
@@ -182,6 +246,7 @@ export function tickPickups(state: GameState, cfg: Config) {
       state.stats.pickups[p.id]++;
       // Swapping the launcher for another gun power-up drops the launcher on the floor.
       if (dropped.includes('grenade')) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim });
+      if (dropped.includes('rocket')) state.events.push({ type: 'gunDrop', player: p.id, x: p.x, z: p.z, aim: p.aim, rpg: true });
       if (k.pad) k.cooldown = Math.max(1, secToTicks(cfg.pickupPadRespawn, cfg));
       else k.life = -1; // taken: removed below
       break;
@@ -201,7 +266,8 @@ export const MATCH_SPAWN_KINDS: readonly PowerupKind[] = POWERUP_KINDS.filter((k
  * How often each kind spawns, relative to the others (yusef, 2026-12-02): every power-up equally
  * often, except the Shield, which shows up half as often.
  */
-export const SPAWN_WEIGHTS: Partial<Record<PowerupKind, number>> = { shield: 0.5 };
+// The Rocket Launcher (2026-12-05) is the strongest pickup, so it comes a little less often.
+export const SPAWN_WEIGHTS: Partial<Record<PowerupKind, number>> = { shield: 0.5, rocket: 0.75 };
 const spawnWeight = (k: PowerupKind) => SPAWN_WEIGHTS[k] ?? 1;
 
 /** The kind a match spawn is, from one random number in [0, 1). */
@@ -238,7 +304,9 @@ function spawnRandom(state: GameState, cfg: Config) {
   for (let tries = 0; tries < 16; tries++) {
     // The map's favored spot first (the Highrise crane tip), whenever it is free; then the map's
     // power-up spots; otherwise anywhere open.
-    const spot = tries === 0 && a.powerFirst ? a.powerFirst : spots?.length ? spots[Math.min(spots.length - 1, Math.floor(nextRandom(state) * spots.length))] : null;
+    const raft = tries === 0 && a.powerRaft ? a.rafts?.[0] : undefined;
+    const raftSpot = raft && { x: raft.x + (nextRandom(state) < 0.5 ? -1 : 1) * (raft.w / 2 - 1), z: raft.z }; // one end of the deck
+    const spot = raftSpot ? raftSpot : tries === 0 && a.powerFirst ? a.powerFirst : spots?.length ? spots[Math.min(spots.length - 1, Math.floor(nextRandom(state) * spots.length))] : null;
     const x = spot ? spot.x : (nextRandom(state) * 2 - 1) * (a.width / 2 - 2);
     const z = spot ? spot.z : (nextRandom(state) * 2 - 1) * (a.depth / 2 - 2);
     if (!clearSpot(a, x, z, 1)) continue;

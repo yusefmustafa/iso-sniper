@@ -19,7 +19,7 @@ describe('kill feed: deaths by the map', () => {
     }
   });
   it('the hazards that are not movers have lines too', () => {
-    for (const c of ['laser', 'mutant', 'mutantBoom', 'acid', 'zombie', 'surge']) expect(ENV_DEATH[c], c).toBeTruthy();
+    for (const c of ['laser', 'mutant', 'pounce', 'acid', 'zombie', 'surge', 'tornado']) expect(ENV_DEATH[c], c).toBeTruthy();
     expect(envDeathLine(undefined)).toBe('died');
   });
 });

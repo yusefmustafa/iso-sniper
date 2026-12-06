@@ -13,6 +13,10 @@ export const config = {
   roundsToWin: 3,
   respawnTime: 1.5, // Blitz: down this long after a kill
   respawnInvulnTime: 2, // Blitz: can't be hit for this long after respawning (or until you shoot)
+  respawnShieldMin: 1, // Blitz: a shot this soon after respawning doesn't end the shield at once: it ends at this mark (design review 2026-12-05). 0 = a shot always ends it, as before. F2 'Shot keeps respawn shield'
+  respawnMiddle: 1, // Blitz 1v1: respawn points in the middle third of the map (between the two start sides) win over outer ones, safety first (design review 2026-12-05). 0 = as before. F2 '1v1 respawns'
+  startShieldTime: 0, // Blitz: seconds of respawn-style protection for everyone when a game's 3-2-1 ends (until it runs out or they shoot). 0 = none (yusef 2026-12-05 removed it, PR #456). F2 'Shield at GO'
+  countdownMove: 1, // 1 = Blitz players can walk, sprint and roll during a game's 3-2-1; Aim and shooting wait for GO, so the 0.2 s Aim settle starts at GO (design review 2026-12-05; Aim was allowed 15:17 to then). 0 = frozen, as before. F2 'Move during 3-2-1'
 
   // Movement
   walkSpeed: 4.725, // movement speeds were +5% on 2026-11-28 (from 4.5 / 7.5 / 1.5, roll 5 m)
@@ -30,16 +34,26 @@ export const config = {
   shotHitPad: 0.05, // bullets hit bodies this much wider than they stand (0.45 m standing, 0.35 kneeling; 2026-12-03, yusef: hitboxes a bit slim). Movement and collisions keep playerRadius.
 
   // Roll
-  rollDistance: 5.25, // same roll time, so the roll is 5% faster
+  rollDistance: 4.5, // 2026-12-05 (yusef, design review): was 5.25, so roll spam is no longer faster than sprinting
+  rollInvulnTime: 0.12, // 2026-12-05 (yusef): the first this-many seconds of a roll (or hot Phase dash) dodge player attacks: bullets and Rail Gun beams pass through, grenades/acid, lightning strikes, tripwires and Rail trails miss. Map hazards still hit. 0 = no i-frames, as before
   rollTime: 0.38, // 2026-12-01: was 0.45, same distance so the roll is ~18% faster
   rollCooldown: 0.7, // 2026-12-01: was 1.0
   rollEarlyBuffer: 0.3, // a roll pressed up to this long before the cooldown ends goes off the moment it does
   rollEndSpeedFactor: 0.4, // speed at the very end of the roll, relative to peak (about walking speed)
   rollTowardCursor: 0, // 0 = roll where you move, 1 = always roll toward the aim/cursor
+  // Roll back-off (2026-12-05 test, off by default; F2 'Roll back-off'). Like Smash Ultimate's dodge
+  // staling: each roll that starts soon after the last one goes up a level (to rollStaleMax), and a
+  // staled roll is shorter (same speed) with a longer cooldown. One level wears off for every
+  // rollStaleWindow seconds the roll sits ready and unused, so one roll a fight is never touched.
+  rollStale: 0, // 1 = on
+  rollStaleMax: 3,
+  rollStaleWindow: 0.6, // seconds a ready roll goes unused per level that wears off
+  rollStaleDistance: 0.1, // a staled roll covers (1 - this x level) of rollDistance
+  rollStaleCooldown: 0.5, // a staled roll's cooldown is x (1 + this) per level (exponential back-off)
   kneelWindow: 0.25, // unused since the default Rail Shot was removed (2026-11-30)
 
   // Shooting
-  hipSpreadDeg: 12.9, // full spread width of a hip shot (the cone or crosshair shows it). Was 8 until 2026-11-29, 12 until 2026-12-02 (yusef: 7.5% less accurate). With hipBloom, the width while walking
+  hipSpreadDeg: 10, // full spread width of a hip shot (the cone or crosshair shows it). Was 8 until 2026-11-29, 12 until 2026-12-02 (yusef: 7.5% less accurate), 12.9 until 2026-12-05 (yusef: tighten to 10, reload unchanged). With hipBloom, the width while walking
   hipBloom: 0, // 1 = movement bloom (tried on by default 2026-12-02, yusef found it annoying, now off): hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting/rolling
   hipSpreadStillDeg: 12, // hipBloom: spread when standing still (yusef 2026-12-02: never tighter than the old fixed 12)
   hipSpreadSprintDeg: 20, // hipBloom: spread at full sprint speed, while sprinting and while rolling
@@ -58,6 +72,7 @@ export const config = {
   // Hit feel
   hitstopFrames: 4,
   chargedHitstopFrames: 8,
+  killHitstopFrames: 8, // a kill freezes the world this many ticks (a plain hit: hitstopFrames). Was 4, like a hit, until 2026-12-05
   knockback: 1.5, // meters of push on hit
   hitStunTime: 0.25, // after being hit: no move, shoot or roll
   invulnTime: 2.25, // (was 3 until 2026-11-28) after being hit: can't take damage (blinks white)
@@ -69,6 +84,10 @@ export const config = {
   // Power-ups made ~30% rarer (yusef 2026-12-02, "nerf power drop rate in general"): were 6 s / 10 s.
   pickupFirstDelay: 9, // first spawn this long into a match or round
   pickupInterval: 14, // then one more every this many seconds
+  // Power-up pads (yusef 2026-12-05): matches spawn on each map's two fixed pads after a countdown ring.
+  powerPads: 1, // 1 = pads; 0 = the old random spots (F2 'Power-up pads')
+  padMax: 1, // at most this many power-ups out on the pads at once (2026-12-05: 1, so nobody takes both; F2 'Power-ups on the pads')
+  padWarnTime: 3, // the countdown ring on the pad runs this long before the power-up appears
   pickupMax: 2, // at most this many on the floor at once
   pickupLifetime: 25, // an untaken power-up pops after this long
   zombieDropChance: 0.5, // Haunted Manor: chance a zombie kill drops a power-up (yusef 2026-12-03 buff; was 0.25)
@@ -95,10 +114,28 @@ export const config = {
   grenadeFlightPerMeter: 0.02, // ...plus this per meter (13 m: 0.76 s, 40 m: 1.3 s). The marker shows the whole time
   grenadeBoltTime: 0, // reload between grenades: none, fire them as fast as you click (yusef, 2026-12-02; was 0.9 s)
   grenadeKnockback: 2.2, // meters of push away from the blast
+  // Rocket Launcher (yusef 2026-12-05: "a fast rocket towards an area, large AOE damage on impact,
+  // killing everything around it"; you kneel and put it over your shoulder like an RPG). Shooting
+  // kneels you and shoulders the tube (rocketShoulderTime, the tell), then the rocket flies straight
+  // along the aim and goes off on the first thing it meets or at the spot you aimed at.
+  rocketShots: 1, // rockets per pickup (yusef 2026-12-05: one shot), then the tube is thrown away
+  rocketSpeed: 32, // m/s in flight (12 m in 0.38 s): fast, but you can see it coming and roll
+  rocketRadius: 3, // blast radius: anyone whose body touches it dies, whatever their HP (grenade: 1.8)
+  rocketRange: 40, // farthest it flies before going off on its own (aimed spot, if nearer, wins)
+  rocketShoulderTime: 0.3, // the kneel and shoulder before a rocket can leave (any press waits for it)
+  rocketBoltTime: 0.7, // reload between the two rockets
+  rocketKnockback: 3.2, // meters a survivor (Shield, respawn protection) is thrown
+  rocketBreaks: 1, // 1 = a blast destroys every piece of cover it reaches for the rest of the game (not walls or set pieces, sim/cover.ts), 0 = cover is indestructible
+  rocketCoverBack: 8, // Practice only: seconds until blown-up cover comes back
+  rocketShoveRange: 3.5, // past the kill ring, this many more meters of blast throw enemies back (yusef 2026-12-05: "knock back enemies")
+  rocketShove: 4.5, // meters someone right at the kill ring's edge is thrown, fading to a third of it at the far edge
+  rocketShoveStun: 0.25, // seconds a thrown player is staggered (no aim, move or shot; Aim is cancelled)
+  rocketShoveCredit: 2, // seconds after a throw in which a map death (a train, the laser, traffic...) is the thrower's kill
   ricochetShots: 3, // Ricochet: this many rifle shots bounce off walls and cover (angle in = angle out)...
   ricochetBounces: 2, // ...each up to this many times (1 until 2026-12-02, yusef)
   tripwireShots: 1, // Tripwire: this many rifle shots string a wire
   shieldHits: 1, // Shield: the bubble absorbs this many hits, then breaks
+  shieldRadius: 1, // Shield: the bubble is the target while it's up. Shots, beams, wires, blasts and lightning that reach it break it, body hit or not (yusef 2026-12-05). Drawn 1.05 m round the hips, about 0.95-1.05 m wide where shots fly
   shieldKnockback: 0.9, // meters a shot that breaks the shield still pushes you
   tripwireSpeed: 45, // m/s the wire grows from where the shot landed back to the wall behind the shooter
   tripwireLifetime: 12, // seconds a wire stays up (0 = until someone trips it or the round ends)
@@ -160,7 +197,7 @@ export const config = {
   stormWarn: 0.7, // a strike shows its mark on the floor about this long (x0.75-1.35) before it hits (time to dodge)
   // yusef 2026-12-05 (later): aim it. A strike goes to the spot inside the radius nearest the closest
   // enemy (on them when they're in range, at the edge toward them when not), scattered a little.
-  stormSpread: 9, // the radius round the Storm Surger it can land in
+  stormSpread: 9, // the radius round the tier-3 player it can land in
   stormScatter: 1.2, // it lands up to this far off that spot (still inside the radius)
   stormMin: 2.5, // with no enemy standing: a random spot this far or more from them (up to stormSpread)
   stormRadius: 1.5, // anyone (but the caller and their team) within this of the strike dies

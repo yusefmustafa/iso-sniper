@@ -233,7 +233,9 @@ let state: GameState = createGame(); // rendered behind the lobby
 /** Dev only: scripted inputs for practice targets (by slot), for recording clips. */
 const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
 const devFireAims: number[] = [];
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), tutorialNext: () => tutorial?.skipStep(), touch, kbm, get tutorial() { return tutorial; },
+/** Dev builds: every practice shot of yours (tick, aimed, aim) for the stress tools (tools/touch-sprint-aim-stress.cjs). */
+const devShots: { tick: number; aimed: boolean; aim: number; t: number; lockErr: number | null }[] = [];
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, shots: devShots, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), tutorialNext: () => tutorial?.skipStep(), touch, kbm, get tutorial() { return tutorial; },
   /** tools/render-perf.cjs: add practice bots (spread round the arena) for render measurements. */
   spawnBots: (n: number) => { for (let i = 0; i < n; i++) { const sp = state.arena.spawns[(i + 1) % state.arena.spawns.length]; aimPoint = { x: sp.x, z: sp.z }; spawnTarget(true); } },
   /** tools/map-thumbs.cjs: the map with nobody on it, the camera on its middle. */
@@ -245,7 +247,49 @@ if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { 
     const me = state.players[0];
     me.x = 0; me.z = 0; me.hp = 0;
     if (state.sandbox) state.sandbox.respawnTicks[0] = 1e9;
+  },
+  /** tools/pad-shots.cjs: an offline Blitz game on `map` against a player who stands still, past the 3-2-1. */
+  blitzStill: (map: string) => {
+    leaveOnline();
+    state = createGame({ seed: 7, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 3, map } });
+    sbSlots = [{ bot: false, mode: 'still', color: myColor }, { bot: true, mode: 'still', color: freeColor([myColor]) }];
+    brains = new Map();
+    sandboxChanged();
+    prev = state.players.map((p) => ({ x: p.x, z: p.z }));
+    slotPhotos = [myPhoto];
+    mode = 'practice';
+    setPlaying(true);
+    hud.hideJoin();
+    while (state.phase !== 'playing') step(state, state.players.map(() => emptyCommand()));
+  },
+  /** tools/pad-shots.cjs: a pad look (padLooks.ts), and both pads in use at once so a picture shows both states. */
+  padJam: (look: string, both = true) => {
+    (settings as unknown as Record<string, string>).padStyle = look;
+    config.padMax = both ? 2 : 1;
+  },
+  /** tools/pad-shots.cjs: where a world point is on screen (CSS px). */
+  toScreen: (x: number, z: number) => {
+    const v = new Vector3(x, 0, z).project(renderer.camera);
+    return { x: (v.x + 1) / 2 * window.innerWidth, y: (1 - v.y) / 2 * window.innerHeight };
+  },
+  /** tools/boss-clip.cjs: an offline Blitz game on `map` where every slot, yours too, is a bot (watch it play). */
+  blitzBots: (map: string, n = 4, minutes = 1, seed = 7) => {
+    leaveOnline();
+    state = createGame({ seed, players: n, rules: { mode: 'blitz', hp: 3, minutes, map } });
+    const cols = [myColor];
+    while (cols.length < n) cols.push(freeColor(cols));
+    sbSlots = cols.map((color) => ({ bot: true, mode: 'still' as DummyMode, color }));
+    brains = new Map(state.players.map((_, i) => [i, new BotBrain('hard')]));
+    devSelfBot = true;
+    sandboxChanged();
+    prev = state.players.map((p) => ({ x: p.x, z: p.z }));
+    slotPhotos = [myPhoto];
+    mode = 'practice';
+    setPlaying(true);
+    hud.hideJoin();
   } };
+/** Dev (tools/boss-clip.cjs): your slot is played by a bot too. */
+let devSelfBot = false;
 let prev = state.players.map((p) => ({ x: p.x, z: p.z }));
 let labels = ['P1', 'P2'];
 let session: RollbackSession | null = null;
@@ -374,8 +418,6 @@ function onLobby(id: string, value?: string) {
   } else if (id === 'rules' && room?.isHost && value !== undefined) {
     try { saveRules(JSON.parse(value)); } catch { return; }
     room.setRules(myRules);
-  } else if (id === 'ready' && room && room.state.local !== null) {
-    room.setReady(!room.state.slots[room.state.local]?.ready);
   } else if (id === 'start' && room) {
     room.start();
   } else if (id === 'rename' && room && value !== undefined && !nameError(value)) {
@@ -924,6 +966,7 @@ function practiceEnded() {
 
 function startPractice(tutorialMap = false) {
   leaveOnline();
+  devSelfBot = false;
   analytics.setRoom(null);
   if (!tutorialMap && tutorial) { tutorial.destroy(); tutorial = null; afterTutorial = null; } // picked another map mid-tutorial
   if (!MAPS[sb.map] || sb.map === 'table' || sb.map === 'range') sb.map = 'yard'; // the Firing Range map is 'yard'
@@ -1146,7 +1189,7 @@ function sandboxCommand(i: number): Command {
   const brain = brains.get(i);
   if (brain) {
     // "Only you": the bot doesn't see the other targets, so it never picks them.
-    const view = sb.botsFight === 'all' || tutorial ? state : { ...state, players: state.players.map((q) => (q.id === 0 || q.id === i ? q : { ...q, hp: 0 })) };
+    const view = sb.botsFight === 'all' || tutorial || devSelfBot ? state : { ...state, players: state.players.map((q) => (q.id === 0 || q.id === i ? q : { ...q, hp: 0 })) };
     return brain.think(view, i, config);
   }
   const c = emptyCommand();
@@ -1258,14 +1301,16 @@ function handleEvents(events: SimEvent[]) {
       hud.feed(`<b>${escapeHtml(team)}</b> ${e.group === 1 ? 'take SOLIDS' : 'take STRIPES'}`, 4);
     }
     if (e.type === 'eightWin') hud.feed(EIGHT_WIN_TEXT[e.how], 5);
-    if (e.type === 'countdown' && e.secondsLeft === 0 && mode === 'online') matchStats('start');
+    if (e.type === 'countdown' && e.secondsLeft === 0 && mode === 'online' && state.beast?.phase !== 3) matchStats('start'); // not the restart after the Experiment
     if (e.type === 'matchWon' && mode === 'online') matchStats('won', e.player);
     if (e.type === 'countdown' && e.secondsLeft === 0) {
       // FIGHT: the match music starts now. HP rounds carry on with the same track; each Blitz game starts the next one.
       const game = state.series?.game ?? 0;
       if (!musicCue || musicCue.game !== game) musicCue = { track: (state.seed >>> 0) + game, game, id: ++musicCues };
     }
-    if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? (state.eight ? 'BREAK' : 'FIGHT') : String(e.secondsLeft), '', e.secondsLeft === 0 ? 0.6 : 0.9);
+    // 3-2-1 SNIPE! (yusef 2026-12-05; was FIGHT). After the Experiment dies: "The fight continues in" 3-2-1 SNIPE!
+    const resuming = state.beast?.phase === 3 && e.type === 'countdown' && e.secondsLeft > 0;
+    if (e.type === 'countdown') hud.flash(e.secondsLeft === 0 ? (state.eight ? 'BREAK' : 'SNIPE!') : String(e.secondsLeft), resuming ? 'The fight continues in' : '', e.secondsLeft === 0 ? 0.6 : 0.9, undefined, resuming);
     // Practice names the colors ("ORANGE WINS"); online uses the players' names.
     // A team match names the team ("RED TEAM WINS").
     const teams = teamsOn(state.rules);
@@ -1619,7 +1664,12 @@ function tick() {
     const ax = aimPoint.x - me.x, az = aimPoint.z - me.z, ad = Math.hypot(ax, az);
     if (ad < 2.5) aimPoint = ad > 0.01 ? { x: me.x + (ax / ad) * 2.5, z: me.z + (az / ad) * 2.5 } : { x: me.x + Math.cos(me.aim) * 2.5, z: me.z + Math.sin(me.aim) * 2.5 };
     if (import.meta.env.DEV && cmd.fire) devFireAims.push(cmd.aim); // stress tools read the aim each press went out with
-    step(state, state.players.map((_, i) => (i === 0 ? cmd : sandboxCommand(i))));
+    step(state, state.players.map((_, i) => (i === 0 && !devSelfBot ? cmd : sandboxCommand(i))));
+    if (import.meta.env.DEV) for (const e of state.events) if (e.type === 'shot' && e.player === 0) {
+      const lt = lockHook.lock.target, q = lt !== null ? state.players[lt] : undefined, m = state.players[0];
+      const lockErr = q ? Math.atan2(Math.sin(m.aim - aimThrough(m.x, m.z, q.x, q.z)), Math.cos(m.aim - aimThrough(m.x, m.z, q.x, q.z))) : null;
+      devShots.push({ tick: state.tick, aimed: e.aimed, aim: m.aim, t: performance.now(), lockErr });
+    }
     handleEvents(state.events);
     tutorial?.tick(state.players[0], cmd, state.events, 1 / config.tickRate);
     return;
@@ -1714,6 +1764,7 @@ function frameBody(now: number) {
     renderer.fpsPlayer = mode === 'practice' && !BOT ? 0 : null; // FPS Railgun: practice only
     renderer.viewer = BOT ? null : mode === 'online' && session ? session.local : 0; // brush hides others from this player
     renderer.render(s, p, Math.min(1, acc / TICK), dt, state.hitstop > 0);
+    if (s.horde && !BOT) sfx.moans(s.horde.z, s.phase === 'playing' ? dt : 0, audioView()); // the Manor's zombies groan as they shamble
     const toScreen = (x: number, y: number, z: number) => renderer.worldToScreen(x, y, z);
     const me = mode === 'online' && session ? session.local : 0;
     hud.update(s, toScreen, labels, BOT ? null : me, renderer.hiddenInBrush);
@@ -1785,29 +1836,34 @@ function applyEmpoweredShot() {
 // Power-up F2 picks are game rules: practice uses them, and the host's copy of the config
 // (sent at match start) carries them to everyone. Set once per change so the ` panel can fine-tune.
 /** F2 "Spread grows with speed": still / walking / sprinting-rolling spread (degrees) and recovery (deg/s). */
-const HIP_SPREAD = 12.9; // constant hip spread with bloom off (yusef 2026-12-02: 7.5% less accurate than 12°)
+const HIP_SPREAD = 10; // constant hip spread with bloom off (12.9 from 2026-12-02; yusef 2026-12-05: tighten to 10°, reload unchanged)
 const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
   off: null, light: [12, 14, 17, 30], normal: [12, 15, 20, 20], strong: [12, 17, 24, 15],
 };
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.rollCooldown}|${settings.powerups}|${settings.pickupRate}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}`;
+  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.killHitstop}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.powerPads}|${settings.padMax}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}|${settings.respawnShieldMin}|${settings.respawnMiddle}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
+  config.rollInvulnTime = Number(settings.rollInvuln) || 0; // roll i-frames (2026-12-05)
+  config.rollDistance = Number(settings.rollLength) || 4.5;
   const bloom = settings.spreadBloom in BLOOM_PRESETS ? BLOOM_PRESETS[settings.spreadBloom] : null;
   config.hipBloom = bloom ? 1 : 0;
   if (bloom) [config.hipSpreadStillDeg, config.hipSpreadDeg, config.hipSpreadSprintDeg, config.hipBloomRecover] = bloom;
   else config.hipSpreadDeg = Number(settings.hipSpread) || HIP_SPREAD;
   config.adsSpeed = { '70': 3.3075, '55': 2.6, '50': 2.3625, '40': 1.89 }[settings.aimMoveSpeed] ?? 2.6; // Aim nerf 2026-12-05
   config.aimInTime = Number(settings.aimSettle) || 0;
+  config.killHitstopFrames = Number(settings.killHitstop) || 8; // kill freeze frames (2026-12-05)
   config.sprintHipfire = settings.sprintHipfire === 'on' ? 1 : 0;
   config.powerups = settings.powerups === 'on' ? 1 : 0;
   // Power-ups ~30% rarer since 2026-12-02 (yusef); 'old' keeps the earlier rate to compare.
   config.pickupInterval = { few: 20, normal: 14, lots: 9, old: 10 }[settings.pickupRate];
   config.pickupFirstDelay = settings.pickupRate === 'old' ? 6 : 9;
   config.pickupMax = { few: 1, normal: 2, lots: 3, old: 2 }[settings.pickupRate];
+  config.powerPads = settings.powerPads === 'off' ? 0 : 1;
+  config.padMax = settings.padMax === '2' ? 2 : 1;
   // Manor zombie drops buffed 2026-12-03 (yusef): 50% a kill, never 3 dry kills in a row.
   config.zombieDropChance = { few: 0.35, normal: 0.5, lots: 0.65, old: 0.35 }[settings.pickupRate];
   config.zombieDropDry = { few: 3, normal: 2, lots: 1, old: 3 }[settings.pickupRate];
@@ -1824,6 +1880,11 @@ function applyPowerupSettings() {
   config.hotSpeed = 0.2 * hot; config.hotRoll = 0.08 * hot; config.hotReload = 0.1 * hot;
   [config.hotKills1, config.hotKills2, config.hotKills3] = settings.hotStreakAt.split('-').map(Number);
   config.hotStorm = settings.hotStorm === 'on' ? 1 : 0;
+  config.startShieldTime = Number(settings.goShield) || 0;
+  config.countdownMove = settings.countdownPlay === 'off' ? 0 : 1;
+  config.respawnInvulnTime = Number(settings.respawnShield) || 2;
+  config.respawnShieldMin = Number(settings.respawnShieldMin) || 0;
+  config.respawnMiddle = settings.respawnMiddle === 'off' ? 0 : 1;
 }
 
 // ---------------------------------------------------------------- bot tab
@@ -1848,7 +1909,7 @@ function botFrame(now: number) {
   const text = mode === 'online'
     ? `${names[session?.local ?? 1]} in a ${state.players.length}-player ${rulesSummary(state.rules).title} match. Score ${state.score.join(' - ')}${state.blitz ? '' : `, round ${state.round}`}. Keep this window open.`
     : lobby.kind === 'menu' ? (lobby.message ?? 'Bot idle. Open a match link with ?bot to play.')
-      : lobby.kind === 'connecting' ? lobby.status : 'Bot in the lobby, readying up…';
+      : lobby.kind === 'connecting' ? lobby.status : 'Bot in the lobby, waiting for the host to start…';
   if (botStatusEl.textContent !== text) botStatusEl.textContent = text;
 }
 
@@ -1856,9 +1917,7 @@ function botLobby(now: number) {
   if (mode === 'lobby') {
     if (lobby.kind === 'invite') onLobby('join', myName);
     else if (lobby.kind === 'room') {
-      const me = lobby.local !== null ? lobby.slots[lobby.local] : null;
       if (lobby.nameTaken) { botTried.push(myName); myName = pickBotName(lobby.slots.flatMap((x) => (x?.name ? [x.name] : [])).concat(botTried)); onLobby('rename', myName); }
-      else if (!lobby.isHost && me?.name && !me.ready) onLobby('ready');
       else if (lobby.isHost && BOT_HOST && params.has('fill') && room && room.filled < BOT_HOST) onLobby('addbot');
       else if (lobby.isHost && lobby.canStart && ((room?.filled ?? 0) >= Math.max(2, BOT_HOST) || now - botRoomSince > BOT_WAIT)) onLobby('start');
     } else if (lobby.kind === 'menu') {

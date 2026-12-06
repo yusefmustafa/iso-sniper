@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { config } from '../config';
-import { POWERUP_KINDS, type GameState, type PowerupKind } from '../sim/types';
-import { buildLauncher } from './character';
+import { POWERUP_KINDS, powerupsOn, type GameState, type PowerupKind } from '../sim/types';
+import { padSpots } from '../sim/powerups';
+import { drawFloatRing, drawPad, FLOAT_PX, PAD_CANVAS_M, PAD_PX, type PadLook } from './padLooks';
+import { buildLauncher, buildRpg } from './character';
 import { settings } from '../settings';
 import { badgeCanvas, bubbleIconCanvas, nameCanvas, POWERUP_COLORS, sparkleCanvas } from './powerIcons';
 import { uiFontReady } from './uiFont';
@@ -37,7 +39,17 @@ interface Fading { mesh: THREE.Mesh | THREE.Sprite; life: number; max: number; p
 interface WireView { group: THREE.Group; glow: THREE.Mesh; outline: THREE.Mesh; core: THREE.Mesh; shadow: THREE.Mesh; spikeA: THREE.Group; spikeB: THREE.Group; head: THREE.Mesh; color: number; done: boolean; seen: number }
 const WIRE_Y = 0.32; // shin height
 const WHITE = new THREE.Color(0xffffff);
-interface Dropped { group: THREE.Group; accent: THREE.MeshStandardMaterial; vel: THREE.Vector3; spin: THREE.Vector3; life: number; landed: boolean }
+/**
+ * A power-up pad (yusef 2026-12-05): a flat marking on the floor, never raised, so it can't read as
+ * cover. A dark disc with a white rim and four ticks; while its countdown runs a white arc sweeps
+ * round it and the disc lights up, then flashes as the power-up appears.
+ */
+interface PadView { group: THREE.Group; disc: THREE.Mesh; rim: THREE.Mesh; ticks: THREE.Mesh; arc: THREE.Mesh; arcBack: THREE.Mesh; fill: THREE.Mesh; was: boolean; plate: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; drawn: string; float: THREE.Sprite; floatCanvas: HTMLCanvasElement; floatTex: THREE.CanvasTexture; floatDrawn: number }
+const PAD_R = 1.05; // the pad's radius on the floor (a power-up's pickup reach is ~0.95 m)
+const PAD_Y = 0.035;
+const ARC_SEGS = 64;
+const PAD_LIT = 0xffffff; // white, not red: red is a player colour (and the crosshair)
+interface Dropped { group: THREE.Group; launcher: THREE.Group; rpg: THREE.Group; accent: THREE.MeshStandardMaterial; vel: THREE.Vector3; spin: THREE.Vector3; life: number; landed: boolean }
 
 export class PowerupFx {
   private bubbles: BubbleView[] = [];
@@ -55,6 +67,7 @@ export class PowerupFx {
   private capGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.07, 10);
   private stripeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0.5, 0, 0); // flat on the floor, unit length along +X
   private time = 0;
+  private pads: PadView[] = [];
 
   constructor(private scene: THREE.Scene, private playerColors: number[] = []) {
     const tex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
@@ -100,24 +113,78 @@ export class PowerupFx {
       scene.add(group, ring, glow, label);
       this.bubbles.push({ group, shell, rim, icon, ring, glow, label, sparkles, kind: null, look: '', id: -1, spawnedAt: 0 });
     }
-    // One dropped launcher per player, reused.
-    for (let i = 0; i < 4; i++) {
+    // The two power-up pads.
+    const flat = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
+    const discGeo = flat(new THREE.CircleGeometry(PAD_R, 48));
+    const rimGeo = flat(new THREE.RingGeometry(PAD_R - 0.07, PAD_R, 64));
+    const tickGeo = (() => {
+      const parts: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 4; i++) {
+        const a = Math.PI / 4 + (i * Math.PI) / 2;
+        parts.push(flat(new THREE.PlaneGeometry(0.26, 0.07)).rotateY(-a).translate(Math.cos(a) * (PAD_R - 0.27), 0, Math.sin(a) * (PAD_R - 0.27)));
+      }
+      return mergeFlat(parts);
+    })();
+    const arcGeo = flat(new THREE.RingGeometry(PAD_R + 0.06, PAD_R + 0.26, ARC_SEGS, 1, Math.PI / 2, -Math.PI * 2)); // from the top of the screen, clockwise
+    const fillGeo = flat(new THREE.CircleGeometry(PAD_R - 0.1, 48));
+    for (let i = 0; i < 2; i++) {
+      const mat = (color: number, opacity: number, additive = false) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, ...(additive ? { blending: THREE.AdditiveBlending } : {}) });
+      const disc = new THREE.Mesh(discGeo, mat(0x0b0b0d, 0.55));
+      const rim = new THREE.Mesh(rimGeo, mat(0xffffff, 0.75));
+      const ticks = new THREE.Mesh(tickGeo, mat(0xffffff, 0.6));
+      const arcBack = new THREE.Mesh(arcGeo, mat(0x000000, 0.35));
+      const arc = new THREE.Mesh(arcGeo.clone(), mat(PAD_LIT, 1)); // its own copy: the draw range grows with the countdown
+      const fill = new THREE.Mesh(fillGeo, mat(PAD_LIT, 0, true));
+      disc.position.y = PAD_Y; fill.position.y = PAD_Y + 0.003; rim.position.y = ticks.position.y = arcBack.position.y = PAD_Y + 0.006; arc.position.y = PAD_Y + 0.009;
+      [disc, fill, rim, ticks, arcBack, arc].forEach((m, k) => { m.renderOrder = -2 + k * 0.01; });
+      // The other looks (F2 'Power-up pad look', padLooks.ts) are drawn on a canvas lying on the floor.
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = PAD_PX;
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const plate = new THREE.Mesh(flat(new THREE.PlaneGeometry(PAD_CANVAS_M, PAD_CANVAS_M)).rotateY(Math.PI / 4), // canvas up = away from the camera
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+      plate.position.y = PAD_Y + 0.004;
+      plate.renderOrder = -2;
+      // The 'clock' look's progress ring floats where the power-up will appear, facing the camera.
+      const floatCanvas = document.createElement('canvas');
+      floatCanvas.width = floatCanvas.height = FLOAT_PX;
+      const floatTex = new THREE.CanvasTexture(floatCanvas);
+      floatTex.colorSpace = THREE.SRGBColorSpace;
+      const float = new THREE.Sprite(new THREE.SpriteMaterial({ map: floatTex, transparent: true, depthWrite: false, toneMapped: false }));
+      float.position.y = BADGE_Y;
+      float.scale.setScalar(BADGE_SIZE);
+      float.visible = false;
+      const group = new THREE.Group();
+      group.add(disc, fill, rim, ticks, arcBack, arc, plate, float);
+      group.visible = false;
+      scene.add(group);
+      this.pads.push({ group, disc, rim, ticks, arc, arcBack, fill, was: false, plate, canvas, tex, drawn: '', float, floatCanvas, floatTex, floatDrawn: -1 });
+    }
+    // One dropped launcher (grenades) or empty rocket tube per player, reused.
+    for (let i = 0; i < 6; i++) {
       const accent = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.3, emissive: 0xffffff, emissiveIntensity: 0.4 });
-      const group = buildLauncher({
+      const mats = {
         joint: new THREE.MeshStandardMaterial({ color: 0x2b2f38, roughness: 0.6, metalness: 0.4 }),
         metal: new THREE.MeshStandardMaterial({ color: 0x1d2026, roughness: 0.45, metalness: 0.7 }),
         body: new THREE.MeshStandardMaterial({ color: 0x4a5236, roughness: 0.7, metalness: 0.15 }),
         accent,
-      });
+      };
+      const launcher = buildLauncher(mats);
+      const tube = buildRpg(mats);
+      tube.warhead.visible = false; // spent
+      const group = new THREE.Group();
+      group.add(launcher, tube.group);
       group.scale.set(1.15, 1.5, 1.5); // the held one is scaled like the rifle
       group.visible = false;
       scene.add(group);
-      this.drops.push({ group, accent, vel: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, landed: true });
+      this.drops.push({ group, launcher, rpg: tube.group, accent, vel: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, landed: true });
     }
   }
 
   /** Show everything once so its shaders compile before the match (see GameRenderer.prewarm). */
   setWarm(on: boolean) {
+    for (const p of this.pads) p.group.visible = on;
     for (const b of this.bubbles) { b.group.visible = b.ring.visible = b.glow.visible = b.label.visible = on; }
     for (const d of this.drops) d.group.visible = on;
     if (!on) for (const b of this.bubbles) b.id = -1;
@@ -209,9 +276,10 @@ export class PowerupFx {
   }
 
   /** The launcher leaves the player's hands after its last grenade: it flips away and lands on the floor. */
-  dropGun(player: number, x: number, z: number, aim: number, color: number) {
+  dropGun(player: number, x: number, z: number, aim: number, color: number, rpg = false) {
     const d = this.drops[player];
     if (!d) return;
+    d.launcher.visible = !rpg; d.rpg.visible = rpg;
     d.accent.color.setHex(color); d.accent.emissive.setHex(color);
     d.group.visible = true;
     d.group.position.set(x + Math.cos(aim) * 0.4, 1.35, z + Math.sin(aim) * 0.4);
@@ -384,8 +452,78 @@ export class PowerupFx {
     (f.mesh.material as THREE.Material).dispose();
   }
 
+  /**
+   * The power-up pads, and the countdown ring on the one about to spawn. Returns that pad's
+   * spot while its countdown runs (the camera keeps it in the shot).
+   */
+  private updatePads(state: GameState): { x: number; z: number } | null {
+    const pads = !state.sandbox && state.phase !== 'vote' && config.powerups >= 0.5 && powerupsOn(state.rules) ? padSpots(state.arena, config) : undefined;
+    let next: { x: number; z: number } | null = null;
+    const playing = state.phase === 'playing';
+    this.pads.forEach((v, i) => {
+      const at = pads?.[i];
+      v.group.visible = !!at;
+      if (!at) return;
+      v.group.position.set(at.x, 0, at.z);
+      const warn = Math.max(1, Math.round(config.padWarnTime * config.tickRate));
+      // The next pad is known for its whole wait (state.padNext, state.padWait); the countdown looks
+      // only show its last padWarnTime, the grey circle (default) fills over all of it.
+      const nextUp = state.padNext === i && playing;
+      const counting = nextUp && state.pickupClock <= warn;
+      const wait = Math.max(1, state.padWait || warn);
+      const whole = nextUp ? Math.min(1, Math.max(0, 1 - state.pickupClock / wait)) : 0;
+      const held = state.pickups.some((k) => (k.x - at.x) ** 2 + (k.z - at.z) ** 2 < 0.36);
+      const t = counting ? Math.min(1, Math.max(0, 1 - state.pickupClock / warn)) : 0;
+      // The arc fills clockwise over the countdown; each second the pad gives a beat.
+      const n = Math.round(t * ARC_SEGS);
+      v.arc.visible = v.arcBack.visible = counting;
+      v.arc.geometry.setDrawRange(0, n * 6); // RingGeometry: 6 indices a segment, in order round the ring
+      const sec = (state.pickupClock / config.tickRate) % 1;
+      const beat = counting ? Math.max(0, 1 - (1 - sec) * 4) : 0; // a pulse as each second turns over
+      (v.fill.material as THREE.MeshBasicMaterial).opacity = counting ? 0.06 + 0.22 * t * t + beat * 0.18 : 0;
+      (v.rim.material as THREE.MeshBasicMaterial).color.setHex(counting ? PAD_LIT : 0xffffff);
+      (v.rim.material as THREE.MeshBasicMaterial).opacity = counting ? 0.95 : held ? 0.85 : 0.55 + 0.1 * Math.sin(this.time * 2 + i);
+      (v.ticks.material as THREE.MeshBasicMaterial).opacity = counting ? 0.9 : 0.5;
+      const look = (settings.padStyle ?? 'clock') as PadLook;
+      const scope = look === 'scope';
+      v.disc.visible = v.rim.visible = v.ticks.visible = scope;
+      v.fill.visible = scope;
+      if (!scope) v.arc.visible = v.arcBack.visible = false;
+      v.plate.visible = !scope;
+      if (!scope) {
+        const secsLeft = Math.ceil(state.pickupClock / config.tickRate);
+        const key = look === 'clock' ? `${look}|${nextUp ? Math.round(whole * 240) : -1}|${+held}` : `${look}|${counting ? Math.round(t * 120) : -1}|${Math.round(beat * 10)}|${+held}|${counting ? 0 : Math.round(this.time * 8)}`;
+        if (key !== v.drawn) {
+          v.drawn = key;
+          drawPad(v.canvas.getContext('2d')!, look, { counting, t, secsLeft, beat, held, time: this.time + i, next: nextUp, whole });
+          v.tex.needsUpdate = true;
+        }
+      }
+      const floatOn = (look === 'clock' || look === 'hexagon') && nextUp && !held;
+      v.float.visible = floatOn;
+      if (floatOn) {
+        const k = Math.round(whole * 360) + (look === 'hexagon' ? 1000 : 0);
+        if (k !== v.floatDrawn) {
+          v.floatDrawn = k;
+          drawFloatRing(v.floatCanvas.getContext('2d')!, whole, look === 'hexagon');
+          v.floatTex.needsUpdate = true;
+        }
+        v.float.position.y = BADGE_Y + Math.sin(this.time * 2.2 + i) * 0.05; // bobs like a power-up does
+      }
+      v.group.scale.setScalar(scope ? 1 + beat * 0.04 : 1);
+      if (v.was && !nextUp && held && look !== 'clock') this.flatRing(at.x, at.z, PAD_LIT, PAD_R * 1.2, 0.45, 0.9, 3); // it appeared
+      v.was = nextUp;
+      if (counting) next = at;
+    });
+    return next;
+  }
+
+  /** The pad whose countdown is running (set each update), for the camera. */
+  padFocus: { x: number; z: number } | null = null;
+
   update(state: GameState, dt: number) {
     this.time += dt;
+    this.padFocus = this.updatePads(state);
     this.updateSection(state);
     this.updateWires(state);
     // Bubbles: one pooled view per pickup on the floor.
@@ -559,4 +697,18 @@ export class PowerupFx {
     }
     this.section.visible = true;
   }
+}
+
+/** Join flat pieces into one geometry (position + uv + normal, all non-indexed). */
+function mergeFlat(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const ni = parts.map((g) => g.toNonIndexed());
+  const out = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv']) {
+    const size = ni[0].getAttribute(name).itemSize;
+    const arr = new Float32Array(ni.reduce((n, g) => n + g.getAttribute(name).array.length, 0));
+    let o = 0;
+    for (const g of ni) { arr.set(g.getAttribute(name).array as Float32Array, o); o += g.getAttribute(name).array.length; }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, size));
+  }
+  return out;
 }
