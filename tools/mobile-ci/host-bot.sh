@@ -11,4 +11,6 @@ node tools/nostr-relay.cjs > "$OUT/relay.log" 2>&1 &
 npx vite preview --outDir dist-app --port 4173 --strictPort > "$OUT/web-server.log" 2>&1 &
 for _ in $(seq 1 30); do curl -sf http://localhost:4173/ >/dev/null && break; sleep 1; done
 node tools/bot.cjs "http://localhost:4173/#$ROOM" --query "host=2&relay=ws://localhost:7777" --level normal --minutes "${BOT_MINUTES:-6}" > "$OUT/host-bot.log" 2>&1 &
+sleep 2
+echo "Relay check (426 = up): $(curl -s -o /dev/null -w '%{http_code}' http://localhost:7777/ || true); relay log: $(cat "$OUT/relay.log")"
 echo "Host bot waiting in room $ROOM"
