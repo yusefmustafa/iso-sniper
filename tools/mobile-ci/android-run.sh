@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Runs inside the Android emulator (reactivecircus/android-emulator-runner): installs the debug
+# APK, screenshots the menu, then deep-links the app into a room hosted by a bot and records an
+# online match. Screenshots + logs land in $OUT (uploaded as the run's artifact).
+set -uo pipefail
+: "${ROOM:?}" "${OUT:?}"
+APK=android/app/build/outputs/apk/debug/app-debug.apk
+PKG=com.snipefight.app
+shot() { adb exec-out screencap -p > "$OUT/android-$1.png"; echo "screenshot $1"; }
+
+adb install -r "$APK"
+adb logcat -c
+adb logcat -v time > "$OUT/android-logcat.txt" 2>&1 &
+adb shell getprop ro.build.version.release
+adb shell dumpsys package com.google.android.webview | grep -m1 versionName || true
+
+# 1) Cold start to the menu (logo intro first).
+adb shell am start -W -n "$PKG/.MainActivity"
+sleep 8; shot 1-intro
+sleep 14; shot 2-menu
+
+# 2) Join the bot's room through a deep link, as a player named Tester, with the in-app log on.
+bash tools/mobile-ci/host-bot.sh
+sleep 5
+adb shell am start -W -a android.intent.action.VIEW -d "'snipefight://join/$ROOM?autojoin=Tester&applog'" "$PKG"
+sleep 20; shot 3-joined
+sleep 25; shot 4-match
+sleep 25; shot 5-match-later
+sleep 10
+
+grep -E 'Capacitor/Console|SNIPEFIGHT_APPLOG|chromium' "$OUT/android-logcat.txt" | tail -200 > "$OUT/android-console.txt" || true
+bash tools/mobile-ci/summary.sh Android "$OUT/android-logcat.txt"

@@ -1,0 +1,118 @@
+/**
+ * The iOS and Android apps (Capacitor, see capacitor.config.ts and docs/mobile-apps.md).
+ *
+ * The apps run this same web build inside the phone's web view, served from the app itself
+ * (capacitor://localhost on iOS, https://localhost on Android). So anything that used the
+ * page's own address has to point at the real site instead: share links, the TURN relay
+ * credentials and analytics. Native extras (share sheet, deep links, splash) load only
+ * inside the app, as a separate chunk the website never downloads.
+ */
+
+type CapacitorGlobal = { isNativePlatform?: () => boolean; getPlatform?: () => string };
+
+/** True inside the iOS or Android app. */
+export function isNativeApp(): boolean {
+  const cap = (globalThis as { Capacitor?: CapacitorGlobal }).Capacitor;
+  return !!cap?.isNativePlatform?.();
+}
+
+/** 'ios', 'android' or 'web'. */
+export function nativePlatform(): string {
+  const cap = (globalThis as { Capacitor?: CapacitorGlobal }).Capacitor;
+  return isNativeApp() ? cap?.getPlatform?.() ?? 'web' : 'web';
+}
+
+/**
+ * The website this app belongs to, ending in '/': https://snipefight.com/ for the store app,
+ * https://snipefight.com/dev/ for the dev app (VITE_SITE_URL at build time). Share links and
+ * the relay/analytics Workers live there.
+ */
+export const SITE_URL: string = (() => {
+  const raw = (import.meta.env.VITE_SITE_URL as string | undefined) || 'https://snipefight.com/';
+  return raw.endsWith('/') ? raw : `${raw}/`;
+})();
+
+/** Where the site's Workers answer (always the domain root: /api/turn, /api/e). */
+export const SITE_ORIGIN: string = new URL(SITE_URL).origin;
+
+/**
+ * Turns an opened link into the room code and test options it carries:
+ *   snipefight://join/ROOM, snipefight://ROOM, https://snipefight.com/#ROOM, https://snipefight.com/dev/#ROOM
+ * plus any ?query (testing knobs such as ?autojoin=Name&applog). Null if it names no room.
+ */
+export function roomFromAppLink(link: string): { room: string; query: string } | null {
+  let u: URL;
+  try { u = new URL(link); } catch { return null; }
+  const candidates = [u.hash.slice(1), u.pathname.split('/').filter(Boolean).pop() ?? '', u.host];
+  const room = candidates.find((c) => /^[a-z0-9]{4,32}$/i.test(c) && c.toLowerCase() !== 'join' && c.toLowerCase() !== 'dev');
+  if (!room) return null;
+  return { room: room.toLowerCase(), query: u.search };
+}
+
+/** Opens a room link inside the app: a plain link just sets the #room (the menu reacts); test knobs reload with them. */
+function openAppLink(link: string) {
+  const r = roomFromAppLink(link);
+  if (!r) return;
+  if (r.query && r.query !== location.search) location.replace(`./${r.query}#${r.room}`);
+  else if (location.hash !== `#${r.room}`) location.hash = r.room;
+}
+
+let started = false;
+
+/** Inside the app: deep links, share sheet, status bar, splash. Does nothing on the website. */
+export async function startNativeShell(): Promise<void> {
+  if (started || !isNativeApp()) return;
+  started = true;
+  document.body.classList.add('native-app', `native-${nativePlatform()}`);
+  // (The native side hides the status and navigation bars and keeps the screen awake.)
+  const [{ App }, { SplashScreen }] = await Promise.all([import('@capacitor/app'), import('@capacitor/splash-screen')]);
+  void SplashScreen.hide().catch(() => {});
+  void App.addListener('appUrlOpen', (e) => openAppLink(e.url));
+  const launch = await App.getLaunchUrl().catch(() => undefined);
+  if (launch?.url) openAppLink(launch.url);
+  if (new URLSearchParams(location.search).has('applog')) startAppLog();
+}
+
+/** The native share sheet (the web view's own navigator.share is missing on Android). */
+export async function nativeShare(opts: { title: string; text: string; url: string }): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    const { Share } = await import('@capacitor/share');
+    await Share.share({ ...opts, dialogTitle: 'Invite to Snipefight' });
+  } catch { /* cancelled */ }
+  return true;
+}
+
+/**
+ * `?applog` (CI simulator runs): every 5 s, one console line with the frame rate and the match's
+ * network numbers. Capacitor copies console lines to the device log (logcat / the simulator log),
+ * which the mobile workflow reads.
+ */
+function startAppLog() {
+  let frames = 0;
+  let last = performance.now();
+  let worst = 0;
+  let prev = last;
+  const tick = (t: number) => {
+    frames++;
+    worst = Math.max(worst, t - prev);
+    prev = t;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  setInterval(() => {
+    const now = performance.now();
+    const fps = (frames * 1000) / (now - last);
+    const g = (window as unknown as { __iso?: { mode?: string; lobby?: { kind?: string }; session?: { stats: { rttMs: number; rollbacks: number; desyncFrame: number | null } } | null; mesh?: { peers(): unknown[] } | null } }).__iso;
+    const s = g?.session?.stats;
+    const parts = [
+      `SNIPEFIGHT_APPLOG platform=${nativePlatform()}`,
+      `mode=${g?.mode ?? '?'}`, `lobby=${g?.lobby?.kind ?? '?'}`,
+      `fps=${fps.toFixed(1)}`, `worstFrameMs=${worst.toFixed(0)}`,
+      `peers=${g?.mesh?.peers().length ?? 0}`,
+    ];
+    if (s) parts.push(`rttMs=${Math.round(s.rttMs)}`, `rollbacks=${s.rollbacks}`, `desync=${s.desyncFrame ?? 'none'}`);
+    console.log(parts.join(' '));
+    frames = 0; worst = 0; last = now;
+  }, 5000);
+}

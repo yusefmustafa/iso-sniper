@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Starts the opponent for an app test run: serves the same web build the app carries (dist-app)
+# on localhost:4173 and opens a headless Chromium bot that HOSTS room $ROOM and starts the match
+# as soon as the app joins. The app and the bot meet through the public Nostr relays and
+# connect over WebRTC, exactly like two players. Logs go to $OUT/host-bot.log.
+set -euo pipefail
+: "${ROOM:?}" "${OUT:?}"
+npx vite preview --outDir dist-app --port 4173 --strictPort > "$OUT/web-server.log" 2>&1 &
+for _ in $(seq 1 30); do curl -sf http://localhost:4173/ >/dev/null && break; sleep 1; done
+node tools/bot.cjs "http://localhost:4173/#$ROOM" --query "host=2" --level normal --minutes "${BOT_MINUTES:-6}" > "$OUT/host-bot.log" 2>&1 &
+echo "Host bot waiting in room $ROOM"
