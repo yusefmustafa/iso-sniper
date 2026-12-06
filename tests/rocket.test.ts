@@ -155,8 +155,10 @@ describe('Rocket Launcher knockback', () => {
 });
 
 describe('Rocket Launcher breaks cover', () => {
-  it('blows up the cover it reaches (not set pieces), shots then pass where it stood, and it is back next round', async () => {
+  it('(F2 rocketBreaks 1, off by default since 2026-12-06) blows up the cover it reaches (not set pieces), shots then pass where it stood, and it is back next round', async () => {
     const { rayToWorld } = await import('../src/sim/arena');
+    const was = config.rocketBreaks; config.rocketBreaks = 1;
+    try {
     const g = duel();
     g.arena = { ...g.arena, boxes: [
       { x: 0, z: 0, w: 1, d: 3, h: 1.6, kind: 'crate' },
@@ -181,9 +183,10 @@ describe('Rocket Launcher breaks cover', () => {
     resetRound(g);
     expect(g.broken).toBeUndefined();
     expect(g.arena).toBe(intact);
+    } finally { config.rocketBreaks = was; }
   });
 
-  it('F2 rocketBreaks 0 keeps cover standing', () => {
+  it('by default (rocketBreaks 0) cover stays standing', () => {
     const g = duel();
     g.arena = { ...g.arena, boxes: [{ x: 0, z: 0, w: 1, d: 3, h: 1.6, kind: 'crate' }] as never };
     const cfg = { ...config, rocketBreaks: 0 };
