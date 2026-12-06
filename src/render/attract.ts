@@ -1,7 +1,6 @@
 import { isTouchDevice } from '../input/touch';
 import { MAP_IDS } from '../sim/types';
 import { noMediaChrome } from './logoIntro';
-import { MAPS } from '../sim/arena';
 
 /**
  * The menu's background (yusef 2026-12-01): pre-rendered clips of bots playing Blitz, one map after
@@ -48,7 +47,6 @@ function* playlist() {
 
 export class AttractReel {
   private readonly root = document.createElement('div');
-  private readonly caption = document.createElement('div');
   private readonly videos: HTMLVideoElement[] = [];
   private readonly order = playlist();
   private readonly still = wantsStill();
@@ -67,7 +65,6 @@ export class AttractReel {
     this.root.className = 'attract-bg';
     this.root.setAttribute('aria-hidden', 'true');
     this.root.style.backgroundImage = `url(${DIR}poster.jpg)`;
-    this.caption.className = 'attract-caption';
     const veil = Object.assign(document.createElement('div'), { className: 'attract-veil' });
     if (!this.still) {
       for (let i = 0; i < 2; i++) {
@@ -81,7 +78,7 @@ export class AttractReel {
         this.root.append(v);
       }
     }
-    this.root.append(veil, this.caption);
+    this.root.append(veil);
     document.querySelector('#game')!.after(this.root);
     // A hidden tab neither plays nor buffers the reel.
     document.addEventListener('visibilitychange', () => {
@@ -120,11 +117,8 @@ export class AttractReel {
     v.style.zIndex = String(++this.z);
     v.classList.remove('on');
     this.cur = i;
-    this.caption.textContent = MAPS[map]?.name ?? '';
-    this.caption.classList.remove('on');
     const start = () => {
       v.classList.add('on');
-      this.caption.classList.add('on');
       // Load the next clip meanwhile on the other video, so the crossfade never waits on the network.
       // After a full pass, replay the clip the other video already holds (no download).
       const o = this.videos[1 - i];
