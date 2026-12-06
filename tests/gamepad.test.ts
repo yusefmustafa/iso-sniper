@@ -57,3 +57,41 @@ describe('the stick alone makes the controller the active device (ROG Ally: touc
     expect(pad.anyPressed()).toBe(false);
   });
 });
+
+describe('controller Aim turns the laser at a speed (yusef 2026-12-06: Aim far too sensitive)', () => {
+  // Push the right stick toward world angle a (flat isometric turn, no camera here), m = how far.
+  const push = (a: number, m: number) => {
+    const c = Math.cos(Math.PI / 4), s = Math.sin(Math.PI / 4), wx = Math.cos(a), wz = Math.sin(a);
+    const sx = wx * c - wz * s, sy = -wx * s - wz * c;
+    fake.axes = [0, 0, sx * m, -sy * m];
+  };
+  const run = (pad: Gamepad, ticks: number, pos: { x: number; z: number; aim?: number }) => { let c = pad.poll(pos); pad.endTick(); for (let i = 1; i < ticks; i++) { c = pad.poll(pos); pad.endTick(); } return c; };
+  afterEach(() => { buttons.forEach((_, i) => set(i, false)); fake.axes = [0, 0, 0, 0]; });
+
+  it('starts where you aim and holds dead still with the stick let go', () => {
+    const pad = new Gamepad(0, 'test');
+    set(6, true);
+    expect(run(pad, 60, { x: 0, z: 0, aim: 1 }).aim).toBeCloseTo(1);
+  });
+
+  it('a full sideways push turns about padAim.speed deg/s; a small push is much slower', () => {
+    const DEG = Math.PI / 180;
+    const pad = new Gamepad(0, 'test');
+    set(6, true); run(pad, 1, { x: 0, z: 0, aim: 0 });
+    push(Math.PI / 2, 1);
+    const full = run(pad, 30, { x: 0, z: 0, aim: 0 }).aim / DEG; // 0.5 s
+    expect(full).toBeGreaterThan(80); expect(full).toBeLessThan(91);
+    set(6, false); fake.axes = [0, 0, 0, 0]; run(pad, 2, { x: 0, z: 0, aim: 0 });
+    set(6, true); run(pad, 1, { x: 0, z: 0, aim: 0 });
+    push(Math.PI / 2, 0.4);
+    const small = run(pad, 30, { x: 0, z: 0, aim: 0 }).aim / DEG;
+    expect(small).toBeGreaterThan(1); expect(small).toBeLessThan(full / 6);
+  });
+
+  it('a stick already held when Aim starts (it was pointing the hip lock) does not drag the laser', () => {
+    const pad = new Gamepad(0, 'test');
+    push(0.5, 1); run(pad, 5, { x: 0, z: 0, aim: 0 });
+    set(6, true);
+    expect(run(pad, 30, { x: 0, z: 0, aim: 0 }).aim).toBeCloseTo(0);
+  });
+});
