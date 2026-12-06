@@ -9,6 +9,7 @@ import { isTouchDevice, TouchControls } from './input/touch';
 import { touchAssist } from './input/assist';
 import { FpsAim } from './input/fpsAim';
 import { Gamepad } from './input/gamepad';
+import { showPadReadout } from './input/padReadout';
 import { MenuNav, type Layer } from './input/menuNav';
 import { FpsTouch, ScopeHud } from './render/scope';
 import { BRUSH_SEE, concealed, PRACTICE_MAPS, MAPS, rayToWorld, resolveCircle } from './sim/arena';
@@ -112,6 +113,7 @@ const params = new URLSearchParams(location.search);
 const LOCAL_NET = params.get('net') === 'local';
 // `?delay=N` pins the input delay at N frames; by default it starts at 2 and rises with the ping (up to 4).
 const FIXED_DELAY = params.has('delay') ? Number(params.get('delay')) : null;
+if (params.has('pads')) showPadReadout(() => input.active.id); // what each controller reports (any build)
 const RELAYS = params.get('relay')?.split(','); // override the public Nostr relays (testing)
 const FORCE_RELAY = params.has('forcerelay'); // connect only through the TURN relay (testing it)
 void getTurnServers(); // fetch relay credentials now so joining a room doesn't wait on them

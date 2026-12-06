@@ -5,7 +5,7 @@ import { ScaledAim } from './sensitivity';
 import { screenToWorldDir, type InputDevice } from './devices';
 
 // Standard Gamepad mapping (Xbox names / PlayStation names)
-const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11 };
+const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const DEADZONE = 0.2;
 const AIM_DEADZONE = 0.35;
 /** A stick pushed this far counts as "using the controller" (takes over from touch or mouse). Past any drift. */
@@ -60,7 +60,13 @@ export class Gamepad implements InputDevice {
     const c = emptyCommand();
     const p = this.read();
     if (!p) return c;
-    const l = stick(p.axes[0] ?? 0, p.axes[1] ?? 0, DEADZONE);
+    let l = stick(p.axes[0] ?? 0, p.axes[1] ?? 0, DEADZONE);
+    // The D-pad moves too (standard mapping 12-15: up, down, left, right), when the stick is at rest.
+    if (l.mag === 0 && p.mapping === 'standard') {
+      const dx = (this.nowButtons[BTN.RIGHT] ? 1 : 0) - (this.nowButtons[BTN.LEFT] ? 1 : 0);
+      const dy = (this.nowButtons[BTN.DOWN] ? 1 : 0) - (this.nowButtons[BTN.UP] ? 1 : 0);
+      if (dx || dy) { const m = Math.hypot(dx, dy); l = { x: dx / m, y: dy / m, mag: 1 }; }
+    }
     const r = stick(p.axes[2] ?? 0, p.axes[3] ?? 0, AIM_DEADZONE);
     const move = screenToWorldDir(l.x, -l.y);
     c.moveX = move.x; c.moveZ = move.z;

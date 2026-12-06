@@ -1023,11 +1023,17 @@ export class Hud {
 
   private wireControls(box: HTMLElement) {
     box.innerHTML = controlsHtml();
-    box.querySelectorAll<HTMLButtonElement>('[data-scheme]').forEach((b) => b.addEventListener('click', () => {
+    const pick = (b: HTMLButtonElement) => {
       this.schemePicked = true;
       try { localStorage.setItem(SCHEME_KEY, b.dataset.scheme!); } catch { /* not saved */ }
       this.setControlScheme(b.dataset.scheme as ControlScheme, true);
-    }));
+    };
+    box.querySelectorAll<HTMLButtonElement>('[data-scheme]').forEach((b) => {
+      b.addEventListener('click', () => pick(b));
+      // On a controller the tab under the focus ring is the one shown (yusef 2026-12-06, ROG Ally: moving across
+      // the tabs only outlined them while Controller stayed red, so he couldn't tell which one he was on).
+      b.addEventListener('focus', () => { if (document.body.classList.contains('pad-nav')) pick(b); });
+    });
     this.wireClips(box);
     this.controlBoxes = this.controlBoxes.filter((b) => b.isConnected).concat(box);
     this.applyScheme();
@@ -1062,6 +1068,9 @@ export class Hud {
       current = null;
       pop.classList.remove('show');
       video.pause();
+      // Once faded out, park it back at the top: a hidden clip left below the last row made the sheet
+      // scroll down into empty space (yusef 2026-12-06, ROG Ally: "the page turns vertically scrollable").
+      setTimeout(() => { if (!current) pop.style.top = ''; }, 200);
     };
     box.querySelectorAll<HTMLElement>('tr[data-clip]').forEach((row) => {
       row.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') show(row); });
