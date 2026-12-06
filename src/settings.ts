@@ -116,10 +116,6 @@ export interface Settings {
   hotLook: 'surge' | 'energy' | 'color' | 'fire' | 'off';
   /** Dev (look only): how the Amped Up! / In the Static! / Storm Surging! tag over a hot player's head levels up. */
   streakTagAnim: 'reel' | 'arrows' | 'rocket' | 'rank' | 'off';
-  /** Dev (look only): readability treatment of the streak tag (yusef 2026-12-06 "hot streak is still hard to see"), A = current. */
-  streakTagStyle: 'a' | 'b' | 'c' | 'd' | 'e' | 'f';
-  /** Dev (look only): how hard the level-up TV static hits (yusef 2026-12-06 "a little more aggressive and clear that it's a level up"). */
-  streakTagStatic: 'normal' | 'hard';
   tripwireSnap: 'snap' | 'stay';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
@@ -158,7 +154,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel', streakTagStyle: 'a', streakTagStatic: 'normal',
+  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -501,16 +497,6 @@ const choices: Choice<keyof Settings>[] = [
     key: 'hotLook', label: 'Hot streak look', dev: true,
     hint: 'Look only. Surge (default): lightning. Electric veins crawl over the body, your colour parts pulse, bolts crackle over you, leap off into the air and strike the floor with sparks (3, 5, then 9 at once by tier), and a buff ring turns at your feet. A new tier sets every bolt off at once with a shockwave. Gold energy / Player colour: a super-saiyan aura around the body. Fire: the first look. Off: nothing (the speed boost still applies).',
     options: [{ value: 'surge', label: 'Surge' }, { value: 'energy', label: 'Gold energy' }, { value: 'color', label: 'Player colour' }, { value: 'fire', label: 'Fire' }, { value: 'off', label: 'Off' }],
-  },
-  {
-    key: 'streakTagStyle', label: 'Streak tag style', dev: true,
-    hint: 'Look only. How the AMPED UP! / IN THE STATIC! / STORM SURGING! tag is drawn so it reads on any floor. A: current glow. B: dark plate. C: heavy black outline, bigger. D: white letters, tier-colour outline. E: solid banner. F: big outlined letters on a dark plate.',
-    options: [{ value: 'a', label: 'A Current' }, { value: 'b', label: 'B Dark plate' }, { value: 'c', label: 'C Black outline' }, { value: 'd', label: 'D White + colour edge' }, { value: 'e', label: 'E Banner' }, { value: 'f', label: 'F Big on plate' }],
-  },
-  {
-    key: 'streakTagStatic', label: 'Streak tag static', dev: true,
-    hint: 'Look only. Hard: the level-up static tears the rows twice as far, flickers more often, and the tag slams in with a white flash. Normal (default until yusef picks): the earlier, gentler staircase.',
-    options: [{ value: 'hard', label: 'Hard' }, { value: 'normal', label: 'Normal' }],
   },
   {
     key: 'streakTagAnim', label: 'Streak tag level-up', dev: true,
