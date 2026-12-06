@@ -577,8 +577,7 @@ export const venice: ThemeFn = (ctx) => {
     for (const z of [-9, -6, 6, 9.5]) cafe(hx + STRIP + 1.3, z);
   }
 
-  // The ferry: a flat deck as wide as the canal that you walk onto (a raft mover) and a cabin on it
-  // (cover, its own mover on the same keys). Double ended, so it never turns: it just runs back and forth.
+  // The ferry: a flat open deck you walk onto (a raft mover). Double ended, so it never turns: it just runs back and forth.
   const ferry: { obj: THREE.Object3D; hull: THREE.Group; wakes: THREE.Mesh[]; m: MoverDef }[] = [];
   const foam = canvasTex(128, 64, (g, w, h) => {
     const gr = g.createLinearGradient(w, 0, 0, 0);
@@ -616,7 +615,7 @@ export const venice: ThemeFn = (ctx) => {
         k.sphere(fx + 0.05, top + 1.8, 0, 0.16, STEEL, { seg: 8, sy: 1.3, mat: 'metal' });
         for (let i = 0; i < 6; i++) k.box(fx + 0.12, top + 0.95 + i * 0.12, 0, 0.26, 0.05, 0.06, STEEL, { mat: 'metal', shadow: false });
         k.part(new THREE.TorusGeometry(0.16, 0.05, 6, 10, Math.PI * 1.4), BLACK, -fx, top + 1.2, 0, { mat: 'glossy' });
-        // A thin gold line along each side; nothing raised on the deck but the felze (2026-12-05: rails and
+        // A thin gold line along each side; nothing raised on the deck (2026-12-05: rails and
         // benches read as walls you could hide behind, and you couldn't).
         for (const sz of [-1, 1]) k.box(0, top - 0.02, sz * (beam / 2 - 0.05), L, 0.03, 0.1, GOLD, { mat: 'metal', shadow: false });
         k.flush();
@@ -628,26 +627,6 @@ export const venice: ThemeFn = (ctx) => {
           return w;
         });
         ferry.push({ obj: outer, hull, wakes, m });
-        return outer;
-      }
-      if (m.kind === 'cabin') {
-        // The felze: the gondola's little cabin, black like the boat, with a rounded roof, small
-        // windows and thin gold trim (the cover that rides along).
-        const top = m.h, F = 0x16161c, T = 0xc8a040;
-        k.box(0, 0, 0, m.len, top - 0.4, m.wid, F, { mat: 'satin' });
-        k.part(new THREE.CylinderGeometry(m.wid / 2, m.wid / 2, m.len, 16), F, 0, top - 0.4, 0, { rz: Math.PI / 2, mat: 'satin' }); // the rounded roof (its lower half sits in the box)
-        for (const sz of [-1, 1]) for (let i = 0; i < 2; i++) {
-          k.box(-m.len / 4 + i * (m.len / 2), top - 1.0, sz * (m.wid / 2 + 0.01), 0.5, 0.36, 0.02, 0x3a4a58, { mat: 'glossy', shadow: false });
-          k.box(-m.len / 4 + i * (m.len / 2), top - 1.04, sz * (m.wid / 2 + 0.015), 0.6, 0.04, 0.02, T, { mat: 'metal', shadow: false });
-        }
-        for (const e of [-1, 1]) {
-          k.box(e * (m.len / 2 + 0.01), 0.3, 0, 0.02, top - 0.9, m.wid * 0.5, 0x2a1a1a, { shadow: false }); // the door
-          k.box(e * (m.len / 2 + 0.015), top - 0.5, 0, 0.02, 0.06, m.wid, T, { mat: 'metal', shadow: false });
-        }
-        for (const sz of [-1, 1]) k.box(0, top - 0.44, sz * (m.wid / 2 + 0.02), m.len + 0.04, 0.05, 0.03, T, { mat: 'metal', shadow: false });
-        k.sphere(0, top + 0.32, 0, 0.09, T, { seg: 8, mat: 'metal' });
-        k.flush();
-        ferry.push({ obj: outer, hull, wakes: [], m });
         return outer;
       }
       return outer;
@@ -664,7 +643,7 @@ export const venice: ThemeFn = (ctx) => {
         b.obj.position.y = Math.sin(f.time * 1.3 + b.ph) * 0.04;
         b.obj.rotation.z = Math.sin(f.time * 1.1 + b.ph) * 0.025;
       }
-      // The ferry and its cabin: always square to the canal, bobbing together, a wake off the stern.
+      // The ferry: always square to the canal, bobbing, a wake off the stern.
       for (const v of ferry) {
         v.obj.rotation.y = 0;
         const now = f.movers?.find((m) => m.kind === v.m.kind) ?? v.m;

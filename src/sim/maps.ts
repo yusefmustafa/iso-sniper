@@ -1207,13 +1207,13 @@ export const VENICE_BRIDGES: { x: number; z: number; w: number; d: number; along
  * sides; a small wooden dock juts out from each bank at each landing (x = +-dock) to meet it. Walk
  * out onto a dock and step aboard while it waits (3 s); once it pulls away you ride it the whole
  * crossing (5 s, through the crossing: 16 s a round trip) and step off onto the far landing's docks.
- * A small felze (the gondola's black cabin) in the middle is cover that rides along; the deck
- * itself is floor, not cover. The gondola's tips stop just short of the bridges.
+ * The deck is open floor, not cover (its felze cabin came off 2026-12-06), and it runs silently.
+ * The gondola's tips stop just short of the bridges.
  */
 // 2026-12-05 (yusef: "make the boat a higher impact spot... maybe thinner but longer, you can make the
 // water bigger"): 10 m x 3 m (was 5.6 x 3.6) on a wider canal, and new power-ups go to its deck first
 // (MapDef.powerRaft) and ride along with it.
-export const VENICE_FERRY = { dock: 6.8, wait: 180, cruise: 300, len: 10, beam: 3.0, pier: 2.6, cabin: { len: 3.0, wid: 1.0, h: 1.8 } };
+export const VENICE_FERRY = { dock: 6.8, wait: 180, cruise: 300, len: 10, beam: 3.0, pier: 2.6 };
 const VF = VENICE_FERRY, VF_PERIOD = 2 * (VF.wait + VF.cruise);
 /** The fixed wooden docks, two at each landing (one from each bank), reaching from the bank to the moored boat's side. */
 export const VENICE_PIERS: Box[] = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => ({
@@ -1249,13 +1249,7 @@ const ferryKeys = [
 ];
 export const VENICE_FERRY_MOVER: MoverDef = {
   kind: 'ferry', len: VF.len, wid: VF.beam, h: 0, closed: true, path: [], variant: 0, harmless: true, ghost: true, raft: true,
-  period: VF_PERIOD, offset: 0, keys: ferryKeys,
-  // Two toots as it pulls away from each landing.
-  sounds: [{ t: VF.wait - 20, what: 'boatHorn' }, { t: 2 * VF.wait + VF.cruise - 20, what: 'boatHorn' }],
-};
-export const VENICE_CABIN_MOVER: MoverDef = {
-  kind: 'cabin', len: VF.cabin.len, wid: VF.cabin.wid, h: VF.cabin.h, closed: true, path: [], variant: 0, harmless: true,
-  period: VF_PERIOD, offset: 0, keys: ferryKeys,
+  period: VF_PERIOD, offset: 0, keys: ferryKeys, // silent, and an open deck (yusef 2026-12-06: no horn, no cabin)
 };
 
 const VENICE_MAP: MapDef = {
@@ -1274,7 +1268,7 @@ const VENICE_MAP: MapDef = {
     { x: 4.6, z: 4.9, w: 2.4, d: 0.8, h: 1.5, kind: 'planter' },
   ]),
   holes: veniceWater,
-  movers: [VENICE_FERRY_MOVER, VENICE_CABIN_MOVER],
+  movers: [VENICE_FERRY_MOVER],
   powerRaft: true,
   duel: [{ x: -17, z: 8, aim: -0.39 }, { x: 17, z: -8, aim: Math.PI - 0.39 }],
   corners: [{ x: -19, z: 13.2 }, { x: 19, z: -13.2 }, { x: 14, z: 12.5 }, { x: -14, z: -12.5 }], // out of each other's sight at the start

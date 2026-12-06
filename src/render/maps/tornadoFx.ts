@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { riftAlong, riftDist, riftLine, tornadoAt, type RiftLine } from '../../sim/tornado';
+import { riftAlong, riftDist, riftLine, tornadoAt, warnTicks, type RiftLine } from '../../sim/tornado';
 import type { Arena } from '../../sim/types';
 import { canvasTex, rng } from './kit';
 import type { FrameCtx } from './theme';
@@ -195,6 +195,8 @@ export function tornadoFx(group: THREE.Group, base: Arena, low: boolean) {
     funnel.add(m); bits.push(m);
   }
   group.add(funnel);
+  /** How far past the sim's end of the run the funnel keeps going, at full size, so it leaves the screen (meters, x map scale). */
+  const EXIT = 45;
   const PARK = -500; // out of sight below the world while it isn't on (kept visible, so its shaders compile with the map)
 
   // A storm cloud over the town while it's on.
@@ -252,11 +254,15 @@ export function tornadoFx(group: THREE.Group, base: Arena, low: boolean) {
       const t = f.tornado && f.arena && f.arena.map === base.map ? tornadoAt({ tornado: f.tornado, arena: f.arena, tick: f.tick }) : null;
       const phase = t?.phase ?? 'none';
       const since = t && f.tornado ? (f.tick - f.tornado.at) / 60 : 0;
+      // After the sim is done with it (8 m past the near corner) it keeps going at full speed and size
+      // until it's well off screen (yusef 2026-12-06: no lift-off, it just leaves). Look only.
+      const runAlong = t && f.tornado && phase !== 'warn' && phase !== 'none' ? (since - warnTicks() / 60) * rl.speed : -1;
+      const leaving = phase === 'gone' && runAlong < rl.total + EXIT * rl.s;
       // Darkness: in over the warning, held while it runs, clearing over 8 s after it lifts.
-      const goneFor = phase === 'gone' && t ? since - (5 + rl.total / rl.speed) : 0;
-      const want = phase === 'warn' ? Math.min(1, Math.max(0, since) / 2.5) : phase === 'run' ? 1 : phase === 'gone' ? Math.max(0, 1 - goneFor / 8) : 0;
+      const goneFor = phase === 'gone' && t ? since - warnTicks() / 60 - (rl.total + EXIT * rl.s) / rl.speed : 0;
+      const want = phase === 'warn' ? Math.min(1, Math.max(0, since) / 2.5) : phase === 'run' || leaving ? 1 : phase === 'gone' ? Math.max(0, 1 - goneFor / 8) : 0;
       dark += (want - dark) * Math.min(1, dt * 4);
-      rumble = phase === 'run' ? 0.32 : phase === 'warn' ? 0.08 * (t?.u ?? 0) : 0;
+      rumble = phase === 'run' || leaving ? 0.32 : phase === 'warn' ? 0.08 * (t?.u ?? 0) : 0;
       // The chasm opens right behind the funnel.
       cut.value = phase === 'run' ? t!.along : phase === 'gone' ? rl.total + 1 : -1;
       // The path: on from the warning until it's passed.
@@ -273,13 +279,14 @@ export function tornadoFx(group: THREE.Group, base: Arena, low: boolean) {
         (c.s.material as THREE.SpriteMaterial).opacity = 0.75 * dark;
       }
       // The funnel: drops out of the cloud over the warning, then runs.
-      const show = phase === 'warn' || phase === 'run';
+      const show = phase === 'warn' || phase === 'run' || leaving;
       funnel.position.y = PARK;
       if (show && t) {
-        // Down out of the cloud over the warning; back up into it over its last few meters, past the near corner.
-        const drop = phase === 'warn' ? Math.min(1, Math.max(0, (t.u - 0.15) / 0.85)) : Math.min(1, Math.max(0.05, (rl.total - t.along) / rl.runIn));
-        funnel.position.set(t.x, 0, t.z);
-        const lean = phase === 'run' ? 0.12 : 0.05;
+        // Down out of the cloud over the warning, then full size until it's gone off screen.
+        const drop = phase === 'warn' ? Math.min(1, Math.max(0, (t.u - 0.15) / 0.85)) : 1;
+        const fa = phase === 'warn' ? 0 : Math.max(t.along, runAlong);
+        funnel.position.set(rl.x0 + rl.ux * fa, 0, rl.z0 + rl.uz * fa);
+        const lean = phase === 'warn' ? 0.05 : 0.12;
         funnel.rotation.set(Math.sin(f.time * 0.9) * lean * rl.uz, 0, -Math.sin(f.time * 0.9) * lean * rl.ux);
         const s = 0.45 + 0.55 * drop;
         for (const [i, m] of shells.entries()) {
@@ -299,7 +306,7 @@ export function tornadoFx(group: THREE.Group, base: Arena, low: boolean) {
           const ang = f.time * 3.2 + (i / skirtN) * Math.PI * 2, rad = 1.8 + 1.4 * Math.sin(f.time * 2 + i);
           p.position.set(Math.cos(ang) * rad, 0.5 + 0.4 * Math.sin(i + f.time * 4), Math.sin(ang) * rad);
           p.scale.setScalar(3 + 1.5 * Math.sin(i * 1.7 + f.time));
-          (p.material as THREE.SpriteMaterial).opacity = (phase === 'run' ? 0.5 : 0.45 * drop * drop);
+          (p.material as THREE.SpriteMaterial).opacity = (phase === 'warn' ? 0.45 * drop * drop : 0.5);
         });
         bits.forEach((b, i) => {
           const u = (i / bitN + f.time * 0.07) % 1, ang = f.time * (6 - u * 3) + i * 1.7, rad = (1.4 + u * 6) * s;

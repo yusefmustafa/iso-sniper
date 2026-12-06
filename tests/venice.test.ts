@@ -54,7 +54,8 @@ describe('Venice', () => {
     // Wait for it to be docked at the near-left landing, then walk down the dock and aboard (beside the felze).
     while (moverPhase(g.arena.movers![0], g.tick + 1) !== 10) step(g, [emptyCommand(), emptyCommand()]);
     p.x = -F.dock; p.z = VENICE.canal + 1.2;
-    walk(70, 0, -1);
+    for (let i = 0; i < 90 && p.z > 0.2; i++) walk(1, 0, -1);
+    walk(30, 0, 0); // slide to a stop
     expect(Math.abs(p.z)).toBeLessThan(F.beam / 2); // on the deck
     // Once it has pulled clear of the dock, try to jump ship sideways, back toward the bank. The water holds you aboard.
     while (moverPhase(g.arena.movers![0], g.tick + 1) < F.wait + 80) step(g, [emptyCommand(), emptyCommand()]);
@@ -71,8 +72,7 @@ describe('Venice', () => {
     // The open ends hold you aboard too.
     walk(60, 1, 0);
     expect(p.x).toBeLessThanOrEqual(F.dock + F.len / 2 + 1e-6);
-    // Back beside the felze and off down the far landing's dock onto the bank.
-    walk(60, -1, 0);
+    // Back to the middle and off down the far landing's dock onto the bank.
     p.x = F.dock;
     walk(60, 0, 1);
     expect(p.z).toBeGreaterThan(VENICE.canal);
@@ -116,21 +116,17 @@ describe('Venice', () => {
     }
   });
 
-  it('the ferry deck is floor, not cover; its cabin is cover; it never hurts anyone and sounds its horn', () => {
+  it('the ferry is an open deck: floor, not cover, harmless and silent', () => {
     const arena = defaultArena(2, 'venice');
-    const [deck, cabin] = arena.movers!;
+    expect(arena.movers).toHaveLength(1);
+    const [deck] = arena.movers!;
     expect(deck.raft && deck.ghost && deck.harmless).toBe(true);
-    expect(cabin.harmless).toBe(true);
     expect(deck.wid).toBeLessThan(2 * VENICE.canal - 1); // open water down both sides
-    for (let t = 0; t < deck.period; t++) {
-      const at = moverAt(deck, t);
-      expect(Math.abs(at.x) + deck.len / 2).toBeLessThan(VENICE.bridgeX - VENICE.bridgeHalf); // short of the bridges
-      expect(moverAt(cabin, t).x).toBe(at.x);
-    }
+    expect(deck.sounds ?? []).toHaveLength(0); // no horn (yusef 2026-12-06)
+    for (let t = 0; t < deck.period; t++) expect(Math.abs(moverAt(deck, t).x) + deck.len / 2).toBeLessThan(VENICE.bridgeX - VENICE.bridgeHalf); // short of the bridges
     updateMovers(arena, 0);
-    // Docked at -7: a shot across through the cabin stops; one across the open deck flies on.
-    expect(rayToWorld(arena, -VENICE_FERRY.dock, -4, 0, 1, 8)).toBeLessThan(4.5);
-    expect(rayToWorld(arena, -VENICE_FERRY.dock - 2, -4, 0, 1, 8)).toBeGreaterThan(7.9);
-    expect(deck.sounds?.filter((c) => c.what === 'boatHorn')).toHaveLength(2);
+    // A shot straight across the docked ferry flies on.
+    expect(rayToWorld(arena, -VENICE_FERRY.dock, -VENICE.canal - 0.5, 0, 1, 8)).toBeGreaterThan(7.9);
   });
+
 });
