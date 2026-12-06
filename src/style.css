@@ -1433,6 +1433,9 @@ body.attract:not(.playing) .attract-bg { display: block; }
 body.pad-nav :is(button, input, [role='button'], [tabindex='0']):focus { outline: 3px solid #fff !important; outline-offset: 3px;
   box-shadow: 0 0 0 7px rgba(232,32,42,0.55); position: relative; z-index: 1; }
 body.pad-nav .settings-tabs button:focus { outline-offset: -3px; box-shadow: none; }
+/* Options inside a clipped group (Settings toggles, room rules, Controls tabs): the ring sits inside the option, so the
+   group's rounded clip can't cut it into a partial outline (yusef 2026-12-06, ROG Ally). A selects it (red). */
+body.pad-nav :is(.seg, .stepper, .tabs, .team-pick) button:focus { outline-offset: -3px; box-shadow: none; border-radius: 8px; }
 body.pad-nav { cursor: none; }
 .pad-hints { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70; display: none;
   gap: 16px; padding: 7px 14px; border-radius: 999px; background: rgba(10,10,11,0.88); border: 1px solid rgba(255,255,255,0.12);
