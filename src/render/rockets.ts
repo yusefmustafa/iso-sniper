@@ -93,9 +93,11 @@ function blastDomeMaterial(pix: number, toon: boolean) {
           // hard-edged shells of colour, rings rushing out from the middle to a crisp bright rim, a
           // slight wobble on the band edges so it is alive, then it burns away in hard-edged holes.
           float wob = (noise(P * 4.0 + vec3(0.0, -t * 3.0, uSeed)) - 0.5) * 0.12;
-          float r = 1.0 - facing + wob; // 0 = middle of the dome as you see it, 1 = its rim
-          float rings = fract(r * 3.0 - t * 2.4);
-          float lv = r < 0.18 + 0.12 * uFlash ? 4.0 : r > 0.86 ? 3.0 : rings < 0.5 ? 2.0 : 1.0;
+          float r = sqrt(1.0 - facing) + wob; // ~ distance from the middle as you see it (0) to the rim (1)
+          // No middle blob (yusef 2026-12-06: "the white spot in the middle is a bit weird"): yellow,
+          // orange and red rings run right through the middle and rush outward; white only in the flash.
+          float rings = fract(r * 2.0 - t * 1.8);
+          float lv = r > 0.94 ? 3.0 : rings < 0.34 ? 3.0 : rings < 0.67 ? 2.0 : 1.0;
           lv = max(lv - floor(cool * 3.2), 0.0); // cools a band at a time
           col = lv < 1.0 ? vec3(0.55, 0.05, 0.05) : lv < 2.0 ? vec3(0.95, 0.16, 0.08) : lv < 3.0 ? vec3(1.0, 0.48, 0.1)
               : lv < 4.0 ? vec3(1.0, 0.86, 0.3) : vec3(1.0, 0.98, 0.88);
