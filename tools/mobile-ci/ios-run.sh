@@ -58,7 +58,7 @@ sleep 14; shot 2-menu
 bash tools/mobile-ci/host-bot.sh
 APP_COPY="$OUT/ci-app/App.app"
 rm -rf "$OUT/ci-app"; mkdir -p "$OUT/ci-app"; cp -R "$APP_PATH" "$APP_COPY"
-printf '<!doctype html><script>location.replace("./?autojoin=Tester&applog&attract=off#%s")</script>' "$ROOM" > "$APP_COPY/public/ci.html"
+printf '<!doctype html><script>location.replace("./?autojoin=Tester&applog&attract=off&relay=ws://localhost:7777#%s")</script>' "$ROOM" > "$APP_COPY/public/ci.html"
 python3 - "$APP_COPY/capacitor.config.json" <<'PY'
 import json, sys
 p = sys.argv[1]; c = json.load(open(p))

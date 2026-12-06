@@ -26,9 +26,10 @@ sleep 14; shot 2-menu
 
 # 2) Join the bot's room through a deep link, as a player named Tester, with the in-app log on.
 bash tools/mobile-ci/host-bot.sh
+adb reverse tcp:7777 tcp:7777 # the app reaches the local relay as localhost:7777
 sleep 5
 # (attract=off: no menu reel behind the lobby; the emulator draws WebGL in software and is slow.)
-join() { adb shell am start -W -a android.intent.action.VIEW -d "'snipefight://join/$ROOM?autojoin=Tester&applog&attract=off&try=$1'" "$PKG"; }
+join() { adb shell am start -W -a android.intent.action.VIEW -d "'snipefight://join/$ROOM?autojoin=Tester&applog&attract=off&relay=ws://localhost:7777&try=$1'" "$PKG"; }
 join 1
 # The software-drawn emulator is slow enough that finding the host can time out: try once more.
 for _ in $(seq 1 12); do grep -q 'SNIPEFIGHT_APPLOG.*peers=1' "$OUT/android-logcat.txt" && break; sleep 5; done
