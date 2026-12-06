@@ -182,6 +182,7 @@ export class GameRenderer {
     this.light = isTouchDevice();
     this.pixelRatio = fixed ? 1 : Math.min(window.devicePixelRatio, this.light ? 1.5 : 2);
     this.renderer.setPixelRatio(this.pixelRatio);
+    this.rockets.viewH = () => this.renderer.domElement.height;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;

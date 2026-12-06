@@ -37,9 +37,9 @@ interface Fx {
  * dies it cools to red and burns away in holes (a noise dissolve, not a flat fade). Front faces only,
  * normal blending (solid, not additive glow), no depth test: it shows over cover.
  */
-function blastDomeMaterial() {
+function blastDomeMaterial(pix: number, toon: boolean) {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uFade: { value: 1 }, uFlash: { value: 1 }, uSeed: { value: Math.random() * 50 } },
+    uniforms: { uTime: { value: 0 }, uFade: { value: 1 }, uFlash: { value: 1 }, uSeed: { value: Math.random() * 50 }, uPix: { value: pix }, uToon: { value: toon ? 1 : 0 } },
     vertexShader: `
       varying vec3 vN; varying vec3 vV; varying vec3 vP;
       void main() {
@@ -50,7 +50,7 @@ function blastDomeMaterial() {
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: `
-      uniform float uTime; uniform float uFade; uniform float uFlash; uniform float uSeed;
+      uniform float uTime; uniform float uFade; uniform float uFlash; uniform float uSeed; uniform float uPix; uniform float uToon;
       varying vec3 vN; varying vec3 vV; varying vec3 vP;
       float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float noise(vec3 x) {
@@ -59,28 +59,71 @@ function blastDomeMaterial() {
                    mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
       }
       float fbm(vec3 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; } return v; }
+      // 4x4 ordered (Bayer) dither threshold, 0..1.
+      float bayer(vec2 c) {
+        int x = int(mod(c.x, 4.0)), y = int(mod(c.y, 4.0));
+        int m[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+        return (float(m[y * 4 + x]) + 0.5) / 16.0;
+      }
       void main() {
-        float facing = abs(dot(normalize(vN), normalize(vV)));
-        float h = clamp(vP.y, 0.0, 1.0);
-        // Flames rolling up and out: warp the lookup with a slower noise, scroll it upward.
-        vec3 q = vP * 2.4 + vec3(uSeed, -uTime * 1.9, uSeed * 0.7);
-        float w = fbm(q * 0.7 + vec3(0.0, -uTime * 0.6, 0.0));
+        bool retro = uPix > 0.5;
+        vec3 P = vP; vec3 N = normalize(vN); vec3 V = normalize(vV);
+        vec2 cell = gl_FragCoord.xy;
+        float t = uTime;
+        if (retro) {
+          // Chunky screen pixels: shade every fragment as the middle of its block (the surface there found
+          // from the screen-space slope), so each block is one flat colour, like an old arcade sprite.
+          cell = floor(gl_FragCoord.xy / uPix);
+          vec2 off = (cell + 0.5) * uPix - gl_FragCoord.xy;
+          P += dFdx(vP) * off.x + dFdy(vP) * off.y;
+          N = normalize(N + dFdx(vN) * off.x + dFdy(vN) * off.y);
+          t = floor(uTime * 12.0) / 12.0; // stepped, 12 frames a second
+        }
+        float facing = abs(dot(N, V));
+        float h = clamp(P.y, 0.0, 1.0);
+        vec3 q = P * 2.4 + vec3(uSeed, -t * 1.9, uSeed * 0.7);
+        float w = fbm(q * 0.7 + vec3(0.0, -t * 0.6, 0.0));
         float n = fbm(q + w * 1.6);
-        float cool = 1.0 - uFade; // 0 hot -> 1 burnt out
-        // Heat: hottest where it faces you and low down, licked by the noise; cools as it dies.
+        float cool = 1.0 - uFade;
         float heat = clamp(n * 1.25 + pow(facing, 1.6) * 0.42 - (1.0 - facing) * 0.25 - h * 0.15 - cool * 0.75, 0.0, 1.0);
-        vec3 col = mix(vec3(0.32, 0.03, 0.02), vec3(0.85, 0.10, 0.04), smoothstep(0.05, 0.35, heat));
-        col = mix(col, vec3(1.0, 0.45, 0.06), smoothstep(0.35, 0.6, heat));
-        col = mix(col, vec3(1.0, 0.85, 0.35), smoothstep(0.62, 0.85, heat));
-        col = mix(col, vec3(1.0, 0.98, 0.9), smoothstep(0.88, 1.0, heat));
-        // Dark soot licks in the cooler folds.
-        col *= mix(0.45, 1.0, smoothstep(0.22, 0.42, n + facing * 0.15));
-        col = mix(col, vec3(1.0, 0.95, 0.85), uFlash);
-        // Burns away in holes as it dies; the rim goes a touch thinner than the face.
-        float alive = n + 0.35 - cool * 1.25;
-        float a = smoothstep(0.0, 0.12, alive) * mix(0.82, 0.97, facing);
-        if (a < 0.01) discard;
-        gl_FragColor = vec4(col * 1.25, a);
+        vec3 col;
+        float a;
+        if (uToon > 0.5) {
+          // Cartoon blast (yusef 2026-12-06, mood: a big stylised game bomb, but red-orange fire): flat,
+          // hard-edged shells of colour, rings rushing out from the middle to a crisp bright rim, a
+          // slight wobble on the band edges so it is alive, then it burns away in hard-edged holes.
+          float wob = (noise(P * 4.0 + vec3(0.0, -t * 3.0, uSeed)) - 0.5) * 0.12;
+          float r = 1.0 - facing + wob; // 0 = middle of the dome as you see it, 1 = its rim
+          float rings = fract(r * 3.0 - t * 2.4);
+          float lv = r < 0.18 + 0.12 * uFlash ? 4.0 : r > 0.86 ? 3.0 : rings < 0.5 ? 2.0 : 1.0;
+          lv = max(lv - floor(cool * 3.2), 0.0); // cools a band at a time
+          col = lv < 1.0 ? vec3(0.55, 0.05, 0.05) : lv < 2.0 ? vec3(0.95, 0.16, 0.08) : lv < 3.0 ? vec3(1.0, 0.48, 0.1)
+              : lv < 4.0 ? vec3(1.0, 0.86, 0.3) : vec3(1.0, 0.98, 0.88);
+          if (uFlash > 0.35) col = vec3(1.0, 0.97, 0.9);
+          if (n + 0.4 - cool * 1.3 < 0.0) discard;
+          a = 1.0;
+        } else if (retro) {
+          // Five flat colours, banded with an ordered dither between them; no smooth gradients.
+          float d = bayer(cell) - 0.5;
+          float lv = floor(clamp(heat + d * 0.22 + uFlash, 0.0, 1.0) * 4.999);
+          col = lv < 1.0 ? vec3(0.42, 0.04, 0.05) : lv < 2.0 ? vec3(0.86, 0.12, 0.08) : lv < 3.0 ? vec3(1.0, 0.45, 0.08)
+              : lv < 4.0 ? vec3(1.0, 0.82, 0.22) : vec3(1.0, 0.98, 0.9);
+          // Burns away through the dither pattern; what is left stays fully solid.
+          if (n + 0.35 - cool * 1.25 < bayer(cell + 2.0) * 0.3) discard;
+          a = 1.0;
+        } else {
+          col = mix(vec3(0.32, 0.03, 0.02), vec3(0.85, 0.10, 0.04), smoothstep(0.05, 0.35, heat));
+          col = mix(col, vec3(1.0, 0.45, 0.06), smoothstep(0.35, 0.6, heat));
+          col = mix(col, vec3(1.0, 0.85, 0.35), smoothstep(0.62, 0.85, heat));
+          col = mix(col, vec3(1.0, 0.98, 0.9), smoothstep(0.88, 1.0, heat));
+          col *= mix(0.45, 1.0, smoothstep(0.22, 0.42, n + facing * 0.15));
+          col = mix(col, vec3(1.0, 0.95, 0.85), uFlash);
+          float alive = n + 0.35 - cool * 1.25;
+          a = smoothstep(0.0, 0.12, alive) * mix(0.82, 0.97, facing);
+          if (a < 0.01) discard;
+          col *= 1.25;
+        }
+        gl_FragColor = vec4(col, a);
       }`,
     transparent: true, depthWrite: false, depthTest: false, side: THREE.FrontSide, toneMapped: false,
   }) as THREE.ShaderMaterial & { opacity: number };
@@ -114,6 +157,8 @@ export class RocketFx {
 
   /** The shooter's colour (set by the scene): its floor line is theirs, not a red map hazard. */
   colorOf: (owner: number) => number = () => WARN;
+  /** The canvas height in device pixels (set by the scene): the retro dome's pixel size follows it. */
+  viewH: () => number = () => (typeof window === 'undefined' ? 1080 : window.innerHeight * (window.devicePixelRatio || 1));
 
   private add(r: Rocket): View {
     const group = new THREE.Group();
@@ -248,7 +293,12 @@ export class RocketFx {
     // dome of fire of exactly R that snaps out white-hot, rolls, cools and burns away, drawn over cover
     // (no depth test) so the whole kill volume reads. No floor rings, disc, streaks, dust or cracks under
     // it any more (yusef 2026-12-06: "remove the ground effect. it's a bit choppy").
-    const domeMat = blastDomeMaterial();
+    // Cartoon (default, yusef 2026-12-06 "more retro", like a stylised game bomb in red-orange): hard
+    // bands, bright rim. F2 'Launcher blast look' compares Pixel (chunky pixels, dithered 5 colour
+    // palette, 12 fps) and Smooth (rolling realistic fire).
+    const look = settings.blastLook ?? 'toon';
+    const pix = look === 'pixel' ? Math.max(2, Math.round(this.viewH() / 130)) : 0;
+    const domeMat = blastDomeMaterial(pix, look === 'toon');
     const dome = new THREE.Mesh(this.domeGeo, domeMat);
     dome.position.set(x, y, z); dome.renderOrder = 4; dome.frustumCulled = false;
     const domeLife = 1.5;
