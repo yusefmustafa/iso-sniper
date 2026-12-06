@@ -60,6 +60,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .streak-hud canvas { position: absolute; left: -16px; top: -16px; }
 .touchscreen .streak-hud span { font-size: 15px; }
 .touchscreen .streak-hud[data-tier='3'] span { font-size: 17px; }
+/* Readability mockups (yusef 2026-12-06 "hot streak is still hard to see"; dev toggle streakTagStyle, A = the rules above). */
+.streak-hud[data-style='b'] .st-win > span, .streak-hud[data-style='b'] .st-tv > span { background: rgba(8,10,16,0.84); box-shadow: inset 0 0 0 1.5px var(--c); border-radius: 4px; padding: 4px 9px 3px; }
+.streak-hud[data-style='b'] span, .streak-hud[data-style='b'][data-tier] span { text-shadow: 0 0 6px var(--c); }
+.streak-hud[data-style='c'] span, .streak-hud[data-style='c'][data-tier] span { font-size: calc(24px * var(--hs, 1)); text-shadow: 2px 0px 0 #000, -2px 0px 0 #000, 0px 2px 0 #000, 0px -2px 0 #000, 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 4px 0 rgba(0,0,0,0.55); }
+.streak-hud[data-style='c'][data-tier='2'] span { color: #4aa3ff; }
+.streak-hud[data-style='d'] span, .streak-hud[data-style='d'][data-tier] span { color: #fff; text-shadow: 2px 0px 0 var(--c), -2px 0px 0 var(--c), 0px 2px 0 var(--c), 0px -2px 0 var(--c), 2px 2px 0 var(--c), -2px 2px 0 var(--c), 2px -2px 0 var(--c), -2px -2px 0 var(--c), 0 3px 0 #000, 0 0 12px var(--c); }
+.streak-hud[data-style='d'][data-tier='3'] span { text-shadow: 2px 0px 0 #000, -2px 0px 0 #000, 0px 2px 0 #000, 0px -2px 0 #000, 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 0 10px #fff, 0 0 20px #fff; }
+.streak-hud[data-style='e'] .st-win > span, .streak-hud[data-style='e'] .st-tv > span { background: var(--c); border-radius: 3px; padding: 4px 10px 3px; box-shadow: inset 0 0 0 2px rgba(0,0,0,0.85), 0 0 14px var(--c); }
+.streak-hud[data-style='e'] span, .streak-hud[data-style='e'][data-tier] span { color: #0b0d12; text-shadow: none; }
+.streak-hud[data-style='e'][data-tier='2'] span { color: #fff; }
+.streak-hud[data-style='f'] .st-win > span, .streak-hud[data-style='f'] .st-tv > span { background: rgba(8,10,16,0.84); border-radius: 5px; padding: 4px 10px 3px; box-shadow: inset 0 0 0 2px var(--c), 0 0 12px var(--c); }
+.streak-hud[data-style='f'] span, .streak-hud[data-style='f'][data-tier] span { font-size: calc(26px * var(--hs, 1)); text-shadow: 2px 0px 0 #000, -2px 0px 0 #000, 0px 2px 0 #000, 0px -2px 0 #000, 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000; }
+.streak-hud[data-style='f'][data-tier='2'] span { color: #4aa3ff; }
+.touchscreen .streak-hud[data-style='c'] span, .touchscreen .streak-hud[data-style='c'][data-tier] span { font-size: 18px; }
+.touchscreen .streak-hud[data-style='f'] span, .touchscreen .streak-hud[data-style='f'][data-tier] span { font-size: 19px; }
 .streak-hud .st-win { position: relative; }
 .streak-hud { transition: opacity 0.35s ease, transform 0.35s ease; }
 .streak-hud.leaving { opacity: 0; transform: translateX(-50%) translateY(-8px); }
@@ -92,6 +107,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
   40% { opacity: 1; transform: translateX(var(--t2)); } 42% { opacity: 1; transform: translateX(calc(var(--t1) * -0.6)); } 44% { opacity: 0; transform: none; }
   71% { opacity: 1; transform: translateX(var(--t3)); } 73% { opacity: 1; transform: translateX(calc(var(--t2) * -0.7)); } 75% { opacity: 0; transform: none; } }
 .streak-hud[data-anim='off'] .st-tv { display: none; }
+/* Hard static (yusef 2026-12-06 "more aggressive and clear that it's a level up"): more, longer tears, and the tag slams in with a white flash. */
+.streak-hud[data-static='hard'] .st-win > span.tv { animation-name: st-tv-hide-hard; }
+.streak-hud[data-static='hard'] .st-win.reeling > span.tv { animation: st-reel-in 0.45s cubic-bezier(0.25, 1.35, 0.45, 1) both, st-tv-hide-hard 2s steps(1, end) both; }
+.streak-hud[data-static='hard'] .st-win.bump > span.tv { animation: st-bump 0.35s ease-out, st-tv-hide-hard 2s steps(1, end) both; }
+.streak-hud[data-static='hard'] .st-tv > span { animation-name: st-tv-row-hard; }
+.streak-hud[data-static='hard'] .st-win.slam { animation: st-slam 0.4s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+@keyframes st-slam { 0% { transform: scale(1.9); filter: brightness(3.5); } 35% { transform: scale(0.92); filter: brightness(1.8); } 100% { transform: none; filter: none; } }
+@keyframes st-tv-hide-hard { 0% { opacity: 0; } 20% { opacity: 1; } 34% { opacity: 0; } 40% { opacity: 1; } 58% { opacity: 0; } 63% { opacity: 1; } 80% { opacity: 0; } 84% { opacity: 1; } }
+@keyframes st-tv-row-hard {
+  0% { opacity: 1; transform: translateX(var(--t1)); } 2% { opacity: 1; transform: translateX(calc(var(--t2) * -1)); }
+  4% { opacity: 1; transform: translateX(var(--t3)); } 6% { opacity: 1; transform: translateX(calc(var(--t1) * -1.4)); }
+  8% { opacity: 1; transform: translateX(var(--t2)); } 10% { opacity: 1; transform: translateX(calc(var(--t3) * -0.8)); }
+  12% { opacity: 1; transform: translateX(calc(var(--t1) * 1.6)); } 14% { opacity: 1; transform: translateX(calc(var(--t2) * 0.6)); }
+  16% { opacity: 1; transform: translateX(calc(var(--t3) * -0.5)); } 18% { opacity: 1; transform: translateX(calc(var(--t1) * 0.3)); } 20% { opacity: 0; transform: none; }
+  34% { opacity: 1; transform: translateX(var(--t3)); } 36% { opacity: 1; transform: translateX(calc(var(--t1) * -1.2)); } 38% { opacity: 1; transform: translateX(var(--t2)); } 40% { opacity: 0; transform: none; }
+  58% { opacity: 1; transform: translateX(calc(var(--t2) * -1)); } 60% { opacity: 1; transform: translateX(var(--t3)); } 63% { opacity: 0; transform: none; }
+  80% { opacity: 1; transform: translateX(var(--t1)); } 82% { opacity: 1; transform: translateX(calc(var(--t3) * -0.6)); } 84% { opacity: 0; transform: none; } }
 /* Rising arrows: chevrons keep floating up out of the tag. */
 .streak-hud .st-chev-rise { bottom: 70%; width: calc(14px * var(--hs, 1)); height: calc(9px * var(--hs, 1)); margin-left: -7px; animation: st-rise 0.9s ease-out both; }
 @keyframes st-rise { 0% { transform: translateY(6px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-30px); opacity: 0; } }
