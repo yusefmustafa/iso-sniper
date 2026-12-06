@@ -57,7 +57,8 @@ describe('highlights', () => {
 
 describe('recorder', () => {
   test('rebuilds any moment of a bot match exactly, and finds the kills', () => {
-    const rules: MatchRules = { mode: 'blitz', hp: 3, minutes: 1, map: 'yard' };
+    // One game (wins: 1): bots aim with Math.random, so a first-to-3 series with boss fights (the clock stops) could outlast the 10 min cap now and then.
+    const rules: MatchRules = { mode: 'blitz', hp: 3, minutes: 1, map: 'yard', wins: 1 };
     const cfg = { ...config };
     const live = createGame({ seed: 7, players: 3, rules }, cfg);
     const rec = new MatchRecorder(7, 3, rules, cfg);
