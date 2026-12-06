@@ -125,6 +125,8 @@ export interface Settings {
   /** Dev (look only): how the Amped Up! / In the Static! / Storm Surging! tag over a hot player's head levels up. */
   streakTagAnim: 'reel' | 'arrows' | 'rocket' | 'rank' | 'off';
   tripwireSnap: 'snap' | 'stay';
+  /** Game rule (dev test 2026-12-06): which way a Ricochet shot leaves a wall (Config.ricochetRule). */
+  ricochetRule: 'mirror' | 'screen' | 'right' | 'straight' | 'snap45' | 'bend';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
   badgeShape: 'circle' | 'shapes'; // yusef 2026-12-05: every power-up badge a circle, like the pad
@@ -163,7 +165,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', padLockRule: 'flick', padAimStyle: 'speed', padAimSpeed: '180', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
+  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -481,6 +483,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'tripwireSnap', label: 'Tripwire after a catch', dev: true,
     hint: 'Game rule. Snaps: the wire breaks once it catches someone. Stays: it stays up and can catch others (each player once).',
     options: [{ value: 'snap', label: 'Snaps' }, { value: 'stay', label: 'Stays' }],
+  },
+  {
+    key: 'ricochetRule', label: 'Ricochet bounce', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). Which way a Ricochet shot leaves a wall. Screen mirror (default): angle in = angle out as you see it on screen. Mirror: angle in = angle out on the floor, the first one (the tilted camera makes it look lopsided: a 45° hit looks like 60° in, 30° out). Right angle: always a 90° turn, away from the wall. Straight off: always straight out from the wall, whatever the angle in. Snap 45°: the mirror rounded to the nearest of 8 directions. Bend to enemy: the mirror, bent up to 15° onto an enemy in clear sight.',
+    options: [{ value: 'mirror', label: 'Mirror' }, { value: 'screen', label: 'Screen mirror' }, { value: 'right', label: 'Right angle' }, { value: 'straight', label: 'Straight off' }, { value: 'snap45', label: 'Snap 45°' }, { value: 'bend', label: 'Bend to enemy' }],
   },
   {
     key: 'hotStreak', label: 'Hot streak', dev: true,

@@ -134,6 +134,12 @@ export const config = {
   rocketShoveCredit: 2, // seconds after a throw in which a map death (a train, the laser, traffic...) is the thrower's kill
   ricochetShots: 3, // Ricochet: this many rifle shots bounce off walls and cover (angle in = angle out)...
   ricochetBounces: 2, // ...each up to this many times (1 until 2026-12-02, yusef)
+  // How a Ricochet shot leaves a wall (2026-12-06 test, F2 'Ricochet bounce'; yusef asked if it should be 90 degrees).
+  // 0 mirror (angle in = angle out on the floor), 1 mirror as seen on screen (the 35 deg camera squashes the floor,
+  // so a floor mirror looks lopsided on screen), 2 right angle (always a 90 deg turn), 3 straight off the wall (along
+  // its normal), 4 mirror snapped to the nearest 45 deg (8 directions), 5 mirror that bends onto an enemy within ricochetBendDeg.
+  ricochetRule: 1, // screen mirror on dev since 2026-12-06 (was 0, mirror)
+  ricochetBendDeg: 15, // rule 5: how far (degrees) a bounce bends to find an enemy
   tripwireShots: 1, // Tripwire: this many rifle shots string a wire
   shieldHits: 1, // Shield: the bubble absorbs this many hits, then breaks
   shieldRadius: 1, // Shield: the bubble is the target while it's up. Shots, beams, wires, blasts and lightning that reach it break it, body hit or not (yusef 2026-12-05). Drawn 1.05 m round the hips, about 0.95-1.05 m wide where shots fly
