@@ -5,7 +5,7 @@ import { config } from '../src/config';
 const windup = config.railWindupTime;
 beforeAll(() => { config.railWindupTime = 0; });
 afterAll(() => { config.railWindupTime = windup; });
-import { aimThrough, createGame, fpsScoped, secToTicks, step } from '../src/sim/sim';
+import { aimThrough, bounceDir, createGame, fpsScoped, secToTicks, step } from '../src/sim/sim';
 import { createSandbox, resetSandbox } from '../src/sim/sandbox';
 import { grant, MATCH_SPAWN_KINDS, phaseTarget, pickSpawnKind, PRACTICE_PADS } from '../src/sim/powerups';
 import { cloneState, hashState } from '../src/net/snapshot';
@@ -361,6 +361,10 @@ type Shot = Extract<SimEvent, { type: 'shot' }>;
 const shotIn = (ev: SimEvent[]) => ev.find((e) => e.type === 'shot') as Shot | undefined;
 
 describe('ricochet', () => {
+  // These shots are built for the floor mirror (Config.ricochetRule 0); dev's default is the screen mirror.
+  let rule = 0;
+  beforeAll(() => { rule = config.ricochetRule; config.ricochetRule = 0; });
+  afterAll(() => { config.ricochetRule = rule; });
   // Player 1 sits at (5, 0); its mirror image across the top wall (z = -12.5) is (5, -25).
   // Aimed at the image, a bounce off that wall comes back down onto them.
   const bankShot = (g: GameState) => run(g, 1, () => cmd({ aim: aimThrough(-5, 0, 5, -25), ads: true, fire: true }));
@@ -410,6 +414,40 @@ describe('ricochet', () => {
     const straight = shotIn(run(g2, 1, () => cmd({ aim: aimThrough(-5, 0, 5, 0), ads: true, fire: true })))!;
     expect(straight.hit).toBe(1);
     expect(straight.bounce).toBeUndefined();
+  });
+
+  it('bounce rules (F2 Ricochet bounce) leave the wall the way they say', () => {
+    const g = duel();
+    const c = (r: number) => ({ ...config, ricochetRule: r });
+    const S = Math.SQRT1_2;
+    // A 45 deg shot into a wall facing -z (normal (0, -1)): going (S, S).
+    const dir = (r: number, dx = S, dz = S) => bounceDir(g, 0, 0, 12.5, dx, dz, 0, -1, 30, c(r));
+    const near = (a: [number, number], b: [number, number]) => { expect(a[0]).toBeCloseTo(b[0], 6); expect(a[1]).toBeCloseTo(b[1], 6); };
+    near(dir(0), [S, -S]); // floor mirror
+    near(dir(2), [S, -S]); // a right angle is the mirror at 45 deg...
+    const sh = dir(2, Math.cos(0.3), Math.sin(0.3)); // ...but not at a shallow hit: still 90 deg off the way in
+    expect(sh[0] * Math.cos(0.3) + sh[1] * Math.sin(0.3)).toBeCloseTo(0, 6);
+    expect(sh[1]).toBeLessThan(0);
+    near(dir(3), [0, -1]); // straight off the wall
+    const snap = dir(4, Math.cos(0.3), Math.sin(0.3)); // the mirror is ~17 deg off the wall: snapped to one of the 8 directions, away from the wall
+    expect(snap[1]).toBeLessThan(0);
+    expect([1, Math.SQRT1_2].some((v) => Math.abs(Math.abs(snap[0]) - v) < 1e-9)).toBe(true);
+    // Screen mirror: on screen ((x - z), (x + z) sin 35) the angle in equals the angle out.
+    const scr = (x: number, z: number) => [x - z, (x + z) * Math.sin(35 * Math.PI / 180)];
+    for (const a of [0.2, 0.6, 1.0, 1.3]) {
+      const d: [number, number] = [Math.cos(a), Math.sin(a)];
+      const o = dir(1, d[0], d[1]);
+      expect(o[1]).toBeLessThan(0); // leaves the wall
+      const w = scr(1, 0), i = scr(d[0], d[1]), r = scr(o[0], o[1]);
+      const ang = (u: number[], v: number[]) => Math.acos((u[0] * v[0] + u[1] * v[1]) / Math.hypot(u[0], u[1]) / Math.hypot(v[0], v[1]));
+      expect(ang(i, w)).toBeCloseTo(ang(r, w), 6);
+    }
+    // Bend: an enemy 10 deg off the mirror line in clear sight pulls it onto them; one 30 deg off doesn't.
+    g.arena = { ...g.arena, boxes: [] };
+    const m = [S, -S];
+    const put = (deg: number) => { const a = Math.atan2(m[1], m[0]) + deg * Math.PI / 180; g.players[1].x = 6 * Math.cos(a); g.players[1].z = 12.5 + 6 * Math.sin(a); };
+    put(10); const b1 = dir(5); expect(b1[0] * m[0] + b1[1] * m[1]).toBeCloseTo(Math.cos(10 * Math.PI / 180), 6);
+    put(30); near(dir(5), [S, -S]);
   });
 
   it('waits while the launcher is out', () => {

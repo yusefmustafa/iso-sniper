@@ -1194,15 +1194,85 @@ export function shotPath(state: GameState, shooter: number, ox: number, oz: numb
     const w = rayHitWorld(arena, x, z, ddx, ddz, range);
     const left = range - w.dist;
     if ((w.nx === 0 && w.nz === 0) || left <= 0.05) break;
-    // Reflect: d' = d - 2 (d . n) n. Start a hair off the wall so the new line doesn't hit it again.
-    const k = 2 * (ddx * w.nx + ddz * w.nz);
-    const rx = ddx - k * w.nx, rz = ddz - k * w.nz;
+    // Leave the wall by the bounce rule (Config.ricochetRule; mirror by default). Start a hair off the
+    // wall so the new line doesn't hit it again.
     const bx = x + ddx * w.dist, bz = z + ddz * w.dist;
+    const [rx, rz] = bounceDir(state, shooter, bx, bz, ddx, ddz, w.nx, w.nz, left, cfg);
     bounces.push({ x: bx, z: bz });
     start += w.dist;
     x = bx + w.nx * 0.01; z = bz + w.nz * 0.01; ddx = rx; ddz = rz;
   }
   return { hits, end, bounce: bounces[0] as { x: number; z: number } | undefined, bounces };
+}
+
+// The live camera looks down 35 deg, turned 45 deg (camTune LIVE_PITCH): a floor direction (x, z) is
+// drawn on screen as (x - z, (x + z) * sin 35) / sqrt 2. Constants, so every peer gets the same bits.
+const SCREEN_SQUASH = 0.573576436351046; // sin 35 deg
+
+/**
+ * Which way a Ricochet shot leaves a wall it hit going (dx, dz), the wall's outward normal (nx, nz)
+ * (always one of the four axes). Unit vector. See Config.ricochetRule.
+ */
+export function bounceDir(state: GameState, shooter: number, bx: number, bz: number, dx: number, dz: number, nx: number, nz: number, range: number, cfg: Config): [number, number] {
+  const rule = Math.round(cfg.ricochetRule);
+  const dn = dx * nx + dz * nz; // < 0: coming into the wall
+  const mx = dx - 2 * dn * nx, mz = dz - 2 * dn * nz; // the floor mirror
+  const tx = -nz, tz = nx; // along the wall
+  const along = dx * tx + dz * tz; // how much of the shot runs along the wall (sign = which way)
+  if (rule === 1) {
+    // Mirror as seen on screen: squash both into screen space, mirror across the wall's drawn line, unsquash.
+    const sx = (dx - dz), sy = (dx + dz) * SCREEN_SQUASH; // incoming, on screen (the 1 / sqrt 2 cancels out)
+    const wx = (tx - tz), wy = (tx + tz) * SCREEN_SQUASH; // the wall's line, on screen
+    const wl = wx * wx + wy * wy;
+    const k = 2 * (sx * wx + sy * wy) / wl;
+    const ox = k * wx - sx, oy = k * wy - sy; // reflected on screen
+    // Back to the floor: x - z = ox, x + z = oy / squash.
+    const p = oy / SCREEN_SQUASH;
+    const fx = (ox + p) / 2, fz = (p - ox) / 2;
+    const l = dhypot(fx, fz) || 1;
+    return [fx / l, fz / l];
+  }
+  if (rule === 2) {
+    // A right angle: turn 90 deg away from the wall, toward the way the shot was sliding along it.
+    const sgn = along >= 0 ? 1 : -1;
+    // The two perpendiculars of (dx, dz): (-dz, dx) and (dz, -dx). Take the one leaving the wall...
+    let px = -dz, pz = dx;
+    if (px * nx + pz * nz < 0) { px = dz; pz = -dx; }
+    // ...unless the shot hit dead on (no slide): then go along the wall in the slide's direction.
+    if (px * nx + pz * nz < 1e-6) { px = tx * sgn; pz = tz * sgn; }
+    return [px, pz];
+  }
+  if (rule === 3) return [nx, nz]; // straight back off the wall
+  if (rule === 4) {
+    // Mirror snapped to the nearest of 8 floor directions (on screen: the axes and the diagonals).
+    const H = 0.7071067811865476;
+    const dirs: [number, number][] = [[1, 0], [H, H], [0, 1], [-H, H], [-1, 0], [-H, -H], [0, -1], [H, -H]];
+    let best = dirs[0], bd = -2;
+    for (const d of dirs) {
+      if (d[0] * nx + d[1] * nz <= 1e-6) continue; // never back into (or along) the wall
+      const c = d[0] * mx + d[1] * mz;
+      if (c > bd + 1e-9) { bd = c; best = d; }
+    }
+    return best;
+  }
+  if (rule === 5) {
+    // Mirror, bent onto the enemy closest to its line if one is within ricochetBendDeg and in clear sight.
+    const minCos = dcos(cfg.ricochetBendDeg * Math.PI / 180);
+    let best: [number, number] = [mx, mz], bc = minCos;
+    for (const o of state.players) {
+      if (o.id === shooter || o.hp <= 0 || allies(state, shooter, o.id)) continue;
+      const ex = o.x - bx, ez = o.z - bz, d = dhypot(ex, ez);
+      if (d < 0.3 || d > range) continue;
+      const ux = ex / d, uz = ez / d;
+      if (ux * nx + uz * nz <= 0.02) continue; // behind the wall's face
+      const c = ux * mx + uz * mz;
+      if (c <= bc) continue;
+      if (rayToWorld(state.arena, bx + nx * 0.01, bz + nz * 0.01, ux, uz, d) < d - 0.5) continue; // cover in the way
+      bc = c; best = [ux, uz];
+    }
+    return best;
+  }
+  return [mx, mz];
 }
 
 /** The straight pieces of a shot's path: muzzle -> each bounce -> where it stopped. */
