@@ -30,9 +30,22 @@ export class InputManager {
     if (!this.pads.has(gp.index)) this.pads.set(gp.index, new Gamepad(gp.index, gp.id));
   }
 
+  private dropPad(index: number) {
+    const pad = this.pads.get(index);
+    if (!pad) return;
+    this.pads.delete(index);
+    if (this.active === pad) this.active = this.pads.values().next().value ?? this.kbm;
+  }
+
   get devices(): InputDevice[] {
     // Some browsers only fire gamepadconnected after a press; poll as a fallback.
-    for (const gp of navigator.getGamepads?.() ?? []) if (gp) this.addPad(gp);
+    // A handheld can show up as two pads: its real controller (standard mapping) and a second, raw copy of it with
+    // the axes in another order (ROG Ally in Edge, yusef 2026-12-06: pushing left/right switched to the raw copy,
+    // whose axis 0 isn't the left stick, so the player couldn't run sideways). When any pad has the standard
+    // mapping, the others are left out.
+    const gps = [...(navigator.getGamepads?.() ?? [])].filter((g): g is globalThis.Gamepad => !!g);
+    const std = gps.some((g) => g.mapping === 'standard');
+    for (const gp of gps) if (!std || gp.mapping === 'standard') this.addPad(gp); else this.dropPad(gp.index);
     return [this.kbm, ...this.extra, ...this.pads.values()];
   }
 

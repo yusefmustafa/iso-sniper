@@ -314,7 +314,7 @@ body.playing.results-up #game { cursor: default; }
   border-left: 6px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
 .controls tr.clip-on .play { opacity: 1; color: var(--red); }
 .controls .clip-tip { margin-top: 10px; }
-.controls .clip { position: absolute; left: 12px; right: 12px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; z-index: 3;
+.controls .clip { position: absolute; top: 0; left: 12px; right: 12px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; z-index: 3;
   background: #111112; border: 1px solid rgba(232,32,42,0.55); box-shadow: 0 10px 30px rgba(0,0,0,0.6);
   opacity: 0; visibility: hidden; transform: scale(0.97); transition: opacity 0.12s, transform 0.12s, visibility 0s 0.12s; pointer-events: none; }
 .controls .clip.show { opacity: 1; visibility: visible; transform: none; transition: opacity 0.12s, transform 0.12s; }
@@ -1624,3 +1624,39 @@ body.touchscreen .boss-banner .bb-sub { font-size: 12px; }
 .score .series-wins i.on { background: var(--c); opacity: 1; box-shadow: 0 0 calc(5px * var(--hs)) var(--c); }
 .score.many .series-wins { gap: calc(2px * var(--hs)); }
 .score.many .series-wins i { width: calc(7px * var(--hs)); height: calc(7px * var(--hs)); border-width: calc(1.5px * var(--hs)); }
+
+/* Between Blitz games: the game's result and stats beside the map vote, one screen (yusef 2026-12-06). */
+.results .card.vote-card.between { width: min(1180px, 100%); }
+.vote-cols { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 22px; align-items: start; }
+.vote-result h1 { margin: 6px 0 2px; font-size: 32px; line-height: 1.05; color: var(--c); }
+.vote-result .final { font-size: 40px; margin: 4px 0 8px; text-align: left; }
+.vote-pick .vote-head { margin-bottom: 10px; align-items: center; }
+.vote-pick .vote-title { flex: 1; margin: 0; font-size: 28px; letter-spacing: 0.06em; color: var(--ink); font-weight: 400; }
+.vote-pick .vote-time { flex-direction: row; gap: 10px; align-items: baseline; }
+.vote-pick .vote-time b { font-size: 36px; }
+.vote-card.between .vote-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.vote-card.between .vote-tile .nm { font-size: 17px; }
+.results .vote-stats { margin-top: 10px; }
+.results .vote-stats th { padding: 4px 4px; font-size: 11px; text-align: right; }
+.results .vote-stats td { width: auto; padding: 7px 4px; font-size: 15px; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+.results .vote-stats td.who { text-align: left; color: var(--c); font-weight: 700; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.results .vote-stats td.who small { color: var(--quiet); font-weight: 400; }
+.results .vote-stats .pips { display: inline-flex; gap: 3px; }
+.results .vote-stats .pips i { width: 9px; height: 9px; border-radius: 0; transform: rotate(45deg); background: rgba(255,255,255,0.15); }
+.results .vote-stats .pips i.on { background: var(--c); }
+@media (max-width: 820px) {
+  .vote-cols { grid-template-columns: 1fr; gap: 12px; }
+}
+@media (max-height: 500px) {
+  .vote-cols { grid-template-columns: minmax(200px, 270px) 1fr; gap: 12px; }
+  .vote-result h1 { font-size: 22px; }
+  .vote-result .final { font-size: 26px; margin: 2px 0 4px; }
+  .results .vote-stats td { padding: 4px 3px; font-size: 13px; }
+  .results .vote-stats td.who { max-width: 80px; }
+  .vote-pick .vote-title { font-size: 20px; }
+  .vote-pick .vote-time b { font-size: 26px; }
+  .vote-card.between .vote-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 5px; }
+  .vote-card.between .vote-tile .nm { font-size: 13px; }
+}
+.results .vote-stats tr { display: table-row !important; } /* the phone rule that trims result tables doesn't apply here */
+body.vote-up .hud > .score { visibility: hidden; } /* the vote card has the series score */
