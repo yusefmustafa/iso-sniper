@@ -65,6 +65,8 @@ jobs:
         run: |
           if [ "$FLAVOR" = prod ]; then npm run build:app; else npm run build:app:dev; fi
           npx cap sync android
+          # CI only: let the app reach the test relay on the runner over plain ws:// (10.0.2.2:7777).
+          node -e "const f='android/app/src/main/assets/capacitor.config.json';const c=require('./'+f);c.android={...c.android,allowMixedContent:true};require('fs').writeFileSync(f,JSON.stringify(c))"
       - name: Build the APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon --stacktrace
