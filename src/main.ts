@@ -8,7 +8,8 @@ import { InputManager } from './input/manager';
 import { isTouchDevice, TouchControls } from './input/touch';
 import { touchAssist } from './input/assist';
 import { FpsAim } from './input/fpsAim';
-import { Gamepad } from './input/gamepad';
+import { Gamepad, padAim, padScreen } from './input/gamepad';
+import { aimSens } from './input/sensitivity';
 import { MenuNav, type Layer } from './input/menuNav';
 import { FpsTouch, ScopeHud } from './render/scope';
 import { BRUSH_SEE, concealed, PRACTICE_MAPS, MAPS, rayToWorld, resolveCircle } from './sim/arena';
@@ -235,7 +236,7 @@ const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
 const devFireAims: number[] = [];
 /** Dev builds: every practice shot of yours (tick, aimed, aim) for the stress tools (tools/touch-sprint-aim-stress.cjs). */
 const devShots: { tick: number; aimed: boolean; aim: number; t: number; lockErr: number | null }[] = [];
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, shots: devShots, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), tutorialNext: () => tutorial?.skipStep(), touch, kbm, get tutorial() { return tutorial; },
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, shots: devShots, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), tutorialNext: () => tutorial?.skipStep(), touch, kbm, get tutorial() { return tutorial; }, get tw() { return tutorialWorld; }, get input() { return input; }, settings, setSens: (v: number) => { settings.aimSensitivity = aimSens.value = v; },
   /** tools/render-perf.cjs: add practice bots (spread round the arena) for render measurements. */
   spawnBots: (n: number) => { for (let i = 0; i < n; i++) { const sp = state.arena.spawns[(i + 1) % state.arena.spawns.length]; aimPoint = { x: sp.x, z: sp.z }; spawnTarget(true); } },
   /** tools/map-thumbs.cjs: the map with nobody on it, the camera on its middle. */
@@ -619,6 +620,7 @@ lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   // pop-up targets are lockable too, for touch and controllers alike, and so is the Lab's mutant.
   const always = touchHip && settings.touchLock === 'always';
   lockHook.lock.trail = LOCK_TRAIL[settings.touchLockTrail] ?? 0;
+  lockHook.lock.padRule = settings.padLockRule;
   for (const t of state.sandbox?.targets ?? []) players.push({ x: targetX(t, state.tick), z: t.z, alive: t.down === 0, minor: true });
   // The Lab's mutant, once it's out: a full target (it can be shot down, and it's the biggest threat around).
   if (state.beast) players.push({ x: state.beast.x, z: state.beast.z, alive: state.beast.phase === 2 });
@@ -630,18 +632,34 @@ lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
 /** Touch AIM: screen px the laser's aim point moves per px of thumb, by F2 "Touch Aim speed". */
 const TOUCH_AIM_GAIN: Record<string, number> = { slow: 0.8, medium: 1.3, fast: 1.8, faster: 2.4, fastest: 3.2 };
 
+/**
+ * A stick direction on screen (x right, y up) to a world aim. The camera is tilted, so aim at the ground point
+ * that is that way on screen from the player, as the mouse would. Touch sticks and (since 2026-12-06) controller
+ * sticks: the controller used a flat turn and aimed up to ~27 degrees off what it pointed at on screen.
+ */
+function aimFromScreen(pos: { x: number; z: number }, sx: number, sy: number): number | null {
+  const c = renderer.worldToScreen(pos.x, 0, pos.z);
+  const R = 400;
+  const p = renderer.screenToWorld(c.x + sx * R, c.y - sy * R);
+  if (!p) return null;
+  const dx = p.x - pos.x, dz = p.z - pos.z;
+  return dx * dx + dz * dz > 0.01 ? aimThrough(pos.x, pos.z, p.x, p.z) : null;
+}
+// Controller sticks (2026-12-06): the same idea, but both ends on the rifle-height plane the picking ray lands on
+// (aimFromScreen puts the player at floor height, which bends short pushes), and a plain bearing so the lock and
+// the free aim agree on what "that way" is.
+padScreen.fn = (pos, sx, sy) => {
+  if (fpsAim.active) return null;
+  const c = renderer.worldToScreen(pos.x, AIM_HEIGHT, pos.z);
+  const p = renderer.screenToWorld(c.x + sx * 400, c.y - sy * 400);
+  if (!p) return null;
+  const dx = p.x - pos.x, dz = p.z - pos.z;
+  return dx * dx + dz * dz > 0.01 ? Math.atan2(dz, dx) : null;
+};
+
 if (touch) {
   touch.onMenu = () => { menuOpen = true; };
-  // The stick gives a direction on screen. The camera is tilted, so aim at the ground point
-  // that is that way on screen from the player, as the mouse would.
-  touch.aimFromScreen = (pos, sx, sy) => {
-    const c = renderer.worldToScreen(pos.x, 0, pos.z);
-    const R = 400;
-    const p = renderer.screenToWorld(c.x + sx * R, c.y - sy * R);
-    if (!p) return null;
-    const dx = p.x - pos.x, dz = p.z - pos.z;
-    return dx * dx + dz * dz > 0.01 ? aimThrough(pos.x, pos.z, p.x, p.z) : null;
-  };
+  touch.aimFromScreen = aimFromScreen;
   // AIM starts the laser on the hipfire crosshair. F2 "Touch Aim starts: In hip spread" starts it at a
   // random spot where a hip shot could land instead.
   touch.aimStartOffset = (pos) => {
@@ -1612,6 +1630,8 @@ function aimDistance(me: PlayerState, cmd: Command, s: GameState): number {
 }
 
 function tick() {
+  // Controller Aim feel (F2, input/gamepad.ts padAim).
+  padAim.style = settings.padAimStyle; padAim.speed = +settings.padAimSpeed || 180; padAim.curve = +settings.padAimCurve || 2;
   if (mode === 'online' && session) {
     const me = session.state.players[session.local];
     kbm.aimAtFloor = me.grenadeShots > 0;

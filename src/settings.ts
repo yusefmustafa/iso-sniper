@@ -76,6 +76,14 @@ export interface Settings {
   touchLock: 'always' | 'point';
   /** Dev: how far the always-on touch hip lock trails a moving target (yusef 2026-12-04: touch hip fire was more accurate than a mouse). */
   touchLockTrail: 'off' | 'light' | 'normal' | 'strong';
+  /** Dev: controller hip lock rule (input/lockOn.ts). 'flick': nearest the stick wins (2026-12-06). 'old': the rule before. */
+  padLockRule: 'flick' | 'old';
+  /** Dev: controller Aim. 'speed': the stick turns the laser at a speed (2026-12-06). 'point': the laser points where the stick does (the old way). */
+  padAimStyle: 'speed' | 'point';
+  /** Dev: controller Aim turn speed at a full push, degrees a second at 100% sensitivity. */
+  padAimSpeed: '120' | '150' | '180' | '240' | '300';
+  /** Dev: controller Aim response curve power (1 = straight line, higher = finer near the middle). */
+  padAimCurve: '1' | '1.5' | '2' | '3';
   /** Touch controls only: while aiming, the laser is pulled a little toward a player it nearly covers. */
   laserAssist: 'on' | 'off';
   touchAimFrom: 'crosshair' | 'spread';
@@ -153,7 +161,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', padLockRule: 'flick', padAimStyle: 'speed', padAimSpeed: '180', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -339,6 +347,26 @@ const choices: Choice<keyof Settings>[] = [
     key: 'touchLockTrail', label: 'Touch lock trail', dev: true,
     hint: 'Phones and tablets, hip fire with the always-on lock. The lock chases a moving target instead of sitting dead on them, so shots at someone running across you can land behind them, like a mouse player who doesn\'t lead. Standing targets are unchanged. Behind a walking target by about: Light 0.25 m, Normal 0.4 m (default), Strong 0.6 m; double that at a sprint. Off: dead centre every frame (the old way).',
     options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
+  },
+  {
+    key: 'padLockRule', label: 'Pad lock rule', dev: true,
+    hint: 'Controller hip fire. Flick (default): whoever is nearest the way you push the right stick, by angle from you, gets the lock; a small tilt toward someone else moves it once they are clearly nearer the stick than your current target. Old: grab within 30 degrees, switch only when 12 degrees nearer (the rule before 2026-12-06).',
+    options: [{ value: 'flick', label: 'Flick' }, { value: 'old', label: 'Old' }],
+  },
+  {
+    key: 'padAimStyle', label: 'Pad Aim style', dev: true,
+    hint: 'Controller Aim (LT). Speed (default): the laser starts on your hip aim and the right stick turns it, slow for a small push and fast for a full one; let go and it holds dead still. Point: the laser points where the stick points (the old way; the first push jumps it to your thumb).',
+    options: [{ value: 'speed', label: 'Speed' }, { value: 'point', label: 'Point' }],
+  },
+  {
+    key: 'padAimSpeed', label: 'Pad Aim speed', dev: true,
+    hint: 'Controller Aim with Speed style: degrees a second the laser turns at a full push, at 100% sensitivity (the Settings slider scales it). A walking target 12 m away needs about 22, sprinting about 45.',
+    options: [{ value: '120', label: '120' }, { value: '150', label: '150' }, { value: '180', label: '180' }, { value: '240', label: '240' }, { value: '300', label: '300' }],
+  },
+  {
+    key: 'padAimCurve', label: 'Pad Aim curve', dev: true,
+    hint: 'Controller Aim with Speed style: how the turn speed grows with the push. Straight: half push = half speed. Curve (default): half push = a quarter speed, fine near the middle and fast at the edge. Strong: half push = an eighth.',
+    options: [{ value: '1', label: 'Straight' }, { value: '1.5', label: 'Soft' }, { value: '2', label: 'Curve' }, { value: '3', label: 'Strong' }],
   },
   {
     key: 'cameraView', label: 'Camera view', dev: true,

@@ -68,13 +68,43 @@ describe('lock-on', () => {
     l.update(0, me, bearing(me, a), [me, a, b]);
     let switches = 0, last = l.target;
     for (let k = 0; k < 400; k++) {
-      const wobble = Math.sin(k / 7) * 6 * DEG; // thumb wobbling around the middle between them
+      // Thumb trembling right between them. (2026-12-06: was 6°; a 6° tilt toward someone is now a deliberate
+      // switch, yusef: "flicking the right stick should 100% know which one you want".)
+      const wobble = Math.sin(k / 7) * 1.8 * DEG;
       l.update(0, me, wobble, [me, a, b]);
       if (l.target !== last) { switches++; last = l.target; }
     }
     expect(switches).toBe(0);
     l.update(0, me, bearing(me, b) + 2 * DEG, [me, a, b]);
     expect(l.target).toBe(2);
+  });
+
+  it('flick rule (2026-12-06): from a lock, the target nearest the stick wins, even 8° apart', () => {
+    const me = P(0, 0);
+    const ts = [-8, 0, 8].map((d) => P(Math.cos(d * DEG) * 14, Math.sin(d * DEG) * 14));
+    const all = [me, ...ts];
+    for (let from = 1; from <= 3; from++) for (let to = 1; to <= 3; to++) for (const err of [-2.5, 0, 2.5]) {
+      const l = new LockOn();
+      l.update(0, me, bearing(me, all[from]), all);
+      expect(l.target).toBe(from);
+      l.update(0, me, bearing(me, all[to]) + err * DEG, all);
+      expect(l.target).toBe(to);
+    }
+  });
+
+  it('flick rule: a target behind you gets the lock when you point at it', () => {
+    const me = P(0, 0), a = P(10, 0), b = P(-6, 1), l = new LockOn();
+    l.update(0, me, 0, [me, a, b]);
+    l.update(0, me, bearing(me, b) - 10 * DEG, [me, a, b]);
+    expect(l.target).toBe(2);
+  });
+
+  it('old rule (F2) still there: needs 12° more to switch', () => {
+    const me = P(0, 0), a = P(10, -0.7), b = P(10, 0.7), l = new LockOn(); // 8° apart
+    l.padRule = 'old';
+    l.update(0, me, bearing(me, a), [me, a, b]);
+    l.update(0, me, bearing(me, b), [me, a, b]);
+    expect(l.target).toBe(1);
   });
 
   it('a tap with no stick keeps shooting at the locked player', () => {
