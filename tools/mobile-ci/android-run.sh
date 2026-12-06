@@ -6,7 +6,11 @@ set -uo pipefail
 : "${ROOM:?}" "${OUT:?}"
 APK=android/app/build/outputs/apk/debug/app-debug.apk
 PKG=com.snipefight.app
-shot() { adb exec-out screencap -p > "$OUT/android-$1.png"; echo "screenshot $1"; }
+# The emulator draws WebGL in software, so it is slow; keep "isn't responding" dialogs (usually the
+# launcher behind the game) off the screenshots.
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell settings put global anr_show_background 0 || true
+shot() { adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; sleep 1; adb exec-out screencap -p > "$OUT/android-$1.png"; echo "screenshot $1"; }
 
 adb install -r "$APK"
 adb logcat -c

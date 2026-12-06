@@ -22,6 +22,8 @@ const config: CapacitorConfig = {
     webContentsDebuggingEnabled: true,
   },
   plugins: {
+    // Full screen: no status bar, and on iOS the home indicator fades out.
+    SystemBars: { hidden: true, style: 'DARK' },
     SplashScreen: { launchShowDuration: 600, backgroundColor: '#0d0d0e', showSpinner: false },
   },
 };

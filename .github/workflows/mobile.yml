@@ -87,6 +87,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_7
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash tools/mobile-ci/android-run.sh
@@ -116,9 +118,10 @@ jobs:
           xcrun simctl list runtimes
       - name: Build for the simulator (no signing)
         run: |
+          set -o pipefail
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build | tail -40
+            -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error:|warning: .*App/|BUILD (SUCCEEDED|FAILED)' | head -60
           test -d build/ios/Build/Products/Debug-iphonesimulator/App.app
       - name: Install a headless browser (the opponent bot)
         run: |
