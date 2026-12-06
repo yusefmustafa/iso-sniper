@@ -53,6 +53,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .streak-hud span { display: block; font-family: var(--tac-font); font-weight: 700; font-size: calc(20px * var(--hs, 1)); letter-spacing: 0.06em; color: var(--c, #fff); white-space: nowrap;
   padding: 1px 6px; line-height: 1; text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 8px var(--c), 0 0 16px var(--c); }
 .streak-hud[data-tier='3'] span { font-size: calc(23px * var(--hs, 1)); }
+/* IN THE STATIC! (yusef 2026-12-06: the light blue was hard to read): deep blue letters with a crisp dark outline and a tighter glow. */
+.streak-hud[data-tier='2'] span { text-shadow: 1px 0 0 #001233, -1px 0 0 #001233, 0 1px 0 #001233, 0 -1px 0 #001233, 0 1px 3px rgba(0,0,0,0.95), 0 0 6px var(--c), 0 0 12px rgba(31,116,255,0.6); }
 /* White hot: pure white letters in a white glow with a faint warm edge so it still reads on bright floors. */
 .streak-hud[data-tier='3'] span { text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 6px #fff, 0 0 14px #fff, 0 0 24px rgba(255,236,200,0.8); }
 .streak-hud canvas { position: absolute; left: -16px; top: -16px; }
