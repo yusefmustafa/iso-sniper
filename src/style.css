@@ -1574,18 +1574,10 @@ body.vote-blank .results { background: radial-gradient(ellipse at 50% 40%, #1a0b
   pointer-events: none; background: linear-gradient(90deg, rgba(10,10,11,0.9) 70%, rgba(10,10,11,0)); border-left: calc(4px * var(--hs)) solid var(--red);
   padding: calc(8px * var(--hs)) calc(44px * var(--hs)) calc(8px * var(--hs)) calc(14px * var(--hs)); max-width: 60vw; }
 .boss-banner.in { transform: translateX(0); opacity: 1; visibility: visible; transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.2s ease; }
-/* Once it's in, the whole banner blinks to grab you (yusef 2026-12-05: "slide it in and blink the message",
-   then "still easily ignored... blink it"): it flashes white and back 8 times, then keeps a slow red
-   heartbeat on its edge while it's up. The words never vanish, so it reads while it blinks. */
-.boss-banner.in { animation: bb-flash 0.4s steps(1, end) 0.45s 8, bb-beat 1.2s ease-in-out 3.65s infinite; }
-.boss-banner.in .bb-title { animation: bb-ink 0.4s steps(1, end) 0.45s 8; }
-.boss-banner.in .bb-sub { animation: bb-ink-sub 0.4s steps(1, end) 0.45s 8; }
-/* White, not red: the Experiment's room glows red, so a red flash melts into it. */
-@keyframes bb-flash { 0% { background: #fff; border-left-color: var(--red); box-shadow: 0 0 calc(30px * var(--hs)) rgba(255,255,255,0.75); }
-  50% { background: linear-gradient(90deg, rgba(10,10,11,0.9) 70%, rgba(10,10,11,0)); border-left-color: var(--red); box-shadow: none; } }
-@keyframes bb-ink { 0% { color: #0a0a0b; } 50% { color: var(--ink); } }
-@keyframes bb-ink-sub { 0% { color: #2a2a2c; } 50% { color: #cfcfcf; } }
-@keyframes bb-beat { 50% { border-left-color: #fff; } }
+/* Once it's in, the banner blinks off and on 3 times, then holds (yusef 2026-12-05: "blink it in and out";
+   not a fade, and not the white flash from before). Hard on/off of the banner itself, 2 per second. */
+.boss-banner.in { animation: bb-blink 0.5s steps(1, end) 0.45s 3; }
+@keyframes bb-blink { 0% { opacity: 0; } 50% { opacity: 1; } }
 .boss-banner .bb-title { font-family: var(--tac-font); font-size: calc(26px * var(--hs)); line-height: 1; letter-spacing: 0.04em; color: var(--ink); white-space: nowrap; }
 .boss-banner .bb-new { color: var(--red-hi); }
 body.touchscreen .boss-banner .bb-title { font-size: 20px; }
@@ -1603,7 +1595,7 @@ body.touchscreen .boss-banner .bb-sub { font-size: 12px; }
 .boss-bar.low .bbar-fill { animation: bbar-low 0.3s steps(2) infinite; }
 @keyframes bbar-low { 50% { background: var(--red-hi); } }
 .boss-bar .bbar-notches { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), rgba(0,0,0,0.55) calc(10% - 2px) 10%); }
-@media (prefers-reduced-motion: reduce) { .boss-banner { transition: none; } } /* the blink stays: it's a flash, not motion */
+@media (prefers-reduced-motion: reduce) { .boss-banner { transition: none; } .boss-banner.in { animation: none; } }
 
 /* Blitz series score in the top bar: a pip per game the series takes, filled once won (player or team colour). */
 .score .series-wins { display: inline-flex; gap: calc(4px * var(--hs)); margin-left: calc(2px * var(--hs)); align-items: center; }
