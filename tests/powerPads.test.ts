@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { createGame, secToTicks, step } from '../src/sim/sim';
 import { defaultArena } from '../src/sim/arena';
-import { clearSpot, padSpots } from '../src/sim/powerups';
+import { clearSpot, padInterval, padSpots } from '../src/sim/powerups';
 import { cloneState, hashState } from '../src/net/snapshot';
 import { emptyCommand, MAP_IDS, type GameState } from '../src/sim/types';
 
@@ -44,6 +44,24 @@ describe('power-up pads (2026-12-05)', () => {
     expect(g.pickups.length).toBe(1);
     expect(g.padNext).toBe(-1);
     expect([g.pickups[0].x, g.pickups[0].z]).toEqual([pad.x, pad.z]);
+  });
+
+  it('taking a power-up starts the next wait at once (the meter fills from the pickup), shorter in bigger lobbies', () => {
+    expect(padInterval(2, config)).toBe(config.pickupInterval);
+    expect(padInterval(4, config)).toBeLessThan(config.pickupInterval);
+    expect(padInterval(6, config)).toBeLessThan(padInterval(4, config));
+    const g = game('range');
+    g.pickups = []; g.padNext = -1; g.pickupClock = 1;
+    step(g, idle(g));
+    expect(g.pickups.length).toBe(1);
+    const k = g.pickups[0];
+    for (let i = 0; i < 30; i++) { step(g, idle(g)); expect(g.padNext).toBe(-1); } // waits while it sits there
+    g.players[0].x = k.x; g.players[0].z = k.z; // someone takes it
+    step(g, idle(g));
+    expect(g.pickups.length).toBe(0);
+    step(g, idle(g)); // the very next tick
+    expect(g.padNext).toBeGreaterThanOrEqual(0); // the next pad's meter starts right away
+    expect(g.padWait).toBe(T(padInterval(2, config)));
   });
 
   it('the two pads are far apart (yusef: one player could grab both): at least 13 m', () => {
