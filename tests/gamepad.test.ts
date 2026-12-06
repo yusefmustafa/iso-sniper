@@ -28,3 +28,32 @@ describe('controller empowered shot', () => {
     set(0, false); expect(tick(pad).roll).toBe(false);
   });
 });
+
+describe('the stick alone makes the controller the active device (ROG Ally: touch screen + built-in pad)', () => {
+  afterEach(() => { buttons.forEach((_, i) => set(i, false)); fake.axes = [0, 0, 0, 0]; });
+
+  it('pushing the left stick out counts as using the pad, once per push', () => {
+    const pad = new Gamepad(0, 'test');
+    expect(pad.anyPressed()).toBe(false); pad.endTick();
+    fake.axes = [0.9, 0, 0, 0];
+    expect(pad.anyPressed()).toBe(true); pad.endTick();
+    expect(pad.anyPressed()).toBe(false); pad.endTick(); // still held: not a new push
+    fake.axes = [0, 0, 0, 0]; pad.anyPressed(); pad.endTick();
+    fake.axes = [0, 0, 0, -1]; // right stick too
+    expect(pad.anyPressed()).toBe(true);
+  });
+
+  it('small drift does not count', () => {
+    const pad = new Gamepad(0, 'test');
+    pad.anyPressed(); pad.endTick();
+    fake.axes = [0.3, -0.2, 0.25, 0];
+    expect(pad.anyPressed()).toBe(false);
+  });
+
+  it('a stick already resting off centre when first seen never counts (odd pads report -1 at rest)', () => {
+    fake.axes = [0, 0, -1, 0];
+    const pad = new Gamepad(0, 'test');
+    expect(pad.anyPressed()).toBe(false); pad.endTick();
+    expect(pad.anyPressed()).toBe(false);
+  });
+});
