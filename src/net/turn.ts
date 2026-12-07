@@ -8,6 +8,8 @@
  * if the Worker is missing or slow we just go without a relay.
  */
 
+import { SITE_ORIGIN, isNativeApp } from '../native';
+
 export type IceServer = { urls: string | string[]; username?: string; credential?: string };
 
 const FETCH_TIMEOUT_MS = 2500;
@@ -18,6 +20,7 @@ export function turnEndpoint(loc: { hostname: string; search: string; origin: st
   const override = new URLSearchParams(loc.search).get('turn');
   if (override === 'off') return null;
   if (override) return override;
+  if (isNativeApp()) return `${SITE_ORIGIN}/api/turn`; // the app is served from localhost: ask the real site
   return /(^|\.)snipefight\.com$/.test(loc.hostname) ? `${loc.origin}/api/turn` : null;
 }
 

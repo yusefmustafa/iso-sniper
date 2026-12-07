@@ -1,0 +1,147 @@
+name: Mobile apps
+
+# Builds the iOS and Android apps (Capacitor shell around the web game, see docs/mobile-apps.md)
+# and test-drives each one on GitHub's machines:
+#   Android: debug APK, run on an Android emulator (Linux runner with KVM).
+#   iOS:     simulator build (no signing), run on an iPhone simulator (macOS runner).
+# Each run screenshots the menu, then deep-links the app into an online match hosted by a bot
+# (headless Chromium on the same runner) and logs frame rate + network numbers from inside the app.
+# Results: the run's summary page; screenshots, logs and the installable APK: the run's artifacts.
+#
+# Runs on PRs that touch the app shell, and by hand from the Actions tab.
+
+on:
+  workflow_dispatch:
+    inputs:
+      flavor:
+        description: 'Which web build goes in the app'
+        type: choice
+        options: [dev, prod]
+        default: dev
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'android/**'
+      - 'ios/**'
+      - 'capacitor.config.ts'
+      - 'src/native.ts'
+      - 'tools/mobile-ci/**'
+      - '.github/workflows/mobile.yml'
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'android/**'
+      - 'ios/**'
+      - 'capacitor.config.ts'
+      - 'src/native.ts'
+      - 'tools/mobile-ci/**'
+      - '.github/workflows/mobile.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The CI app is the dev flavor by default: it has the test hooks (?autojoin, ?applog).
+  FLAVOR: ${{ github.event.inputs.flavor || 'dev' }}
+  OUT: ${{ github.workspace }}/mobile-out
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - name: Build the web game into the app
+        run: |
+          if [ "$FLAVOR" = prod ]; then npm run build:app; else npm run build:app:dev; fi
+          npx cap sync android
+          # CI only: let the app reach the test relay on the runner over plain ws:// (10.0.2.2:7777):
+          # mixed content in the web view, and cleartext traffic for the app (Android blocks it by default).
+          node -e "const f='android/app/src/main/assets/capacitor.config.json';const c=require('./'+f);c.android={...c.android,allowMixedContent:true};require('fs').writeFileSync(f,JSON.stringify(c))"
+          sed -i 's|<application|<application android:usesCleartextTraffic="true"|' android/app/src/main/AndroidManifest.xml
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Install a headless browser (the opponent bot)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - name: Enable KVM (hardware-accelerated emulator)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - run: mkdir -p "$OUT" && cp android/app/build/outputs/apk/debug/app-debug.apk "$OUT/snipefight-debug.apk"
+      - name: Run on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ROOM: ci${{ github.run_id }}a
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/mobile-ci/android-run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android
+          path: mobile-out
+          if-no-files-found: ignore
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Build the web game into the app
+        run: |
+          if [ "$FLAVOR" = prod ]; then npm run build:app; else npm run build:app:dev; fi
+          npx cap sync ios
+      - name: Xcode and simulators
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: Build for the simulator (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error:|warning: .*App/|BUILD (SUCCEEDED|FAILED)' | head -60
+          test -d build/ios/Build/Products/Debug-iphonesimulator/App.app
+      - name: Install a headless browser (the opponent bot)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.55.0
+          npx playwright install chromium
+      - name: Run on the simulator
+        env:
+          ROOM: ci${{ github.run_id }}i
+          APP_PATH: build/ios/Build/Products/Debug-iphonesimulator/App.app
+        run: |
+          mkdir -p "$OUT"
+          bash tools/mobile-ci/ios-run.sh
+          ditto -c -k --keepParent "$APP_PATH" "$OUT/Snipefight-simulator.app.zip"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios
+          path: mobile-out
+          if-no-files-found: ignore
