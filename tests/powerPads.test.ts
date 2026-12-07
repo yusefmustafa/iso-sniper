@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { createGame, secToTicks, step } from '../src/sim/sim';
 import { defaultArena } from '../src/sim/arena';
-import { clearSpot, padInterval, padSpots } from '../src/sim/powerups';
+import { clearSpot, padInterval, padSpots, touchesPickup } from '../src/sim/powerups';
 import { cloneState, hashState } from '../src/net/snapshot';
 import { emptyCommand, MAP_IDS, type GameState } from '../src/sim/types';
 
@@ -183,5 +183,20 @@ describe('power-up pads, more', () => {
     const was = config.powerPads;
     config.powerPads = 0;
     try { expect(padSpots(defaultArena(2, 'range'), config)).toBeUndefined(); } finally { config.powerPads = was; }
+  });
+});
+
+describe('power-up reach (yusef 2026-12-07: looks touched on screen = taken)', () => {
+  const S = Math.SQRT1_2;
+  it('reaches further along the camera line than across it, and covers the badge', () => {
+    const at = (across: number, along: number) => touchesPickup((across + along) * S, (along - across) * S, config);
+    expect(at(1.1, 0)).toBe(true); // across the screen: badge radius + body
+    expect(at(1.25, 0)).toBe(false);
+    expect(at(0, 1.5)).toBe(true); // up/down the screen, toward or away from the camera
+    expect(at(0, -1.5)).toBe(true);
+    expect(at(0, 1.7)).toBe(false);
+    expect(at(0.9, 0.9)).toBe(true);
+    expect(touchesPickup(0.96, 0, { ...config, pickupScreen: 0 })).toBe(false); // the old round 0.95 m
+    expect(touchesPickup(0.9, 0, { ...config, pickupScreen: 0 })).toBe(true);
   });
 });
