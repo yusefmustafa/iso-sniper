@@ -186,17 +186,14 @@ describe('power-up pads, more', () => {
   });
 });
 
-describe('power-up reach (yusef 2026-12-07: looks touched on screen = taken)', () => {
-  const S = Math.SQRT1_2;
-  it('reaches further along the camera line than across it, and covers the badge', () => {
-    const at = (across: number, along: number) => touchesPickup((across + along) * S, (along - across) * S, config);
-    expect(at(1.1, 0)).toBe(true); // across the screen: badge radius + body
-    expect(at(1.25, 0)).toBe(false);
-    expect(at(0, 1.5)).toBe(true); // up/down the screen, toward or away from the camera
-    expect(at(0, -1.5)).toBe(true);
-    expect(at(0, 1.7)).toBe(false);
-    expect(at(0.9, 0.9)).toBe(true);
+describe('power-up reach (yusef 2026-12-07: run into the physical sphere)', () => {
+  it('the body must touch the badge-sized sphere: 1.15 m any way round', () => {
+    for (const ang of [0, 0.7, 1.6, 2.4, 3.9]) {
+      expect(touchesPickup(Math.cos(ang) * 1.1, Math.sin(ang) * 1.1, config)).toBe(true);
+      expect(touchesPickup(Math.cos(ang) * 1.2, Math.sin(ang) * 1.2, config)).toBe(false);
+    }
     expect(touchesPickup(0.96, 0, { ...config, pickupScreen: 0 })).toBe(false); // the old round 0.95 m
-    expect(touchesPickup(0.9, 0, { ...config, pickupScreen: 0 })).toBe(true);
+    expect(touchesPickup(1.2, 1.2, { ...config, pickupScreen: 2 })).toBe(false); // the screen oval
+    expect(touchesPickup(1.05, 1.05, { ...config, pickupScreen: 2 })).toBe(true);
   });
 });

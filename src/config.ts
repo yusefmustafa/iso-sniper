@@ -94,9 +94,9 @@ export const config = {
   zombieDropChance: 0.5, // Haunted Manor: chance a zombie kill drops a power-up (yusef 2026-12-03 buff; was 0.25)
   zombieDropDry: 2, // ...and never more than this many kills in a row drop nothing (was 4)
   pickupRadius: 0.55, // bubble radius; touching it with your body takes it (the old round reach, pickupScreen 0)
-  pickupScreen: 1, // 1: the reach matches the floating badge on screen (oval, sim/powerups.ts touchesPickup), 0: old round reach (2026-12-07)
-  pickupReach: 0.75, // the badge's radius, added to the body's across the screen
-  pickupDepth: 1.6, // reach along the camera's line (up/down the screen), where a body overlaps the floating badge sooner
+  pickupScreen: 1, // 1: the power-up is a sphere the size of its badge the body must touch (sim/powerups.ts touchesPickup), 2: screen-overlap oval, 0: old round reach (2026-12-07)
+  pickupReach: 0.75, // the power-up sphere's radius (the badge's)
+  pickupDepth: 1.6, // pickupScreen 2 only: reach along the camera's line
   pickupPadRespawn: 2, // practice: a taken pad refills after this long
   phaseCharges: 3, // Phase: your next this-many rolls are blinks (was 5 until 2026-11-29)
   phaseDistance: 7, // total distance of a blink (a roll covers rollDistance): most of it instant, the rest a skid

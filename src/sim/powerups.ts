@@ -227,21 +227,21 @@ export function grant(p: PlayerState, kind: PowerupKind, cfg: Config): PowerupKi
 }
 
 /**
- * Whether a player this far (dx, dz) from a power-up is touching it. yusef 2026-12-07: "power ups
- * should appear 2D but actually be spherical... sometimes I feel like I should be running into it".
- * The badge floats 1.05 m up and is 1.5 m across, and the camera looks down 35 degrees from +x +z, so
- * on screen a body overlaps it from further along the camera's line than across it. The reach is an
- * oval: the badge's own radius (Config.pickupReach) plus the body across, Config.pickupDepth along
- * the camera line. Config.pickupScreen 0 brings back the old round 0.95 m.
+ * Whether a player this far (dx, dz) from a power-up is touching it. yusef 2026-12-07: "the player
+ * should still have to run into the physical sphere", not overlap it on screen. The power-up is a
+ * sphere the size of its badge (Config.pickupReach, 0.75 m) floating at badge height (1.05 m); the
+ * body is an upright capsule (Config.playerRadius) from the floor to head height, which spans that
+ * height, so they touch when the flat distance is under body + sphere radius (1.15 m).
+ * Config.pickupScreen: 1 sphere (default), 2 the screen-overlap oval tried first, 0 the old 0.95 m.
  */
 export function touchesPickup(dx: number, dz: number, cfg: Config): boolean {
-  if (cfg.pickupScreen < 0.5) {
-    const r = cfg.playerRadius + cfg.pickupRadius;
-    return dx * dx + dz * dz <= r * r;
+  if (cfg.pickupScreen > 1.5) {
+    const across = (dx - dz) * Math.SQRT1_2, along = (dx + dz) * Math.SQRT1_2;
+    const a = cfg.playerRadius + cfg.pickupReach, b = cfg.pickupDepth;
+    return (across * across) / (a * a) + (along * along) / (b * b) <= 1;
   }
-  const across = (dx - dz) * Math.SQRT1_2, along = (dx + dz) * Math.SQRT1_2;
-  const a = cfg.playerRadius + cfg.pickupReach, b = cfg.pickupDepth;
-  return (across * across) / (a * a) + (along * along) / (b * b) <= 1;
+  const r = cfg.playerRadius + (cfg.pickupScreen > 0.5 ? cfg.pickupReach : cfg.pickupRadius);
+  return dx * dx + dz * dz <= r * r;
 }
 
 /** One tick of power-ups during play: timers, random spawns, and players running into bubbles. */
