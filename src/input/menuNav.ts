@@ -190,7 +190,7 @@ export class MenuNav {
 
   /** A strip along the bottom saying what the buttons do, while a controller drives a menu. */
   private showHints(layer: Layer | null) {
-    const key = !this.on || !layer ? '' : `${layer.back ? 'b' : ''}${layer.tabs ? 't' : ''}`;
+    const key = !this.on || !layer ? '' : `on${layer.back ? 'b' : ''}${layer.tabs ? 't' : ''}`; // 'on' alone: A only
     if (key === this.hintKey) return;
     this.hintKey = key;
     this.hint.classList.toggle('on', !!this.on && !!layer);
