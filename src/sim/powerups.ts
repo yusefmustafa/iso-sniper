@@ -226,6 +226,24 @@ export function grant(p: PlayerState, kind: PowerupKind, cfg: Config): PowerupKi
   return dropped;
 }
 
+/**
+ * Whether a player this far (dx, dz) from a power-up is touching it. yusef 2026-12-07: "power ups
+ * should appear 2D but actually be spherical... sometimes I feel like I should be running into it".
+ * The badge floats 1.05 m up and is 1.5 m across, and the camera looks down 35 degrees from +x +z, so
+ * on screen a body overlaps it from further along the camera's line than across it. The reach is an
+ * oval: the badge's own radius (Config.pickupReach) plus the body across, Config.pickupDepth along
+ * the camera line. Config.pickupScreen 0 brings back the old round 0.95 m.
+ */
+export function touchesPickup(dx: number, dz: number, cfg: Config): boolean {
+  if (cfg.pickupScreen < 0.5) {
+    const r = cfg.playerRadius + cfg.pickupRadius;
+    return dx * dx + dz * dz <= r * r;
+  }
+  const across = (dx - dz) * Math.SQRT1_2, along = (dx + dz) * Math.SQRT1_2;
+  const a = cfg.playerRadius + cfg.pickupReach, b = cfg.pickupDepth;
+  return (across * across) / (a * a) + (along * along) / (b * b) <= 1;
+}
+
 /** One tick of power-ups during play: timers, random spawns, and players running into bubbles. */
 export function tickPickups(state: GameState, cfg: Config) {
   if (state.sandbox) {
@@ -248,9 +266,7 @@ export function tickPickups(state: GameState, cfg: Config) {
     if (k.cooldown > 0) continue;
     for (const p of state.players) {
       if (p.hp <= 0 || p.dummy) continue;
-      const r = cfg.playerRadius + cfg.pickupRadius;
-      const dx = p.x - k.x, dz = p.z - k.z;
-      if (dx * dx + dz * dz > r * r) continue;
+      if (!touchesPickup(p.x - k.x, p.z - k.z, cfg)) continue;
       const dropped = grant(p, k.kind, cfg);
       state.events.push({ type: 'pickup', player: p.id, kind: k.kind, x: k.x, z: k.z });
       state.stats.pickups[p.id]++;
