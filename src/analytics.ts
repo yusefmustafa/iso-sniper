@@ -14,6 +14,7 @@
  */
 import { DEV_TOOLS } from './devTools';
 import { PROTOCOL_VERSION } from './net/channel';
+import { SITE_ORIGIN, isNativeApp, nativePlatform } from './native';
 
 export type Props = Record<string, string | number | boolean | null | undefined>;
 interface Queued { e: string; t: number; i: string; p: Props }
@@ -29,6 +30,7 @@ export function analyticsEndpoint(loc: { hostname: string; search: string; origi
   const override = new URLSearchParams(loc.search).get('analytics');
   if (override === 'off') return null;
   if (override) return override;
+  if (isNativeApp()) return `${SITE_ORIGIN}/api/e`; // the app is served from localhost: send to the real site
   return /(^|\.)snipefight\.com$/.test(loc.hostname) ? `${loc.origin}/api/e` : null;
 }
 
@@ -97,7 +99,7 @@ class Analytics {
     try { aid = localStorage.getItem(AID_KEY) ?? ''; if (!/^[0-9a-f]{16}$/.test(aid)) { aid = rid(8); first = true; localStorage.setItem(AID_KEY, aid); } } catch { aid = rid(8); first = true; }
     this.ctx = {
       aid, sid: rid(8), build: DEV_TOOLS ? 'dev' : 'prod', proto: PROTOCOL_VERSION,
-      device: deviceClass(navigator.userAgent, opts.touch, Math.min(screen.width, screen.height)), browser: browserFamily(navigator.userAgent),
+      device: deviceClass(navigator.userAgent, opts.touch, Math.min(screen.width, screen.height)), browser: isNativeApp() ? `app-${nativePlatform()}` : browserFamily(navigator.userAgent),
     };
     this.off = false;
     addEventListener('pagehide', () => this.flush(true));

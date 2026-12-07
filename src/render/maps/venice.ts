@@ -81,22 +81,33 @@ function planter(k: Kit, b: Box) {
   for (const sz of [-1, 1]) k.box(b.x, 0.45, b.z + sz * (b.d / 2 + 0.005), b.w - 0.4, b.h - 0.9, 0.01, shade(ISTRIA, 0.86), { mat: 'rough', shadow: false });
 }
 
-/** The winged lion of St Mark on his column: a square stone pedestal (the cover), shaft, capital, lion. */
+/**
+ * A Venetian street lamp (sim kind 'column'; yusef 2026-12-06: the lion on top read as a bell): a
+ * stone pedestal the size of the cover, a black cast-iron post, a crossarm with a glass lantern on
+ * each end and one above, warm light inside, little crowns on the lanterns.
+ */
 function column(k: Kit, b: Box) {
-  const w = b.w;
+  const w = b.w, IRON = 0x1e1f22, GLASS = 0xfff0c8;
   k.box(b.x, 0, b.z, w + 0.2, 0.18, w + 0.2, shade(ISTRIA, 0.9), { mat: 'rough' });
   k.box(b.x, 0.18, b.z, w, 1.42, w, ISTRIA, { mat: 'rough' });
   k.box(b.x, 1.6, b.z, w + 0.08, 0.12, w + 0.08, shade(ISTRIA, 0.92), { mat: 'rough' });
-  k.cyl(b.x, 1.72, b.z, 0.28, 1.9, 0xcfc4b4, { seg: 16, r2: 0.24, mat: 'satin' });
-  k.box(b.x, 3.6, b.z, 0.66, 0.22, 0.66, ISTRIA, { mat: 'rough' });
-  k.box(b.x, 3.82, b.z, 0.5, 0.1, 0.8, ISTRIA, { mat: 'rough' });
-  // The lion (bronze, gone green-gold): body, head with mane, wings swept up, a paw on the book.
-  const L = 0x8a7a40, y = 3.92;
-  k.box(b.x, y + 0.08, b.z, 0.26, 0.24, 0.6, L, { mat: 'metal' });
-  k.sphere(b.x, y + 0.38, b.z + 0.3, 0.16, shade(L, 1.1), { seg: 10, mat: 'metal' });
-  k.box(b.x, y + 0.3, b.z + 0.42, 0.1, 0.1, 0.08, L, { mat: 'metal' });
-  for (const s of [-1, 1]) k.box(b.x + s * 0.2, y + 0.42, b.z - 0.02, 0.04, 0.3, 0.42, shade(L, 1.15), { mat: 'metal', rz: s * 0.5, rx: -0.3 });
-  k.box(b.x + 0.08, y + 0.08, b.z + 0.36, 0.14, 0.12, 0.1, 0xb8a05a, { mat: 'metal' });
+  // The post: a fluted base, a tall shaft, a collar.
+  k.cyl(b.x, 1.72, b.z, 0.2, 0.4, IRON, { seg: 12, r2: 0.13, mat: 'metal' });
+  k.cyl(b.x, 2.1, b.z, 0.07, 1.5, IRON, { seg: 10, mat: 'metal' });
+  k.cyl(b.x, 3.45, b.z, 0.11, 0.08, IRON, { seg: 10, mat: 'metal' });
+  // The crossarm and three lanterns.
+  k.box(b.x, 3.5, b.z, 1.3, 0.06, 0.06, IRON, { mat: 'metal' });
+  const lantern = (x: number, y: number) => {
+    k.cyl(x, y, b.z, 0.1, 0.06, IRON, { seg: 8, mat: 'metal' });
+    k.cyl(x, y + 0.06, b.z, 0.12, 0.36, GLASS, { seg: 6, r2: 0.16, mat: 'glow', emissive: 0xffd88a });
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; k.box(x + Math.cos(a) * 0.15, y + 0.06, b.z + Math.sin(a) * 0.15, 0.025, 0.36, 0.025, IRON, { shadow: false }); }
+    k.cyl(x, y + 0.42, b.z, 0.19, 0.06, IRON, { seg: 6, mat: 'metal' });
+    k.cone(x, y + 0.48, b.z, 0.15, 0.2, IRON, { seg: 6, mat: 'metal' });
+    k.sphere(x, y + 0.7, b.z, 0.035, IRON, { seg: 6, mat: 'metal', shadow: false });
+  };
+  for (const s of [-1, 1]) lantern(b.x + s * 0.6, 3.56);
+  k.cyl(b.x, 3.56, b.z, 0.05, 0.36, IRON, { seg: 8, mat: 'metal' });
+  lantern(b.x, 3.92);
 }
 
 /** A market stall: a cart heaped with fruit and veg under a red and white striped awning. Solid to chest height. */
@@ -209,7 +220,7 @@ function crates(k: Kit, b: Box, seed: number) {
 /**
  * A row of palazzi along a far side, from (x0, z0) to (x1, z1), fronts facing `face` (the arena).
  * Each house: plaster in its own colour, stone string courses, pointed windows with green
- * shutters, flower boxes, a balcony, a tiled roof and the funnel chimneys Venice is known for.
+ * shutters, flower boxes, a balcony, a tiled roof and stubby brick chimneys.
  */
 function palazzi(k: Kit, x0: number, z0: number, x1: number, z1: number, seed: number, skip?: (u: number) => boolean, o: { floors?: number; shops?: boolean; base?: number } = {}) {
   const r = rng(seed);
@@ -259,14 +270,15 @@ function palazzi(k: Kit, x0: number, z0: number, x1: number, z1: number, seed: n
           k.box(x, wy + 0.78, zf + 0.86, w * 0.6, 0.08, 0.1, ISTRIA, { shadow: false });
         }
       }
-      // Roof: terracotta, hipped, with a funnel chimney or two.
+      // Roof: terracotta, hipped, with a stubby brick chimney or two (2026-12-06: the old funnel
+      // chimneys on tall stacks read as lamp posts with a bell on top).
       k.box(x, H, 0, w + 0.3, 0.16, D + 0.3, shade(ISTRIA, 0.85), { mat: 'rough' });
       k.part(new THREE.ConeGeometry(Math.hypot(w, D) / 2, 1.6, 4, 1, false, Math.PI / 4), 0xb4583a, x, H + 0.96, 0, { mat: 'rough' });
       for (let c = 0; c < (r() < 0.5 ? 2 : 1); c++) {
         const cx = x + (r() - 0.5) * (w - 1.6), cz = (r() - 0.5) * (D - 3);
-        k.box(cx, H, cz, 0.4, 1.8, 0.4, shade(col, 0.9), { mat: 'rough' });
-        k.cone(cx, H + 1.8, cz, 0.42, 0.6, shade(BRICK, 1.1), { seg: 10, mat: 'rough', rx: Math.PI });
-        k.cyl(cx, H + 2.4, cz, 0.42, 0.12, shade(BRICK, 0.9), { seg: 10, mat: 'rough' });
+        k.box(cx, H, cz, 0.7, 1.5, 0.55, shade(BRICK, 1.05), { mat: 'rough' });
+        k.box(cx, H + 1.5, cz, 0.84, 0.1, 0.69, shade(ISTRIA, 0.85), { mat: 'rough' });
+        k.box(cx, H + 1.6, cz, 0.3, 0.2, 0.3, shade(BRICK, 0.7), { mat: 'rough', shadow: false });
       }
     }
   });

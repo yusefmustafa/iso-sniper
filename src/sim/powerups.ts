@@ -170,6 +170,16 @@ const padFree = (state: GameState, pad: { x: number; z: number }) => !state.pick
  * (state.padNext, its wait in state.padWait), and at zero the power-up appears there.
  * A power-up on a pad never pops on its own: it waits for someone to take it.
  */
+/**
+ * Seconds between pad power-ups (the clock only runs while no power-up waits on a pad, so it starts
+ * the moment the last one is taken). Bigger lobbies restock faster so each player still sees about
+ * one or two a game (yusef 2026-12-06 'balance it'; bot games, 1:15 Blitz: 2p ~4 a game, 4p ~5, 6p ~5).
+ */
+export function padInterval(players: number, cfg: Config): number {
+  const scale = cfg.padCrowd < 0.5 || players <= 2 ? 1 : players <= 4 ? 0.8 : 0.65;
+  return cfg.pickupInterval * scale;
+}
+
 function tickPads(state: GameState, cfg: Config, pads: { x: number; z: number }[]) {
   const free = pads.map((_, i) => i).filter((i) => padFree(state, pads[i]));
   // One out at a time by default (yusef 2026-12-05: with two out, one player could grab both).
@@ -186,7 +196,7 @@ function tickPads(state: GameState, cfg: Config, pads: { x: number; z: number }[
     state.padNext = from[((state.seed >>> 0) + state.round) % from.length]; // no RNG draw: the first pick comes from the seed
   }
   if (--state.pickupClock > 0) return;
-  state.pickupClock = Math.max(1, secToTicks(cfg.pickupInterval, cfg));
+  state.pickupClock = Math.max(1, secToTicks(padInterval(state.players.length, cfg), cfg));
   const at = state.padNext >= 0 ? state.padNext : free[0];
   const pad = pads[at];
   state.padNext = -1;

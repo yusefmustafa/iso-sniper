@@ -57,6 +57,7 @@ import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
 import { markTutorialSeen, Tutorial, tutorialSeen, type TutorialWorld } from './tutorial';
 import { envDeathLine } from './killFeed';
+import { isNativeApp, nativeShare, SITE_URL, startNativeShell } from './native';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -265,8 +266,9 @@ if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { 
     while (state.phase !== 'playing') step(state, state.players.map(() => emptyCommand()));
   },
   /** tools/pad-shots.cjs: a pad look (padLooks.ts), and both pads in use at once so a picture shows both states. */
-  padJam: (look: string, both = true) => {
+  padJam: (look: string, both = true, glow?: string) => {
     (settings as unknown as Record<string, string>).padStyle = look;
+    if (glow) (settings as unknown as Record<string, string>).padGlow = glow;
     config.padMax = both ? 2 : 1;
   },
   /** tools/pad-shots.cjs: where a world point is on screen (CSS px). */
@@ -326,7 +328,8 @@ const HOST_WAIT_MS = 20000;
 const createdRoom = () => { try { return sessionStorage.getItem('snipefight:created'); } catch { return null; } };
 /** The link to send: snipefight.com/#room (or /dev/#room). It gets the plain home page preview card.
  *  Older links went out as /N/#room for a player-count card; public/N/ still forwards those to the game. */
-const shareLinkFor = (room: string) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}${location.search}#${room}`;
+const shareLinkFor = (room: string) => (isNativeApp() ? `${SITE_URL}#${room}` // the app lives at localhost: send the website's link
+  : `${location.origin}${location.pathname.replace(/[^/]*$/, '')}${location.search}#${room}`);
 
 function createRoom() {
   const r = newRoomId();
@@ -414,6 +417,7 @@ function onLobby(id: string, value?: string) {
     const text = `${myName || 'Someone'} challenged you to a Snipefight (${Math.min(joined, MAX_PLAYERS)}/${MAX_PLAYERS} players joined). Join:`;
     track('invite_copied', { method: TOUCH && 'share' in navigator ? 'share' : 'copy', players: joined });
     // On a phone, the share sheet (Messages, WhatsApp...); otherwise the clipboard.
+    if (isNativeApp()) { void nativeShare({ title: 'Snipefight', text, url }); return; }
     if (TOUCH && navigator.share) { void navigator.share({ title: 'Snipefight', text, url }).catch(() => {}); return; }
     void navigator.clipboard?.writeText(`${text} ${url}`).catch(() => {});
     lobby = { ...lobby, copied: true };
@@ -1538,22 +1542,24 @@ function menuLayer(): Layer | null {
   if (colors && !colors.hidden) return { root: colors, back: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) };
   const wrap = document.querySelector<HTMLElement>('.lobby-wrap');
   if (wrap?.classList.contains('show-controls')) return { root: wrap.querySelector<HTMLElement>('.controls')!, back: click('.sheet-close', wrap) };
+  const career = document.querySelector<HTMLElement>('.career-screen');
+  if (career && !career.hidden) return { root: career, back: () => window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' })) };
+  // B is only offered (and its hint only shown) where it does something (yusef 2026-12-06, ROG Ally: "B to go back
+  // shows, but it doesn't work most of the time": the front screen and rooms showed it with nothing to go back to).
   const results = document.querySelector<HTMLElement>('.results');
   if (results && results.style.display !== 'none' && results.firstElementChild) {
-    return { root: results, back: () => { const c = results.querySelector<HTMLElement>('.choose-map[aria-expanded="true"]'); c?.click(); } };
+    const open = results.querySelector<HTMLElement>('.choose-map[aria-expanded="true"]');
+    return { root: results, back: open ? () => open.click() : undefined };
   }
   const pause = document.querySelector<HTMLElement>('.hud > .pause');
   if (pause && pause.style.display !== 'none' && pause.firstElementChild) return { root: pause, back: click('[data-id="resume"]', pause) };
   if (mode === 'lobby' && wrap && wrap.style.display !== 'none' && !wrap.classList.contains('intro-hold')) {
-    return {
-      root: wrap,
-      back: () => {
-        const code = wrap.querySelector<HTMLElement>('.code-entry');
-        if (code && !code.hidden) { wrap.querySelector<HTMLElement>('[data-id="showcode"]')?.click(); return; }
-        // Back out of an invite or a connection attempt; a room needs its Leave button pressed on purpose.
-        if (lobby.kind === 'invite' || lobby.kind === 'connecting') wrap.querySelector<HTMLElement>('[data-id="cancel"]')?.click();
-      },
-    };
+    // Back out of the join code box, an invite or a connection attempt; a room needs its Leave button pressed on purpose.
+    const code = wrap.querySelector<HTMLElement>('.code-entry');
+    const showcode = code && !code.hidden ? wrap.querySelector<HTMLElement>('[data-id="showcode"]') : null;
+    const cancel = lobby.kind === 'invite' || lobby.kind === 'connecting' ? wrap.querySelector<HTMLElement>('[data-id="cancel"]') : null;
+    const target = showcode ?? cancel;
+    return { root: wrap, back: target ? () => target.click() : undefined };
   }
   return null;
 }
@@ -1854,7 +1860,7 @@ const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.killHitstop}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.powerPads}|${settings.padMax}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}|${settings.respawnShieldMin}|${settings.respawnMiddle}`;
+  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.killHitstop}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.powerPads}|${settings.padMax}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.ricochetRule}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}|${settings.respawnShieldMin}|${settings.respawnMiddle}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
@@ -1884,6 +1890,7 @@ function applyPowerupSettings() {
   config.tripwireLifetime = { '6': 6, '12': 12, round: 0 }[settings.tripwireLife];
   config.railTrailTime = settings.railTrail === 'off' ? 0 : Number(settings.railTrail);
   config.tripwireSnap = settings.tripwireSnap === 'snap' ? 1 : 0;
+  config.ricochetRule = { mirror: 0, screen: 1, right: 2, straight: 3, snap45: 4, bend: 5 }[settings.ricochetRule] ?? 0;
   config.railWindupTime = settings.railWindup === 'off' ? 0 : 0.25;
   config.railWindupLockAim = settings.railWindup === 'lock' ? 1 : 0;
   const hot = { off: 0, mild: 0.5, normal: 1, strong: 1.5 }[settings.hotStreak];
@@ -1984,6 +1991,11 @@ else if (roomFromHash()) {
 window.addEventListener('hashchange', () => {
   if (roomFromHash() && mode === 'lobby' && !mesh) showInvite();
 });
+// `?autojoin=Name` (dev builds; the mobile app CI runs): join the room in the link as Name, with no taps.
+const AUTOJOIN = DEV_TOOLS && !BOT ? params.get('autojoin') : null;
+if (AUTOJOIN && !nameError(AUTOJOIN) && roomFromHash()) onLobby('join', AUTOJOIN);
+// Inside the iOS / Android app: deep links, native share sheet, splash (nothing on the website).
+void startNativeShell();
 
 // A phone app going to the background stops the page: say so, and the others wait longer before a bot takes over.
 document.addEventListener('visibilitychange', () => {

@@ -117,9 +117,13 @@ export interface Settings {
   /** Dev (look only): how the Amped Up! / In the Static! / Storm Surging! tag over a hot player's head levels up. */
   streakTagAnim: 'reel' | 'arrows' | 'rocket' | 'rank' | 'off';
   tripwireSnap: 'snap' | 'stay';
+  /** Game rule (dev test 2026-12-06): which way a Ricochet shot leaves a wall (Config.ricochetRule). */
+  ricochetRule: 'mirror' | 'screen' | 'right' | 'straight' | 'snap45' | 'bend';
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
   badgeShape: 'circle' | 'shapes'; // yusef 2026-12-05: every power-up badge a circle, like the pad
+  blastLook: 'toon' | 'pixel' | 'smooth'; // the Launcher's fire dome (yusef 2026-12-06: "more retro")
+  padGlow: 'off' | 'soft' | 'strong'; // a glow on the floor and up to the pad meter (yusef 2026-12-06)
   padStyle: PadLook; // (was padLook: renamed 2026-12-05 so the grey circle default replaces saved jam picks)
   /** Dev (look only): name tags under the power-ups on the floor. */
   powerupNames: 'on' | 'off';
@@ -154,8 +158,8 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
-  powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
+  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
+  powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastLook: 'toon', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
   try {
@@ -454,6 +458,11 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'snap', label: 'Snaps' }, { value: 'stay', label: 'Stays' }],
   },
   {
+    key: 'ricochetRule', label: 'Ricochet bounce', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). Which way a Ricochet shot leaves a wall. Screen mirror (default): angle in = angle out as you see it on screen. Mirror: angle in = angle out on the floor, the first one (the tilted camera makes it look lopsided: a 45° hit looks like 60° in, 30° out). Right angle: always a 90° turn, away from the wall. Straight off: always straight out from the wall, whatever the angle in. Snap 45°: the mirror rounded to the nearest of 8 directions. Bend to enemy: the mirror, bent up to 15° onto an enemy in clear sight.',
+    options: [{ value: 'mirror', label: 'Mirror' }, { value: 'screen', label: 'Screen mirror' }, { value: 'right', label: 'Right angle' }, { value: 'straight', label: 'Straight off' }, { value: 'snap45', label: 'Snap 45°' }, { value: 'bend', label: 'Bend to enemy' }],
+  },
+  {
     key: 'hotStreak', label: 'Hot streak', dev: true,
     hint: 'Game rule (the host\'s pick applies online). Kills in a row without dying make you hot (3, 6 and 9 by default). Tier 1: lightning and +20% run speed. Tier 2: your rolls become Phase dashes (a roll\'s distance and cooldown). Tier 3: every few seconds lightning strikes toward your closest enemy, within 9 m of you. Roll and reload also get a little quicker each tier (8% and 10%). Dying ends it, and every Blitz game starts cold. Mild is half the boosts, Strong 1.5x.',
     options: [{ value: 'off', label: 'Off' }, { value: 'mild', label: 'Mild' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
@@ -512,6 +521,16 @@ const choices: Choice<keyof Settings>[] = [
     key: 'badgeShape', label: 'Power-up badge shape', dev: true,
     hint: 'Look only, takes effect after a reload. Circles (default, yusef 2026-12-05): every power-up badge is a circle like its pad, told apart by color and picture. Shapes: the old look, each power-up its own outline (Rail Gun hexagon, Grenades square, Ricochet diamond, Tripwire triangle, Shield pentagon).',
     options: [{ value: 'circle', label: 'Circles' }, { value: 'shapes', label: 'Old shapes' }],
+  },
+  {
+    key: 'blastLook', label: 'Launcher blast look', dev: true,
+    hint: 'Look only. The fire dome a Launcher rocket leaves (exactly its kill radius). Cartoon (default): flat hard-edged bands of fire colour rushing out to a bright rim, cooling a band at a time. Pixel: chunky pixels, five flat colours with an ordered dither, flames at 12 frames a second. Smooth: the earlier rolling fire.',
+    options: [{ value: 'toon', label: 'Cartoon' }, { value: 'pixel', label: 'Pixel' }, { value: 'smooth', label: 'Smooth' }],
+  },
+  {
+    key: 'padGlow', label: 'Power-up pad glow', dev: true,
+    hint: 'Look only. While a pad counts down, a soft white glow on the floor and a faint light column up to the floating meter, with bands drifting up. Off, Soft (default) or Strong.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'soft', label: 'Soft' }, { value: 'strong', label: 'Strong' }],
   },
   {
     key: 'padStyle', label: 'Power-up pad look', dev: true,
