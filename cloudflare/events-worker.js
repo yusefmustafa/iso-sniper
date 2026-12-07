@@ -16,7 +16,8 @@
  *   - Routes: snipefight.com/api/e* and snipefight.com/dev/stats*
  */
 
-const ALLOWED_ORIGINS = ['https://snipefight.com', 'https://www.snipefight.com'];
+// The iOS app is served from capacitor://localhost and the Android app from https://localhost.
+const ALLOWED_ORIGINS = ['https://snipefight.com', 'https://www.snipefight.com', 'capacitor://localhost', 'https://localhost'];
 const DATASET = 'snipefight_events';
 const MAX_BODY = 32 * 1024;
 const MAX_EVENTS = 60;

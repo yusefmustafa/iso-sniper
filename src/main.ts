@@ -57,6 +57,7 @@ import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
 import { markTutorialSeen, Tutorial, tutorialSeen, type TutorialWorld } from './tutorial';
 import { envDeathLine } from './killFeed';
+import { isNativeApp, nativeShare, SITE_URL, startNativeShell } from './native';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -327,7 +328,8 @@ const HOST_WAIT_MS = 20000;
 const createdRoom = () => { try { return sessionStorage.getItem('snipefight:created'); } catch { return null; } };
 /** The link to send: snipefight.com/#room (or /dev/#room). It gets the plain home page preview card.
  *  Older links went out as /N/#room for a player-count card; public/N/ still forwards those to the game. */
-const shareLinkFor = (room: string) => `${location.origin}${location.pathname.replace(/[^/]*$/, '')}${location.search}#${room}`;
+const shareLinkFor = (room: string) => (isNativeApp() ? `${SITE_URL}#${room}` // the app lives at localhost: send the website's link
+  : `${location.origin}${location.pathname.replace(/[^/]*$/, '')}${location.search}#${room}`);
 
 function createRoom() {
   const r = newRoomId();
@@ -415,6 +417,7 @@ function onLobby(id: string, value?: string) {
     const text = `${myName || 'Someone'} challenged you to a Snipefight (${Math.min(joined, MAX_PLAYERS)}/${MAX_PLAYERS} players joined). Join:`;
     track('invite_copied', { method: TOUCH && 'share' in navigator ? 'share' : 'copy', players: joined });
     // On a phone, the share sheet (Messages, WhatsApp...); otherwise the clipboard.
+    if (isNativeApp()) { void nativeShare({ title: 'Snipefight', text, url }); return; }
     if (TOUCH && navigator.share) { void navigator.share({ title: 'Snipefight', text, url }).catch(() => {}); return; }
     void navigator.clipboard?.writeText(`${text} ${url}`).catch(() => {});
     lobby = { ...lobby, copied: true };
@@ -1988,6 +1991,11 @@ else if (roomFromHash()) {
 window.addEventListener('hashchange', () => {
   if (roomFromHash() && mode === 'lobby' && !mesh) showInvite();
 });
+// `?autojoin=Name` (dev builds; the mobile app CI runs): join the room in the link as Name, with no taps.
+const AUTOJOIN = DEV_TOOLS && !BOT ? params.get('autojoin') : null;
+if (AUTOJOIN && !nameError(AUTOJOIN) && roomFromHash()) onLobby('join', AUTOJOIN);
+// Inside the iOS / Android app: deep links, native share sheet, splash (nothing on the website).
+void startNativeShell();
 
 // A phone app going to the background stops the page: say so, and the others wait longer before a bot takes over.
 document.addEventListener('visibilitychange', () => {

@@ -13,7 +13,8 @@
  *   - Route: snipefight.com/api/turn*
  */
 
-const ALLOWED_ORIGINS = ['https://snipefight.com', 'https://www.snipefight.com'];
+// The iOS app is served from capacitor://localhost and the Android app from https://localhost.
+const ALLOWED_ORIGINS = ['https://snipefight.com', 'https://www.snipefight.com', 'capacitor://localhost', 'https://localhost'];
 const TTL_SECONDS = 4 * 60 * 60; // a match never lasts longer; the browser re-fetches before expiry
 
 export default {

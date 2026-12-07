@@ -29,7 +29,8 @@ const botUrl = u.toString().replace(/=(?=&|#|$)/g, ''); // ?bot&debug rather tha
 
 (async () => {
   const browser = await chromium.launch({
-    args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required'],
+    args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required',
+      ...(process.env.BOT_BROWSER_ARGS ? process.env.BOT_BROWSER_ARGS.split(' ').filter(Boolean) : [])], // e.g. the mobile app CI
   });
   const page = await browser.newPage({ viewport: { width: 480, height: 270 } });
   page.on('console', (m) => { if (m.type() === 'error') console.log('[page error]', m.text()); });

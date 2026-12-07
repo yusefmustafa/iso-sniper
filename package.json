@@ -12,15 +12,25 @@
     "relay": "node tools/nostr-relay.cjs",
     "smoke:online": "node tools/online-smoke.cjs",
     "bot": "node tools/bot.cjs",
-    "build:dev": "tsc --noEmit && VITE_DEV_TOOLS=1 vite build --outDir dist/dev --emptyOutDir"
+    "build:dev": "tsc --noEmit && VITE_DEV_TOOLS=1 vite build --outDir dist/dev --emptyOutDir",
+    "build:app": "tsc --noEmit && VITE_SITE_URL=${VITE_SITE_URL:-https://snipefight.com/} vite build --outDir dist-app --emptyOutDir",
+    "build:app:dev": "tsc --noEmit && VITE_DEV_TOOLS=1 VITE_SITE_URL=https://snipefight.com/dev/ vite build --outDir dist-app --emptyOutDir",
+    "cap:sync": "cap sync"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.1.0",
+    "@capacitor/ios": "^9.1.0",
+    "@capacitor/share": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.2",
     "lil-gui": "^0.20.0",
     "mp4-muxer": "5.2.2",
     "three": "^0.180.0",
     "trystero": "^0.27.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.1.0",
     "@types/three": "^0.180.0",
     "typescript": "^5.9.3",
     "vite": "^7.1.12",
