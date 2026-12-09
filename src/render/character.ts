@@ -15,6 +15,8 @@ import { buildTrooper, TROOPER_VARIANTS } from './troopers';
 import { buildRogue, ROGUE_VARIANTS } from './rogues';
 import { buildSkin, SKIN_VARIANTS } from './skins';
 import { withDetail, SHADOW_DETAIL } from './detail';
+import { Ragdoll, R, RAGDOLL_POINTS } from './ragdoll';
+import type { Arena } from '../sim/types';
 import { rigidSkin, shadowProxy, rebindClone, lightenGroup, SHADOW_PROXY } from './rigidSkin';
 
 type LookBones = Parameters<typeof buildMech>[2];
@@ -1021,6 +1023,147 @@ export class Character {
     this.updateHotSkin(frozen ? 0 : dt, time);
   }
 
+  // ---- ragdoll (render only; see ragdoll.ts)
+  private rag: Ragdoll | null = null;
+  /** True from a death until endRagdoll(): the body is posed from the ragdoll, not the animation. */
+  ragdolling = false;
+  private gunHomeScale = new THREE.Vector3();
+
+  /** Where the ragdoll's chest is (world), for the pop and the camera. */
+  ragdollCenter(out: THREE.Vector3) {
+    if (!this.rag) return out.copy(this.root.position);
+    return out.copy(this.rag.pos[R.ShL]).add(this.rag.pos[R.ShR]).add(this.rag.pos[R.HipL]).add(this.rag.pos[R.HipR]).multiplyScalar(0.25);
+  }
+  get ragdollAge() { return this.rag?.age ?? 0; }
+  get ragdollStill() { return this.rag?.still ?? 0; }
+  get ragdollGone() { return this.rag?.gone ?? false; }
+
+  /**
+   * Go limp from the pose the body is in right now. `vel`: how it was moving (m/s); `hit`: the
+   * killing shot's push (m/s, along the shot); `up`: how much it lifts the chest.
+   */
+  startRagdoll(vel: { x: number; z: number }, hit: { x: number; z: number }, up: number) {
+    this.root.updateMatrixWorld(true);
+    const w = (o: THREE.Object3D, x: number, y: number, z: number) => o.localToWorld(new THREE.Vector3(x, y, z));
+    const pts: THREE.Vector3[] = new Array(RAGDOLL_POINTS);
+    pts[R.HipL] = w(this.model, 0, HIP_Y, -0.11);
+    pts[R.HipR] = w(this.model, 0, HIP_Y, 0.11);
+    pts[R.ShL] = w(this.upper, 0, SHOULDER_HEIGHT + 0.04, -0.25);
+    pts[R.ShR] = w(this.upper, 0, SHOULDER_HEIGHT + 0.04, 0.25);
+    pts[R.Chest] = w(this.upper, 0.18, 1.2, 0);
+    pts[R.Head] = w(this.head, 0.01, 1.68 - NECK_Y, 0);
+    pts[R.KneeL] = this.legs[0].knee.getWorldPosition(new THREE.Vector3());
+    pts[R.FootL] = this.legs[0].ankle.getWorldPosition(new THREE.Vector3());
+    pts[R.KneeR] = this.legs[1].knee.getWorldPosition(new THREE.Vector3());
+    pts[R.FootR] = this.legs[1].ankle.getWorldPosition(new THREE.Vector3());
+    // arms[0] is the right arm (on the grip), arms[1] the left; their elbow/hand sit in upper-body space.
+    pts[R.ElbowR] = this.upper.localToWorld(this.arms[0].elbow.position.clone());
+    pts[R.HandR] = this.upper.localToWorld(this.arms[0].hand.position.clone());
+    pts[R.ElbowL] = this.upper.localToWorld(this.arms[1].elbow.position.clone());
+    pts[R.HandL] = this.upper.localToWorld(this.arms[1].hand.position.clone());
+    this.rag ??= new Ragdoll(RAGDOLL_REST);
+    this.rag.start(pts, vel, hit, up);
+    if (!this.ragdolling) this.gunHomeScale.copy(this.gun.scale);
+    this.rag.dropGun(this.gun.matrixWorld, vel, hit);
+    this.ragdolling = true;
+    // Everything between the root and the bones goes back to rest: the root carries the torso now.
+    this.body.position.set(0, 0, 0); this.body.rotation.set(0, 0, 0);
+    this.pivot.rotation.set(0, 0, 0); this.pivot.scale.set(1, 1, 1);
+    this.model.rotation.set(0, 0, 0); this.spine.rotation.set(0, 0, 0);
+    this.head.position.set(0, NECK_Y, 0);
+    for (const leg of this.legs) leg.ankle.rotation.set(0, 0, 0);
+    this.glint.visible = false;
+    this.shieldBubble.visible = false;
+    if (this.hotSkin) this.hotSkin.visible = false;
+    this.updateRagdoll(0, null);
+  }
+
+  /** Back to the animated body (respawn, new round, or a rollback that undid the death). */
+  endRagdoll() {
+    if (!this.ragdolling) return;
+    this.ragdolling = false;
+    this.root.quaternion.identity();
+    for (const leg of this.legs) { leg.knee.rotation.set(0, 0, 0); leg.ankle.rotation.set(0, 0, 0); }
+    this.head.quaternion.identity();
+    this.gun.scale.copy(this.gunHomeScale);
+  }
+
+  /** Step the ragdoll (dt 0 while the game is frozen) and pose the bones from it. `sink`: metres to lower it into the floor. */
+  updateRagdoll(dt: number, arena: Arena | null, sink = 0) {
+    const rag = this.rag;
+    if (!rag || !this.ragdolling) return;
+    if (dt > 0) rag.update(dt, arena);
+    const P = rag.pos;
+    // The torso's frame: +X forward, +Y up, +Z right, as the rig's local frame.
+    _rRight.copy(P[R.HipR]).sub(P[R.HipL]).add(P[R.ShR]).sub(P[R.ShL]).normalize();
+    _rUp.copy(P[R.ShL]).add(P[R.ShR]).sub(P[R.HipL]).sub(P[R.HipR]);
+    _rFwd.crossVectors(_rUp, _rRight).normalize();
+    _rUp.crossVectors(_rRight, _rFwd).normalize();
+    _rM.makeBasis(_rFwd, _rUp, _rRight);
+    this.root.quaternion.setFromRotationMatrix(_rM);
+    // The four torso corners' middle sits at (0, TORSO_MID, 0) in the rig.
+    _rV.copy(P[R.HipL]).add(P[R.HipR]).add(P[R.ShL]).add(P[R.ShR]).multiplyScalar(0.25);
+    this.root.position.copy(_rV).addScaledVector(_rUp, -TORSO_MID);
+    this.root.position.y -= sink;
+    _rInv.copy(this.root.quaternion).invert();
+    const local = (i: number, out: THREE.Vector3) => out.copy(P[i]).sub(this.root.position).applyQuaternion(_rInv);
+    const toWorld = (v: THREE.Vector3) => v.applyQuaternion(this.root.quaternion).add(this.root.position);
+
+    // Head: turns toward its point from the neck.
+    local(R.Head, _rA);
+    _rA.y -= NECK_Y;
+    this.head.quaternion.setFromUnitVectors(HEAD_REST, _rA.normalize());
+
+    // Legs: the thigh points at the knee; the knee is a hinge (it can't bend backward).
+    this.legs.forEach((leg, i) => {
+      const hip = i === 0 ? HIP_L : HIP_R;
+      local(i === 0 ? R.KneeL : R.KneeR, _rA);
+      local(i === 0 ? R.FootL : R.FootR, _rB);
+      const d1 = _rC.copy(_rA).sub(hip).normalize();
+      const yh = _rY.copy(d1).negate();
+      const zh = _rZ.set(0, 0, 1).addScaledVector(d1, -d1.z);
+      if (zh.lengthSq() < 0.04) zh.set(1, 0, 0).addScaledVector(d1, -d1.x);
+      zh.normalize();
+      const xh = _rX.crossVectors(yh, zh);
+      _rM.makeBasis(xh, yh, zh);
+      leg.hip.quaternion.setFromRotationMatrix(_rM);
+      const sh = _rD.copy(_rB).sub(_rA);
+      let theta = Math.atan2(sh.dot(xh), -sh.dot(yh));
+      theta = Math.max(-2.5, Math.min(0.05, theta));
+      leg.knee.rotation.set(0, 0, theta);
+      // Hold the foot to that hinge (half way each frame, so it stays soft).
+      _rB.copy(_rA).addScaledVector(xh, Math.sin(theta) * SHIN).addScaledVector(yh, -Math.cos(theta) * SHIN);
+      const foot = P[i === 0 ? R.FootL : R.FootR];
+      foot.lerp(toWorld(_rB), 0.5);
+    });
+
+    // Arms: shoulder -> elbow -> hand, straight from the points.
+    this.arms.forEach((arm, i) => {
+      local(i === 0 ? R.ElbowR : R.ElbowL, _rA);
+      local(i === 0 ? R.HandR : R.HandL, _rB);
+      for (const set of [arm, arm.tac, arm.cyber, ...arm.mech]) {
+        placeSegment(set.upper, arm.shoulder, _rA);
+        placeSegment(set.fore, _rA, _rB);
+        set.elbow.position.copy(_rA);
+        set.hand.position.copy(_rB);
+      }
+    });
+
+    // The rifle, flying free: its world transform brought into the body's space.
+    this.root.updateMatrix();
+    _rM.compose(rag.gunPos, rag.gunQuat, rag.gunScale);
+    _rM2.copy(this.root.matrix).invert().multiply(_rM);
+    _rM2.decompose(this.gun.position, this.gun.quaternion, this.gun.scale);
+    this.gun.updateMatrix();
+
+    // The kill's white flash fades off.
+    this.flash = Math.max(0, this.flash - dt);
+    for (const { mat, base } of this.materials) {
+      mat.emissive.setHex(this.flash > 0 ? 0xffffff : this.color);
+      mat.emissiveIntensity = this.flash > 0 ? 3 : base;
+    }
+  }
+
   /** The hot streak's electric copy of the body, built (hidden) the first time it's needed. */
   private buildHotSkin(): THREE.Group {
     if (!this.hotSkin) {
@@ -1253,6 +1396,25 @@ const _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _p3 = new THREE.Vect
 const _slideHand = new THREE.Vector3(-0.35, 0.55, -0.75);
 const _whiteSpark = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
 const NECK_Y = 1.55;
+
+// Ragdoll rest layout, in the rig's local frame (see ragdoll.ts for the points).
+const TORSO_MID = (HIP_Y + SHOULDER_HEIGHT + 0.04) / 2;
+const HIP_L = new THREE.Vector3(0, HIP_Y, -0.11);
+const HIP_R = new THREE.Vector3(0, HIP_Y, 0.11);
+const HEAD_REST = new THREE.Vector3(0.01, 1.68 - NECK_Y, 0).normalize();
+const RAGDOLL_REST = {
+  local: [
+    HIP_L, HIP_R,
+    new THREE.Vector3(0, SHOULDER_HEIGHT + 0.04, -0.25), new THREE.Vector3(0, SHOULDER_HEIGHT + 0.04, 0.25),
+    new THREE.Vector3(0.18, 1.2, 0), new THREE.Vector3(0.01, 1.68, 0),
+    ...Array.from({ length: 8 }, () => new THREE.Vector3()), // limbs: only their lengths are used
+  ],
+  thigh: THIGH, shin: SHIN, upperArm: UPPER_ARM, foreArm: FOREARM,
+};
+const _rRight = new THREE.Vector3(), _rUp = new THREE.Vector3(), _rFwd = new THREE.Vector3(), _rV = new THREE.Vector3();
+const _rA = new THREE.Vector3(), _rB = new THREE.Vector3(), _rC = new THREE.Vector3(), _rD = new THREE.Vector3();
+const _rX = new THREE.Vector3(), _rY = new THREE.Vector3(), _rZ = new THREE.Vector3();
+const _rM = new THREE.Matrix4(), _rM2 = new THREE.Matrix4(), _rInv = new THREE.Quaternion();
 /** Segment detail of a body in a match, and of its shadow-only copy (render/detail.ts). */
 const BODY_DETAIL = 0.4;
 /** Phase slide timeline (seconds after landing): snap into the pose, hold it sliding, spring up. */
