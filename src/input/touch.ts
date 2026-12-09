@@ -255,7 +255,19 @@ export class TouchControls implements InputDevice {
       this.pressed = true;
     });
     zone.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== s.id) return;
+      if (e.pointerId !== s.id) {
+        // A thumb still down and dragging on the move side, but the stick has let go of it (yusef 2026-12-08,
+        // iPhone: the pad vanished just after a ROLL tap while his left thumb kept steering, and it never came
+        // back until he lifted). Something let go without a lift: a stray "all fingers up", a window blur, a
+        // missed event. Only a finger that is really on the glass sends moves, so this one takes the stick back,
+        // from the base it had (dragged along if the thumb is past the edge).
+        if (s.id !== null || e.pointerType === 'mouse' || !(e.buttons & 1) || !this.el.classList.contains('on')) return;
+        if (e.pointerId === this.fire.id || e.pointerId === this.ads.id || document.body.classList.contains('tut-carded')) return;
+        s.id = e.pointerId;
+        try { zone.setPointerCapture?.(e.pointerId); } catch { /* already gone */ }
+        v.classList.add('on');
+        this.pressed = true;
+      }
       e.preventDefault();
       s.x = e.clientX; s.y = e.clientY;
       // A thumb that wanders far drags the stick's base along, so it never runs out of travel.
