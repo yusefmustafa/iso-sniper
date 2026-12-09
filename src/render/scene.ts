@@ -58,6 +58,10 @@ interface PlayerView {
   ring: THREE.Mesh;
   alive: boolean; // last frame's state, to catch the moment of death
   hitDir: { x: number; z: number }; // direction of the last shot that hit, to throw the debris
+  hitAt: number; // this.time of that hit (a death right after it is a killing shot)
+  hitPower: number; // how hard it was: 1 a rifle shot, more for a Rail Gun beam or a blast
+  vel: { x: number; z: number }; // how the body was moving last frame alive (the ragdoll keeps it)
+  popped: boolean; // the ragdoll has burst (F2 Death 'Ragdoll + pop')
   color: number;
   glow: THREE.Mesh;
   shell: THREE.Group; // FPS Railgun: the invulnerable shell while scoped
@@ -65,6 +69,13 @@ interface PlayerView {
   bodyMats: THREE.MeshStandardMaterial[] | null; // the body's own materials, faded in the brush
   shellAmt: number; // 0..1, grows in when the scope goes up
 }
+
+/** Ragdoll timing (F2 'Death'): the pop waits for the body to land, between these (s); 'ragdoll' lies this long, then sinks. */
+const POP_MIN = 0.55;
+const POP_MAX = 1.25;
+const RAGDOLL_LINGER = 3;
+const RAGDOLL_FORCE: Record<string, number> = { soft: 0.6, normal: 1, big: 1.6 };
+const _ragC = new THREE.Vector3();
 
 /** Seconds the camera keeps a Rail Gun beam's far end in view after the blast. */
 const BEAM_FOCUS_TIME = 1.3;
@@ -533,7 +544,7 @@ export class GameRenderer {
     this.scene.add(root);
     for (const gh of char.ghosts) this.scene.add(gh.root); // Phase afterimages live in world space
     this.scene.add(char.fx); // and the Phase slide sparks and skid marks
-    return { char, laserOuter, laserCore, ring, glow, alive: true, hitDir: { x: 1, z: 0 }, color: PLAYER_COLORS[i], shell, shellAmt: 0, hide: 0, bodyMats: null };
+    return { char, laserOuter, laserCore, ring, glow, alive: true, hitDir: { x: 1, z: 0 }, hitAt: -1, hitPower: 1, vel: { x: 0, z: 0 }, popped: false, color: PLAYER_COLORS[i], shell, shellAmt: 0, hide: 0, bodyMats: null };
   }
 
   /** React to sim events with one-off effects. */
@@ -546,6 +557,7 @@ export class GameRenderer {
         // Whoever it hit (to see them go down), else where it stopped (to see the miss).
         const hit = e.hits.map((id) => state.players[id]).filter(Boolean).map((o) => ({ x: o.x, z: o.z }));
         for (const q of hit.length ? hit : [{ x: e.toX, z: e.toZ }]) this.beamFocus.push({ ...q, life: BEAM_FOCUS_TIME });
+        for (const id of e.hits) if (this.views[id]) { this.views[id].hitDir = { x: e.toX - e.fromX, z: e.toZ - e.fromZ }; this.views[id].hitAt = this.time; this.views[id].hitPower = 1.6; }
         if (e.bounce && !hit.length) this.beamFocus.push({ x: e.bounce.x, z: e.bounce.z, life: BEAM_FOCUS_TIME });
       }
       if (e.type === 'grenade') {
@@ -566,7 +578,7 @@ export class GameRenderer {
       } else if (e.type === 'shoved') {
         // Thrown back by a rocket's blast: a kick of dust where they were, a jolt.
         const o = state.players[e.player];
-        if (o) { this.spawnSparks(o.x, o.z, 0xd8d0c4, 10); this.views[e.player].hitDir = { x: e.dirX, z: e.dirZ }; }
+        if (o) { this.spawnSparks(o.x, o.z, 0xd8d0c4, 10); const v = this.views[e.player]; v.hitDir = { x: e.dirX, z: e.dirZ }; v.hitAt = this.time; v.hitPower = 1.8; }
         this.addTrauma(0.2);
       } else if (e.type === 'rocketBlast') {
         this.rockets.blast(e.x, e.z, e.dirX, e.dirZ, state.arena);
@@ -644,6 +656,8 @@ export class GameRenderer {
       } else if (e.type === 'hit') {
         this.views[e.player].char.flash = 0.12;
         this.views[e.player].hitDir = { x: e.dirX, z: e.dirZ };
+        this.views[e.player].hitAt = this.time;
+        this.views[e.player].hitPower = e.damage > 1 ? 1.5 : 1;
         this.addTrauma(e.damage > 1 ? 0.8 : 0.5);
       } else if (e.type === 'shieldBreak') {
         this.views[e.player].char.shieldBreak();
@@ -693,6 +707,7 @@ export class GameRenderer {
       } else if (e.type === 'roundStart') {
         this.camVel.set(0, 0, 0);
         this.deaths.clear();
+        for (const v of this.views) v.char.endRagdoll();
         this.powerups.clear();
         this.rail.clear();
         this.grenades.clear();
@@ -1142,13 +1157,62 @@ export class GameRenderer {
     this.bounceDrawn = k > 0;
   }
 
+  /**
+   * A player just died. F2 'Death' (yusef 2026-12-09): the body ragdolls off the killing shot, then
+   * bursts into the old explosion once it has landed ('pop', default), or just lies there and sinks
+   * away ('ragdoll'), or the old explosion straight away ('explode').
+   */
+  private onDeath(p: PlayerState, v: PlayerView, pos: { x: number; z: number }) {
+    const style = settings.deathStyle;
+    v.popped = false;
+    if (style === 'explode') {
+      this.deaths.spawn(pos.x, pos.z, PLAYER_COLORS[p.id], v.hitDir.x, v.hitDir.z);
+      return;
+    }
+    // A shot (or blast) that landed just now throws the body along it; any other death (the map,
+    // the boss) just drops it where it was going.
+    const shot = this.time - v.hitAt < 0.6;
+    const force = RAGDOLL_FORCE[settings.ragdollForce] ?? 1;
+    const n = Math.hypot(v.hitDir.x, v.hitDir.z) || 1;
+    const push = shot ? 5.2 * v.hitPower * force : 0;
+    const hit = { x: (v.hitDir.x / n) * push, z: (v.hitDir.z / n) * push };
+    const carry = 0.7; // most of the run carries into the fall
+    v.char.root.visible = true;
+    v.char.startRagdoll({ x: v.vel.x * carry, z: v.vel.z * carry }, hit, shot ? (1.2 + 0.9 * (v.hitPower - 1)) * force : 0.3);
+  }
+
+  private updateRagdoll(state: GameState, p: PlayerState, v: PlayerView, dt: number, frozen: boolean) {
+    const ch = v.char;
+    const age = ch.ragdollAge;
+    const style = settings.deathStyle;
+    // 'ragdoll': lies there a few seconds, then sinks through the floor.
+    const sink = style === 'ragdoll' ? Math.max(0, age - RAGDOLL_LINGER) * 0.9 : 0;
+    ch.updateRagdoll(frozen ? 0 : dt, state.arena, sink);
+    if (style === 'ragdoll' && sink > 0.9) { ch.endRagdoll(); return; }
+    // 'pop': once it has landed and stopped (or after POP_MAX at the latest), it bursts.
+    if (style !== 'ragdoll' && !v.popped && (age > POP_MAX || (age > POP_MIN && ch.ragdollStill > 0.12))) {
+      v.popped = true;
+      const c = ch.ragdollCenter(_ragC);
+      if (!ch.ragdollGone) this.deaths.spawn(c.x, c.z, PLAYER_COLORS[p.id], v.hitDir.x * 0.4, v.hitDir.z * 0.4);
+      ch.endRagdoll();
+    }
+  }
+
   private updatePlayerView(state: GameState, p: PlayerState, v: PlayerView, pos: { x: number; z: number }, dt: number, frozen: boolean) {
     v.char.root.position.set(pos.x, 0, pos.z);
     // Death: the body is replaced by the explosion until the next round. Driven by hp (not the
     // event), so a rollback correction can't leave a stale body or a double explosion behind.
     const alive = p.hp > 0;
-    if (v.alive && !alive) this.deaths.spawn(pos.x, pos.z, PLAYER_COLORS[p.id], v.hitDir.x, v.hitDir.z);
+    if (v.alive && !alive) this.onDeath(p, v, pos);
+    if (alive && v.char.ragdolling) v.char.endRagdoll(); // respawned (or a rollback undid the death)
+    if (alive) { v.vel.x = p.vx; v.vel.z = p.vz; }
     v.alive = alive;
+    if (!alive && v.char.ragdolling) {
+      v.ring.visible = v.glow.visible = false; // (they hang off the root, which now tumbles with the body)
+      this.updateRagdoll(state, p, v, dt, frozen);
+      v.char.root.visible = v.char.ragdolling && !v.char.ragdollGone;
+      return;
+    }
     v.char.root.visible = alive;
     v.char.hot = alive && !this.hiddenInBrush[p.id] ? hotTier(p, config) : 0;
     v.char.hotSurge = HotAuraFx.surgeOn();

@@ -25,6 +25,9 @@ export interface Settings {
   hipSpread: '12.9' | '10' | '8';
   killHitstop: '4' | '8' | '12';
   killSound: 'punch' | 'old';
+  /** What a body does when it dies (render only). */
+  deathStyle: 'pop' | 'ragdoll' | 'explode';
+  ragdollForce: 'soft' | 'normal' | 'big';
   /** 'cursor': the hip-fire cone ends at the cursor. 'full': it runs on to the first wall, as the bullet does. */
   coneLength: 'cursor' | 'full';
   /** With the full cone (which always runs to the arena edge): grey out the part behind cover, or color all of it. */
@@ -165,7 +168,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', padLockRule: 'flick', padAimStyle: 'speed', padAimSpeed: '180', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', padLockRule: 'flick', padAimStyle: 'speed', padAimSpeed: '180', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastLook: 'toon', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -314,6 +317,16 @@ const choices: Choice<keyof Settings>[] = [
     key: 'killSound', label: 'Kill sound', dev: true,
     hint: 'What you hear when your shot kills. Punch (default since 2026-12-05) adds a short, heavy low thump on top of the hit tick and the explosion, no tone or chime. Old = the hit tick and explosion only.',
     options: [{ value: 'punch', label: 'Punch' }, { value: 'old', label: 'Old' }],
+  },
+  {
+    key: 'deathStyle', label: 'Death', dev: true,
+    hint: 'What a body does when it dies (2026-12-09). Ragdoll + pop (default): it goes limp and is thrown along the killing shot, then bursts into the explosion and smoke once it lands. Ragdoll: it lies where it fell for 3 s, then sinks away. Explode (old): the explosion straight away, no body.',
+    options: [{ value: 'pop', label: 'Ragdoll + pop' }, { value: 'ragdoll', label: 'Ragdoll' }, { value: 'explode', label: 'Explode (old)' }],
+  },
+  {
+    key: 'ragdollForce', label: 'Ragdoll force', dev: true,
+    hint: 'How hard the killing shot throws the body. Rail Gun beams and rocket blasts throw harder than a rifle shot at every level.',
+    options: [{ value: 'soft', label: 'Soft' }, { value: 'normal', label: 'Normal' }, { value: 'big', label: 'Big' }],
   },
   {
     key: 'coneLength', label: 'Hip-fire cone', dev: true,
