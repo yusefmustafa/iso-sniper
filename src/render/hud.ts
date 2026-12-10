@@ -242,6 +242,8 @@ export class Hud {
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
   private streaks: StreakHud[] = [];
+  private killPops: HTMLElement[] = []; // "+1" per name tag on a Blitz kill
+  private lastKills: number[] = []; // per player, to spot a kill (render only: read off the state)
   private pops: HTMLElement[] = []; // pickup pop-up per name tag (by reference: the tag holds the streak tag too) // per player: their hot streak tier over their head
   /** "This is you" after a respawn or a fresh start, a white ring that closes in on your feet. */
   private youRing!: HTMLElement;
@@ -311,6 +313,9 @@ export class Hud {
       el('div', 'buffs', t);
       const pop = el('div', 'pu-pop', t);
       this.pops.push(pop);
+      const kp = el('div', 'kill-pop', t); // "+1" over their head on a Blitz kill
+      kp.addEventListener('animationend', (e) => { if (e.target === kp) kp.classList.remove('go'); });
+      this.killPops.push(kp);
       this.streaks.push(new StreakHud(t)); // "Amped Up!" etc. over their head while hot
       // Done once it has played: a tag hidden while you're dead would replay it on respawn.
       pop.addEventListener('animationend', (e) => { if (e.target === pop) pop.classList.remove('go'); });
@@ -1156,6 +1161,8 @@ export class Hud {
     this.waitNote.textContent = '';
     this.waitNote.style.opacity = '0';
     for (const s of this.streaks) s.clear();
+    this.lastKills = [];
+    for (const k of this.killPops) k.classList.remove('go');
     this.feedEl.replaceChildren();
     this.youRing.classList.remove('go');
     this.youAlive = false;
@@ -1253,7 +1260,7 @@ export class Hud {
       el.style.display = (p.hp > 0 && !hidden[i]) || (n === 2 && !state.sandbox && !state.blitz && p.hp <= 0) ? 'flex' : 'none'; // no tag over someone hidden in the brush
       // A hidden tag stops its pickup pop-up for good: left running, it would replay on the respawn
       // (display: none cancels a CSS animation, and showing the tag again starts it over).
-      if (el.style.display === 'none') { this.pops[i].classList.remove('go'); }
+      if (el.style.display === 'none') { this.pops[i].classList.remove('go'); this.killPops[i].classList.remove('go'); }
       el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -100%)`;
       el.style.setProperty('--c', hex(PLAYER_COLORS[i]));
       el.classList.toggle('eight-turn', !!state.eight && state.eight.turn === i && state.phase === 'playing');
@@ -1290,8 +1297,32 @@ export class Hud {
       s.set(tier, HOT_TAG_COLORS[tier] ?? '#fff');
       s.update();
     });
+    this.updateKillPops(state, n); // after the streak tags, so a kill that levels you up puts the +1 above the new tag
     this.updateYou(state, toScreen, me);
     this.updateHeld(me !== null ? state.players[me] : undefined);
+  }
+
+  /**
+   * yusef 2026-12-10: a "+1" slams in over a player's head every time they get a kill in Blitz (F2 'Kill +1':
+   * Blitz, Blitz + Firing Range, Off). Read off the kill count in the state, so it is render only; a kill
+   * that takes more than one player at once shows "+2". It sits above a streak tag when one is up.
+   */
+  private updateKillPops(state: GameState, n: number) {
+    const mode = settings.killPop;
+    const on = mode !== 'off' && !state.eight && (state.sandbox ? mode === 'all' : !!state.blitz && state.rules.mode === 'blitz');
+    for (let i = 0; i < n; i++) {
+      const k = state.stats.kills[i] ?? 0, before = this.lastKills[i];
+      this.lastKills[i] = k;
+      if (!on || before === undefined || k <= before || state.phase === 'countdown') continue;
+      const kp = this.killPops[i];
+      kp.textContent = `+${k - before}`;
+      kp.classList.toggle('calm', settings.reduceMotion === 'on');
+      kp.classList.toggle('above-tag', this.tags[i].classList.contains('hot-tag') || this.pops[i].classList.contains('go'));
+      kp.classList.remove('go');
+      void kp.offsetWidth; // restart the animation
+      kp.classList.add('go');
+    }
+    this.lastKills.length = n;
   }
 
   /**

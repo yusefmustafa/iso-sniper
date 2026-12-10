@@ -27,6 +27,9 @@ export interface Settings {
   killSound: 'punch' | 'old';
   /** What a body does when it dies (render only). */
   deathStyle: 'pop' | 'ragdoll' | 'explode';
+  killPop: 'blitz' | 'all' | 'off';
+  killPunch: 'on' | 'off';
+  killConfirm: 'on' | 'off';
   ragdollForce: 'soft' | 'normal' | 'big';
   /** 'cursor': the hip-fire cone ends at the cursor. 'full': it runs on to the first wall, as the bullet does. */
   coneLength: 'cursor' | 'full';
@@ -168,7 +171,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', padLockRule: 'flick', padAimStyle: 'speed', padAimSpeed: '180', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', padLockRule: 'flick', padAimStyle: 'speed', padAimSpeed: '180', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastLook: 'toon', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -319,9 +322,24 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'punch', label: 'Punch' }, { value: 'old', label: 'Old' }],
   },
   {
+    key: 'killConfirm', label: 'Kill/death sound', dev: true,
+    hint: 'On (default since 2026-12-10): the killer hears a rising zip and a two-hit bolt rack on top of the punch; the player who died hears a power-down sweep sinking into a rumble. No notes or chimes. Off = as before.',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
+  },
+  {
     key: 'deathStyle', label: 'Death', dev: true,
     hint: 'What a body does when it dies (2026-12-09). Ragdoll + pop (default): it goes limp and is thrown along the killing shot, then bursts into the explosion and smoke once it lands. Ragdoll: it lies where it fell for 3 s, then sinks away. Explode (old): the explosion straight away, no body.',
     options: [{ value: 'pop', label: 'Ragdoll + pop' }, { value: 'ragdoll', label: 'Ragdoll' }, { value: 'explode', label: 'Explode (old)' }],
+  },
+  {
+    key: 'killPop', label: 'Kill +1', dev: true,
+    hint: 'A "+1" slams in over a player\'s head each time they get a kill (2026-12-10). Blitz (default): Blitz matches only. Blitz + Firing Range: practice kills too. Off: none.',
+    options: [{ value: 'blitz', label: 'Blitz' }, { value: 'all', label: 'Blitz + Firing Range' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'killPunch', label: 'Kill punch', dev: true,
+    hint: 'The moment a shot kills (2026-12-10), before the ragdoll lands: a hot flash and light, a shockwave ring on the floor, sparks in their colour sprayed along the shot, a camera jolt and a small zoom punch. Off = the ragdoll on its own. The Explode death already has its blast.',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'ragdollForce', label: 'Ragdoll force', dev: true,

@@ -137,6 +137,32 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .pu-pop img { width: calc(46px * var(--hs)); height: calc(46px * var(--hs)); filter: drop-shadow(0 calc(3px * var(--hs)) calc(6px * var(--hs)) rgba(0,0,0,0.5)); animation: pu-spin 0.5s cubic-bezier(.2,1.5,.4,1); }
 .pu-name { margin-top: calc(2px * var(--hs)); font-family: var(--tac-font); font-size: calc(24px * var(--hs)); font-weight: 700; letter-spacing: 0.1em; line-height: 1; color: var(--k);
   text-shadow: 0 calc(1px * var(--hs)) calc(3px * var(--hs)) rgba(0,0,0,0.9), 0 0 calc(12px * var(--hs)) var(--k); }
+/* A kill in Blitz (yusef 2026-12-10): "+1" slams down onto the killer's head, shakes, then floats off. Jersey 10, white on a heavy black outline, their colour glowing behind; a ring in their colour bursts out of it. */
+.kill-pop { position: absolute; left: 50%; bottom: calc(100% + calc(4px * var(--hs))); display: none; pointer-events: none; white-space: nowrap; z-index: 2;
+  font-family: var(--tac-font); font-size: calc(44px * var(--hs)); line-height: 0.9; color: #fff; transform: translateX(-50%);
+  text-shadow: 3px 0 0 #000, -3px 0 0 #000, 0 3px 0 #000, 0 -3px 0 #000, 3px 3px 0 #000, -3px 3px 0 #000, 3px -3px 0 #000, -3px -3px 0 #000, 0 5px 0 rgba(0,0,0,0.6), 0 0 calc(16px * var(--hs)) var(--c); }
+.kill-pop.above-tag { bottom: calc(100% + calc(40px * var(--hs))); }
+.kill-pop.go { display: block; animation: kill-pop 1.15s linear forwards; }
+.kill-pop::before { content: ''; position: absolute; left: 50%; top: 50%; width: calc(30px * var(--hs)); height: calc(30px * var(--hs)); margin: calc(-15px * var(--hs)) 0 0 calc(-15px * var(--hs));
+  border-radius: 50%; border: calc(4px * var(--hs)) solid var(--c); box-shadow: 0 0 0 calc(2px * var(--hs)) #000; opacity: 0; z-index: -1; }
+.kill-pop.go::before { animation: kill-ring 0.36s cubic-bezier(.1,.7,.3,1) 0.07s both; }
+.touchscreen .kill-pop { font-size: 32px; }
+.touchscreen .kill-pop.above-tag { bottom: calc(100% + 30px); }
+@keyframes kill-pop {
+  0% { opacity: 0; transform: translateX(-50%) translateY(-26px) scale(2.6); }
+  6% { opacity: 1; transform: translateX(-50%) translateY(2px) scale(0.82); }
+  10% { transform: translateX(calc(-50% + 4px)) translateY(0) scale(1.12); }
+  14% { transform: translateX(calc(-50% - 4px)) translateY(0) scale(1.04); }
+  18% { transform: translateX(calc(-50% + 2px)) translateY(0) scale(1); }
+  22% { transform: translateX(-50%) translateY(0) scale(1); }
+  62% { opacity: 1; transform: translateX(-50%) translateY(-8px) scale(1); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-34px) scale(0.9); }
+}
+@keyframes kill-ring { 0% { opacity: 1; transform: scale(0.4); } 100% { opacity: 0; transform: scale(3.2); border-width: 1px; } }
+@media (prefers-reduced-motion: reduce) { .kill-pop.go { animation-name: kill-pop-calm; } .kill-pop.go::before { animation: none; } }
+.kill-pop.calm.go { animation-name: kill-pop-calm; }
+.kill-pop.calm.go::before { animation: none; }
+@keyframes kill-pop-calm { 0% { opacity: 0; } 8% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes pu-pop {
   0% { opacity: 0; transform: translateX(-50%) translateY(14px) scale(0.3); }
   14% { opacity: 1; transform: translateX(-50%) translateY(-4px) scale(1.15); }

@@ -10,12 +10,15 @@ interface Chunk { mesh: THREE.Mesh; vel: THREE.Vector3; spin: THREE.Vector3; lif
 interface Puff { sprite: THREE.Sprite; vel: THREE.Vector3; delay: number; life: number; max: number; grow: number; peak: number }
 interface Flash { mesh: THREE.Mesh; life: number; max: number }
 interface Scorch { mesh: THREE.Mesh; life: number; max: number }
+interface Wave { mesh: THREE.Mesh; life: number; max: number; size: number }
 
 export class DeathFx {
   private chunks: Chunk[] = [];
   private puffs: Puff[] = [];
   private flashes: Flash[] = [];
   private scorches: Scorch[] = [];
+  private waves: Wave[] = [];
+  private ringGeo = new THREE.RingGeometry(0.82, 1, 48);
   private smokeTex = smokeTexture();
   private chunkGeo = [new THREE.BoxGeometry(0.16, 0.12, 0.14), new THREE.BoxGeometry(0.1, 0.1, 0.22), new THREE.SphereGeometry(0.09, 8, 6), new THREE.BoxGeometry(0.22, 0.07, 0.12)];
 
@@ -74,6 +77,30 @@ export class DeathFx {
     }
   }
 
+  /**
+   * The instant a shot kills (F2 'Kill punch', yusef 2026-12-10: the ragdoll lost the explosion's impact):
+   * a hot flash and light where they were hit, and a shockwave ring on the floor, white inside one in
+   * their colour. The ragdoll then flies and the old explosion still pops when it lands.
+   */
+  impact(x: number, z: number, color: number) {
+    const flash = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), new THREE.MeshBasicMaterial({ color: 0xfff0dc, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    flash.position.set(x, 1.05, z);
+    this.light.position.set(x, 1.2, z);
+    this.light.intensity = 60;
+    this.scene.add(flash);
+    this.flashes.push({ mesh: flash, life: 0.2, max: 0.2 });
+    const ring = (c: number, size: number, max: number) => {
+      const mesh = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, 0.04, z);
+      mesh.scale.setScalar(0.3);
+      this.scene.add(mesh);
+      this.waves.push({ mesh, life: max, max, size });
+    };
+    ring(color, 3.2, 0.5);
+    ring(0xffffff, 2.2, 0.32);
+  }
+
   /** New round: clear what is left of the last one. */
   clear() {
     for (const c of this.chunks) this.scene.remove(c.mesh);
@@ -81,6 +108,8 @@ export class DeathFx {
     for (const f of this.flashes) this.scene.remove(f.mesh);
     this.light.intensity = 0;
     for (const s of this.scorches) this.scene.remove(s.mesh);
+    for (const w of this.waves) { this.scene.remove(w.mesh); (w.mesh.material as THREE.Material).dispose(); }
+    this.waves = [];
     this.chunks = []; this.puffs = []; this.flashes = []; this.scorches = [];
   }
 
@@ -123,6 +152,14 @@ export class DeathFx {
       p.sprite.material.opacity = p.peak * Math.min(1, age * 6) * (1 - age);
       p.sprite.material.rotation += dt * 0.3;
       if (p.life <= 0) { this.scene.remove(p.sprite); p.sprite.material.dispose(); return false; }
+      return true;
+    });
+    this.waves = this.waves.filter((w) => {
+      w.life -= dt;
+      const t = 1 - Math.max(0, w.life / w.max); // 0..1
+      w.mesh.scale.setScalar(0.3 + (w.size - 0.3) * (1 - (1 - t) * (1 - t) * (1 - t))); // fast out, easing to a stop
+      (w.mesh.material as THREE.MeshBasicMaterial).opacity = 0.95 * (1 - t) * (1 - t);
+      if (w.life <= 0) { this.scene.remove(w.mesh); (w.mesh.material as THREE.Material).dispose(); return false; }
       return true;
     });
     this.scorches = this.scorches.filter((s) => {

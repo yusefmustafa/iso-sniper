@@ -869,6 +869,25 @@ export class Sfx {
               this.tone({ freq: 75, to: 42, dur: 0.11, gain: 0.3, type: 'square' }); // grit
             });
           }
+          // yusef 2026-12-10: "killed person should hear negative sound, killer positive punchy sound" (F2 'Kill/death sound').
+          // Still no notes or chimes: the killer's rises (a quick upward zip and a two-hit bolt rack), the dead
+          // player's falls (a power-down sweep sinking into a rumble).
+          if (settings.killConfirm !== 'off' && e.player !== e.by) {
+            if (e.by === me) this.centred(() => {
+              this.tone({ freq: 260, to: 820, dur: 0.11, gain: 0.2, type: 'triangle', delay: 0.02 }); // zip up
+              this.burst({ dur: 0.1, gain: 0.14, freq: 5200, q: 0.7, type: 'highpass', delay: 0.02 }); // air
+              this.burst({ dur: 0.03, gain: 0.4, freq: 3300, q: 4, delay: 0.08 }); // clack
+              this.burst({ dur: 0.045, gain: 0.45, freq: 2300, q: 3, delay: 0.15 }); // clack
+              this.tone({ freq: 140, to: 60, dur: 0.08, gain: 0.35, type: 'sine', delay: 0.15 }); // the bolt seats
+            });
+          }
+          if (settings.killConfirm !== 'off' && e.player === me) {
+            this.centred(() => {
+              this.tone({ freq: 240, to: 46, dur: 0.75, gain: 0.2, type: 'sawtooth', delay: 0.04 }); // power down
+              this.tone({ freq: 122, to: 30, dur: 0.85, gain: 0.2, type: 'square', delay: 0.06 });
+              this.burst({ dur: 0.8, gain: 0.45, freq: 260, q: 0.6, type: 'lowpass', delay: 0.05 }); // rumble
+            });
+          }
           break;
         case 'ballHit':
           // Pool Brawl: a ball slams into someone.
