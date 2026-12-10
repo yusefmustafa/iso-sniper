@@ -833,14 +833,16 @@ export class GameRenderer {
     void player;
   }
 
-  private spawnSparks(x: number, z: number, color: number, n: number) {
+  /** A burst of sparks; with a direction, most fly along it (a kill sprays out the far side). */
+  private spawnSparks(x: number, z: number, color: number, n: number, dirX = 0, dirZ = 0) {
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     for (let i = 0; i < n; i++) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), mat.clone());
       mesh.position.set(x, AIM_HEIGHT, z);
       const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 5;
       this.scene.add(mesh);
-      this.sparks.push({ mesh, vel: new THREE.Vector3(Math.cos(a) * s, 1 + Math.random() * 4, Math.sin(a) * s), life: 0.25 + Math.random() * 0.25 });
+      const d = dirX || dirZ ? 4 + Math.random() * 6 : 0;
+      this.sparks.push({ mesh, vel: new THREE.Vector3(Math.cos(a) * s + dirX * d, 1 + Math.random() * 4, Math.sin(a) * s + dirZ * d), life: 0.25 + Math.random() * 0.25 });
     }
   }
 
@@ -1172,6 +1174,7 @@ export class GameRenderer {
     // A shot (or blast) that landed just now throws the body along it; any other death (the map,
     // the boss) just drops it where it was going.
     const shot = this.time - v.hitAt < 0.6;
+    if (shot && settings.killPunch === 'on') this.killPunch(p, v, pos);
     const force = RAGDOLL_FORCE[settings.ragdollForce] ?? 1;
     const n = Math.hypot(v.hitDir.x, v.hitDir.z) || 1;
     const push = shot ? 5.2 * v.hitPower * force : 0;
@@ -1179,6 +1182,21 @@ export class GameRenderer {
     const carry = 0.7; // most of the run carries into the fall
     v.char.root.visible = true;
     v.char.startRagdoll({ x: v.vel.x * carry, z: v.vel.z * carry }, hit, shot ? (1.2 + 0.9 * (v.hitPower - 1)) * force : 0.3);
+  }
+
+  /**
+   * The instant a shot kills, before the ragdoll lands (yusef 2026-12-10: the ragdoll is good, the old
+   * explosion felt more impactful): a flash, floor shockwave, sparks in their colour sprayed along the
+   * shot, a camera jolt and a zoom punch. Render only.
+   */
+  private killPunch(p: PlayerState, v: PlayerView, pos: { x: number; z: number }) {
+    const color = PLAYER_COLORS[p.id];
+    this.deaths.impact(pos.x, pos.z, color);
+    const n = Math.hypot(v.hitDir.x, v.hitDir.z) || 1;
+    this.spawnSparks(pos.x, pos.z, color, 18, v.hitDir.x / n, v.hitDir.z / n);
+    this.spawnSparks(pos.x, pos.z, 0xffffff, 12, v.hitDir.x / n, v.hitDir.z / n);
+    this.addTrauma(0.6);
+    if (shakeScale() > 0) this.zoomVel -= 7 * shakeScale();
   }
 
   private updateRagdoll(state: GameState, p: PlayerState, v: PlayerView, dt: number, frozen: boolean) {
