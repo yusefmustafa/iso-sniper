@@ -140,6 +140,41 @@ function blastDomeMaterial(pix: number, toon: boolean) {
   }) as THREE.ShaderMaterial & { opacity: number };
 }
 
+/**
+ * Ring of fire (yusef 2026-12-11: "maybe cylinder with flames on top? And ashes?"): the kill is a circle on
+ * the floor, so the blast is drawn as one. Cartoon flame tongues standing on the kill radius (unit open
+ * cylinder, scaled to R and the flame height): yellow at the foot, orange, red at the tips, hard edges,
+ * licking up and down. uH: 0..1 how tall they stand. Both faces, so the far side shows through the gaps.
+ */
+function ringFlameMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uH: { value: 0 }, uSeed: { value: Math.random() * 50 }, uFlash: { value: 1 } },
+    vertexShader: `
+      varying vec3 vP;
+      void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform float uTime; uniform float uH; uniform float uSeed; uniform float uFlash;
+      varying vec3 vP;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+      void main() {
+        float ang = atan(vP.z, vP.x) / 6.28318 + 0.5; // 0..1 around
+        float h = vP.y; // 0 floor .. 1 top of the wall
+        float tq = floor(uTime * 15.0) / 15.0; // stepped, a touch cartoony
+        // Tongues: a tall/short pattern around the ring, wobbling with time.
+        float tongue = 0.5 + 0.5 * sin(ang * 6.28318 * 22.0 + noise(vec2(ang * 30.0, tq * 3.0)) * 5.0);
+        float top = uH * (0.35 + 0.65 * tongue) * (0.7 + 0.5 * noise(vec2(ang * 18.0 + uSeed, tq * 4.0 - h * 2.0)));
+        if (h > top) discard;
+        float k = h / max(top, 0.001); // 0 foot .. 1 tip of this tongue
+        vec3 col = k < 0.38 ? vec3(1.0, 0.86, 0.3) : k < 0.72 ? vec3(1.0, 0.48, 0.1) : vec3(0.95, 0.16, 0.08);
+        col = mix(col, vec3(1.0, 0.97, 0.9), uFlash);
+        gl_FragColor = vec4(col * (gl_FrontFacing ? 1.0 : 0.75), 1.0);
+      }`,
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false,
+  }) as THREE.ShaderMaterial & { opacity: number };
+}
+
 export class RocketFx {
   private views = new Map<number, View>();
   private fx: Fx[] = [];
@@ -147,6 +182,9 @@ export class RocketFx {
   private domeGeo = new THREE.SphereGeometry(1, 48, 18, 0, Math.PI * 2, 0, Math.PI / 2);
   private thinRingGeo = new THREE.RingGeometry(0.985, 1, 72).rotateX(-Math.PI / 2);
   private planeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  private wallGeo = new THREE.CylinderGeometry(1, 1, 1, 96, 8, true).translate(0, 0.5, 0);
+  private edgeGeo = new THREE.RingGeometry(0.975, 1.0, 96).rotateX(-Math.PI / 2);
+  private discGeo = new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2);
   private pillarGeo = new THREE.CylinderGeometry(1, 1, 1, 18, 1, true).translate(0, 0.5, 0);
   private chunkGeo = new THREE.BoxGeometry(1, 1, 1);
   private motor = new THREE.MeshStandardMaterial({ color: 0x23262d, roughness: 0.5, metalness: 0.6 });
@@ -308,6 +346,8 @@ export class RocketFx {
     // bands, bright rim. F2 'Launcher blast look' compares Pixel (chunky pixels, dithered 5 colour
     // palette, 12 fps) and Smooth (rolling realistic fire).
     const look = settings.blastLook ?? 'toon';
+    if (look === 'ring') { this.ringOfFire(x, z, R, lite); }
+    else {
     const pix = look === 'pixel' ? Math.max(2, Math.round(this.viewH() / 130)) : 0;
     const domeMat = blastDomeMaterial(pix, look === 'toon');
     const dome = new THREE.Mesh(this.domeGeo, domeMat);
@@ -322,6 +362,7 @@ export class RocketFx {
       domeMat.uniforms.uFlash.value = Math.max(0, 1 - t / 0.1) ** 2;
       domeMat.opacity = domeMat.uniforms.uFade.value;
     } });
+    }
     // Dark smoke rising out of the middle.
     for (let i = 0; i < (lite ? 4 : 7); i++) {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smoke, color: 0x2e2f33, transparent: true, opacity: 0, depthWrite: false }));
@@ -353,6 +394,66 @@ export class RocketFx {
         this.flashEl = el;
       }
       this.flashT = 0.16;
+    }
+  }
+
+  /**
+   * The ring-of-fire blast look: a bright circle on the floor exactly at the kill radius with a wall of
+   * cartoon flames standing on it, a faint see-through tint inside, then the flames sink, ash drifts down
+   * and embers float up, and a dark scorch circle (with its edge) stays about 2 s so you can still check
+   * whether you were inside. Over cover (no depth test), like the dome.
+   */
+  private ringOfFire(x: number, z: number, R: number, lite: boolean) {
+    const life = 1.5;
+    // The edge: solid yellow, then it cools to a dark scorch line.
+    const edgeMat = new THREE.MeshBasicMaterial({ color: 0xffdb4d, transparent: true, opacity: 1, depthWrite: false, depthTest: false, toneMapped: false });
+    const edge = new THREE.Mesh(this.edgeGeo, edgeMat);
+    edge.position.set(x, 0.04, z); edge.scale.setScalar(R); edge.renderOrder = 4;
+    const hot = new THREE.Color(0xffdb4d), burnt = new THREE.Color(0x3a1408);
+    this.push({ obj: edge, mats: [edgeMat], life: 3.2, max: 3.2, peak: 1, tick: (_f, k) => {
+      const t = k * 3.2;
+      edgeMat.color.copy(hot).lerp(burnt, Math.min(1, Math.max(0, (t - 1.0) / 0.6)));
+      edgeMat.opacity = t < 2.4 ? 1 : Math.max(0, 1 - (t - 2.4) / 0.8);
+    } });
+    // Inside: a see-through hot tint over the fire, then the scorch.
+    const tintMat = new THREE.MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0.3, depthWrite: false, depthTest: false, toneMapped: false });
+    const tint = new THREE.Mesh(this.discGeo, tintMat);
+    tint.position.set(x, 0.03, z); tint.scale.setScalar(R); tint.renderOrder = 3;
+    const fire = new THREE.Color(0xff6a1a), scorch = new THREE.Color(0x120806);
+    this.push({ obj: tint, mats: [tintMat], life: 3.2, max: 3.2, peak: 0.3, tick: (_f, k) => {
+      const t = k * 3.2;
+      const c = Math.min(1, Math.max(0, (t - 0.8) / 0.7));
+      tintMat.color.copy(fire).lerp(scorch, c);
+      tintMat.opacity = (t < 0.08 ? 0.75 : 0.3 + 0.2 * c) * (t < 2.4 ? 1 : Math.max(0, 1 - (t - 2.4) / 0.8));
+    } });
+    // The flame wall on the edge.
+    const wallMat = ringFlameMaterial();
+    const wall = new THREE.Mesh(this.wallGeo, wallMat);
+    wall.position.set(x, 0, z); wall.scale.set(R, 1.6, R); wall.renderOrder = 5; wall.frustumCulled = false;
+    this.push({ obj: wall, mats: [wallMat], life, max: life, peak: 1, tick: (_f, k, dt) => {
+      const t = k * life;
+      wallMat.uniforms.uTime.value += dt;
+      wallMat.uniforms.uH.value = t < 0.12 ? 1.3 * (t / 0.12) : t < 0.5 ? 1.3 - 0.3 * ((t - 0.12) / 0.38) : Math.max(0, 1 - (t - 0.5) / (life - 0.5)) ** 1.5;
+      wallMat.uniforms.uFlash.value = Math.max(0, 1 - t / 0.1) ** 2;
+    } });
+    // Ash drifting down over the circle, embers floating up off the ring.
+    for (let i = 0; i < (lite ? 14 : 28); i++) {
+      const a = Math.random() * Math.PI * 2, rr = R * Math.sqrt(Math.random());
+      const ember = i % 3 === 0;
+      const m = new THREE.Mesh(this.planeGeo, new THREE.MeshBasicMaterial({ color: ember ? 0xffa030 : 0x4a4a4e, transparent: true, opacity: 0, depthWrite: false, depthTest: false, toneMapped: false, side: THREE.DoubleSide, ...(ember ? { blending: THREE.AdditiveBlending } : {}) }));
+      const ex = ember ? x + Math.cos(a) * R : x + Math.cos(a) * rr, ez = ember ? z + Math.sin(a) * R : z + Math.sin(a) * rr;
+      m.position.set(ex, ember ? 0.4 + Math.random() * 0.8 : 1.8 + Math.random() * 2.2, ez);
+      const sz = ember ? 0.05 + Math.random() * 0.05 : 0.07 + Math.random() * 0.08;
+      m.scale.set(sz, 1, sz); m.renderOrder = 6;
+      const l = ember ? 0.9 + Math.random() * 0.8 : 2.2 + Math.random() * 1.2, delay = ember ? Math.random() * 0.3 : 0.3 + Math.random() * 0.5;
+      const mat = m.material as THREE.MeshBasicMaterial;
+      this.push({ obj: m, mats: [mat], life: l + delay, max: l + delay, peak: 1, spin: 2 + Math.random() * 3,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 0.3, ember ? 0.9 + Math.random() * 0.8 : -(0.5 + Math.random() * 0.5), (Math.random() - 0.5) * 0.3),
+        tick: (f, k) => {
+          const t = k * f.max;
+          if (!ember && m.position.y < 0.03) { m.position.y = 0.03; f.vel!.set(0, 0, 0); }
+          mat.opacity = t < delay ? 0 : Math.min(1, (t - delay) * 6) * (1 - Math.max(0, (k - 0.7) / 0.3));
+        } });
     }
   }
 
