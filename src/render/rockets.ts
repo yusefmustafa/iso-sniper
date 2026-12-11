@@ -227,6 +227,48 @@ function flameDomeMaterial() {
   }) as THREE.ShaderMaterial & { opacity: number };
 }
 
+/**
+ * Mushroom cloud (yusef 2026-12-11: "what about a plume cloud effect like a... nuke"): cartoon smoke, lumpy
+ * (vertices pushed out by noise), lit in three hard bands from above, fiery yellow/orange at first (the
+ * underside keeps glowing longest) cooling to dark smoke, then breaking up in hard-edged holes.
+ * uHeat 1 hot -> 0 smoke, uGone 0 -> 1 dissolved.
+ */
+function plumeMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uHeat: { value: 1 }, uGone: { value: 0 }, uSeed: { value: Math.random() * 50 } },
+    vertexShader: `
+      uniform float uTime; uniform float uSeed;
+      varying vec3 vN; varying vec3 vP; varying float vLump;
+      float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float noise(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      void main() {
+        vec3 p = position;
+        float lump = noise(p * 2.6 + vec3(uSeed, -uTime * 0.6, 0.0)) * 0.6 + noise(p * 5.5 + uSeed) * 0.4;
+        p += normal * (lump - 0.4) * 0.35;
+        vLump = lump; vP = position;
+        vN = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float uHeat; uniform float uGone;
+      varying vec3 vN; varying vec3 vP; varying float vLump;
+      void main() {
+        if (vLump - uGone * 1.2 < 0.05) discard; // breaks up in holes
+        vec3 n = normalize(vN);
+        float lit = dot(n, normalize(vec3(0.35, 1.0, 0.25))) + (vLump - 0.5) * 0.5;
+        float band = lit > 0.45 ? 2.0 : lit > -0.1 ? 1.0 : 0.0;
+        vec3 smoke = band > 1.5 ? vec3(0.62, 0.58, 0.55) : band > 0.5 ? vec3(0.38, 0.35, 0.34) : vec3(0.2, 0.18, 0.18);
+        vec3 fire = band > 1.5 ? vec3(1.0, 0.86, 0.3) : band > 0.5 ? vec3(1.0, 0.48, 0.1) : vec3(0.85, 0.16, 0.08);
+        float under = clamp(-n.y * 1.5, 0.0, 1.0); // the underside glows longest
+        float heat = clamp(uHeat * (1.0 + under * 0.8) - (1.0 - under) * 0.15, 0.0, 1.0);
+        gl_FragColor = vec4(heat > 0.5 ? fire : heat > 0.2 ? mix(fire, smoke, 0.55) : smoke, 1.0);
+      }`,
+    toneMapped: false,
+  }) as THREE.ShaderMaterial & { opacity: number };
+}
+
 export class RocketFx {
   private views = new Map<number, View>();
   private fx: Fx[] = [];
@@ -234,6 +276,9 @@ export class RocketFx {
   private domeGeo = new THREE.SphereGeometry(1, 48, 18, 0, Math.PI * 2, 0, Math.PI / 2);
   private thinRingGeo = new THREE.RingGeometry(0.985, 1, 72).rotateX(-Math.PI / 2);
   private planeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  private capGeo = new THREE.SphereGeometry(1, 40, 24);
+  private skirtGeo = new THREE.TorusGeometry(1, 0.42, 14, 40).rotateX(Math.PI / 2);
+  private stemGeo = new THREE.CylinderGeometry(0.55, 1, 1, 28, 8, true).translate(0, 0.5, 0);
   private wallGeo = new THREE.CylinderGeometry(1, 1, 1, 96, 8, true).translate(0, 0.5, 0);
   private edgeGeo = new THREE.RingGeometry(0.975, 1.0, 96).rotateX(-Math.PI / 2);
   private discGeo = new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2);
@@ -398,7 +443,7 @@ export class RocketFx {
     // bands, bright rim. F2 'Launcher blast look' compares Pixel (chunky pixels, dithered 5 colour
     // palette, 12 fps) and Smooth (rolling realistic fire).
     const look = settings.blastStyle ?? 'flamedome';
-    if (look === 'ring' || look === 'flamedome') { this.ringOfFire(x, z, R, lite, look === 'flamedome'); }
+    if (look === 'ring' || look === 'flamedome' || look === 'nuke') { this.ringOfFire(x, z, R, lite, look !== 'ring'); if (look === 'nuke') this.mushroom(x, z, R); }
     else {
     const pix = look === 'pixel' ? Math.max(2, Math.round(this.viewH() / 130)) : 0;
     const domeMat = blastDomeMaterial(pix, look === 'toon');
@@ -522,6 +567,31 @@ export class RocketFx {
           mat.opacity = t < delay ? 0 : Math.min(1, (t - delay) * 6) * (1 - Math.max(0, (k - 0.7) / 0.3));
         } });
     }
+  }
+
+  /** The mushroom cloud: a stem shooting up out of the blast and a rolling cap on top, fire cooling to smoke. */
+  private mushroom(x: number, z: number, R: number) {
+    const life = 3.6, H = R * 2.4;
+    const mat = plumeMaterial();
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const stem = new THREE.Mesh(this.stemGeo, mat);
+    const cap = new THREE.Mesh(this.capGeo, mat);
+    const skirt = new THREE.Mesh(this.skirtGeo, mat);
+    g.add(stem, cap, skirt);
+    g.traverse((o) => { o.frustumCulled = false; });
+    this.push({ obj: g, mats: [mat], life, max: life, peak: 1, tick: (_f, k, dt) => {
+      const t = k * life;
+      const rise = 1 - (1 - Math.min(1, t / 1.1)) ** 3; // shoots up, then hangs
+      const top = R * 0.4 + (H - R * 0.4) * rise + t * 0.25;
+      const w = R * (0.35 + 0.4 * rise);
+      stem.scale.set(R * (0.18 + 0.1 * rise), top, R * (0.18 + 0.1 * rise));
+      cap.position.y = top; cap.scale.set(w, w * 0.62, w);
+      skirt.position.y = top - w * 0.18; skirt.scale.set(w * 0.95, w * 0.95, w * 0.7);
+      mat.uniforms.uTime.value += dt;
+      mat.uniforms.uHeat.value = Math.max(0, 1 - t / 1.3);
+      mat.uniforms.uGone.value = Math.max(0, (t - 2.4) / (life - 2.4));
+    } });
   }
 
   /** A piece of cover blown apart: chunks of it flung up and out, and a cloud of dust where it stood. */
