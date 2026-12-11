@@ -175,6 +175,58 @@ function ringFlameMaterial() {
   }) as THREE.ShaderMaterial & { opacity: number };
 }
 
+/**
+ * Flame dome (yusef 2026-12-11: "I actually like the new shader. Maybe you can put that on the dome"): the
+ * ring of fire's cartoon flame tongues licking up the kill dome from its floor edge (yellow foot, orange,
+ * red tips, hard edges, stepped 15 fps), a light see-through tint above them, and a solid outline, so the
+ * edge of the kill radius always reads. uH: how far up the dome the tongues reach (0..1+), uFade: tint.
+ */
+function flameDomeMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uH: { value: 0 }, uFade: { value: 1 }, uSeed: { value: Math.random() * 50 }, uFlash: { value: 1 } },
+    vertexShader: `
+      varying vec3 vP; varying vec3 vN; varying vec3 vV;
+      void main() {
+        vP = position;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vN = normalize(mat3(modelMatrix) * normal);
+        vV = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: `
+      uniform float uTime; uniform float uH; uniform float uFade; uniform float uSeed; uniform float uFlash;
+      varying vec3 vP; varying vec3 vN; varying vec3 vV;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+      void main() {
+        float ang = atan(vP.z, vP.x) / 6.28318 + 0.5;
+        float h = clamp(vP.y, 0.0, 1.0);
+        float tq = floor(uTime * 15.0) / 15.0;
+        float tongue = 0.5 + 0.5 * sin(ang * 6.28318 * 18.0 + noise(vec2(ang * 30.0, tq * 3.0)) * 5.0);
+        float top = uH * (0.35 + 0.65 * tongue) * (0.7 + 0.5 * noise(vec2(ang * 18.0 + uSeed, tq * 4.0 - h * 2.0)));
+        float facing = abs(dot(normalize(vN), normalize(vV)));
+        bool rim = sqrt(1.0 - facing) > 0.93 || h < 0.03;
+        vec3 col; float a;
+        if (h < top) {
+          float k = h / max(top, 0.001);
+          col = k < 0.38 ? vec3(1.0, 0.86, 0.3) : k < 0.72 ? vec3(1.0, 0.48, 0.1) : vec3(0.95, 0.16, 0.08);
+          a = 1.0;
+        } else if (rim) {
+          col = vec3(1.0, 0.86, 0.3); a = uFade;
+        } else {
+          col = vec3(1.0, 0.42, 0.1); a = 0.22 * uFade;
+        }
+        col = mix(col, vec3(1.0, 0.97, 0.9), uFlash);
+        a = max(a, uFlash * 0.8);
+        if (!gl_FrontFacing) a *= h < top ? 0.8 : 0.5;
+        if (a < 0.01) discard;
+        gl_FragColor = vec4(col, a);
+      }`,
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false,
+  }) as THREE.ShaderMaterial & { opacity: number };
+}
+
 export class RocketFx {
   private views = new Map<number, View>();
   private fx: Fx[] = [];
@@ -345,8 +397,8 @@ export class RocketFx {
     // Cartoon (default, yusef 2026-12-06 "more retro", like a stylised game bomb in red-orange): hard
     // bands, bright rim. F2 'Launcher blast look' compares Pixel (chunky pixels, dithered 5 colour
     // palette, 12 fps) and Smooth (rolling realistic fire).
-    const look = settings.blastLook ?? 'toon';
-    if (look === 'ring') { this.ringOfFire(x, z, R, lite); }
+    const look = settings.blastStyle ?? 'flamedome';
+    if (look === 'ring' || look === 'flamedome') { this.ringOfFire(x, z, R, lite, look === 'flamedome'); }
     else {
     const pix = look === 'pixel' ? Math.max(2, Math.round(this.viewH() / 130)) : 0;
     const domeMat = blastDomeMaterial(pix, look === 'toon');
@@ -403,7 +455,7 @@ export class RocketFx {
    * and embers float up, and a dark scorch circle (with its edge) stays about 2 s so you can still check
    * whether you were inside. Over cover (no depth test), like the dome.
    */
-  private ringOfFire(x: number, z: number, R: number, lite: boolean) {
+  private ringOfFire(x: number, z: number, R: number, lite: boolean, onDome = false) {
     const life = 1.5;
     // The edge: solid yellow, then it cools to a dark scorch line.
     const edgeMat = new THREE.MeshBasicMaterial({ color: 0xffdb4d, transparent: true, opacity: 1, depthWrite: false, depthTest: false, toneMapped: false });
@@ -426,6 +478,20 @@ export class RocketFx {
       tintMat.color.copy(fire).lerp(scorch, c);
       tintMat.opacity = (t < 0.08 ? 0.75 : 0.3 + 0.2 * c) * (t < 2.4 ? 1 : Math.max(0, 1 - (t - 2.4) / 0.8));
     } });
+    if (onDome) {
+      // The same flames, licking up the kill dome instead of a wall.
+      const dm = flameDomeMaterial();
+      const dome = new THREE.Mesh(this.domeGeo, dm);
+      dome.position.set(x, 0, z); dome.renderOrder = 5; dome.frustumCulled = false;
+      this.push({ obj: dome, mats: [dm], life, max: life, peak: 1, tick: (_f, k, dt) => {
+        const t = k * life;
+        dome.scale.setScalar(R * (1 - (1 - Math.min(1, t / 0.11)) ** 3) || 0.01);
+        dm.uniforms.uTime.value += dt;
+        dm.uniforms.uH.value = t < 0.15 ? 1.1 * (t / 0.15) : t < 0.5 ? 1.1 - 0.35 * ((t - 0.15) / 0.35) : 0.75 * Math.max(0, 1 - (t - 0.5) / (life - 0.5)) ** 1.5;
+        dm.uniforms.uFade.value = t < 0.9 ? 1 : Math.max(0, 1 - (t - 0.9) / (life - 0.9));
+        dm.uniforms.uFlash.value = Math.max(0, 1 - t / 0.1) ** 2;
+      } });
+    } else {
     // The flame wall on the edge.
     const wallMat = ringFlameMaterial();
     const wall = new THREE.Mesh(this.wallGeo, wallMat);
@@ -436,6 +502,7 @@ export class RocketFx {
       wallMat.uniforms.uH.value = t < 0.12 ? 1.3 * (t / 0.12) : t < 0.5 ? 1.3 - 0.3 * ((t - 0.12) / 0.38) : Math.max(0, 1 - (t - 0.5) / (life - 0.5)) ** 1.5;
       wallMat.uniforms.uFlash.value = Math.max(0, 1 - t / 0.1) ** 2;
     } });
+    }
     // Ash drifting down over the circle, embers floating up off the ring.
     for (let i = 0; i < (lite ? 14 : 28); i++) {
       const a = Math.random() * Math.PI * 2, rr = R * Math.sqrt(Math.random());
