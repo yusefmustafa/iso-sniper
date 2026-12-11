@@ -103,7 +103,14 @@ function blastDomeMaterial(pix: number, toon: boolean) {
               : lv < 4.0 ? vec3(1.0, 0.86, 0.3) : vec3(1.0, 0.98, 0.88);
           if (uFlash > 0.35) col = vec3(1.0, 0.97, 0.9);
           if (n + 0.4 - cool * 1.3 < 0.0) discard;
-          a = 1.0;
+          // See-through, with a crisp solid edge exactly at the kill radius (yusef 2026-12-11: "transparent
+          // so you can tell the edges of the circle... you know if you truly got hit (and where to avoid)"):
+          // the body is a light tint, the outline as you see it and the circle where it meets the floor
+          // (back half too, seen through the front) are solid bright yellow.
+          float edge = max(step(0.9, sqrt(1.0 - facing)), step(h, 0.035));
+          if (edge > 0.5) col = mix(vec3(1.0, 0.86, 0.3), vec3(1.0, 0.97, 0.9), uFlash);
+          a = edge > 0.5 ? 1.0 : max(0.38, uFlash);
+          if (!gl_FrontFacing) a = edge > 0.5 && h < 0.035 ? 1.0 : a * 0.35; // the far side, faintly
         } else if (retro) {
           // Five flat colours, banded with an ordered dither between them; no smooth gradients.
           float d = bayer(cell) - 0.5;
@@ -113,6 +120,7 @@ function blastDomeMaterial(pix: number, toon: boolean) {
           // Burns away through the dither pattern; what is left stays fully solid.
           if (n + 0.35 - cool * 1.25 < bayer(cell + 2.0) * 0.3) discard;
           a = 1.0;
+          if (!gl_FrontFacing) discard;
         } else {
           col = mix(vec3(0.32, 0.03, 0.02), vec3(0.85, 0.10, 0.04), smoothstep(0.05, 0.35, heat));
           col = mix(col, vec3(1.0, 0.45, 0.06), smoothstep(0.35, 0.6, heat));
@@ -124,10 +132,11 @@ function blastDomeMaterial(pix: number, toon: boolean) {
           a = smoothstep(0.0, 0.12, alive) * mix(0.82, 0.97, facing);
           if (a < 0.01) discard;
           col *= 1.25;
+          if (!gl_FrontFacing) discard;
         }
         gl_FragColor = vec4(col, a);
       }`,
-    transparent: true, depthWrite: false, depthTest: false, side: THREE.FrontSide, toneMapped: false,
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false,
   }) as THREE.ShaderMaterial & { opacity: number };
 }
 
