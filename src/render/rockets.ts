@@ -227,6 +227,71 @@ function flameDomeMaterial() {
   }) as THREE.ShaderMaterial & { opacity: number };
 }
 
+/**
+ * Mushroom cloud (yusef 2026-12-11: "a plume cloud effect like a... nuke", then "sleeker animation that's
+ * higher quality"): cartoon smoke made of billowing puffs. The surface is pushed out by noise that flows
+ * outward over time (puffs swell and roll), normals are rebuilt from the bumped surface so each puff is
+ * lit properly in hard cel bands from above, hot fire sits in the creases and underside and cools upward
+ * in a moving front, and an ink outline (an inflated back-face hull, uOutline) frames it. It thins away
+ * from the bottom up at the end. uHeat 1 hot -> 0 smoke, uGone 0 -> 1 gone, uBillow: puff strength.
+ */
+function plumeMaterial(outline = false) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uHeat: { value: 1 }, uGone: { value: 0 }, uSeed: { value: Math.random() * 50 }, uBillow: { value: 0.32 }, uOutline: { value: outline ? 1 : 0 } },
+    vertexShader: `
+      uniform float uTime; uniform float uSeed; uniform float uBillow; uniform float uOutline;
+      varying vec3 vN; varying float vLump; varying float vY;
+      float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float noise(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      // Round puffs: cellular-ish bumps from two octaves, flowing outward along the normal over time.
+      float lumpAt(vec3 p, vec3 n) {
+        vec3 q = p * 2.2 - n * uTime * 0.55 + uSeed;
+        float a = noise(q), b = noise(q * 2.1 + 7.3);
+        float puff = smoothstep(0.25, 0.85, a) * 0.75 + smoothstep(0.3, 0.9, b) * 0.25;
+        return puff;
+      }
+      vec3 bump(vec3 p, vec3 n) { return p + n * (lumpAt(p, n) - 0.35) * uBillow; }
+      void main() {
+        vec3 n = normalize(normal);
+        vec3 t1 = normalize(abs(n.y) < 0.95 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
+        vec3 t2 = cross(n, t1);
+        float e = 0.04;
+        vec3 p0 = bump(position, n);
+        vec3 p1 = bump(position + t1 * e, n);
+        vec3 p2 = bump(position + t2 * e, n);
+        vec3 bn = normalize(cross(p1 - p0, p2 - p0));
+        if (dot(bn, n) < 0.0) bn = -bn;
+        vLump = lumpAt(position, n);
+        vec3 p = p0 + n * uOutline * 0.06;
+        vec4 wp = modelMatrix * vec4(p, 1.0);
+        vY = wp.y;
+        vN = normalize(mat3(modelMatrix) * bn);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }`,
+    fragmentShader: `
+      uniform float uHeat; uniform float uGone; uniform float uOutline;
+      varying vec3 vN; varying float vLump; varying float vY;
+      void main() {
+        // Thins away from the bottom up, puff by puff.
+        if (vLump + 0.25 < uGone * 1.6 - vY * 0.06) discard;
+        if (uOutline > 0.5) { gl_FragColor = vec4(0.1, 0.06, 0.06, 1.0); return; }
+        vec3 n = normalize(vN);
+        float lit = dot(n, normalize(vec3(0.35, 1.0, 0.3)));
+        float band = lit > 0.55 ? 3.0 : lit > 0.15 ? 2.0 : lit > -0.3 ? 1.0 : 0.0;
+        vec3 smoke = band > 2.5 ? vec3(0.86, 0.82, 0.78) : band > 1.5 ? vec3(0.64, 0.6, 0.58) : band > 0.5 ? vec3(0.44, 0.41, 0.41) : vec3(0.28, 0.25, 0.26);
+        vec3 fire = band > 2.5 ? vec3(1.0, 0.93, 0.55) : band > 1.5 ? vec3(1.0, 0.72, 0.22) : band > 0.5 ? vec3(1.0, 0.45, 0.1) : vec3(0.85, 0.18, 0.08);
+        // Fire hides in the creases and underside, and the cooling front climbs from the top down into them.
+        float hot = uHeat * 1.25 + (0.45 - vLump) * 0.8 + clamp(-n.y, 0.0, 1.0) * 0.45 - 0.35;
+        vec3 col = hot > 0.5 ? fire : hot > 0.3 ? mix(fire, smoke, 0.5) : smoke;
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+    side: outline ? THREE.BackSide : THREE.FrontSide,
+    toneMapped: false,
+  }) as THREE.ShaderMaterial & { opacity: number };
+}
+
 export class RocketFx {
   private views = new Map<number, View>();
   private fx: Fx[] = [];
@@ -234,6 +299,9 @@ export class RocketFx {
   private domeGeo = new THREE.SphereGeometry(1, 48, 18, 0, Math.PI * 2, 0, Math.PI / 2);
   private thinRingGeo = new THREE.RingGeometry(0.985, 1, 72).rotateX(-Math.PI / 2);
   private planeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  private capGeo = new THREE.SphereGeometry(1, 72, 48);
+  private skirtGeo = new THREE.TorusGeometry(1, 0.45, 28, 80).rotateX(Math.PI / 2);
+  private stemGeo = new THREE.CylinderGeometry(0.6, 1, 1, 48, 24, true).translate(0, 0.5, 0);
   private wallGeo = new THREE.CylinderGeometry(1, 1, 1, 96, 8, true).translate(0, 0.5, 0);
   private edgeGeo = new THREE.RingGeometry(0.975, 1.0, 96).rotateX(-Math.PI / 2);
   private discGeo = new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2);
@@ -398,7 +466,7 @@ export class RocketFx {
     // bands, bright rim. F2 'Launcher blast look' compares Pixel (chunky pixels, dithered 5 colour
     // palette, 12 fps) and Smooth (rolling realistic fire).
     const look = settings.blastStyle ?? 'flamedome';
-    if (look === 'ring' || look === 'flamedome') { this.ringOfFire(x, z, R, lite, look === 'flamedome'); }
+    if (look === 'ring' || look === 'flamedome' || look === 'nuke') { this.ringOfFire(x, z, R, lite, look !== 'ring'); if (look === 'nuke') this.mushroom(x, z, R); }
     else {
     const pix = look === 'pixel' ? Math.max(2, Math.round(this.viewH() / 130)) : 0;
     const domeMat = blastDomeMaterial(pix, look === 'toon');
@@ -522,6 +590,45 @@ export class RocketFx {
           mat.opacity = t < delay ? 0 : Math.min(1, (t - delay) * 6) * (1 - Math.max(0, (k - 0.7) / 0.3));
         } });
     }
+  }
+
+  /**
+   * The mushroom cloud: a stem punching up out of the blast and a rolling cap (cap + skirt ring) on top.
+   * Timing (eased, no snaps): the head shoots up and slows into a hang over ~1.4 s while the cap keeps
+   * spreading, the stem thins and stretches, everything keeps drifting up slowly, fire cools by ~1.6 s,
+   * and it thins away bottom-up from 2.6 s to 4 s.
+   */
+  private mushroom(x: number, z: number, R: number) {
+    const life = 4, H = R * 2.5;
+    const mats = [plumeMaterial(), plumeMaterial(true)];
+    const seed = Math.random() * 50;
+    for (const m of mats) m.uniforms.uSeed.value = seed;
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const parts: THREE.Mesh[][] = mats.map((m) => [new THREE.Mesh(this.stemGeo, m), new THREE.Mesh(this.capGeo, m), new THREE.Mesh(this.skirtGeo, m)]);
+    for (const ps of parts) g.add(...ps);
+    g.traverse((o) => { o.frustumCulled = false; });
+    const ease = (v: number) => 1 - (1 - Math.min(1, Math.max(0, v))) ** 4;
+    this.push({ obj: g, mats, life, max: life, peak: 1, tick: (_f, k, dt) => {
+      const t = k * life;
+      const rise = ease(t / 1.4);
+      const spread = ease(t / 2.2);
+      const top = R * 0.3 + (H - R * 0.3) * rise + t * 0.18;
+      const w = R * (0.25 + 0.55 * spread);
+      const sw = R * (0.32 - 0.12 * rise);
+      const roll = t * 0.6;
+      for (const [stem, cap, skirt] of parts) {
+        stem.scale.set(sw, top - w * 0.2, sw);
+        cap.position.y = top; cap.scale.set(w, w * 0.6, w); cap.rotation.y = roll * 0.3;
+        skirt.position.y = top - w * 0.2; skirt.scale.set(w * 0.92, w * 0.92, w * 0.62); skirt.rotation.z = 0; skirt.rotation.y = -roll * 0.4;
+      }
+      for (const m of mats) {
+        m.uniforms.uTime.value += dt;
+        m.uniforms.uHeat.value = Math.max(0, 1 - (t / 1.6) ** 1.3);
+        m.uniforms.uGone.value = Math.max(0, (t - 2.6) / (life - 2.6));
+        m.uniforms.uBillow.value = 0.18 + 0.16 * spread;
+      }
+    } });
   }
 
   /** A piece of cover blown apart: chunks of it flung up and out, and a cloud of dust where it stood. */

@@ -136,7 +136,7 @@ export interface Settings {
   /** Dev (look only): how power-ups on the floor look. Badges = bold sticker icons with a bounce and sparkles; bubbles = the first look. */
   powerupLook: 'badge' | 'bubble';
   badgeShape: 'circle' | 'shapes'; // yusef 2026-12-05: every power-up badge a circle, like the pad
-  blastStyle: 'flamedome' | 'toon' | 'ring' | 'pixel' | 'smooth'; // the Launcher's blast (was blastLook: renamed 2026-12-11 so the Flame dome default replaces saved picks)
+  blastStyle: 'flamedome' | 'nuke' | 'toon' | 'ring' | 'pixel' | 'smooth'; // the Launcher's blast (was blastLook: renamed 2026-12-11 so the Flame dome default replaces saved picks)
   padGlow: 'off' | 'soft' | 'strong'; // a glow on the floor and up to the pad meter (yusef 2026-12-06)
   padStyle: PadLook; // (was padLook: renamed 2026-12-05 so the grey circle default replaces saved jam picks)
   /** Dev (look only): name tags under the power-ups on the floor. */
@@ -583,8 +583,8 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'blastStyle', label: 'Launcher blast look', dev: true,
-    hint: 'Look only. The fire dome a Launcher rocket leaves (exactly its kill radius). Flame dome (default, yusef 2026-12-11): the ring of fire\'s cartoon flames licking up a see-through dome from a solid floor circle at the kill radius, then ash and a scorch circle. Ring of fire: a bright circle on the floor at the kill radius with a wall of cartoon flames on it, then ash, embers and a scorch circle for about 2 s. Cartoon: see-through dome with a solid edge; flat hard-edged bands of fire colour rushing out to a bright rim, cooling a band at a time. Pixel: chunky pixels, five flat colours with an ordered dither, flames at 12 frames a second. Smooth: the earlier rolling fire.',
-    options: [{ value: 'flamedome', label: 'Flame dome' }, { value: 'toon', label: 'Cartoon' }, { value: 'ring', label: 'Ring of fire' }, { value: 'pixel', label: 'Pixel' }, { value: 'smooth', label: 'Smooth' }],
+    hint: 'Look only. The fire dome a Launcher rocket leaves (exactly its kill radius). Flame dome (default, yusef 2026-12-11): the ring of fire\'s cartoon flames licking up a see-through dome from a solid floor circle at the kill radius, then ash and a scorch circle. Mushroom cloud: the flame dome plus a cartoon mushroom cloud shooting up out of it, fiery then cooling to smoke. Ring of fire: a bright circle on the floor at the kill radius with a wall of cartoon flames on it, then ash, embers and a scorch circle for about 2 s. Cartoon: see-through dome with a solid edge; flat hard-edged bands of fire colour rushing out to a bright rim, cooling a band at a time. Pixel: chunky pixels, five flat colours with an ordered dither, flames at 12 frames a second. Smooth: the earlier rolling fire.',
+    options: [{ value: 'flamedome', label: 'Flame dome' }, { value: 'nuke', label: 'Mushroom cloud' }, { value: 'toon', label: 'Cartoon' }, { value: 'ring', label: 'Ring of fire' }, { value: 'pixel', label: 'Pixel' }, { value: 'smooth', label: 'Smooth' }],
   },
   {
     key: 'padGlow', label: 'Power-up pad glow', dev: true,
