@@ -1,7 +1,7 @@
 // Records the kill "+1" and kill punch (F2 'Kill +1', 'Kill punch'): a rifle kill on the Firing Range dummy,
 // before (both off) and after (both on), then the after take at quarter speed.
 // Run `npm run dev -- --port 5179` first, then: node tools/kill-pop-clip.cjs [out.mp4]
-// Env TAKES=after,before (default), DEATH=pop|ragdoll|explode.
+// Env TAKES=after,before (default), DEATH=pop|ragdoll|explode, DOUBLE=1 (second kill 0.5 s later: +1 -> +2).
 // The page clock is faked and stepped one 60 fps frame at a time (true speed even with slow WebGL).
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -50,7 +50,9 @@ async function record(b, take, setup) {
   await W(300, true);
   const k0 = await page.evaluate(() => window.__snipe.state.stats.kills[0]);
   await page.mouse.down(); await W(33, true); await page.mouse.up();
-  await W(1900, true);
+  // DOUBLE=1: a second kill counted 0.5 s later (the count bumped directly) shows the +1 stacking to +2.
+  if (process.env.DOUBLE && take === 'after') { await W(500, true); await page.evaluate(() => { window.__snipe.state.stats.kills[0]++; }); await W(1500, true); }
+  else await W(1900, true);
   const k1 = await page.evaluate(() => window.__snipe.state.stats.kills[0]);
   await ctx.close();
   console.log(take, 'kills', k1 - k0, 'frames', n);

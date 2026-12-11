@@ -314,7 +314,7 @@ export class Hud {
       const pop = el('div', 'pu-pop', t);
       this.pops.push(pop);
       const kp = el('div', 'kill-pop', t); // "+1" over their head on a Blitz kill
-      kp.addEventListener('animationend', (e) => { if (e.target === kp) kp.classList.remove('go'); });
+      kp.addEventListener('animationend', (e) => { if (e.animationName.startsWith('kill-pop')) kp.classList.remove('go'); }); // (not the ring's: a pseudo-element's end fires on the tag too)
       this.killPops.push(kp);
       this.streaks.push(new StreakHud(t)); // "Amped Up!" etc. over their head while hot
       // Done once it has played: a tag hidden while you're dead would replay it on respawn.
@@ -1305,7 +1305,7 @@ export class Hud {
   /**
    * yusef 2026-12-10: a "+1" slams in over a player's head every time they get a kill in Blitz (F2 'Kill +1':
    * Blitz, Blitz + Firing Range, Off). Read off the kill count in the state, so it is render only; a kill
-   * that takes more than one player at once shows "+2". It sits above a streak tag when one is up.
+   * that takes more than one player at once shows "+2", and so does a second kill while the first +1 is still up. It sits above a streak tag when one is up.
    */
   private updateKillPops(state: GameState, n: number) {
     const mode = settings.killPop;
@@ -1315,7 +1315,11 @@ export class Hud {
       this.lastKills[i] = k;
       if (!on || before === undefined || k <= before || state.phase === 'countdown') continue;
       const kp = this.killPops[i];
-      kp.textContent = `+${k - before}`;
+      // Another kill while it is still up adds to it (+2, +3...) and starts its clock again (yusef 2026-12-11).
+      const up = kp.classList.contains('go') ? Number(kp.dataset.n) || 0 : 0;
+      kp.dataset.n = String(up + k - before);
+      kp.classList.toggle('again', up > 0);
+      kp.textContent = `+${kp.dataset.n}`;
       kp.classList.toggle('calm', settings.reduceMotion === 'on');
       kp.classList.toggle('above-tag', this.tags[i].classList.contains('hot-tag') || this.pops[i].classList.contains('go'));
       kp.classList.remove('go');
