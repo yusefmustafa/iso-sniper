@@ -97,8 +97,9 @@ export class DeathFx {
       this.scene.add(mesh);
       this.waves.push({ mesh, life: max, max, size });
     };
-    ring(color, 3.2, 0.5);
-    ring(0xffffff, 2.2, 0.32);
+    // yusef 2026-12-11: "slight tone down" (was 3.2 m / 2.2 m at 0.95 opacity).
+    ring(color, 2.5, 0.42);
+    ring(0xffffff, 1.7, 0.28);
   }
 
   /** New round: clear what is left of the last one. */
@@ -158,7 +159,7 @@ export class DeathFx {
       w.life -= dt;
       const t = 1 - Math.max(0, w.life / w.max); // 0..1
       w.mesh.scale.setScalar(0.3 + (w.size - 0.3) * (1 - (1 - t) * (1 - t) * (1 - t))); // fast out, easing to a stop
-      (w.mesh.material as THREE.MeshBasicMaterial).opacity = 0.95 * (1 - t) * (1 - t);
+      (w.mesh.material as THREE.MeshBasicMaterial).opacity = 0.72 * (1 - t) * (1 - t);
       if (w.life <= 0) { this.scene.remove(w.mesh); (w.mesh.material as THREE.Material).dispose(); return false; }
       return true;
     });
