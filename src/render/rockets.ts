@@ -561,8 +561,8 @@ export class RocketFx {
   /**
    * The ring-of-fire blast look: a bright circle on the floor exactly at the kill radius with a wall of
    * cartoon flames standing on it, a faint see-through tint inside, then the flames sink, ash drifts down
-   * and embers float up, and a dark scorch circle (with its edge) stays about 2 s so you can still check
-   * whether you were inside. Over cover (no depth test), like the dome.
+   * and embers float up, and the floor circle (with its edge) clears with the dome at 1.7 s.
+   * Over cover (no depth test), like the dome.
    */
   private ringOfFire(x: number, z: number, R: number, lite: boolean, onDome: DomeOpts | null = null) {
     const life = 1.5;
@@ -571,21 +571,24 @@ export class RocketFx {
     const edge = new THREE.Mesh(this.edgeGeo, edgeMat);
     edge.position.set(x, 0.04, z); edge.scale.setScalar(R); edge.renderOrder = 4;
     const hot = new THREE.Color(0xffdb4d), burnt = new THREE.Color(0x3a1408);
-    this.push({ obj: edge, mats: [edgeMat], life: 3.2, max: 3.2, peak: 1, tick: (_f, k) => {
-      const t = k * 3.2;
-      edgeMat.color.copy(hot).lerp(burnt, Math.min(1, Math.max(0, (t - 1.0) / 0.6)));
-      edgeMat.opacity = t < 2.4 ? 1 : Math.max(0, 1 - (t - 2.4) / 0.8);
+    // The floor circle clears with the dome (yusef 2026-12-12: "circle on the ground lingers for too
+    // long"): solid to 1.2 s, gone by 1.7 s (was solid to 2.4 s, gone at 3.2 s).
+    const FL = 1.7, FS = 1.2;
+    this.push({ obj: edge, mats: [edgeMat], life: FL, max: FL, peak: 1, tick: (_f, k) => {
+      const t = k * FL;
+      edgeMat.color.copy(hot).lerp(burnt, Math.min(1, Math.max(0, (t - 0.8) / 0.6)));
+      edgeMat.opacity = t < FS ? 1 : Math.max(0, 1 - (t - FS) / (FL - FS));
     } });
     // Inside: a see-through hot tint over the fire, then the scorch.
     const tintMat = new THREE.MeshBasicMaterial({ color: 0xff6a1a, transparent: true, opacity: 0.3, depthWrite: false, depthTest: false, toneMapped: false });
     const tint = new THREE.Mesh(this.discGeo, tintMat);
     tint.position.set(x, 0.03, z); tint.scale.setScalar(R); tint.renderOrder = 3;
     const fire = new THREE.Color(0xff6a1a), scorch = new THREE.Color(0x120806);
-    this.push({ obj: tint, mats: [tintMat], life: 3.2, max: 3.2, peak: 0.3, tick: (_f, k) => {
-      const t = k * 3.2;
-      const c = Math.min(1, Math.max(0, (t - 0.8) / 0.7));
+    this.push({ obj: tint, mats: [tintMat], life: FL, max: FL, peak: 0.3, tick: (_f, k) => {
+      const t = k * FL;
+      const c = Math.min(1, Math.max(0, (t - 0.6) / 0.6));
       tintMat.color.copy(fire).lerp(scorch, c);
-      tintMat.opacity = (t < 0.08 ? 0.75 : 0.3 + 0.2 * c) * (t < 2.4 ? 1 : Math.max(0, 1 - (t - 2.4) / 0.8));
+      tintMat.opacity = (t < 0.08 ? 0.75 : 0.3 + 0.2 * c) * (t < FS ? 1 : Math.max(0, 1 - (t - FS) / (FL - FS)));
     } });
     if (onDome === DOME_VARIANTS.rough) {
       const rm = roughDomeMaterial();

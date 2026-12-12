@@ -831,7 +831,10 @@ export class Character {
       this.cadence = cadence;
       this.aimAmt += ((eyeAim && p.ads && !sprinting && !rolling ? 1 : 0) - this.aimAmt) * k(16);
       this.kneel += ((p.stance === 'kneel' ? 1 : 0) - this.kneel) * k(16);
-      this.rpgAmt += (((p.rocketShots ?? 0) > 0 && p.stance === 'kneel' ? 1 : 0) - this.rpgAmt) * k(15);
+      // The tube swings up over the whole shoulder time (rocketShoulderTime), so it lands as the rocket is ready.
+      const rpgCp = p.ads ? chargeProgress(p) : 1;
+      const rpgTo = (p.rocketShots ?? 0) > 0 && p.stance === 'kneel' ? 1 - (1 - rpgCp) * (1 - rpgCp) : 0;
+      this.rpgAmt += (rpgTo - this.rpgAmt) * k(rpgTo > this.rpgAmt ? 30 : 15);
       // Blink skid: snaps low (one knee nearly down, leaning back against the slide), then rises out of it.
       this.skid += ((skidding && !slideOn ? 1 : 0) - this.skid) * k(skidding ? 60 : 10);
       this.gunDown += ((sprinting || rolling || p.gunRaiseTicks > 0 ? 1 : 0) - this.gunDown) * k(rolling ? 24 : 12);
