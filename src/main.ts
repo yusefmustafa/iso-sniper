@@ -358,6 +358,17 @@ function onLobby(id: string, value?: string) {
       joinVia = 'link';
       if (r) goOnline(r, !BOT && createdRoom() === r);
     }
+  } else if (id === 'bots') {
+    // Play vs bots (launch review 2026-12-12): one tap into a Blitz series against a bot, for players with
+    // nobody to invite. It is an ordinary room you host with a bot seated, started for you (quickLobby),
+    // so the whole series, map votes, results and highlight reel work as in any match.
+    // No name yet is fine here (you play as "Player"); a name that isn't allowed is not.
+    const typed = cleanName(value ?? '');
+    if (typed && nameError(typed)) { if (lobby.kind === 'menu') lobby = { ...lobby, name: myName, message: 'Pick a different name first.' }; return; }
+    if (typed) saveName(typed); else myName = 'Player';
+    const go = () => { createRoom(); quickBots = 1; track('play_vs_bots', { level: settings.botLevel }); };
+    if (!BOT && !tutorialSeen()) startTutorial(go);
+    else go();
   } else if (id === 'joincode' && value !== undefined) {
     const r = parseCode(value);
     const err = nameError(myName);
@@ -565,7 +576,18 @@ function acceptRejoin(from: string, msg: Extract<NetMessage, { t: 'rejoin' }>) {
   if (!BOT) hud.feed(`You're back in the match.`, 4);
 }
 
+/** Bots still to seat before a Play vs bots room starts itself; 0 for every other room. */
+let quickBots = 0;
+/** Play vs bots: seat the bots, then start, as soon as the room is ours. */
+function quickLobby() {
+  if (mode !== 'lobby' || lobby.kind !== 'room' || !room?.isHost) return;
+  const want = Math.min(MAX_PLAYERS, 1 + quickBots);
+  if (room.filled < want) { onLobby('addbot'); return; }
+  if (room.canStart) { quickBots = 0; onLobby('start'); }
+}
+
 function leaveOnline() {
+  quickBots = 0;
   alone = null;
   room?.close(); room = null;
   photos?.close(); photos = null;
@@ -1782,6 +1804,7 @@ function frameBody(now: number) {
   // Practice waits for its loading screen; online the match keeps time (it's in its countdown).
   const dt = blocked && mode !== 'online' ? ((last = now), 0) : advance(now);
   if (WATCH) botLobby(now);
+  if (quickBots) quickLobby();
   const TICK = 1 / config.tickRate;
 
   // Camera test sliders: the sandbox only. Online and everywhere else use the live camera.
