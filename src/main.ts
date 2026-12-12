@@ -131,6 +131,9 @@ const attract = BOT || params.get('attract') === 'off' ? null : new AttractReel(
 // `&host=N` makes it create the room in the link and start once N players are in (`&fill` tops up with
 // bots it plays itself), `&name=` names it. `?netstats` shows per-peer network numbers in any tab.
 const WATCH = BOT && params.has('watch');
+// Dev builds: `?autopilot` (or __iso.autopilot = true) lets the bot brain play YOUR seat in online matches while
+// everything else (sound, music, HUD, results, highlight reel) runs as for a person. Recordings and demos.
+let autopilot = DEV_TOOLS && !BOT && params.has('autopilot');
 // Music (not in a bot tab, which plays nothing). Audio waits for the first click, tap or key: browsers require one.
 const music = BOT ? null : new Music();
 music?.preloadMenu(); // it plays as soon as audio is allowed, under the logo intro
@@ -1697,9 +1700,9 @@ function tick() {
     const me = session.state.players[session.local];
     kbm.aimAtFloor = me.grenadeShots > 0;
     // While the tab is hidden the player can't see or steer: stand still (keys and pads can stick when focus leaves).
-    const cmd = BOT ? botCommand(session.local, session.state) : document.hidden ? { ...emptyCommand(), aim: me.aim } : input.command(me);
-    if (!BOT) padInMenu(cmd);
-    if (!BOT) cmd.aimDist = aimDistance(me, cmd, session.state);
+    const cmd = BOT || autopilot ? botCommand(session.local, session.state) : document.hidden ? { ...emptyCommand(), aim: me.aim } : input.command(me);
+    if (!BOT && !autopilot) padInMenu(cmd);
+    if (!BOT && !autopilot) cmd.aimDist = aimDistance(me, cmd, session.state);
     if (!BOT) cmd.wait = holdForTurn(session.state);
     if (playAgain) { cmd.start = true; playAgain = false; }
     if (nextPick) { cmd.next = nextPick; nextPick = 0; }

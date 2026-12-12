@@ -1,0 +1,85 @@
+name: Desktop app recording
+
+# Screen recordings of the Windows desktop (Steam) app for review: a walkthrough of every screen and one
+# full Blitz series vs bots, with the game's sound (tools/desktop-ci/record-tour.cjs). The videos go to a
+# DRAFT release named recording-<run id> (drafts are visible only to people with write access); delete it
+# after downloading.
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'tour, game, or empty for both'
+        default: ''
+  push:
+    branches: ['claude/desktop-recording**', 'claude/project-thread-yqwrsj']
+    paths:
+      - 'tools/desktop-ci/record-tour.cjs'
+      - 'src/main.ts'
+      - '.github/workflows/desktop-record.yml'
+
+permissions:
+  contents: write # the draft release that carries the videos
+
+concurrency:
+  group: desktop-record-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: true }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - name: npm scripts use bash on Windows too
+        run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
+      - run: npm ci
+      - run: npm run build:desktop:dev
+      - name: Package the Windows app
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm ci
+          npx electron-builder --win --dir --publish never
+      - name: 1080p screen
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Get-CimInstance Win32_VideoController | Select-Object Name, CurrentHorizontalResolution, CurrentVerticalResolution | Format-List
+      - uses: FedericoCarboni/setup-ffmpeg@v3
+        id: ffmpeg
+      - name: Playwright (drives the app over CDP; no browser download)
+        run: npm install --no-save --no-package-lock playwright@1.63.0
+      - name: Record
+        env:
+          ONLY: ${{ github.event.inputs.only || '' }}
+        run: |
+          mkdir -p record-out
+          desktop/dist/win-unpacked/Snipefight.exe --remote-debugging-port=9222 --allow-multiple --profile=rec --console > record-out/app.log 2>&1 &
+          for _ in $(seq 1 60); do curl -sf http://127.0.0.1:9222/json/version >/dev/null && break; sleep 1; done
+          sleep 5
+          node tools/desktop-ci/record-tour.cjs --port 9222 --out record-out ${ONLY:+--only $ONLY}
+      - name: Upload to a draft release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la record-out
+          grep -E 'error|exception|\[steam\]|\[desktop\]' record-out/app.log | tail -40 || true
+          cat record-out/notes.txt 2>/dev/null || true
+          files=$(ls record-out/*.mp4 record-out/*.png record-out/notes.txt record-out/app.log 2>/dev/null)
+          [ -n "$files" ] && gh release create "recording-${{ github.run_id }}" --draft --target "${{ github.sha }}" \
+            --title "Desktop app recording ${{ github.run_id }} (delete me)" --notes "Screen recordings of the Windows desktop app. Draft; safe to delete." $files
