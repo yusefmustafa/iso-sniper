@@ -171,7 +171,7 @@ function finish(video, audio, out, videoWall) {
   const visible = (sel) => page.locator(sel).filter({ visible: true }).first();
   const click = async (sel, { wait = 900, optional = false } = {}) => {
     const el = visible(sel);
-    await el.scrollIntoViewIfNeeded({ timeout: optional ? 1500 : 8000 }).catch(() => {});
+    await el.evaluate((e) => e.scrollIntoView({ block: 'center' }), null, { timeout: optional ? 1500 : 8000 }).catch(() => {});
     await sleep(250);
     const box = await el.boundingBox({ timeout: optional ? 1500 : 8000 }).catch(() => null);
     if (!box) { log(optional ? 'skip (not shown):' : 'MISSING:', sel); await shot(`miss-${++misses}`); return false; }
@@ -212,9 +212,13 @@ function finish(video, audio, out, videoWall) {
   const iso = (f) => page.evaluate(f).catch(() => null);
   const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}.png`) }).catch(() => {});
   /** Windows: a real key press to the foreground window (native dialogs, Alt+F4). */
-  const osKeys = (keys) => {
-    if (!WIN) return;
-    execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${keys}')`]);
+  const osKeys = (what) => {
+    try {
+      if (WIN) execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${what === 'close' ? '%{F4}' : '{ESC}'}')`]);
+      else if (MAC) execFileSync('osascript', ['-e', `tell application "System Events" to ${what === 'close' ? 'keystroke "w" using command down' : 'key code 53'}`]);
+      else return false;
+      return true;
+    } catch (e) { log('os keys failed', String(e.message).slice(0, 200)); return false; }
   };
 
   // A clean start: first-run state (no name, tutorial not seen), then reload so the page helpers load first.
@@ -275,7 +279,11 @@ function finish(video, audio, out, videoWall) {
           .map((e, i) => { e.setAttribute('data-rec-tab', String(i)); return e.textContent.trim(); });
       });
       log('settings tabs', tabs.join(', '));
-      for (let i = 0; i < tabs.length; i++) { await cap(`Settings: ${tabs[i]}`); await click(`[data-rec-tab="${i}"]`, { optional: true, wait: 2200 }); }
+      for (const t of tabs) {
+        await cap(`Settings: ${t}`);
+        await page.evaluate((t) => { for (const e of document.querySelectorAll('[role=tab], .tabs button, .settings-tabs button')) { if (e.offsetParent && e.textContent.trim() === t) e.setAttribute('data-rec-tab', 'cur'); else e.removeAttribute('data-rec-tab'); } }, t);
+        await click('[data-rec-tab="cur"]', { optional: true, wait: 2200 });
+      }
       if (!tabs.length) notes.push('settings tabs not found by the script');
       if (!(await click('button:has-text("Done")', { optional: true, wait: 900 }))) { await key('Escape'); await sleep(900); }
     }
@@ -352,9 +360,10 @@ function finish(video, audio, out, videoWall) {
       await cap('Room: Customize');
       if (await click('[data-id="customize"]', { optional: true, wait: 2000 })) {
         await shot('09-customize');
-        await cap('Room: first map picker');
-        if (await click('[data-id="mappicker"]', { optional: true, wait: 2500 })) { await shot('10-map-picker'); await key('Escape'); await sleep(1200); }
-        await key('Escape'); await sleep(1000);
+        await cap('Room: rules (first to 1-5, time, power-ups)');
+        await click('[data-id="rule-wins"] >> nth=3', { optional: true, wait: 1200 });
+        await click('[data-id="rule-wins"] >> nth=2', { optional: true, wait: 1200 });
+        if (!(await click('button:has-text("Done")', { optional: true, wait: 1000 }))) { await key('Escape'); await sleep(1000); }
       } else notes.push('Customize button not found');
       await cap('Room: add a bot');
       await click('[data-id="addbot"]', { optional: true, wait: 2500 });
@@ -379,19 +388,22 @@ function finish(video, audio, out, videoWall) {
       await click('[data-id="showcode"]', { optional: true, wait: 800 });
     }
 
-    if (WIN) {
-      await cap('Closing the window mid-match (Alt+F4)');
+    if (WIN || MAC) {
+      await cap(`Closing the window mid-match (${WIN ? 'Alt+F4' : 'Cmd+W'})`);
       if (await click('[data-id="bots"]', { wait: 9000 }) && (await iso(() => window.__iso.mode)) === 'online') {
         await page.mouse.click(W / 2, H / 2); // the "Leave site?" guard needs a click in the page first
         await sleep(3000);
-        osKeys('%{F4}'); await sleep(2500);
-        await shot('12-leave-dialog');
-        await cap('"Leave the match?" -> Stay');
-        osKeys('{ESC}'); await sleep(2000);
+        if (osKeys('close')) {
+          await sleep(2500);
+          await cap('"Leave the match?" -> Stay');
+          await sleep(1500);
+          osKeys('esc'); await sleep(2000);
+          if (page.isClosed()) throw new Error('the window closed instead of asking');
+        } else notes.push('could not send the close shortcut on this machine (no accessibility permission), so the "Leave the match?" box is not in the video');
         await key('Escape'); await sleep(1200);
         await click('[data-id="leave"]', { optional: true, wait: 2500 });
       }
-    } else notes.push('Alt+F4 / Leave dialog only scripted on Windows');
+    }
     await cap('');
     await sleep(1500);
     await grab.stop();

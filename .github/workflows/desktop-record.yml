@@ -30,7 +30,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        # GitHub's Windows machines have no GPU (the game crawls there at 1080p); the Mac ones do.
+        os: [macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -73,12 +74,17 @@ jobs:
         run: |
           brew install ffmpeg >/dev/null 2>&1 || true
           system_profiler SPDisplaysDataType | grep -E 'Resolution|Chipset|Metal' || true
+          # Try a 1080p screen (the runner's virtual display starts at 1024x768).
+          brew install jakehilborn/jakehilborn/displayplacer >/dev/null 2>&1 && displayplacer list | grep -E 'Persistent screen id|res:1920x1080|res:1280x720|res:1680' | head -8 || true
+          id=$(displayplacer list 2>/dev/null | awk '/Persistent screen id:/{print $4; exit}')
+          [ -n "$id" ] && (displayplacer "id:$id res:1920x1080 scaling:off" || displayplacer "id:$id res:1680x1050" || displayplacer "id:$id res:1280x720") || true
+          system_profiler SPDisplaysDataType | grep -E 'Resolution' || true
           ffmpeg -hide_banner -f avfoundation -list_devices true -i "" 2>&1 | tail -8 || true
       - name: Playwright (drives the app over CDP; no browser download)
         run: npm install --no-save --no-package-lock playwright@1.63.0
       - name: Record
         env:
-          ONLY: ${{ github.event.inputs.only || 'tour' }}
+          ONLY: ${{ github.event.inputs.only || '' }}
         run: |
           mkdir -p record-out
           if [ "$RUNNER_OS" = Windows ]; then APP=desktop/dist/win-unpacked/Snipefight.exe; else APP=$(ls -d desktop/dist/mac*/Snipefight.app)/Contents/MacOS/Snipefight; fi
