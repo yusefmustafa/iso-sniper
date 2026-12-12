@@ -141,8 +141,8 @@ export const clockText = (ticks: number) => {
 const CONTROLS: [string, string, string, string][] = [
   ['Move', 'WASD', 'Left stick', 'Left thumb'],
   ['Look', 'Mouse', 'Right stick', 'Drag SHOOT to switch targets; drag AIM to aim the laser'],
-  ['Aim', 'Hold right click', 'Hold LT', 'Hold AIM'],
-  ['Shoot', 'Left click', 'RT', 'Lift SHOOT or AIM (SHOOT tap: at the lock)'],
+  ['Aim', 'Hold right click', 'Hold LT or LB', 'Hold AIM'],
+  ['Shoot', 'Left click', 'RT or RB', 'Lift SHOOT or AIM (SHOOT tap: at the lock)'],
   ['Cancel shot', '', '', 'Drag SHOOT back to center, then lift'],
   ['Sprint', 'Hold Shift', 'Click L3 (left stick)', 'Left thumb to the edge'],
   ['Roll', 'Space', 'A', 'ROLL'],

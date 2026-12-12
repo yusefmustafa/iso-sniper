@@ -99,6 +99,13 @@ describe('(Speed style, F2) controller Aim turns the laser at a speed (yusef 202
 });
 
 describe('2026-12-12: triggers, L3 sprint, 360 Aim, raw Xbox pads', () => {
+  it('LB aims and RB shoots like the triggers; LB never sprints', () => {
+    const pad = new Gamepad(0, 'test');
+    fake.axes = [1, 0, 0, 0];
+    set(4, true); let c = tickAt(pad); expect(c.ads).toBe(true); expect(c.sprint).toBe(false); set(4, false);
+    set(5, true); c = tickAt(pad); expect(c.fire).toBe(true); set(5, false);
+  });
+
   afterEach(() => { buttons.forEach((_, i) => set(i, false)); fake.axes = [0, 0, 0, 0]; });
   const tickAt = (pad: Gamepad, pos = { x: 0, z: 0 }) => { const c = pad.poll(pos); pad.endTick(); return c; };
 
@@ -132,8 +139,8 @@ describe('2026-12-12: triggers, L3 sprint, 360 Aim, raw Xbox pads', () => {
     try {
       const pad = new Gamepad(0, raw.id);
       expect(tickAt(pad).ads).toBe(false);
-      raw.buttons[6] = { pressed: true, value: 1 }; raw.buttons[7] = { pressed: true, value: 1 }; // LB, RB
-      let c = tickAt(pad); expect(c.ads).toBe(false); expect(c.fire).toBe(false);
+      raw.buttons[6] = { pressed: true, value: 1 }; raw.buttons[7] = { pressed: true, value: 1 }; // LB, RB do what the triggers do
+      let c = tickAt(pad); expect(c.ads).toBe(true); expect(c.fire).toBe(true); expect(c.sprint).toBe(false);
       raw.buttons[6] = raw.buttons[7] = { pressed: false, value: 0 };
       raw.axes[3] = 1; raw.axes[4] = 1; // LT, RT
       c = tickAt(pad); expect(c.ads).toBe(true); expect(c.fire).toBe(true);
