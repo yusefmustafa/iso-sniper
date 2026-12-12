@@ -1068,6 +1068,8 @@ let tutorial: Tutorial | null = null;
 let afterTutorial: (() => void) | null = null;
 let tutorialCarded = false; // a tutorial card was up last frame
 
+const RICOCHET_RULES: Record<string, number> = { mirror: 0, screen: 1, right: 2, straight: 3, snap45: 4, bend: 5 };
+const ricochetBendDefault = config.ricochetBendDeg;
 /** What the tutorial can do on the Firing Range (src/tutorial.ts). */
 const tutorialWorld: TutorialWorld = {
   get state() { return state; },
@@ -1081,6 +1083,11 @@ const tutorialWorld: TutorialWorld = {
     if (state.players.length === before) return null;
     sbSlots[before].mode = m;
     return before;
+  },
+  assistRicochet: (on) => {
+    // Bend a roughly right bounce onto the dummy (Config rule 5, 55 deg); off: back to the Settings pick.
+    config.ricochetRule = on ? 5 : RICOCHET_RULES[settings.ricochetRule] ?? 0;
+    config.ricochetBendDeg = on ? 55 : ricochetBendDefault;
   },
   setDummyMode: (slot, m) => { const t = sbSlots[slot]; if (t && !t.bot) t.mode = m; },
   addBots: (spots) => {
@@ -1969,7 +1976,7 @@ function applyPowerupSettings() {
   config.tripwireLifetime = { '6': 6, '12': 12, round: 0 }[settings.tripwireLife];
   config.railTrailTime = settings.railTrail === 'off' ? 0 : Number(settings.railTrail);
   config.tripwireSnap = settings.tripwireSnap === 'snap' ? 1 : 0;
-  config.ricochetRule = { mirror: 0, screen: 1, right: 2, straight: 3, snap45: 4, bend: 5 }[settings.ricochetRule] ?? 0;
+  config.ricochetRule = RICOCHET_RULES[settings.ricochetRule] ?? 0;
   config.railWindupTime = settings.railWindup === 'off' ? 0 : 0.25;
   config.railWindupLockAim = settings.railWindup === 'lock' ? 1 : 0;
   const hot = { off: 0, mild: 0.5, normal: 1, strong: 1.5 }[settings.hotStreak];
