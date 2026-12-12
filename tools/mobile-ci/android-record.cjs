@@ -35,6 +35,12 @@ const log = (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] ${m}
 const notes = [];
 const note = (m) => { notes.push(m); log(`NOTE ${m}`); };
 const launch = () => sh(`am start -W -n ${PKG}/.MainActivity`);
+const top = () => (sh('dumpsys activity activities').match(/topResumedActivity[^\n]*/) || [''])[0];
+/** The app must stay in front (a link can open another app on top; a hidden web view freezes the game). */
+async function ensureFront() {
+  for (let k = 0; k < 4 && !top().includes(`${PKG}/.MainActivity`); k++) { log(`not in front: ${top().trim()}`); back(); await sleep(2500); }
+  if (!top().includes(`${PKG}/.MainActivity`)) { launch(); await sleep(4000); }
+}
 
 // ---------------------------------------------------------------- the web view's DevTools socket (as android-drive.cjs)
 let ws = null;
@@ -240,28 +246,27 @@ async function walkthrough() {
   await sleep(4000);
   back();
   await sleep(5000);
+  await ensureFront();
   await connect(30000);
   i = await ev(info);
   if (!i || i.error || i.mode !== 'lobby') { note(`After back from the privacy policy: ${JSON.stringify(i)}; reopening the app`); launch(); await connect(); await waitMenu(120000); }
   await refreshGeo();
   if (!(await ev(() => !!document.querySelector('.settings-panel') && document.querySelector('.settings-panel').getBoundingClientRect().width > 0))) { await tapEl('[data-id="settings"]'); await sleep(3000); }
-  rec.mark('Contact us');
-  await tapEl('.settings-foot a', 'Contact us');
-  await sleep(7000);
-  note(`Contact us opened: ${sh('dumpsys activity activities').match(/topResumedActivity[^\n]*/)?.[0]?.trim() ?? '?'}`);
-  if (!sh('dumpsys activity activities').match(/topResumedActivity[^\n]*/)?.[0]?.includes(PKG)) { back(); await sleep(3000); }
-  if (!sh('dumpsys activity activities').match(/topResumedActivity[^\n]*/)?.[0]?.includes(PKG)) { launch(); await sleep(4000); }
-  await connect(30000);
+  // (Contact us is a mailto: link. Not tapped here: on the emulator it opens Gmail's welcome tour inside the app's task.)
+  note(`Contact us link: ${JSON.stringify(await ev(() => [...document.querySelectorAll('.settings-foot a')].map((a) => a.getAttribute('href'))))}`);
+  await ensureFront();
   await tapEl('.settings-foot .done');
   await sleep(2500);
   await ev(() => document.querySelector('.settings-x')?.click());
 
+  await ensureFront();
   rec.mark('Controls');
   await tapEl('[data-id="controls"]');
   await sleep(14000);
   back();
   await sleep(3000);
 
+  await ensureFront();
   rec.mark('Join with code');
   await tapEl('[data-id="showcode"]');
   await sleep(2500);
@@ -277,6 +282,7 @@ async function walkthrough() {
   await sleep(3000);
   if ((await ev(info))?.lobby !== 'menu') { back(); await sleep(3000); }
 
+  await ensureFront();
   rec.mark('Create match');
   await tapEl('[data-id="create"]');
   await sleep(8000);
@@ -301,6 +307,7 @@ async function walkthrough() {
   await sleep(4000);
   if ((await ev(info))?.lobby !== 'menu') { await tapEl('[data-id="cancel"]'); await sleep(4000); }
 
+  await ensureFront();
   rec.mark('Tutorial');
   await tapEl('[data-id="tutorial"]');
   await waitInGame();
@@ -318,6 +325,7 @@ async function walkthrough() {
   await waitMenu(60000);
   await sleep(4000);
 
+  await ensureFront();
   rec.mark('Firing Range');
   await tapEl('[data-id="practice"]');
   await waitInGame();
@@ -327,6 +335,7 @@ async function walkthrough() {
   await waitMenu(60000);
   await sleep(4000);
 
+  await ensureFront();
   rec.mark('Play vs bots');
   await tapEl('[data-id="bots"]');
   await waitInGame();
@@ -365,6 +374,7 @@ async function gameplay() {
       if (i.reel && !reelAt) { reelAt = Date.now(); rec.mark('Highlight reel'); }
       last = i;
     }
+    if (!i || i.error) { log(`game: page unreachable (${i?.error}); top ${top().trim()}`); await ensureFront(); await connect(30000); }
     if (reelAt && Date.now() - reelAt > 90000) break;
     if (!reelAt && last?.phase === 'matchEnd' && last.done && !last.reel && rec.timeline.filter((x) => x.mark === 'Final results').length && Date.now() - rec.timeline.find((x) => x.mark === 'Final results').t > 15 * 60000) { note('Highlight reel did not show within 15 min of the results'); break; }
     await sleep(5000);

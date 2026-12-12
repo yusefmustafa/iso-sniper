@@ -154,6 +154,8 @@ jobs:
           cp "$OUT/rec/notes.txt" rec-out/ 2>/dev/null || true
           for part in walk game; do [ -f "$OUT/rec/$part/timeline.json" ] && cp "$OUT/rec/$part/timeline.json" "rec-out/$part-timeline.json"; done
           ls -la rec-out
+          # Artifact downloads aren't reachable from every sandbox: the videos also go into this log (shots-from-log.cjs rebuilds them).
+          for f in rec-out/*.mp4; do [ -e "$f" ] && base64 < "$f" | tr -d '\n' | fold -w 8000 | sed "s/^/VID $(basename "$f" .mp4) /"; echo; done
       - uses: actions/upload-artifact@v4
         if: always() && github.event.inputs.record
         with:
