@@ -80,6 +80,9 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             desktop/package-lock.json
+      - name: npm scripts use bash on Windows too (they set env vars the Unix way)
+        if: runner.os == 'Windows'
+        run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
       - run: npm ci
       - name: Build the web game into the app
         run: |
