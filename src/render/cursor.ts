@@ -37,11 +37,16 @@ export interface AimSource {
 export class AimCursor {
   private canvas: HTMLCanvasElement;
   private g: CanvasRenderingContext2D;
-  private open: number[] = [1, 1, 1, 1]; // 1 = hip cone, 0 = crosshair (smoothed)
+  private open: number[] = [1, 1, 1, 1, 1, 1]; // 1 = hip cone, 0 = crosshair (smoothed)
   private dpr = 1;
-  private reachS: number[] = [PAD_REACH, PAD_REACH, PAD_REACH, PAD_REACH]; // stick crosshair distance (smoothed)
-  private spreadS: number[] = [0, 0, 0, 0];
-  private aimS: number[] = [0, 0, 0, 0]; // crosshair angle shown (stick aim eases over a few frames) // spread in degrees (smoothed, for bloom)
+  private reachS: number[] = Array(6).fill(PAD_REACH); // stick crosshair distance (smoothed)
+  private spreadS: number[] = [0, 0, 0, 0, 0, 0];
+  private aimS: number[] = [0, 0, 0, 0, 0, 0]; // crosshair angle shown (stick aim eases over a few frames) // spread in degrees (smoothed, for bloom)
+  // Mouse hip crosshair smoothing (settings.hipCursorSmooth): bracket radius at full hip spread (px, -1 = unset),
+  // the drawn center, and the "cover blocks this" flag with a short hold so it doesn't flicker at cover edges.
+  private hipR: number[] = [-1, -1, -1, -1, -1, -1];
+  private ctrS: ({ x: number; y: number } | null)[] = [null, null, null, null, null, null];
+  private blockS: { on: boolean; since: number }[] = Array.from({ length: 6 }, () => ({ on: false, since: 0 }));
 
   constructor(before: Element) {
     this.canvas = document.createElement('canvas');
@@ -86,17 +91,21 @@ export class AimCursor {
    * 'crosshairLine' adds a dotted line to where the shot stops.
    */
   private drawSpreadCrosshair(aim: number, reach: number, c: { x: number; y: number }, half: number, open: number,
-    stopAt: number, mouse: boolean, locked: boolean, ready: boolean, color: string, at: (ang: number, dist: number) => { x: number; y: number }) {
+    stopAt: number, mouse: boolean, locked: boolean, ready: boolean, color: string, at: (ang: number, dist: number) => { x: number; y: number },
+    radius?: number, blockedIn?: boolean) {
     const g = this.g;
     const closed = 1 - open;
     // Screen size of the spread at the crosshair: where the spread's two edges are at this distance.
     const ex = c.x, ey = c.y;
-    const sx = at(aim + half, reach), sy = at(aim - half, reach);
-    const r = Math.max(Math.hypot(sx.x - ex, sx.y - ey), Math.hypot(sy.x - ex, sy.y - ey));
+    let r = radius ?? -1;
+    if (r < 0) {
+      const sx = at(aim + half, reach), sy = at(aim - half, reach);
+      r = Math.max(Math.hypot(sx.x - ex, sx.y - ey), Math.hypot(sy.x - ex, sy.y - ey));
+    }
     const R = Math.max(5 + 3 * closed, r); // never collapses onto the dot
     // A free stick crosshair floats at a fixed distance, so cover in front of it isn't flagged:
     // only the cursor, or a player the stick has locked onto, is "blocked".
-    const blocked = (mouse || locked) && stopAt < reach - 0.3;
+    const blocked = blockedIn ?? ((mouse || locked) && stopAt < reach - 0.3);
     const dim = (ready ? 1 : 0.4) * (blocked ? 0.8 : 1);
     const ink = blocked ? '#9aa1ad' : color;
 
@@ -467,7 +476,40 @@ export class AimCursor {
       const shownAim = this.aimS[i];
       // Mouse: the crosshair sits exactly on the aim point at rifle height, which is the cursor itself
       // (pure projection, no assist), so the crosshair is always on the laser and the shot line.
-      const c = mouseAt && reach > MIN_REACH ? toScreen(mouseAt.x, AIM_HEIGHT, mouseAt.z) : at(shownAim, reach);
+      const smooth = src.mouse && !useCone ? settings.hipCursorSmooth : 'off';
+      let c = mouseAt && (reach > MIN_REACH || smooth !== 'off') ? toScreen(mouseAt.x, AIM_HEIGHT, mouseAt.z) : at(shownAim, reach);
+      let radius: number | undefined, blockedIn: boolean | undefined;
+      if (smooth !== 'off' && mouseAt) {
+        // Bracket size from the cursor's own distance and direction, the same on both sides. The old way measured
+        // the spread's edges along the sim's aim (last tick, from the rifle's offset line) against the drawn body
+        // (this frame), so any frame where the two disagreed (turning, starting to move, the camera following)
+        // made the brackets jump; near your own body the crosshair even left the cursor. Then it eases.
+        const dx = mouseAt.x - pos.x, dz = mouseAt.z - pos.z, d = Math.hypot(dx, dz) || 1;
+        const w = Math.max(MIN_REACH, d) * Math.tan((spreadDeg / 2) * DEG); // spread half-width at the cursor (m)
+        const nx = (-dz / d) * w, nz = (dx / d) * w;
+        const e1 = toScreen(mouseAt.x + nx, AIM_HEIGHT, mouseAt.z + nz), e2 = toScreen(mouseAt.x - nx, AIM_HEIGHT, mouseAt.z - nz);
+        const want = (Math.hypot(e1.x - c.x, e1.y - c.y) + Math.hypot(e2.x - c.x, e2.y - c.y)) / 2;
+        const rate = smooth === 'strong' ? 12 : 30;
+        this.hipR[i] = this.hipR[i] < 0 ? want : this.hipR[i] + (want - this.hipR[i]) * (1 - Math.exp(-rate * dt));
+        radius = this.hipR[i] * open;
+        // Strong: the crosshair trails the cursor a hair in hip fire (evens out uneven mouse steps per frame);
+        // it closes onto the cursor as Aim comes up, so the laser's crosshair is always exact.
+        const prevC = this.ctrS[i];
+        if (smooth === 'strong' && prevC) {
+          const f = 1 - Math.exp(-45 * dt);
+          let ox = (prevC.x - c.x) * (1 - f), oy = (prevC.y - c.y) * (1 - f);
+          const off = Math.hypot(ox, oy), MAX = 8; // never more than 8 px behind; a jump (respawn, alt-tab) snaps
+          if (off > 60) ox = oy = 0; else if (off > MAX) { ox *= MAX / off; oy *= MAX / off; }
+          c = { x: c.x + ox * open, y: c.y + oy * open };
+        }
+        this.ctrS[i] = c;
+        // Cover between you and the cursor: switch the grey "blocked" look only once it has held for 60 ms.
+        const now = (stopAt < Math.max(MIN_REACH, d) - 0.3);
+        const b = this.blockS[i], t = performance.now();
+        if (now === b.on) b.since = t;
+        else if (t - b.since > 60) { b.on = now; b.since = t; }
+        blockedIn = b.on;
+      } else { this.hipR[i] = -1; this.ctrS[i] = null; }
       const closed = 1 - open;
       if (useCone) {
         // Crosshair at the cursor: grows in as the cone closes.
@@ -486,7 +528,7 @@ export class AimCursor {
         g.arc(c.x, c.y, 1.8, 0, Math.PI * 2);
         g.fill();
       } else {
-        this.drawSpreadCrosshair(shownAim, reach, c, (spreadDeg / 2) * DEG * open, open, stopAt, !!src.mouse, locked, ready, color, at);
+        this.drawSpreadCrosshair(shownAim, reach, c, (spreadDeg / 2) * DEG * open, open, stopAt, !!src.mouse, locked, ready, color, at, radius, blockedIn);
       }
 
       // Empowered-shot charge ring around the crosshair (kneeling only).
