@@ -105,7 +105,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
     { section: 0, title: 'Move', text: { kbm: 'Use WASD.', pad: 'Use the left stick.', touch: 'Drag your left thumb.' }, hold: 1,
       enter: (w) => { w.clearTargets(); w.setPickups([]); },
       check: (t) => Math.hypot(t.cmd.moveX, t.cmd.moveZ) > 0.3 && t.me.stunTicks <= 0 },
-    { section: 0, title: 'Sprint', text: { kbm: 'Hold Shift while you move.', pad: 'Hold LB while you move.', touch: 'Push your thumb to the edge.' }, hold: 0.8,
+    { section: 0, title: 'Sprint', text: { kbm: 'Hold Shift while you move.', pad: 'Click the left stick (L3) while you move.', touch: 'Push your thumb to the edge.' }, hold: 0.8,
       check: (t) => t.me.stance === 'sprint' },
     { section: 0, title: 'Roll', text: { kbm: 'Press Space. Rolls dodge shots.', pad: 'Press A. Rolls dodge shots.', touch: 'Tap ROLL. Rolls dodge shots.' },
       check: (t) => t.events.some((e) => e.type === 'roll' && e.player === t.me.id) },

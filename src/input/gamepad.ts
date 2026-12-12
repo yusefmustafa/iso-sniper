@@ -6,20 +6,49 @@ import { screenToWorldDir, type InputDevice } from './devices';
 
 // Standard Gamepad mapping (Xbox names / PlayStation names)
 const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+type Buttons = typeof BTN;
+const BTN_LAYOUT = { btn: BTN };
+
+/**
+ * Where this pad's buttons and sticks are. Chrome/Edge (and most Firefox) give the standard mapping. A pad the
+ * browser doesn't know comes raw (mapping ''): yusef 2026-12-12, Xbox controller on dev, Aim and Shoot were on
+ * the bumpers and the Aim stick did nothing. An Xbox pad over Bluetooth seen raw has A0 B1 X3 Y4 LB6 RB7
+ * View10 Menu11 L3 13 R3 14 (no button 2, 5, 8, 9), and puts its triggers on axes that rest at -1; the right
+ * stick is then on the two other axes after the left stick.
+ */
+interface Layout { btn: Buttons; lt: { axis: number } | null; rt: { axis: number } | null; rx: number; ry: number }
+const XBOX_RAW: Buttons = { ...BTN, X: 3, Y: 4, LB: 6, RB: 7, LT: -1, RT: -1, BACK: 10, START: 11, L3: 13, R3: 14, UP: -1, DOWN: -1, LEFT: -1, RIGHT: -1 };
+
+export function padLayout(p: { id: string; mapping: string; axes: readonly number[]; buttons: readonly unknown[] }): Layout {
+  if (p.mapping === 'standard') return { btn: BTN, lt: null, rt: null, rx: 2, ry: 3 };
+  const xbox = /045e|xbox/i.test(p.id) && p.buttons.length >= 15;
+  // Axes past the left stick: ones resting at -1 are triggers, the first two others are the right stick.
+  const rest = p.axes.map((v, i) => ({ v, i })).filter((a) => a.i >= 2);
+  const trig = rest.filter((a) => a.v < -0.9).map((a) => a.i);
+  const sticks = rest.filter((a) => !trig.includes(a.i)).map((a) => a.i);
+  return {
+    btn: xbox ? XBOX_RAW : BTN,
+    lt: trig.length >= 2 ? { axis: trig[0] } : null,
+    rt: trig.length >= 2 ? { axis: trig[1] } : null,
+    rx: sticks[0] ?? 2, ry: sticks[1] ?? 3,
+  };
+}
 const DEADZONE = 0.2;
 /** Right stick, hip fire: past this the stick points the aim and picks the lock. Low enough that a small deliberate tilt counts (yusef 2026-12-06). */
 const AIM_DEADZONE = 0.25;
 
 /**
- * Controller Aim (the laser), set from F2 by main.ts (yusef 2026-12-06 on the ROG handheld: Aim "way too high"
- * even at 50% sensitivity).
+ * Controller Aim (the laser), set from F2 by main.ts.
+ * 'direct' (default since 2026-12-12, yusef: "ADS should have full 360 support with right stick"): the laser points
+ * where the right stick points on screen, all the way round, smoothed over `smooth` seconds; let go and it stays.
+ * (2026-12-06, ROG handheld: Aim "way too high" even at 50% sensitivity, which led to 'speed'.)
  * 'speed' (default): the laser starts where the hip aim was (on your lock) and the right stick TURNS it: push
  * sideways the way you want the laser to go, a little push is a slow crawl, a full push is `speed` degrees a
  * second (times the Settings sensitivity), on a `curve` power so the middle of the stick is fine and the edge
  * fast. A stick left alone holds the laser dead still. Pushing toward a spot ahead of the laser eases it there.
  * 'point': the old way, the laser points where the stick points (turns scaled by the sensitivity).
  */
-export const padAim = { style: 'speed' as 'speed' | 'point', speed: 180, curve: 2, deadzone: 0.15 };
+export const padAim = { style: 'direct' as 'direct' | 'speed' | 'point', speed: 180, curve: 2, deadzone: 0.15, smooth: 0.04 };
 /** A stick already held when Aim starts is ignored until it comes back to centre or turns this far (it was pointing the hip lock). */
 const HELD_TURN = (30 * Math.PI) / 180;
 const TICK = 1 / 60;
@@ -61,6 +90,9 @@ export class Gamepad implements InputDevice {
    * right thumb can leave A for the stick and aim the empowered shot from the kneel.
    */
   private rollLatched = false;
+  /** L3 clicked: sprinting until the left stick comes back to rest (or Aim). yusef 2026-12-12: sprint on L3. */
+  private sprintOn = false;
+  private layout: Layout | null = null;
 
   constructor(readonly index: number, name: string) {
     this.id = `pad:${index}`;
@@ -75,7 +107,11 @@ export class Gamepad implements InputDevice {
   private read() {
     const p = this.pad();
     this.nowButtons = p ? p.buttons.map((b) => b.pressed || b.value > 0.5) : [];
-    this.nowStick = !!p && [0, 1, 2, 3].some((i) => Math.abs(p.axes[i] ?? 0) > WAKE_AXIS);
+    if (p && !this.layout) this.layout = padLayout(p);
+    const L = this.layout;
+    this.nowStick = !!p && !!L && [0, 1, L.rx, L.ry].some((i) => Math.abs(p.axes[i] ?? 0) > WAKE_AXIS);
+    // A raw pad's triggers are axes: count a pull as a press (so a trigger alone wakes the pad too).
+    if (p && L) for (const [t, i] of [[L.lt, BTN.LT], [L.rt, BTN.RT]] as const) if (t) this.nowButtons[100 + i] = (p.axes[t.axis] ?? -1) > 0;
     if (this.prevStick === null) this.prevStick = this.nowStick;
     return p;
   }
@@ -84,20 +120,27 @@ export class Gamepad implements InputDevice {
     const c = emptyCommand();
     const p = this.read();
     if (!p) return c;
+    const L = this.layout!, K = L.btn;
     let l = stick(p.axes[0] ?? 0, p.axes[1] ?? 0, DEADZONE);
     // The D-pad moves too (standard mapping 12-15: up, down, left, right), when the stick is at rest.
     if (l.mag === 0 && p.mapping === 'standard') {
-      const dx = (this.nowButtons[BTN.RIGHT] ? 1 : 0) - (this.nowButtons[BTN.LEFT] ? 1 : 0);
-      const dy = (this.nowButtons[BTN.DOWN] ? 1 : 0) - (this.nowButtons[BTN.UP] ? 1 : 0);
+      const dx = (this.nowButtons[K.RIGHT] ? 1 : 0) - (this.nowButtons[K.LEFT] ? 1 : 0);
+      const dy = (this.nowButtons[K.DOWN] ? 1 : 0) - (this.nowButtons[K.UP] ? 1 : 0);
       if (dx || dy) { const m = Math.hypot(dx, dy); l = { x: dx / m, y: dy / m, mag: 1 }; }
     }
-    const r = stick(p.axes[2] ?? 0, p.axes[3] ?? 0, AIM_DEADZONE);
+    const r = stick(p.axes[L.rx] ?? 0, p.axes[L.ry] ?? 0, AIM_DEADZONE);
     const move = screenToWorldDir(l.x, -l.y);
     c.moveX = move.x; c.moveZ = move.z;
     this.push.update(r.mag > 0 ? r.mag : null, performance.now());
-    const b = (i: number) => this.nowButtons[i] ?? false;
-    const trigger = (i: number, t: number) => (p.buttons[i]?.value ?? 0) > t || b(i);
-    c.ads = trigger(BTN.LT, 0.3);
+    const b = (i: number) => i >= 0 && (this.nowButtons[i] ?? false);
+    // A trigger past t (0..1): a button on the standard mapping, an axis (-1 at rest) on a raw pad.
+    const trigger = (which: 'LT' | 'RT', t: number) => {
+      const ax = which === 'LT' ? L.lt : L.rt;
+      if (ax) return ((p.axes[ax.axis] ?? -1) + 1) / 2 > t;
+      const i = K[which];
+      return i >= 0 && ((p.buttons[i]?.value ?? 0) > t || b(i));
+    };
+    c.ads = trigger('LT', 0.3);
     const toWorld = (x: number, y: number) => {
       const m = Math.hypot(x, y) || 1;
       const viaCam = padScreen.fn?.(pos, x / m, -y / m);
@@ -105,11 +148,28 @@ export class Gamepad implements InputDevice {
       const a = screenToWorldDir(x, -y);
       return Math.atan2(a.z, a.x);
     };
-    if (padAim.style === 'speed') {
+    if (padAim.style === 'direct') {
+      // The stick points: hip fire picks the lock that way; with Aim up, the laser goes that way, all the way round.
+      const stickAim = r.mag > 0 ? toWorld(r.x, r.y) : null;
+      if (c.ads) {
+        if (!this.prevAds) { const now = (pos as { aim?: unknown }).aim; if (typeof now === 'number') this.lastAim = now; }
+        if (stickAim !== null) {
+          const k = padAim.smooth > 0 ? 1 - Math.exp(-TICK / padAim.smooth) : 1;
+          const d = turn(this.lastAim, stickAim);
+          this.lastAim = Math.atan2(Math.sin(this.lastAim + d * k), Math.cos(this.lastAim + d * k));
+        }
+        lockHook.fn?.(pos, null, true); // the laser is aimed by hand; the lock waits
+        c.aimActive = true;
+      } else {
+        if (stickAim !== null) { this.lastAim = stickAim; c.aimActive = true; }
+        const locked = lockHook.fn?.(pos, stickAim, false) ?? null;
+        if (locked !== null) { this.lastAim = locked; c.aimActive = true; }
+      }
+    } else if (padAim.style === 'speed') {
       // Hip fire: the stick points straight where it is pushed (on screen), and that's what picks the lock.
       const stickAim = r.mag > 0 ? toWorld(r.x, r.y) : null;
       if (c.ads) {
-        const a = stick(p.axes[2] ?? 0, p.axes[3] ?? 0, padAim.deadzone);
+        const a = stick(p.axes[L.rx] ?? 0, p.axes[L.ry] ?? 0, padAim.deadzone);
         const screenAng = a.mag > 0 ? Math.atan2(a.y, a.x) : null;
         if (!this.prevAds) {
           this.heldAt = screenAng;
@@ -150,19 +210,24 @@ export class Gamepad implements InputDevice {
       if (locked !== null) { this.lastAim = locked; c.aimActive = true; }
     }
     c.aim = this.lastAim;
-    c.fire = trigger(BTN.RT, 0.5);
-    c.sprint = b(BTN.LB) || b(BTN.L3);
-    if (c.ads && !this.prevAds && b(BTN.A)) this.rollLatched = true;
+    c.fire = trigger('RT', 0.5);
+    // Sprint: click L3 (the left stick) and run until you stop pushing it or raise Aim; LB held works too.
+    if (b(K.L3) && !this.prevButtons[K.L3]) this.sprintOn = !this.sprintOn;
+    if (l.mag === 0 || c.ads) this.sprintOn = false;
+    c.sprint = this.sprintOn || b(K.LB);
+    if (c.ads && !this.prevAds && b(K.A)) this.rollLatched = true;
     if (!c.ads) this.rollLatched = false;
     this.prevAds = c.ads;
-    c.roll = b(BTN.A) || this.rollLatched;
+    c.roll = b(K.A) || this.rollLatched;
     return c;
   }
 
   /** FPS Railgun: the right stick's sideways push, -1..1 (0 inside the deadzone). */
   rightX(): number {
     const p = this.pad();
-    return p ? stick(p.axes[2] ?? 0, p.axes[3] ?? 0, AIM_DEADZONE).x : 0;
+    if (!p) return 0;
+    const L = this.layout ?? padLayout(p);
+    return stick(p.axes[L.rx] ?? 0, p.axes[L.ry] ?? 0, AIM_DEADZONE).x;
   }
 
   /** Start aiming from here (after the FPS Railgun scope turned you). */
@@ -180,7 +245,8 @@ export class Gamepad implements InputDevice {
 
   startPressed() {
     this.read();
-    return !!this.nowButtons[BTN.START] && !this.prevButtons[BTN.START];
+    const i = (this.layout ?? BTN_LAYOUT).btn.START;
+    return !!this.nowButtons[i] && !this.prevButtons[i];
   }
 
   endTick() { this.prevButtons = this.nowButtons.slice(); this.prevStick = this.nowStick; }
