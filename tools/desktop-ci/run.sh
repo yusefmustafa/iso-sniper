@@ -10,6 +10,7 @@
 set -uo pipefail
 : "${ROOM:?}" "${OUT:?}" "${APP:?}"
 SECS="${SECS:-120}"
+export MSYS_NO_PATHCONV=1 # Git Bash on Windows would turn "/dev/" into "C:/Program Files/Git/dev/"
 mkdir -p "$OUT"
 node tools/nostr-relay.cjs > "$OUT/relay.log" 2>&1 &
 # The bot plays the same web build the app carries.
