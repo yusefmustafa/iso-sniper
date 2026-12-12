@@ -323,7 +323,8 @@ async function tapSel(sel) {
     if (++shots % 20 === 0) shot(`match-${shots}`);
     await sleep(500);
   }
-  check('Full Blitz series reached the results screen', last?.phase === 'matchEnd', `phase=${last?.phase} mode=${last?.mode} score=${JSON.stringify(last?.score)} games played=${games.size}`);
+  // At ~3 fps a whole Blitz game takes the emulator about 15 min: a finished game (its map vote or the results) is the bar.
+  check('Played a whole Blitz game online (to the map vote or results)', last?.phase === 'matchEnd' || (last?.phase === 'vote' && games.size >= 1), `phase=${last?.phase} mode=${last?.mode} score=${JSON.stringify(last?.score)} games played=${games.size}`);
   check('No desync during the match', sawDesync == null, `desync=${sawDesync} rollbacks=${last?.rollbacks}`);
   note('Network', `worst rtt ${Math.round(worstRtt)} ms, peers ${last?.peers}`);
   await sleep(3000);
@@ -334,9 +335,10 @@ async function tapSel(sel) {
 function finish() {
   const crashLog = adb(['logcat', '-d', '-b', 'crash']);
   const ours = crashLog.split(/(?=FATAL EXCEPTION)/).filter((b) => b.includes(PKG));
-  const anr = (adb(['logcat', '-d', '-s', 'ActivityManager:E']).match(/ANR in [^\n]*/g) || []);
-  const anrOurs = anr.filter((l) => l.includes(PKG));
-  if (anr.length > anrOurs.length) note('Other apps not responding (slow emulator)', anr.filter((l) => !l.includes(PKG)).slice(0, 3).join(' | '));
+  const amLog = adb(['logcat', '-d', '-v', 'time', '-s', 'ActivityManager:E']);
+  const anr = (amLog.match(/[^\n]*ANR in [^\n]*(\n[^\n]*){0,3}/g) || []).map((b) => b.replace(/\s+/g, ' ')); // time, app, and the Reason line
+  const anrOurs = anr.filter((l) => l.includes(`ANR in ${PKG}`));
+  if (anr.length > anrOurs.length) note('Other apps not responding (slow emulator)', anr.filter((l) => !l.includes(`ANR in ${PKG}`)).slice(0, 3).join(' | '));
   check('No app crash / ANR in the device log', !ours.length && !anrOurs.length, [...ours.map((b) => b.split('\n').slice(0, 4).join(' / ')), ...anrOurs].join(' | ').slice(0, 400));
   fs.writeFileSync(path.join(OUT, 'android-results.json'), JSON.stringify(results, null, 2));
   const md = ['## Android app test pass', '', '| | Check | Detail |', '| --- | --- | --- |',
