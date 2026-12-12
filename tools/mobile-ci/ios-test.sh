@@ -34,7 +34,8 @@ cold)
   launch "$OUT/ios-console-menu.txt"
   sleep 8; shot 01-intro
   sleep 14; shot 02-menu
-  check "Cold start reaches the menu, app alive" alive
+  check "Cold start reaches the menu" test -s "$OUT/ios-02-menu.png"
+  check "Cold start, app alive" alive
   ;;
 touch)
   t shot t01-menu
@@ -43,14 +44,14 @@ touch)
   t text Tutorial; sleep 5; t shot t03-move-step
   t drag 0.22 0.65 0.29 0.62 3; t drag 0.22 0.65 0.29 0.68 3; t shot t04-after-move
   t drag 0.20 0.65 0.40 0.65 4; t drag 0.20 0.65 0.40 0.60 4; t shot t05-after-sprint
-  for _ in 1 2 3; do t text ROLL; sleep 1.5; done; t shot t06-after-roll
+  for _ in 1 2 3; do t tap 0.857 0.79; sleep 1.5; done; t shot t06-after-roll
   t text Continue; sleep 1; t shot t07-after-card
-  for _ in 1 2 3 4; do t text SHOOT; sleep 1.5; done; t shot t08-after-shoot
-  t hold 0.92 0.58 2; t shot t09-after-aim
+  for _ in 1 2 3 4; do t tap 0.746 0.807; sleep 1.5; done; t shot t08-after-shoot
+  t hold 0.855 0.543 2; t shot t09-after-aim
   check "Tutorial with real touches, app alive" alive
-  t tap 0.04 0.08; sleep 1; t shot s01-pause
+  t tap 0.11 0.08; sleep 1; t shot s01-pause
   t text Settings; sleep 2; t shot s02-settings
-  t text Done; t text Back; t tap 0.04 0.08; sleep 1
+  t text Done; t text Back; t tap 0.11 0.08; sleep 1
   t text "Skip tutorial"; t text "Leave match"; sleep 3; t shot s03-menu-again
   t text "Add a photo"; sleep 2; t shot s04-photo-picker
   t text "Take Photo"; sleep 3; t shot s05-take-photo
@@ -76,7 +77,7 @@ online)
   wait_log "$L" 'mode=online.*phase=playing' 90; shot 11-playing
   check "Online: match running" has "$L" 'mode=online.*phase=playing'
   for _ in 1 2 3 4 5 6; do
-    t drag 0.22 0.65 0.32 0.55 1.5; t text SHOOT; t text SHOOT; t drag 0.22 0.65 0.14 0.72 1.5; t hold 0.92 0.58 1.5; t text ROLL
+    t drag 0.22 0.65 0.32 0.55 1.5; t tap 0.746 0.807; t tap 0.746 0.807; t drag 0.22 0.65 0.14 0.72 1.5; t hold 0.855 0.543 1.5; t tap 0.857 0.79
   done
   t shot f01-fight
   t home; sleep 15; t shot f02-home; t activate; sleep 15; t shot f03-back
@@ -132,13 +133,13 @@ srv.serve_forever()
 PY
   nohup python3 "$OUT/https-server.py" "$LIVE" "$C/site.pem" "$C/site.key" < /dev/null > "$OUT/live-site.log" 2>&1 &
   echo $! >> "$OUT/bg.pids"; sleep 2
-  curl -s --cacert "$C/ca.pem" https://localhost:4174/version.json; echo
-  start_at "applog&attract=off&updatesite=https://localhost:4174/" "${ROOM}u"
+  curl -s --cacert "$C/ca.pem" https://127.0.0.1:4174/version.json; echo
+  start_at "applog&attract=off&updatesite=https://127.0.0.1:4174/" "${ROOM}u"
   # CI only: the test copy may go to localhost (the real app only goes to https://snipefight.com).
   python3 - "$OUT/ci-app/App.app" <<'PY'
 import json, sys
 app = sys.argv[1]
-c = json.load(open(app + '/capacitor.config.json')); c.setdefault('server', {}).setdefault('allowNavigation', []).append('localhost'); json.dump(c, open(app + '/capacitor.config.json', 'w'))
+c = json.load(open(app + '/capacitor.config.json')); c.setdefault('server', {}).setdefault('allowNavigation', []).extend(['localhost', '127.0.0.1']); json.dump(c, open(app + '/capacitor.config.json', 'w'))
 PY
   install_app "$OUT/ci-app/App.app"
   L="$OUT/ios-console-update.txt"
@@ -146,7 +147,7 @@ PY
   sleep 25; shot 30-live-update
   grep -o 'SNIPEFIGHT_APPLOG \(update\|env\).*' "$L" | head -5
   check "Live update: the app saw the newer build and switched" has "$L" 'APPLOG update .*switching to the live site'
-  check "Live update: the live page runs in the app with the native bridge" has "$L" 'APPLOG env .*origin=https://localhost:4174'
+  check "Live update: the live page runs in the app with the native bridge" has "$L" 'APPLOG env .*origin=https://127.0.0.1:4174'
   plain_app
   ;;
 report)

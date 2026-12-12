@@ -13,7 +13,7 @@ if touch_start; then
   touch_cmd text "Type a name"; touch_cmd type Tester; touch_cmd tap 0.5 0.04
   touch_cmd text "Firing Range"; sleep 6; touch_cmd text "Skip tutorial"; sleep 3
   touch_cmd shot "$TAG-2-firing-range"
-  touch_cmd drag 0.22 0.65 0.32 0.58 2; touch_cmd text SHOOT; touch_cmd shot "$TAG-2-firing-range-2"
+  touch_cmd drag 0.22 0.65 0.32 0.58 2; touch_cmd tap 0.746 0.807; touch_cmd shot "$TAG-2-firing-range-2"
   touch_stop; touch_shots
 fi
 servers_up

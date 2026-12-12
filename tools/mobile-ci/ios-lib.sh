@@ -135,7 +135,10 @@ touch_cmd() {
 }
 touch_stop() { [ -n "${TOUCH_PID:-}" ] && { echo quit >> "$TOUCH_DIR/commands.txt"; sleep 3; kill "$TOUCH_PID" 2>/dev/null; TOUCH_PID=; }; }
 # Copies the driver's screenshots into $OUT as ios-NAME.png (dump-shots prints them).
-touch_shots() { for f in "$TOUCH_DIR"/*.png; do [ -e "$f" ] && mv "$f" "$OUT/ios-$(basename "$f")"; done; }
+# (XCUIScreen shots come in portrait framing: turn them so the landscape game is upright.)
+touch_shots() { for f in "$TOUCH_DIR"/*.png; do [ -e "$f" ] || continue; g="$OUT/ios-$(basename "$f")"; mv "$f" "$g"
+  w=$(sips -g pixelWidth "$g" | awk '/pixelWidth/{print $2}'); h=$(sips -g pixelHeight "$g" | awk '/pixelHeight/{print $2}')
+  [ "$h" -gt "$w" ] && sips -r 90 "$g" >/dev/null; done; }
 
 # Everything this run started, stopped, and the simulator shut down (left running, the CI Mac's
 # end-of-job cleanup has hung on them).

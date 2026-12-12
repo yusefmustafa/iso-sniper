@@ -148,10 +148,11 @@ export async function switchToNewerSite(): Promise<boolean> {
   const q = new URLSearchParams(location.search);
   if (q.has('noupdate')) return false;
   const site = (DEV_TOOLS && q.get('updatesite')) || SITE_URL;
-  const live = await liveVersion(site);
+  const why: string[] = [];
+  const live = await liveVersion(site, why);
   const mine = Number(import.meta.env.VITE_BUILT || 0);
   const go = !!live && live.build !== import.meta.env.VITE_BUILD_ID && live.built > mine;
-  if (q.has('applog')) console.log(`SNIPEFIGHT_APPLOG update site=${site} live=${live ? `${live.build} protocol ${live.protocol}` : 'unreachable'} mine=${import.meta.env.VITE_BUILD_ID} -> ${go ? 'switching to the live site' : 'staying on the copy in the app'}`);
+  if (q.has('applog')) console.log(`SNIPEFIGHT_APPLOG update site=${site} live=${live ? `${live.build} protocol ${live.protocol}` : `unreachable (${why.join(' ') || '?'})`} mine=${import.meta.env.VITE_BUILD_ID} -> ${go ? 'switching to the live site' : 'staying on the copy in the app'}`);
   if (!go) return false;
   q.delete('updatesite');
   const query = q.toString();
@@ -159,15 +160,16 @@ export async function switchToNewerSite(): Promise<boolean> {
   return true;
 }
 
-async function liveVersion(site: string): Promise<{ protocol: number; build: string; built: number } | null> {
+async function liveVersion(site: string, why: string[] = []): Promise<{ protocol: number; build: string; built: number } | null> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 2500);
   try {
     const res = await fetch(`${site}version.json?t=${Date.now()}`, { cache: 'no-store', signal: ctl.signal });
-    if (!res.ok) return null;
+    if (!res.ok) { why.push(`HTTP ${res.status}`); return null; }
     const v = await res.json() as { protocol?: unknown; build?: unknown; built?: unknown };
-    return typeof v.build === 'string' && typeof v.built === 'number' ? { protocol: Number(v.protocol), build: v.build, built: v.built } : null;
-  } catch { return null; } finally { clearTimeout(timer); }
+    if (typeof v.build === 'string' && typeof v.built === 'number') return { protocol: Number(v.protocol), build: v.build, built: v.built };
+    why.push('bad version.json'); return null;
+  } catch (e) { why.push(String(e)); return null; } finally { clearTimeout(timer); }
 }
 
 /** The native share sheet (the web view's own navigator.share is missing on Android). */
