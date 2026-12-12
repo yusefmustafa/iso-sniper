@@ -291,6 +291,9 @@ async function tapSel(sel) {
   const invite = await waitFor(() => (window.__iso?.lobby?.kind === 'invite' ? true : null), null, 90000);
   check('Deep link opens the match invite', invite);
   shot('invite');
+  // (A fresh page plays the logo intro first; back waits for the menu under it.)
+  await waitFor(() => (document.querySelector('.lobby-wrap.intro-hold') ? null : true), null, 60000);
+  await sleep(1000);
   sh('input keyevent KEYCODE_BACK');
   await sleep(2000);
   info = await ev(gameInfo);
@@ -329,8 +332,12 @@ async function tapSel(sel) {
 })().catch((e) => { check('Test script ran to the end', false, e.stack || e.message); finish(); });
 
 function finish() {
-  const crashed = /FATAL EXCEPTION|ANR in com\.snipefight/.test(adb(['logcat', '-d', '-b', 'crash']) + adb(['logcat', '-d', '-s', 'AndroidRuntime:E', 'ActivityManager:E']));
-  check('No app crash / ANR in the device log', !crashed);
+  const crashLog = adb(['logcat', '-d', '-b', 'crash']);
+  const ours = crashLog.split(/(?=FATAL EXCEPTION)/).filter((b) => b.includes(PKG));
+  const anr = (adb(['logcat', '-d', '-s', 'ActivityManager:E']).match(/ANR in [^\n]*/g) || []);
+  const anrOurs = anr.filter((l) => l.includes(PKG));
+  if (anr.length > anrOurs.length) note('Other apps not responding (slow emulator)', anr.filter((l) => !l.includes(PKG)).slice(0, 3).join(' | '));
+  check('No app crash / ANR in the device log', !ours.length && !anrOurs.length, [...ours.map((b) => b.split('\n').slice(0, 4).join(' / ')), ...anrOurs].join(' | ').slice(0, 400));
   fs.writeFileSync(path.join(OUT, 'android-results.json'), JSON.stringify(results, null, 2));
   const md = ['## Android app test pass', '', '| | Check | Detail |', '| --- | --- | --- |',
     ...results.map((r) => `| ${r.ok === null ? 'ℹ️' : r.ok ? '✅' : '❌'} | ${r.name} | ${r.detail.replace(/\|/g, '/').slice(0, 300)} |`)].join('\n');
