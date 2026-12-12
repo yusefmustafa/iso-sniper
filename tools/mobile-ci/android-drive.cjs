@@ -146,6 +146,9 @@ async function tapSel(sel) {
 
 (async () => {
   sh('settings put global hide_error_dialogs 1');
+  // The software-drawn emulator keeps the Pixel Launcher too slow to answer, and its "isn't responding" dialog
+  // covers the screen and takes focus. Without it, Home goes to the system's fallback home screen: same test.
+  sh('pm disable-user --user 0 com.google.android.apps.nexuslauncher');
   sh('settings put secure immersive_mode_confirmations confirmed');
   sh('settings put system accelerometer_rotation 0');
   sh('settings put system user_rotation 1');
@@ -159,7 +162,9 @@ async function tapSel(sel) {
   check('Web view inspectable (debug build)', await connect(90000));
   if (!page) { finish(); return; }
   const menu = await waitFor(() => { const i = (window.__iso ? 1 : 0); if (!i) return null; const g = window.__iso; return g.mode === 'lobby' && g.lobby?.kind === 'menu' && !document.querySelector('.loading-screen.on') ? true : null; }, null, 120000);
-  check('Menu reached after cold start', menu, `${stamp()} since test start`);
+  const where = await ev(() => location.href);
+  check('Menu reached after cold start', menu, `${stamp()} since test start, page ${JSON.stringify(where)}`);
+  if (typeof where === 'string' && where.includes('offline.html')) console.log('The app showed its offline page: the game site did not load.');
   await sleep(4000);
   shot('menu');
   let info = await ev(gameInfo);

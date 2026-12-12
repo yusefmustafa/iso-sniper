@@ -13,6 +13,9 @@ TEST=android/app/build/outputs/apk/debug/app-debug.apk
 adb shell settings put global hide_error_dialogs 1 || true
 adb shell settings put global anr_show_background 0 || true
 adb shell settings put secure immersive_mode_confirmations confirmed || true
+# The software-drawn emulator keeps the Pixel Launcher too slow to answer; its "isn't responding" dialog covers the
+# game and takes focus. Without it, Home goes to the system's fallback home screen.
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher || true
 shot() { adb exec-out screencap -p > "$OUT/android-$1.png"; echo "screenshot $1"; }
 adb logcat -c
 adb logcat -v time > "$OUT/android-logcat.txt" 2>&1 &
@@ -37,6 +40,7 @@ fi
   sleep 40
   if adb shell pidof "$PKG" >/dev/null; then echo "- still running after 40 s: yes"; else echo "- ❌ not running after 40 s"; fi
   adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity' | sed 's/^ */- top: /'
+  echo "- system bars: $(adb shell dumpsys window | grep -m2 -oE '(statusBars|navigationBars)[^,]*visible=(true|false)' | tr '\n' ' ')"
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 shot 00-release-live-site
 adb shell input keyevent KEYCODE_BACK; sleep 2; shot 00-release-after-back
