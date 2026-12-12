@@ -84,7 +84,7 @@ jobs:
         run: npm install --no-save --no-package-lock playwright@1.63.0
       - name: Record
         env:
-          ONLY: ${{ github.event.inputs.only || 'tour' }}
+          ONLY: ${{ github.event.inputs.only || '' }}
         run: |
           mkdir -p record-out
           if [ "$RUNNER_OS" = Windows ]; then APP=desktop/dist/win-unpacked/Snipefight.exe; else APP=$(ls -d desktop/dist/mac*/Snipefight.app)/Contents/MacOS/Snipefight; fi

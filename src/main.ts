@@ -2108,7 +2108,7 @@ requestAnimationFrame(frame);
 
 // Handle for automated smoke tests and debugging in the console.
 (window as unknown as { __iso: unknown }).__iso = {
-  bot: BOT, touch, music, sfx, get recorder() { return recorder; }, get input() { return input; }, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
+  bot: BOT, touch, music, sfx, get autopilot() { return autopilot; }, set autopilot(on: boolean) { autopilot = DEV_TOOLS && !!on; }, get recorder() { return recorder; }, get input() { return input; }, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
   /** Replay a session's recorded inputs offline and hash the state at `frame` (desync debugging). */
   replayState(frame: number) {
     if (!session?.history) return null;

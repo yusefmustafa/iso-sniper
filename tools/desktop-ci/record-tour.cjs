@@ -421,7 +421,7 @@ function finish(video, audio, out, videoWall) {
   if (ONLY !== 'tour') {
     await page.goto(page.url().replace(/#.*$/, ''), { waitUntil: 'commit' });
     await page.waitForFunction(() => !!window.__rec && !!window.__iso, null, { timeout: 30000 });
-    await page.evaluate(() => { try { localStorage.setItem('snipefight:tutorialSeen', '1'); } catch {} });
+    await page.evaluate(() => { try { localStorage.setItem('snipefight:tutorial', 'done'); } catch {} });
     await menuReady();
     await page.evaluate(() => window.__rec.start());
     const grab = startGrab(path.join(OUT, 'game-raw.mkv'));
