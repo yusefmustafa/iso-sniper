@@ -27,7 +27,11 @@ concurrency:
 
 jobs:
   record:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
       run:
@@ -52,15 +56,23 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           npm ci
-          npx electron-builder --win --dir --publish never
+          npx electron-builder ${{ runner.os == 'Windows' && '--win' || '--mac' }} --dir --publish never
       - name: 1080p screen
+        if: runner.os == 'Windows'
         shell: pwsh
         continue-on-error: true
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
           Get-CimInstance Win32_VideoController | Select-Object Name, CurrentHorizontalResolution, CurrentVerticalResolution | Format-List
       - uses: FedericoCarboni/setup-ffmpeg@v3
-        id: ffmpeg
+        if: runner.os == 'Windows'
+      - name: ffmpeg (Mac) + screen info
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          brew install ffmpeg >/dev/null 2>&1 || true
+          system_profiler SPDisplaysDataType | grep -E 'Resolution|Chipset|Metal' || true
+          ffmpeg -hide_banner -f avfoundation -list_devices true -i "" 2>&1 | tail -8 || true
       - name: Playwright (drives the app over CDP; no browser download)
         run: npm install --no-save --no-package-lock playwright@1.63.0
       - name: Record
@@ -68,7 +80,8 @@ jobs:
           ONLY: ${{ github.event.inputs.only || 'tour' }}
         run: |
           mkdir -p record-out
-          desktop/dist/win-unpacked/Snipefight.exe --remote-debugging-port=9222 --allow-multiple --profile=rec --console > record-out/app.log 2>&1 &
+          if [ "$RUNNER_OS" = Windows ]; then APP=desktop/dist/win-unpacked/Snipefight.exe; else APP=$(ls -d desktop/dist/mac*/Snipefight.app)/Contents/MacOS/Snipefight; fi
+          "$APP" --remote-debugging-port=9222 --allow-multiple --profile=rec --console > record-out/app.log 2>&1 &
           for _ in $(seq 1 60); do curl -sf http://127.0.0.1:9222/json/version >/dev/null && break; sleep 1; done
           sleep 5
           node tools/desktop-ci/record-tour.cjs --port 9222 --out record-out ${ONLY:+--only $ONLY}
@@ -82,5 +95,5 @@ jobs:
           cat record-out/notes.txt 2>/dev/null || true
           shopt -s nullglob
           files=(record-out/*.mp4 record-out/*.png record-out/notes.txt record-out/app.log)
-          [ ${#files[@]} -gt 0 ] && gh release create "recording-${{ github.run_id }}" --draft --target "${{ github.sha }}" \
-            --title "Desktop app recording ${{ github.run_id }} (delete me)" --notes "Screen recordings of the Windows desktop app. Draft; safe to delete." "${files[@]}"
+          [ ${#files[@]} -gt 0 ] && gh release create "recording-${{ github.run_id }}-${{ runner.os }}" --draft --target "${{ github.sha }}" \
+            --title "Desktop app recording ${{ github.run_id }} ${{ runner.os }} (delete me)" --notes "Screen recordings of the Windows desktop app. Draft; safe to delete." "${files[@]}"

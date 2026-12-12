@@ -27,7 +27,8 @@ const PORT = Number(opt('port', '9222'));
 const OUT = path.resolve(opt('out', 'record-out'));
 const ONLY = opt('only', '');
 const WIN = process.platform === 'win32';
-const GRAB = opt('grab', WIN ? 'desktop' : (process.env.DISPLAY || ':99'));
+const MAC = process.platform === 'darwin';
+const GRAB = opt('grab', WIN ? 'desktop' : MAC ? 'Capture screen 0' : (process.env.DISPLAY || ':99'));
 const FPS = Number(opt('fps', '30'));
 fs.mkdirSync(OUT, { recursive: true });
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
@@ -108,6 +109,7 @@ function pageSetup() {
 // ------------------------------------------------------------------ screen recorder
 function startGrab(file) {
   const input = WIN ? ['-f', 'gdigrab', '-framerate', String(FPS), '-draw_mouse', '0', '-i', GRAB]
+    : MAC ? ['-f', 'avfoundation', '-capture_cursor', '0', '-framerate', String(FPS), '-pixel_format', 'uyvy422', '-i', `${GRAB}:none`]
     : ['-f', 'x11grab', '-framerate', String(FPS), '-draw_mouse', '0', '-i', GRAB];
   const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'warning', '-y', ...input, '-copyts',
     '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', file], { stdio: ['pipe', 'inherit', 'inherit'] });
