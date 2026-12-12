@@ -166,7 +166,7 @@ src/
   bot/nav.ts         the bot's walking grid and path finding around cover
   dev/tuning.ts      live tuning panel
 tests/               rules, determinism and rollback tests (80 ms latency, jitter, 10% loss)
-tools/               local Nostr relay, a two-browser WebRTC smoke test, and the headless bot runner (bot.cjs)
+tools/               local Nostr relay, a two-browser WebRTC smoke test, and the headless bot runner (bot.cjs); web-client.cjs is one scripted desktop browser that creates or joins a room (link or code) for cross-platform tests
 ```
 
 The simulation never reads a device or a clock, which is what makes rollback possible.

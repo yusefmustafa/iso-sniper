@@ -26,7 +26,8 @@ const base = process.env.URL || 'http://localhost:5173/';
   await a.fill('input.name', 'Orange Ace');
   await shot(a, '1-menu');
   await a.click('button[data-id=create]');
-  const link = await a.inputValue('.link input');
+  await a.waitForSelector('input.link-url'); // the invite box shows the link without https://; the page's own URL carries the room
+  const link = await a.evaluate(() => location.href);
   await b.goto(link);
   // The joiner first tries the host's name (refused, case-insensitive), then a free one.
   await b.fill('input.name', 'orange ace');

@@ -2024,6 +2024,14 @@ document.addEventListener('visibilitychange', () => {
   if (mesh && mode === 'online') for (const p of mesh.peers()) mesh.sendReliable(p, { t: 'away', on: document.hidden });
 });
 
+// Browser Back, Ctrl+W or a stray reload mid-match asks first (the browser's own "Leave site?" box):
+// leaving drops you from everyone's match at once. Not in a bot tab, and not once the Blitz is over.
+window.addEventListener('beforeunload', (e) => {
+  if (BOT || mode !== 'online' || !mesh || document.querySelector('.results button[data-id="again"]')) return;
+  e.preventDefault();
+  e.returnValue = ''; // older browsers need it set
+});
+
 // Tell the others right away when this tab closes.
 window.addEventListener('pagehide', () => {
   if (mesh) for (const p of mesh.peers()) mesh.sendReliable(p, { t: 'bye' });

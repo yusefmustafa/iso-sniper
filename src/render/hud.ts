@@ -54,7 +54,9 @@ function centreIntroLogo(lobbyWrap: HTMLElement) {
   if (holding) lobbyWrap.classList.add('intro-hold');
   if (!r.width) return;
   const k = Math.min(innerWidth * 0.8, 1800) / r.width;
-  const dx = innerWidth / 2 - (r.left + r.width / 2), dy = innerHeight / 2 - (r.top + r.height / 2);
+  // Big screens zoom the menu card (style.css): a translate inside it is zoomed too, so divide it back out.
+  const z = (h1 as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom || 1;
+  const dx = (innerWidth / 2 - (r.left + r.width / 2)) / z, dy = (innerHeight / 2 - (r.top + r.height / 2)) / z;
   h1.style.setProperty('--intro-tf', `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${k.toFixed(3)})`);
 }
 function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
