@@ -214,8 +214,8 @@ function finish(video, audio, out, videoWall) {
   /** Windows: a real key press to the foreground window (native dialogs, Alt+F4). */
   const osKeys = (what) => {
     try {
-      if (WIN) execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${what === 'close' ? '%{F4}' : '{ESC}'}')`]);
-      else if (MAC) execFileSync('osascript', ['-e', `tell application "System Events" to ${what === 'close' ? 'keystroke "w" using command down' : 'key code 53'}`]);
+      if (WIN) execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('${what === 'close' ? '%{F4}' : '{ENTER}'}')`], { timeout: 15000 });
+      else if (MAC) execFileSync('osascript', ['-e', `tell application "System Events" to ${what === 'close' ? 'keystroke "w" using command down' : 'key code 36'}`], { timeout: 15000 });
       else return false;
       return true;
     } catch (e) { log('os keys failed', String(e.message).slice(0, 200)); return false; }
@@ -397,11 +397,14 @@ function finish(video, audio, out, videoWall) {
       if (await click('[data-id="bots"]', { wait: 9000 }) && (await iso(() => window.__iso.mode)) === 'online') {
         await page.mouse.click(W / 2, H / 2); // the "Leave site?" guard needs a click in the page first
         await sleep(3000);
+        await cap('Cmd/Alt close -> "Leave the match?" box -> Stay');
+        await sleep(1200);
         if (osKeys('close')) {
-          await sleep(2500);
-          await cap('"Leave the match?" -> Stay');
-          await sleep(1500);
-          osKeys('esc'); await sleep(2000);
+          // The box is a native modal: the app (and CDP) is frozen until it closes, so no page calls here.
+          await sleep(4000);
+          osKeys('esc'); await sleep(2500);
+          const alive = await Promise.race([page.evaluate(() => 1).catch(() => 0), sleep(8000).then(() => 0)]);
+          if (!alive) { log('page frozen after the box, pressing Return again'); osKeys('esc'); await sleep(3000); }
           if (page.isClosed()) throw new Error('the window closed instead of asking');
         } else notes.push('could not send the close shortcut on this machine (no accessibility permission), so the "Leave the match?" box is not in the video');
         await key('Escape'); await sleep(1200);

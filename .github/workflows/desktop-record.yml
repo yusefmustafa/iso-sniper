@@ -83,6 +83,7 @@ jobs:
       - name: Playwright (drives the app over CDP; no browser download)
         run: npm install --no-save --no-package-lock playwright@1.63.0
       - name: Record
+        timeout-minutes: 40
         env:
           ONLY: ${{ github.event.inputs.only || '' }}
         run: |
@@ -102,6 +103,6 @@ jobs:
           grep -E 'error|exception|\[steam\]|\[desktop\]' record-out/app.log | tail -40 || true
           cat record-out/notes.txt 2>/dev/null || true
           shopt -s nullglob
-          files=(record-out/*.mp4 record-out/*.png record-out/notes.txt record-out/app.log)
+          files=(record-out/*.mp4 record-out/*.png record-out/notes.tx[t] record-out/app.lo[g])
           [ ${#files[@]} -gt 0 ] && gh release create "recording-${{ github.run_id }}-${{ runner.os }}" --draft --target "${{ github.sha }}" \
             --title "Desktop app recording ${{ github.run_id }} ${{ runner.os }} (delete me)" --notes "Screen recordings of the Windows desktop app. Draft; safe to delete." "${files[@]}"
