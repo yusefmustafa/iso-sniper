@@ -10,7 +10,7 @@ mkdir -p "$OUT"
 # tmo SECS cmd...: run cmd, killed after SECS (a simctl call that never returns must not hang the job).
 tmo() { perl -e 'my $t = shift; my $pid = fork; if (!$pid) { setpgrp; exec @ARGV; exit 127 } local $SIG{ALRM} = sub { kill "KILL", -$pid; exit 124 }; alarm $t; waitpid $pid, 0; exit($? >> 8)' "$@"; }
 # app_running: is Snipefight's process up on the simulator?
-app_running() { local l; for _ in 1 2 3; do l=$(tmo 40 xcrun simctl spawn "$UDID" launchctl list 2>/dev/null) && break; sleep 3; done; grep -q "UIKitApplication:$BUNDLE" <<< "$l"; }
+app_running() { local l; for _ in 1 2; do l=$(tmo 30 xcrun simctl spawn "$UDID" launchctl list 2>/dev/null) && break; sleep 2; done; grep -q "UIKitApplication:$BUNDLE" <<< "$l"; }
 
 pick_sim() {
   xcrun simctl list devices available -j | DEVICE="${DEVICE:-iPhone}" python3 -c '
@@ -60,7 +60,8 @@ launch() {
   # (stdin from /dev/null and its own session: the console stream must not tie up the CI step)
   nohup xcrun simctl launch --console-pty "$UDID" "$BUNDLE" < /dev/null > "$1" 2>&1 &
   echo $! >> "$OUT/bg.pids"
-  for _ in $(seq 1 60); do
+  local until=$(( $(date +%s) + 150 ))
+  while [ "$(date +%s)" -lt "$until" ]; do
     app_running && { echo "app running"; return 0; }
     sleep 3
   done
@@ -124,7 +125,7 @@ touch_start() {
 touch_cmd() {
   [ -n "${TOUCH_PID:-}" ] || { echo "no touch driver"; return 1; }
   echo "$*" >> "$TOUCH_DIR/commands.txt"; TOUCH_N=$((TOUCH_N+1))
-  for _ in $(seq 1 600); do
+  for _ in $(seq 1 225); do
     r=$(grep "^done $TOUCH_N " "$TOUCH_DIR/done.txt" 2>/dev/null | cut -d' ' -f3-)
     [ -n "$r" ] && { echo "touch $* -> $r"; [ "$r" != missing ]; return; }
     kill -0 "$TOUCH_PID" 2>/dev/null || { echo "touch driver exited"; tail -20 "$OUT/touch-run.log"; TOUCH_PID=; return 1; }

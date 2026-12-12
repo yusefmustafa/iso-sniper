@@ -16,7 +16,28 @@ import XCTest
 ///   exists LABEL            "yes"/"no"
 ///   quit                    end
 final class Driver: XCTestCase {
+    /// The game never stops animating, so XCUITest's "wait until the app is idle" before and after
+    /// every tap would wait out its full timeout each time. Turn that wait off.
+    static func skipQuiescence() {
+        for name in ["XCUIApplicationProcess", "XCUIApplicationImpl"] {
+            guard let cls = NSClassFromString(name) else { continue }
+            var count: UInt32 = 0
+            guard let methods = class_copyMethodList(cls, &count) else { continue }
+            for i in 0..<Int(count) {
+                let m = methods[i]
+                let sel = NSStringFromSelector(method_getName(m))
+                if sel.hasPrefix("waitForQuiescence") || sel.hasPrefix("_waitForQuiescence") {
+                    let noop: @convention(block) (AnyObject) -> Void = { _ in }
+                    method_setImplementation(m, imp_implementationWithBlock(noop))
+                    print("touch driver: no idle wait for \(name).\(sel)")
+                }
+            }
+            free(methods)
+        }
+    }
+
     func testDrive() throws {
+        Driver.skipQuiescence()
         let dir = ProcessInfo.processInfo.environment["TOUCH_DIR"] ?? "/tmp/touch"
         let cmds = URL(fileURLWithPath: dir).appendingPathComponent("commands.txt")
         let done = URL(fileURLWithPath: dir).appendingPathComponent("done.txt")
