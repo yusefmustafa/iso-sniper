@@ -1,0 +1,93 @@
+{
+  "name": "snipefight-desktop",
+  "productName": "Snipefight",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Snipefight for Windows, Mac and Linux (Steam)",
+  "main": "main.cjs",
+  "author": "Snipefight",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --dir",
+    "dist:zip": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "steamworks.js": "^0.4.0"
+  },
+  "homepage": "https://snipefight.com",
+  "build": {
+    "appId": "com.snipefight.desktop",
+    "productName": "Snipefight",
+    "executableName": "Snipefight",
+    "copyright": "Snipefight",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "web/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/steamworks.js/**"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    },
+    "protocols": [
+      {
+        "name": "Snipefight",
+        "schemes": [
+          "snipefight"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "tar.gz",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Game",
+      "icon": "build/icon.png",
+      "executableArgs": []
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "category": "public.app-category.action-games",
+      "icon": "build/icon.png",
+      "identity": null,
+      "x64ArchFiles": "**/steamworksjs.darwin-*.node"
+    }
+  }
+}

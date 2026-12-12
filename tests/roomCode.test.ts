@@ -6,6 +6,8 @@ describe('join codes', () => {
     expect(parseCode('abcd efgh')).toBe('abcdefgh');
     expect(parseCode('ABCD-EFGH')).toBe('abcdefgh');
     expect(parseCode('  AbCdEfGh ')).toBe('abcdefgh');
+    expect(parseCode('https://snipefight.com/#abcdefgh')).toBe('abcdefgh');
+    expect(parseCode('Bob challenged you to a Snipefight. Join: https://snipefight.com/dev/#ABCDEFGH')).toBe('abcdefgh');
   });
   it('rejects codes that cannot exist', () => {
     expect(parseCode('abc')).toBeNull();
