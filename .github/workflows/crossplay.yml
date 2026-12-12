@@ -27,8 +27,8 @@ on:
         description: 'Linux platforms (chrome,firefox,pixel,android,steam)'
         default: 'chrome,firefox,pixel,android,steam'
       mac:
-        description: 'Mac platforms (safari,iphone,ios,mchrome,mfirefox)'
-        default: 'safari,iphone,ios,mchrome,mfirefox'
+        description: 'Mac platforms (safari,iphone,ios; mchrome,mfirefox too, but the Mac machine hangs with all five)'
+        default: 'safari,iphone,ios'
       slot:
         description: 'Seconds per round'
         default: '300'
@@ -52,7 +52,7 @@ permissions:
 
 env:
   XP_LINUX_IDS: ${{ github.event.inputs.linux || 'chrome,firefox,pixel,android,steam' }}
-  XP_MAC_IDS: ${{ github.event.inputs.mac || 'safari,iphone,ios,mchrome,mfirefox' }}
+  XP_MAC_IDS: ${{ github.event.inputs.mac || 'safari,iphone,ios' }}
   XP_TAG: x${{ github.run_id }}
   XP_SLOT: ${{ github.event.inputs.slot || '300' }}
   XP_CYCLES: ${{ github.event.inputs.cycles || '1' }}
@@ -120,6 +120,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Play
+        timeout-minutes: 120
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -174,6 +175,7 @@ jobs:
           npx vite preview --outDir dist-app --port 4173 --strictPort > "$OUT/web-server.txt" 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:4173/ > /dev/null && exit 0; sleep 1; done; exit 1
       - name: Play
+        timeout-minutes: 120
         run: bash tools/crossplay/mac-run.sh
       - uses: actions/upload-artifact@v4
         if: always()

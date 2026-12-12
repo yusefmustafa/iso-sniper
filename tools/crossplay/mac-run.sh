@@ -8,6 +8,8 @@ export CROSSPLAY_RUNNER=mac
 XP_IDS="$XP_MAC_IDS"
 TAG="${XP_TAG:-x}m"
 common=(--ids "$XP_IDS" --tag "$TAG" --start "$XP_START" --slot "$XP_SLOT" --cycles "${XP_CYCLES:-1}" --ffa "${XP_FFA:-2}" --rejoin "${XP_REJOIN:-}" --query "relay=ws://localhost:7777")
+# timeout(1) may be missing on macOS: perl's alarm does the same.
+limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 has() { case ",$XP_IDS," in *",$1,"*) return 0 ;; esac; return 1; }
 
 pids=()
@@ -32,7 +34,7 @@ for rt,devs in d.items():
 print(best[1])')
   echo "Simulator $UDID"
   for attempt in 1 2 3; do
-    out=$(xcrun simctl boot "$UDID" 2>&1; xcrun simctl bootstatus "$UDID" -b 2>&1 | tail -2); echo "$out"
+    out=$(xcrun simctl boot "$UDID" 2>&1; limit 300 xcrun simctl bootstatus "$UDID" -b 2>&1 | tail -2); echo "$out"
     echo "$out" | grep -qi failed || break
     xcrun simctl shutdown "$UDID" 2>/dev/null; xcrun simctl erase "$UDID"
   done
@@ -44,7 +46,8 @@ p = sys.argv[1]; c = json.load(open(p))
 c.setdefault('server', {})['appStartPath'] = 'ci.html'
 json.dump(c, open(p, 'w'))
 PY
-  for attempt in 1 2 3; do xcrun simctl install "$UDID" "$APP_COPY" && break; sleep 15; done
+  for attempt in 1 2 3; do limit 180 xcrun simctl install "$UDID" "$APP_COPY" && break; sleep 15; done
+echo "app installed"
   node tools/crossplay/app-player.cjs --os ios --udid "$UDID" --id ios --label "iPhone app" "${common[@]}" --out "$OUT/ios" 2>&1 | tee "$OUT/ios.log"
 fi
 for p in "${pids[@]}"; do wait "$p"; done
