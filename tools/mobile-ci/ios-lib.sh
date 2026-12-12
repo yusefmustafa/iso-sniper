@@ -7,6 +7,11 @@
 BUNDLE=com.snipefight.app
 mkdir -p "$OUT"
 
+# tmo SECS cmd...: run cmd, killed after SECS (a simctl call that never returns must not hang the job).
+tmo() { perl -e 'my $t = shift; my $pid = fork; if (!$pid) { setpgrp; exec @ARGV; exit 127 } local $SIG{ALRM} = sub { kill "KILL", -$pid; exit 124 }; alarm $t; waitpid $pid, 0; exit($? >> 8)' "$@"; }
+# app_running: is Snipefight's process up on the simulator?
+app_running() { local l; l=$(tmo 20 xcrun simctl spawn "$UDID" launchctl list 2>/dev/null); grep -q "UIKitApplication:$BUNDLE" <<< "$l"; }
+
 pick_sim() {
   xcrun simctl list devices available -j | DEVICE="${DEVICE:-iPhone}" python3 -c '
 import json,sys,re,os
@@ -44,18 +49,20 @@ boot_sim() {
   install_app "$APP_PATH"
 }
 
-install_app() { for attempt in 1 2 3; do xcrun simctl install "$UDID" "$1" && return 0; echo "install failed, retrying"; sleep 15; done; return 1; }
+install_app() { for attempt in 1 2 3; do tmo 120 xcrun simctl install "$UDID" "$1" && return 0; echo "install failed, retrying"; sleep 15; done; return 1; }
 
 # shot NAME: a screenshot in $OUT/ios-NAME.png
-shot() { xcrun simctl io "$UDID" screenshot "$OUT/ios-$1.png" >/dev/null 2>&1 && echo "screenshot $1"; }
+shot() { tmo 30 xcrun simctl io "$UDID" screenshot "$OUT/ios-$1.png" >/dev/null 2>&1 && echo "screenshot $1" || echo "screenshot $1 failed"; }
 
 # launch LOGFILE: (re)starts the app with its console (the page's console lines) going to LOGFILE.
 launch() {
-  xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null
-  xcrun simctl launch --console-pty "$UDID" "$BUNDLE" > "$1" 2>&1 &
-  for _ in $(seq 1 90); do
-    xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -q "UIKitApplication:$BUNDLE" && { echo "app running"; return 0; }
-    sleep 2
+  tmo 30 xcrun simctl terminate "$UDID" "$BUNDLE" 2>/dev/null
+  # (stdin from /dev/null and its own session: the console stream must not tie up the CI step)
+  nohup xcrun simctl launch --console-pty "$UDID" "$BUNDLE" < /dev/null > "$1" 2>&1 &
+  echo $! >> "$OUT/bg.pids"
+  for _ in $(seq 1 60); do
+    app_running && { echo "app running"; return 0; }
+    sleep 3
   done
   echo "app did not start within 3 minutes"; return 1
 }
@@ -86,15 +93,15 @@ wait_log() { for _ in $(seq 1 $(( $3 / 5 ))); do grep -qE "$2" "$1" 2>/dev/null 
 # Local signaling relay + a web server with the same game build (for opponent bots).
 servers_up() {
   curl -sf http://localhost:4173/ >/dev/null 2>&1 && return 0
-  node tools/nostr-relay.cjs > "$OUT/relay.log" 2>&1 &
-  npx vite preview --outDir dist-app --port 4173 --strictPort > "$OUT/web-server.log" 2>&1 &
+  nohup node tools/nostr-relay.cjs < /dev/null > "$OUT/relay.log" 2>&1 &
+  nohup npx vite preview --outDir dist-app --port 4173 --strictPort < /dev/null > "$OUT/web-server.log" 2>&1 &
   for _ in $(seq 1 30); do curl -sf http://localhost:4173/ >/dev/null && break; sleep 1; done
 }
 # host_bot ROOM MINUTES [extra query]: a headless Chromium bot hosts ROOM and starts once someone joins.
 host_bot() {
   servers_up
-  BOT_BROWSER_ARGS="--disable-features=WebRtcHideLocalIpsWithMdns" node tools/bot.cjs "http://localhost:4173/#$1" \
-    --query "host=2&relay=ws://localhost:7777${3:+&$3}" --level normal --minutes "$2" > "$OUT/host-bot-$1.log" 2>&1 &
+  BOT_BROWSER_ARGS="--disable-features=WebRtcHideLocalIpsWithMdns" nohup node tools/bot.cjs "http://localhost:4173/#$1" \
+    --query "host=2&relay=ws://localhost:7777${3:+&$3}" --level normal --minutes "$2" < /dev/null > "$OUT/host-bot-$1.log" 2>&1 &
   echo "Host bot waiting in room $1"
 }
 
@@ -109,8 +116,8 @@ touch_start() {
   xcodebuild build-for-testing -project tools/ios-touch/TouchDriver.xcodeproj -scheme Driver \
     -destination "id=$UDID" -derivedDataPath build/touch CODE_SIGNING_ALLOWED=YES > "$OUT/touch-build.log" 2>&1 \
     || { echo "touch driver build failed"; grep -E 'error:' "$OUT/touch-build.log" | head; return 1; }
-  TEST_RUNNER_TOUCH_DIR="$TOUCH_DIR" xcodebuild test-without-building -project tools/ios-touch/TouchDriver.xcodeproj -scheme Driver \
-    -destination "id=$UDID" -derivedDataPath build/touch > "$OUT/touch-run.log" 2>&1 &
+  TEST_RUNNER_TOUCH_DIR="$TOUCH_DIR" nohup xcodebuild test-without-building -project tools/ios-touch/TouchDriver.xcodeproj -scheme Driver \
+    -destination "id=$UDID" -derivedDataPath build/touch < /dev/null > "$OUT/touch-run.log" 2>&1 &
   TOUCH_PID=$!
   touch_cmd shot touch-ready >/dev/null && echo "touch driver ready" || { echo "touch driver did not start"; tail -30 "$OUT/touch-run.log"; return 1; }
 }
@@ -128,3 +135,14 @@ touch_cmd() {
 touch_stop() { [ -n "${TOUCH_PID:-}" ] && { echo quit >> "$TOUCH_DIR/commands.txt"; sleep 3; kill "$TOUCH_PID" 2>/dev/null; TOUCH_PID=; }; }
 # Copies the driver's screenshots into $OUT as ios-NAME.png (dump-shots prints them).
 touch_shots() { for f in "$TOUCH_DIR"/*.png; do [ -e "$f" ] && mv "$f" "$OUT/ios-$(basename "$f")"; done; }
+
+# Everything this run started, stopped, and the simulator shut down (left running, the CI Mac's
+# end-of-job cleanup has hung on them).
+stop_all() {
+  touch_stop
+  for p in $(cat "$OUT/bg.pids" 2>/dev/null); do kill "$p" 2>/dev/null; done
+  pkill -f 'simctl launch' 2>/dev/null; pkill -f 'tools/bot.cjs' 2>/dev/null; pkill -f 'nostr-relay.cjs' 2>/dev/null
+  pkill -f 'vite preview' 2>/dev/null; pkill -f 'http.server 4174' 2>/dev/null; pkill -f 'xcodebuild test-without-building' 2>/dev/null
+  pkill -f 'while sleep 30' 2>/dev/null
+  tmo 60 xcrun simctl shutdown all 2>/dev/null; echo "stopped everything"
+}

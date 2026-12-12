@@ -17,19 +17,20 @@ RELAY="relay=ws://localhost:7777"
 ROOM=$(cat "$OUT/room" 2>/dev/null || { r="ci$RANDOM$RANDOM"; echo "$r" > "$OUT/room"; echo "$r"; })
 [ "$PART" != boot ] && { UDID=$(cat "$OUT/udid"); export UDID; TOUCH_PID=$(cat "$OUT/touch.pid" 2>/dev/null); TOUCH_N=$(wc -l < "$TOUCH_DIR/commands.txt" 2>/dev/null | tr -d ' '); }
 check() { local name="$1"; shift; if "$@"; then echo "| $name | PASS |" >> "$RES"; echo "PASS $name"; else echo "| $name | **FAIL** |" >> "$RES"; echo "FAIL $name"; fi; }
-alive() { xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -q "UIKitApplication:$BUNDLE"; }
+alive() { app_running; }
 has() { grep -qE "$2" "$1" 2>/dev/null; }
 t() { touch_cmd "$@" || true; }
 stamp() { echo "== $(date +%H:%M:%S) $*"; }
 
 case "$PART" in
 boot)
-  ( while sleep 30; do echo "$(date +%H:%M:%S) load $(sysctl -n vm.loadavg) free=$(vm_stat | awk '/Pages free/{printf "%dMB", $3*16/1024}') $(ps -Ao rss=,comm= | sort -rn | head -4 | awk '{printf "%dMB %s; ", $1/1024, $2}')"; done > "$OUT/load.log" 2>&1 & )
+  ( exec < /dev/null; while sleep 30; do echo "$(date +%H:%M:%S) load $(sysctl -n vm.loadavg) free=$(vm_stat | awk '/Pages free/{printf "%dMB", $3*16/1024}') $(ps -Ao rss=,comm= | sort -rn | head -4 | awk '{printf "%dMB %s; ", $1/1024, $2}')"; done > "$OUT/load.log" 2>&1 & )
   boot_sim; echo "$UDID" > "$OUT/udid"
   stamp "touch driver"
   if touch_start; then echo "$TOUCH_PID" > "$OUT/touch.pid"; check "Touch driver running" true; else check "Touch driver running" false; fi
   ;;
 cold)
+  stamp launch
   launch "$OUT/ios-console-menu.txt"
   sleep 8; shot 01-intro
   sleep 14; shot 02-menu
@@ -109,7 +110,7 @@ update)
 import json, sys
 p = sys.argv[1]; v = json.load(open(p)); v['build'] = 'ci-newer'; v['built'] += 60000; json.dump(v, open(p, 'w'))
 PY
-  (cd "$LIVE" && exec python3 -m http.server 4174 > "$OUT/live-site.log" 2>&1) &
+  (cd "$LIVE" && exec nohup python3 -m http.server 4174 < /dev/null > "$OUT/live-site.log" 2>&1) &
   sleep 2
   start_at "applog&attract=off&updatesite=http://localhost:4174/" "${ROOM}u"
   # CI only: let the test copy go to http://localhost:4174 (the real app only goes to https://snipefight.com).
@@ -131,7 +132,6 @@ PY
   plain_app
   ;;
 report)
-  touch_stop
   c=$(ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -iE '^App[-_.]' || true)
   [ -n "$c" ] && { echo "Crash reports:"; for f in $c; do head -60 ~/Library/Logs/DiagnosticReports/$f; done; }
   check "No crash reports" test -z "$c"
@@ -146,6 +146,7 @@ report)
   for f in "$OUT"/host-bot-*.log; do [ -e "$f" ] && { echo "== $(basename "$f")"; tail -20 "$f"; }; done
   for f in "$OUT"/ios-console-*.txt; do [ -e "$f" ] && { echo "== $(basename "$f")"; grep -iE 'error|exception' "$f" | grep -v RENDER | head -12; }; done
   echo "== touch driver"; tail -15 "$OUT/touch-run.log" 2>/dev/null
+  stop_all
   OUT="$OUT" bash tools/mobile-ci/dump-shots.sh
   ! grep -q FAIL "$RES"
   ;;

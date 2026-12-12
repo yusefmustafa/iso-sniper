@@ -133,22 +133,23 @@ jobs:
         timeout-minutes: 15
         run: bash tools/mobile-ci/ios-test.sh boot
       - name: Cold start
-        timeout-minutes: 5
+        if: "!cancelled()"
+        timeout-minutes: 6
         run: bash tools/mobile-ci/ios-test.sh cold
       - name: Menu, tutorial, settings, photo picker, rotation, home button (real taps)
-        if: "!github.event.inputs.only || contains(github.event.inputs.only, 'touch')"
+        if: "!cancelled() && (!github.event.inputs.only || contains(github.event.inputs.only, 'touch'))"
         timeout-minutes: 15
         run: bash tools/mobile-ci/ios-test.sh touch
       - name: Online match vs a bot with real thumbs, home button mid-match
-        if: "!github.event.inputs.only || contains(github.event.inputs.only, 'online')"
+        if: "!cancelled() && (!github.event.inputs.only || contains(github.event.inputs.only, 'online'))"
         timeout-minutes: 15
         run: bash tools/mobile-ci/ios-test.sh online
       - name: A whole Blitz series vs a bot
-        if: "!github.event.inputs.only || contains(github.event.inputs.only, 'series')"
+        if: "!cancelled() && (!github.event.inputs.only || contains(github.event.inputs.only, 'series'))"
         timeout-minutes: 25
         run: bash tools/mobile-ci/ios-test.sh series
       - name: Live-site switch
-        if: "!github.event.inputs.only || contains(github.event.inputs.only, 'update')"
+        if: "!cancelled() && (!github.event.inputs.only || contains(github.event.inputs.only, 'update'))"
         timeout-minutes: 5
         run: bash tools/mobile-ci/ios-test.sh update
       - name: Results

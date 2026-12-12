@@ -33,4 +33,5 @@ for f in "$OUT"/ios-*.png; do
   [ "$h" -gt "$w" ] && sips -r 270 "$g" >/dev/null
   echo "store size $(basename "$g"): $(sips -g pixelWidth -g pixelHeight "$g" | awk '/pixel/{printf $2" "}')"
 done
+stop_all
 OUT="$OUT" bash tools/mobile-ci/dump-shots.sh

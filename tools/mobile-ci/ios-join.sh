@@ -41,4 +41,5 @@ kill $TAIL 2>/dev/null
   echo '```'; grep -o 'SNIPEFIGHT_APPLOG platform=.*' "$LOG" | tail -12; echo '```'
   d=$(grep -o 'desync=[0-9]*' "$LOG" | head -1); echo; echo "Desync: ${d:-none}"
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+stop_all
 OUT="$OUT" bash tools/mobile-ci/dump-shots.sh
