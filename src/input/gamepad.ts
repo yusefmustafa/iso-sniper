@@ -140,7 +140,9 @@ export class Gamepad implements InputDevice {
       const i = K[which];
       return i >= 0 && ((p.buttons[i]?.value ?? 0) > t || b(i));
     };
-    c.ads = trigger('LT', 0.3);
+    // Bumpers do what the triggers do (yusef 2026-12-12): LB = Aim, RB = Shoot. (Also covers browsers that
+    // don't pass an Xbox pad's triggers through, like Firefox over Bluetooth.)
+    c.ads = trigger('LT', 0.3) || b(K.LB);
     const toWorld = (x: number, y: number) => {
       const m = Math.hypot(x, y) || 1;
       const viaCam = padScreen.fn?.(pos, x / m, -y / m);
@@ -210,11 +212,11 @@ export class Gamepad implements InputDevice {
       if (locked !== null) { this.lastAim = locked; c.aimActive = true; }
     }
     c.aim = this.lastAim;
-    c.fire = trigger('RT', 0.5);
-    // Sprint: click L3 (the left stick) and run until you stop pushing it or raise Aim; LB held works too.
+    c.fire = trigger('RT', 0.5) || b(K.RB);
+    // Sprint: click L3 (the left stick) and run until you stop pushing it or raise Aim. L3 only (yusef 2026-12-12).
     if (b(K.L3) && !this.prevButtons[K.L3]) this.sprintOn = !this.sprintOn;
     if (l.mag === 0 || c.ads) this.sprintOn = false;
-    c.sprint = this.sprintOn || b(K.LB);
+    c.sprint = this.sprintOn;
     if (c.ads && !this.prevAds && b(K.A)) this.rollLatched = true;
     if (!c.ads) this.rollLatched = false;
     this.prevAds = c.ads;
