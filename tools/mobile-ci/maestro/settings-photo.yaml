@@ -1,0 +1,57 @@
+# Menu extras with real taps: pause menu out of the tutorial, Settings, the profile photo picker
+# (iOS offers Take Photo / Photo Library: the app must not crash), the Controls panel.
+appId: com.snipefight.app
+---
+- tapOn:
+    point: "4%,8%"            # the in-game menu button (top left)
+    optional: true
+- takeScreenshot: ${OUT}/ios-s01-pause
+- tapOn:
+    text: "Settings"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${OUT}/ios-s01b-settings
+- tapOn:
+    text: "Done"
+    optional: true
+- tapOn:
+    text: "Back"
+    optional: true
+- tapOn:
+    point: "4%,8%"
+    optional: true
+- tapOn:
+    text: "Skip tutorial"
+    optional: true
+- tapOn:
+    text: "Leave match"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: ${OUT}/ios-s02-back-on-menu
+- tapOn:
+    text: "Add a photo"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${OUT}/ios-s03-photo-picker
+- tapOn:
+    text: "Take Photo"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${OUT}/ios-s04-take-photo
+- tapOn:
+    text: "Cancel"
+    optional: true
+- tapOn:
+    text: "Cancel"
+    optional: true
+- takeScreenshot: ${OUT}/ios-s05-after-picker
+- tapOn:
+    text: "Controls"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${OUT}/ios-s06-controls

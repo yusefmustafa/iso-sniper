@@ -1,0 +1,36 @@
+name: iOS simulator run setup
+description: Gets the simulator build from the simulator-build job, Node, the bot browser and (optionally) Maestro.
+inputs:
+  maestro:
+    description: Install Maestro (real taps on the simulator)
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with: { node-version: 24, cache: npm }
+    - shell: bash
+      run: npm ci
+    - uses: actions/download-artifact@v4
+      with: { name: ios-simulator-build }
+    - name: Unpack the app and the web build
+      shell: bash
+      run: |
+        mkdir -p build/ios/Build/Products/Debug-iphonesimulator
+        ditto -x -k Snipefight-simulator.app.zip build/ios/Build/Products/Debug-iphonesimulator
+        tar xzf web-build.tgz
+        test -d "$APP_PATH"
+    - name: Headless browser for opponent bots
+      shell: bash
+      run: |
+        npm install --no-save --no-package-lock playwright@1.55.0
+        npx playwright install chromium
+    - if: inputs.maestro == 'true'
+      uses: actions/setup-java@v4
+      with: { distribution: temurin, java-version: 17 }
+    - if: inputs.maestro == 'true'
+      name: Maestro
+      shell: bash
+      run: |
+        curl -fsSL "https://get.maestro.mobile.dev" | bash
+        "$HOME/.maestro/bin/maestro" --version

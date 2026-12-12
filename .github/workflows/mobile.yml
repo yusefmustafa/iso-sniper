@@ -3,7 +3,7 @@ name: Mobile apps
 # Builds the iOS and Android apps (Capacitor shell around the web game, see docs/mobile-apps.md)
 # and test-drives each one on GitHub's machines:
 #   Android: debug APK, run on an Android emulator (Linux runner with KVM).
-#   iOS:     simulator build (no signing), run on an iPhone simulator (macOS runner).
+#   (iOS has its own workflow: ios.yml.)
 # Each run screenshots the menu, then deep-links the app into an online match hosted by a bot
 # (headless Chromium on the same runner) and logs frame rate + network numbers from inside the app.
 # Results: the run's summary page; screenshots, logs and the installable APK: the run's artifacts.
@@ -107,46 +107,3 @@ jobs:
           path: mobile-out
           if-no-files-found: ignore
 
-  ios:
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with: { lfs: true }
-      - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - run: npm ci
-      - name: Build the web game into the app
-        run: |
-          if [ "$FLAVOR" = prod ]; then npm run build:app; else npm run build:app:dev; fi
-          npx cap sync ios
-      - name: Xcode and simulators
-        run: |
-          xcodebuild -version
-          xcrun simctl list runtimes
-      - name: Build for the simulator (no signing)
-        run: |
-          set -o pipefail
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error:|warning: .*App/|BUILD (SUCCEEDED|FAILED)' | head -60
-          test -d build/ios/Build/Products/Debug-iphonesimulator/App.app
-      - name: Install a headless browser (the opponent bot)
-        run: |
-          npm install --no-save --no-package-lock playwright@1.55.0
-          npx playwright install chromium
-      - name: Run on the simulator
-        env:
-          ROOM: ci${{ github.run_id }}i
-          APP_PATH: build/ios/Build/Products/Debug-iphonesimulator/App.app
-          RECORD: ${{ github.event.inputs.record == 'true' && '1' || '0' }}
-        run: |
-          mkdir -p "$OUT"
-          bash tools/mobile-ci/ios-run.sh
-          ditto -c -k --keepParent "$APP_PATH" "$OUT/Snipefight-simulator.app.zip"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ios
-          path: mobile-out
-          if-no-files-found: ignore

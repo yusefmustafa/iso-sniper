@@ -29,12 +29,30 @@ function devBuildPage(): Plugin {
   };
 }
 
+/**
+ * Every build writes version.json ({ protocol, build, built }) and knows its own build id
+ * (import.meta.env.VITE_BUILD_ID). The iPhone app ships a copy of the game and on launch reads the
+ * live site's version.json: if the site is a newer build it switches to it (src/native.ts).
+ */
+const PROTOCOL = Number(/PROTOCOL_VERSION = (\d+)/.exec(readFileSync('src/net/channel.ts', 'utf8'))?.[1] ?? 0);
+const BUILT = Date.now();
+const BUILD_ID = `${(process.env.GITHUB_SHA ?? 'local').slice(0, 7)}-${BUILT}`;
+function versionFile(): Plugin {
+  return {
+    name: 'version-file',
+    writeBundle(opts) {
+      writeFileSync(join(opts.dir ?? 'dist', 'version.json'), JSON.stringify({ protocol: PROTOCOL, build: BUILD_ID, built: BUILT }) + '\n');
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const devTools = loadEnv(mode, process.cwd(), 'VITE_').VITE_DEV_TOOLS === '1' || process.env.VITE_DEV_TOOLS === '1';
   return {
     base: './', // relative paths, so the build works on any static host or subfolder (the dev build lives in /dev/)
     build: { target: 'es2022' },
-    plugins: devTools ? [devBuildPage()] : [],
+    plugins: devTools ? [devBuildPage(), versionFile()] : [versionFile()],
+    define: { 'import.meta.env.VITE_BUILD_ID': JSON.stringify(BUILD_ID), 'import.meta.env.VITE_BUILT': JSON.stringify(String(BUILT)) },
     // Tests run with the parked content on (src/devTools.ts PARKED), so its code stays covered.
     test: { env: { VITE_PARKED: '1' }, setupFiles: ['tests/setup.ts'] },
   };
