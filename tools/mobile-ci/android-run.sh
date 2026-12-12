@@ -48,8 +48,12 @@ adb uninstall "$PKG" >/dev/null
 
 # 2) Test build, full pass.
 bash tools/mobile-ci/host-bot.sh
+# The test app loads the game from the runner as http://localhost:4173 (a secure context, unlike 10.0.2.2) and signals
+# through the runner's relay on localhost:7777.
+adb reverse tcp:4173 tcp:4173
+adb reverse tcp:7777 tcp:7777
 adb install -r "$TEST"
-ROOM="$ROOM" RELAY=ws://10.0.2.2:7777 node tools/mobile-ci/android-drive.cjs
+ROOM="$ROOM" RELAY=ws://localhost:7777 node tools/mobile-ci/android-drive.cjs
 
 grep -E 'Capacitor/Console|SNIPEFIGHT_APPLOG|chromium' "$OUT/android-logcat.txt" | tail -300 > "$OUT/android-console.txt" || true
 bash tools/mobile-ci/summary.sh Android "$OUT/android-logcat.txt"

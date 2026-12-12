@@ -108,9 +108,10 @@ jobs:
           rm -f "$RUNNER_TEMP/upload.jks"
       - name: Build the test app (debug, loads this commit's game from the runner)
         run: |
-          # 10.0.2.2 is the emulator's name for the runner (vite preview, tools/mobile-ci/host-bot.sh). Plain http and
-          # ws:// to the local relay are allowed in this test APK only.
-          CAP_SERVER_URL=http://10.0.2.2:4173/ npm run cap:sync -- android
+          # The runner's vite preview (tools/mobile-ci/host-bot.sh), reached through `adb reverse` as localhost: http on
+          # localhost is still a secure context (the netcode needs crypto.subtle). Plain http and ws:// are allowed in
+          # this test APK only.
+          CAP_SERVER_URL=http://localhost:4173/ npm run cap:sync -- android
           sed -i 's|<application|<application android:usesCleartextTraffic="true"|' android/app/src/main/AndroidManifest.xml
           (cd android && ./gradlew assembleDebug --no-daemon --stacktrace)
       - name: Install a headless browser (the opponent bot, and the test driver)

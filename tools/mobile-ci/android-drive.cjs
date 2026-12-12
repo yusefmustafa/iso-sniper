@@ -18,7 +18,7 @@ const path = require('path');
 const OUT = process.env.OUT || 'mobile-out';
 const PKG = process.env.PKG || 'com.snipefight.app';
 const ROOM = process.env.ROOM || '';
-const RELAY = process.env.RELAY || 'ws://10.0.2.2:7777';
+const RELAY = process.env.RELAY || 'ws://localhost:7777';
 const MATCH_MIN = Number(process.env.MATCH_MINUTES || 18);
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -205,6 +205,17 @@ async function tapSel(sel) {
 
   // ------------------------------------------------------------ 5. tutorial with real touch
   await ev(() => { localStorage.removeItem('snipefight:tutorial'); });
+  // A name first (the menu asks for one before anything starts): tap the box, type on the keyboard, close it.
+  await tapSel('#name');
+  await sleep(2000);
+  sh('input text Tester');
+  await sleep(1000);
+  sh('input keyevent KEYCODE_BACK');
+  await sleep(1500);
+  info = await ev(gameInfo);
+  check('Back with the keyboard up only closes the keyboard', info.lobby === 'menu' && inFront(), `lobby=${info.lobby}`);
+  const typed = await ev(() => document.querySelector('#name')?.value);
+  check('Typed a name with the on-screen keyboard', typed === 'Tester', JSON.stringify(typed));
   const tapped = await tapSel('[data-id="tutorial"]');
   check('Tutorial button (tap)', tapped);
   const inTut = await waitFor(() => (window.__iso?.mode && window.__iso.mode !== 'lobby' && !document.querySelector('.loading-screen.on') ? window.__iso.mode : null), null, 90000);
@@ -271,16 +282,8 @@ async function tapSel(sel) {
   check('Deep link opens the match invite', invite);
   shot('invite');
   // Type a name with the on-screen keyboard path (tap the box, adb text), then tap Join.
-  await ev(() => { const i = document.querySelector('#name'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); });
-  await tapSel('#name');
-  await sleep(1500);
-  sh('input text Tester');
-  await sleep(1000);
-  shot('name-keyboard');
-  sh('input keyevent KEYCODE_BACK'); // hide the keyboard (back closes the keyboard first, not the screen)
-  await sleep(1000);
-  info = await ev(gameInfo);
-  check('Back with the keyboard up only closes the keyboard', info.lobby === 'invite' && inFront(), `lobby=${info.lobby}`);
+  const nm = await ev(() => document.querySelector('#name')?.value);
+  note('Name kept on the invite', JSON.stringify(nm));
   await tapSel('button[data-id="join"]');
   const joined = await waitFor(() => (window.__iso?.mode === 'online' ? true : null), null, 120000, 2000);
   check('Joined the bot\'s room and the match started (WebRTC)', joined);

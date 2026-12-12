@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts the opponent for an app test run: serves the same web build the app carries (dist-app)
-# on port 4173 (all IPv4 addresses: the Android emulator reaches it as 10.0.2.2) and opens a headless Chromium bot that HOSTS room $ROOM and starts the match
+# on port 4173 (all IPv4 addresses; the Android emulator reaches it through adb reverse) and opens a headless Chromium bot that HOSTS room $ROOM and starts the match
 # as soon as the app joins. The app and the bot find each other through Nostr signaling and
 # connect over WebRTC, exactly like two players. Signaling goes through a local Nostr relay on
 # localhost:7777 (tools/nostr-relay.cjs) so a busy public relay can't fail the run; the WebRTC
