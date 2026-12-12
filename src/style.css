@@ -1735,3 +1735,43 @@ body.vote-up .hud > .score { visibility: hidden; } /* the vote card has the seri
 @media (min-height: 1900px) and (min-width: 2600px) {
   body:not(.touchscreen) :is(.lobby-wrap > *, .pause > *, .results > *, .settings-scrim > *, .tutorial .tut-card) { zoom: 1.9; }
 }
+
+/* Results stats as horizontal bar graphs (yusef 2026-12-12): a chart per stat, a bar per player in their colour,
+   scaled to the best value, the number at the end. */
+.results .stat-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 22px; margin-top: 8px; text-align: left; }
+.results .stat-bars .sb { display: grid; grid-template-columns: fit-content(96px) minmax(40px, 1fr) auto; column-gap: 8px; row-gap: 4px; align-items: center; align-content: start; min-width: 0; }
+.results .stat-bars .sb.main { grid-column: 1 / -1; grid-template-columns: fit-content(140px) minmax(40px, 1fr) auto; }
+.results .stat-bars h3 { grid-column: 1 / -1; margin: 0 0 1px; font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--quiet); }
+.results .stat-bars .sb-row { display: contents; }
+.results .sb-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--c); }
+.results .sb-who small { color: var(--quiet); font-weight: 400; }
+.results .sb-track { display: block; height: 10px; border-radius: 2px; background: rgba(255,255,255,0.07); overflow: hidden; }
+.results .sb-track i { display: block; height: 100%; border-radius: 2px; background: var(--c); transform-origin: left; animation: sb-grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.results .stat-bars b { min-width: 2.2em; text-align: right; font-size: 14px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.results .stat-bars .sb.main .sb-who { font-size: 14px; }
+.results .stat-bars .sb.main .sb-track { height: 12px; }
+.results .stat-bars .sb.main b { font-size: 17px; }
+/* Five or six players: the final card gets wider so the charts sit three across instead of running long. */
+@media (min-height: 521px) and (min-width: 980px) { .results .card.series.six.final-card { width: min(940px, 100%); } .results .card.six .stat-bars .sb.main { grid-column: auto; } }
+@keyframes sb-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .results .sb-track i, .results .vote-stats td.cb i { animation: none; } }
+.results .stats-scroll:has(> .stat-bars) { overflow: visible; }
+@media (max-height: 520px) {
+  .results .stat-bars { gap: 8px 16px; margin-top: 2px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  .results .stat-bars .sb { row-gap: 2px; }
+  .results .stat-bars h3 { font-size: 10px; }
+  .results .sb-who { font-size: 12px; }
+  .results .sb-track { height: 8px; }
+  .results .stat-bars b { font-size: 13px; }
+  .results .stat-bars .sb.main .sb-track { height: 10px; }
+  .results .stat-bars .sb.main b { font-size: 15px; }
+  .results .stat-bars .sb.main .sb-who { font-size: 12px; }
+}
+/* Between games: each number sits on a bar in the player's colour, scaled to the column's best. */
+.results .vote-stats th { text-align: left; }
+.results .vote-stats td.cb { width: 22%; text-align: left; padding-left: 3px; padding-right: 3px; }
+.results .vote-stats td.cb span { position: relative; display: block; min-width: 36px; height: 20px; border-radius: 2px; background: rgba(255,255,255,0.05); overflow: hidden; }
+.results .vote-stats td.cb i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: color-mix(in srgb, var(--c) 62%, transparent);
+  transform-origin: left; animation: sb-grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.results .vote-stats td.cb b { position: relative; padding: 0 6px; line-height: 20px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.7); }
+@media (max-height: 500px) { .results .vote-stats td.cb span { height: 17px; min-width: 28px; } .results .vote-stats td.cb b { line-height: 17px; padding: 0 4px; } }
