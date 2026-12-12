@@ -120,7 +120,9 @@ touch_start() {
   TEST_RUNNER_TOUCH_DIR="$TOUCH_DIR" nohup xcodebuild test-without-building -project tools/ios-touch/TouchDriver.xcodeproj -scheme Driver \
     -destination "id=$UDID" -derivedDataPath build/touch < /dev/null > "$OUT/touch-run.log" 2>&1 &
   TOUCH_PID=$!
-  touch_cmd shot touch-ready >/dev/null && echo "touch driver ready" || { echo "touch driver did not start"; tail -30 "$OUT/touch-run.log"; return 1; }
+  # (On a slow CI Mac the test runner can take minutes to come up: give it four tries.)
+  for _ in 1 2 3 4; do touch_cmd shot touch-ready >/dev/null && { echo "touch driver ready"; return 0; }; [ -n "${TOUCH_PID:-}" ] || break; done
+  echo "touch driver did not start"; tail -30 "$OUT/touch-run.log"; return 1
 }
 touch_cmd() {
   [ -n "${TOUCH_PID:-}" ] || { echo "no touch driver"; return 1; }
