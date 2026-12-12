@@ -343,7 +343,9 @@ export class AimCursor {
       const spreadDeg = this.spreadS[i];
       const aimDx = Math.cos(p.aim), aimDz = Math.sin(p.aim);
       // Where a shot straight down the aim line stops (cover, or only the outer walls with a Rail Gun).
-      const stopAt = rayToWorld(railshot ? this.openArena(state.arena) : state.arena, pos.x, pos.z, aimDx, aimDz, config.shotRange);
+      // F2 'Hip range': a hip shot fizzles out past config.hipRange, so the crosshair shows it like cover (greyed past it).
+      const hipCap = !p.ads && !isCharged(p, config) && config.hipRange > 0 ? Math.min(config.shotRange, config.hipRange) : config.shotRange;
+      const stopAt = rayToWorld(railshot ? this.openArena(state.arena) : state.arena, pos.x, pos.z, aimDx, aimDz, hipCap);
 
       let reach = PAD_REACH;
       let locked = false;
