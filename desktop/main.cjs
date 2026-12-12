@@ -21,7 +21,7 @@
  *   --quit-after=S         close by itself after S seconds (CI and stress tests)
  *   --no-mdns              put real local IPs in WebRTC offers (two copies on one test machine)
  */
-const { app, BrowserWindow, protocol, net, shell, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, protocol, net, shell, ipcMain, screen, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -258,6 +258,17 @@ function createWindow() {
       process.stdout.write(`[page:${level}] ${message}\n`);
     });
   }
+  // The game asks "Leave site?" (beforeunload) when you close it mid-match. Electron shows no box for
+  // that and just cancels the close, so the window could not be closed during a match (and --quit-after
+  // hung CI). Ask with our own box instead; the in-game Quit and --quit-after leave without asking.
+  win.webContents.on('will-prevent-unload', (e) => {
+    if (quitting) { e.preventDefault(); return; }
+    const pick = dialog.showMessageBoxSync(win, {
+      type: 'question', buttons: ['Leave', 'Stay'], defaultId: 1, cancelId: 1, noLink: true,
+      title: 'Leave the match?', message: 'Leave the match?', detail: 'You will drop out of everyone\'s match.',
+    });
+    if (pick === 0) e.preventDefault();
+  });
   win.webContents.on('render-process-gone', (_e, d) => console.log(`[desktop] renderer gone: ${d.reason}`));
 
   void win.loadURL(gameUrl(roomFromArgs(ARGV)));
@@ -276,7 +287,7 @@ function createWindow() {
     }, (Number(argValue(ARGV, 'shot-every')) || 10) * 1000);
   }
   const quitAfter = Number(argValue(ARGV, 'quit-after'));
-  if (quitAfter > 0) setTimeout(() => app.quit(), quitAfter * 1000);
+  if (quitAfter > 0) setTimeout(quitNow, quitAfter * 1000);
 }
 
 /** A room handed to us after start (second launch, Steam join, snipefight:// link): open it in the menu. */
@@ -288,6 +299,10 @@ function openRoom(room) {
 }
 
 // ------------------------------------------------------------------ app
+
+/** Set when the player chose to quit (in-game Quit) or a test's time is up: closing skips the "Leave the match?" box. */
+let quitting = false;
+function quitNow() { quitting = true; app.quit(); }
 
 // The intro and menu music start without a click, like the website after a visit.
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -312,7 +327,7 @@ if (!hasFlag(ARGV, 'allow-multiple')) {
 app.on('second-instance', (_e, argv) => openRoom(roomFromArgs(argv)));
 app.on('open-url', (e, url) => { e.preventDefault(); const r = roomFromArgs([url]); if (win) openRoom(r); else ARGV.push(`--join=${r}`); });
 
-ipcMain.on('desktop:quit', () => app.quit());
+ipcMain.on('desktop:quit', quitNow);
 ipcMain.on('desktop:fullscreen', (_e, on) => { if (win) win.setFullScreen(on === undefined ? !win.isFullScreen() : !!on); });
 ipcMain.on('desktop:room', (_e, room) => setPresence(typeof room === 'string' && /^[a-z0-9]{4,32}$/.test(room) ? room : null));
 ipcMain.handle('desktop:info', () => ({
