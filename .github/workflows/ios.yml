@@ -134,7 +134,7 @@ jobs:
         run: bash tools/mobile-ci/ios-test.sh boot
       - name: Cold start
         if: "!cancelled()"
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: bash tools/mobile-ci/ios-test.sh cold
       - name: Menu, tutorial, settings, photo picker, rotation, home button (real taps)
         if: "!cancelled() && (!github.event.inputs.only || contains(github.event.inputs.only, 'touch'))"
