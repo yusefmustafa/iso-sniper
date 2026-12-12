@@ -24,6 +24,8 @@ alive() { xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -q "UIKit
 has() { grep -qE "$2" "$1" 2>/dev/null; }
 crashes() { ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i -E '^App[-_.]' || true; }
 
+# ONLY="5 7" runs just those parts (1 and the setup always run).
+part() { [ -z "${ONLY:-}" ] || [[ " $ONLY " == *" $1 "* ]]; }
 boot_sim
 if [ -x "$HOME/.maestro/bin/maestro" ]; then MAESTRO=1; else MAESTRO=0; echo "No Maestro: touch steps skipped"; fi
 
@@ -34,7 +36,7 @@ sleep 14; shot 02-menu
 check "Cold start reaches the menu, app alive" alive
 
 # 2-4) Real touch on the menu and in the tutorial.
-if [ "$MAESTRO" = 1 ]; then
+if [ "$MAESTRO" = 1 ] && part 2; then
   maestro_run menu-tutorial
   check "Tutorial with real touches, app alive" alive
   maestro_run settings-photo
@@ -47,6 +49,7 @@ fi
 
 # 5) Online match with real thumbs.
 servers_up
+if part 5; then
 host_bot "${ROOM}h" 8
 start_at "autojoin=Tester&applog&noupdate&attract=off&$RELAY" "${ROOM}h"
 LOG5="$OUT/ios-console-online.txt"
@@ -68,8 +71,10 @@ if [ "$MAESTRO" = 1 ]; then
 fi
 check "Online: no desync" bash -c "! grep -q 'desync=[0-9]' '$LOG5'"
 check "Online part, app alive" alive
+fi
 
 # 6) A whole Blitz series (first to 3), the app playing as a bot.
+if part 6; then
 host_bot "${ROOM}s" 20
 start_at "bot&watch&name=Tester&applog&noupdate&attract=off&$RELAY" "${ROOM}s"
 LOG6="$OUT/ios-console-series.txt"
@@ -84,8 +89,10 @@ check "Blitz series played to the end" has "$LOG6" 'seriesDone=true'
 check "Blitz series: no desync" bash -c "! grep -q 'desync=[0-9]' '$LOG6'"
 fps=$(grep -o 'APPLOG platform=ios mode=online.*' "$LOG6" | grep -o 'fps=[0-9.]*' | cut -d= -f2 | sort -n | awk '{a[NR]=$1} END{if(NR) print "min " a[1] ", median " a[int((NR+1)/2)] ", max " a[NR]}')
 echo "Series fps: $fps"
+fi
 
 # 7) Live update: a "site" with a newer build of the game -> the app switches to it.
+if part 7; then
 LIVE="$OUT/live-site"; rm -rf "$LIVE"; cp -R dist-app "$LIVE"
 python3 - "$LIVE/version.json" <<'PY'
 import json, sys
@@ -111,6 +118,7 @@ grep 'APPLOG update\|APPLOG env' "$LOG7" | head -5
 check "Live update: the app saw the newer build and switched" has "$LOG7" 'APPLOG update .*switching to the live site'
 check "Live update: the live page runs inside the app with the native bridge" has "$LOG7" 'APPLOG env .*origin=http://localhost:4174'
 plain_app
+fi
 
 c=$(crashes); [ -n "$c" ] && { echo "Crash reports:"; echo "$c"; for f in $c; do head -60 ~/Library/Logs/DiagnosticReports/$f; done; }
 check "No crash reports" test -z "$c"
@@ -123,5 +131,7 @@ check "No crash reports" test -z "$c"
   echo; echo '```'; grep -h 'SNIPEFIGHT_APPLOG' "$LOG5" "$LOG6" "$LOG7" 2>/dev/null | grep -v 'platform=' | head -20; echo '```'
   echo; echo "Last app status lines (series):"; echo '```'; grep -o 'SNIPEFIGHT_APPLOG platform=.*' "$LOG6" | tail -8; echo '```'
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+for f in "$OUT"/host-bot-*.log; do [ -e "$f" ] && { echo "== $(basename "$f")"; tail -25 "$f"; }; done
+for f in "$OUT"/ios-console-*.txt; do [ -e "$f" ] && { echo "== $(basename "$f") (app log lines)"; grep -o 'SNIPEFIGHT_APPLOG.*' "$f" | grep -vE 'platform=' | head -10; grep -iE 'error|exception' "$f" | grep -v RENDER | head -15; }; done
 OUT="$OUT" bash tools/mobile-ci/dump-shots.sh
 exit $FAILED

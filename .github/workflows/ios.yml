@@ -48,6 +48,9 @@ on:
       relay:
         description: 'join: signaling relay(s) ws(s)://, comma separated; empty = the public ones'
         default: ''
+      only:
+        description: 'test: only these parts, e.g. "5 7" (2 touch, 5 online fight, 6 Blitz series, 7 live switch); empty = all'
+        default: ''
       version:
         description: 'release: version shown in the App Store (the build number is the run number)'
         default: '1.0'
@@ -126,6 +129,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/ios-sim-setup
       - name: Full simulator test
+        env:
+          ONLY: ${{ github.event.inputs.only }}
         run: bash tools/mobile-ci/ios-test.sh
       - uses: actions/upload-artifact@v4
         if: always()

@@ -16,7 +16,9 @@ start_at "bot&watch&name=Raptor&applog&noupdate&attract=off&relay=ws://localhost
 launch "$OUT/ios-console-screens-match.txt"
 sleep 40
 for i in 1 2 3 4 5 6; do shot "$TAG-3-match-$i"; sleep 20; done
+grep -o 'SNIPEFIGHT_APPLOG.*' "$OUT/ios-console-screens-match.txt" | grep -v platform= | head
 grep -o 'SNIPEFIGHT_APPLOG platform=.*' "$OUT/ios-console-screens-match.txt" | tail -4
+tail -25 "$OUT"/host-bot-*.log
 # Full-size copies for the App Store (turned upright), before dump-shots shrinks the log copies.
 mkdir -p "$OUT/store"
 for f in "$OUT"/ios-*.png; do

@@ -87,7 +87,12 @@ wait_log() { for _ in $(seq 1 $(( $3 / 5 ))); do grep -qE "$2" "$1" 2>/dev/null 
 maestro_run() {
   local flow="$1"; shift
   [ -x "$HOME/.maestro/bin/maestro" ] || { echo "maestro not installed"; return 1; }
-  "$HOME/.maestro/bin/maestro" --device "$UDID" test --no-ansi -e OUT="$OUT" "$@" "tools/mobile-ci/maestro/$flow.yaml" 2>&1 | tail -60
+  # The first run builds and starts Maestro's XCTest driver on the simulator: slow on CI Macs.
+  export MAESTRO_DRIVER_STARTUP_TIMEOUT="${MAESTRO_DRIVER_STARTUP_TIMEOUT:-240000}"
+  # (A hung flow must not eat the job: at most MAESTRO_LIMIT seconds, default 6 min.)
+  echo "maestro: $flow"
+  perl -e 'alarm shift; exec @ARGV' "${MAESTRO_LIMIT:-360}" "$HOME/.maestro/bin/maestro" --device "$UDID" test --no-ansi -e OUT="$OUT" "$@" "tools/mobile-ci/maestro/$flow.yaml" > "$OUT/maestro-$flow.log" 2>&1
+  echo "maestro $flow exit $?"; tail -40 "$OUT/maestro-$flow.log"
 }
 
 # Local signaling relay + a web server with the same game build (for opponent bots).
