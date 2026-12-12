@@ -953,7 +953,8 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
   const found: { id: number; t: number }[] = [];
   for (const o of state.players) {
     if (o.id === shooter || o.hp <= 0 || allies(state, shooter, o.id) || dodging(o)) continue; // shots pass through teammates and rollers' i-frames
-    const r = shotRadius(o, cfg);
+    // A negative beam trims the body a bullet can hit (hip shots with Config.hipHitTrim).
+    const r = shotRadius(o, cfg) + Math.min(0, beam);
     let t = rayToCircle(ox, oz, dx, dz, o.x, o.z, r);
     if (t === Infinity && beam > 0) {
       // Only the beam's edge reaches them: it counts if the line from the muzzle to their body is clear.
@@ -1040,8 +1041,12 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   // The empowered shot is a thick beam, and (with chargedPierce) it runs through everyone on its line.
   // Rail Gun: a huge beam through every player and all cover, lethal, that leaves a burning trail.
   const pierce = railshot || (charged && cfg.chargedPierce >= 0.5);
-  const beam = railshot ? cfg.railshotBeamRadius : charged ? cfg.chargedBeamRadius : aimed ? cfg.aimShotRadius : 0;
-  const path = shotPath(state, p.id, ox, oz, dx, dz, beam, cfg, pierce, railshot, ricochet);
+  // Hip shots: Config.hipHitTrim narrows the body they can hit, Config.hipRange makes them fizzle out
+  // past that many meters (both off by default; F2 'Hip hitbox' / 'Hip range', 2026-12-12).
+  const hip = !aimed && !charged;
+  const beam = railshot ? cfg.railshotBeamRadius : charged ? cfg.chargedBeamRadius : aimed ? cfg.aimShotRadius : -cfg.hipHitTrim;
+  const range = hip && cfg.hipRange > 0 ? Math.min(cfg.shotRange, cfg.hipRange) : cfg.shotRange;
+  const path = shotPath(state, p.id, ox, oz, dx, dz, beam, cfg, pierce, railshot, ricochet, range);
   // Practice Range: a pop-up target on the line (before whatever stopped the shot) goes down.
   const target = state.sandbox?.targets ? shotTarget(state, p, path, ox, oz, dx, dz, beam, pierce, cfg) : null;
   const { hits, end } = path;
@@ -1174,7 +1179,7 @@ function firePool(state: GameState, p: PlayerState, cfg: Config) {
  * `end` is where it stopped and the direction it was going.
  */
 export function shotPath(state: GameState, shooter: number, ox: number, oz: number, dx: number, dz: number, beam: number, cfg: Config,
-  pierce: boolean, railshot: boolean, ricochet: boolean) {
+  pierce: boolean, railshot: boolean, ricochet: boolean, maxRange = cfg.shotRange) {
   // Ricochet: up to cfg.ricochetBounces bounces (2 since 2026-12-02, yusef: "can bounce one more time").
   const maxBounces = ricochet ? Math.max(0, Math.round(cfg.ricochetBounces)) : 0;
   const hits: { id: number; t: number; dx: number; dz: number }[] = [];
@@ -1182,7 +1187,7 @@ export function shotPath(state: GameState, shooter: number, ox: number, oz: numb
   let x = ox, z = oz, ddx = dx, ddz = dz, start = 0;
   let end = { x: ox, z: oz, dx, dz };
   for (;;) {
-    const range = cfg.shotRange - start;
+    const range = maxRange - start;
     const leg = traceShot(state, shooter, x, z, ddx, ddz, beam, cfg, pierce, { throughCover: railshot, range });
     leg.hits.forEach((id, i) => { if (!hits.some((h) => h.id === id)) hits.push({ id, t: start + leg.hitDists[i], dx: ddx, dz: ddz }); });
     end = { x: x + ddx * leg.dist, z: z + ddz * leg.dist, dx: ddx, dz: ddz };
