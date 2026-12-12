@@ -14,7 +14,6 @@
 const { execSync, execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { chromium } = require('playwright');
 
 const OUT = process.env.OUT || 'mobile-out';
 const PKG = process.env.PKG || 'com.snipefight.app';
@@ -46,8 +45,37 @@ const inFront = () => topActivity().includes(PKG);
 const launch = () => sh(`am start -W -n ${PKG}/.MainActivity`);
 
 // ---------------------------------------------------------------- the web view's DevTools socket
-let browser = null;
-let page = null;
+// Plain CDP over a WebSocket (Playwright's connectOverCDP needs browser-context calls a WebView doesn't have).
+let ws = null;
+let page = true; // truthy once connected (kept for the step guards below)
+let nextId = 1;
+const pending = new Map();
+async function openSocket() {
+  const list = await (await fetch('http://127.0.0.1:9333/json/list')).json();
+  const target = list.find((t) => t.type === 'page' && !t.url.startsWith('about:')) || list.find((t) => t.type === 'page');
+  if (!target) throw new Error(`no page target (${list.length} targets)`);
+  await new Promise((resolve, reject) => {
+    const sock = new WebSocket(target.webSocketDebuggerUrl);
+    sock.onopen = () => { ws = sock; resolve(); };
+    sock.onerror = (e) => reject(new Error(`ws error ${e.message || ''}`));
+    sock.onclose = () => { if (ws === sock) ws = null; for (const [, p] of pending) p.reject(new Error('socket closed')); pending.clear(); };
+    sock.onmessage = (m) => {
+      const msg = JSON.parse(String(m.data));
+      if (msg.id && pending.has(msg.id)) { const p = pending.get(msg.id); pending.delete(msg.id); msg.error ? p.reject(new Error(msg.error.message)) : p.resolve(msg.result); }
+      else if (msg.method === 'Runtime.exceptionThrown') console.log(`[page exception] ${msg.params.exceptionDetails?.exception?.description?.split('\n')[0] ?? msg.params.exceptionDetails?.text}`);
+    };
+  });
+  await cdp('Runtime.enable');
+}
+function cdp(method, params = {}) {
+  if (!ws) return Promise.reject(new Error('not connected'));
+  const id = nextId++;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ id, method, params }));
+    setTimeout(() => { if (pending.delete(id)) reject(new Error(`${method} timed out`)); }, 30000);
+  });
+}
 async function connect(timeoutMs = 60000) {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
@@ -57,30 +85,24 @@ async function connect(timeoutMs = 60000) {
     if (sock) {
       adb(['forward', '--remove-all']);
       adb(['forward', 'tcp:9333', `localabstract:${sock}`]);
-      try {
-        browser = await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout: 15000 });
-        const pages = browser.contexts().flatMap((c) => c.pages());
-        page = pages.find((p) => !p.url().startsWith('about:')) || pages[0];
-        if (page) { page.on('pageerror', (e) => console.log(`[page exception] ${e.message}`)); return true; }
-      } catch (e) { console.log(`cdp connect: ${e.message}`); }
+      try { await openSocket(); return true; } catch (e) { console.log(`cdp connect: ${e.message}`); }
     }
     await sleep(2000);
   }
+  page = null;
   return false;
 }
-async function refreshPage() {
-  if (!browser) return;
-  const pages = browser.contexts().flatMap((c) => c.pages());
-  page = pages.find((p) => !p.url().startsWith('about:')) || page;
-}
+async function refreshPage() { if (!ws) { try { await openSocket(); } catch (e) { console.log(`cdp reconnect: ${e.message}`); } } }
 async function ev(fn, arg) {
-  for (let i = 0; i < 3; i++) {
-    try { return await page.evaluate(fn, arg); } catch (e) {
-      if (/context was destroyed|Target closed|navigat/i.test(e.message)) { await sleep(2000); await refreshPage(); continue; }
-      return { error: e.message };
-    }
+  for (let i = 0; i < 4; i++) {
+    try {
+      if (!ws) await openSocket();
+      const r = await cdp('Runtime.evaluate', { expression: `(${fn.toString()})(${JSON.stringify(arg ?? null)})`, returnByValue: true, awaitPromise: true });
+      if (r.exceptionDetails) return { error: r.exceptionDetails.exception?.description ?? r.exceptionDetails.text };
+      return r.result.value;
+    } catch (e) { await sleep(2000); if (i === 3) return { error: e.message }; }
   }
-  return { error: 'page kept navigating' };
+  return { error: 'unreachable' };
 }
 async function waitFor(fn, arg, ms, every = 1000) {
   const end = Date.now() + ms;
@@ -295,6 +317,6 @@ function finish() {
   console.log(md);
   const failed = results.filter((r) => r.ok === false).length;
   console.log(`${failed} failed`);
-  try { browser?.close(); } catch { /* */ }
+  try { ws?.close(); } catch { /* */ }
   setTimeout(() => process.exit(0), 500);
 }
