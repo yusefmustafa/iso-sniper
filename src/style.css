@@ -1443,6 +1443,9 @@ body.attract:not(.playing) .attract-bg { display: block; }
 .settings-foot .done { width: 100%; min-height: 46px; border-radius: 10px; font: inherit; font-weight: 700; color: #fff; cursor: pointer;
   background: var(--red); border: 1px solid var(--red); }
 .settings-foot .done:hover { background: var(--red-hi); }
+.settings-foot .legal { display: flex; justify-content: center; gap: 18px; margin: 0 0 8px; font-size: 13px; }
+.settings-foot .legal a { color: rgba(255,255,255,0.6); text-decoration: underline; text-underline-offset: 2px; }
+.settings-foot .legal a:hover { color: #fff; }
 /* Phones: a narrow screen stacks the control under its label; a short one trims the padding. */
 @media (max-width: 520px) {
   .settings-panel .row { grid-template-columns: 1fr; }

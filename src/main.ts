@@ -28,7 +28,7 @@ import { hashState } from './net/snapshot';
 import { connectMesh } from './net/webrtc';
 import { getTurnServers } from './net/turn';
 import { PhotoShare } from './net/photos';
-import { loadPhoto, savePhoto } from './profile';
+import { loadPhoto, photosAllowed, savePhoto } from './profile';
 import { placement, Sfx, type AudioView } from './render/audio';
 import { setIntroAudio } from './render/introAudio';
 import { Vector3 } from 'three';
@@ -200,7 +200,7 @@ let myRules: MatchRules = BOT
   : (() => { try { return hostRules({ ...(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES), teams: 0 }); } catch { return { ...DEFAULT_RULES }; } })();
 const saveRules = (r: MatchRules) => { myRules = hostRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
 // The bot tab shares the player's storage too: it plays without a photo.
-let myPhoto = BOT ? null : loadPhoto();
+let myPhoto = BOT || !photosAllowed() ? null : loadPhoto();
 let photos: PhotoShare | null = null; // other players' photos while online
 let slotPhotos: (string | null)[] = []; // per player slot in the current match
 let lobby: LobbyView = { kind: 'menu', name: myName, color: myColor, skin: mySkin, photo: myPhoto, on: onLobby };

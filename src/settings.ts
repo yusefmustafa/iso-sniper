@@ -5,6 +5,10 @@ import { DEV_TOOLS } from './devTools';
 import { audioPrefs, setAudioPrefs } from './audioPrefs';
 import { MUSIC_CREDIT } from './render/volumeWidget';
 import { PAD_LOOKS, type PadLook } from './render/padLooks';
+import { isNativeApp, SITE_URL } from './native';
+
+/** Where players reach us (privacy policy, store listings, reports). Forwarded by Cloudflare Email Routing. */
+export const CONTACT_EMAIL = 'support@snipefight.com';
 
 /**
  * Player preferences (display only, never sent to the sim or the other player).
@@ -787,7 +791,7 @@ export class SettingsUi {
       <div class="settings-head"><h2 id="settings-title">Settings</h2><button class="settings-x" data-pad-back aria-label="Close settings">✕</button></div>
       <div class="settings-tabs" role="tablist" aria-label="Settings sections">${tabs.map((t) => `<button role="tab" data-tab="${t.id}" aria-selected="${t.id === this.tab}" tabindex="${t.id === this.tab ? 0 : -1}">${t.label}</button>`).join('')}</div>
       <div class="settings-body" role="tabpanel">${body}</div>
-      <div class="settings-foot"><button class="done primary">Done</button></div></div>`;
+      <div class="settings-foot"><p class="legal"><a href="${isNativeApp() ? SITE_URL : './'}privacy/" target="_blank" rel="noopener">Privacy policy</a><a href="mailto:${CONTACT_EMAIL}">Contact us</a></p><button class="done primary">Done</button></div></div>`;
     this.wire();
   }
 
