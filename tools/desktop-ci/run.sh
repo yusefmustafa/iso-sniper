@@ -40,4 +40,5 @@ if grep -q 'SNIPEFIGHT_APPLOG.*mode=online.*peers=1.*desync=none' "$OUT/app.log"
   exit 0
 fi
 echo "RESULT: FAIL (never reached an online match without desync)"
+for f in host-bot.log relay.log web-server.log; do echo "--- $f (tail)"; tail -25 "$OUT/$f" 2>/dev/null; done
 exit 1
