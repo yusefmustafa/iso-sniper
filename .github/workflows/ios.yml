@@ -11,7 +11,7 @@ name: iPhone app
 #   join     (by hand, task=join) the app sits in a given room for N minutes over the real internet
 #            (public signaling relays): the iOS seat of the cross-platform stress test.
 #   record   (by hand, task=record, use flavor=prod) screen recordings with the game's sound: a walkthrough of
-#            every screen with real taps, then Play vs bots played (by the bot AI) to the results and highlight
+#            every screen (the app taps its own buttons, ?tour), then Play vs bots played (by the bot AI) to the results and highlight
 #            reel. Small MP4s go on a draft release named ios-recordings-<run id> (artifacts are too slow to fetch).
 #   release  (by hand, task=release) Release build for real iPhones. With the App Store Connect
 #            secrets set (docs/ios-app.md) it is signed and uploaded to TestFlight; without them it
@@ -213,7 +213,7 @@ jobs:
       - name: Boot the simulator, install, start the touch driver
         timeout-minutes: 15
         run: bash tools/mobile-ci/ios-test.sh boot
-      - name: Walkthrough of every screen (real taps)
+      - name: Walkthrough of every screen
         if: "!cancelled()"
         timeout-minutes: 20
         run: bash tools/mobile-ci/ios-record.sh walkthrough
