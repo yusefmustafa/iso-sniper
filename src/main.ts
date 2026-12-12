@@ -610,7 +610,7 @@ window.addEventListener('pointerup', (e) => {
 // Sticks and touch lock onto the player you point at (input/lockOn.ts). Mouse aim never does.
 /** F2 "Touch lock trail": seconds the always-on touch lock takes to catch up with a moving target. */
 const LOCK_TRAIL: Record<string, number> = { off: 0, light: 0.05, normal: 0.08, strong: 0.13 };
-lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
+lockHook.fn = (pos, stickAim, laser, from = false) => {
   if (settings.lockOn !== 'on' || mode === 'lobby') { lockHook.lock.clear(); return null; }
   if (laser) return null; // the laser is aimed by hand; the lock waits
   const me = mode === 'online' && session ? session.local : 0;
@@ -624,7 +624,9 @@ lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   const players: LockTarget[] = state.players.map((o) => ({ x: o.x, z: o.z, alive: o.hp > 0 && !hidden(o) && !allies(state, me, o.id) })); // no lock on a teammate
   // Touch hip fire is always locked onto someone (F2 "Touch hip lock"). In the Practice Range the
   // pop-up targets are lockable too, for touch and controllers alike, and so is the Lab's mutant.
-  const always = touchHip && settings.touchLock === 'always';
+  // Controllers too since 2026-12-12 (F2 "Pad hip lock"), with the flick rule and a short hold to switch.
+  const pad = from === 'pad';
+  const always = (from === true && settings.touchLock === 'always') || (pad && settings.padLock === 'always');
   lockHook.lock.trail = LOCK_TRAIL[settings.touchLockTrail] ?? 0;
   lockHook.lock.padRule = settings.padLockRule;
   for (const t of state.sandbox?.targets ?? []) players.push({ x: targetX(t, state.tick), z: t.z, alive: t.down === 0, minor: true });
@@ -632,7 +634,7 @@ lockHook.fn = (pos, stickAim, laser, touchHip = false) => {
   if (state.beast) players.push({ x: state.beast.x, z: state.beast.z, alive: state.beast.phase === 2 });
   // The Mansion's zombies (fixed slots): full targets too, like the mutant (yusef 2026-12-02).
   for (const z of state.horde?.z ?? []) players.push({ x: z.x, z: z.z, alive: !!z.on });
-  return lockHook.lock.update(me, pos, stickAim, players, always);
+  return lockHook.lock.update(me, pos, stickAim, players, always, pad);
 };
 
 /** Touch AIM: screen px the laser's aim point moves per px of thumb, by F2 "Touch Aim speed". */
@@ -1639,7 +1641,7 @@ function aimDistance(me: PlayerState, cmd: Command, s: GameState): number {
 
 function tick() {
   // Controller Aim feel (F2, input/gamepad.ts padAim).
-  padAim.style = settings.padAimStyle; padAim.speed = +settings.padAimSpeed || 180; padAim.curve = +settings.padAimCurve || 2; padAim.smooth = +settings.padAimSmooth;
+  padAim.style = settings.padAimStyle; padAim.speed = +settings.padAimSpeed || 150; padAim.curve = +settings.padAimCurve || 2; padAim.smooth = +settings.padAimSmooth;
   if (mode === 'online' && session) {
     const me = session.state.players[session.local];
     kbm.aimAtFloor = me.grenadeShots > 0;

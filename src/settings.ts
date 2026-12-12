@@ -84,14 +84,16 @@ export interface Settings {
   touchLockTrail: 'off' | 'light' | 'normal' | 'strong';
   /** Dev: controller hip lock rule (input/lockOn.ts). 'flick': nearest the stick wins (2026-12-06). 'old': the rule before. */
   padLockRule: 'flick' | 'old';
+  /** Dev: controller hip fire. 'always': always locked onto someone, the stick moves the lock (2026-12-12). 'point': locks only when you point at someone. */
+  padLock: 'always' | 'point';
   /** Dev: controller Aim. 'speed': the stick turns the laser at a speed (2026-12-06). 'point': the laser points where the stick does (the old way). */
   padAimStyle: 'direct' | 'speed' | 'point';
   /** Dev: controller Aim with Direct style, seconds the laser takes to settle where the stick points. */
   padAimSmooth: '0' | '0.04' | '0.08' | '0.15';
-  /** Migration marker: 2 = controller Aim moved to Direct (2026-12-12). */
+  /** Migration marker: 3 = controller Aim back to Speed 150 (2026-12-12). */
   padV?: number;
   /** Dev: controller Aim turn speed at a full push, degrees a second at 100% sensitivity. */
-  padAimSpeed: '120' | '150' | '180' | '240' | '300';
+  padAimSpeed: '90' | '120' | '150' | '180' | '240' | '300';
   /** Dev: controller Aim response curve power (1 = straight line, higher = finer near the middle). */
   padAimCurve: '1' | '1.5' | '2' | '3';
   /** Touch controls only: while aiming, the laser is pulled a little toward a player it nearly covers. */
@@ -175,7 +177,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', padLockRule: 'flick', padAimStyle: 'direct', padAimSmooth: '0.04', padAimSpeed: '180', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastStyle: 'flamedome', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -223,7 +225,8 @@ export const settings: Settings = load();
 const clampSens = (v: unknown) => (typeof v === 'number' && isFinite(v) ? Math.min(SENS_MAX, Math.max(SENS_MIN, v)) : defaults.aimSensitivity);
 settings.aimSensitivity = clampSens(settings.aimSensitivity);
 // 2026-12-12 (yusef): controller Aim is Direct now; a saved Speed (the Dec 6 default) moves over once.
-if (settings.padV !== 2) { if (settings.padAimStyle === 'speed') settings.padAimStyle = 'direct'; settings.padV = 2; }
+// 2026-12-12 later: Direct was "way too sensitive" (yusef, on Chrome); back to Speed, 150 deg/s.
+if ((settings.padV ?? 0) < 3) { settings.padAimStyle = 'speed'; settings.padAimSpeed = '150'; settings.padV = 3; }
 // 2026-12-01 (yusef): phones default to 100% like everything else. A phone still on the old 85%
 // default moves up once; a sensitivity someone picked themselves stays.
 // 2026-12-05 (yusef): hip spread tightened to 10°. A dev build still on the old 12.9° default moves once.
@@ -390,14 +393,19 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
   },
   {
+    key: 'padLock', label: 'Pad hip lock', dev: true,
+    hint: 'Controller hip fire. Always (default): you are always locked onto someone, like touch; push the right stick clearly toward someone else and hold it a moment to move the lock onto them. Wiggling the stick never lets go. On point: locks only when you point the stick at someone (Dec 6).',
+    options: [{ value: 'always', label: 'Always' }, { value: 'point', label: 'On point' }],
+  },
+  {
     key: 'padLockRule', label: 'Pad lock rule', dev: true,
     hint: 'Controller hip fire. Flick (default): whoever is nearest the way you push the right stick, by angle from you, gets the lock; a small tilt toward someone else moves it once they are clearly nearer the stick than your current target. Old: grab within 30 degrees, switch only when 12 degrees nearer (the rule before 2026-12-06).',
     options: [{ value: 'flick', label: 'Flick' }, { value: 'old', label: 'Old' }],
   },
   {
     key: 'padAimStyle', label: 'Pad Aim style', dev: true,
-    hint: 'Controller Aim (LT). Direct (default): the laser points where you push the right stick, all the way round; let go and it stays. Speed: the stick turns the laser, slow for a small push and fast for a full one (Dec 6). Point: the oldest way, turns scaled by sensitivity.',
-    options: [{ value: 'direct', label: 'Direct' }, { value: 'speed', label: 'Speed' }, { value: 'point', label: 'Point' }],
+    hint: 'Controller Aim (LT). Speed (default): the laser swings toward wherever you push the right stick, all the way round, slowly for a small push and up to Pad Aim speed for a full one; let go and it stays. Direct: the laser jumps to where the stick points (too twitchy, yusef Dec 12). Point: the oldest way.',
+    options: [{ value: 'speed', label: 'Speed' }, { value: 'direct', label: 'Direct' }, { value: 'point', label: 'Point' }],
   },
   {
     key: 'padAimSmooth', label: 'Pad Aim smoothing', dev: true,
@@ -407,7 +415,7 @@ const choices: Choice<keyof Settings>[] = [
   {
     key: 'padAimSpeed', label: 'Pad Aim speed', dev: true,
     hint: 'Controller Aim with Speed style: degrees a second the laser turns at a full push, at 100% sensitivity (the Settings slider scales it). A walking target 12 m away needs about 22, sprinting about 45.',
-    options: [{ value: '120', label: '120' }, { value: '150', label: '150' }, { value: '180', label: '180' }, { value: '240', label: '240' }, { value: '300', label: '300' }],
+    options: [{ value: '90', label: '90' }, { value: '120', label: '120' }, { value: '150', label: '150' }, { value: '180', label: '180' }, { value: '240', label: '240' }, { value: '300', label: '300' }],
   },
   {
     key: 'padAimCurve', label: 'Pad Aim curve', dev: true,

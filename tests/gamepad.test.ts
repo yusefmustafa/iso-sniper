@@ -59,8 +59,8 @@ describe('the stick alone makes the controller the active device (ROG Ally: touc
 });
 
 describe('(Speed style, F2) controller Aim turns the laser at a speed (yusef 2026-12-06: Aim far too sensitive)', () => {
-  beforeEach(() => { padAim.style = 'speed'; });
-  afterAll(() => { padAim.style = 'direct'; });
+  beforeEach(() => { padAim.style = 'speed'; padAim.speed = 180; });
+  afterAll(() => { padAim.style = 'speed'; padAim.speed = 150; });
   // Push the right stick toward world angle a (flat isometric turn, no camera here), m = how far.
   const push = (a: number, m: number) => {
     const c = Math.cos(Math.PI / 4), s = Math.sin(Math.PI / 4), wx = Math.cos(a), wz = Math.sin(a);
@@ -119,7 +119,8 @@ describe('2026-12-12: triggers, L3 sprint, 360 Aim, raw Xbox pads', () => {
     fake.axes = [1, 0, 0, 0]; expect(tickAt(pad).sprint).toBe(false);
   });
 
-  it('Direct Aim: the laser goes where the right stick points, all the way round', () => {
+  it('Direct Aim (F2): the laser goes where the right stick points, all the way round', () => {
+    padAim.style = 'direct';
     const pad = new Gamepad(0, 'test');
     set(6, true); tickAt(pad, { x: 0, z: 0, aim: 0 } as never);
     for (const k of [0, 1, 2, 3, 4, 5, 6, 7]) {
@@ -131,6 +132,7 @@ describe('2026-12-12: triggers, L3 sprint, 360 Aim, raw Xbox pads', () => {
       const w = Math.atan2(-sx * cc - sy * cc, sx * cc - sy * cc);
       expect(Math.abs(Math.atan2(Math.sin(c.aim - w), Math.cos(c.aim - w)))).toBeLessThan(0.01);
     }
+    padAim.style = 'speed';
   });
 
   it('a raw Xbox pad (Bluetooth, no standard mapping): triggers on axes are Aim/Shoot, bumpers are not', () => {

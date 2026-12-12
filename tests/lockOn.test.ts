@@ -107,6 +107,26 @@ describe('lock-on', () => {
     expect(l.target).toBe(1);
   });
 
+  it('controller always-on lock (2026-12-12): wiggling the stick never lets go or flaps; a held push switches', () => {
+    const me = P(0, 0), a = P(10, 0), b = P(0, 10), l = new LockOn(); // 90° apart
+    l.update(0, me, null, [me, a, b], true, true);
+    expect(l.target).toBe(1);
+    let changes = 0, last = l.target, seed = 3;
+    const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296);
+    for (let k = 0; k < 600; k++) {
+      // a thumb playing around: random directions within 40° of A, and short 1-3 tick swipes anywhere
+      const swipe = k % 37 < 6;
+      const stick = swipe ? rnd() * Math.PI * 2 : (rnd() - 0.5) * 80 * DEG;
+      expect(l.update(0, me, rnd() < 0.2 ? null : stick, [me, a, b], true, true)).not.toBeNull();
+      if (l.target !== last) { changes++; last = l.target; }
+    }
+    expect(changes).toBe(0);
+    for (let k = 0; k < 7; k++) l.update(0, me, 88 * DEG, [me, a, b], true, true);
+    expect(l.target).toBe(1); // not yet: held 7 ticks
+    l.update(0, me, 88 * DEG, [me, a, b], true, true);
+    expect(l.target).toBe(2);
+  });
+
   it('a tap with no stick keeps shooting at the locked player', () => {
     const me = P(0, 0), l = new LockOn();
     l.update(0, me, 0, [me, P(10, 0)]);

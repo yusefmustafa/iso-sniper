@@ -1,6 +1,6 @@
 import { emptyCommand, type Command } from '../sim/types';
 import { PushHold } from '../render/stickAim';
-import { lockHook } from './lockOn';
+import { lockHook, PAD_PUSH } from './lockOn';
 import { ScaledAim, aimSens, turn } from './sensitivity';
 import { screenToWorldDir, type InputDevice } from './devices';
 
@@ -48,7 +48,7 @@ const AIM_DEADZONE = 0.25;
  * fast. A stick left alone holds the laser dead still. Pushing toward a spot ahead of the laser eases it there.
  * 'point': the old way, the laser points where the stick points (turns scaled by the sensitivity).
  */
-export const padAim = { style: 'direct' as 'direct' | 'speed' | 'point', speed: 180, curve: 2, deadzone: 0.15, smooth: 0.04 };
+export const padAim = { style: 'speed' as 'direct' | 'speed' | 'point', speed: 150, curve: 2, deadzone: 0.15, smooth: 0.04 };
 /** A stick already held when Aim starts is ignored until it comes back to centre or turns this far (it was pointing the hip lock). */
 const HELD_TURN = (30 * Math.PI) / 180;
 const TICK = 1 / 60;
@@ -164,7 +164,7 @@ export class Gamepad implements InputDevice {
         c.aimActive = true;
       } else {
         if (stickAim !== null) { this.lastAim = stickAim; c.aimActive = true; }
-        const locked = lockHook.fn?.(pos, stickAim, false) ?? null;
+        const locked = lockHook.fn?.(pos, r.mag >= PAD_PUSH ? stickAim : null, false, 'pad') ?? null;
         if (locked !== null) { this.lastAim = locked; c.aimActive = true; }
       }
     } else if (padAim.style === 'speed') {
@@ -196,7 +196,7 @@ export class Gamepad implements InputDevice {
       } else {
         this.heldAt = null;
         if (stickAim !== null) { this.lastAim = stickAim; c.aimActive = true; }
-        const locked = lockHook.fn?.(pos, stickAim, false) ?? null;
+        const locked = lockHook.fn?.(pos, r.mag >= PAD_PUSH ? stickAim : null, false, 'pad') ?? null;
         if (locked !== null) { this.lastAim = locked; c.aimActive = true; }
       }
     } else {
