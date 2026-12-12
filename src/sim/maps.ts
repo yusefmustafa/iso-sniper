@@ -242,10 +242,10 @@ const HIGHWAY: MapDef = {
  * into each round (the 3 s countdown and 20 s of play). The wreck skids to a stop on the pad and
  * stays there as round cover for the rest of the round. Landing on you kills you; the pad flashes
  * red for HELI.warn ticks before (render/maps/highrise.ts). What it kills on the way in is
- * HELI.danger times the wreck (1.3x, yusef 2026-12-03), still well inside the 6.2 m pad. A keyed mover that plays once a round
+ * HELI.danger times the wreck (1.3x, yusef 2026-12-03; 50% bigger again = 1.95x, 8.2 m, yusef 2026-12-12), inside the 7.6 m pad. A keyed mover that plays once a round
  * (MoverDef.once): off the map until the crash, then a short skid, then at rest (plain cover).
  */
-export const HELI = { crash: 180 + 20 * 60, fall: 6 * 60, skid: 24, warn: 3 * 60, size: 4.2, danger: 1.3, from: { x: -1.2, z: 0 }, period: 6 * 60 * 60 * 60 };
+export const HELI = { crash: 180 + 20 * 60, fall: 6 * 60, skid: 24, warn: 3 * 60, size: 4.2, danger: 1.95, from: { x: -1.2, z: 0 }, period: 6 * 60 * 60 * 60 };
 const HELI_OFF = { x: 0, z: -80 }; // out past the far side, off the roof: where its box waits
 export const HELI_WRECK: MoverDef = {
   kind: 'heli', len: HELI.size, wid: HELI.size, h: 2.4, closed: false, path: [], variant: 0, bump: 1.3, once: true, danger: HELI.danger,

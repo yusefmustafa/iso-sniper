@@ -860,8 +860,9 @@ export class BotBrain {
         if (!moverMoving(m, state.tick + k, cfg.tickRate)) continue; // a pool ball at rest is cover, not a danger
         const at = moverAt(m, state.tick + k);
         const px = p.x + p.vx * (k / cfg.tickRate) * 0.5, pz = p.z + p.vz * (k / cfg.tickRate) * 0.5;
-        if (Math.abs(px - at.x) < at.w / 2 + r && Math.abs(pz - at.z) < at.d / 2 + r) {
-          out.push({ x: at.x, z: at.z, w: at.w, d: at.d, t: k / cfg.tickRate, hx: at.hx, hz: at.hz });
+        const dg = m.danger ?? 1; // what it kills can be bigger than its box (the Highrise crash)
+        if (Math.abs(px - at.x) < (at.w / 2) * dg + r && Math.abs(pz - at.z) < (at.d / 2) * dg + r) {
+          out.push({ x: at.x, z: at.z, w: at.w * dg, d: at.d * dg, t: k / cfg.tickRate, hx: at.hx, hz: at.hz });
           break;
         }
       }
