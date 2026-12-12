@@ -181,9 +181,30 @@ function ringFlameMaterial() {
  * red tips, hard edges, stepped 15 fps), a light see-through tint above them, and a solid outline, so the
  * edge of the kill radius always reads. uH: how far up the dome the tongues reach (0..1+), uFade: tint.
  */
-function flameDomeMaterial() {
+/**
+ * Flame dome variants (yusef 2026-12-12: "New dome shader is welcome... iterate on some changes... I want to
+ * see a few variants"). Every one stays see-through with a solid edge at the kill radius.
+ *   flamedome: the first (18 tongues up to ~the middle, sinking).
+ *   inferno:   12 tall tongues that climb over the whole dome before sinking, warmer tint.
+ *   swirl:     14 tongues twisting up and around the dome as they burn.
+ *   inked:     9 fat tongues with a dark ink line round every flame and the outline, comic style.
+ *   embers:    a low band of 26 small flames, a glow that fades up the dome, embers rising inside.
+ */
+export const DOME_VARIANTS = {
+  flamedome: { tongues: 18, reach: 1, twist: 0, ink: 0, embers: 0, tint: 0.22 },
+  inferno: { tongues: 12, reach: 1.7, twist: 0, ink: 0, embers: 0, tint: 0.3 },
+  swirl: { tongues: 14, reach: 1.15, twist: 1, ink: 0, embers: 0, tint: 0.22 },
+  inked: { tongues: 9, reach: 1.1, twist: 0, ink: 1, embers: 0, tint: 0.22 },
+  embers: { tongues: 26, reach: 0.5, twist: 0, ink: 0, embers: 1, tint: 0.3 },
+  rough: { tongues: 0, reach: 1, twist: 0, ink: 0, embers: 0, tint: 0 }, // the rough flaming dome (roughDomeMaterial)
+} as const;
+export type DomeVariant = keyof typeof DOME_VARIANTS;
+type DomeOpts = (typeof DOME_VARIANTS)[DomeVariant];
+
+function flameDomeMaterial(o: DomeOpts = DOME_VARIANTS.flamedome) {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uH: { value: 0 }, uFade: { value: 1 }, uSeed: { value: Math.random() * 50 }, uFlash: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uH: { value: 0 }, uFade: { value: 1 }, uSeed: { value: Math.random() * 50 }, uFlash: { value: 1 },
+      uTongues: { value: o.tongues }, uTwist: { value: o.twist }, uInk: { value: o.ink }, uEmbers: { value: o.embers }, uTint: { value: o.tint } },
     vertexShader: `
       varying vec3 vP; varying vec3 vN; varying vec3 vV;
       void main() {
@@ -195,29 +216,42 @@ function flameDomeMaterial() {
       }`,
     fragmentShader: `
       uniform float uTime; uniform float uH; uniform float uFade; uniform float uSeed; uniform float uFlash;
+      uniform float uTongues; uniform float uTwist; uniform float uInk; uniform float uEmbers; uniform float uTint;
       varying vec3 vP; varying vec3 vN; varying vec3 vV;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       void main() {
-        float ang = atan(vP.z, vP.x) / 6.28318 + 0.5;
         float h = clamp(vP.y, 0.0, 1.0);
         float tq = floor(uTime * 15.0) / 15.0;
-        float tongue = 0.5 + 0.5 * sin(ang * 6.28318 * 18.0 + noise(vec2(ang * 30.0, tq * 3.0)) * 5.0);
-        float top = uH * (0.35 + 0.65 * tongue) * (0.7 + 0.5 * noise(vec2(ang * 18.0 + uSeed, tq * 4.0 - h * 2.0)));
+        float ang = atan(vP.z, vP.x) / 6.28318 + 0.5 + uTwist * (h * 0.22 + tq * 0.12); // swirl: tongues twist up and round
+        float tongue = 0.5 + 0.5 * sin(ang * 6.28318 * uTongues + noise(vec2(ang * 30.0, tq * 3.0)) * 5.0);
+        float top = uH * (0.35 + 0.65 * tongue) * (0.7 + 0.5 * noise(vec2(ang * uTongues + uSeed, tq * 4.0 - h * 2.0)));
         float facing = abs(dot(normalize(vN), normalize(vV)));
-        bool rim = sqrt(1.0 - facing) > 0.93 || h < 0.03;
+        float rimD = sqrt(1.0 - facing);
+        bool rim = rimD > 0.93 || h < 0.03;
+        vec3 yel = vec3(1.0, 0.86, 0.3), ora = vec3(1.0, 0.48, 0.1), red = vec3(0.95, 0.16, 0.08), ink = vec3(0.22, 0.03, 0.03);
         vec3 col; float a;
         if (h < top) {
           float k = h / max(top, 0.001);
-          col = k < 0.38 ? vec3(1.0, 0.86, 0.3) : k < 0.72 ? vec3(1.0, 0.48, 0.1) : vec3(0.95, 0.16, 0.08);
+          col = k < 0.38 ? yel : k < 0.72 ? ora : red;
           a = 1.0;
+          // Inked: a dark line round each flame (about 2.5 px, from the screen-space slope of the gap).
+          if (uInk > 0.5 && (top - h) / max(fwidth(top - h), 1e-4) < 2.5) col = ink;
         } else if (rim) {
-          col = vec3(1.0, 0.86, 0.3); a = uFade;
+          col = uInk > 0.5 && rimD > 0.965 ? ink : yel; a = uFade;
         } else {
-          col = vec3(1.0, 0.42, 0.1); a = 0.22 * uFade;
+          // Tint: flat, or (embers) a glow that fades up the dome.
+          col = vec3(1.0, 0.42, 0.1);
+          a = uTint * uFade * (uEmbers > 0.5 ? clamp(1.4 - h * 1.6, 0.25, 1.4) : 1.0);
+          if (uEmbers > 0.5) {
+            // Embers rising inside: little bright dots on a grid that scrolls up, each its own speed.
+            vec2 g = vec2(ang * 60.0, h * 14.0 - uTime * (1.6 + hash(vec2(floor(ang * 60.0), 3.0)) * 1.4));
+            vec2 c = fract(g) - 0.5; float id = hash(floor(g) + uSeed);
+            if (id > 0.86 && dot(c, c) < 0.035) { col = id > 0.93 ? yel : ora; a = uFade * (1.0 - h * 0.6); }
+          }
         }
-        col = mix(col, vec3(1.0, 0.97, 0.9), uFlash);
+        col = mix(col, yel, uFlash); // the snap out flashes yellow, never white
         a = max(a, uFlash * 0.8);
         if (!gl_FrontFacing) a *= h < top ? 0.8 : 0.5;
         if (a < 0.01) discard;
@@ -228,67 +262,74 @@ function flameDomeMaterial() {
 }
 
 /**
- * Mushroom cloud (yusef 2026-12-11: "a plume cloud effect like a... nuke", then "sleeker animation that's
- * higher quality"): cartoon smoke made of billowing puffs. The surface is pushed out by noise that flows
- * outward over time (puffs swell and roll), normals are rebuilt from the bumped surface so each puff is
- * lit properly in hard cel bands from above, hot fire sits in the creases and underside and cools upward
- * in a moving front, and an ink outline (an inflated back-face hull, uOutline) frames it. It thins away
- * from the bottom up at the end. uHeat 1 hot -> 0 smoke, uGone 0 -> 1 gone, uBillow: puff strength.
+ * Rough flaming dome (yusef 2026-12-12: "add flames like actually on top of the dome so it's like a rough
+ * dome... not literally an untouched, perfect dome", mood: a painted game fire wall; our own look). The
+ * surface itself is pushed out into flame tongues that flow upward (a high-detail hemisphere, displaced by
+ * moving noise), so the silhouette is ragged and burning, flames rise off the top. Painted fire: flowing
+ * streaks in pale yellow, gold, orange, red and dark crimson, soft-edged bands, tips break into wisps.
+ * The base stays exactly on the kill radius (no push near the floor); the floor circle marks the edge.
+ * uRough: how far the tongues reach, uCool 0 -> 1 burns away from the tips down.
  */
-function plumeMaterial(outline = false) {
+function roughDomeMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uHeat: { value: 1 }, uGone: { value: 0 }, uSeed: { value: Math.random() * 50 }, uBillow: { value: 0.32 }, uOutline: { value: outline ? 1 : 0 } },
+    uniforms: { uTime: { value: 0 }, uRough: { value: 0 }, uCool: { value: 0 }, uSeed: { value: Math.random() * 50 }, uFlash: { value: 1 } },
     vertexShader: `
-      uniform float uTime; uniform float uSeed; uniform float uBillow; uniform float uOutline;
-      varying vec3 vN; varying float vLump; varying float vY;
+      uniform float uTime; uniform float uRough; uniform float uSeed;
+      varying float vH; varying float vAmt; varying vec3 vQ; varying vec3 vN; varying vec3 vV;
       float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       float noise(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
                    mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
-      // Round puffs: cellular-ish bumps from two octaves, flowing outward along the normal over time.
-      float lumpAt(vec3 p, vec3 n) {
-        vec3 q = p * 2.2 - n * uTime * 0.55 + uSeed;
-        float a = noise(q), b = noise(q * 2.1 + 7.3);
-        float puff = smoothstep(0.25, 0.85, a) * 0.75 + smoothstep(0.3, 0.9, b) * 0.25;
-        return puff;
-      }
-      vec3 bump(vec3 p, vec3 n) { return p + n * (lumpAt(p, n) - 0.35) * uBillow; }
       void main() {
-        vec3 n = normalize(normal);
-        vec3 t1 = normalize(abs(n.y) < 0.95 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0)));
-        vec3 t2 = cross(n, t1);
-        float e = 0.04;
-        vec3 p0 = bump(position, n);
-        vec3 p1 = bump(position + t1 * e, n);
-        vec3 p2 = bump(position + t2 * e, n);
-        vec3 bn = normalize(cross(p1 - p0, p2 - p0));
-        if (dot(bn, n) < 0.0) bn = -bn;
-        vLump = lumpAt(position, n);
-        vec3 p = p0 + n * uOutline * 0.06;
+        vec3 p = position;
+        float h = clamp(p.y, 0.0, 1.0);
+        // Tongues: ridged noise stretched up (tall, thin), scrolling upward; 3D so no seams at the pole.
+        vec3 q = p * vec3(3.4, 1.3, 3.4) + vec3(uSeed, -uTime * 2.2, uSeed * 0.5);
+        float warp = noise(q * 0.5 + 9.1);
+        float r = 1.0 - abs(2.0 * noise(q + warp * 1.2) - 1.0);
+        float r2 = 1.0 - abs(2.0 * noise(q * 2.1 + 4.0) - 1.0);
+        float pk = pow(r, 4.0) * 0.8 + pow(r2, 5.0) * 0.35;
+        float amt = pk * uRough * smoothstep(0.08, 0.45, h); // nothing at the floor: the base stays on the radius
+        p += normal * amt * 0.28 + vec3(0.0, 1.0, 0.0) * amt * (0.12 + 0.38 * h);
+        vH = h; vAmt = amt; vQ = q + warp * 1.2;
         vec4 wp = modelMatrix * vec4(p, 1.0);
-        vY = wp.y;
-        vN = normalize(mat3(modelMatrix) * bn);
+        vN = normalize(mat3(modelMatrix) * normal);
+        vV = normalize(cameraPosition - wp.xyz);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: `
-      uniform float uHeat; uniform float uGone; uniform float uOutline;
-      varying vec3 vN; varying float vLump; varying float vY;
+      uniform float uTime; uniform float uCool; uniform float uFlash;
+      varying float vH; varying float vAmt; varying vec3 vQ; varying vec3 vN; varying vec3 vV;
+      float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float noise(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      float band(float x, float e) { return smoothstep(e - 0.03, e + 0.03, x); } // painted: firm but soft edges
       void main() {
-        // Thins away from the bottom up, puff by puff.
-        if (vLump + 0.25 < uGone * 1.6 - vY * 0.06) discard;
-        if (uOutline > 0.5) { gl_FragColor = vec4(0.1, 0.06, 0.06, 1.0); return; }
-        vec3 n = normalize(vN);
-        float lit = dot(n, normalize(vec3(0.35, 1.0, 0.3)));
-        float band = lit > 0.55 ? 3.0 : lit > 0.15 ? 2.0 : lit > -0.3 ? 1.0 : 0.0;
-        vec3 smoke = band > 2.5 ? vec3(0.86, 0.82, 0.78) : band > 1.5 ? vec3(0.64, 0.6, 0.58) : band > 0.5 ? vec3(0.44, 0.41, 0.41) : vec3(0.28, 0.25, 0.26);
-        vec3 fire = band > 2.5 ? vec3(1.0, 0.93, 0.55) : band > 1.5 ? vec3(1.0, 0.72, 0.22) : band > 0.5 ? vec3(1.0, 0.45, 0.1) : vec3(0.85, 0.18, 0.08);
-        // Fire hides in the creases and underside, and the cooling front climbs from the top down into them.
-        float hot = uHeat * 1.25 + (0.45 - vLump) * 0.8 + clamp(-n.y, 0.0, 1.0) * 0.45 - 0.35;
-        vec3 col = hot > 0.5 ? fire : hot > 0.3 ? mix(fire, smoke, 0.5) : smoke;
-        gl_FragColor = vec4(col, 1.0);
+        // Streaks: ridged, stretched up, flowing faster than the shape.
+        vec3 sq = vQ * vec3(1.6, 0.8, 1.6) + vec3(0.0, -uTime * 1.2, 0.0);
+        float st = 1.0 - abs(2.0 * noise(sq) - 1.0);
+        float st2 = noise(sq * 2.3 + 5.0);
+        float facing = abs(dot(normalize(vN), normalize(vV)));
+        float heat = pow(st, 2.0) * 0.6 + st2 * 0.3 + (1.0 - vH) * 0.18 - (1.0 - facing) * 0.25 - vAmt * 0.6 - uCool * 0.8 + 0.05;
+        // Tips break into wisps; everything burns away from the top as it cools.
+        if (vAmt > 0.06 && heat < 0.1) discard;
+        if (uCool > 0.02 && heat + vH * 0.2 < uCool * 0.6) discard;
+        vec3 col = vec3(0.5, 0.05, 0.04);
+        col = mix(col, vec3(0.9, 0.16, 0.06), band(heat, 0.2));
+        col = mix(col, vec3(1.0, 0.42, 0.08), band(heat, 0.36));
+        col = mix(col, vec3(1.0, 0.66, 0.15), band(heat, 0.54));
+        col = mix(col, vec3(1.0, 0.9, 0.5), band(heat, 0.72));
+        // See-through body; bright streaks, flame tongues and the outline firmer.
+        float a = mix(0.28, 0.8, band(heat, 0.4));
+        a = max(a, smoothstep(0.55, 0.95, 1.0 - facing) * 0.85);
+        a = max(a, smoothstep(0.03, 0.12, vAmt) * 0.85);
+        col = mix(col, vec3(1.0, 0.86, 0.3), uFlash);
+        a = max(a, uFlash * 0.8);
+        if (!gl_FrontFacing) a *= 0.45;
+        gl_FragColor = vec4(col, a);
       }`,
-    side: outline ? THREE.BackSide : THREE.FrontSide,
-    toneMapped: false,
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide, toneMapped: false,
   }) as THREE.ShaderMaterial & { opacity: number };
 }
 
@@ -297,11 +338,9 @@ export class RocketFx {
   private fx: Fx[] = [];
   private smoke = smokeTexture();
   private domeGeo = new THREE.SphereGeometry(1, 48, 18, 0, Math.PI * 2, 0, Math.PI / 2);
+  private roughGeo = new THREE.SphereGeometry(1, 160, 64, 0, Math.PI * 2, 0, Math.PI / 2);
   private thinRingGeo = new THREE.RingGeometry(0.985, 1, 72).rotateX(-Math.PI / 2);
   private planeGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  private capGeo = new THREE.SphereGeometry(1, 72, 48);
-  private skirtGeo = new THREE.TorusGeometry(1, 0.45, 28, 80).rotateX(Math.PI / 2);
-  private stemGeo = new THREE.CylinderGeometry(0.6, 1, 1, 48, 24, true).translate(0, 0.5, 0);
   private wallGeo = new THREE.CylinderGeometry(1, 1, 1, 96, 8, true).translate(0, 0.5, 0);
   private edgeGeo = new THREE.RingGeometry(0.975, 1.0, 96).rotateX(-Math.PI / 2);
   private discGeo = new THREE.CircleGeometry(1, 96).rotateX(-Math.PI / 2);
@@ -465,8 +504,8 @@ export class RocketFx {
     // Cartoon (default, yusef 2026-12-06 "more retro", like a stylised game bomb in red-orange): hard
     // bands, bright rim. F2 'Launcher blast look' compares Pixel (chunky pixels, dithered 5 colour
     // palette, 12 fps) and Smooth (rolling realistic fire).
-    const look = settings.blastStyle ?? 'flamedome';
-    if (look === 'ring' || look === 'flamedome' || look === 'nuke') { this.ringOfFire(x, z, R, lite, look !== 'ring'); if (look === 'nuke') this.mushroom(x, z, R); }
+    const look = settings.blastPick ?? 'rough';
+    if (look === 'ring' || look in DOME_VARIANTS) { this.ringOfFire(x, z, R, lite, look === 'ring' ? null : DOME_VARIANTS[look as DomeVariant]); }
     else {
     const pix = look === 'pixel' ? Math.max(2, Math.round(this.viewH() / 130)) : 0;
     const domeMat = blastDomeMaterial(pix, look === 'toon');
@@ -523,7 +562,7 @@ export class RocketFx {
    * and embers float up, and a dark scorch circle (with its edge) stays about 2 s so you can still check
    * whether you were inside. Over cover (no depth test), like the dome.
    */
-  private ringOfFire(x: number, z: number, R: number, lite: boolean, onDome = false) {
+  private ringOfFire(x: number, z: number, R: number, lite: boolean, onDome: DomeOpts | null = null) {
     const life = 1.5;
     // The edge: solid yellow, then it cools to a dark scorch line.
     const edgeMat = new THREE.MeshBasicMaterial({ color: 0xffdb4d, transparent: true, opacity: 1, depthWrite: false, depthTest: false, toneMapped: false });
@@ -546,16 +585,30 @@ export class RocketFx {
       tintMat.color.copy(fire).lerp(scorch, c);
       tintMat.opacity = (t < 0.08 ? 0.75 : 0.3 + 0.2 * c) * (t < 2.4 ? 1 : Math.max(0, 1 - (t - 2.4) / 0.8));
     } });
-    if (onDome) {
+    if (onDome === DOME_VARIANTS.rough) {
+      const rm = roughDomeMaterial();
+      const dome = new THREE.Mesh(this.roughGeo, rm);
+      dome.position.set(x, 0, z); dome.renderOrder = 5; dome.frustumCulled = false;
+      const rl = 1.7;
+      this.push({ obj: dome, mats: [rm], life: rl, max: rl, peak: 1, tick: (_f, k, dt) => {
+        const t = k * rl;
+        dome.scale.setScalar(R * (1 - (1 - Math.min(1, t / 0.11)) ** 3) || 0.01);
+        rm.uniforms.uTime.value += dt;
+        rm.uniforms.uRough.value = t < 0.25 ? 1.1 * (t / 0.25) : 1.1 - 0.35 * Math.min(1, (t - 0.25) / 0.9);
+        rm.uniforms.uCool.value = Math.max(0, (t - 0.75) / (rl - 0.75));
+        rm.uniforms.uFlash.value = Math.max(0, 1 - t / 0.1) ** 2;
+      } });
+    } else if (onDome) {
       // The same flames, licking up the kill dome instead of a wall.
-      const dm = flameDomeMaterial();
+      const dm = flameDomeMaterial(onDome);
+      const reach = onDome.reach;
       const dome = new THREE.Mesh(this.domeGeo, dm);
       dome.position.set(x, 0, z); dome.renderOrder = 5; dome.frustumCulled = false;
       this.push({ obj: dome, mats: [dm], life, max: life, peak: 1, tick: (_f, k, dt) => {
         const t = k * life;
         dome.scale.setScalar(R * (1 - (1 - Math.min(1, t / 0.11)) ** 3) || 0.01);
         dm.uniforms.uTime.value += dt;
-        dm.uniforms.uH.value = t < 0.15 ? 1.1 * (t / 0.15) : t < 0.5 ? 1.1 - 0.35 * ((t - 0.15) / 0.35) : 0.75 * Math.max(0, 1 - (t - 0.5) / (life - 0.5)) ** 1.5;
+        dm.uniforms.uH.value = reach * (t < 0.15 ? 1.1 * (t / 0.15) : t < 0.5 ? 1.1 - 0.35 * ((t - 0.15) / 0.35) : 0.75 * Math.max(0, 1 - (t - 0.5) / (life - 0.5)) ** 1.5);
         dm.uniforms.uFade.value = t < 0.9 ? 1 : Math.max(0, 1 - (t - 0.9) / (life - 0.9));
         dm.uniforms.uFlash.value = Math.max(0, 1 - t / 0.1) ** 2;
       } });
@@ -590,45 +643,6 @@ export class RocketFx {
           mat.opacity = t < delay ? 0 : Math.min(1, (t - delay) * 6) * (1 - Math.max(0, (k - 0.7) / 0.3));
         } });
     }
-  }
-
-  /**
-   * The mushroom cloud: a stem punching up out of the blast and a rolling cap (cap + skirt ring) on top.
-   * Timing (eased, no snaps): the head shoots up and slows into a hang over ~1.4 s while the cap keeps
-   * spreading, the stem thins and stretches, everything keeps drifting up slowly, fire cools by ~1.6 s,
-   * and it thins away bottom-up from 2.6 s to 4 s.
-   */
-  private mushroom(x: number, z: number, R: number) {
-    const life = 4, H = R * 2.5;
-    const mats = [plumeMaterial(), plumeMaterial(true)];
-    const seed = Math.random() * 50;
-    for (const m of mats) m.uniforms.uSeed.value = seed;
-    const g = new THREE.Group();
-    g.position.set(x, 0, z);
-    const parts: THREE.Mesh[][] = mats.map((m) => [new THREE.Mesh(this.stemGeo, m), new THREE.Mesh(this.capGeo, m), new THREE.Mesh(this.skirtGeo, m)]);
-    for (const ps of parts) g.add(...ps);
-    g.traverse((o) => { o.frustumCulled = false; });
-    const ease = (v: number) => 1 - (1 - Math.min(1, Math.max(0, v))) ** 4;
-    this.push({ obj: g, mats, life, max: life, peak: 1, tick: (_f, k, dt) => {
-      const t = k * life;
-      const rise = ease(t / 1.4);
-      const spread = ease(t / 2.2);
-      const top = R * 0.3 + (H - R * 0.3) * rise + t * 0.18;
-      const w = R * (0.25 + 0.55 * spread);
-      const sw = R * (0.32 - 0.12 * rise);
-      const roll = t * 0.6;
-      for (const [stem, cap, skirt] of parts) {
-        stem.scale.set(sw, top - w * 0.2, sw);
-        cap.position.y = top; cap.scale.set(w, w * 0.6, w); cap.rotation.y = roll * 0.3;
-        skirt.position.y = top - w * 0.2; skirt.scale.set(w * 0.92, w * 0.92, w * 0.62); skirt.rotation.z = 0; skirt.rotation.y = -roll * 0.4;
-      }
-      for (const m of mats) {
-        m.uniforms.uTime.value += dt;
-        m.uniforms.uHeat.value = Math.max(0, 1 - (t / 1.6) ** 1.3);
-        m.uniforms.uGone.value = Math.max(0, (t - 2.6) / (life - 2.6));
-        m.uniforms.uBillow.value = 0.18 + 0.16 * spread;
-      }
-    } });
   }
 
   /** A piece of cover blown apart: chunks of it flung up and out, and a cloud of dust where it stood. */
