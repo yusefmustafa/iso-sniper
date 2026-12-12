@@ -84,6 +84,8 @@ jobs:
         with: { node-version: 24, cache: npm }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
+      # Caches Gradle's downloads between runs (Maven Central answers 429 Too Many Requests on busy days).
+      - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
       - name: Build the web game (served to the test app from this runner)
         run: |
