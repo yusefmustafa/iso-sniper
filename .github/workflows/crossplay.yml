@@ -172,6 +172,8 @@ jobs:
         run: |
           mkdir -p "$OUT"
           node tools/nostr-relay.cjs > "$OUT/relay.txt" 2>&1 &
+          npm install --no-save --no-package-lock node-turn@0.0.6
+          node tools/crossplay/local-turn.cjs > "$OUT/turn.txt" 2>&1 &
           npx vite preview --outDir dist-app --port 4173 --strictPort > "$OUT/web-server.txt" 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:4173/ > /dev/null && exit 0; sleep 1; done; exit 1
       - name: Play
