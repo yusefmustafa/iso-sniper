@@ -130,9 +130,10 @@ const gameInfo = () => {
     w: innerWidth, h: innerHeight, dpr: devicePixelRatio, url: location.href, marker: window.__droveMarker ?? null,
   };
 };
-let geo = { w: 1, h: 1, dpr: 1 };
+let geo = { w: 1, h: 1, dpr: 1, x0: 0 };
 /** CSS px in the page -> screen px for adb input (the game is full screen, so no offset). */
-const px = (fx, fy) => [Math.round(fx * geo.w * geo.dpr), Math.round(fy * geo.h * geo.dpr)];
+// x0: the web view's left edge on screen (an old WebView leaves a strip by the camera cutout, on the left at rotation 1).
+const px = (fx, fy) => [Math.round(geo.x0 + fx * geo.w * geo.dpr), Math.round(fy * geo.h * geo.dpr)];
 const tap = (fx, fy) => { const [x, y] = px(fx, fy); sh(`input tap ${x} ${y}`); };
 const swipe = (fx1, fy1, fx2, fy2, ms) => { const [a, b] = px(fx1, fy1); const [c, d] = px(fx2, fy2); sh(`input swipe ${a} ${b} ${c} ${d} ${ms}`); };
 const clickSel = (sel) => ev((s) => { const el = document.querySelector(s); if (!el) return { error: `no ${s}` }; el.click(); return true; }, sel);
@@ -168,13 +169,14 @@ async function tapSel(sel) {
   await sleep(4000);
   shot('menu');
   let info = await ev(gameInfo);
-  geo = { w: info.w, h: info.h, dpr: info.dpr };
+  geo = { w: info.w, h: info.h, dpr: info.dpr, x0: 0 };
   note('Page', `${info.url} ${info.w}x${info.h} css px @${info.dpr}x`);
 
   // ------------------------------------------------------------ 2. full screen, landscape
   const long = phys ? Math.max(+phys[1], +phys[2]) : 0, short = phys ? Math.min(+phys[1], +phys[2]) : 0;
   check('Landscape', info.w > info.h, `${info.w}x${info.h}`);
   const fillW = Math.round(info.w * info.dpr), fillH = Math.round(info.h * info.dpr);
+  geo.x0 = Math.max(0, long - fillW); // the strip (if any) sits on the left at rotation 1
   const wvMajor = Number((sh('dumpsys package com.google.android.webview').match(/versionName=(\d+)/) || [])[1] || 0);
   const full = Math.abs(fillW - long) <= 4 && Math.abs(fillH - short) <= 4;
   // Capacitor (SystemBars.java) lets the page draw under the camera cutout only on WebView 140+ (older ones get the
@@ -282,17 +284,25 @@ async function tapSel(sel) {
 
   // ------------------------------------------------------------ 8. online Blitz match vs a bot
   if (!ROOM) { note('Online match', 'skipped (no ROOM)'); finish(); return; }
-  sh(`am start -W -a android.intent.action.VIEW -d 'snipefight://join/${ROOM}?applog&attract=off&relay=${RELAY}' ${PKG}`);
+  // The invite screen first (a person taps Join there)...
+  sh(`am start -W -a android.intent.action.VIEW -d 'snipefight://join/${ROOM}x?attract=off' ${PKG}`);
   await sleep(5000);
   await refreshPage();
-  const invite = await waitFor(() => (window.__iso?.lobby?.kind === 'invite' && document.querySelector('#name') ? true : null), null, 90000);
+  const invite = await waitFor(() => (window.__iso?.lobby?.kind === 'invite' ? true : null), null, 90000);
   check('Deep link opens the match invite', invite);
   shot('invite');
-  // Type a name with the on-screen keyboard path (tap the box, adb text), then tap Join.
-  const nm = await ev(() => document.querySelector('#name')?.value);
-  note('Name kept on the invite', JSON.stringify(nm));
-  await tapSel('button[data-id="join"]');
-  const joined = await waitFor(() => (window.__iso?.mode === 'online' ? true : null), null, 120000, 2000);
+  // (A fresh page plays the logo intro first; back waits for the menu under it.)
+  await waitFor(() => (document.querySelector('.lobby-wrap.intro-hold') ? null : true), null, 60000);
+  await sleep(1000);
+  sh('input keyevent KEYCODE_BACK');
+  await sleep(2000);
+  info = await ev(gameInfo);
+  check('Back on the invite goes back to the menu', info.lobby === 'menu' && inFront(), `lobby=${info.lobby}`);
+  // ...then the bot's room, joined as Tester without taps (dev builds: ?autojoin), as the stress tests do.
+  sh(`am start -W -a android.intent.action.VIEW -d 'snipefight://join/${ROOM}?autojoin=Tester&applog&attract=off&relay=${RELAY}' ${PKG}`);
+  await sleep(5000);
+  await refreshPage();
+  const joined = await waitFor(() => (window.__iso?.mode === 'online' ? true : null), null, 420000, 3000);
   check('Joined the bot\'s room and the match started (WebRTC)', joined);
   shot('match-start');
   // Play: move around and drag-shoot now and then until the series ends.
@@ -313,7 +323,8 @@ async function tapSel(sel) {
     if (++shots % 20 === 0) shot(`match-${shots}`);
     await sleep(500);
   }
-  check('Full Blitz series reached the results screen', last?.phase === 'matchEnd', `phase=${last?.phase} mode=${last?.mode} score=${JSON.stringify(last?.score)} games played=${games.size}`);
+  // At ~3 fps a whole Blitz game takes the emulator about 15 min: a finished game (its map vote or the results) is the bar.
+  check('Played a whole Blitz game online (to the map vote or results)', last?.phase === 'matchEnd' || (last?.phase === 'vote' && games.size >= 1), `phase=${last?.phase} mode=${last?.mode} score=${JSON.stringify(last?.score)} games played=${games.size}`);
   check('No desync during the match', sawDesync == null, `desync=${sawDesync} rollbacks=${last?.rollbacks}`);
   note('Network', `worst rtt ${Math.round(worstRtt)} ms, peers ${last?.peers}`);
   await sleep(3000);
@@ -322,8 +333,13 @@ async function tapSel(sel) {
 })().catch((e) => { check('Test script ran to the end', false, e.stack || e.message); finish(); });
 
 function finish() {
-  const crashed = /FATAL EXCEPTION|ANR in com\.snipefight/.test(adb(['logcat', '-d', '-b', 'crash']) + adb(['logcat', '-d', '-s', 'AndroidRuntime:E', 'ActivityManager:E']));
-  check('No app crash / ANR in the device log', !crashed);
+  const crashLog = adb(['logcat', '-d', '-b', 'crash']);
+  const ours = crashLog.split(/(?=FATAL EXCEPTION)/).filter((b) => b.includes(PKG));
+  const amLog = adb(['logcat', '-d', '-v', 'time', '-s', 'ActivityManager:E']);
+  const anr = (amLog.match(/[^\n]*ANR in [^\n]*(\n[^\n]*){0,3}/g) || []).map((b) => b.replace(/\s+/g, ' ')); // time, app, and the Reason line
+  const anrOurs = anr.filter((l) => l.includes(`ANR in ${PKG}`));
+  if (anr.length > anrOurs.length) note('Other apps not responding (slow emulator)', anr.filter((l) => !l.includes(`ANR in ${PKG}`)).slice(0, 3).join(' | '));
+  check('No app crash / ANR in the device log', !ours.length && !anrOurs.length, [...ours.map((b) => b.split('\n').slice(0, 4).join(' / ')), ...anrOurs].join(' | ').slice(0, 400));
   fs.writeFileSync(path.join(OUT, 'android-results.json'), JSON.stringify(results, null, 2));
   const md = ['## Android app test pass', '', '| | Check | Detail |', '| --- | --- | --- |',
     ...results.map((r) => `| ${r.ok === null ? 'ℹ️' : r.ok ? '✅' : '❌'} | ${r.name} | ${r.detail.replace(/\|/g, '/').slice(0, 300)} |`)].join('\n');

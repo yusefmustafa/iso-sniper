@@ -47,7 +47,8 @@ adb shell input keyevent KEYCODE_BACK; sleep 2; shot 00-release-after-back
 adb uninstall "$PKG" >/dev/null
 
 # 2) Test build, full pass.
-bash tools/mobile-ci/host-bot.sh
+# A Blitz first to 1 game win: the software-drawn emulator plays at ~3 fps, a first-to-3 series would outlast the job.
+BOT_EXTRA=wins=1 bash tools/mobile-ci/host-bot.sh
 # The test app loads the game from the runner as http://localhost:4173 (a secure context, unlike 10.0.2.2) and signals
 # through the runner's relay on localhost:7777.
 adb reverse tcp:4173 tcp:4173
