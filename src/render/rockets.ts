@@ -285,7 +285,12 @@ function roughDomeMaterial() {
         float h = clamp(p.y, 0.0, 1.0);
         // Tongues: ridged noise stretched up (tall, thin), scrolling upward; 3D so no seams at the pole.
         // Cartoon (yusef 2026-12-12 "a bit more cartoony"): fewer, broader tongues, one clean ridge.
-        vec3 q = p * vec3(3.2, 1.2, 3.2) + vec3(uSeed, -uTime * 2.0, uSeed * 0.5);
+        // Wind (yusef 2026-12-12: "moving counter clockwise so there's almost like a wind effect"): the
+        // flame pattern turns counter-clockwise around the dome (seen from above) and leans with height.
+        float swirl = -(uTime * 0.9 + h * 0.9); // sampling turned clockwise = flames move counter-clockwise
+        float cs = cos(swirl), sn = sin(swirl);
+        vec3 pr = vec3(p.x * cs + p.z * sn, p.y, -p.x * sn + p.z * cs);
+        vec3 q = pr * vec3(3.2, 1.2, 3.2) + vec3(uSeed, -uTime * 1.6, uSeed * 0.5);
         float warp = noise(q * 0.5 + 9.1);
         float r = 1.0 - abs(2.0 * noise(q + warp * 1.1) - 1.0);
         float r2 = 1.0 - abs(2.0 * noise(q * 2.1 + 4.0) - 1.0);
