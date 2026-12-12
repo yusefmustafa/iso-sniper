@@ -30,6 +30,12 @@ rec_stop() {
   ls -l "$OUT/rec-$1.mov" 2>/dev/null || echo "no video for $1"
 }
 # A bit of fighting with real thumbs: move, shoot, aim, roll.
+# fresh_driver: (re)starts the touch driver. Installing the app copy (start_at) under a running driver kills its
+# test session, so each part installs first, then starts the driver.
+fresh_driver() {
+  pkill -f 'xcodebuild test-without-building' 2>/dev/null; TOUCH_PID=; sleep 3
+  touch_start || echo "TOUCH DRIVER DID NOT START"
+}
 fight() {
   for _ in $(seq 1 "$1"); do
     t drag 0.22 0.65 0.32 0.55 1.5; t tap $SHOOT; t tap $SHOOT; t drag 0.22 0.65 0.14 0.72 1.5; t hold $AIM 1.5; t tap $ROLL
@@ -39,6 +45,7 @@ fight() {
 case "$PART" in
 walkthrough)
   start_at "applog&noupdate&recaudio" ""
+  fresh_driver
   L="$OUT/ios-console-walkthrough.txt"
   rec_start walkthrough
   launch "$L"
@@ -72,7 +79,7 @@ walkthrough)
   t text Customize; sleep 3; t shot w-customize; t text "Choose the map"; sleep 4; t shot w-mappicker
   t text Sakura; sleep 2; t text Done; sleep 2; t text Done; sleep 2
   t text "+ Add a bot"; sleep 4; t shot w-room-bot; t text Leave; sleep 4
-  stamp "play vs bots"; t text "Play vs bots"; sleep 25; fight 6; t shot w-match
+  stamp "play vs bots"; touch_cmd text "Play vs bots" || t tap 0.41 0.68; sleep 25; fight 6; t shot w-match
   t tap $PAUSE; sleep 3; t shot w-pause; t text "Leave match"; t text Leave; sleep 5; t shot w-end
   rec_stop walkthrough
   touch_shots
@@ -82,12 +89,15 @@ walkthrough)
 gameplay)
   # The app's own seat is driven by the bot AI (?selfplay, native app only): a whole series a player would see.
   start_at "selfplay=hard&applog&noupdate&recaudio" ""
+  fresh_driver
   L="$OUT/ios-console-gameplay.txt"
   launch "$L"; sleep 18; t tap 0.5 0.3; sleep 2
   rec_start gameplay
-  t text "Play vs bots"; sleep 2
+  touch_cmd text "Play vs bots" || t tap 0.41 0.68; sleep 2
   for i in $(seq 1 20); do
     sleep 60; applog_last "$L"
+    # still on the menu (the tap didn't land): tap again
+    applog_last "$L" | grep -q 'lobby=menu' && applog_last "$L" | grep -q 'mode=lobby' && { touch_cmd text "Play vs bots" || t tap 0.41 0.68; }
     grep -q 'seriesDone=true' "$L" && break
   done
   stamp "series over; results and highlight reel"; sleep 75; t shot g-results
