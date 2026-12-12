@@ -60,7 +60,7 @@ import { markTutorialSeen, Tutorial, tutorialSeen, type TutorialWorld } from './
 import { envDeathLine } from './killFeed';
 import { desktopQuit, isNativeApp, nativeShare, onAppResume, SITE_URL, startDesktopShell, startNativeShell } from './native';
 import { startAndroidBack } from './nativeBack';
-import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
+import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 // Before the renderer, so the note still shows if WebGL can't start at all.
@@ -1358,8 +1358,8 @@ function handleEvents(events: SimEvent[]) {
   for (const e of events) {
     if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', `${names[state.eight.turn]?.toUpperCase()} BREAKS · YOUR BULLET IS THE CUE`, 2.2);
     else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', 'SINK YOUR BALLS · ONE SHOT KILLS', 2);
-    else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1}`, `${(MAPS[state.arena.map ?? '']?.name ?? '').toUpperCase()} · ${minutesText(state.rules.minutes)} · MOST KILLS WINS`, 1.8);
-    else if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, blitz ? `${minutesText(state.rules.minutes)} · MOST KILLS WINS` : '', blitz ? 1.6 : 0.9);
+    else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1}`, '', 1.8); // no grey sub line: it flashed by too fast to read (yusef 2026-12-12)
+    else if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, '', blitz ? 1.6 : 0.9);
     if (e.type === 'potted' && e.owner >= 0) hud.feed(`${tag(e.owner)} +1 · ball ${e.ball} sunk${e.by >= 0 && e.by !== e.owner ? ` by ${tag(e.by)}` : ''}`);
     if (e.type === 'potted' && e.owner < 0) hud.feed(e.foul ? `${e.by >= 0 ? tag(e.by) : 'Someone'} sank the 8 too early · −1, it comes back` : `${tag(e.by)} sank the 8!`, 4);
     if (e.type === 'pocketed') hud.feed(e.by !== e.player ? `${tag(e.by)} +1 · knocked ${tag(e.player)} into a pocket` : `${tag(e.player)} fell into a pocket`);
@@ -1392,11 +1392,11 @@ function handleEvents(events: SimEvent[]) {
     const who = ('player' in e ? e.player : 0) as number;
     const winner = teams && (e.type === 'roundWon' || e.type === 'matchWon') ? `${TEAM_NAMES[sideOf(state, who)]?.toUpperCase()} TEAM` : names[who]?.toUpperCase();
     if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(e.by === e.player ? `${tag(e.player)} ${envDeathLine(e.cause)}${blitz ? ' (−1)' : ''}` : `${tag(e.by)} eliminated ${tag(e.player)}`);
-    if (e.type === 'overtime') hud.flash('OVERTIME', pool ? 'TIED ON POINTS · NEXT POINT WINS' : 'TIED ON KILLS · NEXT KILL THAT BREAKS THE TIE WINS', 2.2);
-    if (e.type === 'roundWon') hud.flash(`${winner} WINS`, teams ? 'LAST TEAM STANDING' : ffa ? 'LAST ONE STANDING' : `${e.score[0]} - ${e.score[1]}`, 2);
+    if (e.type === 'overtime') hud.flash('OVERTIME', pool ? 'TIED ON POINTS · NEXT POINT WINS' : '', 2.2);
+    if (e.type === 'roundWon') hud.flash(`${winner} WINS`, '', 2);
     if (e.type === 'matchWon' && state.eight) hud.flash(`${winner} WINS THE RACK`, '', 2.8);
-    else if (e.type === 'matchWon' && state.series) hud.flash(`${winner} WINS GAME ${state.series.game + 1}`, e.timeUp ? 'TIME\'S UP' : 'OVERTIME KILL', 2.4); // the standings follow
-    else if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, e.timeUp ? 'TIME\'S UP' : pool && !state.blitz?.overtime ? 'SANK THE 8' : '', 2.8); // the results card follows
+    else if (e.type === 'matchWon' && state.series) hud.flash(`${winner} WINS GAME ${state.series.game + 1}`, '', 2.4); // the standings follow
+    else if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, pool && !state.blitz?.overtime && !e.timeUp ? 'SANK THE 8' : '', 2.8); // the results card follows
   }
 }
 
