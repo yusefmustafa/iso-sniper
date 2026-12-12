@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 # The Mac machine of a cross-platform stress run (crossplay.yml): desktop Safari, iPhone
 # Safari (WebKit as an iPhone), Chrome and Firefox as browser players, plus the iOS app on an iPhone simulator.
-# Needs: dist-app served on :4173, the Nostr relay on :7777, the simulator .app at $APP_PATH, Playwright webkit, chromium and firefox installed.
+# Needs: dist-app served on :4173, the Nostr relay on :7777, the test TURN relay on :3478, the simulator .app at $APP_PATH, Playwright webkit, chromium and firefox installed.
 set -uo pipefail
 : "${XP_MAC_IDS:?}" "${XP_START:?}" "${XP_SLOT:?}" "${OUT:?}"
 export CROSSPLAY_RUNNER=mac
 XP_IDS="$XP_MAC_IDS"
 TAG="${XP_TAG:-x}m"
 common=(--ids "$XP_IDS" --tag "$TAG" --start "$XP_START" --slot "$XP_SLOT" --cycles "${XP_CYCLES:-1}" --ffa "${XP_FFA:-2}" --rejoin "${XP_REJOIN:-}" --query "relay=ws://localhost:7777")
+# WebKit (Safari, iPhone) offers no local addresses, so players on this one machine meet through the
+# throwaway test relay (tools/crossplay/local-turn.cjs, started by the workflow; yusef OK'd it for the
+# Mac test machine only). Its credentials go in as a data: URL, since the iOS app (capacitor://) can't
+# fetch plain http. XP_MAC_TURN=0 plays without it.
+if [ "${XP_MAC_TURN:-1}" != 0 ]; then
+  common+=(--turn "data:application/json,$(node -e 'process.stdout.write(encodeURIComponent(JSON.stringify({iceServers:[{urls:["turn:127.0.0.1:3478?transport=udp"],username:"crossplay",credential:"crossplay"}]})))')")
+fi
 # timeout(1) may be missing on macOS: perl's alarm does the same.
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 has() { case ",$XP_IDS," in *",$1,"*) return 0 ;; esac; return 1; }

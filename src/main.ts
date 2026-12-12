@@ -219,6 +219,13 @@ let seatBot: boolean[] = []; // per seat: a bot plays it (as last shown in the f
 let seatHolder: string[] = []; // per seat: who held it, as last seen
 /** Everyone else left: when, and who left last. The match waits a while for someone to rejoin. */
 let alone: { since: number; who: string } | null = null;
+/**
+ * The match host we lost and took over from (we became host because they went silent or their link
+ * dropped), while nobody else stayed with us. If they come back, the link only blinked: they kept
+ * the real match going and gave our seat to a bot, so we ask for it back (rejoinMatch) instead of
+ * playing on in a split match of our own.
+ */
+let tookOverFrom: string | null = null;
 const REJOIN_WAIT_MS = 60_000; // reconnecting over WebRTC can take 10-20 s
 /** A player silent this long has lost their connection: a bot takes their seat and they can rejoin. */
 const SILENCE_MS = 10_000;
@@ -504,6 +511,12 @@ function goOnline(r: string, isCreator: boolean, message?: string) {
   // 'bye' arrives at once when someone leaves or closes the tab; the transport can take a while to notice a dead tab.
   m.onMessage((from, msg) => {
     if (mesh !== m) return;
+    // The host we took over from is talking again (a link that dropped and came back): get back into its match.
+    if (from === tookOverFrom && msg.t !== 'bye' && mode === 'online' && session?.isHost && session.humanPeers().size < 2) {
+      tookOverFrom = null;
+      rejoinMatch('Your connection dropped for a moment.', true);
+      return;
+    }
     if (msg.t === 'bye') peerLeft(from);
     else if (msg.t === 'hello') lateHello(from, msg);
     else if (msg.t === 'rejoin') acceptRejoin(from, msg);
@@ -533,8 +546,10 @@ function peerLeft(id: string) {
   const slot = setup.slots.findIndex((_, i) => !setup!.slots[i].bot && session!.holder(i) === id);
   const who = slot >= 0 ? names[slot] : 'A player';
   // Everyone left picks the same new host if it was the host; the host puts a bot in their seat.
+  const wasHost = id === session.host;
   session.peerGone(id);
   if (session.humanPeers().size >= 2) return;
+  if (wasHost && session.isHost) tookOverFrom = id;
   // Nobody else is left. Play on against the bots for a bit: they can come back with the same link.
   alone = { since: performance.now(), who };
 }
@@ -945,6 +960,7 @@ function startOnline(s: MatchSetup, resume?: { state: GameState; takeovers: Take
   // With three or more people, one bad connection shouldn't hold everyone up: the host swaps them for a bot.
   const humans = new Set(s.slots.filter((x) => !x.bot).map((x) => x.owner)).size;
   const delay = FIXED_DELAY === null ? { inputDelay: 2, maxInputDelay: 4, maxSelfDelay: 7 } : { inputDelay: FIXED_DELAY, maxInputDelay: FIXED_DELAY, maxSelfDelay: FIXED_DELAY };
+  tookOverFrom = null;
   session = new RollbackSession(state, { self: s.self, host: s.host, owners: s.slots.map((x) => x.owner), local: s.local, bots: s.slots.map((x) => !!x.bot) }, mesh, config,
     { ...delay, dropLaggers: humans >= 3, dropAfterSilence: 5, dropAfterAway: 10, ...(resume ? { resume: { takeovers: resume.takeovers } } : {}) });
   // The highlight recorder reads each frame's inputs once every player's are in (and drops them, unless ?debug).
@@ -1524,11 +1540,11 @@ function checkSilence(): boolean {
  * the link again. If nobody answers, open the link again for real (a fresh connection can take a while).
  * Not over and over: after a few, back to the menu.
  */
-function rejoinMatch(why: string) {
+function rejoinMatch(why: string, botsToo = false) {
   const r = roomId, m = mesh;
   const now = performance.now();
   autoRejoins = autoRejoins.filter((t) => now - t < 120_000);
-  if (!r || !m || BOT || autoRejoins.length >= 3) { endOnline(why); return; }
+  if (!r || !m || (BOT && !botsToo) || autoRejoins.length >= 3) { endOnline(why); return; }
   autoRejoins.push(now);
   cancelLoading();
   matchLive = false;
