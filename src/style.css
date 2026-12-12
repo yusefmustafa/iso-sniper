@@ -1236,6 +1236,8 @@ body.attract:not(.playing) .attract-bg { display: block; }
 @media (max-height: 500px), (max-width: 600px) {
   .vol-widget { left: 10px; bottom: 10px; padding: 3px; }
   .vol-widget input { display: none; }
+  /* The results and map vote cards fill a phone screen: the button sat on top of Play again and the vote tiles. */
+  body.results-up .vol-widget { display: none; }
 }
 
 /* Loading screen between the menu and a match (render/loading.ts): black, the map's picture, a red bar.
