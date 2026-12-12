@@ -148,13 +148,15 @@ async function playRound(browser, round, room) {
   if (s && !s.error) addSample(r, s, Date.now(), true);
   r.rtc = await page.evaluate(() => (window.__xpPcs || []).map((p) => ({ states: p.states.join(' '), local: p.local, remote: p.remote }))).catch(() => null);
   r.errors = [...new Set(errors)].slice(0, 30);
-  await ctx.close().catch(() => {});
+  await Promise.race([ctx.close().catch(() => {}), sleep(15_000)]);
   return r;
 }
 
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const rounds = plan(schedule(ids, cycles, { ffaRounds, rejoinAll: opt('rejoin', '') === 'all' }), start, slot, tag);
+  // Never outlive the schedule (a hung browser or simulator call would hold the whole machine's job).
+  setTimeout(() => { log('schedule deadline passed: exiting'); process.exit(0); }, Math.max(60_000, start + rounds.length * slot * 1000 + 120_000 - Date.now())).unref();
   const mine = rounds.flatMap((rd, i) => rd.rooms.filter((m) => m.players.includes(id)).map((m) => ({ i, room: m })));
   log(`${label} (${browserName}${device ? `, ${device}` : ''}): ${mine.length} rounds, first at ${new Date(mine[0]?.room.t0 ?? 0).toISOString()}`);
   const browser = await launch();
@@ -166,7 +168,9 @@ async function playRound(browser, round, room) {
     const r = await playRound(browser, i, room);
     fs.writeFileSync(path.join(out, `round-${room.id}.json`), JSON.stringify(r));
     log(`${room.id}: joined ${r.joinedAt ? `${((r.joinedAt - r.openedAt) / 1000).toFixed(1)} s` : 'NO'}, started ${r.startedAt ? 'yes' : 'NO'}, frames ${r.final?.frame ?? '-'}, desync ${r.final?.desyncFrame ?? 'none'}, resyncs ${r.final?.resyncs ?? 0}, drops ${r.final?.drops ?? 0}${r.reloadAt ? `, rejoined ${r.rejoinedAt ? `in ${((r.rejoinedAt - r.reloadAt) / 1000).toFixed(1)} s` : 'NO'}` : ''}${r.error ? `, error ${r.error}` : ''}`);
+    if (!r.startedAt) log(`${room.id}: last ${r.lastMode}/${r.lastLobby} ${JSON.stringify(r.messages.slice(-2))} errors ${JSON.stringify(r.errors.slice(0, 3))} rtc ${JSON.stringify(r.rtc)}`);
   }
-  await browser.close();
+  await Promise.race([browser.close(), sleep(15_000)]);
   log('schedule done');
+  process.exit(0);
 })().catch((e) => { console.error(e); process.exit(1); });

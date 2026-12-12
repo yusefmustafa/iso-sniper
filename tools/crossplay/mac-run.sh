@@ -11,10 +11,10 @@ common=(--ids "$XP_IDS" --tag "$TAG" --start "$XP_START" --slot "$XP_SLOT" --cyc
 has() { case ",$XP_IDS," in *",$1,"*) return 0 ;; esac; return 1; }
 
 pids=()
-has safari && { node tools/crossplay/web-player.cjs --id safari --label "Safari" --browser webkit "${common[@]}" --draw 0 --out "$OUT/safari" > "$OUT/safari.log" 2>&1 & pids+=($!); }
-has mchrome && { node tools/crossplay/web-player.cjs --id mchrome --label "Chrome Mac" --browser chromium "${common[@]}" --draw 0 --out "$OUT/mchrome" > "$OUT/mchrome.log" 2>&1 & pids+=($!); }
-has mfirefox && { node tools/crossplay/web-player.cjs --id mfirefox --label "Firefox Mac" --browser firefox "${common[@]}" --draw 0 --out "$OUT/mfirefox" > "$OUT/mfirefox.log" 2>&1 & pids+=($!); }
-has iphone && { node tools/crossplay/web-player.cjs --id iphone --label "iPhone web" --browser webkit --device "iPhone 15 landscape" "${common[@]}" --draw 0 --out "$OUT/iphone" > "$OUT/iphone.log" 2>&1 & pids+=($!); }
+has safari && { node tools/crossplay/web-player.cjs --id safari --label "Safari" --browser webkit "${common[@]}" --draw 0 --out "$OUT/safari" 2>&1 | tee "$OUT/safari.log" | sed -u "s/^/[safari] /" & pids+=($!); }
+has mchrome && { node tools/crossplay/web-player.cjs --id mchrome --label "Chrome Mac" --browser chromium "${common[@]}" --draw 0 --out "$OUT/mchrome" 2>&1 | tee "$OUT/mchrome.log" | sed -u "s/^/[mchrome] /" & pids+=($!); }
+has mfirefox && { node tools/crossplay/web-player.cjs --id mfirefox --label "Firefox Mac" --browser firefox "${common[@]}" --draw 0 --out "$OUT/mfirefox" 2>&1 | tee "$OUT/mfirefox.log" | sed -u "s/^/[mfirefox] /" & pids+=($!); }
+has iphone && { node tools/crossplay/web-player.cjs --id iphone --label "iPhone web" --browser webkit --device "iPhone 15 landscape" "${common[@]}" --draw 0 --out "$OUT/iphone" 2>&1 | tee "$OUT/iphone.log" | sed -u "s/^/[iphone] /" & pids+=($!); }
 if has ios; then
   # Newest plain iPhone simulator, booted, with the app installed and starting on ci.html
   # (app-player.cjs rewrites that page for every round).
@@ -48,4 +48,4 @@ PY
   node tools/crossplay/app-player.cjs --os ios --udid "$UDID" --id ios --label "iPhone app" "${common[@]}" --out "$OUT/ios" 2>&1 | tee "$OUT/ios.log"
 fi
 for p in "${pids[@]}"; do wait "$p"; done
-for f in "$OUT"/*.log; do echo "=== $f"; cat "$f"; done
+echo "all players done"

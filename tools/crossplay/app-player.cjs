@@ -114,6 +114,8 @@ function open(room) {
     stream(logcat);
   }
   const rounds = plan(schedule(ids, cycles, { ffaRounds, rejoinAll: opt('rejoin', '') === 'all' }), start, slot, tag);
+  // Never outlive the schedule (a hung browser or simulator call would hold the whole machine's job).
+  setTimeout(() => { log('schedule deadline passed: exiting'); process.exit(0); }, Math.max(60_000, start + rounds.length * slot * 1000 + 120_000 - Date.now())).unref();
   const mine = rounds.flatMap((rd, i) => rd.rooms.filter((m) => m.players.includes(id)).map((m) => ({ i, room: m })));
   log(`${label} (${os}): ${mine.length} rounds, first at ${new Date(mine[0]?.room.t0 ?? 0).toISOString()}`);
   for (const { i, room } of mine) {
@@ -141,6 +143,7 @@ function open(room) {
     if (os === 'android') run('adb', ['shell', 'am', 'force-stop', PKG]);
     else if (os === 'desktop') { desk?.kill('SIGKILL'); desk = null; } else { iosConsole?.kill('SIGKILL'); iosConsole = null; run('xcrun', ['simctl', 'terminate', udid, PKG]); }
     fs.writeFileSync(file, JSON.stringify(r));
+    if (!r.startedAt || (r.reloadAt && !r.rejoinedAt)) log(`${room.id}: last ${r.lastMode}/${r.lastLobby} ${JSON.stringify(r.messages.slice(-3))} errors ${JSON.stringify(r.errors.slice(0, 3))} samples after open/reload: ${JSON.stringify(r.samples.filter((x) => !r.reloadAt || x.t * 1000 + r.t0 > r.reloadAt).slice(0, 8).map((x) => [x.t, x.mode, x.lobby, x.peers]))}`);
     log(`${room.id}: joined ${r.joinedAt ? `${((r.joinedAt - r.openedAt) / 1000).toFixed(1)} s` : 'NO'}, started ${r.startedAt ? 'yes' : 'NO'}, frames ${r.final?.frame ?? '-'}, desync ${r.final?.desyncFrame ?? 'none'}, resyncs ${r.final?.resyncs ?? 0}, drops ${r.final?.drops ?? 0}, fps ${r.samples.filter((s) => s.mode === 'online' && s.fps).map((s) => s.fps).slice(-3).join('/')}${r.reloadAt ? `, rejoined ${r.rejoinedAt ? `in ${((r.rejoinedAt - r.reloadAt) / 1000).toFixed(1)} s` : 'NO'}` : ''}`);
   }
   logcat?.kill();

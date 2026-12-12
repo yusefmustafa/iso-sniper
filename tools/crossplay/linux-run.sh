@@ -21,12 +21,12 @@ adb shell settings put secure immersive_mode_confirmations confirmed || true
 has android && adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 pids=()
-has chrome && { node tools/crossplay/web-player.cjs --id chrome --label "Chrome" --browser chromium "${common[@]}" "${web[@]}" --out "$OUT/chrome" > "$OUT/chrome.log" 2>&1 & pids+=($!); }
-has firefox && { xvfb-run -a node tools/crossplay/web-player.cjs --id firefox --label "Firefox" --browser firefox --headed 1 "${common[@]}" "${web[@]}" --out "$OUT/firefox" > "$OUT/firefox.log" 2>&1 & pids+=($!); }
-has pixel && { node tools/crossplay/web-player.cjs --id pixel --label "Android web" --browser chromium --device "Pixel 7 landscape" "${common[@]}" "${web[@]}" --out "$OUT/pixel" > "$OUT/pixel.log" 2>&1 & pids+=($!); }
-has steam && { xvfb-run -a node tools/crossplay/app-player.cjs --os desktop --app electron --id steam --label "Steam" "${common[@]}" "${web[@]}" --out "$OUT/steam" > "$OUT/steam.log" 2>&1 & pids+=($!); }
+has chrome && { node tools/crossplay/web-player.cjs --id chrome --label "Chrome" --browser chromium "${common[@]}" "${web[@]}" --out "$OUT/chrome" 2>&1 | tee "$OUT/chrome.log" | sed -u "s/^/[chrome] /" & pids+=($!); }
+has firefox && { xvfb-run -a node tools/crossplay/web-player.cjs --id firefox --label "Firefox" --browser firefox --headed 1 "${common[@]}" "${web[@]}" --out "$OUT/firefox" 2>&1 | tee "$OUT/firefox.log" | sed -u "s/^/[firefox] /" & pids+=($!); }
+has pixel && { node tools/crossplay/web-player.cjs --id pixel --label "Android web" --browser chromium --device "Pixel 7 landscape" "${common[@]}" "${web[@]}" --out "$OUT/pixel" 2>&1 | tee "$OUT/pixel.log" | sed -u "s/^/[pixel] /" & pids+=($!); }
+has steam && { xvfb-run -a node tools/crossplay/app-player.cjs --os desktop --app electron --id steam --label "Steam" "${common[@]}" "${web[@]}" --out "$OUT/steam" 2>&1 | tee "$OUT/steam.log" | sed -u "s/^/[steam] /" & pids+=($!); }
 if has android; then
   node tools/crossplay/app-player.cjs --os android --id android --label "Android app" "${common[@]}" --query "relay=ws://localhost:7777" --out "$OUT/android" 2>&1 | tee "$OUT/android.log"
 fi
 for p in "${pids[@]}"; do wait "$p"; done
-for f in "$OUT"/*.log; do echo "=== $f"; cat "$f"; done
+echo "all players done"
