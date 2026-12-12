@@ -6,11 +6,14 @@
  *
  *   node tools/crossplay/app-player.cjs --os android --id android --label "Android app" --ids ... --start <ms>
  *   node tools/crossplay/app-player.cjs --os ios --udid <sim> --id ios --label "iPhone app" --ids ... --start <ms>
+ *   node tools/crossplay/app-player.cjs --os desktop --app electron --id steam --label "Steam" --ids ... --start <ms>
  *
  * Android: the app is opened by deep link (snipefight://join/ROOM?query). iOS: a simctl-opened
  * custom link asks "Open in Snipefight?", so the app's start page is pointed at a small ci.html
  * written into the installed app (capacitor.config.json appStartPath = ci.html, set up by the
- * workflow) that forwards to ./?query#ROOM.
+ * workflow) that forwards to ./?query#ROOM. Desktop (the Steam build, desktop/): the app is started
+ * with --join=ROOM --query=... (see docs/desktop.md) and prints the log lines to stdout; --app is
+ * its executable, or "electron" to run desktop/ from source.
  */
 const fs = require('fs');
 const path = require('path');
@@ -35,6 +38,7 @@ const turn = opt('turn', '');
 const level = opt('level', 'normal');
 const udid = opt('udid', 'booted');
 const tag = opt('tag', undefined);
+const appExe = opt('app', 'electron');
 const PKG = 'com.snipefight.app';
 if (!ids.includes(id)) { console.error('need --id that is one of --ids'); process.exit(2); }
 
@@ -53,7 +57,7 @@ function onLine(line) {
   if (!current) return;
   if (m) {
     try { addSample(current, JSON.parse(m[1]), Date.now()); } catch (e) { current.readErrors++; }
-  } else if (/exception|uncaught|TypeError|ReferenceError/i.test(line) && !/SNIPEFIGHT_APPLOG/.test(line) && (os === 'ios' || /Capacitor|chromium|Console/.test(line))) {
+  } else if (/exception|uncaught|TypeError|ReferenceError/i.test(line) && !/SNIPEFIGHT_APPLOG/.test(line) && (os !== 'android' || /Capacitor|chromium|Console/.test(line))) {
     if (current.errors.length < 30) current.errors.push(line.slice(0, 300));
   }
 }
@@ -84,10 +88,22 @@ function iosOpen(q, code) {
   stream(iosConsole);
 }
 
+// ---- Desktop (Steam build)
+let desk = null;
+function deskOpen(query, code) {
+  desk?.kill('SIGKILL');
+  const cmd = appExe === 'electron' ? 'desktop/node_modules/.bin/electron' : appExe;
+  const a = [...(appExe === 'electron' ? ['desktop'] : []), `--join=${code}`, `--query=${query}`, '--windowed', '--width=960', '--height=540', '--allow-multiple', '--no-mdns', `--quit-after=${slot}`];
+  if (process.platform === 'linux') a.push('--no-sandbox');
+  desk = spawn(cmd, a, { env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
+  stream(desk);
+}
+
 function open(room) {
   const { query, room: code } = gameUrl({ base: 'app', room, label, level, draw, turn, extra: `applog${extra ? `&${extra}` : ''}`, me: id });
   current.url = `${os}:${query}#${code}`;
   if (os === 'android') androidOpen(`snipefight://join/${code}?${query}`);
+  else if (os === 'desktop') deskOpen(query, code);
   else iosOpen(query, code);
 }
 
@@ -122,7 +138,8 @@ function open(room) {
     const r = current;
     current = null;
     // The app keeps playing into the next slot otherwise.
-    if (os === 'android') run('adb', ['shell', 'am', 'force-stop', PKG]); else { iosConsole?.kill('SIGKILL'); iosConsole = null; run('xcrun', ['simctl', 'terminate', udid, PKG]); }
+    if (os === 'android') run('adb', ['shell', 'am', 'force-stop', PKG]);
+    else if (os === 'desktop') { desk?.kill('SIGKILL'); desk = null; } else { iosConsole?.kill('SIGKILL'); iosConsole = null; run('xcrun', ['simctl', 'terminate', udid, PKG]); }
     fs.writeFileSync(file, JSON.stringify(r));
     log(`${room.id}: joined ${r.joinedAt ? `${((r.joinedAt - r.openedAt) / 1000).toFixed(1)} s` : 'NO'}, started ${r.startedAt ? 'yes' : 'NO'}, frames ${r.final?.frame ?? '-'}, desync ${r.final?.desyncFrame ?? 'none'}, resyncs ${r.final?.resyncs ?? 0}, drops ${r.final?.drops ?? 0}, fps ${r.samples.filter((s) => s.mode === 'online' && s.fps).map((s) => s.fps).slice(-3).join('/')}${r.reloadAt ? `, rejoined ${r.rejoinedAt ? `in ${((r.rejoinedAt - r.reloadAt) / 1000).toFixed(1)} s` : 'NO'}` : ''}`);
   }

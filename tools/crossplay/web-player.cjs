@@ -10,6 +10,7 @@
  * --query    extra URL params for the game (e.g. relay=ws://localhost:7777 for a local test)
  * --turn     TURN credentials URL (?turn=), empty = the game's default
  * --draw 0   don't draw the game (the bot plays blind; for slow machines)
+ * --headed 1 run the browser in a window (Linux CI: under xvfb-run)
  * --out      folder for round-*.json (default crossplay-out/<id>)
  * Writes one JSON file per round it plays; see report.cjs for the fields.
  */
@@ -37,6 +38,7 @@ const extra = opt('query', '');
 const turn = opt('turn', '');
 const level = opt('level', 'normal');
 const tag = opt('tag', undefined);
+const headless = opt('headed', '0') !== '1'; // --headed 1: a real window (under xvfb-run on Linux CI: Firefox only gets WebGL there)
 if (!id || !ids.includes(id)) { console.error('need --id that is one of --ids'); process.exit(2); }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
@@ -46,9 +48,10 @@ async function launch() {
   const chromiumArgs = ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--autoplay-policy=no-user-gesture-required',
     // Real local addresses in WebRTC offers (not mDNS .local names): CI machines (and the Android emulator) can't resolve those.
     '--disable-features=WebRtcHideLocalIpsWithMdns'];
-  if (browserName === 'chromium') return pw.chromium.launch({ args: chromiumArgs });
+  if (browserName === 'chromium') return pw.chromium.launch({ headless, args: chromiumArgs });
   if (browserName === 'firefox') {
     return pw.firefox.launch({
+      headless,
       firefoxUserPrefs: {
         'media.autoplay.default': 0, 'dom.min_background_timeout_value': 4, 'dom.timeout.enable_budget_timer_throttling': false,
         'media.peerconnection.ice.obfuscate_host_addresses': false,
@@ -57,7 +60,7 @@ async function launch() {
       },
     });
   }
-  return pw.webkit.launch();
+  return pw.webkit.launch({ headless });
 }
 
 function contextOptions() {

@@ -1,13 +1,14 @@
 name: Cross-platform stress test
 
-# Every platform plays every other one in real online matches over the internet: desktop Chrome,
+# Every platform plays every other one in real online matches: desktop Chrome,
 # Firefox and Safari, phone browsers (Android Chrome, iPhone Safari) and the Android and iOS apps
-# on an emulator / simulator, all as bots built from this commit. A round robin of 1v1s (each
+# on an emulator / simulator, and the desktop (Steam) app, all as bots built from this commit. A round robin of 1v1s (each
 # platform hosts some and joins some), then free-for-alls of six, some players leaving and
 # rejoining mid-match. Every player records its state hashes; the report checks that every
 # platform computed the same game and lists failed joins, drops, rejoins, speed and ping.
 #
-# Two machines, each its own round robin: Linux (Chrome, Firefox, Android web, Android app) and Mac
+# Two machines, each its own round robin: Linux (Chrome, Firefox, Android web, Android app, the
+# desktop Steam app) and Mac
 # (Safari, iPhone web, iPhone app, Chrome, Firefox). Signaling goes through a Nostr relay on each
 # machine and players connect over WebRTC on that machine. Across machines needs a TURN relay
 # (GitHub's machines can't reach each other directly; the first run, 2026-12-12, got 0 of 21
@@ -23,8 +24,8 @@ on:
   workflow_dispatch:
     inputs:
       linux:
-        description: 'Linux platforms (chrome,firefox,pixel,android)'
-        default: 'chrome,firefox,pixel,android'
+        description: 'Linux platforms (chrome,firefox,pixel,android,steam)'
+        default: 'chrome,firefox,pixel,android,steam'
       mac:
         description: 'Mac platforms (safari,iphone,ios,mchrome,mfirefox)'
         default: 'safari,iphone,ios,mchrome,mfirefox'
@@ -50,7 +51,7 @@ permissions:
   contents: read
 
 env:
-  XP_LINUX_IDS: ${{ github.event.inputs.linux || 'chrome,firefox,pixel,android' }}
+  XP_LINUX_IDS: ${{ github.event.inputs.linux || 'chrome,firefox,pixel,android,steam' }}
   XP_MAC_IDS: ${{ github.event.inputs.mac || 'safari,iphone,ios,mchrome,mfirefox' }}
   XP_TAG: x${{ github.run_id }}
   XP_SLOT: ${{ github.event.inputs.slot || '300' }}
@@ -93,10 +94,13 @@ jobs:
       - name: Build the game (one build for the browsers and the app)
         run: |
           npm run build:app:dev
-          npx cap sync android
-          # Test only: the app reaches the relay on this machine over plain ws:// (10.0.2.2:7777).
-          node -e "const f='android/app/src/main/assets/capacitor.config.json';const c=require('./'+f);c.android={...c.android,allowMixedContent:true};require('fs').writeFileSync(f,JSON.stringify(c))"
+          # The test app opens this machine's copy (http://localhost:4173 through adb reverse; plain http and ws:// in this test APK only).
+          CAP_SERVER_URL=http://localhost:4173/ npm run cap:sync -- android
           sed -i 's|<application|<application android:usesCleartextTraffic="true"|' android/app/src/main/AndroidManifest.xml
+      - name: Build the desktop (Steam) app
+        run: |
+          npm run build:desktop:dev
+          (cd desktop && npm ci)
       - name: Build the APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon -q
@@ -151,7 +155,7 @@ jobs:
       - name: Build the game (one build for the browsers and the app)
         run: |
           npm run build:app:dev
-          npx cap sync ios
+          CAP_SERVER_URL=none npx cap sync ios # the iOS test app carries its own copy (dist-app)
       - name: Build for the simulator
         run: |
           set -o pipefail

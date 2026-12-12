@@ -11,10 +11,10 @@ common=(--ids "$XP_IDS" --tag "$TAG" --start "$XP_START" --slot "$XP_SLOT" --cyc
 has() { case ",$XP_IDS," in *",$1,"*) return 0 ;; esac; return 1; }
 
 pids=()
-has safari && { node tools/crossplay/web-player.cjs --id safari --label "Safari" --browser webkit "${common[@]}" --out "$OUT/safari" > "$OUT/safari.log" 2>&1 & pids+=($!); }
+has safari && { node tools/crossplay/web-player.cjs --id safari --label "Safari" --browser webkit "${common[@]}" --draw 0 --out "$OUT/safari" > "$OUT/safari.log" 2>&1 & pids+=($!); }
 has mchrome && { node tools/crossplay/web-player.cjs --id mchrome --label "Chrome Mac" --browser chromium "${common[@]}" --draw 0 --out "$OUT/mchrome" > "$OUT/mchrome.log" 2>&1 & pids+=($!); }
 has mfirefox && { node tools/crossplay/web-player.cjs --id mfirefox --label "Firefox Mac" --browser firefox "${common[@]}" --draw 0 --out "$OUT/mfirefox" > "$OUT/mfirefox.log" 2>&1 & pids+=($!); }
-has iphone && { node tools/crossplay/web-player.cjs --id iphone --label "iPhone web" --browser webkit --device "iPhone 15 landscape" "${common[@]}" --out "$OUT/iphone" > "$OUT/iphone.log" 2>&1 & pids+=($!); }
+has iphone && { node tools/crossplay/web-player.cjs --id iphone --label "iPhone web" --browser webkit --device "iPhone 15 landscape" "${common[@]}" --draw 0 --out "$OUT/iphone" > "$OUT/iphone.log" 2>&1 & pids+=($!); }
 if has ios; then
   # Newest plain iPhone simulator, booted, with the app installed and starting on ci.html
   # (app-player.cjs rewrites that page for every round).
