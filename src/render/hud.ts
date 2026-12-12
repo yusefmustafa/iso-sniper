@@ -317,7 +317,7 @@ export class Hud {
       const pop = el('div', 'pu-pop', t);
       this.pops.push(pop);
       const kp = el('div', 'kill-pop', t); // "+1" over their head on a Blitz kill
-      kp.addEventListener('animationend', (e) => { if (e.animationName.startsWith('kill-pop')) kp.classList.remove('go'); }); // (not the ring's: a pseudo-element's end fires on the tag too)
+      kp.addEventListener('animationend', (e) => { if (e.target === kp && e.animationName.startsWith('kill-pop')) kp.classList.remove('go'); }); // (not the ring's: a pseudo-element's end fires on the tag too)
       this.killPops.push(kp);
       this.streaks.push(new StreakHud(t)); // "Amped Up!" etc. over their head while hot
       // Done once it has played: a tag hidden while you're dead would replay it on respawn.
@@ -1322,7 +1322,9 @@ export class Hud {
       const up = kp.classList.contains('go') ? Number(kp.dataset.n) || 0 : 0;
       kp.dataset.n = String(up + k - before);
       kp.classList.toggle('again', up > 0);
-      kp.textContent = `+${kp.dataset.n}`;
+      const look = reduced() ? 'plus' : settings.killPopLook;
+      kp.dataset.look = look;
+      kp.innerHTML = killPopHtml(look, Number(kp.dataset.n), up);
       kp.classList.toggle('calm', settings.reduceMotion === 'on');
       kp.classList.toggle('above-tag', this.tags[i].classList.contains('hot-tag') || this.pops[i].classList.contains('go'));
       kp.classList.remove('go');
@@ -1530,4 +1532,35 @@ function teamScoreLine(state: GameState, per: number[], label: string, shared = 
   const all = sides(state);
   const value = (t: number) => (shared ? per[state.players.find((p) => sideOf(state, p.id) === t)?.id ?? 0] ?? 0 : sideTotal(state, t, per));
   return `<div class="final">${all.map((t) => `<span style="--c:${teamHex(t)}">${value(t)}</span>`).join('<i>–</i>')}</div><p class="final-label">${escapeHtml(label)}</p>`;
+}
+
+/** Reduce motion (the setting or the system's): kill pops fall back to the plain +1 with a calm fade. */
+const reduced = () => {
+  if (settings.reduceMotion === 'on') return true;
+  try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+};
+
+/**
+ * The kill confirm over a player's head, per F2 'Kill pop look' (yusef 2026-12-12: "+1 is lacking... a sniper
+ * reticle top right of the player... like popular shooters"). All are styled in style.css (.kill-pop[data-look]):
+ * plus: the old slammed +1. reticle: the logo's reticle spins in and locks on beside the head, ticks pulling in,
+ * then the +N stamps next to it. hitmarker: a big red X hitmarker cracks out with the +N. ring: a badge whose
+ * ring lights a segment per kill in the stack (like a shooter's kill banner), the count in the middle.
+ */
+function killPopHtml(look: string, n: number, before: number): string {
+  if (look === 'reticle') {
+    return `<svg class="kp-ret" viewBox="-32 -32 64 64" aria-hidden="true"><circle class="kp-c" r="17"/><g class="kp-ticks"><path d="M0 -29V-11M0 11V29M-29 0H-11M11 0H29"/></g><circle class="kp-dot" r="3.6"/></svg><b>+${n}</b>`;
+  }
+  if (look === 'hitmarker') {
+    return `<svg class="kp-x" viewBox="-32 -32 64 64" aria-hidden="true"><path class="kp-xo" d="M-24 -24L-9 -9M24 -24L9 -9M-24 24L-9 9M24 24L9 9"/><path class="kp-xi" d="M-24 -24L-9 -9M24 -24L9 -9M-24 24L-9 9M24 24L9 9"/></svg><b>+${n}</b>`;
+  }
+  if (look === 'ring') {
+    const SEGS = 5, r = 21, c = 2 * Math.PI * r, gap = 4, len = c / SEGS - gap;
+    const segs = Array.from({ length: SEGS }, (_, k) => {
+      const lit = k < n, fresh = lit && k >= Math.min(before, SEGS) ? ' fresh' : '';
+      return `<circle class="kp-seg${lit ? ' on' : ''}${fresh}" r="${r}" stroke-dasharray="${len.toFixed(2)} ${(c - len).toFixed(2)}" stroke-dashoffset="${(-(k * c) / SEGS - gap / 2).toFixed(2)}"/>`;
+    }).join('');
+    return `<svg class="kp-ring" viewBox="-32 -32 64 64" aria-hidden="true"><circle class="kp-bg" r="16"/><g transform="rotate(-90)">${segs}</g></svg><b>${n}</b>`;
+  }
+  return `+${n}`;
 }
