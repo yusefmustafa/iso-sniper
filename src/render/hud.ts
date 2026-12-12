@@ -17,7 +17,7 @@ import { isUnlocked, killsFor, markUnlocksSeen, totalKills, unseenSkins } from '
 
 const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>';
 import { GUNS, LAUNCH_SKINS, SKINS, skinName } from '../skins';
-import { photoFromFile } from '../profile';
+import { photoFromFile, photosAllowed } from '../profile';
 import { logoSvg } from './logo';
 import { playLogoIntro } from './logoIntro';
 import { sideOf, sides, sideTotal, TEAM_COLOR, TEAM_NAMES, TEAM_PICKS, teamsOn } from '../sim/teams';
@@ -357,9 +357,9 @@ export class Hud {
           <label class="eyebrow" for="name">Your name</label>
           <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
           <div class="kit">${lookButton(color, skin)}
-            <div class="photo-line"><div class="me">${avatar(photo, name || '?', 'big pick', 'data-id="pickphoto" role="button" tabindex="0" title="Add or change your photo (optional)"')}
+            ${photosAllowed() ? `<div class="photo-line"><div class="me">${avatar(photo, name || '?', 'big pick', 'data-id="pickphoto" role="button" tabindex="0" title="Add or change your photo (optional)"')}
             ${photo ? '<button class="unphoto" data-id="removephoto" title="Remove photo" aria-label="Remove photo">✕</button>' : ''}</div>
-            <span class="photo-hint" data-id="pickphoto" role="button" tabindex="0">${photo ? 'Change photo' : 'Add a photo<br><small>optional</small>'}</span></div>
+            <span class="photo-hint" data-id="pickphoto" role="button" tabindex="0">${photo ? 'Change photo' : 'Add a photo<br><small>optional</small>'}</span></div>` : ''}
           </div>
         </div>
       </div>
@@ -370,7 +370,7 @@ export class Hud {
     if (view.kind === 'menu') {
       body = `<p class="tag">Fast-paced arena sniping game.</p>
         ${profileBox(view.name, 'create', view.color, view.skin, view.photo)}
-        <div class="acts">${btn('create', 'Create match', true)}<div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Firing Range')}</div></div>
+        <div class="acts"><div class="row1">${btn('create', 'Create match', true)}${btn('bots', 'Play vs bots', false)}</div><div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Firing Range')}</div></div>
         ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
         ${modeAllowed('eight') ? `<button data-id="eightpractice" class="linkish pool-practice">New: practice 8-Ball vs a bot</button>` : ''}
         <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
@@ -401,7 +401,7 @@ export class Hud {
           ? `<span class="team-pick" style="--t:${teamHex(t)}"><button class="tp-arrow" data-id="team" data-slot="${step(-1)}" aria-label="Previous team">‹</button><button class="team-chip" data-id="team" data-slot="${step(1)}" title="Next team">${escapeHtml(TEAM_NAMES[t])}</button><button class="tp-arrow" data-id="team" data-slot="${step(1)}" aria-label="Next team">›</button></span>`
           : `<span class="team-pick" style="--t:${teamHex(t)}"><span class="team-chip">${escapeHtml(TEAM_NAMES[t])}</span></span>`) : '';
         const face = i === view.local
-          ? avatar(view.photos[i] ?? null, s.name || view.name, 'pick', 'data-id="pickphoto" role="button" tabindex="0" title="Change your photo"')
+          ? (photosAllowed() ? avatar(view.photos[i] ?? null, s.name || view.name, 'pick', 'data-id="pickphoto" role="button" tabindex="0" title="Change your photo"') : avatar(null, s.name || view.name))
           : avatar(view.photos[i] ?? null, s.bot ? 'Bot' : s.name || '?');
         // A team row is tight: the bot's level makes way for the team chip.
         return `<div class="slot${i === view.local ? ' mine' : ''}${teams ? ' teamed' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${face}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${teams ? '' : level}${chip}${state}${remove}</div>`;
