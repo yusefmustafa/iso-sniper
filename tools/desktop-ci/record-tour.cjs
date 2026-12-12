@@ -129,7 +129,7 @@ function finish(video, audio, out, videoWall) {
     const st = Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=start_time', '-of', 'csv=p=0', video]).toString().trim());
     if (st > 1e9) vStart = st;
   } catch { /* fall back to when ffmpeg was started */ }
-  const vf = 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2';
+  const vf = 'scale=trunc(iw/2)*2:trunc(ih/2)*2';
   const a = [];
   if (audio) {
     const offset = audio.startedAt / 1000 - vStart; // >0: sound started after the picture

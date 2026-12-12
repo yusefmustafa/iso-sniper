@@ -57,12 +57,12 @@ jobs:
         run: |
           npm ci
           npx electron-builder ${{ runner.os == 'Windows' && '--win' || '--mac' }} --dir --publish never
-      - name: 1080p screen
+      - name: 720p screen
         if: runner.os == 'Windows'
         shell: pwsh
         continue-on-error: true
         run: |
-          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Set-DisplayResolution -Width 1280 -Height 720 -Force # no GPU here: 1080p was too slow to play
           Get-CimInstance Win32_VideoController | Select-Object Name, CurrentHorizontalResolution, CurrentVerticalResolution | Format-List
       - uses: FedericoCarboni/setup-ffmpeg@v3
         if: runner.os == 'Windows'
