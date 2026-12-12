@@ -82,10 +82,19 @@ let iosConsole = null;
 function iosOpen(q, code) {
   if (!iosApp) iosApp = run('xcrun', ['simctl', 'get_app_container', udid, PKG, 'app']).trim();
   fs.writeFileSync(path.join(iosApp, 'public', 'ci.html'), `<!doctype html><script>location.replace("./?${q}#${code}")</script>`);
-  iosConsole?.kill('SIGKILL');
-  run('xcrun', ['simctl', 'terminate', udid, PKG]);
+  iosStop();
   iosConsole = spawn('xcrun', ['simctl', 'launch', '--console-pty', udid, PKG]);
   stream(iosConsole);
+}
+
+/** Close the app. `simctl terminate` can hang for minutes on a busy CI Mac, and then the next
+ *  launch never happens (the app sat out whole rounds), so kill the app's process on the host first
+ *  (simulator apps are ordinary Mac processes) and give terminate only a short try after. */
+function iosStop() {
+  iosConsole?.kill('SIGKILL');
+  iosConsole = null;
+  if (iosApp) run('pkill', ['-9', '-f', `${iosApp}/App`], { timeout: 5_000 });
+  run('xcrun', ['simctl', 'terminate', udid, PKG], { timeout: 8_000 });
 }
 
 // ---- Desktop (Steam build)
@@ -141,7 +150,7 @@ function open(room) {
     current = null;
     // The app keeps playing into the next slot otherwise.
     if (os === 'android') run('adb', ['shell', 'am', 'force-stop', PKG]);
-    else if (os === 'desktop') { desk?.kill('SIGKILL'); desk = null; } else { iosConsole?.kill('SIGKILL'); iosConsole = null; run('xcrun', ['simctl', 'terminate', udid, PKG]); }
+    else if (os === 'desktop') { desk?.kill('SIGKILL'); desk = null; } else iosStop();
     fs.writeFileSync(file, JSON.stringify(r));
     if (!r.startedAt || (r.reloadAt && !r.rejoinedAt)) log(`${room.id}: last ${r.lastMode}/${r.lastLobby} ${JSON.stringify(r.messages.slice(-3))} errors ${JSON.stringify(r.errors.slice(0, 3))} samples after open/reload: ${JSON.stringify(r.samples.filter((x) => !r.reloadAt || x.t * 1000 + r.t0 > r.reloadAt).slice(0, 8).map((x) => [x.t, x.mode, x.lobby, x.peers]))}`);
     log(`${room.id}: joined ${r.joinedAt ? `${((r.joinedAt - r.openedAt) / 1000).toFixed(1)} s` : 'NO'}, started ${r.startedAt ? 'yes' : 'NO'}, frames ${r.final?.frame ?? '-'}, desync ${r.final?.desyncFrame ?? 'none'}, resyncs ${r.final?.resyncs ?? 0}, drops ${r.final?.drops ?? 0}, fps ${r.samples.filter((s) => s.mode === 'online' && s.fps).map((s) => s.fps).slice(-3).join('/')}${r.reloadAt ? `, rejoined ${r.rejoinedAt ? `in ${((r.rejoinedAt - r.reloadAt) / 1000).toFixed(1)} s` : 'NO'}` : ''}`);
