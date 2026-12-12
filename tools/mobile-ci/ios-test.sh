@@ -25,6 +25,9 @@ has() { grep -qE "$2" "$1" 2>/dev/null; }
 crashes() { ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i -E '^App[-_.]' || true; }
 
 # ONLY="5 7" runs just those parts (1 and the setup always run).
+# Machine load every 30 s (a run that wedges the Mac shows what was eating it).
+( while sleep 30; do echo "$(date +%H:%M:%S) $(sysctl -n vm.loadavg) free=$(vm_stat | awk '/Pages free/{print $3*16/1024"MB"}') top: $(ps -Ao rss=,comm= | sort -rn | head -4 | awk '{printf "%dMB %s; ", $1/1024, $2}')"; done > "$OUT/load.log" 2>&1 & )
+stamp() { echo "== $(date +%H:%M:%S) $*"; }
 part() { [ -z "${ONLY:-}" ] || [[ " $ONLY " == *" $1 "* ]]; }
 boot_sim
 if [ -x "$HOME/.maestro/bin/maestro" ]; then MAESTRO=1; else MAESTRO=0; echo "No Maestro: touch steps skipped"; fi
@@ -131,6 +134,7 @@ check "No crash reports" test -z "$c"
   echo; echo '```'; grep -h 'SNIPEFIGHT_APPLOG' "$LOG5" "$LOG6" "$LOG7" 2>/dev/null | grep -v 'platform=' | head -20; echo '```'
   echo; echo "Last app status lines (series):"; echo '```'; grep -o 'SNIPEFIGHT_APPLOG platform=.*' "$LOG6" | tail -8; echo '```'
 } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+echo "== machine load"; tail -40 "$OUT/load.log"
 for f in "$OUT"/host-bot-*.log; do [ -e "$f" ] && { echo "== $(basename "$f")"; tail -25 "$f"; }; done
 for f in "$OUT"/ios-console-*.txt; do [ -e "$f" ] && { echo "== $(basename "$f") (app log lines)"; grep -o 'SNIPEFIGHT_APPLOG.*' "$f" | grep -vE 'platform=' | head -10; grep -iE 'error|exception' "$f" | grep -v RENDER | head -15; }; done
 OUT="$OUT" bash tools/mobile-ci/dump-shots.sh

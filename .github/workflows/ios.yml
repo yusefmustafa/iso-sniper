@@ -78,7 +78,7 @@ permissions:
 
 concurrency:
   # Join runs never cancel each other (the stress test starts several); the rest: newest wins.
-  group: ios-${{ github.ref }}-${{ github.event.inputs.task || 'test' }}-${{ github.event.inputs.task == 'join' && github.run_id || '' }}
+  group: ios-${{ github.ref }}-${{ github.event.inputs.task || 'test' }}-${{ github.event.inputs.only }}-${{ github.event.inputs.task == 'join' && github.run_id || '' }}
   cancel-in-progress: true
 
 env:
@@ -129,6 +129,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/ios-sim-setup
       - name: Full simulator test
+        timeout-minutes: 60
         env:
           ONLY: ${{ github.event.inputs.only }}
         run: bash tools/mobile-ci/ios-test.sh
