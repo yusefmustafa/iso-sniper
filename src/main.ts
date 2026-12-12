@@ -59,6 +59,7 @@ import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } f
 import { markTutorialSeen, Tutorial, tutorialSeen, type TutorialWorld } from './tutorial';
 import { envDeathLine } from './killFeed';
 import { desktopQuit, isNativeApp, nativeShare, SITE_URL, startDesktopShell, startNativeShell } from './native';
+import { startAndroidBack } from './nativeBack';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
@@ -1617,6 +1618,14 @@ function padStart() {
   if (menuOpen && kbm.locked) { sandboxFreeing = true; document.exitPointerLock?.(); }
 }
 const menuNav = BOT ? null : new MenuNav({ layer: menuLayer, onStart: padStart });
+// Android back button / gesture (src/nativeBack.ts): like B on a controller; in a match it opens / closes the pause
+// menu; on the front screen it returns false and the app goes to the background. In a room it does nothing (Leave is a button).
+if (!BOT) void startAndroidBack(() => {
+  const layer = menuLayer();
+  if (layer?.back) { layer.back(); return true; }
+  if (mode !== 'lobby') { padStart(); return true; }
+  return lobby.kind !== 'menu';
+});
 /** While a menu is up in a match, a controller drives the menu, not the player. */
 function padInMenu(cmd: Command) {
   if (mode === 'lobby' || !(menuOpen || settingsUi.open) || input.active === kbm || input.active === touch) return;
