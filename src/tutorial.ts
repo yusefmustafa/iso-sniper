@@ -1,6 +1,7 @@
 import { HOT_NAMES } from './sim/hot';
 import type { Command, GameState, PlayerState, PowerupKind, SimEvent } from './sim/types';
 import { POWERUP_FIELD } from './sim/types';
+import { rayToWorld } from './sim/arena';
 import type { ControlScheme } from './render/hud';
 import type { DummyMode } from './render/sandbox';
 import { POWERUP_NAMES } from './render/powerIcons';
@@ -47,6 +48,8 @@ export interface TutorialWorld {
   readonly tiers: readonly [number, number, number];
   /** Replace the power-ups on the floor (none: []). */
   setPickups(list: { kind: PowerupKind; x: number; z: number }[]): void;
+  /** Ricochet help for the bank-shot lesson: a bounce bends onto the dummy when it's roughly right (on) or plays by the normal rule (off). */
+  assistRicochet(on: boolean): void;
 }
 
 type Text = string | Record<ControlScheme, string>;
@@ -71,6 +74,8 @@ interface Step {
   count?(t: { me: PlayerState; mem: Record<string, number> }): string;
   /** Runs every tick of the task, done or not (keeps the lesson's world in order; may raise a card). */
   watch?(t: Tick, tut: Tutorial): void;
+  /** Ricochet bounces bend onto the dummy during this step (TutorialWorld.assistRicochet). */
+  assist?: boolean;
 }
 
 const SECTIONS = ['Controls', 'Get hot', 'Power-ups'];
@@ -92,6 +97,29 @@ const row = (me: PlayerState, d: number, sides: number[]) => {
   const dir = me.x > 4 ? -1 : 1;
   return sides.map((s) => near(mid, dir * d, s));
 };
+
+/** Nothing that stops a shot between a and b. */
+const clear = (w: TutorialWorld, a: { x: number; z: number }, b: { x: number; z: number }) => {
+  const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+  return d < 0.01 || rayToWorld(w.state.arena, a.x, a.z, dx / d, dz / d, d) >= d - 0.3;
+};
+/**
+ * The Ricochet dummy (yusef 2026-12-12: "make the bankshot easier"): beside the side wall nearest you, at a
+ * spot where nothing stands between you and the wall, or between the wall and the dummy, so the bank is open.
+ */
+function bankSpot(w: TutorialWorld, me: PlayerState) {
+  const a = w.state.arena, side = me.z > 0 ? 1 : -1, wallZ = side * (a.depth / 2), dz = side * (a.depth / 2 - 1.8);
+  const dir = me.x > 4 ? -1 : 1;
+  const endX = a.width / 2 - 4; // away from the end walls too, so it's plainly the side wall you bank off
+  for (const d of [7, 8, 6, 9, 5, 10, 11, 4]) for (const s of [dir, -dir]) {
+    const x = me.x + s * d;
+    if (Math.abs(x) > endX) continue;
+    const spot = { x, z: dz };
+    const bounce = { x: (me.x + spot.x) / 2, z: wallZ - side * 0.05 };
+    if (clear(w, me, bounce) && clear(w, bounce, spot) && clear(w, spot, { x: spot.x, z: wallZ - side * 0.05 })) return spot;
+  }
+  return { x: Math.max(-endX, Math.min(endX, ahead(me, 8).x)), z: dz };
+}
 
 const myShot = (t: Tick, aimed?: boolean) => t.events.some((e) => e.type === 'shot' && e.player === t.me.id && e.hit !== null && e.hit !== t.me.id && (aimed === undefined || e.aimed === aimed));
 const killsOf = (w: TutorialWorld) => w.state.stats.kills[0] ?? 0;
@@ -242,18 +270,26 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
           //  - Ricochet: beside the side wall, so there is a wall right there to bank a shot off;
           //  - Tripwire: walking a fixed line across the range (it starts once you hold the wire).
           w.clearTargets();
-          const wall = (me.z > 0 ? 1 : -1) * (w.state.arena.depth / 2 - 1.8);
-          w.addDummy(kind === 'ricochet' ? { x: ahead(me, 8).x, z: wall } : ahead(me, 9), 'still');
+          w.addDummy(kind === 'ricochet' ? bankSpot(w, me) : ahead(me, 9), 'still');
           w.setPickups([]);
         },
         watch: (t) => { only(kind)(t); offer(kind)(t); },
         check: (t) => usesLeft(t.me, kind) > 0 },
       { section: 2, card: true, title: named(kind), text: { kbm: `${WHAT[kind]} ${how.kbm}`, pad: `${WHAT[kind]} ${how.pad}`, touch: `${WHAT[kind]} ${how.touch}` } },
-      { section: 2, title: kind === 'ricochet' ? 'Kill the dummy with a bounce' : 'Kill the dummy', text: how,
+      { section: 2, title: kind === 'ricochet' ? 'Kill the dummy with a bounce' : 'Kill the dummy', text: how, assist: kind === 'ricochet',
         hint: (mem) => (kind === 'ricochet' && mem.direct ? 'Direct hits don\'t count. Bounce it off a wall.' : undefined),
-        enter: (w, mem) => { mem.kills = killsOf(w); mem.had = usesLeft(w.state.players[0], kind); w.setDummyMode(1, kind === 'tripwire' ? 'patrol' : 'still'); },
+        enter: (w, mem) => {
+          // Ricochet: set the dummy up again from where you are now (you walked to the power-up), so the bank is open.
+          if (kind === 'ricochet') { w.clearTargets(); w.addDummy(bankSpot(w, w.state.players[0]), 'still'); }
+          mem.kills = killsOf(w); mem.had = usesLeft(w.state.players[0], kind); w.setDummyMode(1, kind === 'tripwire' ? 'patrol' : 'still');
+        },
         watch: (t) => {
           only(kind)(t);
+          // Ricochet: three bounces without the kill (you moved, or cover got in the way): the dummy moves to an open spot.
+          if (kind === 'ricochet') {
+            if (t.events.some((e) => e.type === 'shot' && e.player === t.me.id && !!e.bounce)) t.mem.tries = (t.mem.tries ?? 0) + 1;
+            if ((t.mem.tries ?? 0) >= 3) { t.mem.tries = 0; t.w.clearTargets(); t.w.addDummy(bankSpot(t.w, t.me), 'still'); t.mem.kills = killsOf(t.w); }
+          }
           const left = usesLeft(t.me, kind);
           if (left < t.mem.had) t.mem.used = 1; // (stays set: a grenade or a wire can land its kill after the last one is spent)
           t.mem.had = left;
@@ -345,6 +381,7 @@ export class Tutorial {
     this.mem = {};
     this.cardT = 0;
     this.prevPress = true;
+    this.w.assistRicochet(!!this.steps[i]?.assist);
     if (i >= this.steps.length) { this.end(true); return; }
     this.steps[i].enter?.(this.w, this.mem);
   }
@@ -429,13 +466,14 @@ export class Tutorial {
 
   private end(done: boolean) {
     this.finished = true;
+    this.w.assistRicochet(false);
     this.w.setPickups([]);
     this.el.remove();
     this.onEnd(done, this.stepId);
   }
 
   /** Remove without calling back (you left the Firing Range another way). */
-  destroy() { this.finished = true; this.el.remove(); }
+  destroy() { this.finished = true; this.w.assistRicochet(false); this.el.remove(); }
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));

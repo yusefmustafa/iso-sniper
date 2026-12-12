@@ -742,38 +742,27 @@ export class Hud {
     const pct = (i: number) => (stats.shots[i] ? `${Math.round((100 * stats.hits[i]) / stats.shots[i])}%` : '–');
     const col = (i: number) => `style="--c:${hex(PLAYER_COLORS[i])}"`;
     const eight = r.state.eight;
-    const rows: [string, (i: number) => string, boolean?][] = eight ? [
-      ['Balls sunk', (i) => String(eight.potted[i] ?? 0), true],
-      ['Shots', (i) => String(stats.shots[i])],
-      ['Fouls', (i) => String(eight.fouls[i] ?? 0)],
+    const num = (label: string, f: (i: number) => number, main = false): Bars => ({ label, v: f, text: (i) => String(f(i)), main });
+    const rows: Bars[] = eight ? [
+      num('Balls sunk', (i) => eight.potted[i] ?? 0, true),
+      num('Shots', (i) => stats.shots[i]),
+      num('Fouls', (i) => eight.fouls[i] ?? 0),
     ] : [
-      ...(pool ? [['Balls sunk', (i: number) => `${r.state.pool!.sunk[i]} / ${r.state.pool!.owned[i]}`], ['Kills', (i: number) => String(stats.kills[i])]] as [string, (i: number) => string][] : []),
-      ['Accuracy', pct, true],
-      ['Shots landed', (i) => `${stats.hits[i]} / ${stats.shots[i]}`],
-      ['Railgun hits', (i) => String(stats.charged[i])],
-      ['Longest hit', (i) => (stats.hits[i] ? `${stats.longest[i].toFixed(1)} m` : '–')],
+      ...(pool ? [{ label: 'Balls sunk', v: (i: number) => r.state.pool!.sunk[i], text: (i: number) => `${r.state.pool!.sunk[i]} / ${r.state.pool!.owned[i]}` }, num('Kills', (i) => stats.kills[i])] : []),
+      { label: 'Accuracy', v: (i) => (stats.shots[i] ? stats.hits[i] / stats.shots[i] : 0), text: pct },
+      { label: 'Shots landed', v: (i) => stats.hits[i], text: (i) => `${stats.hits[i]} / ${stats.shots[i]}` },
+      num('Railgun hits', (i) => stats.charged[i]),
+      { label: 'Longest hit', v: (i) => (stats.hits[i] ? stats.longest[i] : 0), text: (i) => (stats.hits[i] ? `${stats.longest[i].toFixed(1)} m` : '–') },
     ];
-    let table: string;
-    if (n === 2 && !teams) {
-      const row = ([label, f, main]: (typeof rows)[number]) =>
-        `<tr class="${main ? 'main' : ''}"><td ${col(0)}>${f(0)}</td><th>${label}</th><td ${col(1)}>${f(1)}</td></tr>`;
-      table = `<table>
-        <tr class="who"><td ${col(0)}>${escapeHtml(r.names[0])}</td><th></th><td ${col(1)}>${escapeHtml(r.names[1])}</td></tr>
-        ${rows.map(row).join('')}</table>`;
-    } else {
-      // Free-for-all: one column per player, best first.
-      // Teams: grouped by team, the winners first.
-      const side = (i: number) => sideOf(r.state, i);
-      const order = [...score.keys()].sort((a, b) => (teams ? (side(a) === side(winner) ? 0 : 1) - (side(b) === side(winner) ? 0 : 1) || side(a) - side(b) : 0)
-        || score[b] - score[a] || stats.kills[b] - stats.kills[a]);
-      let ffaRows: (typeof rows) = eight ? rows : blitz
-        ? [[pool ? 'Points' : 'Kills', (i) => String(score[i]), true], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)]
-        : [['Rounds won', (i) => String(score[i]), true], ['Eliminations', (i) => String(stats.kills[i])], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)];
-      if (teams) ffaRows = [['Team', (i) => escapeHtml(TEAM_NAMES[side(i)] ?? ''), false], ...(teams && !blitz ? ffaRows.slice(1) : ffaRows)];
-      table = `<table class="ffa">
-        <tr class="who"><th></th>${order.map((i) => `<td ${col(i)}>${escapeHtml(r.names[i])}</td>`).join('')}</tr>
-        ${ffaRows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><th>${label}</th>${order.map((i) => `<td ${col(i)}>${f(i)}</td>`).join('')}</tr>`).join('')}</table>`;
-    }
+    // Free-for-all: best first. Teams: grouped by team, the winners first.
+    const side = (i: number) => sideOf(r.state, i);
+    const duel = n === 2 && !teams;
+    const order = duel ? [0, 1] : [...score.keys()].sort((a, b) => (teams ? (side(a) === side(winner) ? 0 : 1) - (side(b) === side(winner) ? 0 : 1) || side(a) - side(b) : 0)
+      || score[b] - score[a] || stats.kills[b] - stats.kills[a]);
+    const charts: Bars[] = duel || eight ? rows : blitz
+      ? [num(pool ? 'Points' : 'Kills', (i) => score[i], true), ...rows]
+      : [num('Rounds won', (i) => score[i], true), num('Eliminations', (i) => stats.kills[i]), ...rows];
+    const table = barCharts(charts, order, (i) => `${escapeHtml(r.names[i])}${teams ? ` <small>${escapeHtml(TEAM_NAMES[side(i)] ?? '')}</small>` : ''}`);
     // The body scrolls on a short screen (a phone on its side); the buttons stay pinned below it.
     this.results.innerHTML = `<div class="card${n > 2 ? ' wide' : ''}${n > 4 ? ' six' : ''}"><div class="card-body">
       ${r.photos[winner] && !teams ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
@@ -793,7 +782,7 @@ export class Hud {
   private placeExtra(extra = true) {
     // The stats table scrolls sideways on its own when it's wider than the card (six players on a phone): the card
     // never grows past the screen, so nothing ends up out of reach to the left (yusef 2026-12-03).
-    this.results.querySelectorAll<HTMLElement>('.card-body > table').forEach((t) => {
+    this.results.querySelectorAll<HTMLElement>('.card-body > table, .card-body > .stat-bars').forEach((t) => {
       const wrap = document.createElement('div');
       wrap.className = 'stats-scroll';
       t.replaceWith(wrap);
@@ -845,7 +834,19 @@ export class Hud {
     const pips = (i: number) => `<span class="pips">${Array.from({ length: need }, (_, k) => `<i class="${k < sr.wins[i] ? 'on' : ''}"></i>`).join('')}</span>`;
     const order = seriesOrder(sr, n);
     if (teams) order.sort((a, b) => sr.wins[b] - sr.wins[a] || side(a) - side(b) || st.score[b] - st.score[a] || a - b);
-    const rows = order.map((i) => `<tr ${col(i)}><td class="who">${name(i)}${teams ? ` <small>${escapeHtml(TEAM_NAMES[side(i)] ?? '')}</small>` : ''}</td><td>${pips(i)}</td><td>${st.score[i]}</td><td>${s.deaths[i]}</td><td>${pct(i)}</td></tr>`).join('');
+    // Each number sits on a bar in the player's colour, scaled to the column's best (yusef 2026-12-12: bar graphs to compare).
+    const acc = (i: number) => (s.shots[i] ? s.hits[i] / s.shots[i] : 0);
+    const bar = (f: (i: number) => number, text: (i: number) => string) => {
+      const top = Math.max(0, ...order.map(f));
+      return (i: number) => {
+        const w = top > 0 ? (100 * Math.max(0, f(i))) / top : 0;
+        return `<td class="cb"><span><i style="width:${w > 0 ? Math.max(w, 4).toFixed(1) : 0}%"></i><b>${text(i)}</b></span></td>`;
+      };
+    };
+    const kills = bar((i) => st.score[i], (i) => String(st.score[i]));
+    const deaths = bar((i) => s.deaths[i], (i) => String(s.deaths[i]));
+    const accs = bar(acc, pct);
+    const rows = order.map((i) => `<tr ${col(i)}><td class="who">${name(i)}${teams ? ` <small>${escapeHtml(TEAM_NAMES[side(i)] ?? '')}</small>` : ''}</td><td>${pips(i)}</td>${kills(i)}${deaths(i)}${accs(i)}</tr>`).join('');
     const race = n === 2 && !teams ? `<div class="final"><span ${col(0)}>${sr.wins[0]}</span><i>–</i><span ${col(1)}>${sr.wins[1]}</span></div>` : '';
     return `<p class="eyebrow">GAME ${g + 1} · ${escapeHtml(mapName(sr.maps[g]).toUpperCase())} · FIRST TO ${need}</p>
       <h1 ${col(winner)}>${head} GAME ${g + 1}</h1>${race}
@@ -978,35 +979,26 @@ export class Hud {
       return `<li class="${cls}" ${w !== undefined ? col(w) : ''} title="${escapeHtml(mapName(m))}${w !== undefined ? ` · ${who(w)}` : ''}"><span class="n">${k + 1}</span><span class="m">${escapeHtml(mapName(m))}</span>${w !== undefined ? `<span class="w">${who(w)}</span>` : ''}</li>`;
     }).join('')}</ol>`;
     const pct = (i: number) => (t.shots[i] ? `${Math.round((100 * t.hits[i]) / t.shots[i])}%` : '–');
-    type Row = [string, (i: number) => string, boolean?];
     const pips = (i: number) => `<span class="pips">${Array.from({ length: need }, (_, k) => `<i class="${k < sr.wins[i] ? 'on' : ''}"></i>`).join('')}</span>`;
-    const teamRow: Row[] = teams ? [['Team', (i) => escapeHtml(TEAM_NAMES[side(i)] ?? '')]] : [];
-    const rows: Row[] = done ? [
-      ...teamRow,
-      ['Games won', (i) => String(sr.wins[i]), true],
-      ['Kills', (i) => String(t.kills[i])],
-      ['Deaths', (i) => String(t.deaths[i])],
-      ['Accuracy', pct],
-      ['Shots landed', (i) => `${t.hits[i]} / ${t.shots[i]}`],
-      ['Power-ups collected', (i) => String(t.pickups[i])],
-      ['Longest hit', (i) => (t.hits[i] ? `${t.longest[i].toFixed(1)} m` : '–')],
+    // The totals as horizontal bar graphs (yusef 2026-12-12): one chart per stat, a bar per player in their colour,
+    // scaled to the best value, the number at the end. Players keep the same order in every chart.
+    const bars: Bars[] = done ? [
+      // A duel has the big "3 – 2" above: no games-won chart there.
+      ...(n === 2 && !teams ? [] : [{ label: 'Games won', v: (i: number) => sr.wins[i], text: (i: number) => String(sr.wins[i]), max: need, main: true }]),
+      { label: 'Kills', v: (i) => t.kills[i], text: (i) => String(t.kills[i]) },
+      { label: 'Deaths', v: (i) => t.deaths[i], text: (i) => String(t.deaths[i]) },
+      { label: 'Accuracy', v: (i) => (t.shots[i] ? t.hits[i] / t.shots[i] : 0), text: pct },
+      { label: 'Shots landed', v: (i) => t.hits[i], text: (i) => `${t.hits[i]} / ${t.shots[i]}` },
+      { label: 'Power-ups collected', v: (i) => t.pickups[i], text: (i) => String(t.pickups[i]) },
+      { label: 'Longest hit', v: (i) => (t.hits[i] ? t.longest[i] : 0), text: (i) => (t.hits[i] ? `${t.longest[i].toFixed(1)} m` : '–') },
     ] : [
       // Between games only the standings (yusef: stats are for the end of the Blitz).
-      ...teamRow,
-      [`Games won · first to ${need}`, (i) => `${sr.wins[i]} ${pips(i)}`, true],
-      ...(teams ? [['Kills this game', (i: number) => String(score[i])] as Row] : []),
+      { label: `Games won · first to ${need}`, v: (i) => sr.wins[i], text: (i) => String(sr.wins[i]), max: need, main: true },
+      ...(teams ? [{ label: 'Kills this game', v: (i: number) => score[i], text: (i: number) => String(score[i]) }] : []),
     ];
-    let table: string;
-    if (n === 2 && !done && !teams) table = `<div class="race"><span ${col(0)}>${pips(0)}</span><b>FIRST TO ${need}</b><span ${col(1)}>${pips(1)}</span></div>`; // the big score above, and the race to 3
-    else if (n === 2 && !teams) {
-      table = `<table>
-        <tr class="who"><td ${col(0)}>${name(0)}</td><th></th><td ${col(1)}>${name(1)}</td></tr>
-        ${rows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><td ${col(0)}>${f(0)}</td><th>${label}</th><td ${col(1)}>${f(1)}</td></tr>`).join('')}</table>`;
-    } else {
-      table = `<table class="ffa">
-        <tr class="who"><th></th>${order.map((i) => `<td ${col(i)}>${name(i)}</td>`).join('')}</tr>
-        ${rows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><th>${label}</th>${order.map((i) => `<td ${col(i)}>${f(i)}</td>`).join('')}</tr>`).join('')}</table>`;
-    }
+    const table = n === 2 && !done && !teams
+      ? `<div class="race"><span ${col(0)}>${pips(0)}</span><b>FIRST TO ${need}</b><span ${col(1)}>${pips(1)}</span></div>` // the big score above, and the race to 3
+      : barCharts(bars, order, (i) => `${name(i)}${teams ? ` <small>${escapeHtml(TEAM_NAMES[side(i)] ?? '')}</small>` : ''}`);
     let actions: string;
     if (done) {
       actions = `<div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>`;
@@ -1454,6 +1446,25 @@ export function openMapGrid(ids: readonly string[], current: string, onPick: (id
 function mapTile(id: string, cls = '') {
   return id === 'random' ? `<i class="map-tile random ${cls}" aria-hidden="true">?</i>`
     : `<img class="map-tile ${cls}" src="${mapThumb(id)}" alt="" loading="lazy" draggable="false" onerror="this.style.visibility='hidden'" />`;
+}
+
+/** One stat on the results card as a horizontal bar graph: v sizes the bar, text is the number shown at its end. */
+interface Bars { label: string; v: (i: number) => number; text: (i: number) => string; max?: number; main?: boolean }
+/**
+ * The results card's stats as horizontal bar graphs (yusef 2026-12-12: "a bar graph instead of individual numbers to
+ * show comparison easier"): a small chart per stat, a bar per player in their colour, scaled to the best value
+ * (or to max, e.g. the wins needed), the number at the end of the bar. The players are in the same order in every chart.
+ */
+function barCharts(charts: Bars[], order: number[], label: (i: number) => string): string {
+  return `<div class="stat-bars${order.length > 4 ? ' many' : ''}">${charts.map((c) => {
+    const vals = order.map((i) => Math.max(0, c.v(i) || 0));
+    const top = c.max ?? Math.max(...vals);
+    return `<section class="sb${c.main ? ' main' : ''}"><h3>${c.label}</h3>${order.map((i, k) => {
+      const w = top > 0 ? Math.min(100, (100 * vals[k]) / top) : 0;
+      return `<div class="sb-row" style="--c:${hex(PLAYER_COLORS[i])}"><span class="sb-who">${label(i)}</span>`
+        + `<span class="sb-track"><i style="width:${w > 0 ? Math.max(w, 3).toFixed(1) : 0}%"></i></span><b>${c.text(i)}</b></div>`;
+    }).join('')}</section>`;
+  }).join('')}</div>`;
 }
 
 /** Blitz standings: most games won, then most kills, then fewest deaths. */
