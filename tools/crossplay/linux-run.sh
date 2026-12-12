@@ -28,5 +28,10 @@ has steam && { xvfb-run -a node tools/crossplay/app-player.cjs --os desktop --ap
 if has android; then
   node tools/crossplay/app-player.cjs --os android --id android --label "Android app" "${common[@]}" --query "relay=ws://localhost:7777" --out "$OUT/android" 2>&1 | tee "$OUT/android.log"
 fi
-for p in "${pids[@]}"; do wait "$p"; done
+# Wait for the players, but never past the schedule's end (+3 min): a window helper (xvfb-run, Electron)
+# can keep a log pipe open after its player exits, and a plain wait would then hang the job.
+rounds=$(node -e "console.log(require('./tools/crossplay/schedule.cjs').schedule(process.argv[1].split(','), +process.argv[2], { ffaRounds: +process.argv[3] }).length)" "$XP_IDS" "${XP_CYCLES:-1}" "${XP_FFA:-2}")
+end=$(( XP_START / 1000 + rounds * XP_SLOT + 180 ))
+while [ "$(date +%s)" -lt "$end" ] && [ -n "$(jobs -rp)" ]; do sleep 10; done
+kill $(jobs -p) 2>/dev/null; pkill -f electron 2>/dev/null; pkill -x Xvfb 2>/dev/null
 echo "all players done"
