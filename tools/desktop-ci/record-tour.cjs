@@ -109,7 +109,7 @@ function pageSetup() {
 function startGrab(file) {
   const input = WIN ? ['-f', 'gdigrab', '-framerate', String(FPS), '-draw_mouse', '0', '-i', GRAB]
     : ['-f', 'x11grab', '-framerate', String(FPS), '-draw_mouse', '0', '-i', GRAB];
-  const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'warning', '-y', '-thread_queue_size', '512', ...input, '-copyts',
+  const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'warning', '-y', ...input, '-copyts',
     '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', file], { stdio: ['pipe', 'inherit', 'inherit'] });
   const wall = Date.now();
   log('ffmpeg recording', file);
@@ -165,13 +165,14 @@ function finish(video, audio, out, videoWall) {
     }
     mx = x; my = y;
   };
+  let misses = 0;
   const visible = (sel) => page.locator(sel).filter({ visible: true }).first();
   const click = async (sel, { wait = 900, optional = false } = {}) => {
     const el = visible(sel);
     await el.scrollIntoViewIfNeeded({ timeout: optional ? 1500 : 8000 }).catch(() => {});
     await sleep(250);
     const box = await el.boundingBox({ timeout: optional ? 1500 : 8000 }).catch(() => null);
-    if (!box) { log(optional ? 'skip (not shown):' : 'MISSING:', sel); return false; }
+    if (!box) { log(optional ? 'skip (not shown):' : 'MISSING:', sel); await shot(`miss-${++misses}`); return false; }
     await glide(box.x + box.width / 2, box.y + box.height / 2);
     await sleep(150);
     await page.mouse.down(); await sleep(70); await page.mouse.up();
@@ -190,6 +191,22 @@ function finish(video, audio, out, videoWall) {
     tap: async (i, hold = 90) => { await pad.btn(i, true); await sleep(hold); await pad.btn(i, false); await sleep(250); },
   };
   const P = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+  /** Frames per second right now (2 s sample), for the log. */
+  const fps = async (tag) => {
+    const f = await page.evaluate(() => new Promise((r) => { let n = 0; const t0 = performance.now(); const tick = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(tick); else r(n / ((performance.now() - t0) / 1000)); }; requestAnimationFrame(tick); })).catch(() => 0);
+    log(`fps ${tag}: ${f.toFixed(1)}`);
+  };
+  /** Until the menu is usable: CI machines have no GPU, so the dev build shows its hardware-acceleration card first. */
+  const menuReady = async () => {
+    for (let i = 0; i < 90; i++) {
+      const st = await page.evaluate(() => ({ hw: !!document.querySelector('.hwaccel-skip'), menu: !!document.querySelector('[data-id="create"]')?.offsetParent && !document.querySelector('.join')?.closest('[inert]') })).catch(() => ({}));
+      if (st.hw) { await page.evaluate(() => document.querySelector('.hwaccel-skip')?.click()); log('dismissed the hardware-acceleration card'); notes.push('CI machine has no GPU: the dev build showed its hardware-acceleration card (dismissed)'); }
+      else if (st.menu) return true;
+      await sleep(1000);
+    }
+    await shot('menu-not-ready');
+    return false;
+  };
   const iso = (f) => page.evaluate(f).catch(() => null);
   const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}.png`) }).catch(() => {});
   /** Windows: a real key press to the foreground window (native dialogs, Alt+F4). */
@@ -210,10 +227,10 @@ function finish(video, audio, out, videoWall) {
     const grab = startGrab(path.join(OUT, 'tour-raw.mkv'));
     await sleep(1500);
     await cap('Launch: logo intro');
-    // CI machines render without a GPU, so the dev build shows its "turn on hardware acceleration" card: continue.
-    await click('.hwaccel-skip', { optional: true, wait: 300 });
-    await sleep(7000);
-    await page.waitForSelector('[data-id="create"]', { state: 'visible', timeout: 60000 }).catch(() => notes.push('menu never showed'));
+    await sleep(3000);
+    if (!(await menuReady())) notes.push('menu never became usable');
+    await sleep(3000);
+    await fps('menu');
     await cap('Main menu');
     await sleep(2500);
     // Hover the Controls rows (each plays a clip).
@@ -291,6 +308,7 @@ function finish(video, audio, out, videoWall) {
     await cap('Firing Range: mouse + keyboard');
     if (await click('[data-id="practice"]', { wait: 5000 })) {
       await shot('06-firing-range');
+      await fps('firing range');
       // Walk, aim, shoot around the range.
       const walk = async (k, ms) => { await page.keyboard.down(k); await sleep(ms); await page.keyboard.up(k); };
       await walk('d', 700); await walk('w', 600);
@@ -361,7 +379,7 @@ function finish(video, audio, out, videoWall) {
 
     if (WIN) {
       await cap('Closing the window mid-match (Alt+F4)');
-      if (await click('[data-id="bots"]', { wait: 9000 })) {
+      if (await click('[data-id="bots"]', { wait: 9000 }) && (await iso(() => window.__iso.mode)) === 'online') {
         await page.mouse.click(W / 2, H / 2); // the "Leave site?" guard needs a click in the page first
         await sleep(3000);
         osKeys('%{F4}'); await sleep(2500);
@@ -386,8 +404,7 @@ function finish(video, audio, out, videoWall) {
     await page.goto(page.url().replace(/#.*$/, ''), { waitUntil: 'commit' });
     await page.waitForFunction(() => !!window.__rec && !!window.__iso, null, { timeout: 30000 });
     await page.evaluate(() => { try { localStorage.setItem('snipefight:tutorialSeen', '1'); } catch {} });
-    await click('.hwaccel-skip', { optional: true, wait: 300 });
-    await page.waitForSelector('[data-id="bots"]', { state: 'visible', timeout: 60000 });
+    await menuReady();
     await page.evaluate(() => window.__rec.start());
     const grab = startGrab(path.join(OUT, 'game-raw.mkv'));
     await sleep(1500);
@@ -396,6 +413,8 @@ function finish(video, audio, out, videoWall) {
     await page.evaluate(() => { window.__iso.autopilot = true; });
     await sleep(4000);
     await cap('');
+    await sleep(20000);
+    await fps('blitz');
     const t0 = Date.now();
     let lastPhase = '', done = false;
     while (Date.now() - t0 < 16 * 60_000) {

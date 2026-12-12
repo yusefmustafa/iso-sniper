@@ -65,7 +65,7 @@ jobs:
         run: npm install --no-save --no-package-lock playwright@1.63.0
       - name: Record
         env:
-          ONLY: ${{ github.event.inputs.only || '' }}
+          ONLY: ${{ github.event.inputs.only || 'tour' }}
         run: |
           mkdir -p record-out
           desktop/dist/win-unpacked/Snipefight.exe --remote-debugging-port=9222 --allow-multiple --profile=rec --console > record-out/app.log 2>&1 &
@@ -80,6 +80,7 @@ jobs:
           ls -la record-out
           grep -E 'error|exception|\[steam\]|\[desktop\]' record-out/app.log | tail -40 || true
           cat record-out/notes.txt 2>/dev/null || true
-          files=$(ls record-out/*.mp4 record-out/*.png record-out/notes.txt record-out/app.log 2>/dev/null)
-          [ -n "$files" ] && gh release create "recording-${{ github.run_id }}" --draft --target "${{ github.sha }}" \
-            --title "Desktop app recording ${{ github.run_id }} (delete me)" --notes "Screen recordings of the Windows desktop app. Draft; safe to delete." $files
+          shopt -s nullglob
+          files=(record-out/*.mp4 record-out/*.png record-out/notes.txt record-out/app.log)
+          [ ${#files[@]} -gt 0 ] && gh release create "recording-${{ github.run_id }}" --draft --target "${{ github.sha }}" \
+            --title "Desktop app recording ${{ github.run_id }} (delete me)" --notes "Screen recordings of the Windows desktop app. Draft; safe to delete." "${files[@]}"
