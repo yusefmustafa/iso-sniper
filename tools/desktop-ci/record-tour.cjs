@@ -307,16 +307,13 @@ function finish(video, audio, out, videoWall) {
       if (!(await click('.tut-skip', { optional: true, wait: 2500 }))) {
         await click('[data-id="skiptutorial"]', { optional: true, wait: 2000 });
       }
-      // Skipping may land in the Firing Range: leave to the menu.
-      if (!(await visible('[data-id="practice"]').isVisible().catch(() => false))) {
-        await key('Escape'); await sleep(1200);
-        await click('[data-id="leave"]', { optional: true, wait: 2500 });
-      }
+      await sleep(2500);
     }
-    await page.waitForSelector('[data-id="practice"]', { state: 'visible', timeout: 20000 }).catch(() => notes.push('not back at the menu after the tutorial'));
-
+    // Skipping the tutorial carries on into the Firing Range; otherwise open it from the menu.
+    const inRange = (await iso(() => window.__iso.mode)) === 'practice';
     await cap('Firing Range: mouse + keyboard');
-    if (await click('[data-id="practice"]', { wait: 5000 })) {
+    if (inRange || await click('[data-id="practice"]', { wait: 5000 })) {
+      await page.mouse.click(W * 0.6, H * 0.5); await sleep(500); // into the game (the dev panel on the left has the mouse otherwise)
       await shot('06-firing-range');
       await fps('firing range');
       // Walk, aim, shoot around the range.
@@ -351,8 +348,15 @@ function finish(video, audio, out, videoWall) {
       await shot('07-pause');
       await pad.on(false); await sleep(300);
       await page.evaluate(() => document.exitPointerLock?.()).catch(() => {});
-      if (!(await click('[data-id="leave"]', { optional: true, wait: 2500 }))) { await key('Escape'); await sleep(1200); await click('[data-id="leave"]', { wait: 2500 }); }
+      await click('[data-id="leave"]', { optional: true, wait: 2500 });
     }
+    // Back to the menu whatever happened.
+    for (let i = 0; i < 4 && !(await visible('[data-id="create"]').isVisible().catch(() => false)); i++) {
+      await pad.on(true); await pad.tap(P.START); await pad.on(false); await sleep(1500);
+      await page.evaluate(() => document.exitPointerLock?.()).catch(() => {});
+      await click('[data-id="leave"]', { optional: true, wait: 2500 });
+    }
+    if (!(await visible('[data-id="create"]').isVisible().catch(() => false))) notes.push('could not get back to the menu after the Firing Range');
 
     await cap('Create match: room lobby');
     if (await click('[data-id="create"]', { wait: 3500 })) {
