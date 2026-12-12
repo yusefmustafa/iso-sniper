@@ -1316,6 +1316,7 @@ export class Hud {
       kp.classList.toggle('again', up > 0);
       const look = reduced() ? 'plus' : settings.killPopLook;
       kp.dataset.look = look;
+      kp.classList.toggle('side', look !== 'plus');
       kp.innerHTML = killPopHtml(look, Number(kp.dataset.n), up);
       kp.classList.toggle('calm', settings.reduceMotion === 'on');
       kp.classList.toggle('above-tag', this.tags[i].classList.contains('hot-tag') || this.pops[i].classList.contains('go'));
@@ -1554,13 +1555,24 @@ const reduced = () => {
 /**
  * The kill confirm over a player's head, per F2 'Kill pop look' (yusef 2026-12-12: "+1 is lacking... a sniper
  * reticle top right of the player... like popular shooters"). All are styled in style.css (.kill-pop[data-look]):
- * plus: the old slammed +1. reticle: the logo's reticle spins in and locks on beside the head, ticks pulling in,
+ * lock (no number): the ring draws itself, ticks slam in, it beats twice and spins away; snap (no number): a scope
+ * ring collapses onto the head with ghost rings, the crosshair snaps square, a hard blink. Both show a pip per kill
+ * in the stack. plus: the old slammed +1. reticle: the logo's reticle spins in and locks on beside the head, ticks pulling in,
  * then the +N stamps next to it. hitmarker: a big red X hitmarker cracks out with the +N. ring: a badge whose
  * ring lights a segment per kill in the stack (like a shooter's kill banner), the count in the middle.
  */
 function killPopHtml(look: string, n: number, before: number): string {
   if (look === 'reticle') {
     return `<svg class="kp-ret" viewBox="-32 -32 64 64" aria-hidden="true"><circle class="kp-c" r="17"/><g class="kp-ticks"><path d="M0 -29V-11M0 11V29M-29 0H-11M11 0H29"/></g><circle class="kp-dot" r="3.6"/></svg><b>+${n}</b>`;
+  }
+  const pips = () => `<span class="kp-pips">${Array.from({ length: Math.min(n, 9) }, (_, k) => `<i${k >= before ? ' class="fresh"' : ''}></i>`).join('')}</span>`;
+  if (look === 'lock') {
+    return `<span class="kp-mark"><svg class="kp-lock" viewBox="-32 -32 64 64" aria-hidden="true"><circle class="kp-draw" r="16" pathLength="100" transform="rotate(-90)"/>`
+      + `<path class="kp-tk n" d="M0 -29V-11"/><path class="kp-tk s" d="M0 11V29"/><path class="kp-tk e" d="M11 0H29"/><path class="kp-tk w" d="M-29 0H-11"/><circle class="kp-dot" r="3.4"/></svg>${pips()}</span>`;
+  }
+  if (look === 'snap') {
+    return `<span class="kp-mark"><svg class="kp-snap" viewBox="-32 -32 64 64" aria-hidden="true"><circle class="kp-g" r="16"/><circle class="kp-g b" r="16"/><circle class="kp-c" r="16"/>`
+      + `<path class="kp-x" d="M-28 0H-7M7 0H28M0 -28V-7M0 7V28"/><circle class="kp-dot" r="3"/></svg>${pips()}</span>`;
   }
   if (look === 'hitmarker') {
     return `<svg class="kp-x" viewBox="-32 -32 64 64" aria-hidden="true"><path class="kp-xo" d="M-24 -24L-9 -9M24 -24L9 -9M-24 24L-9 9M24 24L9 9"/><path class="kp-xi" d="M-24 -24L-9 -9M24 -24L9 -9M-24 24L-9 9M24 24L9 9"/></svg><b>+${n}</b>`;

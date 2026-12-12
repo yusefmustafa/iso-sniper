@@ -172,16 +172,16 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 }
 /* Kill pop looks (yusef 2026-12-12: "+1 is lacking... sniper reticle top right of the player"), F2 'Kill pop look'.
    Reticle / Hitmarker / Ring sit beside the head, top right; the whole thing holds then drifts up and fades. */
-.kill-pop[data-look='reticle'], .kill-pop[data-look='hitmarker'], .kill-pop[data-look='ring'] { left: calc(50% + calc(18px * var(--hs))); bottom: calc(100% - calc(10px * var(--hs)));
-  transform: none; display: none; align-items: center; gap: calc(2px * var(--hs)); font-size: calc(46px * var(--hs)); }
-.kill-pop[data-look='reticle'].above-tag, .kill-pop[data-look='hitmarker'].above-tag, .kill-pop[data-look='ring'].above-tag { bottom: calc(100% + calc(30px * var(--hs))); }
-.kill-pop[data-look='reticle'].go, .kill-pop[data-look='hitmarker'].go, .kill-pop[data-look='ring'].go { display: flex; animation: kill-pop-hold 1.15s linear forwards; }
-.kill-pop[data-look='reticle']::before, .kill-pop[data-look='hitmarker']::before, .kill-pop[data-look='ring']::before { left: calc(32px * var(--hs)); }
-.kill-pop[data-look] svg { width: calc(64px * var(--hs)); height: calc(64px * var(--hs)); overflow: visible; flex: none;
+.kill-pop.side { left: calc(50% + calc(18px * var(--hs))); bottom: calc(100% - calc(10px * var(--hs)));
+  transform: none; display: none; align-items: center; gap: calc(1px * var(--hs)); font-size: calc(31px * var(--hs)); } /* smaller (yusef 2026-12-12: "a bit too large"; was 46 px + 64 px marks) */
+.kill-pop.side.above-tag { bottom: calc(100% + calc(26px * var(--hs))); }
+.kill-pop.side.go { display: flex; animation: kill-pop-hold 1.15s linear forwards; }
+.kill-pop.side::before { left: calc(21px * var(--hs)); }
+.kill-pop[data-look] svg { width: calc(42px * var(--hs)); height: calc(42px * var(--hs)); overflow: visible; flex: none;
   filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) drop-shadow(0 2px 3px rgba(0,0,0,0.7)); }
 .kill-pop[data-look] b { display: block; font-weight: inherit; }
-.touchscreen .kill-pop[data-look='reticle'], .touchscreen .kill-pop[data-look='hitmarker'], .touchscreen .kill-pop[data-look='ring'] { font-size: 33px; }
-.touchscreen .kill-pop[data-look] svg { width: 46px; height: 46px; }
+.touchscreen .kill-pop.side { font-size: 24px; }
+.touchscreen .kill-pop[data-look] svg { width: 32px; height: 32px; }
 @keyframes kill-pop-hold { 0% { opacity: 1; transform: translateY(0); } 72% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-16px); } }
 /* The number stamps in beside the mark once it has landed. */
 .kill-pop[data-look] b { animation: kp-num 0.32s cubic-bezier(.2,1.4,.4,1) 0.16s both; transform-origin: left center; }
@@ -212,11 +212,46 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .kp-ring .kp-seg.fresh { animation: kp-seg 0.4s ease-out 0.08s both; }
 .kp-ring { animation: kp-ring-in 0.3s cubic-bezier(.2,1.5,.4,1) both; }
 .kill-pop[data-look='ring'] { gap: 0; }
-.kill-pop[data-look='ring'] b { position: absolute; left: 0; width: calc(64px * var(--hs)); text-align: center; font-size: 0.82em; animation-name: kp-ring-num; transform-origin: center; }
-.touchscreen .kill-pop[data-look='ring'] b { width: 46px; }
+.kill-pop[data-look='ring'] b { position: absolute; left: 0; width: calc(42px * var(--hs)); text-align: center; font-size: 0.82em; animation-name: kp-ring-num; transform-origin: center; }
+.touchscreen .kill-pop[data-look='ring'] b { width: 32px; }
 @keyframes kp-ring-in { 0% { opacity: 0; transform: scale(1.9); } 60% { opacity: 1; transform: scale(0.92); } 100% { opacity: 1; transform: none; } }
 @keyframes kp-seg { 0% { stroke: #fff; stroke-width: 9; } 100% { stroke: #ff2a2a; stroke-width: 5; } }
 @keyframes kp-ring-num { 0% { opacity: 0; transform: scale(2.4); } 50% { opacity: 1; transform: scale(0.85); } 100% { opacity: 1; transform: none; } }
+/* No-number looks (yusef 2026-12-12: "more animated... may not need the +1"): the reticle alone carries the kill,
+   a pip per kill in the stack under it (newest pops). */
+.kill-pop.side .kp-mark { position: relative; display: block; flex: none; line-height: 0; }
+.kp-pips { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); display: flex; gap: calc(3px * var(--hs)); margin-top: calc(1px * var(--hs)); }
+.kp-pips i { width: calc(6px * var(--hs)); height: calc(6px * var(--hs)); background: #ff2a2a; transform: rotate(45deg); box-shadow: 0 0 0 calc(1.5px * var(--hs)) #000; }
+.kp-pips i.fresh { animation: kp-pip 0.35s cubic-bezier(.2,1.6,.4,1) 0.28s both; }
+@keyframes kp-pip { 0% { transform: rotate(45deg) scale(0); background: #fff; } 60% { transform: rotate(45deg) scale(1.8); background: #fff; } 100% { transform: rotate(45deg) scale(1); } }
+.kp-lock *, .kp-snap * { fill: none; stroke: #ff2a2a; stroke-linecap: square; }
+.kp-lock .kp-dot, .kp-snap .kp-dot { fill: #ff2a2a; stroke: none; transform-box: fill-box; transform-origin: center; animation: kp-dot 0.24s ease-out 0.24s both; }
+
+/* Lock: the ring draws itself round, the four ticks slam in from outside, the dot pops; it beats twice like a
+   heartbeat, then spins a quarter turn and shrinks away. */
+.kp-lock { animation: kp-lock 1.15s linear both; }
+.kp-lock .kp-draw { stroke-width: 3.4; stroke-dasharray: 100; animation: kp-draw 0.24s cubic-bezier(.4,0,.2,1) both; }
+.kp-lock .kp-tk { stroke-width: 3.4; animation: kp-tk 0.2s cubic-bezier(.2,1.5,.4,1) 0.1s both; }
+.kp-lock .kp-tk.n { --tx: 0px; --ty: -14px; } .kp-lock .kp-tk.s { --tx: 0px; --ty: 14px; } .kp-lock .kp-tk.e { --tx: 14px; --ty: 0px; } .kp-lock .kp-tk.w { --tx: -14px; --ty: 0px; }
+@keyframes kp-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes kp-tk { from { opacity: 0; transform: translate(var(--tx), var(--ty)); } to { opacity: 1; transform: none; } }
+@keyframes kp-lock {
+  0% { transform: scale(1.5) rotate(-90deg); } 20% { transform: scale(1) rotate(0deg); }
+  30% { transform: scale(1.22); } 36% { transform: scale(1); } 44% { transform: scale(1.14); } 50% { transform: scale(1); }
+  74% { transform: scale(1) rotate(0deg); } 100% { transform: scale(0.45) rotate(90deg); }
+}
+
+/* Snap: a wide scope ring collapses onto the head with two ghost rings trailing it (like a scope focusing),
+   the crosshair snaps from 45 degrees square, then a hard red/white blink on the lock. */
+.kp-snap { animation: kp-snap-beat 1.15s steps(1, end) both; }
+.kp-snap .kp-c { stroke-width: 3.2; transform-box: fill-box; transform-origin: center; animation: kp-collapse 0.26s cubic-bezier(.5,0,.3,1.4) both; }
+.kp-snap .kp-g { stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; animation: kp-ghost 0.34s ease-out both; }
+.kp-snap .kp-g.b { animation-delay: 0.05s; }
+.kp-snap .kp-x { stroke-width: 2.6; transform-box: view-box; transform-origin: center; animation: kp-cross 0.22s cubic-bezier(.3,1.6,.5,1) 0.16s both; }
+@keyframes kp-collapse { 0% { transform: scale(3.2); opacity: 0.2; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes kp-ghost { 0% { transform: scale(3.6); opacity: 0.7; } 100% { transform: scale(1.1); opacity: 0; } }
+@keyframes kp-cross { 0% { transform: rotate(45deg) scale(1.6); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes kp-snap-beat { 0%, 26% { filter: none; } 27%, 32% { filter: brightness(2.2) saturate(0.2); } 33%, 38% { filter: none; } 39%, 44% { filter: brightness(2.2) saturate(0.2); } 45%, 100% { filter: none; } }
 @keyframes kill-ring { 0% { opacity: 1; transform: scale(0.4); } 100% { opacity: 0; transform: scale(3.2); border-width: 1px; } }
 @media (prefers-reduced-motion: reduce) { .kill-pop.go, .kill-pop.again.go { animation-name: kill-pop-calm; } .kill-pop.go::before { animation: none; } }
 .kill-pop.calm.go, .kill-pop.calm.again.go { animation-name: kill-pop-calm; }
