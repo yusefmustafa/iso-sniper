@@ -15,7 +15,7 @@
     "build:dev": "tsc --noEmit && VITE_DEV_TOOLS=1 vite build --outDir dist/dev --emptyOutDir",
     "build:app": "tsc --noEmit && VITE_SITE_URL=${VITE_SITE_URL:-https://snipefight.com/} vite build --outDir dist-app --emptyOutDir",
     "build:app:dev": "tsc --noEmit && VITE_DEV_TOOLS=1 VITE_SITE_URL=https://snipefight.com/dev/ vite build --outDir dist-app --emptyOutDir",
-    "cap:sync": "cap sync"
+    "cap:sync": "node tools/app-shell.cjs && cap sync"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.0",

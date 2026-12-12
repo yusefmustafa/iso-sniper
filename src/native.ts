@@ -28,6 +28,11 @@ export function nativePlatform(): string {
  * the relay/analytics Workers live there.
  */
 export const SITE_URL: string = (() => {
+  // The apps normally show the live site itself (capacitor.config.ts server.url): then the page's own address is the
+  // site (snipefight.com, or /dev/ for a dev app). Only a bundled copy (served from localhost) needs the build-time one.
+  if (typeof location !== 'undefined' && location.protocol === 'https:' && location.hostname !== 'localhost') {
+    return new URL('.', location.href).href;
+  }
   const raw = (import.meta.env.VITE_SITE_URL as string | undefined) || 'https://snipefight.com/';
   return raw.endsWith('/') ? raw : `${raw}/`;
 })();

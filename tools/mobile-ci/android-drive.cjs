@@ -1,0 +1,300 @@
+/**
+ * Android app test pass (CI emulator, or any adb device with a debuggable build).
+ *
+ *   node tools/mobile-ci/android-drive.cjs            (env: OUT, ROOM, RELAY, PKG)
+ *
+ * Drives the real app the way a player would: Android input (adb taps, swipes, the back key, home, rotation)
+ * for everything a player touches, and the web view's DevTools socket (Playwright over CDP, debug builds only)
+ * to read what happened inside the game. Steps:
+ *   cold start -> menu, full screen + landscape, rotation lock, back on the front screen (app goes to the
+ *   background, state kept), tutorial with real touch input, back in a match (pause menu), home + return
+ *   (page hidden / audio), then a full online Blitz match against a bot hosting $ROOM (tools/mobile-ci/host-bot.sh).
+ * Results: $OUT/android-results.json + .md (also appended to the GitHub run summary), screenshots $OUT/android-*.png.
+ */
+const { execSync, execFileSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const OUT = process.env.OUT || 'mobile-out';
+const PKG = process.env.PKG || 'com.snipefight.app';
+const ROOM = process.env.ROOM || '';
+const RELAY = process.env.RELAY || 'ws://10.0.2.2:7777';
+const MATCH_MIN = Number(process.env.MATCH_MINUTES || 18);
+fs.mkdirSync(OUT, { recursive: true });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const adb = (args, opts = {}) => {
+  try { return execFileSync('adb', args, { encoding: 'utf8', timeout: 60000, ...opts }); } catch (e) { return String(e.stdout || '') + String(e.stderr || ''); }
+};
+const sh = (cmd) => adb(['shell', cmd]);
+const results = [];
+const t0 = Date.now();
+const stamp = () => `${((Date.now() - t0) / 1000).toFixed(0)}s`;
+function check(name, ok, detail = '') {
+  results.push({ name, ok: !!ok, detail: String(detail) });
+  console.log(`${ok ? 'PASS' : 'FAIL'} [${stamp()}] ${name}${detail ? ` - ${detail}` : ''}`);
+}
+function note(name, detail) { results.push({ name, ok: null, detail: String(detail) }); console.log(`NOTE [${stamp()}] ${name} - ${detail}`); }
+let shotN = 0;
+function shot(name) {
+  const f = path.join(OUT, `android-${String(++shotN).padStart(2, '0')}-${name}.png`);
+  try { fs.writeFileSync(f, execFileSync('adb', ['exec-out', 'screencap', '-p'], { timeout: 30000 })); console.log(`screenshot ${path.basename(f)}`); } catch (e) { console.log(`screenshot ${name} failed: ${e.message}`); }
+}
+const topActivity = () => (sh('dumpsys activity activities').match(/(topResumedActivity|mResumedActivity|ResumedActivity)[^\n]*/) || [''])[0];
+const inFront = () => topActivity().includes(PKG);
+const launch = () => sh(`am start -W -n ${PKG}/.MainActivity`);
+
+// ---------------------------------------------------------------- the web view's DevTools socket
+let browser = null;
+let page = null;
+async function connect(timeoutMs = 60000) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    const pid = sh(`pidof ${PKG}`).trim().split(/\s+/)[0];
+    const socks = sh('cat /proc/net/unix').match(/webview_devtools_remote_\d+/g) || [];
+    const sock = socks.find((s) => pid && s.endsWith(`_${pid}`)) || socks[socks.length - 1];
+    if (sock) {
+      adb(['forward', '--remove-all']);
+      adb(['forward', 'tcp:9333', `localabstract:${sock}`]);
+      try {
+        browser = await chromium.connectOverCDP('http://127.0.0.1:9333', { timeout: 15000 });
+        const pages = browser.contexts().flatMap((c) => c.pages());
+        page = pages.find((p) => !p.url().startsWith('about:')) || pages[0];
+        if (page) { page.on('pageerror', (e) => console.log(`[page exception] ${e.message}`)); return true; }
+      } catch (e) { console.log(`cdp connect: ${e.message}`); }
+    }
+    await sleep(2000);
+  }
+  return false;
+}
+async function refreshPage() {
+  if (!browser) return;
+  const pages = browser.contexts().flatMap((c) => c.pages());
+  page = pages.find((p) => !p.url().startsWith('about:')) || page;
+}
+async function ev(fn, arg) {
+  for (let i = 0; i < 3; i++) {
+    try { return await page.evaluate(fn, arg); } catch (e) {
+      if (/context was destroyed|Target closed|navigat/i.test(e.message)) { await sleep(2000); await refreshPage(); continue; }
+      return { error: e.message };
+    }
+  }
+  return { error: 'page kept navigating' };
+}
+async function waitFor(fn, arg, ms, every = 1000) {
+  const end = Date.now() + ms;
+  let v;
+  while (Date.now() < end) { v = await ev(fn, arg); if (v && !v.error) return v; await sleep(every); }
+  return v && !v.error ? v : null;
+}
+/** Game state summary from window.__iso. */
+const gameInfo = () => {
+  const g = window.__iso;
+  if (!g) return { ready: false };
+  const s = g.state;
+  const me = g.mode === 'online' && g.session ? g.session.local : 0;
+  const p = s?.players?.[me];
+  // Music: the menu / match <audio> elements (render/music.ts; private fields, read for the test).
+  const els = [g.music?.menu?.el, g.music?.match?.el].filter(Boolean);
+  const musicPlaying = els.some((e) => !e.paused);
+  return {
+    ready: true, mode: g.mode, lobby: g.lobby?.kind, phase: s?.phase, players: s?.players?.length ?? 0, me,
+    x: p?.x, z: p?.z, score: s?.score, game: s?.series ? s.series.game : null, wins: s?.series?.wins ?? null,
+    peers: g.mesh?.peers?.().length ?? 0, rtt: g.session?.stats?.rttMs ?? null, desync: g.session?.stats?.desyncFrame ?? null,
+    rollbacks: g.session?.stats?.rollbacks ?? null, hidden: document.hidden, audio: els.length ? (musicPlaying ? 'music playing' : 'music paused') : 'no music yet',
+    pause: (() => { const el = document.querySelector('.hud > .pause'); return !!el && el.style.display !== 'none' && !!el.firstElementChild; })(),
+    loading: !!document.querySelector('.loading-screen.on'),
+    w: innerWidth, h: innerHeight, dpr: devicePixelRatio, url: location.href, marker: window.__droveMarker ?? null,
+  };
+};
+let geo = { w: 1, h: 1, dpr: 1 };
+/** CSS px in the page -> screen px for adb input (the game is full screen, so no offset). */
+const px = (fx, fy) => [Math.round(fx * geo.w * geo.dpr), Math.round(fy * geo.h * geo.dpr)];
+const tap = (fx, fy) => { const [x, y] = px(fx, fy); sh(`input tap ${x} ${y}`); };
+const swipe = (fx1, fy1, fx2, fy2, ms) => { const [a, b] = px(fx1, fy1); const [c, d] = px(fx2, fy2); sh(`input swipe ${a} ${b} ${c} ${d} ${ms}`); };
+const clickSel = (sel) => ev((s) => { const el = document.querySelector(s); if (!el) return { error: `no ${s}` }; el.click(); return true; }, sel);
+/** A real tap on an element's centre (adb input, so it goes through Android's touch pipeline). */
+async function tapSel(sel) {
+  const r = await ev((s) => { const el = document.querySelector(s); if (!el) return null; const b = el.getBoundingClientRect(); return { x: (b.left + b.width / 2) / innerWidth, y: (b.top + b.height / 2) / innerHeight }; }, sel);
+  if (!r || r.error) return false;
+  tap(r.x, r.y);
+  return true;
+}
+
+(async () => {
+  sh('settings put global hide_error_dialogs 1');
+  sh('settings put secure immersive_mode_confirmations confirmed');
+  sh('settings put system accelerometer_rotation 0');
+  sh('settings put system user_rotation 1');
+  const phys = sh('wm size').match(/(\d+)x(\d+)/);
+  note('Device', `${sh('getprop ro.product.model').trim()}, Android ${sh('getprop ro.build.version.release').trim()}, screen ${phys ? phys[0] : '?'}, WebView ${(sh('dumpsys package com.google.android.webview').match(/versionName=(\S+)/) || [])[1] || '?'}`);
+
+  // ------------------------------------------------------------ 1. cold start
+  sh(`am force-stop ${PKG}`);
+  const st = launch();
+  note('Cold start (Android, to first frame)', `${(st.match(/TotalTime: (\d+)/) || [])[1] || '?'} ms`);
+  check('Web view inspectable (debug build)', await connect(90000));
+  if (!page) { finish(); return; }
+  const menu = await waitFor(() => { const i = (window.__iso ? 1 : 0); if (!i) return null; const g = window.__iso; return g.mode === 'lobby' && g.lobby?.kind === 'menu' && !document.querySelector('.loading-screen.on') ? true : null; }, null, 120000);
+  check('Menu reached after cold start', menu, `${stamp()} since test start`);
+  await sleep(4000);
+  shot('menu');
+  let info = await ev(gameInfo);
+  geo = { w: info.w, h: info.h, dpr: info.dpr };
+  note('Page', `${info.url} ${info.w}x${info.h} css px @${info.dpr}x`);
+
+  // ------------------------------------------------------------ 2. full screen, landscape
+  const long = phys ? Math.max(+phys[1], +phys[2]) : 0, short = phys ? Math.min(+phys[1], +phys[2]) : 0;
+  check('Landscape', info.w > info.h, `${info.w}x${info.h}`);
+  const fillW = Math.round(info.w * info.dpr), fillH = Math.round(info.h * info.dpr);
+  check('Full screen: game fills the display (no status / navigation bar)', Math.abs(fillW - long) <= 4 && Math.abs(fillH - short) <= 4, `page ${fillW}x${fillH} px, display ${long}x${short}`);
+  const bars = sh('dumpsys window').match(/(statusBars|navigationBars)[^\n]*visible=(true|false)/g) || [];
+  note('System bars (window manager)', bars.slice(0, 4).join(' | ') || 'n/a');
+
+  // ------------------------------------------------------------ 3. rotation lock
+  await ev(() => { window.__droveMarker = 'm1'; });
+  sh('settings put system user_rotation 0'); // portrait
+  await sleep(4000);
+  info = await ev(gameInfo);
+  check('Stays landscape when the phone is turned upright', info.w > info.h, `${info.w}x${info.h}`);
+  sh('settings put system user_rotation 3'); // the other landscape
+  await sleep(4000);
+  info = await ev(gameInfo);
+  shot('reverse-landscape');
+  check('Turns to the other landscape side without reloading', info.w > info.h && info.marker === 'm1', `${info.w}x${info.h} marker=${info.marker}`);
+  sh('settings put system user_rotation 1');
+  await sleep(3000);
+
+  // ------------------------------------------------------------ 4. back on the front screen
+  sh('input keyevent KEYCODE_BACK');
+  await sleep(3000);
+  check('Back on the front screen sends the app to the background', !inFront(), topActivity().trim());
+  launch();
+  await sleep(4000);
+  await refreshPage();
+  info = await ev(gameInfo);
+  check('Reopening it comes back to the same page (no restart)', inFront() && info.marker === 'm1' && info.mode === 'lobby', `marker=${info.marker} hidden=${info.hidden}`);
+
+  // ------------------------------------------------------------ 5. tutorial with real touch
+  await ev(() => { localStorage.removeItem('snipefight:tutorial'); });
+  const tapped = await tapSel('[data-id="tutorial"]');
+  check('Tutorial button (tap)', tapped);
+  const inTut = await waitFor(() => (window.__iso?.mode && window.__iso.mode !== 'lobby' && !document.querySelector('.loading-screen.on') ? window.__iso.mode : null), null, 90000);
+  check('Tutorial starts', inTut, `mode=${inTut}`);
+  await sleep(5000);
+  shot('tutorial-card');
+  // Tap through the paused cards, then hold the move stick (left side) and drag right.
+  for (let i = 0; i < 3; i++) { tap(0.5, 0.5); await sleep(1500); }
+  shot('tutorial-move-step');
+  const before = await ev(gameInfo);
+  swipe(0.18, 0.65, 0.30, 0.65, 3000);
+  await sleep(1500);
+  swipe(0.18, 0.65, 0.18, 0.45, 3000);
+  await sleep(1500);
+  const after = await ev(gameInfo);
+  const moved = Math.hypot((after.x ?? 0) - (before.x ?? 0), (after.z ?? 0) - (before.z ?? 0));
+  check('Touch move stick moves the player', moved > 0.5, `moved ${moved.toFixed(2)} m`);
+  shot('tutorial-after-move');
+  // A drag on the right half aims / shoots (the SHOOT pad).
+  swipe(0.75, 0.6, 0.82, 0.5, 800);
+  await sleep(2000);
+  shot('tutorial-after-shoot-drag');
+
+  // ------------------------------------------------------------ 6. back in a match = pause menu
+  sh('input keyevent KEYCODE_BACK');
+  await sleep(2000);
+  info = await ev(gameInfo);
+  check('Back in a match opens the pause menu', info.pause && inFront(), `pause=${info.pause}`);
+  shot('pause-menu');
+  sh('input keyevent KEYCODE_BACK');
+  await sleep(2000);
+  info = await ev(gameInfo);
+  check('Back again closes the pause menu', !info.pause && inFront(), `pause=${info.pause}`);
+
+  // ------------------------------------------------------------ 7. home + return
+  const audioBefore = info.audio;
+  sh('input keyevent KEYCODE_HOME');
+  await sleep(5000);
+  info = await ev(gameInfo);
+  check('Home: the page knows it is hidden', info.hidden === true, `hidden=${info.hidden} audio=${info.audio} (was ${audioBefore})`);
+  check('Music stops while the app is in the background', info.audio !== 'music playing', `${info.audio}`);
+  launch();
+  await sleep(5000);
+  await refreshPage();
+  info = await ev(gameInfo);
+  check('Return from home: same match, visible again', info.hidden === false && info.mode !== 'lobby' && info.marker === 'm1', `mode=${info.mode} hidden=${info.hidden} audio=${info.audio}`);
+  shot('after-return');
+  // Leave the tutorial through the pause menu.
+  sh('input keyevent KEYCODE_BACK');
+  await sleep(1500);
+  await tapSel('.hud > .pause [data-id="skiptutorial"]') || await tapSel('.hud > .pause [data-id="leave"]');
+  await sleep(3000);
+  info = await ev(gameInfo);
+  if (info.mode !== 'lobby') { sh('input keyevent KEYCODE_BACK'); await sleep(1500); await tapSel('.hud > .pause [data-id="leave"]'); await sleep(3000); }
+  info = await ev(gameInfo);
+  note('After leaving the tutorial', `mode=${info.mode} lobby=${info.lobby}`);
+
+  // ------------------------------------------------------------ 8. online Blitz match vs a bot
+  if (!ROOM) { note('Online match', 'skipped (no ROOM)'); finish(); return; }
+  sh(`am start -W -a android.intent.action.VIEW -d 'snipefight://join/${ROOM}?applog&attract=off&relay=${RELAY}' ${PKG}`);
+  await sleep(5000);
+  await refreshPage();
+  const invite = await waitFor(() => (window.__iso?.lobby?.kind === 'invite' && document.querySelector('#name') ? true : null), null, 90000);
+  check('Deep link opens the match invite', invite);
+  shot('invite');
+  // Type a name with the on-screen keyboard path (tap the box, adb text), then tap Join.
+  await ev(() => { const i = document.querySelector('#name'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); });
+  await tapSel('#name');
+  await sleep(1500);
+  sh('input text Tester');
+  await sleep(1000);
+  shot('name-keyboard');
+  sh('input keyevent KEYCODE_BACK'); // hide the keyboard (back closes the keyboard first, not the screen)
+  await sleep(1000);
+  info = await ev(gameInfo);
+  check('Back with the keyboard up only closes the keyboard', info.lobby === 'invite' && inFront(), `lobby=${info.lobby}`);
+  await tapSel('button[data-id="join"]');
+  const joined = await waitFor(() => (window.__iso?.mode === 'online' ? true : null), null, 120000, 2000);
+  check('Joined the bot\'s room and the match started (WebRTC)', joined);
+  shot('match-start');
+  // Play: move around and drag-shoot now and then until the series ends.
+  const end = Date.now() + MATCH_MIN * 60000;
+  let last = null, games = new Set(), shots = 0, worstRtt = 0, sawDesync = null;
+  while (Date.now() < end) {
+    info = await ev(gameInfo);
+    if (info && !info.error) {
+      last = info;
+      if (info.game != null) games.add(info.game);
+      if (info.rtt) worstRtt = Math.max(worstRtt, info.rtt);
+      if (info.desync != null) sawDesync = info.desync;
+      if (info.phase === 'matchEnd' || info.mode !== 'online') break;
+    }
+    const a = Math.random() * Math.PI * 2;
+    swipe(0.18, 0.65, 0.18 + Math.cos(a) * 0.08, 0.65 + Math.sin(a) * 0.12, 1500);
+    swipe(0.75, 0.55, 0.75 + (Math.random() - 0.5) * 0.15, 0.55 + (Math.random() - 0.5) * 0.2, 400);
+    if (++shots % 20 === 0) shot(`match-${shots}`);
+    await sleep(500);
+  }
+  check('Full Blitz series reached the results screen', last?.phase === 'matchEnd', `phase=${last?.phase} mode=${last?.mode} score=${JSON.stringify(last?.score)} games played=${games.size}`);
+  check('No desync during the match', sawDesync == null, `desync=${sawDesync} rollbacks=${last?.rollbacks}`);
+  note('Network', `worst rtt ${Math.round(worstRtt)} ms, peers ${last?.peers}`);
+  await sleep(3000);
+  shot('results');
+  finish();
+})().catch((e) => { check('Test script ran to the end', false, e.stack || e.message); finish(); });
+
+function finish() {
+  const crashed = /FATAL EXCEPTION|ANR in com\.snipefight/.test(adb(['logcat', '-d', '-b', 'crash']) + adb(['logcat', '-d', '-s', 'AndroidRuntime:E', 'ActivityManager:E']));
+  check('No app crash / ANR in the device log', !crashed);
+  fs.writeFileSync(path.join(OUT, 'android-results.json'), JSON.stringify(results, null, 2));
+  const md = ['## Android app test pass', '', '| | Check | Detail |', '| --- | --- | --- |',
+    ...results.map((r) => `| ${r.ok === null ? 'ℹ️' : r.ok ? '✅' : '❌'} | ${r.name} | ${r.detail.replace(/\|/g, '/').slice(0, 300)} |`)].join('\n');
+  fs.writeFileSync(path.join(OUT, 'android-results.md'), md);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n\n`);
+  console.log(md);
+  const failed = results.filter((r) => r.ok === false).length;
+  console.log(`${failed} failed`);
+  try { browser?.close(); } catch { /* */ }
+  setTimeout(() => process.exit(0), 500);
+}
