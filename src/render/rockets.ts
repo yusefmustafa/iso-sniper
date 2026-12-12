@@ -285,12 +285,13 @@ function roughDomeMaterial() {
         float h = clamp(p.y, 0.0, 1.0);
         // Tongues: ridged noise stretched up (tall, thin), scrolling upward; 3D so no seams at the pole.
         // Cartoon (yusef 2026-12-12 "a bit more cartoony"): fewer, broader tongues, one clean ridge.
-        vec3 q = p * vec3(3.0, 1.15, 3.0) + vec3(uSeed, -uTime * 2.0, uSeed * 0.5);
+        vec3 q = p * vec3(3.2, 1.2, 3.2) + vec3(uSeed, -uTime * 2.0, uSeed * 0.5);
         float warp = noise(q * 0.5 + 9.1);
         float r = 1.0 - abs(2.0 * noise(q + warp * 1.1) - 1.0);
-        float pk = pow(r, 4.0) * 0.95;
+        float r2 = 1.0 - abs(2.0 * noise(q * 2.1 + 4.0) - 1.0);
+        float pk = pow(r, 4.0) * 0.9 + pow(r2, 5.0) * 0.4; // big tongues + small licks between them
         float amt = pk * uRough * smoothstep(0.08, 0.45, h); // nothing at the floor: the base stays on the radius
-        p += normal * amt * 0.28 + vec3(0.0, 1.0, 0.0) * amt * (0.12 + 0.38 * h);
+        p += normal * amt * 0.28 + vec3(0.0, 1.0, 0.0) * amt * (0.08 + 0.26 * h);
         vH = h; vAmt = amt; vQ = q + warp * 1.2;
         vec4 wp = modelMatrix * vec4(p, 1.0);
         vN = normalize(mat3(modelMatrix) * normal);
@@ -310,16 +311,16 @@ function roughDomeMaterial() {
         float big = noise(sq);
         float facing = abs(dot(normalize(vN), normalize(vV)));
         // Bands nest inside the tongues (hotter low down and in the body, cooler up each tongue).
-        float heat = big * 0.35 + (1.0 - vH) * 0.6 + facing * 0.1 - vAmt * 1.4 - uCool * 0.9 - 0.02;
-        // Tips break off cleanly; everything burns away from the top as it cools.
-        if (vAmt > 0.06 && heat < 0.06) discard;
-        if (uCool > 0.02 && heat + vH * 0.2 < uCool * 0.55) discard;
+        float heat = big * 0.35 + (1.0 - vH) * 0.6 + facing * 0.1 - vAmt * 0.6 - uCool * 0.9 + 0.1;
+        // The tongues are kept whole (yusef 2026-12-12: "not really rougher around the edge": cutting their
+        // tips smoothed the outline); only the cool-down burns away, from the top.
+        if (uCool > 0.02 && heat + vH * 0.2 + vAmt * 1.4 < uCool * 0.55) discard;
         vec3 col = heat > 0.66 ? vec3(1.0, 0.86, 0.32) : heat > 0.46 ? vec3(1.0, 0.56, 0.1) : heat > 0.26 ? vec3(0.96, 0.27, 0.07) : vec3(0.78, 0.1, 0.06);
         float a = heat > 0.46 ? 0.85 : heat > 0.26 ? 0.6 : 0.42;
         // Bold outline on the silhouette and the flame tongues.
         float rim = 1.0 - facing;
         if (rim > 0.82) { col = vec3(0.45, 0.04, 0.04); a = 0.95; }
-        if (vAmt > 0.04) a = max(a, 0.9);
+        a = max(a, smoothstep(0.12, 0.3, vAmt) * 0.9); // only the outer tongues go solid: the body stays see-through
         col = mix(col, vec3(1.0, 0.86, 0.3), uFlash);
         a = max(a, uFlash * 0.8);
         if (!gl_FrontFacing) a *= 0.45;
@@ -590,7 +591,7 @@ export class RocketFx {
         const t = k * rl;
         dome.scale.setScalar(R * (1 - (1 - Math.min(1, t / 0.11)) ** 3) || 0.01);
         rm.uniforms.uTime.value += dt;
-        rm.uniforms.uRough.value = t < 0.25 ? 1.1 * (t / 0.25) : 1.1 - 0.35 * Math.min(1, (t - 0.25) / 0.9);
+        rm.uniforms.uRough.value = t < 0.25 ? 1.2 * (t / 0.25) : 1.2 - 0.3 * Math.min(1, (t - 0.25) / 0.9);
         rm.uniforms.uCool.value = Math.max(0, (t - 0.75) / (rl - 0.75));
         rm.uniforms.uFlash.value = Math.max(0, 1 - t / 0.1) ** 2;
       } });
