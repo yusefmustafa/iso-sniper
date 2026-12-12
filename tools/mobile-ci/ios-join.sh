@@ -27,14 +27,14 @@ LOG="$OUT/ios-console-join.txt"
 launch "$LOG"
 echo "iPhone app in room $ROOM as $NAME ($ROLE) for $MINUTES min: ?$Q"
 end=$(( $(date +%s) + MINUTES * 60 )); n=0; last=0
-tail -F "$LOG" 2>/dev/null | grep --line-buffered -E 'SNIPEFIGHT_APPLOG|rror' &
+tail -F "$LOG" < /dev/null 2>/dev/null | grep --line-buffered -E 'SNIPEFIGHT_APPLOG|rror' &
 TAIL=$!
 while [ "$(date +%s)" -lt "$end" ]; do
   sleep 5
   if [ $(( $(date +%s) - last )) -ge "$SHOT_EVERY" ]; then n=$((n+1)); last=$(date +%s); shot "join-$(printf %03d $n)"; fi
-  xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -q "UIKitApplication:$BUNDLE" || { echo "APP NOT RUNNING (crash?)"; break; }
+  app_running || { echo "APP NOT RUNNING (crash?)"; break; }
 done
-kill $TAIL 2>/dev/null
+kill $TAIL 2>/dev/null; pkill -f "tail -F $LOG" 2>/dev/null
 {
   echo "## iPhone app in room $ROOM ($ROLE, $MINUTES min)"; echo
   echo '```'; grep -o 'SNIPEFIGHT_APPLOG.*' "$LOG" | grep -E 'env|check|update' | head; echo '```'
