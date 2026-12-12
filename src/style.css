@@ -775,7 +775,9 @@ body:has(.map-picker:not([hidden])) .vol-widget { display: none !important; }
 .join .profile .me { position: relative; flex: none; }
 .join .profile .avatar.big { width: 56px; height: 56px; }
 .join .profile .unphoto { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; margin: 0; padding: 0; border-radius: 50%;
-  font-size: 11px; line-height: 1; background: #2a2e37; border: 1px solid rgba(255,255,255,0.25); }
+  font-size: 11px; line-height: 1; background: #111; border: 1px solid rgba(255,255,255,0.35); color: #fff;
+  display: grid; place-items: center; box-sizing: border-box; }
+.join .profile .unphoto:hover { background: var(--red); border-color: var(--red); }
 /* The color button: a dot (plus a label and caret in the room lineup). */
 .join button.color-btn { display: inline-flex; align-items: center; gap: 7px; width: auto; margin: 8px 0 0; padding: 6px 10px 6px 7px;
   border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: 0.02em; color: var(--ink);
@@ -1388,7 +1390,10 @@ body.attract:not(.playing) .attract-bg { display: block; }
   .join button.color-btn.dot { width: 44px; height: 44px; }
   .join .profile .avatar.big { width: 44px; height: 44px; }
   .join .profile .photo-hint { min-height: 44px; display: inline-flex; flex-direction: column; justify-content: center; }
-  .join .profile .unphoto, .join .slot .x, .join .slot .team-chip, .join .lineup .color-btn { position: relative; }
+  /* The photo's remove x stays a small badge pinned to the photo's corner (it's absolutely positioned, so no
+     position: relative and no 44 px min-height here, or it drops below the photo as a tall pill). */
+  .join .profile .unphoto { min-height: 0; }
+  .join .slot .x, .join .slot .team-chip, .join .lineup .color-btn { position: relative; }
   .join .profile .unphoto::after, .join .slot .x::after, .join .slot button.team-chip::after { content: ''; position: absolute; inset: -12px; }
   .join .slot .x { min-height: 32px; min-width: 32px; }
   .join .addbot { min-height: 44px; }
