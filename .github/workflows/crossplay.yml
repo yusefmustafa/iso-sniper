@@ -166,13 +166,12 @@ jobs:
           test -d "$APP_PATH"
       - name: Browsers
         run: |
-          npm install --no-save --no-package-lock playwright@1.55.0
+          npm install --no-save --no-package-lock playwright@1.55.0 node-turn@0.0.6 # one install: a second --no-save install removes the first
           npx playwright install webkit chromium firefox
       - name: Serve the build, start the relay
         run: |
           mkdir -p "$OUT"
           node tools/nostr-relay.cjs > "$OUT/relay.txt" 2>&1 &
-          npm install --no-save --no-package-lock node-turn@0.0.6
           node tools/crossplay/local-turn.cjs > "$OUT/turn.txt" 2>&1 &
           npx vite preview --outDir dist-app --port 4173 --strictPort > "$OUT/web-server.txt" 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:4173/ > /dev/null && exit 0; sleep 1; done; exit 1
