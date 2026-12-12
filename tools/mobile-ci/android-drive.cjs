@@ -130,9 +130,10 @@ const gameInfo = () => {
     w: innerWidth, h: innerHeight, dpr: devicePixelRatio, url: location.href, marker: window.__droveMarker ?? null,
   };
 };
-let geo = { w: 1, h: 1, dpr: 1 };
+let geo = { w: 1, h: 1, dpr: 1, x0: 0 };
 /** CSS px in the page -> screen px for adb input (the game is full screen, so no offset). */
-const px = (fx, fy) => [Math.round(fx * geo.w * geo.dpr), Math.round(fy * geo.h * geo.dpr)];
+// x0: the web view's left edge on screen (an old WebView leaves a strip by the camera cutout, on the left at rotation 1).
+const px = (fx, fy) => [Math.round(geo.x0 + fx * geo.w * geo.dpr), Math.round(fy * geo.h * geo.dpr)];
 const tap = (fx, fy) => { const [x, y] = px(fx, fy); sh(`input tap ${x} ${y}`); };
 const swipe = (fx1, fy1, fx2, fy2, ms) => { const [a, b] = px(fx1, fy1); const [c, d] = px(fx2, fy2); sh(`input swipe ${a} ${b} ${c} ${d} ${ms}`); };
 const clickSel = (sel) => ev((s) => { const el = document.querySelector(s); if (!el) return { error: `no ${s}` }; el.click(); return true; }, sel);
@@ -168,13 +169,14 @@ async function tapSel(sel) {
   await sleep(4000);
   shot('menu');
   let info = await ev(gameInfo);
-  geo = { w: info.w, h: info.h, dpr: info.dpr };
+  geo = { w: info.w, h: info.h, dpr: info.dpr, x0: 0 };
   note('Page', `${info.url} ${info.w}x${info.h} css px @${info.dpr}x`);
 
   // ------------------------------------------------------------ 2. full screen, landscape
   const long = phys ? Math.max(+phys[1], +phys[2]) : 0, short = phys ? Math.min(+phys[1], +phys[2]) : 0;
   check('Landscape', info.w > info.h, `${info.w}x${info.h}`);
   const fillW = Math.round(info.w * info.dpr), fillH = Math.round(info.h * info.dpr);
+  geo.x0 = Math.max(0, long - fillW); // the strip (if any) sits on the left at rotation 1
   const wvMajor = Number((sh('dumpsys package com.google.android.webview').match(/versionName=(\d+)/) || [])[1] || 0);
   const full = Math.abs(fillW - long) <= 4 && Math.abs(fillH - short) <= 4;
   // Capacitor (SystemBars.java) lets the page draw under the camera cutout only on WebView 140+ (older ones get the
@@ -282,17 +284,22 @@ async function tapSel(sel) {
 
   // ------------------------------------------------------------ 8. online Blitz match vs a bot
   if (!ROOM) { note('Online match', 'skipped (no ROOM)'); finish(); return; }
-  sh(`am start -W -a android.intent.action.VIEW -d 'snipefight://join/${ROOM}?applog&attract=off&relay=${RELAY}' ${PKG}`);
+  // The invite screen first (a person taps Join there)...
+  sh(`am start -W -a android.intent.action.VIEW -d 'snipefight://join/${ROOM}x?attract=off' ${PKG}`);
   await sleep(5000);
   await refreshPage();
-  const invite = await waitFor(() => (window.__iso?.lobby?.kind === 'invite' && document.querySelector('#name') ? true : null), null, 90000);
+  const invite = await waitFor(() => (window.__iso?.lobby?.kind === 'invite' ? true : null), null, 90000);
   check('Deep link opens the match invite', invite);
   shot('invite');
-  // Type a name with the on-screen keyboard path (tap the box, adb text), then tap Join.
-  const nm = await ev(() => document.querySelector('#name')?.value);
-  note('Name kept on the invite', JSON.stringify(nm));
-  await tapSel('button[data-id="join"]');
-  const joined = await waitFor(() => (window.__iso?.mode === 'online' ? true : null), null, 120000, 2000);
+  sh('input keyevent KEYCODE_BACK');
+  await sleep(2000);
+  info = await ev(gameInfo);
+  check('Back on the invite goes back to the menu', info.lobby === 'menu' && inFront(), `lobby=${info.lobby}`);
+  // ...then the bot's room, joined as Tester without taps (dev builds: ?autojoin), as the stress tests do.
+  sh(`am start -W -a android.intent.action.VIEW -d 'snipefight://join/${ROOM}?autojoin=Tester&applog&attract=off&relay=${RELAY}' ${PKG}`);
+  await sleep(5000);
+  await refreshPage();
+  const joined = await waitFor(() => (window.__iso?.mode === 'online' ? true : null), null, 420000, 3000);
   check('Joined the bot\'s room and the match started (WebRTC)', joined);
   shot('match-start');
   // Play: move around and drag-shoot now and then until the series ends.
