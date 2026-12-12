@@ -8,6 +8,8 @@
  * inside the app, as a separate chunk the website never downloads.
  */
 
+import { DEV_TOOLS } from './devTools';
+
 type CapacitorGlobal = { isNativePlatform?: () => boolean; getPlatform?: () => string };
 
 /** True inside the iOS or Android app. */
@@ -107,14 +109,67 @@ let started = false;
 export async function startNativeShell(): Promise<void> {
   if (started || !isNativeApp()) return;
   started = true;
+  if (await switchToNewerSite()) return;
   document.body.classList.add('native-app', `native-${nativePlatform()}`);
   // (The native side hides the status and navigation bars and keeps the screen awake.)
   const [{ App }, { SplashScreen }] = await Promise.all([import('@capacitor/app'), import('@capacitor/splash-screen')]);
   void SplashScreen.hide().catch(() => {});
   void App.addListener('appUrlOpen', (e) => openAppLink(e.url));
+  // Home button / app switcher / lock: the page also gets visibilitychange (music, controls and the
+  // match's 'away' note hang off that). Coming back, iOS leaves Web Audio suspended or "interrupted"
+  // until something resumes it: the resume hooks do that without waiting for a tap.
+  void App.addListener('pause', () => { if (appLog) console.log('SNIPEFIGHT_APPLOG app pause'); });
+  void App.addListener('resume', () => {
+    if (appLog) console.log('SNIPEFIGHT_APPLOG app resume');
+    for (const fn of resumeHooks) { try { fn(); } catch { /* keep going */ } }
+  });
   const launch = await App.getLaunchUrl().catch(() => undefined);
   if (launch?.url) openAppLink(launch.url);
-  if (new URLSearchParams(location.search).has('applog')) startAppLog();
+  if (appLog) startAppLog();
+}
+
+const appLog = typeof location !== 'undefined' && new URLSearchParams(location.search).has('applog');
+const resumeHooks: (() => void)[] = [];
+
+/** Runs `fn` each time the app comes back from the background (iOS and Android apps only). */
+export function onAppResume(fn: () => void) { resumeHooks.push(fn); }
+
+/**
+ * The iPhone app ships a copy of the game (served from the app itself). On launch it asks the
+ * live site which build it runs (version.json, written by every build, see vite.config.ts); if
+ * that is a newer build, the app switches to the live site so it always plays the same version
+ * as everyone on the web. Offline, slow (over 2.5 s) or any error: the copy in the app plays.
+ * The live page has the native bridge too (capacitor.config.ts server.allowNavigation).
+ * `?updatesite=URL` (dev builds, CI) checks another site instead.
+ */
+export async function switchToNewerSite(): Promise<boolean> {
+  // Only the copy in the app checks (capacitor://localhost, or https://localhost on Android); a real site, or a test server with a port, never does.
+  if (!(location.protocol === 'capacitor:' || (location.hostname === 'localhost' && !location.port && location.protocol === 'https:'))) return false;
+  const q = new URLSearchParams(location.search);
+  if (q.has('noupdate')) return false;
+  const site = (DEV_TOOLS && q.get('updatesite')) || SITE_URL;
+  const why: string[] = [];
+  const live = await liveVersion(site, why);
+  const mine = Number(import.meta.env.VITE_BUILT || 0);
+  const go = !!live && live.build !== import.meta.env.VITE_BUILD_ID && live.built > mine;
+  if (q.has('applog')) console.log(`SNIPEFIGHT_APPLOG update site=${site} live=${live ? `${live.build} protocol ${live.protocol}` : `unreachable (${why.join(' ') || '?'})`} mine=${import.meta.env.VITE_BUILD_ID} -> ${go ? 'switching to the live site' : 'staying on the copy in the app'}`);
+  if (!go) return false;
+  q.delete('updatesite');
+  const query = q.toString();
+  location.replace(`${site}${query ? `?${query.replace(/=(?=&|$)/g, '')}` : ''}${location.hash}`);
+  return true;
+}
+
+async function liveVersion(site: string, why: string[] = []): Promise<{ protocol: number; build: string; built: number } | null> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 2500);
+  try {
+    const res = await fetch(`${site}version.json?t=${Date.now()}`, { cache: 'no-store', signal: ctl.signal });
+    if (!res.ok) { why.push(`HTTP ${res.status}`); return null; }
+    const v = await res.json() as { protocol?: unknown; build?: unknown; built?: unknown };
+    if (typeof v.build === 'string' && typeof v.built === 'number') return { protocol: Number(v.protocol), build: v.build, built: v.built };
+    why.push('bad version.json'); return null;
+  } catch (e) { why.push(String(e)); return null; } finally { clearTimeout(timer); }
 }
 
 /** The native share sheet (the web view's own navigator.share is missing on Android). */
@@ -150,15 +205,22 @@ function startAppLog() {
   setInterval(() => {
     const now = performance.now();
     const fps = (frames * 1000) / (now - last);
-    const g = (window as unknown as { __iso?: { mode?: string; lobby?: { kind?: string }; session?: { stats: { rttMs: number; rollbacks: number; desyncFrame: number | null } } | null; mesh?: { peers(): unknown[] } | null } }).__iso;
+    const g = (window as unknown as { __iso?: AppLogView }).__iso;
     const s = g?.session?.stats;
+    const st = g?.state;
+    const sr = st?.series;
     const parts = [
       `SNIPEFIGHT_APPLOG platform=${nativePlatform()}`,
       `mode=${g?.mode ?? '?'}`, `lobby=${g?.lobby?.kind ?? '?'}`,
       `fps=${fps.toFixed(1)}`, `worstFrameMs=${worst.toFixed(0)}`,
       `peers=${g?.mesh?.peers().length ?? 0}`,
     ];
+    parts.push(`hidden=${document.hidden}`, `audio=${g?.sfx?.context?.state ?? 'locked'}`);
     if (s) parts.push(`rttMs=${Math.round(s.rttMs)}`, `rollbacks=${s.rollbacks}`, `desync=${s.desyncFrame ?? 'none'}`);
+    if (st && g?.mode !== 'lobby') {
+      parts.push(`phase=${st.phase}`, `map=${st.arena?.map ?? '?'}`, `kills=${st.stats?.kills.join(',') ?? '?'}`);
+      if (sr) parts.push(`game=${sr.game + 1}`, `wins=${sr.wins.join(',')}`, `seriesDone=${sr.done}`);
+    }
     console.log(parts.join(' '));
     // The cross-platform stress test (tools/crossplay) reads this one: the same numbers its browser
     // players read from the page, plus the state hashes computed since the last line.
@@ -186,6 +248,15 @@ function crossplaySample(fps: number) {
     hashes,
   };
 }
+
+/** What the app log reads from the game's debug handle (window.__iso, main.ts). */
+type AppLogView = {
+  mode?: string; lobby?: { kind?: string };
+  session?: { stats: { rttMs: number; rollbacks: number; desyncFrame: number | null } } | null;
+  mesh?: { peers(): unknown[] } | null;
+  sfx?: { context: AudioContext | null };
+  state?: { phase: string; arena?: { map?: string }; stats?: { kills: number[] }; series?: { game: number; wins: number[]; done: boolean } };
+};
 
 /** `?applog` checks, each reported as one line: the signaling relay answers, and two WebRTC peers
  *  inside this web view can open a data channel to each other (no network involved). */

@@ -58,7 +58,7 @@ import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
 import { markTutorialSeen, Tutorial, tutorialSeen, type TutorialWorld } from './tutorial';
 import { envDeathLine } from './killFeed';
-import { desktopQuit, isNativeApp, nativeShare, SITE_URL, startDesktopShell, startNativeShell } from './native';
+import { desktopQuit, isNativeApp, nativeShare, onAppResume, SITE_URL, startDesktopShell, startNativeShell } from './native';
 import { startAndroidBack } from './nativeBack';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
@@ -198,7 +198,7 @@ const RULES_KEY = 'snipefight:rules3'; // 3: Blitz games 1:15 (2: five games on 
 const hostRules = (r: unknown): MatchRules => { const c = cleanRules(r); return modeAllowed(c.mode) ? c : { ...c, mode: DEFAULT_RULES.mode }; };
 // Every new room starts free for all (yusef 2026-12-02): saved picks never bring Teams back on.
 let myRules: MatchRules = BOT
-  ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || DEFAULT_RULES.minutes, map: params.get('map') ?? undefined, teams: Number(params.get('teams')) || undefined })
+  ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || DEFAULT_RULES.minutes, map: params.get('map') ?? undefined, teams: Number(params.get('teams')) || undefined, wins: Number(params.get('wins')) || undefined })
   : (() => { try { return hostRules({ ...(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES), teams: 0 }); } catch { return { ...DEFAULT_RULES }; } })();
 const saveRules = (r: MatchRules) => { myRules = hostRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
 // The bot tab shares the player's storage too: it plays without a photo.
@@ -623,7 +623,8 @@ function setPlaying(on: boolean) {
  * (on pointerup: browsers count a touch's pointerup, not its pointerdown, as a user gesture).
  */
 function goFullscreen() {
-  if (!TOUCH || BOT || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+  // (Not in the phone apps: they are full screen already, and the iOS web view's element full screen crashes the app.)
+  if (!TOUCH || BOT || isNativeApp() || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
   document.documentElement.requestFullscreen({ navigationUI: 'hide' })
     .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
     .catch(() => { /* not allowed without a tap, or not supported */ });
@@ -2058,12 +2059,21 @@ const AUTOJOIN = DEV_TOOLS && !BOT ? params.get('autojoin') : null;
 if (AUTOJOIN && !nameError(AUTOJOIN) && roomFromHash()) onLobby('join', AUTOJOIN);
 // Inside the iOS / Android app: deep links, native share sheet, splash (nothing on the website).
 void startNativeShell();
+onAppResume(() => { sfx.unlock(); music?.unlock(sfx.context); });
 // Inside the Windows / Mac / Linux (Steam) app: rooms opened from Steam or a second launch, Steam presence.
 startDesktopShell(() => roomId);
 
 // A phone app going to the background stops the page: say so, and the others wait longer before a bot takes over.
 document.addEventListener('visibilitychange', () => {
   if (mesh && mode === 'online') for (const p of mesh.peers()) mesh.sendReliable(p, { t: 'away', on: document.hidden });
+});
+
+// Browser Back, Ctrl+W or a stray reload mid-match asks first (the browser's own "Leave site?" box):
+// leaving drops you from everyone's match at once. Not in a bot tab, and not once the Blitz is over.
+window.addEventListener('beforeunload', (e) => {
+  if (BOT || mode !== 'online' || !mesh || document.querySelector('.results button[data-id="again"]')) return;
+  e.preventDefault();
+  e.returnValue = ''; // older browsers need it set
 });
 
 // Tell the others right away when this tab closes.
@@ -2079,7 +2089,7 @@ requestAnimationFrame(frame);
 
 // Handle for automated smoke tests and debugging in the console.
 (window as unknown as { __iso: unknown }).__iso = {
-  bot: BOT, touch, music, get recorder() { return recorder; }, get input() { return input; }, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
+  bot: BOT, touch, music, sfx, get recorder() { return recorder; }, get input() { return input; }, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
   /** Replay a session's recorded inputs offline and hash the state at `frame` (desync debugging). */
   replayState(frame: number) {
     if (!session?.history) return null;

@@ -678,8 +678,8 @@ const PLAYER_ROWS: { tab: Tab; key: keyof Settings; label: string; hint: string;
   { tab: 'access', key: 'reduceMotion', label: 'Reduce motion', hint: 'No screen shake and no logo intro.' },
 ];
 
-/** Full screen works on desktops and Android; iPhones don't allow it. */
-const canFullscreen = () => typeof document !== 'undefined' && !!document.fullscreenEnabled && !!document.documentElement.requestFullscreen;
+/** Full screen works on desktops and Android browsers; never offered in the phone apps (already full screen). */
+const canFullscreen = () => typeof document !== 'undefined' && !isNativeApp() && !!document.fullscreenEnabled && !!document.documentElement.requestFullscreen;
 
 /**
  * Settings: a dialog over a dark backdrop, with tabs (Audio, Controls, Video, Gameplay, Accessibility, and Dev in the

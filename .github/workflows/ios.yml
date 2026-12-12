@@ -1,0 +1,238 @@
+name: iPhone app
+
+# The iPhone app (Capacitor shell + the game bundled inside; docs/ios-app.md) on GitHub's Macs.
+#
+#   test     (PRs touching the app, pushes to claude/** branches, or by hand) full simulator test with
+#            real taps (tools/ios-touch, an XCUITest driver): menu, tutorial, settings, photo picker, rotation, home button,
+#            an online match vs a bot, a whole Blitz series, the live-site update. PASS/FAIL table
+#            on the run's summary page, screenshots in the job log.
+#   screens  (by hand, task=screens) screenshots on iPhone 17 Pro Max, iPad Pro 13" and the small
+#            iPhone: notch/corner check + App Store screenshot candidates (artifact "store-*").
+#   join     (by hand, task=join) the app sits in a given room for N minutes over the real internet
+#            (public signaling relays): the iOS seat of the cross-platform stress test.
+#   release  (by hand, task=release) Release build for real iPhones. With the App Store Connect
+#            secrets set (docs/ios-app.md) it is signed and uploaded to TestFlight; without them it
+#            only proves the Release build compiles.
+#
+# gh api -X POST repos/yusefmustafa/iso-sniper/actions/workflows/ios.yml/dispatches \
+#   -f ref=dev -f 'inputs[task]=join' -f 'inputs[room]=abcd1234' -f 'inputs[minutes]=15'
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: 'test | screens | join | release'
+        type: choice
+        options: [test, screens, join, release]
+        default: test
+      flavor:
+        description: 'Which web build goes in the app (dev has the test hooks; release is always prod)'
+        type: choice
+        options: [dev, prod]
+        default: dev
+      room:
+        description: 'join: room code (after the # in a match link)'
+        default: ''
+      role:
+        description: 'join: bot (plays itself) | idle (stands as a player) | host (makes the room, starts at players)'
+        default: bot
+      name:
+        description: 'join: player name'
+        default: iPhone
+      minutes:
+        description: 'join: minutes in the room'
+        default: '10'
+      players:
+        description: 'join with role=host: start when this many are in'
+        default: '2'
+      relay:
+        description: 'join: signaling relay(s) ws(s)://, comma separated; empty = the public ones'
+        default: ''
+      only:
+        description: 'test: only these parts, e.g. "touch update" (touch, online, series, update); empty = all'
+        default: ''
+      version:
+        description: 'release: version shown in the App Store (the build number is the run number)'
+        default: '1.0'
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'ios/**'
+      - 'src/native.ts'
+      - 'tools/mobile-ci/ios-*'
+      - 'tools/ios-touch/**'
+      - 'tools/ios/**'
+      - '.github/workflows/ios.yml'
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'ios/**'
+      - 'src/native.ts'
+      - 'tools/mobile-ci/ios-*'
+      - 'tools/ios-touch/**'
+      - 'tools/ios/**'
+      - '.github/workflows/ios.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  # Join runs never cancel each other (the stress test starts several); the rest: newest wins.
+  group: ios-${{ github.ref }}-${{ github.event.inputs.task || 'test' }}-${{ github.event.inputs.only }}-${{ github.event.inputs.task == 'join' && github.run_id || '' }}
+  cancel-in-progress: true
+
+env:
+  FLAVOR: ${{ github.event.inputs.flavor || 'dev' }}
+  OUT: ${{ github.workspace }}/mobile-out
+  APP_PATH: build/ios/Build/Products/Debug-iphonesimulator/App.app
+
+jobs:
+  simulator-build:
+    if: github.event.inputs.task != 'release'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Build the web game into the app
+        run: |
+          if [ "$FLAVOR" = prod ]; then npm run build:app; else npm run build:app:dev; fi
+          CAP_SERVER_URL=none npx cap sync ios
+          plutil -p ios/App/App/capacitor.config.json 2>/dev/null || cat ios/App/App/capacitor.config.json
+      - name: Build for the simulator (no signing)
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error:|warning: .*App/|BUILD (SUCCEEDED|FAILED)' | head -60
+          test -d "$APP_PATH"
+          ditto -c -k --keepParent "$APP_PATH" Snipefight-simulator.app.zip
+          tar czf web-build.tgz dist-app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-build
+          path: |
+            Snipefight-simulator.app.zip
+            web-build.tgz
+          retention-days: 7
+
+  test:
+    needs: simulator-build
+    if: github.event_name != 'workflow_dispatch' || github.event.inputs.task == 'test'
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/ios-sim-setup
+      # One step per part: the run page shows which part a stuck run is in.
+      - name: Boot the simulator, install, start the touch driver
+        timeout-minutes: 15
+        run: bash tools/mobile-ci/ios-test.sh boot
+      - name: Cold start
+        if: "!cancelled()"
+        timeout-minutes: 10
+        run: bash tools/mobile-ci/ios-test.sh cold
+      - name: Menu, tutorial, settings, photo picker, rotation, home button (real taps)
+        if: "!cancelled() && (!github.event.inputs.only || contains(github.event.inputs.only, 'touch'))"
+        timeout-minutes: 15
+        run: bash tools/mobile-ci/ios-test.sh touch
+      - name: Online match vs a bot with real thumbs, home button mid-match
+        if: "!cancelled() && (!github.event.inputs.only || contains(github.event.inputs.only, 'online'))"
+        timeout-minutes: 15
+        run: bash tools/mobile-ci/ios-test.sh online
+      - name: A whole Blitz series vs a bot
+        if: "!cancelled() && (!github.event.inputs.only || contains(github.event.inputs.only, 'series'))"
+        timeout-minutes: 25
+        run: bash tools/mobile-ci/ios-test.sh series
+      - name: Live-site switch
+        if: "!cancelled() && (!github.event.inputs.only || contains(github.event.inputs.only, 'update'))"
+        timeout-minutes: 5
+        run: bash tools/mobile-ci/ios-test.sh update
+      - name: Results
+        if: always()
+        timeout-minutes: 5
+        run: bash tools/mobile-ci/ios-test.sh report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios-test, path: mobile-out, if-no-files-found: ignore, retention-days: 7 }
+
+  screens:
+    needs: simulator-build
+    if: github.event.inputs.task == 'screens'
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ['iPhone 17 Pro Max', 'iPad Pro 13', 'iPhone 16e']
+    env:
+      DEVICE: ${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/ios-sim-setup
+      - run: bash tools/mobile-ci/ios-screens.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'store-${{ strategy.job-index }}', path: mobile-out/store, if-no-files-found: ignore }
+
+  join:
+    needs: simulator-build
+    if: github.event.inputs.task == 'join'
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      ROOM: ${{ github.event.inputs.room }}
+      ROLE: ${{ github.event.inputs.role }}
+      NAME: ${{ github.event.inputs.name }}
+      MINUTES: ${{ github.event.inputs.minutes }}
+      PLAYERS: ${{ github.event.inputs.players }}
+      RELAY: ${{ github.event.inputs.relay }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/ios-sim-setup
+        with: { touch: 'false' }
+      - run: bash tools/mobile-ci/ios-join.sh
+
+  release:
+    if: github.event.inputs.task == 'release'
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      VERSION: ${{ github.event.inputs.version || '1.0' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Build the production game into the app
+        run: |
+          npm run build:app
+          CAP_SERVER_URL=none npx cap sync ios
+      - name: Archive (Release, for real iPhones)
+        run: |
+          set -o pipefail
+          common=(-project ios/App/App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS'
+            -archivePath build/Snipefight.xcarchive MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}")
+          if [ -n "$TEAM_ID" ] && [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_KEY_P8" ]; then
+            mkdir -p ~/private_keys; printf '%s' "$ASC_KEY_P8" > ~/private_keys/AuthKey_$ASC_KEY_ID.p8
+            auth=(-allowProvisioningUpdates -authenticationKeyPath ~/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+            xcodebuild archive "${common[@]}" DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic "${auth[@]}" 2>&1 | grep -E 'error:|warning: .*App/|ARCHIVE (SUCCEEDED|FAILED)|Signing' | head -80
+            /usr/libexec/PlistBuddy -c "Add :teamID string $TEAM_ID" tools/ios/ExportOptions.plist
+            xcodebuild -exportArchive -archivePath build/Snipefight.xcarchive -exportOptionsPlist tools/ios/ExportOptions.plist \
+              -exportPath build/export "${auth[@]}" 2>&1 | tail -30
+            echo "### Uploaded build ${{ github.run_number }} (version $VERSION) to App Store Connect. It shows in TestFlight after Apple processes it (usually 5-30 min)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            xcodebuild archive "${common[@]}" CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E 'error:|warning: .*App/|ARCHIVE (SUCCEEDED|FAILED)' | head -80
+            test -d build/Snipefight.xcarchive
+            echo "### Release build compiles. Not signed or uploaded: the App Store Connect secrets are not set (docs/ios-app.md)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          rm -rf ~/private_keys
