@@ -16,10 +16,49 @@ export function isNativeApp(): boolean {
   return !!cap?.isNativePlatform?.();
 }
 
-/** 'ios', 'android' or 'web'. */
+/** 'ios', 'android', 'desktop' (the Windows/Mac/Linux Steam app) or 'web'. */
 export function nativePlatform(): string {
   const cap = (globalThis as { Capacitor?: CapacitorGlobal }).Capacitor;
+  if (isDesktopApp()) return 'desktop';
   return isNativeApp() ? cap?.getPlatform?.() ?? 'web' : 'web';
+}
+
+/**
+ * The Windows / Mac / Linux app (Electron, desktop/ in the repo, shipped on Steam). It serves this same
+ * build as https://snipefight.com/ from its own files, so links, the relay and analytics need no
+ * special case (isNativeApp() stays false); it only adds a Quit button, Steam presence and rooms
+ * opened from outside (Steam "Join game", a second launch with --join=ROOM, snipefight:// links).
+ */
+type DesktopBridge = {
+  quit(): void;
+  setFullscreen(on?: boolean): void;
+  setRoom(room: string | null): void;
+  onJoin(cb: (room: string) => void): void;
+};
+const desktop = (): DesktopBridge | undefined => (globalThis as { snipefightDesktop?: DesktopBridge }).snipefightDesktop;
+
+/** True inside the desktop (Steam) app. */
+export function isDesktopApp(): boolean {
+  return !!desktop();
+}
+
+/** Closes the desktop app (does nothing on the website). */
+export function desktopQuit() {
+  desktop()?.quit();
+}
+
+/** Inside the desktop app: rooms opened from outside, and telling Steam which room we're in. `room()` = the current room or null. */
+export function startDesktopShell(room: () => string | null) {
+  const d = desktop();
+  if (!d) return;
+  document.body.classList.add('desktop-app');
+  d.onJoin((r) => { if (location.hash !== `#${r}`) location.hash = r; });
+  let last: string | null | undefined;
+  setInterval(() => {
+    const r = room();
+    if (r !== last) d.setRoom((last = r));
+  }, 1000);
+  if (new URLSearchParams(location.search).has('applog')) startAppLog();
 }
 
 /**

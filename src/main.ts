@@ -58,12 +58,13 @@ import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
 import { markTutorialSeen, Tutorial, tutorialSeen, type TutorialWorld } from './tutorial';
 import { envDeathLine } from './killFeed';
-import { isNativeApp, nativeShare, SITE_URL, startNativeShell } from './native';
+import { desktopQuit, isNativeApp, nativeShare, SITE_URL, startDesktopShell, startNativeShell } from './native';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 // Before the renderer, so the note still shows if WebGL can't start at all.
-blockIfSoftwareRendering({ skip: isTouchDevice() || new URLSearchParams(location.search).has('bot'), dev: DEV_TOOLS });
+// (`?autojoin` = an automated test run of an app build, dev builds only: CI machines have no GPU.)
+blockIfSoftwareRendering({ skip: isTouchDevice() || new URLSearchParams(location.search).has('bot') || (DEV_TOOLS && new URLSearchParams(location.search).has('autojoin')), dev: DEV_TOOLS });
 const renderer = new GameRenderer(canvas);
 const kbm = new KeyboardMouse(canvas, renderer.screenToWorld);
 kbm.screenToFloor = renderer.screenToFloor;
@@ -367,6 +368,8 @@ function onLobby(id: string, value?: string) {
     history.replaceState(null, '', `#${r}`);
     joinVia = 'code';
     goOnline(r, false);
+  } else if (id === 'quit') {
+    desktopQuit(); // the Steam / desktop app only (the button isn't there on the website)
   } else if (id === 'settings') {
     settingsUi.show();
   } else if (id === 'stats' && CAREER_STATS) {
@@ -2018,6 +2021,8 @@ const AUTOJOIN = DEV_TOOLS && !BOT ? params.get('autojoin') : null;
 if (AUTOJOIN && !nameError(AUTOJOIN) && roomFromHash()) onLobby('join', AUTOJOIN);
 // Inside the iOS / Android app: deep links, native share sheet, splash (nothing on the website).
 void startNativeShell();
+// Inside the Windows / Mac / Linux (Steam) app: rooms opened from Steam or a second launch, Steam presence.
+startDesktopShell(() => roomId);
 
 // A phone app going to the background stops the page: say so, and the others wait longer before a bot takes over.
 document.addEventListener('visibilitychange', () => {
