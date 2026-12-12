@@ -28,7 +28,7 @@ import { hashState } from './net/snapshot';
 import { connectMesh } from './net/webrtc';
 import { getTurnServers } from './net/turn';
 import { PhotoShare } from './net/photos';
-import { loadPhoto, savePhoto } from './profile';
+import { loadPhoto, photosAllowed, savePhoto } from './profile';
 import { placement, Sfx, type AudioView } from './render/audio';
 import { setIntroAudio } from './render/introAudio';
 import { Vector3 } from 'three';
@@ -45,7 +45,7 @@ import { AttractReel } from './render/attract';
 import { LoadingScreen } from './render/loading';
 import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
-import { cleanSkin, DEFAULT_SKIN, isSkin, loadSkin, saveSkin } from './skins';
+import { cleanSkin, DEFAULT_SKIN, isPickable, loadSkin, saveSkin } from './skins';
 import { isUnlocked, usableSkin } from './unlocks';
 import { GameRenderer, WARM_AGAIN, type WarmStep } from './render/scene';
 import { blockIfSoftwareRendering } from './render/hwaccel';
@@ -58,13 +58,14 @@ import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
 import { markTutorialSeen, Tutorial, tutorialSeen, type TutorialWorld } from './tutorial';
 import { envDeathLine } from './killFeed';
-import { isNativeApp, nativeShare, SITE_URL, startNativeShell } from './native';
+import { desktopQuit, isNativeApp, nativeShare, SITE_URL, startDesktopShell, startNativeShell } from './native';
 import { startAndroidBack } from './nativeBack';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 // Before the renderer, so the note still shows if WebGL can't start at all.
-blockIfSoftwareRendering({ skip: isTouchDevice() || new URLSearchParams(location.search).has('bot'), dev: DEV_TOOLS });
+// (`?autojoin` = an automated test run of an app build, dev builds only: CI machines have no GPU.)
+blockIfSoftwareRendering({ skip: isTouchDevice() || new URLSearchParams(location.search).has('bot') || (DEV_TOOLS && new URLSearchParams(location.search).has('autojoin')), dev: DEV_TOOLS });
 const renderer = new GameRenderer(canvas);
 const kbm = new KeyboardMouse(canvas, renderer.screenToWorld);
 kbm.screenToFloor = renderer.screenToFloor;
@@ -201,7 +202,7 @@ let myRules: MatchRules = BOT
   : (() => { try { return hostRules({ ...(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES), teams: 0 }); } catch { return { ...DEFAULT_RULES }; } })();
 const saveRules = (r: MatchRules) => { myRules = hostRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
 // The bot tab shares the player's storage too: it plays without a photo.
-let myPhoto = BOT ? null : loadPhoto();
+let myPhoto = BOT || !photosAllowed() ? null : loadPhoto();
 let photos: PhotoShare | null = null; // other players' photos while online
 let slotPhotos: (string | null)[] = []; // per player slot in the current match
 let lobby: LobbyView = { kind: 'menu', name: myName, color: myColor, skin: mySkin, photo: myPhoto, on: onLobby };
@@ -359,6 +360,17 @@ function onLobby(id: string, value?: string) {
       joinVia = 'link';
       if (r) goOnline(r, !BOT && createdRoom() === r);
     }
+  } else if (id === 'bots') {
+    // Play vs bots (launch review 2026-12-12): one tap into a Blitz series against a bot, for players with
+    // nobody to invite. It is an ordinary room you host with a bot seated, started for you (quickLobby),
+    // so the whole series, map votes, results and highlight reel work as in any match.
+    // No name yet is fine here (you play as "Player"); a name that isn't allowed is not.
+    const typed = cleanName(value ?? '');
+    if (typed && nameError(typed)) { if (lobby.kind === 'menu') lobby = { ...lobby, name: myName, message: 'Pick a different name first.' }; return; }
+    if (typed) saveName(typed); else myName = 'Player';
+    const go = () => { createRoom(); quickBots = 1; track('play_vs_bots', { level: settings.botLevel }); };
+    if (!BOT && !tutorialSeen()) startTutorial(go);
+    else go();
   } else if (id === 'joincode' && value !== undefined) {
     const r = parseCode(value);
     const err = nameError(myName);
@@ -368,6 +380,8 @@ function onLobby(id: string, value?: string) {
     history.replaceState(null, '', `#${r}`);
     joinVia = 'code';
     goOnline(r, false);
+  } else if (id === 'quit') {
+    desktopQuit(); // the Steam / desktop app only (the button isn't there on the website)
   } else if (id === 'settings') {
     settingsUi.show();
   } else if (id === 'stats' && CAREER_STATS) {
@@ -390,7 +404,7 @@ function onLobby(id: string, value?: string) {
     saveColor(Number(value));
     if (room) room.setColor(myColor);
     else if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, color: myColor };
-  } else if (id === 'skin' && isSkin(value) && isUnlocked(value)) {
+  } else if (id === 'skin' && isPickable(value) && isUnlocked(value)) {
     mySkin = value;
     saveSkin(mySkin);
     track('skin_picked', { skin: mySkin });
@@ -566,7 +580,18 @@ function acceptRejoin(from: string, msg: Extract<NetMessage, { t: 'rejoin' }>) {
   if (!BOT) hud.feed(`You're back in the match.`, 4);
 }
 
+/** Bots still to seat before a Play vs bots room starts itself; 0 for every other room. */
+let quickBots = 0;
+/** Play vs bots: seat the bots, then start, as soon as the room is ours. */
+function quickLobby() {
+  if (mode !== 'lobby' || lobby.kind !== 'room' || !room?.isHost) return;
+  const want = Math.min(MAX_PLAYERS, 1 + quickBots);
+  if (room.filled < want) { onLobby('addbot'); return; }
+  if (room.canStart) { quickBots = 0; onLobby('start'); }
+}
+
 function leaveOnline() {
+  quickBots = 0;
   alone = null;
   room?.close(); room = null;
   photos?.close(); photos = null;
@@ -1761,6 +1786,11 @@ function advance(now: number): number {
   // have to wait for us. Catch up on up to a quarter second of ticks per frame. Offline, a
   // hitch just drops time.
   const online = mode === 'online';
+  // `now` comes from two clocks: rAF's frame time and, while the tab is hidden, the worker ticker's
+  // performance.now(). Coming back from the background (a phone's lock screen) the first rAF time can be
+  // older than the last ticker time. A negative dt ran the camera and the storm backwards (blank sky
+  // frames, then a render exception every frame), so time never runs backwards here.
+  if (now < last) return 0;
   const dt = Math.min(online ? 0.25 : 0.1, (now - last) / 1000);
   last = now;
   const TICK = 1 / config.tickRate;
@@ -1791,6 +1821,7 @@ function frameBody(now: number) {
   // Practice waits for its loading screen; online the match keeps time (it's in its countdown).
   const dt = blocked && mode !== 'online' ? ((last = now), 0) : advance(now);
   if (WATCH) botLobby(now);
+  if (quickBots) quickLobby();
   const TICK = 1 / config.tickRate;
 
   // Camera test sliders: the sandbox only. Online and everywhere else use the live camera.
@@ -2027,6 +2058,8 @@ const AUTOJOIN = DEV_TOOLS && !BOT ? params.get('autojoin') : null;
 if (AUTOJOIN && !nameError(AUTOJOIN) && roomFromHash()) onLobby('join', AUTOJOIN);
 // Inside the iOS / Android app: deep links, native share sheet, splash (nothing on the website).
 void startNativeShell();
+// Inside the Windows / Mac / Linux (Steam) app: rooms opened from Steam or a second launch, Steam presence.
+startDesktopShell(() => roomId);
 
 // A phone app going to the background stops the page: say so, and the others wait longer before a bot takes over.
 document.addEventListener('visibilitychange', () => {
