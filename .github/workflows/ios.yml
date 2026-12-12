@@ -10,6 +10,9 @@ name: iPhone app
 #            iPhone: notch/corner check + App Store screenshot candidates (artifact "store-*").
 #   join     (by hand, task=join) the app sits in a given room for N minutes over the real internet
 #            (public signaling relays): the iOS seat of the cross-platform stress test.
+#   record   (by hand, task=record, use flavor=prod) screen recordings with the game's sound: a walkthrough of
+#            every screen with real taps, then Play vs bots played (by the bot AI) to the results and highlight
+#            reel. Small MP4s go on a draft release named ios-recordings-<run id> (artifacts are too slow to fetch).
 #   release  (by hand, task=release) Release build for real iPhones. With the App Store Connect
 #            secrets set (docs/ios-app.md) it is signed and uploaded to TestFlight; without them it
 #            only proves the Release build compiles.
@@ -21,9 +24,9 @@ on:
   workflow_dispatch:
     inputs:
       task:
-        description: 'test | screens | join | release'
+        description: 'test | screens | join | release | record'
         type: choice
-        options: [test, screens, join, release]
+        options: [test, screens, join, release, record]
         default: test
       flavor:
         description: 'Which web build goes in the app (dev has the test hooks; release is always prod)'
@@ -196,6 +199,44 @@ jobs:
       - uses: ./.github/actions/ios-sim-setup
         with: { touch: 'false' }
       - run: bash tools/mobile-ci/ios-join.sh
+
+  record:
+    needs: simulator-build
+    if: github.event.inputs.task == 'record'
+    runs-on: macos-26
+    timeout-minutes: 80
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/ios-sim-setup
+      - name: Boot the simulator, install, start the touch driver
+        timeout-minutes: 15
+        run: bash tools/mobile-ci/ios-test.sh boot
+      - name: Walkthrough of every screen (real taps)
+        if: "!cancelled()"
+        timeout-minutes: 20
+        run: bash tools/mobile-ci/ios-record.sh walkthrough
+      - name: Play vs bots, a whole Blitz series
+        if: "!cancelled()"
+        timeout-minutes: 30
+        run: bash tools/mobile-ci/ios-record.sh gameplay
+      - name: Sound + small MP4s
+        if: always()
+        timeout-minutes: 15
+        run: bash tools/mobile-ci/ios-record.sh finish
+      - name: Put the videos on a draft release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l "$OUT/video" || exit 0
+          tag="ios-recordings-${{ github.run_id }}"
+          gh release create "$tag" --draft --target "${{ github.sha }}" --title "iPhone app recordings (run ${{ github.run_id }})" \
+            --notes "Simulator screen recordings from run ${{ github.run_id }}. Draft: delete when done." "$OUT"/video/*.mp4
+      - name: Screenshots in the log
+        if: always()
+        run: OUT="$OUT" bash tools/mobile-ci/dump-shots.sh
 
   release:
     if: github.event.inputs.task == 'release'
