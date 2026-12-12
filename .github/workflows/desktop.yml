@@ -1,0 +1,139 @@
+name: Desktop app
+
+# Builds the Windows / Mac / Linux app (Electron shell around the web game, see docs/desktop.md):
+# the same files that go to Steam. On Windows, Linux and Mac it then test-drives the build: a headless
+# bot hosts a room on the runner and the app joins it like a Steam "Join game" (--join=ROOM), plays an
+# online match and logs frame rate, ping, rollbacks and desync, with screenshots.
+# Results: the run's summary page; the zipped builds, logs and screenshots: the run's artifacts.
+#
+# Runs on PRs that touch the desktop app, and by hand from the Actions tab (flavor prod = the Steam upload).
+
+on:
+  workflow_dispatch:
+    inputs:
+      flavor:
+        description: 'Which web build goes in the app (prod = what ships on Steam; dev = test hooks, runs the match test)'
+        type: choice
+        options: [dev, prod]
+        default: dev
+      seconds:
+        description: 'How long the test match runs (dev flavor)'
+        default: '120'
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'desktop/**'
+      - 'src/native.ts'
+      - 'tools/desktop-ci/**'
+      - 'tools/desktop-web.cjs'
+      - '.github/workflows/desktop.yml'
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'desktop/**'
+      - 'src/native.ts'
+      - 'tools/desktop-ci/**'
+      - 'tools/desktop-web.cjs'
+      - '.github/workflows/desktop.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLAVOR: ${{ github.event.inputs.flavor || 'dev' }}
+  SECS: ${{ github.event.inputs.seconds || '120' }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+            builder: --win
+            app: desktop/dist/win-unpacked/Snipefight.exe
+          - os: ubuntu-24.04
+            name: linux
+            builder: --linux
+            app: desktop/dist/linux-unpacked/Snipefight
+          - os: macos-latest
+            name: mac
+            builder: --mac
+            app: desktop/dist/mac-universal/Snipefight.app/Contents/MacOS/Snipefight
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: true }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - name: npm scripts use bash on Windows too (they set env vars the Unix way)
+        if: runner.os == 'Windows'
+        run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
+      - run: npm ci
+      - name: Build the web game into the app
+        run: |
+          if [ "$FLAVOR" = prod ]; then npm run build:desktop; else npm run build:desktop:dev; fi
+      - name: Package the app
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false' # unsigned for now (see docs/desktop.md)
+        run: |
+          npm ci
+          npx electron-builder ${{ matrix.builder }} --publish never
+          ls dist
+      - name: Install a headless browser (the opponent bot)
+        if: env.FLAVOR == 'dev'
+        run: |
+          npm install --no-save --no-package-lock playwright@1.55.0
+          npx playwright install ${{ matrix.name == 'linux' && '--with-deps' || '' }} chromium
+      - name: Play an online match against the bot
+        if: env.FLAVOR == 'dev'
+        env:
+          ROOM: ci${{ github.run_id }}${{ matrix.name }}
+          OUT: ${{ github.workspace }}/desktop-out
+          APP: ${{ matrix.app }}
+        run: |
+          if [ "${{ matrix.name }}" = linux ]; then
+            sudo apt-get install -y xvfb >/dev/null
+            xvfb-run -a -s "-screen 0 1600x900x24" bash tools/desktop-ci/run.sh
+          else
+            bash tools/desktop-ci/run.sh
+          fi
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.name }} ($FLAVOR)"
+            echo '```'
+            ls -la desktop/dist 2>/dev/null | grep -Ei 'zip|tar' || true
+            grep -E 'SNIPEFIGHT_APPLOG platform|RESULT|\[steam\]' desktop-out/app.log 2>/dev/null | tail -12 || echo "no match log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: snipefight-${{ matrix.name }}-${{ env.FLAVOR }}
+          path: |
+            desktop/dist/*.zip
+            desktop/dist/*.tar.gz
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-${{ matrix.name }}
+          path: desktop-out
+          if-no-files-found: ignore

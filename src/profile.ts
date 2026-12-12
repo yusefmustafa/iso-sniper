@@ -4,6 +4,15 @@
  * every visit without asking again. It never touches the game sim; other
  * players get it straight over the connection (net/photos.ts).
  */
+import { isNativeApp } from './native';
+
+/**
+ * Photos are off in the iOS and Android apps: the stores treat photos shown to other players as user content
+ * that needs reporting and blocking tools, which the game doesn't have yet. There you can't add one, and other
+ * players' photos aren't shown. The website keeps them.
+ */
+export const photosAllowed = () => !isNativeApp();
+
 export const PHOTO_SIZE = 128; // px, square
 const KEY = 'snipefight:photo';
 /** Largest data URL we keep or accept from another player (a 128px photo is usually 5-12 KB). */

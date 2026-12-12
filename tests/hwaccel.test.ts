@@ -16,6 +16,8 @@ describe('hardware acceleration check', () => {
     expect(browserOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0')).toBe('edge');
     expect(browserOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36')).toBe('chrome');
     expect(browserOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0')).toBe('firefox');
+    expect(browserOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Snipefight/0.1.0 Chrome/156.0.0.0 Electron/45.7.0 Safari/537.36')).toBe('desktop');
+    expect(stepsFor('desktop').address).toBeUndefined();
     expect(stepsFor('chrome').address).toBe('chrome://settings/system');
   });
 });
