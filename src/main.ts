@@ -1085,9 +1085,9 @@ const tutorialWorld: TutorialWorld = {
     return before;
   },
   assistRicochet: (on) => {
-    // Bend a roughly right bounce onto the dummy (Config rule 5, 40 deg); off: back to the Settings pick.
+    // Bend a roughly right bounce onto the dummy (Config rule 5, 55 deg); off: back to the Settings pick.
     config.ricochetRule = on ? 5 : RICOCHET_RULES[settings.ricochetRule] ?? 0;
-    config.ricochetBendDeg = on ? 40 : ricochetBendDefault;
+    config.ricochetBendDeg = on ? 55 : ricochetBendDefault;
   },
   setDummyMode: (slot, m) => { const t = sbSlots[slot]; if (t && !t.bot) t.mode = m; },
   addBots: (spots) => {

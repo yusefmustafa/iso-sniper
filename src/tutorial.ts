@@ -110,13 +110,15 @@ const clear = (w: TutorialWorld, a: { x: number; z: number }, b: { x: number; z:
 function bankSpot(w: TutorialWorld, me: PlayerState) {
   const a = w.state.arena, side = me.z > 0 ? 1 : -1, wallZ = side * (a.depth / 2), dz = side * (a.depth / 2 - 1.8);
   const dir = me.x > 4 ? -1 : 1;
+  const endX = a.width / 2 - 4; // away from the end walls too, so it's plainly the side wall you bank off
   for (const d of [7, 8, 6, 9, 5, 10, 11, 4]) for (const s of [dir, -dir]) {
-    const spot = near(me, s * d, 0);
-    spot.z = dz;
+    const x = me.x + s * d;
+    if (Math.abs(x) > endX) continue;
+    const spot = { x, z: dz };
     const bounce = { x: (me.x + spot.x) / 2, z: wallZ - side * 0.05 };
-    if (Math.abs(spot.x) <= 16 && clear(w, me, bounce) && clear(w, bounce, spot) && clear(w, spot, { x: spot.x, z: wallZ - side * 0.05 })) return spot;
+    if (clear(w, me, bounce) && clear(w, bounce, spot) && clear(w, spot, { x: spot.x, z: wallZ - side * 0.05 })) return spot;
   }
-  return { x: ahead(me, 8).x, z: dz };
+  return { x: Math.max(-endX, Math.min(endX, ahead(me, 8).x)), z: dz };
 }
 
 const myShot = (t: Tick, aimed?: boolean) => t.events.some((e) => e.type === 'shot' && e.player === t.me.id && e.hit !== null && e.hit !== t.me.id && (aimed === undefined || e.aimed === aimed));
