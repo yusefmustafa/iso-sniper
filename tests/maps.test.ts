@@ -181,16 +181,16 @@ describe('maps', () => {
     expect(rayToWorld(g.arena, -6, 0, 1, 0, 12)).toBeCloseTo(6 - HELI.size / 2);
   });
 
-  it('Highrise: the crash kills over 1.3x the wreck, still on the pad, and the wreck stays 4.2 m cover', () => {
-    expect(HELI.danger).toBe(1.3);
+  it('Highrise: the crash kills over 1.95x the wreck, still on the pad, and the wreck stays 4.2 m cover', () => {
+    expect(HELI.danger).toBe(1.95);
     const half = (HELI.size / 2) * HELI.danger;
-    expect(Math.hypot(Math.abs(HELI.from.x) + half, half)).toBeLessThan(6.2 * 0.9); // inside the pad's yellow ring
-    for (const [z, dies] of [[3.0, true], [3.7, false]] as const) {
+    expect(Math.hypot(Math.abs(HELI.from.x) + half, half)).toBeLessThan(7.6 * 0.9); // inside the pad's yellow ring
+    for (const [z, dies] of [[4.3, true], [5.1, false]] as const) {
       const g = createGame({ seed: 3, rules: { mode: 'hp', hp: 3, minutes: 1, map: 'highrise' } });
       const idle = () => g.players.map(() => emptyCommand());
       const park = () => { g.players[0].x = -14; g.players[0].z = 0; g.players[1].x = HELI.from.x; g.players[1].z = z; g.players[1].invulnTicks = 0; };
       while (g.tick < HELI.crash + 2) { if (g.tick < HELI.crash - 1) park(); step(g, idle()); }
-      expect(g.players[1].hp < 3).toBe(dies); // 3.0 m from its middle: safe before (2.1 m half-width), not now
+      expect(g.players[1].hp < 3).toBe(dies); // 4.3 m from its middle: safe at 1.3x (2.73 m half-width), not now (4.1 m)
     }
   });
 
