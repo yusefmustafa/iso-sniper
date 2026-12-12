@@ -16,8 +16,9 @@ import { PALETTE, swatchHex } from '../colors';
 import { isUnlocked, killsFor, markUnlocksSeen, totalKills, unseenSkins } from '../unlocks';
 
 const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>';
-import { GUNS, SKINS, skinName } from '../skins';
-import { photoFromFile } from '../profile';
+import { GUNS, LAUNCH_SKINS, SKINS, skinName } from '../skins';
+import { photoFromFile, photosAllowed } from '../profile';
+import { isDesktopApp } from '../native';
 import { logoSvg } from './logo';
 import { playLogoIntro } from './logoIntro';
 import { sideOf, sides, sideTotal, TEAM_COLOR, TEAM_NAMES, TEAM_PICKS, teamsOn } from '../sim/teams';
@@ -357,23 +358,23 @@ export class Hud {
           <label class="eyebrow" for="name">Your name</label>
           <input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" value="${escapeHtml(name)}" data-action="${action}" />
           <div class="kit">${lookButton(color, skin)}
-            <div class="photo-line"><div class="me">${avatar(photo, name || '?', 'big pick', 'data-id="pickphoto" role="button" tabindex="0" title="Add or change your photo (optional)"')}
+            ${photosAllowed() ? `<div class="photo-line"><div class="me">${avatar(photo, name || '?', 'big pick', 'data-id="pickphoto" role="button" tabindex="0" title="Add or change your photo (optional)"')}
             ${photo ? '<button class="unphoto" data-id="removephoto" title="Remove photo" aria-label="Remove photo">✕</button>' : ''}</div>
-            <span class="photo-hint" data-id="pickphoto" role="button" tabindex="0">${photo ? 'Change photo' : 'Add a photo<br><small>optional</small>'}</span></div>
+            <span class="photo-hint" data-id="pickphoto" role="button" tabindex="0">${photo ? 'Change photo' : 'Add a photo<br><small>optional</small>'}</span></div>` : ''}
           </div>
         </div>
       </div>
       <p class="name-error"></p>`;
     // Settings is just a gear at the end of the link row.
-    const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button>${CAREER_STATS ? '<button data-id="stats" class="linkish">Stats</button>' : ''}<button data-id="settings" class="linkish gear" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button></div>`;
+    const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button>${CAREER_STATS ? '<button data-id="stats" class="linkish">Stats</button>' : ''}${isDesktopApp() ? '<button data-id="quit" class="linkish">Quit</button>' : ''}<button data-id="settings" class="linkish gear" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button></div>`;
     let body = '';
     if (view.kind === 'menu') {
       body = `<p class="tag">Fast-paced arena sniping game.</p>
         ${profileBox(view.name, 'create', view.color, view.skin, view.photo)}
-        <div class="acts">${btn('create', 'Create match', true)}<div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Firing Range')}</div></div>
+        <div class="acts"><div class="row1">${btn('create', 'Create match', true)}${btn('bots', 'Play vs bots', false)}</div><div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Firing Range')}</div></div>
         ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
         ${modeAllowed('eight') ? `<button data-id="eightpractice" class="linkish pool-practice">New: practice 8-Ball vs a bot</button>` : ''}
-        <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
+        <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
     } else if (view.kind === 'invite') {
       body = `<p class="tag invite">You've been invited to a match.</p>${profileBox(view.name, 'join', view.color, view.skin, view.photo)}<div class="acts">${btn('join', 'Join match', true)}${btn('cancel', 'Back')}</div>
@@ -401,7 +402,7 @@ export class Hud {
           ? `<span class="team-pick" style="--t:${teamHex(t)}"><button class="tp-arrow" data-id="team" data-slot="${step(-1)}" aria-label="Previous team">‹</button><button class="team-chip" data-id="team" data-slot="${step(1)}" title="Next team">${escapeHtml(TEAM_NAMES[t])}</button><button class="tp-arrow" data-id="team" data-slot="${step(1)}" aria-label="Next team">›</button></span>`
           : `<span class="team-pick" style="--t:${teamHex(t)}"><span class="team-chip">${escapeHtml(TEAM_NAMES[t])}</span></span>`) : '';
         const face = i === view.local
-          ? avatar(view.photos[i] ?? null, s.name || view.name, 'pick', 'data-id="pickphoto" role="button" tabindex="0" title="Change your photo"')
+          ? (photosAllowed() ? avatar(view.photos[i] ?? null, s.name || view.name, 'pick', 'data-id="pickphoto" role="button" tabindex="0" title="Change your photo"') : avatar(null, s.name || view.name))
           : avatar(view.photos[i] ?? null, s.bot ? 'Bot' : s.name || '?');
         // A team row is tight: the bot's level makes way for the team chip.
         return `<div class="slot${i === view.local ? ' mine' : ''}${teams ? ' teamed' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${face}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${teams ? '' : level}${chip}${state}${remove}</div>`;
@@ -639,7 +640,7 @@ export class Hud {
         return `<button data-skin="${k.id}" class="locked" disabled title="Unlocks at ${need} total kills (you have ${kills})" aria-label="${escapeHtml(k.name)}, locked: ${need} kills">
           <img src="${skinSrc(k.id, ctx.current)}" alt="" draggable="false" />${LOCK_SVG}<span>${need} kills</span></button>`;
       }
-      return `<button data-skin="${k.id}" role="radio" aria-checked="${k.id === ctx.skin}" title="${escapeHtml(k.blurb)}"><img src="${skinSrc(k.id, ctx.current)}" alt="" draggable="false" /><span>${escapeHtml(k.name)}</span>${fresh.includes(k.id) ? '<b class="new-dot" title="New"></b>' : ''}</button>`;
+      return `<button data-skin="${k.id}" role="radio" aria-checked="${k.id === ctx.skin}" title="${escapeHtml(k.blurb)}"><img src="${skinSrc(k.id, ctx.current)}" alt="" draggable="false" /><span>${escapeHtml(k.name)}${LAUNCH_SKINS.includes(k.id) ? '' : ' <small class="dev-only">dev</small>'}</span>${fresh.includes(k.id) ? '<b class="new-dot" title="New"></b>' : ''}</button>`;
     }).join('')}</div>`;
     const guns = `<div class="skin-grid guns" aria-label="Guns (coming soon)">${GUNS.map((g) =>
       `<div class="gun${g.locked ? ' locked' : ''}" aria-disabled="${g.locked}" ${g.locked ? 'title="Gun skins are coming soon"' : 'aria-current="true"'}>${g.locked
