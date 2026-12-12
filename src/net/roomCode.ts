@@ -10,7 +10,8 @@ export const newRoomId = () =>
 
 /** A typed join code, in any case and with spaces or dashes; null if it can't be one of ours. */
 export const parseCode = (typed: string): string | null => {
-  const c = typed.toLowerCase().replace(/[\s-]/g, '');
+  // A whole pasted invite link works too: the code is after the '#'.
+  const c = typed.slice(typed.lastIndexOf('#') + 1).toLowerCase().replace(/[\s-]/g, '');
   return c.length === CODE_LENGTH && [...c].every((ch) => ROOM_ALPHABET.includes(ch)) ? c : null;
 };
 

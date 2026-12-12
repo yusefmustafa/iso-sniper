@@ -11,14 +11,14 @@ exports.open = async (kind) => {
   await page.goto(URL + (touch ? '?touch' : ''));
   await page.waitForTimeout(1500);
   const cdp = await ctx.newCDPSession(page);
-  // Fingers by id. CDP can't lift one finger of several (touchEnd takes no points), so a partial lift is
-  // sent as a touchMove without that finger: the page never hears its lift. Lift the last finger for a real one.
+  // Fingers by id. To lift one finger of several, send touchEnd with only that finger: CDP ends the points listed.
+  // (A touchMove that leaves the finger out does NOT lift it: the page never hears the release.)
   const pts = new Map();
   const send = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...pts.entries()].map(([id, p]) => ({ x: p.x, y: p.y, id })) });
   const T = {
     down: async (id, x, y) => { pts.set(id, { x, y }); await send('touchStart'); },
     move: async (id, x, y) => { pts.set(id, { x, y }); await send('touchMove'); },
-    up: async (id) => { pts.delete(id); await send(pts.size ? 'touchMove' : 'touchEnd'); },
+    up: async (id) => { const p = pts.get(id); pts.delete(id); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: p ? [{ x: p.x, y: p.y, id }] : [] }); },
   };
   const wait = (ms) => page.waitForTimeout(ms);
   const center = (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, sel);

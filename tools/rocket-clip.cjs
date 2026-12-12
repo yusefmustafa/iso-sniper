@@ -14,7 +14,7 @@ const TMP = path.join(__dirname, '..', 'raw-clips', 'rocket-frames');
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   await ctx.addInitScript((look) => {
-    if (look) localStorage.setItem('snipefight:settings:v16', JSON.stringify({ blastStyle: look }));
+    if (look) localStorage.setItem('snipefight:settings:v16', JSON.stringify({ blastPick: look }));
     Element.prototype.requestPointerLock = function () { return Promise.resolve(); };
     localStorage.setItem('snipefight:tutorial', 'done'); localStorage.setItem('snipefight:name', 'Tester');
   }, process.env.LOOK || ''); // LOOK=toon|pixel|smooth: the Launcher blast look

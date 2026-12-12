@@ -1,6 +1,6 @@
 name: Mobile apps
 
-# Builds the iOS and Android apps (Capacitor shell around the web game, see docs/mobile-apps.md)
+# Builds the Android app (Capacitor shell around the web game, see docs/mobile-apps.md)
 # and test-drives each one on GitHub's machines:
 #   Android: debug APK, run on an Android emulator (Linux runner with KVM).
 #   (iOS has its own workflow: ios.yml.)
@@ -18,27 +18,37 @@ on:
         type: choice
         options: [dev, prod]
         default: dev
-      record:
-        description: 'Record videos of the iOS run (the app plays the match as a bot)'
-        type: boolean
-        default: false
+      app_url:
+        description: 'Android: the site the store app opens (default https://snipefight.com/)'
+        type: string
+        default: ''
+      join_room:
+        description: 'Android: skip the tests; the store app joins this room on that site as a bot (stress tests)'
+        type: string
+        default: ''
+      join_minutes:
+        description: 'Android: minutes to stay in join_room'
+        type: string
+        default: "10"
   pull_request:
     branches: [dev, main]
     paths:
       - 'android/**'
-      - 'ios/**'
       - 'capacitor.config.ts'
       - 'src/native.ts'
       - 'tools/mobile-ci/**'
+      - 'tools/app-shell.*'
+      - 'src/nativeBack.ts'
       - '.github/workflows/mobile.yml'
   push:
     branches: ['claude/**']
     paths:
       - 'android/**'
-      - 'ios/**'
       - 'capacitor.config.ts'
       - 'src/native.ts'
       - 'tools/mobile-ci/**'
+      - 'tools/app-shell.*'
+      - 'src/nativeBack.ts'
       - '.github/workflows/mobile.yml'
 
 permissions:
@@ -56,7 +66,11 @@ env:
 jobs:
   android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
+    env:
+      # Play needs a higher versionCode on every upload: this workflow's run number.
+      SNIPEFIGHT_VERSION_CODE: ${{ github.run_number }}
+      SNIPEFIGHT_VERSION_NAME: 1.0.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
         with: { lfs: true }
@@ -64,19 +78,39 @@ jobs:
         with: { node-version: 24, cache: npm }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
+      # Caches Gradle's downloads between runs (Maven Central answers 429 Too Many Requests on busy days).
+      - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
-      - name: Build the web game into the app
+      - name: Build the web game (served to the test app from this runner)
         run: |
           if [ "$FLAVOR" = prod ]; then npm run build:app; else npm run build:app:dev; fi
-          npx cap sync android
-          # CI only: let the app reach the test relay on the runner over plain ws:// (10.0.2.2:7777):
-          # mixed content in the web view, and cleartext traffic for the app (Android blocks it by default).
-          node -e "const f='android/app/src/main/assets/capacitor.config.json';const c=require('./'+f);c.android={...c.android,allowMixedContent:true};require('fs').writeFileSync(f,JSON.stringify(c))"
+          mkdir -p "$OUT"
+      # The store build: the app opens https://snipefight.com/ (capacitor.config.ts server.url). Signed with the
+      # Play upload key when the ANDROID_UPLOAD_* secrets exist (docs/mobile-apps.md), else with the debug key.
+      - name: Build the store app (release AAB + APK)
+        env:
+          APP_URL: ${{ github.event.inputs.app_url }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          SNIPEFIGHT_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
+          SNIPEFIGHT_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          SNIPEFIGHT_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"; export SNIPEFIGHT_KEYSTORE="$RUNNER_TEMP/upload.jks"; echo "Signing with the Play upload key"; else echo "No upload key secret: signed with the debug key (not for Play)"; fi
+          CAP_SERVER_URL="${APP_URL:-https://snipefight.com/}" npm run cap:sync -- android
+          (cd android && ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace)
+          cp android/app/build/outputs/apk/release/app-release.apk "$OUT/snipefight-release.apk"
+          cp android/app/build/outputs/bundle/release/app-release.aab "$OUT/snipefight-$SNIPEFIGHT_VERSION_NAME.aab"
+          ls -la "$OUT"
+          rm -f "$RUNNER_TEMP/upload.jks"
+      - name: Build the test app (debug, loads this commit's game from the runner)
+        run: |
+          # The runner's vite preview (tools/mobile-ci/host-bot.sh), reached through `adb reverse` as localhost: http on
+          # localhost is still a secure context (the netcode needs crypto.subtle). Plain http and ws:// are allowed in
+          # this test APK only.
+          CAP_SERVER_URL=http://localhost:4173/ npm run cap:sync -- android
           sed -i 's|<application|<application android:usesCleartextTraffic="true"|' android/app/src/main/AndroidManifest.xml
-      - name: Build the APK
-        working-directory: android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
-      - name: Install a headless browser (the opponent bot)
+          (cd android && ./gradlew assembleDebug --no-daemon --stacktrace)
+      - name: Install a headless browser (the opponent bot, and the test driver)
         run: |
           npm install --no-save --no-package-lock playwright@1.55.0
           npx playwright install --with-deps chromium
@@ -85,11 +119,12 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - run: mkdir -p "$OUT" && cp android/app/build/outputs/apk/debug/app-debug.apk "$OUT/snipefight-debug.apk"
       - name: Run on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ROOM: ci${{ github.run_id }}a
+          JOIN_ROOM: ${{ github.event.inputs.join_room }}
+          JOIN_MINUTES: ${{ github.event.inputs.join_minutes }}
         with:
           api-level: 35
           target: google_apis
@@ -106,4 +141,3 @@ jobs:
           name: android
           path: mobile-out
           if-no-files-found: ignore
-

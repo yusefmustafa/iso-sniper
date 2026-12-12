@@ -376,7 +376,7 @@ body.playing.results-up #game { cursor: default; }
 .results .card { width: min(480px, 100%); background: rgba(10,10,11, 0.9); border: 1px solid rgba(255,255,255,0.1); border-radius: 18px;
   padding: 28px; text-align: center; animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
 .results .eyebrow { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.2em; color: var(--quiet); }
-.results h1 { margin: 6px 0 4px; font-size: 38px; letter-spacing: 0.06em; color: var(--c); overflow-wrap: anywhere; }
+.results h1 { margin: 6px 0 4px; font-size: 38px; letter-spacing: 0.06em; color: var(--c); overflow-wrap: anywhere; text-wrap: balance; }
 .results .final { font-size: 44px; font-weight: 900; font-variant-numeric: tabular-nums; margin: 0 0 14px; }
 .results .final span { color: var(--c); }
 .results .final i { font-style: normal; color: var(--quiet); margin: 0 14px; }
@@ -604,6 +604,10 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .join .name-error { margin: 8px 0 0; }
 .join .row2 { display: flex; gap: 10px; }
 .join .row2 button { flex: 1; }
+/* Create match beside Play vs bots (for players with nobody to invite yet). */
+.join .row1 { display: flex; gap: 10px; }
+.join .row1 button { flex: 1; margin: 0; white-space: nowrap; }
+.join .row1 button[data-id="bots"] { border-color: var(--red); }
 .join .code-entry[hidden] { display: none; }
 .join .code-entry { margin-top: 10px; }
 .join .foot { display: flex; justify-content: center; gap: 22px; margin-top: 18px; }
@@ -1232,6 +1236,8 @@ body.attract:not(.playing) .attract-bg { display: block; }
 @media (max-height: 500px), (max-width: 600px) {
   .vol-widget { left: 10px; bottom: 10px; padding: 3px; }
   .vol-widget input { display: none; }
+  /* The results and map vote cards fill a phone screen: the button sat on top of Play again and the vote tiles. */
+  body.results-up .vol-widget { display: none; }
 }
 
 /* Loading screen between the menu and a match (render/loading.ts): black, the map's picture, a red bar.
@@ -1352,6 +1358,7 @@ body.attract:not(.playing) .attract-bg { display: block; }
    Logo and tagline smaller, the character and its color dot side by side, and Create / Join with code / Practice in
    one row, so Settings and Controls are on screen too (an iPhone 13 in Safari has about 340 px of height). */
 .join .acts > .row2 { margin: 0; }
+.join .acts > .row1 + .row2 { margin-top: 10px; }
 @media (max-height: 520px) and (orientation: landscape) {
   .lobby-wrap { align-content: safe center; }
   .join.front { width: min(660px, 100%); padding: 10px 16px 6px; }
@@ -1364,7 +1371,8 @@ body.attract:not(.playing) .attract-bg { display: block; }
   .join.front .profile .kit { flex-wrap: nowrap; }
   .join.front .acts { display: flex; gap: 8px; margin-top: 8px; }
   .join.front .acts > button { flex: 1.2; margin: 0; }
-  .join.front .acts > .row2 { flex: 2; gap: 8px; }
+  .join.front .acts > .row1, .join.front .acts > .row2 { flex: 2; gap: 8px; margin: 0; }
+  .join.front .acts button { white-space: nowrap; padding-left: 6px; padding-right: 6px; }
   .join.front .acts > .row2 button { margin: 0; }
   .join.front .foot { margin-top: 2px; gap: 8px; }
   .join.front .name-error { margin: 4px 0 0; }
@@ -1443,6 +1451,9 @@ body.attract:not(.playing) .attract-bg { display: block; }
 .settings-foot .done { width: 100%; min-height: 46px; border-radius: 10px; font: inherit; font-weight: 700; color: #fff; cursor: pointer;
   background: var(--red); border: 1px solid var(--red); }
 .settings-foot .done:hover { background: var(--red-hi); }
+.settings-foot .legal { display: flex; justify-content: center; gap: 18px; margin: 0 0 8px; font-size: 13px; }
+.settings-foot .legal a { color: rgba(255,255,255,0.6); text-decoration: underline; text-underline-offset: 2px; }
+.settings-foot .legal a:hover { color: #fff; }
 /* Phones: a narrow screen stacks the control under its label; a short one trims the padding. */
 @media (max-width: 520px) {
   .settings-panel .row { grid-template-columns: 1fr; }
@@ -1708,3 +1719,14 @@ body.vote-up .hud > .score { visibility: hidden; } /* the vote card has the seri
 @keyframes vote-land-in { 0% { transform: scale(1.04); } 35% { transform: scale(1.14); } 100% { transform: scale(1.08); } }
 .vote-card.revealing .vote-tile.lit { transform: scale(1.04); }
 @media (max-height: 500px), (max-width: 560px) { .vote-grid, .vote-card.between .vote-grid { padding: 7px; } }
+.skin-grid small.dev-only { font-size: 0.7em; opacity: 0.55; margin-left: 0.25em; }
+
+/* Menus on big screens (QA B11, desktop launch 2026-12-12): on a 1440p ultrawide or a 4K monitor at 100%
+   scaling the menu cards were a small island in the middle. Like the HUD's --hs they grow with the window
+   height; desktop only. CSS zoom keeps hit-testing right; the logo intro divides its offsets by it (hud.ts). */
+@media (min-height: 1300px) and (min-width: 1800px) {
+  body:not(.touchscreen) :is(.lobby-wrap > *, .pause > *, .results > *, .settings-scrim > *, .tutorial .tut-card) { zoom: 1.4; }
+}
+@media (min-height: 1900px) and (min-width: 2600px) {
+  body:not(.touchscreen) :is(.lobby-wrap > *, .pause > *, .results > *, .settings-scrim > *, .tutorial .tut-card) { zoom: 1.9; }
+}
