@@ -1,9 +1,10 @@
 /**
  * Snipefight for Windows, Mac and Linux (the Steam build). See docs/desktop.md.
  *
- * The whole web game ships inside the app (web/, built by `npm run build:desktop` in the repo root)
- * and runs in Electron's Chromium. The page is served as https://snipefight.com/ (or /dev/ for the dev
- * flavor) straight from those local files: the app answers that address itself, so the game has the
+ * The web game runs in Electron's Chromium. The store build loads the live game from snipefight.com (same
+ * version as everyone else), with a copy of it inside the app (web/, built by `npm run build:desktop`)
+ * for when the site can't be reached; the dev flavor always runs its bundled copy as
+ * https://snipefight.com/dev/. Either way the app answers that address itself, so the game has the
  * website's own origin. Its relay credentials (/api/turn) and analytics (/api/e) are then same-origin
  * calls that go out to the real site, and invite links are the website's links, with no special cases
  * in the game and nothing to change in the Cloudflare Workers.
@@ -11,6 +12,7 @@
  * Command line (also how Steam's "Join game" and the cross-platform stress tests launch it):
  *   --join=ROOM            open that room (also snipefight://join/ROOM, or a https://snipefight.com/#ROOM link)
  *   --query="a=1&b"        extra page options, e.g. dev test hooks: autojoin=Name&applog&relay=ws://localhost:7777
+ *   --bundled / --live     play the copy inside the app / the live site (default: live for the store build)
  *   --windowed             start in a window instead of fullscreen (--width/--height to size it)
  *   --allow-multiple       let several copies run at once (testing); normally a second launch hands its room to the first
  *   --console              print the page's console to stdout (on by default with ?applog)
@@ -154,10 +156,30 @@ async function serveFile(file, request) {
   return new Response(res.body, { status: 200, headers: { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Content-Length': String(size) } });
 }
 
+/**
+ * The store build plays the LIVE game from snipefight.com, like the phone apps, so Steam players are always
+ * on the same version as web and phone players (a match needs everyone on the same version). The bundled
+ * copy is only the fallback when the site can't be reached. The dev flavor always uses its bundled copy
+ * (snipefight.com/dev/ is behind a login). --bundled / --live override.
+ */
+const LIVE = hasFlag(ARGV, 'live') || (!hasFlag(ARGV, 'bundled') && BASE === '/');
+
+async function fromSite(request) {
+  try {
+    const res = await net.fetch(request, { bypassCustomProtocolHandlers: true, signal: AbortSignal.timeout(8000) });
+    if (res.status < 500 && res.status !== 404) return res;
+  } catch { /* offline or slow: use the copy inside the app */ }
+  return null;
+}
+
 function serveGame() {
   protocol.handle('https', async (request) => {
     const u = new URL(request.url);
     const file = request.method === 'GET' || request.method === 'HEAD' ? localFile(u) : null;
+    if (file && LIVE) {
+      const res = await fromSite(request.clone());
+      if (res) return res;
+    }
     if (file) return serveFile(file, request);
     // Everything else (relay credentials, analytics, other sites) goes to the network as usual.
     return net.fetch(request, { bypassCustomProtocolHandlers: true });
@@ -294,7 +316,7 @@ ipcMain.on('desktop:quit', () => app.quit());
 ipcMain.on('desktop:fullscreen', (_e, on) => { if (win) win.setFullScreen(on === undefined ? !win.isFullScreen() : !!on); });
 ipcMain.on('desktop:room', (_e, room) => setPresence(typeof room === 'string' && /^[a-z0-9]{4,32}$/.test(room) ? room : null));
 ipcMain.handle('desktop:info', () => ({
-  version: app.getVersion(), platform: process.platform, steam: !!steam, flavor: BASE === '/' ? 'prod' : 'dev',
+  version: app.getVersion(), platform: process.platform, steam: !!steam, flavor: BASE === '/' ? 'prod' : 'dev', live: LIVE,
   fullscreen: win ? win.isFullScreen() : false,
 }));
 

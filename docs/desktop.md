@@ -1,8 +1,12 @@
 # Windows, Mac and Linux app (Steam)
 
-The desktop app is the web game inside [Electron](https://www.electronjs.org) (Chromium). The whole
-game ships in the app (`desktop/web`); nothing loads from snipefight.com except what the website also
-calls (Nostr relays for finding players, the TURN relay credentials, analytics).
+The desktop app is the web game inside [Electron](https://www.electronjs.org) (Chromium). The store
+build plays the **live game from snipefight.com**, like the phone apps, so Steam players are always on
+the same version as web and phone players (a match needs everyone on the same version, and the
+version changes with most ships). A copy of the game ships in the app (`desktop/web`) and is used when
+the site can't be reached. The dev flavor always plays its bundled copy (snipefight.com/dev/ needs a
+login). `--bundled` / `--live` override. Desktop-only bits in the game (Quit button, Steam room
+presence) therefore reach store players when they reach production.
 
 | Piece | Where |
 | --- | --- |
@@ -14,7 +18,7 @@ calls (Nostr relays for finding players, the TURN relay credentials, analytics).
 
 ## How it serves the game
 
-The app answers `https://snipefight.com/` itself from its own files (`/dev/` for the dev flavor). The
+The app answers `https://snipefight.com/` itself (live site first for the store build, else its own files; `/dev/` for the dev flavor). The
 page therefore has the website's own origin: `/api/turn` and `/api/e` are same-origin calls that go out
 to the real site, invite links are normal snipefight.com links, and the Cloudflare Workers need **no
 change**. Any URL that isn't one of the bundled files goes to the network as usual. Saves (name,
