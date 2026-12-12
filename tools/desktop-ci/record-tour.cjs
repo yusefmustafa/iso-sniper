@@ -392,7 +392,8 @@ function finish(video, audio, out, videoWall) {
       await click('[data-id="showcode"]', { optional: true, wait: 800 });
     }
 
-    if (WIN || MAC) {
+    // Off by default: the native "Leave the match?" box freezes the app (and CDP) and CI can't press its buttons.
+    if ((WIN || MAC) && process.env.REC_CLOSE) {
       await cap(`Closing the window mid-match (${WIN ? 'Alt+F4' : 'Cmd+W'})`);
       if (await click('[data-id="bots"]', { wait: 9000 }) && (await iso(() => window.__iso.mode)) === 'online') {
         await page.mouse.click(W / 2, H / 2); // the "Leave site?" guard needs a click in the page first
