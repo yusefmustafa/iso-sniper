@@ -105,22 +105,37 @@ series)
   echo "Series frame rate (simulator): ${fps:-n/a}" | tee "$OUT/fps.txt"
   ;;
 update)
+  # A "live site" with a newer build, over HTTPS with a certificate the simulator trusts (the app's
+  # page is a secure origin: WebKit won't fetch plain http from it).
   LIVE="$OUT/live-site"; rm -rf "$LIVE"; cp -R dist-app "$LIVE"
   python3 - "$LIVE/version.json" <<'PY'
 import json, sys
 p = sys.argv[1]; v = json.load(open(p)); v['build'] = 'ci-newer'; v['built'] += 60000; json.dump(v, open(p, 'w'))
 PY
-  (cd "$LIVE" && exec nohup python3 -m http.server 4174 < /dev/null > "$OUT/live-site.log" 2>&1) &
-  sleep 2
-  start_at "applog&attract=off&updatesite=http://localhost:4174/" "${ROOM}u"
-  # CI only: let the test copy go to http://localhost:4174 (the real app only goes to https://snipefight.com).
+  C="$OUT/certs"; mkdir -p "$C"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Snipefight CI root" -keyout "$C/ca.key" -out "$C/ca.pem" \
+    -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign 2>/dev/null
+  openssl req -newkey rsa:2048 -nodes -subj "/CN=localhost" -keyout "$C/site.key" -out "$C/site.csr" 2>/dev/null
+  printf 'subjectAltName=DNS:localhost,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n' > "$C/ext.cnf"
+  openssl x509 -req -in "$C/site.csr" -CA "$C/ca.pem" -CAkey "$C/ca.key" -CAcreateserial -days 2 -extfile "$C/ext.cnf" -out "$C/site.pem" 2>/dev/null
+  tmo 60 xcrun simctl keychain "$UDID" add-root-cert "$C/ca.pem" && echo "CI root certificate trusted by the simulator"
+  cat > "$OUT/https-server.py" <<'PY'
+import http.server, ssl, sys, os
+os.chdir(sys.argv[1])
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 4174), http.server.SimpleHTTPRequestHandler)
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(sys.argv[2], sys.argv[3])
+srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+srv.serve_forever()
+PY
+  nohup python3 "$OUT/https-server.py" "$LIVE" "$C/site.pem" "$C/site.key" < /dev/null > "$OUT/live-site.log" 2>&1 &
+  echo $! >> "$OUT/bg.pids"; sleep 2
+  curl -s --cacert "$C/ca.pem" https://localhost:4174/version.json; echo
+  start_at "applog&attract=off&updatesite=https://localhost:4174/" "${ROOM}u"
+  # CI only: the test copy may go to localhost (the real app only goes to https://snipefight.com).
   python3 - "$OUT/ci-app/App.app" <<'PY'
-import json, plistlib, sys
+import json, sys
 app = sys.argv[1]
 c = json.load(open(app + '/capacitor.config.json')); c.setdefault('server', {}).setdefault('allowNavigation', []).append('localhost'); json.dump(c, open(app + '/capacitor.config.json', 'w'))
-with open(app + '/Info.plist', 'rb') as f: p = plistlib.load(f)
-p['NSAppTransportSecurity'] = {'NSAllowsLocalNetworking': True}
-with open(app + '/Info.plist', 'wb') as f: plistlib.dump(p, f)
 PY
   install_app "$OUT/ci-app/App.app"
   L="$OUT/ios-console-update.txt"
@@ -128,7 +143,7 @@ PY
   sleep 25; shot 30-live-update
   grep -o 'SNIPEFIGHT_APPLOG \(update\|env\).*' "$L" | head -5
   check "Live update: the app saw the newer build and switched" has "$L" 'APPLOG update .*switching to the live site'
-  check "Live update: the live page runs in the app with the native bridge" has "$L" 'APPLOG env .*origin=http://localhost:4174'
+  check "Live update: the live page runs in the app with the native bridge" has "$L" 'APPLOG env .*origin=https://localhost:4174'
   plain_app
   ;;
 report)

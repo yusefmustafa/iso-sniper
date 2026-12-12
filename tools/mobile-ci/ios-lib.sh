@@ -10,7 +10,7 @@ mkdir -p "$OUT"
 # tmo SECS cmd...: run cmd, killed after SECS (a simctl call that never returns must not hang the job).
 tmo() { perl -e 'my $t = shift; my $pid = fork; if (!$pid) { setpgrp; exec @ARGV; exit 127 } local $SIG{ALRM} = sub { kill "KILL", -$pid; exit 124 }; alarm $t; waitpid $pid, 0; exit($? >> 8)' "$@"; }
 # app_running: is Snipefight's process up on the simulator?
-app_running() { local l; l=$(tmo 20 xcrun simctl spawn "$UDID" launchctl list 2>/dev/null); grep -q "UIKitApplication:$BUNDLE" <<< "$l"; }
+app_running() { local l; for _ in 1 2 3; do l=$(tmo 40 xcrun simctl spawn "$UDID" launchctl list 2>/dev/null) && break; sleep 3; done; grep -q "UIKitApplication:$BUNDLE" <<< "$l"; }
 
 pick_sim() {
   xcrun simctl list devices available -j | DEVICE="${DEVICE:-iPhone}" python3 -c '
@@ -52,7 +52,7 @@ boot_sim() {
 install_app() { for attempt in 1 2 3; do tmo 120 xcrun simctl install "$UDID" "$1" && return 0; echo "install failed, retrying"; sleep 15; done; return 1; }
 
 # shot NAME: a screenshot in $OUT/ios-NAME.png
-shot() { tmo 30 xcrun simctl io "$UDID" screenshot "$OUT/ios-$1.png" >/dev/null 2>&1 && echo "screenshot $1" || echo "screenshot $1 failed"; }
+shot() { for _ in 1 2; do tmo 60 xcrun simctl io "$UDID" screenshot "$OUT/ios-$1.png" >/dev/null 2>&1 && { echo "screenshot $1"; return 0; }; sleep 3; done; echo "screenshot $1 failed"; }
 
 # launch LOGFILE: (re)starts the app with its console (the page's console lines) going to LOGFILE.
 launch() {
@@ -142,7 +142,7 @@ stop_all() {
   touch_stop
   for p in $(cat "$OUT/bg.pids" 2>/dev/null); do kill "$p" 2>/dev/null; done
   pkill -f 'simctl launch' 2>/dev/null; pkill -f 'tools/bot.cjs' 2>/dev/null; pkill -f 'nostr-relay.cjs' 2>/dev/null
-  pkill -f 'vite preview' 2>/dev/null; pkill -f 'http.server 4174' 2>/dev/null; pkill -f 'xcodebuild test-without-building' 2>/dev/null
+  pkill -f 'vite preview' 2>/dev/null; pkill -f 'https-server.py' 2>/dev/null; pkill -f 'xcodebuild test-without-building' 2>/dev/null
   pkill -f 'while sleep 30' 2>/dev/null
   tmo 60 xcrun simctl shutdown all 2>/dev/null; echo "stopped everything"
 }

@@ -25,6 +25,8 @@ runs:
       run: |
         npm install --no-save --no-package-lock playwright@1.55.0
         npx playwright install chromium
+        # First launch on a fresh Mac can take minutes (and time out a bot): do it now.
+        node -e "require('playwright').chromium.launch({timeout: 600000}).then((b) => b.close()).then(() => console.log('chromium ok'))"
     - if: inputs.touch == 'true'
       name: XcodeGen (touch driver project)
       shell: bash

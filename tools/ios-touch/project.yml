@@ -22,7 +22,7 @@ targets:
     platform: iOS
     sources: [DriverUITests]
     dependencies: [{ target: Host }]
-    settings: { base: { TEST_TARGET_NAME: Host } }
+    settings: { base: { TEST_TARGET_NAME: Host, GENERATE_INFOPLIST_FILE: YES } }
 schemes:
   Driver:
     build: { targets: { Host: all, DriverUITests: [test] } }
