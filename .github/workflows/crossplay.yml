@@ -1,0 +1,188 @@
+name: Cross-platform stress test
+
+# Every platform plays every other one in real online matches over the internet: desktop Chrome,
+# Firefox and Safari, phone browsers (Android Chrome, iPhone Safari) and the Android and iOS apps
+# on an emulator / simulator, all as bots built from this commit. A round robin of 1v1s (each
+# platform hosts some and joins some), then free-for-alls of six, some players leaving and
+# rejoining mid-match. Every player records its state hashes; the report checks that every
+# platform computed the same game and lists failed joins, drops, rejoins, speed and ping.
+#
+# Two machines: Linux (Chrome, Firefox, Android web, Android app) and Mac (Safari, iPhone web,
+# iPhone app). Players on the same machine connect locally; across machines over the internet with
+# no TURN relay (yusef 2026-12-12: test without the relay). Signaling: the public Nostr relays.
+# Rounds start on the wall clock (the plan job picks the start), so the machines line up.
+#
+# Run it from the Actions tab, or push a commit whose message contains [crossplay].
+# Results: the run's summary page (and report.json in the "crossplay-report" artifact).
+# See tools/crossplay/.
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: 'Platforms (chrome,firefox,pixel,android,safari,iphone,ios)'
+        default: 'chrome,firefox,pixel,android,safari,iphone,ios'
+      slot:
+        description: 'Seconds per round'
+        default: '300'
+      cycles:
+        description: 'Round robin cycles (each cycle swaps who hosts)'
+        default: '1'
+      ffa:
+        description: 'Free-for-all rounds per cycle'
+        default: '2'
+      rejoin:
+        description: 'all = a guest leaves and rejoins in every match (default: every third round)'
+        default: ''
+      lead:
+        description: 'Minutes from now to the first round (setup time for the builds)'
+        default: '30'
+  push:
+    branches: ['claude/**']
+
+permissions:
+  contents: read
+
+env:
+  XP_IDS: ${{ github.event.inputs.platforms || 'chrome,firefox,pixel,android,safari,iphone,ios' }}
+  XP_SLOT: ${{ github.event.inputs.slot || '300' }}
+  XP_CYCLES: ${{ github.event.inputs.cycles || '1' }}
+  XP_FFA: ${{ github.event.inputs.ffa || '2' }}
+  XP_REJOIN: ${{ github.event.inputs.rejoin || '' }}
+
+jobs:
+  plan:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[crossplay]')
+    runs-on: ubuntu-24.04
+    outputs:
+      start: ${{ steps.p.outputs.start }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        env:
+          LEAD: ${{ github.event.inputs.lead || '30' }}
+        run: |
+          start=$(( ($(date +%s) + LEAD * 60) * 1000 ))
+          echo "start=$start" >> "$GITHUB_OUTPUT"
+          echo "First round at $(date -u -d @$((start / 1000)))"
+          node tools/crossplay/schedule.cjs "$XP_IDS" "$XP_CYCLES" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  linux:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      XP_START: ${{ needs.plan.outputs.start }}
+      OUT: ${{ github.workspace }}/xp-out
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - name: Build the game (one build for the browsers and the app)
+        run: |
+          npm run build:app:dev
+          npx cap sync android
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon -q
+      - name: Browsers
+        run: |
+          npm install --no-save --no-package-lock playwright@1.55.0
+          npx playwright install --with-deps chromium firefox
+      - name: Serve the build
+        run: |
+          mkdir -p "$OUT"
+          npx vite preview --outDir dist-app --port 4173 --strictPort > "$OUT/web-server.txt" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:4173/ > /dev/null && exit 0; sleep 1; done; exit 1
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Play
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          cores: 2
+          ram-size: 3072M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/crossplay/linux-run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crossplay-linux
+          path: xp-out
+          if-no-files-found: ignore
+
+  mac:
+    needs: plan
+    runs-on: macos-26
+    timeout-minutes: 240
+    env:
+      XP_START: ${{ needs.plan.outputs.start }}
+      OUT: ${{ github.workspace }}/xp-out
+      APP_PATH: build/ios/Build/Products/Debug-iphonesimulator/App.app
+    steps:
+      - uses: actions/checkout@v4
+        with: { lfs: true }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Build the game (one build for the browsers and the app)
+        run: |
+          npm run build:app:dev
+          npx cap sync ios
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build 2>&1 | grep -E 'error:|BUILD (SUCCEEDED|FAILED)' | head -40
+          test -d "$APP_PATH"
+      - name: Browsers
+        run: |
+          npm install --no-save --no-package-lock playwright@1.55.0
+          npx playwright install webkit
+      - name: Serve the build
+        run: |
+          mkdir -p "$OUT"
+          npx vite preview --outDir dist-app --port 4173 --strictPort > "$OUT/web-server.txt" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:4173/ > /dev/null && exit 0; sleep 1; done; exit 1
+      - name: Play
+        run: bash tools/crossplay/mac-run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crossplay-mac
+          path: xp-out
+          if-no-files-found: ignore
+
+  report:
+    needs: [plan, linux, mac]
+    if: always() && needs.plan.result != 'skipped'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: crossplay-*
+          path: results
+      - name: Report
+        run: |
+          node tools/crossplay/report.cjs results --json report.json > report.md; code=$?
+          cat report.md | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "XP_REPORT_JSON $(node -e "process.stdout.write(JSON.stringify(require('./report.json')))")"
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crossplay-report
+          path: report.json

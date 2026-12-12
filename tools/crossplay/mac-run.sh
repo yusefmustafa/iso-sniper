@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# The Mac machine of a cross-platform stress run (crossplay.yml): desktop Safari and iPhone
+# Safari (WebKit as an iPhone) as browser players, plus the iOS app on an iPhone simulator.
+# Needs: dist-app served on :4173, the simulator .app at $APP_PATH, Playwright webkit installed.
+set -uo pipefail
+: "${XP_IDS:?}" "${XP_START:?}" "${XP_SLOT:?}" "${OUT:?}"
+export CROSSPLAY_RUNNER=mac
+common=(--ids "$XP_IDS" --start "$XP_START" --slot "$XP_SLOT" --cycles "${XP_CYCLES:-1}" --ffa "${XP_FFA:-2}" --rejoin "${XP_REJOIN:-}")
+has() { case ",$XP_IDS," in *",$1,"*) return 0 ;; esac; return 1; }
+
+pids=()
+has safari && { node tools/crossplay/web-player.cjs --id safari --label "Safari" --browser webkit "${common[@]}" --out "$OUT/safari" > "$OUT/safari.log" 2>&1 & pids+=($!); }
+has iphone && { node tools/crossplay/web-player.cjs --id iphone --label "iPhone web" --browser webkit --device "iPhone 15 landscape" "${common[@]}" --out "$OUT/iphone" > "$OUT/iphone.log" 2>&1 & pids+=($!); }
+if has ios; then
+  # Newest plain iPhone simulator, booted, with the app installed and starting on ci.html
+  # (app-player.cjs rewrites that page for every round).
+  UDID=$(xcrun simctl list devices available -j | python3 -c '
+import json,sys,re
+d=json.load(sys.stdin)["devices"]; best=None
+for rt,devs in d.items():
+    if "iOS" not in rt: continue
+    ver=tuple(int(x) for x in re.findall(r"\d+", rt.split("iOS")[-1]))
+    for x in devs:
+        n=x["name"]
+        if n.startswith("iPhone") and not re.search(r"Max|Plus|SE|\be\b", n):
+            k=(bool(re.fullmatch(r"iPhone \d+", n)), ver, n)
+            if best is None or k>best[0]: best=(k, x["udid"])
+print(best[1])')
+  echo "Simulator $UDID"
+  for attempt in 1 2 3; do
+    out=$(xcrun simctl boot "$UDID" 2>&1; xcrun simctl bootstatus "$UDID" -b 2>&1 | tail -2); echo "$out"
+    echo "$out" | grep -qi failed || break
+    xcrun simctl shutdown "$UDID" 2>/dev/null; xcrun simctl erase "$UDID"
+  done
+  APP_COPY="$RUNNER_TEMP/xp-app/App.app"; rm -rf "$RUNNER_TEMP/xp-app"; mkdir -p "$RUNNER_TEMP/xp-app"; cp -R "$APP_PATH" "$APP_COPY"
+  echo '<!doctype html><p>waiting for the test</p>' > "$APP_COPY/public/ci.html"
+  python3 - "$APP_COPY/capacitor.config.json" <<'PY'
+import json, sys
+p = sys.argv[1]; c = json.load(open(p))
+c.setdefault('server', {})['appStartPath'] = 'ci.html'
+json.dump(c, open(p, 'w'))
+PY
+  for attempt in 1 2 3; do xcrun simctl install "$UDID" "$APP_COPY" && break; sleep 15; done
+  node tools/crossplay/app-player.cjs --os ios --udid "$UDID" --id ios --label "iPhone app" "${common[@]}" --out "$OUT/ios" 2>&1 | tee "$OUT/ios.log"
+fi
+for p in "${pids[@]}"; do wait "$p"; done
+for f in "$OUT"/*.log; do echo "=== $f"; cat "$f"; done

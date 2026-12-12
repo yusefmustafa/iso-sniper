@@ -116,8 +116,31 @@ function startAppLog() {
     ];
     if (s) parts.push(`rttMs=${Math.round(s.rttMs)}`, `rollbacks=${s.rollbacks}`, `desync=${s.desyncFrame ?? 'none'}`);
     console.log(parts.join(' '));
+    // The cross-platform stress test (tools/crossplay) reads this one: the same numbers its browser
+    // players read from the page, plus the state hashes computed since the last line.
+    console.log(`SNIPEFIGHT_APPLOG json ${JSON.stringify(crossplaySample(fps))}`);
     frames = 0; worst = 0; last = now;
   }, 5000);
+}
+
+let sentHashFrame = -1;
+let turnCount: number | null = null;
+
+/** One sample of the match as tools/crossplay/web-player.cjs records it from a browser page. */
+function crossplaySample(fps: number) {
+  type Sess = { frame: number; local: number; owners: string[]; stats: Record<string, unknown>; peerStats(): unknown[]; hashes: { local: Map<number, number> } };
+  type Iso = { mode?: string; lobby?: { kind?: string; message?: string | null }; names?: string[]; state?: { score?: number[]; round?: number }; session?: Sess | null; mesh?: { peers(): unknown[] } | null };
+  const g = (window as unknown as { __iso?: Iso }).__iso;
+  const s = g?.session;
+  if (turnCount === null) { turnCount = -1; void import('./net/turn').then((m) => m.getTurnServers()).then((t) => { turnCount = t.length; }); }
+  const hashes: [number, number][] = [];
+  if (s) for (const [f, h] of s.hashes.local) if (f > sentHashFrame) { hashes.push([f, h]); sentHashFrame = Math.max(sentHashFrame, f); }
+  return {
+    mode: g?.mode, lobby: g?.lobby?.kind, message: g?.lobby?.message ?? null, peers: g?.mesh?.peers().length ?? 0,
+    names: g?.names, score: g?.state?.score, round: g?.state?.round, fps: Math.round(fps * 10) / 10, turn: turnCount,
+    net: s ? { frame: s.frame, local: s.local, owners: s.owners, ...s.stats, peers: s.peerStats() } : null,
+    hashes,
+  };
 }
 
 /** `?applog` checks, each reported as one line: the signaling relay answers, and two WebRTC peers
