@@ -10,8 +10,8 @@ const { execFileSync } = require('child_process');
 const FPS = 60, FRAME = 1000 / FPS;
 const OUT = process.argv[2] || path.join(__dirname, '..', 'raw-clips', 'kill-pop.mp4');
 const TMP = path.join(__dirname, '..', 'raw-clips', 'kill-pop');
-const LOOKS = ['reticle', 'hitmarker', 'ring', 'plus'];
-const LABEL = { after: 'Kill +1 and Kill punch', before: 'Before (ragdoll only)', reticle: 'Reticle', hitmarker: 'Hitmarker', ring: 'Ring', plus: '+1 (old)' };
+const LOOKS = ['lock', 'snap', 'reticle', 'hitmarker', 'ring', 'plus'];
+const LABEL = { after: 'Kill +1 and Kill punch', before: 'Before (ragdoll only)', lock: 'Lock (no number)', snap: 'Snap (no number)', reticle: 'Reticle (smaller)', hitmarker: 'Hitmarker', ring: 'Ring', plus: '+1 (old)' };
 
 async function record(b, take, setup) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
