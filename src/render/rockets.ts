@@ -284,11 +284,11 @@ function roughDomeMaterial() {
         vec3 p = position;
         float h = clamp(p.y, 0.0, 1.0);
         // Tongues: ridged noise stretched up (tall, thin), scrolling upward; 3D so no seams at the pole.
-        vec3 q = p * vec3(3.4, 1.3, 3.4) + vec3(uSeed, -uTime * 2.2, uSeed * 0.5);
+        // Cartoon (yusef 2026-12-12 "a bit more cartoony"): fewer, broader tongues, one clean ridge.
+        vec3 q = p * vec3(3.0, 1.15, 3.0) + vec3(uSeed, -uTime * 2.0, uSeed * 0.5);
         float warp = noise(q * 0.5 + 9.1);
-        float r = 1.0 - abs(2.0 * noise(q + warp * 1.2) - 1.0);
-        float r2 = 1.0 - abs(2.0 * noise(q * 2.1 + 4.0) - 1.0);
-        float pk = pow(r, 4.0) * 0.8 + pow(r2, 5.0) * 0.35;
+        float r = 1.0 - abs(2.0 * noise(q + warp * 1.1) - 1.0);
+        float pk = pow(r, 4.0) * 0.95;
         float amt = pk * uRough * smoothstep(0.08, 0.45, h); // nothing at the floor: the base stays on the radius
         p += normal * amt * 0.28 + vec3(0.0, 1.0, 0.0) * amt * (0.12 + 0.38 * h);
         vH = h; vAmt = amt; vQ = q + warp * 1.2;
@@ -304,26 +304,22 @@ function roughDomeMaterial() {
       float noise(vec3 x) { vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
                    mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
-      float band(float x, float e) { return smoothstep(e - 0.03, e + 0.03, x); } // painted: firm but soft edges
       void main() {
-        // Streaks: ridged, stretched up, flowing faster than the shape.
-        vec3 sq = vQ * vec3(1.6, 0.8, 1.6) + vec3(0.0, -uTime * 1.2, 0.0);
-        float st = 1.0 - abs(2.0 * noise(sq) - 1.0);
-        float st2 = noise(sq * 2.3 + 5.0);
+        // Cartoon fire: a few big flame shapes in flat colours with crisp edges, a bold dark outline.
+        vec3 sq = vQ * vec3(0.9, 0.55, 0.9) + vec3(0.0, -uTime * 1.1, 0.0);
+        float big = noise(sq);
         float facing = abs(dot(normalize(vN), normalize(vV)));
-        float heat = pow(st, 2.0) * 0.6 + st2 * 0.3 + (1.0 - vH) * 0.18 - (1.0 - facing) * 0.25 - vAmt * 0.6 - uCool * 0.8 + 0.05;
-        // Tips break into wisps; everything burns away from the top as it cools.
-        if (vAmt > 0.06 && heat < 0.1) discard;
-        if (uCool > 0.02 && heat + vH * 0.2 < uCool * 0.6) discard;
-        vec3 col = vec3(0.5, 0.05, 0.04);
-        col = mix(col, vec3(0.9, 0.16, 0.06), band(heat, 0.2));
-        col = mix(col, vec3(1.0, 0.42, 0.08), band(heat, 0.36));
-        col = mix(col, vec3(1.0, 0.66, 0.15), band(heat, 0.54));
-        col = mix(col, vec3(1.0, 0.9, 0.5), band(heat, 0.72));
-        // See-through body; bright streaks, flame tongues and the outline firmer.
-        float a = mix(0.28, 0.8, band(heat, 0.4));
-        a = max(a, smoothstep(0.55, 0.95, 1.0 - facing) * 0.85);
-        a = max(a, smoothstep(0.03, 0.12, vAmt) * 0.85);
+        // Bands nest inside the tongues (hotter low down and in the body, cooler up each tongue).
+        float heat = big * 0.35 + (1.0 - vH) * 0.6 + facing * 0.1 - vAmt * 1.4 - uCool * 0.9 - 0.02;
+        // Tips break off cleanly; everything burns away from the top as it cools.
+        if (vAmt > 0.06 && heat < 0.06) discard;
+        if (uCool > 0.02 && heat + vH * 0.2 < uCool * 0.55) discard;
+        vec3 col = heat > 0.66 ? vec3(1.0, 0.86, 0.32) : heat > 0.46 ? vec3(1.0, 0.56, 0.1) : heat > 0.26 ? vec3(0.96, 0.27, 0.07) : vec3(0.78, 0.1, 0.06);
+        float a = heat > 0.46 ? 0.85 : heat > 0.26 ? 0.6 : 0.42;
+        // Bold outline on the silhouette and the flame tongues.
+        float rim = 1.0 - facing;
+        if (rim > 0.82) { col = vec3(0.45, 0.04, 0.04); a = 0.95; }
+        if (vAmt > 0.04) a = max(a, 0.9);
         col = mix(col, vec3(1.0, 0.86, 0.3), uFlash);
         a = max(a, uFlash * 0.8);
         if (!gl_FrontFacing) a *= 0.45;
