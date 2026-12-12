@@ -45,7 +45,7 @@ import { AttractReel } from './render/attract';
 import { LoadingScreen } from './render/loading';
 import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './render/scene';
 import { freeColor, isColor, PALETTE } from './colors';
-import { cleanSkin, DEFAULT_SKIN, isSkin, loadSkin, saveSkin } from './skins';
+import { cleanSkin, DEFAULT_SKIN, isPickable, loadSkin, saveSkin } from './skins';
 import { isUnlocked, usableSkin } from './unlocks';
 import { GameRenderer, WARM_AGAIN, type WarmStep } from './render/scene';
 import { blockIfSoftwareRendering } from './render/hwaccel';
@@ -400,7 +400,7 @@ function onLobby(id: string, value?: string) {
     saveColor(Number(value));
     if (room) room.setColor(myColor);
     else if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, color: myColor };
-  } else if (id === 'skin' && isSkin(value) && isUnlocked(value)) {
+  } else if (id === 'skin' && isPickable(value) && isUnlocked(value)) {
     mySkin = value;
     saveSkin(mySkin);
     track('skin_picked', { skin: mySkin });

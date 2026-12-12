@@ -16,7 +16,7 @@ import { PALETTE, swatchHex } from '../colors';
 import { isUnlocked, killsFor, markUnlocksSeen, totalKills, unseenSkins } from '../unlocks';
 
 const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>';
-import { GUNS, SKINS, skinName } from '../skins';
+import { GUNS, LAUNCH_SKINS, SKINS, skinName } from '../skins';
 import { photoFromFile, photosAllowed } from '../profile';
 import { logoSvg } from './logo';
 import { playLogoIntro } from './logoIntro';
@@ -639,7 +639,7 @@ export class Hud {
         return `<button data-skin="${k.id}" class="locked" disabled title="Unlocks at ${need} total kills (you have ${kills})" aria-label="${escapeHtml(k.name)}, locked: ${need} kills">
           <img src="${skinSrc(k.id, ctx.current)}" alt="" draggable="false" />${LOCK_SVG}<span>${need} kills</span></button>`;
       }
-      return `<button data-skin="${k.id}" role="radio" aria-checked="${k.id === ctx.skin}" title="${escapeHtml(k.blurb)}"><img src="${skinSrc(k.id, ctx.current)}" alt="" draggable="false" /><span>${escapeHtml(k.name)}</span>${fresh.includes(k.id) ? '<b class="new-dot" title="New"></b>' : ''}</button>`;
+      return `<button data-skin="${k.id}" role="radio" aria-checked="${k.id === ctx.skin}" title="${escapeHtml(k.blurb)}"><img src="${skinSrc(k.id, ctx.current)}" alt="" draggable="false" /><span>${escapeHtml(k.name)}${LAUNCH_SKINS.includes(k.id) ? '' : ' <small class="dev-only">dev</small>'}</span>${fresh.includes(k.id) ? '<b class="new-dot" title="New"></b>' : ''}</button>`;
     }).join('')}</div>`;
     const guns = `<div class="skin-grid guns" aria-label="Guns (coming soon)">${GUNS.map((g) =>
       `<div class="gun${g.locked ? ' locked' : ''}" aria-disabled="${g.locked}" ${g.locked ? 'title="Gun skins are coming soon"' : 'aria-current="true"'}>${g.locked

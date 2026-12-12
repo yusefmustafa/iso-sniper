@@ -1717,3 +1717,4 @@ body.vote-up .hud > .score { visibility: hidden; } /* the vote card has the seri
 @keyframes vote-land-in { 0% { transform: scale(1.04); } 35% { transform: scale(1.14); } 100% { transform: scale(1.08); } }
 .vote-card.revealing .vote-tile.lit { transform: scale(1.04); }
 @media (max-height: 500px), (max-width: 560px) { .vote-grid, .vote-card.between .vote-grid { padding: 7px; } }
+.skin-grid small.dev-only { font-size: 0.7em; opacity: 0.55; margin-left: 0.25em; }

@@ -24,7 +24,7 @@ describe.runIf(UNLOCKS)('character unlocks', () => {
     expect(SKINS.filter((s) => isUnlocked(s.id)).map((s) => s.id)).toEqual([...FREE_SKINS]);
     expect(usableSkin('ratking')).toBe(DEFAULT_SKIN);
     expect(unseenSkins()).toEqual([]);
-    expect(nextUnlock()).toEqual({ skin: 'cowboy', kills: 3 });
+    expect(nextUnlock()).toEqual({ skin: 'static', kills: 3 });
   });
 
   test('crossing a threshold unlocks the skin, shows a dot until the Locker is seen', () => {
@@ -32,10 +32,10 @@ describe.runIf(UNLOCKS)('character unlocks', () => {
     setProgressStore(m.store);
     unseenSkins(); // seeds the seen list
     m.get().k = 9;
-    expect(unlockedBetween(2, 9)).toEqual(['cowboy', 'farmer']);
-    expect(unseenSkins()).toEqual(['cowboy', 'farmer']);
+    expect(unlockedBetween(2, 9)).toEqual(['static', 'cowboy']);
+    expect(unseenSkins()).toEqual(['static', 'cowboy']);
     markUnlocksSeen();
     expect(unseenSkins()).toEqual([]);
-    expect(usableSkin('farmer')).toBe('farmer');
+    expect(usableSkin('cowboy')).toBe('cowboy');
   });
 });
