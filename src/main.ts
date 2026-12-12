@@ -131,6 +131,9 @@ const attract = BOT || params.get('attract') === 'off' ? null : new AttractReel(
 // `&host=N` makes it create the room in the link and start once N players are in (`&fill` tops up with
 // bots it plays itself), `&name=` names it. `?netstats` shows per-peer network numbers in any tab.
 const WATCH = BOT && params.has('watch');
+// `&watch=clean` (app recordings): no network numbers on screen. `&stay` (a hosting bot): stay on the final results, no rematch.
+const WATCH_CLEAN = WATCH && params.get('watch') === 'clean';
+const BOT_STAY = BOT && params.has('stay');
 // Music (not in a bot tab, which plays nothing). Audio waits for the first click, tap or key: browsers require one.
 const music = BOT ? null : new Music();
 music?.preloadMenu(); // it plays as soon as audio is allowed, under the logo intro
@@ -155,7 +158,7 @@ if (!BOT) setIntroAudio({
 let musicCue: { track: number; game: number; id: number } | null = null;
 let musicCues = 0;
 const BOT_HOST = BOT && params.has('host') ? Math.max(2, Math.min(MAX_PLAYERS, Number(params.get('host')) || MAX_PLAYERS)) : 0;
-const NETSTATS = params.has('netstats') || WATCH;
+const NETSTATS = params.has('netstats') || (WATCH && !WATCH_CLEAN);
 const BOT_LEVELS: BotLevel[] = ['easy', 'normal', 'hard'];
 const levelOf = (v: string | null): BotLevel => (BOT_LEVELS.includes(v as BotLevel) ? (v as BotLevel) : settings.botLevel);
 
@@ -1704,7 +1707,7 @@ function tick() {
     if (playAgain) { cmd.start = true; playAgain = false; }
     if (nextPick) { cmd.next = nextPick; nextPick = 0; }
     // A hosting bot calls the rematch a few seconds after the results, so a stress test keeps going (between Blitz games the next map starts by itself).
-    if (BOT_HOST && session.state.phase === 'matchEnd' && session.state.slowmoTicks === 0 && !(session.state.series && !session.state.series.done)) cmd.start = ++botResultsTicks > 5 * config.tickRate;
+    if (BOT_HOST && !BOT_STAY && session.state.phase === 'matchEnd' && session.state.slowmoTicks === 0 && !(session.state.series && !session.state.series.done)) cmd.start = ++botResultsTicks > 5 * config.tickRate;
     else botResultsTicks = 0;
     input.endTick();
     const before = session.state.players.map((p) => ({ x: p.x, z: p.z }));
