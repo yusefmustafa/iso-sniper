@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
-# The Mac machine of a cross-platform stress run (crossplay.yml): desktop Safari and iPhone
-# Safari (WebKit as an iPhone) as browser players, plus the iOS app on an iPhone simulator.
-# Needs: dist-app served on :4173, the simulator .app at $APP_PATH, Playwright webkit installed.
+# The Mac machine of a cross-platform stress run (crossplay.yml): desktop Safari, iPhone
+# Safari (WebKit as an iPhone), Chrome and Firefox as browser players, plus the iOS app on an iPhone simulator.
+# Needs: dist-app served on :4173, the Nostr relay on :7777, the simulator .app at $APP_PATH, Playwright webkit, chromium and firefox installed.
 set -uo pipefail
-: "${XP_IDS:?}" "${XP_START:?}" "${XP_SLOT:?}" "${OUT:?}"
+: "${XP_MAC_IDS:?}" "${XP_START:?}" "${XP_SLOT:?}" "${OUT:?}"
 export CROSSPLAY_RUNNER=mac
-common=(--ids "$XP_IDS" --start "$XP_START" --slot "$XP_SLOT" --cycles "${XP_CYCLES:-1}" --ffa "${XP_FFA:-2}" --rejoin "${XP_REJOIN:-}")
+XP_IDS="$XP_MAC_IDS"
+TAG="${XP_TAG:-x}m"
+common=(--ids "$XP_IDS" --tag "$TAG" --start "$XP_START" --slot "$XP_SLOT" --cycles "${XP_CYCLES:-1}" --ffa "${XP_FFA:-2}" --rejoin "${XP_REJOIN:-}" --query "relay=ws://localhost:7777")
 has() { case ",$XP_IDS," in *",$1,"*) return 0 ;; esac; return 1; }
 
 pids=()
 has safari && { node tools/crossplay/web-player.cjs --id safari --label "Safari" --browser webkit "${common[@]}" --out "$OUT/safari" > "$OUT/safari.log" 2>&1 & pids+=($!); }
+has mchrome && { node tools/crossplay/web-player.cjs --id mchrome --label "Chrome Mac" --browser chromium "${common[@]}" --draw 0 --out "$OUT/mchrome" > "$OUT/mchrome.log" 2>&1 & pids+=($!); }
+has mfirefox && { node tools/crossplay/web-player.cjs --id mfirefox --label "Firefox Mac" --browser firefox "${common[@]}" --draw 0 --out "$OUT/mfirefox" > "$OUT/mfirefox.log" 2>&1 & pids+=($!); }
 has iphone && { node tools/crossplay/web-player.cjs --id iphone --label "iPhone web" --browser webkit --device "iPhone 15 landscape" "${common[@]}" --out "$OUT/iphone" > "$OUT/iphone.log" 2>&1 & pids+=($!); }
 if has ios; then
   # Newest plain iPhone simulator, booted, with the app installed and starting on ci.html

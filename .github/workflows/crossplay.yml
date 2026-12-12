@@ -7,10 +7,13 @@ name: Cross-platform stress test
 # rejoining mid-match. Every player records its state hashes; the report checks that every
 # platform computed the same game and lists failed joins, drops, rejoins, speed and ping.
 #
-# Two machines: Linux (Chrome, Firefox, Android web, Android app) and Mac (Safari, iPhone web,
-# iPhone app). Players on the same machine connect locally; across machines over the internet with
-# no TURN relay (yusef 2026-12-12: test without the relay). Signaling: the public Nostr relays.
-# Rounds start on the wall clock (the plan job picks the start), so the machines line up.
+# Two machines, each its own round robin: Linux (Chrome, Firefox, Android web, Android app) and Mac
+# (Safari, iPhone web, iPhone app, Chrome, Firefox). Signaling goes through a Nostr relay on each
+# machine and players connect over WebRTC on that machine. Across machines needs a TURN relay
+# (GitHub's machines can't reach each other directly; the first run, 2026-12-12, got 0 of 21
+# cross-machine joins without one) and yusef chose to test without the relay for now, so the
+# Android app and the iPhone app never meet here; each meets every browser engine instead.
+# Rounds start on the wall clock (the plan job picks the start).
 #
 # Run it from the Actions tab, or push a commit whose message contains [crossplay].
 # Results: the run's summary page (and report.json in the "crossplay-report" artifact).
@@ -19,9 +22,12 @@ name: Cross-platform stress test
 on:
   workflow_dispatch:
     inputs:
-      platforms:
-        description: 'Platforms (chrome,firefox,pixel,android,safari,iphone,ios)'
-        default: 'chrome,firefox,pixel,android,safari,iphone,ios'
+      linux:
+        description: 'Linux platforms (chrome,firefox,pixel,android)'
+        default: 'chrome,firefox,pixel,android'
+      mac:
+        description: 'Mac platforms (safari,iphone,ios,mchrome,mfirefox)'
+        default: 'safari,iphone,ios,mchrome,mfirefox'
       slot:
         description: 'Seconds per round'
         default: '300'
@@ -44,7 +50,9 @@ permissions:
   contents: read
 
 env:
-  XP_IDS: ${{ github.event.inputs.platforms || 'chrome,firefox,pixel,android,safari,iphone,ios' }}
+  XP_LINUX_IDS: ${{ github.event.inputs.linux || 'chrome,firefox,pixel,android' }}
+  XP_MAC_IDS: ${{ github.event.inputs.mac || 'safari,iphone,ios,mchrome,mfirefox' }}
+  XP_TAG: x${{ github.run_id }}
   XP_SLOT: ${{ github.event.inputs.slot || '300' }}
   XP_CYCLES: ${{ github.event.inputs.cycles || '1' }}
   XP_FFA: ${{ github.event.inputs.ffa || '2' }}
@@ -65,7 +73,7 @@ jobs:
           start=$(( ($(date +%s) + LEAD * 60) * 1000 ))
           echo "start=$start" >> "$GITHUB_OUTPUT"
           echo "First round at $(date -u -d @$((start / 1000)))"
-          node tools/crossplay/schedule.cjs "$XP_IDS" "$XP_CYCLES" | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo '### Linux'; node tools/crossplay/schedule.cjs "$XP_LINUX_IDS" "$XP_CYCLES"; echo; echo '### Mac'; node tools/crossplay/schedule.cjs "$XP_MAC_IDS" "$XP_CYCLES"; } | tee -a "$GITHUB_STEP_SUMMARY"
 
   linux:
     needs: plan
@@ -86,6 +94,9 @@ jobs:
         run: |
           npm run build:app:dev
           npx cap sync android
+          # Test only: the app reaches the relay on this machine over plain ws:// (10.0.2.2:7777).
+          node -e "const f='android/app/src/main/assets/capacitor.config.json';const c=require('./'+f);c.android={...c.android,allowMixedContent:true};require('fs').writeFileSync(f,JSON.stringify(c))"
+          sed -i 's|<application|<application android:usesCleartextTraffic="true"|' android/app/src/main/AndroidManifest.xml
       - name: Build the APK
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon -q
@@ -93,9 +104,10 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1.55.0
           npx playwright install --with-deps chromium firefox
-      - name: Serve the build
+      - name: Serve the build, start the relay
         run: |
           mkdir -p "$OUT"
+          node tools/nostr-relay.cjs > "$OUT/relay.txt" 2>&1 &
           npx vite preview --outDir dist-app --port 4173 --strictPort > "$OUT/web-server.txt" 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:4173/ > /dev/null && exit 0; sleep 1; done; exit 1
       - name: Enable KVM
@@ -150,10 +162,11 @@ jobs:
       - name: Browsers
         run: |
           npm install --no-save --no-package-lock playwright@1.55.0
-          npx playwright install webkit
-      - name: Serve the build
+          npx playwright install webkit chromium firefox
+      - name: Serve the build, start the relay
         run: |
           mkdir -p "$OUT"
+          node tools/nostr-relay.cjs > "$OUT/relay.txt" 2>&1 &
           npx vite preview --outDir dist-app --port 4173 --strictPort > "$OUT/web-server.txt" 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:4173/ > /dev/null && exit 0; sleep 1; done; exit 1
       - name: Play

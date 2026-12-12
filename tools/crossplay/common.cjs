@@ -1,7 +1,8 @@
 /** Shared pieces of the cross-platform stress run: round timing, game links, result records. */
 
 /** Rounds with their wall-clock start (t0) and a room code every machine derives the same way. */
-function plan(rounds, start, slot, tag = Math.floor(start / 1000).toString(36)) {
+function plan(rounds, start, slot, tag) {
+  tag ??= Math.floor(start / 1000).toString(36);
   return rounds.map((rd, i) => ({
     ...rd,
     rooms: rd.rooms.map((m) => ({ ...m, t0: start + i * slot * 1000, code: `xp${tag}${m.id}`.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 32) })),

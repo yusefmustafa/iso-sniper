@@ -36,7 +36,8 @@ function judge(list) {
   for (const r of list) if (r.error?.startsWith('missed')) problems.push({ kind: 'not-ready', who: r.id, text: `${r.label}: machine not ready in time` });
   const present = list.filter((r) => !r.error?.startsWith('missed'));
   const notJoined = present.filter((r) => !r.startedAt);
-  for (const r of notJoined) problems.push({ kind: 'no-connect', who: r.id, text: `${r.label} never got into the match (last: ${r.lastLobby ?? r.lastMode ?? '?'}${r.messages.length ? `, "${r.messages.at(-1)}"` : ''})` });
+  const rtcText = (r) => (r.rtc?.length ? `; WebRTC: ${r.rtc.map((p) => `[${p.states || 'no state change'}; ours ${Object.entries(p.local).map(([k, v]) => `${v} ${k}`).join(' ') || 'none'}, theirs ${Object.entries(p.remote).map(([k, v]) => `${v} ${k}`).join(' ') || 'none'}]`).join(' ')}` : '');
+  for (const r of notJoined) problems.push({ kind: 'no-connect', who: r.id, text: `${r.label} never got into the match (last: ${r.lastLobby ?? r.lastMode ?? '?'}${r.messages.length ? `, "${r.messages.at(-1)}"` : ''})${rtcText(r)}` });
   // State check: every pair of records agrees on every frame they both hashed.
   let common = 0, bad = 0, firstBad = null, badPair = null;
   for (let i = 0; i < present.length; i++) for (let j = i + 1; j < present.length; j++) {
@@ -96,7 +97,7 @@ for (const a of ids) {
   }).join(' | ')} |`);
 }
 out.push('');
-if (runnerOf.size) out.push(`Machines: ${[...new Set(runnerOf.values())].map((m) => `${m} = ${ids.filter((i) => runnerOf.get(i) === m).map(L).join(', ')}`).join('; ')}. Players on different machines connect over the internet with no TURN relay (direct only).`, '');
+if (runnerOf.size) out.push(`Machines: ${[...new Set(runnerOf.values())].map((m) => `${m} = ${ids.filter((i) => runnerOf.get(i) === m).map(L).join(', ')}`).join('; ')}. Each machine plays its own round robin through a relay on that machine (players on different machines don't meet).`, '');
 
 out.push('## Every match', '', '| Round | Players (host first) | Verdict | Join | Sim speed | Ping | Ticks waited | Fps | Rejoin | Problems |', '|---|---|---|---|---|---|---|---|---|---|');
 for (const r of results) {

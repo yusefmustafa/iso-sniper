@@ -34,12 +34,13 @@ const extra = opt('query', '');
 const turn = opt('turn', '');
 const level = opt('level', 'normal');
 const udid = opt('udid', 'booted');
+const tag = opt('tag', undefined);
 const PKG = 'com.snipefight.app';
 if (!ids.includes(id)) { console.error('need --id that is one of --ids'); process.exit(2); }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
-const run = (cmd, a, o = {}) => { try { return execFileSync(cmd, a, { encoding: 'utf8', timeout: 60_000, ...o }); } catch (e) { log(`${cmd} ${a.join(' ')} failed: ${String(e.message).slice(0, 200)}`); return ''; } };
+const run = (cmd, a, o = {}) => { try { return execFileSync(cmd, a, { encoding: 'utf8', timeout: 20_000, ...o }); } catch (e) { log(`${cmd} ${a.join(' ')} failed: ${String(e.message).slice(0, 200)}`); return ''; } };
 
 let current = null; // the round being recorded: lines go to it
 fs.mkdirSync(out, { recursive: true });
@@ -52,7 +53,7 @@ function onLine(line) {
   if (!current) return;
   if (m) {
     try { addSample(current, JSON.parse(m[1]), Date.now()); } catch (e) { current.readErrors++; }
-  } else if (/exception|uncaught|TypeError|ReferenceError/i.test(line) && !/SNIPEFIGHT_APPLOG/.test(line)) {
+  } else if (/exception|uncaught|TypeError|ReferenceError/i.test(line) && !/SNIPEFIGHT_APPLOG/.test(line) && (os === 'ios' || /Capacitor|chromium|Console/.test(line))) {
     if (current.errors.length < 30) current.errors.push(line.slice(0, 300));
   }
 }
@@ -77,8 +78,8 @@ let iosConsole = null;
 function iosOpen(q, code) {
   if (!iosApp) iosApp = run('xcrun', ['simctl', 'get_app_container', udid, PKG, 'app']).trim();
   fs.writeFileSync(path.join(iosApp, 'public', 'ci.html'), `<!doctype html><script>location.replace("./?${q}#${code}")</script>`);
+  iosConsole?.kill('SIGKILL');
   run('xcrun', ['simctl', 'terminate', udid, PKG]);
-  iosConsole?.kill();
   iosConsole = spawn('xcrun', ['simctl', 'launch', '--console-pty', udid, PKG]);
   stream(iosConsole);
 }
@@ -96,12 +97,12 @@ function open(room) {
     logcat = spawn('adb', ['logcat', '-v', 'time']);
     stream(logcat);
   }
-  const rounds = plan(schedule(ids, cycles, { ffaRounds, rejoinAll: opt('rejoin', '') === 'all' }), start, slot);
+  const rounds = plan(schedule(ids, cycles, { ffaRounds, rejoinAll: opt('rejoin', '') === 'all' }), start, slot, tag);
   const mine = rounds.flatMap((rd, i) => rd.rooms.filter((m) => m.players.includes(id)).map((m) => ({ i, room: m })));
   log(`${label} (${os}): ${mine.length} rounds, first at ${new Date(mine[0]?.room.t0 ?? 0).toISOString()}`);
   for (const { i, room } of mine) {
     const file = path.join(out, `round-${room.id}.json`);
-    if (Date.now() > room.t0 + 60_000) { log(`${room.id}: too late to join (missed)`); fs.writeFileSync(file, JSON.stringify({ ...emptyResult({ id, label, platform: label, round: i, room, slot, start }), error: 'missed: player not ready in time' })); continue; }
+    if (Date.now() > room.t0 + 90_000) { log(`${room.id}: too late to join (missed)`); fs.writeFileSync(file, JSON.stringify({ ...emptyResult({ id, label, platform: label, round: i, room, slot, start }), error: 'missed: player not ready in time' })); continue; }
     await sleep(room.t0 - Date.now() + (room.host === id ? 0 : 5000));
     log(`${room.id}: ${room.players.join(' v ')} (host ${room.host}) room ${room.code}`);
     current = emptyResult({ id, label, platform: label, round: i, room, slot, start });
@@ -121,7 +122,7 @@ function open(room) {
     const r = current;
     current = null;
     // The app keeps playing into the next slot otherwise.
-    if (os === 'android') run('adb', ['shell', 'am', 'force-stop', PKG]); else { run('xcrun', ['simctl', 'terminate', udid, PKG]); iosConsole?.kill(); }
+    if (os === 'android') run('adb', ['shell', 'am', 'force-stop', PKG]); else { iosConsole?.kill('SIGKILL'); iosConsole = null; run('xcrun', ['simctl', 'terminate', udid, PKG]); }
     fs.writeFileSync(file, JSON.stringify(r));
     log(`${room.id}: joined ${r.joinedAt ? `${((r.joinedAt - r.openedAt) / 1000).toFixed(1)} s` : 'NO'}, started ${r.startedAt ? 'yes' : 'NO'}, frames ${r.final?.frame ?? '-'}, desync ${r.final?.desyncFrame ?? 'none'}, resyncs ${r.final?.resyncs ?? 0}, drops ${r.final?.drops ?? 0}, fps ${r.samples.filter((s) => s.mode === 'online' && s.fps).map((s) => s.fps).slice(-3).join('/')}${r.reloadAt ? `, rejoined ${r.rejoinedAt ? `in ${((r.rejoinedAt - r.reloadAt) / 1000).toFixed(1)} s` : 'NO'}` : ''}`);
   }
