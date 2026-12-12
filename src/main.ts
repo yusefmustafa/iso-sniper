@@ -58,7 +58,7 @@ import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
 import { markTutorialSeen, Tutorial, tutorialSeen, type TutorialWorld } from './tutorial';
 import { envDeathLine } from './killFeed';
-import { desktopQuit, isNativeApp, nativeShare, SITE_URL, startDesktopShell, startNativeShell } from './native';
+import { desktopQuit, isNativeApp, nativeShare, onAppResume, SITE_URL, startDesktopShell, startNativeShell } from './native';
 import { startAndroidBack } from './nativeBack';
 import { cleanRules, DEFAULT_RULES, emptyCommand, MAP_IDS, MAX_PLAYERS, minutesText, SKIP_GAME, type Command, type GameState, type PlayerState, type MatchRules, type SimEvent, type EightFoul, type EightWin } from './sim/types';
 
@@ -623,7 +623,8 @@ function setPlaying(on: boolean) {
  * (on pointerup: browsers count a touch's pointerup, not its pointerdown, as a user gesture).
  */
 function goFullscreen() {
-  if (!TOUCH || BOT || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+  // (Not in the phone apps: they are full screen already, and the iOS web view's element full screen crashes the app.)
+  if (!TOUCH || BOT || isNativeApp() || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
   document.documentElement.requestFullscreen({ navigationUI: 'hide' })
     .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
     .catch(() => { /* not allowed without a tap, or not supported */ });
@@ -2058,6 +2059,7 @@ const AUTOJOIN = DEV_TOOLS && !BOT ? params.get('autojoin') : null;
 if (AUTOJOIN && !nameError(AUTOJOIN) && roomFromHash()) onLobby('join', AUTOJOIN);
 // Inside the iOS / Android app: deep links, native share sheet, splash (nothing on the website).
 void startNativeShell();
+onAppResume(() => { sfx.unlock(); music?.unlock(sfx.context); });
 // Inside the Windows / Mac / Linux (Steam) app: rooms opened from Steam or a second launch, Steam presence.
 startDesktopShell(() => roomId);
 
@@ -2087,7 +2089,7 @@ requestAnimationFrame(frame);
 
 // Handle for automated smoke tests and debugging in the console.
 (window as unknown as { __iso: unknown }).__iso = {
-  bot: BOT, touch, music, get recorder() { return recorder; }, get input() { return input; }, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
+  bot: BOT, touch, music, sfx, get recorder() { return recorder; }, get input() { return input; }, get state() { return state; }, get names() { return names; }, get mesh() { return mesh; }, get mode() { return mode; }, get session() { return session; }, get lobby() { return lobby; }, get room() { return room; }, config, renderer, settings,
   /** Replay a session's recorded inputs offline and hash the state at `frame` (desync debugging). */
   replayState(frame: number) {
     if (!session?.history) return null;
