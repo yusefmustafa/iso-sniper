@@ -47,6 +47,7 @@ jobs:
             package-lock.json
             desktop/package-lock.json
       - name: npm scripts use bash on Windows too
+        if: runner.os == 'Windows'
         run: npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
       - run: npm ci
       - run: npm run build:desktop:dev
@@ -90,6 +91,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          mkdir -p record-out
           ls -la record-out
           grep -E 'error|exception|\[steam\]|\[desktop\]' record-out/app.log | tail -40 || true
           cat record-out/notes.txt 2>/dev/null || true
