@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { Gamepad } from '../src/input/gamepad';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Gamepad, padAim } from '../src/input/gamepad';
 
 // A fake standard-mapping pad: A = 0, LT = 6.
 const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
@@ -58,7 +58,9 @@ describe('the stick alone makes the controller the active device (ROG Ally: touc
   });
 });
 
-describe('controller Aim turns the laser at a speed (yusef 2026-12-06: Aim far too sensitive)', () => {
+describe('(Speed style, F2) controller Aim turns the laser at a speed (yusef 2026-12-06: Aim far too sensitive)', () => {
+  beforeEach(() => { padAim.style = 'speed'; });
+  afterAll(() => { padAim.style = 'direct'; });
   // Push the right stick toward world angle a (flat isometric turn, no camera here), m = how far.
   const push = (a: number, m: number) => {
     const c = Math.cos(Math.PI / 4), s = Math.sin(Math.PI / 4), wx = Math.cos(a), wz = Math.sin(a);
@@ -93,5 +95,56 @@ describe('controller Aim turns the laser at a speed (yusef 2026-12-06: Aim far t
     push(0.5, 1); run(pad, 5, { x: 0, z: 0, aim: 0 });
     set(6, true);
     expect(run(pad, 30, { x: 0, z: 0, aim: 0 }).aim).toBeCloseTo(0);
+  });
+});
+
+describe('2026-12-12: triggers, L3 sprint, 360 Aim, raw Xbox pads', () => {
+  afterEach(() => { buttons.forEach((_, i) => set(i, false)); fake.axes = [0, 0, 0, 0]; });
+  const tickAt = (pad: Gamepad, pos = { x: 0, z: 0 }) => { const c = pad.poll(pos); pad.endTick(); return c; };
+
+  it('L3 click sprints until the left stick is let go', () => {
+    const pad = new Gamepad(0, 'test');
+    fake.axes = [1, 0, 0, 0];
+    expect(tickAt(pad).sprint).toBe(false);
+    set(10, true); expect(tickAt(pad).sprint).toBe(true);
+    set(10, false); for (let i = 0; i < 20; i++) expect(tickAt(pad).sprint).toBe(true);
+    fake.axes = [0, 0, 0, 0]; expect(tickAt(pad).sprint).toBe(false);
+    fake.axes = [1, 0, 0, 0]; expect(tickAt(pad).sprint).toBe(false);
+  });
+
+  it('Direct Aim: the laser goes where the right stick points, all the way round', () => {
+    const pad = new Gamepad(0, 'test');
+    set(6, true); tickAt(pad, { x: 0, z: 0, aim: 0 } as never);
+    for (const k of [0, 1, 2, 3, 4, 5, 6, 7]) {
+      const a = (k * Math.PI) / 4;
+      fake.axes = [0, 0, Math.cos(a), Math.sin(a)];
+      let c = tickAt(pad); for (let i = 0; i < 30; i++) c = tickAt(pad);
+      // flat isometric turn (no camera in tests): screen (x, y-down) -> world
+      const sx = Math.cos(a), sy = -Math.sin(a), cc = Math.SQRT1_2;
+      const w = Math.atan2(-sx * cc - sy * cc, sx * cc - sy * cc);
+      expect(Math.abs(Math.atan2(Math.sin(c.aim - w), Math.cos(c.aim - w)))).toBeLessThan(0.01);
+    }
+  });
+
+  it('a raw Xbox pad (Bluetooth, no standard mapping): triggers on axes are Aim/Shoot, bumpers are not', () => {
+    const raw = { index: 0, id: '045e-02e0-Xbox Wireless Controller', mapping: '', axes: [0, 0, 0, -1, -1, 0], buttons: Array.from({ length: 15 }, () => ({ pressed: false, value: 0 })) };
+    Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => [raw] }, configurable: true });
+    try {
+      const pad = new Gamepad(0, raw.id);
+      expect(tickAt(pad).ads).toBe(false);
+      raw.buttons[6] = { pressed: true, value: 1 }; raw.buttons[7] = { pressed: true, value: 1 }; // LB, RB
+      let c = tickAt(pad); expect(c.ads).toBe(false); expect(c.fire).toBe(false);
+      raw.buttons[6] = raw.buttons[7] = { pressed: false, value: 0 };
+      raw.axes[3] = 1; raw.axes[4] = 1; // LT, RT
+      c = tickAt(pad); expect(c.ads).toBe(true); expect(c.fire).toBe(true);
+      raw.axes[3] = raw.axes[4] = -1;
+      // right stick on axes 2 and 5: a push aims (a trigger resting at -1 must not read as a stick)
+      const quiet = tickAt(pad); expect(quiet.aimActive).toBe(false);
+      raw.axes[2] = 1; expect(tickAt(pad).aimActive).toBe(true);
+      raw.axes[2] = 0; raw.buttons[13] = { pressed: true, value: 1 }; raw.axes[0] = 1; // L3 while moving
+      expect(tickAt(pad).sprint).toBe(true);
+    } finally {
+      Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => [fake] }, configurable: true });
+    }
   });
 });

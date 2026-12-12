@@ -1639,7 +1639,7 @@ function aimDistance(me: PlayerState, cmd: Command, s: GameState): number {
 
 function tick() {
   // Controller Aim feel (F2, input/gamepad.ts padAim).
-  padAim.style = settings.padAimStyle; padAim.speed = +settings.padAimSpeed || 180; padAim.curve = +settings.padAimCurve || 2;
+  padAim.style = settings.padAimStyle; padAim.speed = +settings.padAimSpeed || 180; padAim.curve = +settings.padAimCurve || 2; padAim.smooth = +settings.padAimSmooth;
   if (mode === 'online' && session) {
     const me = session.state.players[session.local];
     kbm.aimAtFloor = me.grenadeShots > 0;
