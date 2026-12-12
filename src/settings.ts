@@ -86,6 +86,8 @@ export interface Settings {
   touchLock: 'always' | 'point';
   /** Dev: how far the always-on touch hip lock trails a moving target (yusef 2026-12-04: touch hip fire was more accurate than a mouse). */
   touchLockTrail: 'off' | 'light' | 'normal' | 'strong';
+  /** Dev: mouse hip-fire crosshair smoothing (yusef 2026-12-12: it "spazzes" while the camera and mouse both move). Drawing only, the shot is unchanged. */
+  hipCursorSmooth: 'off' | 'light' | 'strong';
   /** Dev: controller hip lock rule (input/lockOn.ts). 'flick': nearest the stick wins (2026-12-06). 'old': the rule before. */
   padLockRule: 'flick' | 'old';
   /** Dev: controller hip fire. 'always': always locked onto someone, the stick moves the lock (2026-12-12). 'point': locks only when you point at someone. */
@@ -181,7 +183,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -390,6 +392,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'touchLock', label: 'Touch hip lock', dev: true,
     hint: 'Phones and tablets, hip fire. Always: you are always locked onto someone (the nearest player to start); push the SHOOT stick toward someone else to move the lock onto them. On point: the controller way, it locks only when you point the stick at someone.',
     options: [{ value: 'always', label: 'Always' }, { value: 'point', label: 'On point' }],
+  },
+  {
+    key: 'hipCursorSmooth', label: 'Mouse crosshair smoothing', dev: true,
+    hint: 'Mouse hip fire. The spread brackets used to jump a frame at a time while you and the camera moved, and the crosshair hopped off the cursor when it came near your own body. Light (default): steady bracket size that eases over about 30 ms, the crosshair always stays on the cursor. Strong: the brackets ease over about 80 ms and the crosshair itself trails the cursor slightly in hip fire (at most 8 px) (back on the cursor the moment you Aim). Off: the old drawing. Only the drawing changes: shots go exactly where the mouse points.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'strong', label: 'Strong' }],
   },
   {
     key: 'touchLockTrail', label: 'Touch lock trail', dev: true,
