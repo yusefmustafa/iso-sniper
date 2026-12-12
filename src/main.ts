@@ -623,7 +623,8 @@ function setPlaying(on: boolean) {
  * (on pointerup: browsers count a touch's pointerup, not its pointerdown, as a user gesture).
  */
 function goFullscreen() {
-  if (!TOUCH || BOT || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
+  // (Not in the phone apps: they are full screen already, and the iOS web view's element full screen crashes the app.)
+  if (!TOUCH || BOT || isNativeApp() || document.fullscreenElement || !document.documentElement.requestFullscreen) return;
   document.documentElement.requestFullscreen({ navigationUI: 'hide' })
     .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
     .catch(() => { /* not allowed without a tap, or not supported */ });

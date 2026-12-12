@@ -37,6 +37,7 @@ final class Driver: XCTestCase {
     }
 
     func testDrive() throws {
+        continueAfterFailure = true // one failed gesture (say, the app was not up) must not end the session
         Driver.skipQuiescence()
         let dir = ProcessInfo.processInfo.environment["TOUCH_DIR"] ?? "/tmp/touch"
         let cmds = URL(fileURLWithPath: dir).appendingPathComponent("commands.txt")

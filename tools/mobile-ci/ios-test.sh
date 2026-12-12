@@ -122,7 +122,10 @@ PY
   cat > "$OUT/https-server.py" <<'PY'
 import http.server, ssl, sys, os
 os.chdir(sys.argv[1])
-srv = http.server.ThreadingHTTPServer(('127.0.0.1', 4174), http.server.SimpleHTTPRequestHandler)
+class H(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):  # like GitHub Pages: any page may read version.json
+        self.send_header('Access-Control-Allow-Origin', '*'); super().end_headers()
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 4174), H)
 ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(sys.argv[2], sys.argv[3])
 srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
 srv.serve_forever()
