@@ -35,6 +35,14 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export const PAD_ACQUIRE = (35 * Math.PI) / 180;
 export const PAD_RATIO = 0.75;
 export const PAD_MARGIN = (1.5 * Math.PI) / 180;
+/**
+ * Controller hip fire, always-on lock (yusef 2026-12-12: the right stick was "spazzy", "it should probably always be
+ * locked on to somebody", "stiff"): like touch, you are always locked onto someone; the stick only moves the lock
+ * to another target, by the flick rule above, once that target has been the stick's pick for PAD_HOLD ticks in a
+ * row (a wiggle passing over someone doesn't grab them). Pushes under PAD_PUSH (gamepad.ts) don't count.
+ */
+export const PAD_HOLD = 8;
+export const PAD_PUSH = 0.4;
 
 /** `minor`: something worth shooting but not a player (a Practice Range target): the always-on lock
  * only picks it by itself when there's nobody else, but the stick can nudge onto it any time. */
@@ -58,12 +66,17 @@ export class LockOn {
   /** Controller hip lock rule: 'flick' (nearest the stick wins, see PAD_RATIO) or 'old' (30 deg grab, 50 deg let go, 12 deg switch). F2. */
   padRule: 'flick' | 'old' = 'flick';
   private chase: { x: number; z: number; at: number } | null = null;
+  /** The always-on lock for a controller: flick rule + PAD_HOLD (set per update). */
+  private pad = false;
+  private pending: number | null = null;
+  private pendingTicks = 0;
 
   /**
    * Call once per tick. `stickAim` is where the stick points (world angle), or null while it is
    * let go. Returns the aim to send (straight at the locked player), or null for no lock.
    */
-  update(me: number, pos: { x: number; z: number }, stickAim: number | null, players: LockTarget[], always = false): number | null {
+  update(me: number, pos: { x: number; z: number }, stickAim: number | null, players: LockTarget[], always = false, pad = false): number | null {
+    this.pad = pad;
     const aim = always ? this.always(me, pos, stickAim, players) : this.pointed(me, pos, stickAim, players);
     this.pos = this.target !== null && players[this.target]?.alive ? { x: players[this.target].x, z: players[this.target].z } : null;
     if (this.pos) this.last = this.pos;
@@ -92,8 +105,13 @@ export class LockOn {
       });
       if (best !== null && best !== this.target) {
         const cur = !up ? Infinity : near(this.target!) ? 0 : Math.abs(wrap(bearing(this.target!) - stickAim));
-        if (bestOff < cur - SWITCH) this.target = best;
-      }
+        if (!this.pad) { if (bestOff < cur - SWITCH) this.target = best; }
+        else if (!up) { this.target = best; this.pending = null; }
+        else if (bestOff <= PAD_ACQUIRE && bestOff < cur * PAD_RATIO - PAD_MARGIN) {
+          if (this.pending === best) this.pendingTicks++; else { this.pending = best; this.pendingTicks = 1; }
+          if (this.pendingTicks >= PAD_HOLD) { this.target = best; this.pending = null; }
+        } else this.pending = null;
+      } else this.pending = null;
     } else if (!up) {
       // They went down or into the brush: move to whoever is nearest where the crosshair was (a
       // Practice target counts the same as a player). With no lock yet, lock the nearest player to
@@ -198,4 +216,4 @@ export class LockOn {
 }
 
 /** The game sets this: it knows where everyone is. Touch and controllers call it each tick. */
-export const lockHook: { fn: ((pos: { x: number; z: number }, stickAim: number | null, laser: boolean, always?: boolean) => number | null) | null; lock: LockOn } = { fn: null, lock: new LockOn() };
+export const lockHook: { fn: ((pos: { x: number; z: number }, stickAim: number | null, laser: boolean, from?: boolean | 'pad') => number | null) | null; lock: LockOn } = { fn: null, lock: new LockOn() };
