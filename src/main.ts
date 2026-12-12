@@ -1752,6 +1752,11 @@ function advance(now: number): number {
   // have to wait for us. Catch up on up to a quarter second of ticks per frame. Offline, a
   // hitch just drops time.
   const online = mode === 'online';
+  // `now` comes from two clocks: rAF's frame time and, while the tab is hidden, the worker ticker's
+  // performance.now(). Coming back from the background (a phone's lock screen) the first rAF time can be
+  // older than the last ticker time. A negative dt ran the camera and the storm backwards (blank sky
+  // frames, then a render exception every frame), so time never runs backwards here.
+  if (now < last) return 0;
   const dt = Math.min(online ? 0.25 : 0.1, (now - last) / 1000);
   last = now;
   const TICK = 1 / config.tickRate;

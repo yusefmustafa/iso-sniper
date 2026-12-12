@@ -109,12 +109,14 @@ export class StormFx {
 
   /** How much to scale the scene's light this frame (the storm darkens, a strike flashes). */
   get lightScale() {
+    if (!(this.level >= 0)) this.level = 0;
     const i = Math.min(2, Math.floor(this.level)), f = this.level - i;
     const base = MOOD[i].light + (MOOD[i + 1].light - MOOD[i].light) * f;
     return base + (1.6 - base) * this.flash;
   }
 
   private mood(key: 'rain' | 'cloud') {
+    if (!(this.level >= 0)) this.level = 0; // never index MOOD out of range (NaN or a negative level)
     const i = Math.min(2, Math.floor(this.level)), f = this.level - i;
     return MOOD[i][key] + (MOOD[i + 1][key] - MOOD[i][key]) * f;
   }
