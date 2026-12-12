@@ -54,6 +54,8 @@ export const config = {
 
   // Shooting
   hipSpreadDeg: 10, // full spread width of a hip shot (the cone or crosshair shows it). Was 8 until 2026-11-29, 12 until 2026-12-02 (yusef: 7.5% less accurate), 12.9 until 2026-12-05 (yusef: tighten to 10, reload unchanged). With hipBloom, the width while walking
+  hipHitTrim: 0, // hip shots hit bodies this many meters narrower than Aim shots (0 = same 0.45 m). F2 'Hip hitbox' (2026-12-12, yusef: hipfire too strong)
+  hipRange: 0, // hip shots fizzle out past this many meters (0 = full shotRange). F2 'Hip range' (2026-12-12)
   hipBloom: 0, // 1 = movement bloom (tried on by default 2026-12-02, yusef found it annoying, now off): hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting/rolling
   hipSpreadStillDeg: 12, // hipBloom: spread when standing still (yusef 2026-12-02: never tighter than the old fixed 12)
   hipSpreadSprintDeg: 20, // hipBloom: spread at full sprint speed, while sprinting and while rolling

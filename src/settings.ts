@@ -26,7 +26,11 @@ export interface Settings {
   aimMoveSpeed: '70' | '55' | '50' | '40';
   aimSettle: '0' | '0.1' | '0.2' | '0.3';
   sprintHipfire: 'off' | 'on';
-  hipSpread: '12.9' | '10' | '8';
+  hipSpread: '18' | '15' | '12.9' | '10' | '8';
+  /** Dev: hip shots hit a narrower body than Aim shots (yusef 2026-12-12: hipfire too strong). */
+  hipHitbox: 'same' | '0.40' | '0.35';
+  /** Dev: hip shots fizzle out past this range. */
+  hipRange: 'off' | '16' | '12' | '10';
   killHitstop: '4' | '8' | '12';
   killSound: 'punch' | 'old';
   /** What a body does when it dies (render only). */
@@ -184,7 +188,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPopLook: 'reticle', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', hipHitbox: 'same', hipRange: 'off', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPopLook: 'reticle', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -324,8 +328,18 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hipSpread', label: 'Hip spread', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). Full width of the hip spread when Spread grows with speed is off. 10° (default since 2026-12-05) lands about 43% of perfect shots at 12 m; 12.9° (old) about 1 in 3; 8° about 54%. Reload is the same for all.',
-    options: [{ value: '12.9', label: '12.9° (old)' }, { value: '10', label: '10°' }, { value: '8', label: '8°' }],
+    hint: 'Game rule (the host\'s pick applies online). Full width of the hip spread when Spread grows with speed is off. Duel test at 12 m (pad/touch lock, one shot / at least one hit in 3 peeks): 10° (default) 41% / 79%, 12.9° 33% / 70%, 15° 29% / 64%, 18° 24% / 56%. Reload is the same for all.',
+    options: [{ value: '18', label: '18°' }, { value: '15', label: '15°' }, { value: '12.9', label: '12.9° (old)' }, { value: '10', label: '10°' }, { value: '8', label: '8°' }],
+  },
+  {
+    key: 'hipHitbox', label: 'Hip hitbox', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). How wide a body is to a HIP shot (Aim shots keep the full 0.45 m). Same (default) = 0.45 m; 0.40 m = the bare body; 0.35 m = slimmer than the body. Crosshair looks the same. At 12 m: 41% / 37% / 32% a shot.',
+    options: [{ value: 'same', label: 'Same as Aim' }, { value: '0.40', label: '0.40 m' }, { value: '0.35', label: '0.35 m' }],
+  },
+  {
+    key: 'hipRange', label: 'Hip range', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). Hip shots fizzle out past this distance (Aim shots fly the whole map). The crosshair greys out past it, like behind cover. Typical duel distance is about 12 m. Off (default) = no limit.',
+    options: [{ value: 'off', label: 'Off' }, { value: '16', label: '16 m' }, { value: '12', label: '12 m' }, { value: '10', label: '10 m' }],
   },
   {
     key: 'killHitstop', label: 'Kill freeze', dev: true,
