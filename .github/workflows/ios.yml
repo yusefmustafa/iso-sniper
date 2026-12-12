@@ -3,7 +3,7 @@ name: iPhone app
 # The iPhone app (Capacitor shell + the game bundled inside; docs/ios-app.md) on GitHub's Macs.
 #
 #   test     (PRs touching the app, pushes to claude/** branches, or by hand) full simulator test with
-#            real taps (Maestro): menu, tutorial, settings, photo picker, rotation, home button,
+#            real taps (tools/ios-touch, an XCUITest driver): menu, tutorial, settings, photo picker, rotation, home button,
 #            an online match vs a bot, a whole Blitz series, the live-site update. PASS/FAIL table
 #            on the run's summary page, screenshots in the job log.
 #   screens  (by hand, task=screens) screenshots on iPhone 17 Pro Max, iPad Pro 13" and the small
@@ -49,7 +49,7 @@ on:
         description: 'join: signaling relay(s) ws(s)://, comma separated; empty = the public ones'
         default: ''
       only:
-        description: 'test: only these parts, e.g. "5 7" (2 touch, 5 online fight, 6 Blitz series, 7 live switch); empty = all'
+        description: 'test: only these parts, e.g. "touch update" (touch, online, series, update); empty = all'
         default: ''
       version:
         description: 'release: version shown in the App Store (the build number is the run number)'
@@ -60,7 +60,7 @@ on:
       - 'ios/**'
       - 'src/native.ts'
       - 'tools/mobile-ci/ios-*'
-      - 'tools/mobile-ci/maestro/**'
+      - 'tools/ios-touch/**'
       - 'tools/ios/**'
       - '.github/workflows/ios.yml'
   push:
@@ -69,7 +69,7 @@ on:
       - 'ios/**'
       - 'src/native.ts'
       - 'tools/mobile-ci/ios-*'
-      - 'tools/mobile-ci/maestro/**'
+      - 'tools/ios-touch/**'
       - 'tools/ios/**'
       - '.github/workflows/ios.yml'
 
@@ -128,11 +128,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/ios-sim-setup
-      - name: Full simulator test
-        timeout-minutes: 60
-        env:
-          ONLY: ${{ github.event.inputs.only }}
-        run: bash tools/mobile-ci/ios-test.sh
+      # One step per part: the run page shows which part a stuck run is in.
+      - name: Boot the simulator, install, start the touch driver
+        timeout-minutes: 15
+        run: bash tools/mobile-ci/ios-test.sh boot
+      - name: Cold start
+        timeout-minutes: 5
+        run: bash tools/mobile-ci/ios-test.sh cold
+      - name: Menu, tutorial, settings, photo picker, rotation, home button (real taps)
+        if: "!github.event.inputs.only || contains(github.event.inputs.only, 'touch')"
+        timeout-minutes: 15
+        run: bash tools/mobile-ci/ios-test.sh touch
+      - name: Online match vs a bot with real thumbs, home button mid-match
+        if: "!github.event.inputs.only || contains(github.event.inputs.only, 'online')"
+        timeout-minutes: 15
+        run: bash tools/mobile-ci/ios-test.sh online
+      - name: A whole Blitz series vs a bot
+        if: "!github.event.inputs.only || contains(github.event.inputs.only, 'series')"
+        timeout-minutes: 25
+        run: bash tools/mobile-ci/ios-test.sh series
+      - name: Live-site switch
+        if: "!github.event.inputs.only || contains(github.event.inputs.only, 'update')"
+        timeout-minutes: 5
+        run: bash tools/mobile-ci/ios-test.sh update
+      - name: Results
+        if: always()
+        timeout-minutes: 5
+        run: bash tools/mobile-ci/ios-test.sh report
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: ios-test, path: mobile-out, if-no-files-found: ignore, retention-days: 7 }
@@ -171,7 +193,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/ios-sim-setup
-        with: { maestro: 'false' }
+        with: { touch: 'false' }
       - run: bash tools/mobile-ci/ios-join.sh
 
   release:

@@ -1,8 +1,8 @@
 name: iOS simulator run setup
-description: Gets the simulator build from the simulator-build job, Node, the bot browser and (optionally) Maestro.
+description: Gets the simulator build from the simulator-build job, Node, the bot browser and (optionally) XcodeGen for the touch driver.
 inputs:
-  maestro:
-    description: Install Maestro (real taps on the simulator)
+  touch:
+    description: Install XcodeGen for the touch driver (tools/ios-touch)
     default: 'true'
 runs:
   using: composite
@@ -25,12 +25,7 @@ runs:
       run: |
         npm install --no-save --no-package-lock playwright@1.55.0
         npx playwright install chromium
-    - if: inputs.maestro == 'true'
-      uses: actions/setup-java@v4
-      with: { distribution: temurin, java-version: 17 }
-    - if: inputs.maestro == 'true'
-      name: Maestro
+    - if: inputs.touch == 'true'
+      name: XcodeGen (touch driver project)
       shell: bash
-      run: |
-        curl -fsSL "https://get.maestro.mobile.dev" | bash
-        "$HOME/.maestro/bin/maestro" --version
+      run: brew install xcodegen >/dev/null && xcodegen --version

@@ -83,18 +83,6 @@ applog_last() { grep -o 'SNIPEFIGHT_APPLOG platform=.*' "$1" | tail -1; }
 # wait_log FILE REGEX SECONDS: waits until an app log line matches
 wait_log() { for _ in $(seq 1 $(( $3 / 5 ))); do grep -qE "$2" "$1" 2>/dev/null && return 0; sleep 5; done; return 1; }
 
-# Maestro (real taps and drags on the simulator screen): maestro_run FLOW [extra -e args]
-maestro_run() {
-  local flow="$1"; shift
-  [ -x "$HOME/.maestro/bin/maestro" ] || { echo "maestro not installed"; return 1; }
-  # The first run builds and starts Maestro's XCTest driver on the simulator: slow on CI Macs.
-  export MAESTRO_DRIVER_STARTUP_TIMEOUT="${MAESTRO_DRIVER_STARTUP_TIMEOUT:-240000}"
-  # (A hung flow must not eat the job: at most MAESTRO_LIMIT seconds, default 6 min.)
-  echo "maestro: $flow"
-  perl -e 'alarm shift; exec @ARGV' "${MAESTRO_LIMIT:-360}" "$HOME/.maestro/bin/maestro" --device "$UDID" test --no-ansi -e OUT="$OUT" "$@" "tools/mobile-ci/maestro/$flow.yaml" > "$OUT/maestro-$flow.log" 2>&1
-  echo "maestro $flow exit $?"; tail -40 "$OUT/maestro-$flow.log"
-}
-
 # Local signaling relay + a web server with the same game build (for opponent bots).
 servers_up() {
   curl -sf http://localhost:4173/ >/dev/null 2>&1 && return 0
@@ -109,3 +97,34 @@ host_bot() {
     --query "host=2&relay=ws://localhost:7777${3:+&$3}" --level normal --minutes "$2" > "$OUT/host-bot-$1.log" 2>&1 &
   echo "Host bot waiting in room $1"
 }
+
+# Touch driver (tools/ios-touch, an XCUITest that taps/drags on the simulator screen):
+#   touch_start; touch tap 0.5 0.5; touch text "Tutorial"; touch drag 0.2 0.6 0.3 0.6 2; touch_stop
+# Each `touch` waits for the command to finish (60 s at most) and prints its result.
+TOUCH_DIR="$OUT/touch"
+touch_start() {
+  command -v xcodegen >/dev/null || brew install xcodegen >/dev/null 2>&1
+  mkdir -p "$TOUCH_DIR"; : > "$TOUCH_DIR/commands.txt"; : > "$TOUCH_DIR/done.txt"; TOUCH_N=0
+  (cd tools/ios-touch && xcodegen generate --quiet) || return 1
+  xcodebuild build-for-testing -project tools/ios-touch/TouchDriver.xcodeproj -scheme Driver \
+    -destination "id=$UDID" -derivedDataPath build/touch CODE_SIGNING_ALLOWED=YES > "$OUT/touch-build.log" 2>&1 \
+    || { echo "touch driver build failed"; grep -E 'error:' "$OUT/touch-build.log" | head; return 1; }
+  TEST_RUNNER_TOUCH_DIR="$TOUCH_DIR" xcodebuild test-without-building -project tools/ios-touch/TouchDriver.xcodeproj -scheme Driver \
+    -destination "id=$UDID" -derivedDataPath build/touch > "$OUT/touch-run.log" 2>&1 &
+  TOUCH_PID=$!
+  touch_cmd shot touch-ready >/dev/null && echo "touch driver ready" || { echo "touch driver did not start"; tail -30 "$OUT/touch-run.log"; return 1; }
+}
+touch_cmd() {
+  [ -n "${TOUCH_PID:-}" ] || { echo "no touch driver"; return 1; }
+  echo "$*" >> "$TOUCH_DIR/commands.txt"; TOUCH_N=$((TOUCH_N+1))
+  for _ in $(seq 1 600); do
+    r=$(grep "^done $TOUCH_N " "$TOUCH_DIR/done.txt" 2>/dev/null | cut -d' ' -f3-)
+    [ -n "$r" ] && { echo "touch $* -> $r"; [ "$r" != missing ]; return; }
+    kill -0 "$TOUCH_PID" 2>/dev/null || { echo "touch driver exited"; tail -20 "$OUT/touch-run.log"; TOUCH_PID=; return 1; }
+    sleep 0.2
+  done
+  echo "touch $* -> timeout"; return 1
+}
+touch_stop() { [ -n "${TOUCH_PID:-}" ] && { echo quit >> "$TOUCH_DIR/commands.txt"; sleep 3; kill "$TOUCH_PID" 2>/dev/null; TOUCH_PID=; }; }
+# Copies the driver's screenshots into $OUT as ios-NAME.png (dump-shots prints them).
+touch_shots() { for f in "$TOUCH_DIR"/*.png; do [ -e "$f" ] && mv "$f" "$OUT/ios-$(basename "$f")"; done; }

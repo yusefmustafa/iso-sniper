@@ -9,7 +9,13 @@ TAG=$(echo "${DEVICE:-iPhone}" | tr -c 'A-Za-z0-9' '-' | sed 's/-*$//')
 boot_sim
 launch "$OUT/ios-console-screens.txt"
 sleep 22; shot "$TAG-1-menu"
-[ -x "$HOME/.maestro/bin/maestro" ] && maestro_run firing-range -e STEP="$TAG-2"
+if touch_start; then
+  touch_cmd text "Type a name"; touch_cmd type Tester; touch_cmd tap 0.5 0.04
+  touch_cmd text "Firing Range"; sleep 6; touch_cmd text "Skip tutorial"; sleep 3
+  touch_cmd shot "$TAG-2-firing-range"
+  touch_cmd drag 0.22 0.65 0.32 0.58 2; touch_cmd text SHOOT; touch_cmd shot "$TAG-2-firing-range-2"
+  touch_stop; touch_shots
+fi
 servers_up
 host_bot "$ROOM" 6
 start_at "bot&watch&name=Raptor&applog&noupdate&attract=off&relay=ws://localhost:7777" "$ROOM"

@@ -1,111 +1,119 @@
 #!/usr/bin/env bash
-# The iPhone app's full simulator test (GitHub macOS runner, see .github/workflows/ios.yml).
-# Real taps and drags go through Maestro (tools/mobile-ci/maestro/*.yaml); opponents are headless
-# Chromium bots on the same runner, talking to the app over real WebRTC.
-#   1  cold start: logo intro, menu
-#   2  menu + tutorial with real thumbs (move, sprint, roll, card, shoot, aim)
-#   3  pause menu, Settings, profile photo picker (Take Photo must not crash), Controls
-#   4  rotation (landscape only), home button and back
-#   5  online match vs a bot with real thumbs, home button mid-match and back
-#   6  a whole Blitz series vs a bot (the app plays as a bot so it can win or lose for real)
-#   7  live update: a newer build on "the site" -> the app switches to it, native bridge still there
-# Results: job summary table (PASS/FAIL), screenshots in the log (tools/mobile-ci/shots-from-log.cjs).
+# The iPhone app's simulator test, one part per workflow step (.github/workflows/ios.yml), so a
+# part that hangs shows which one it is.  bash tools/mobile-ci/ios-test.sh <part>
+#   boot     pick + boot the simulator, install the app, start the touch driver (tools/ios-touch)
+#   cold     cold start: logo intro, menu
+#   touch    real taps/drags: name, tutorial (move, sprint, roll, card, shoot, aim), pause menu,
+#            settings, photo picker (Take Photo must not crash), rotation, home button and back
+#   online   online match vs a bot with real thumbs, home button mid-match and back
+#   series   a whole Blitz series vs a bot (the app plays as a bot so it can win or lose for real)
+#   update   a newer build on "the site" -> the app switches to it, native bridge still there
+#   report   PASS/FAIL table on the run page, logs, screenshots into the job log
 set -uo pipefail
 source tools/mobile-ci/ios-lib.sh
-: "${ROOM:=ci$RANDOM$RANDOM}"
+PART="${1:?part}"
+RES="$OUT/results.txt"; touch "$RES"
 RELAY="relay=ws://localhost:7777"
-RESULTS=()
-FAILED=0
-check() { # check "name" <command...>: records PASS/FAIL
-  local name="$1"; shift
-  if "$@"; then RESULTS+=("| $name | PASS |"); echo "PASS $name"; else RESULTS+=("| $name | **FAIL** |"); echo "FAIL $name"; FAILED=1; fi
-}
+ROOM=$(cat "$OUT/room" 2>/dev/null || { r="ci$RANDOM$RANDOM"; echo "$r" > "$OUT/room"; echo "$r"; })
+[ "$PART" != boot ] && { UDID=$(cat "$OUT/udid"); export UDID; TOUCH_PID=$(cat "$OUT/touch.pid" 2>/dev/null); TOUCH_N=$(wc -l < "$TOUCH_DIR/commands.txt" 2>/dev/null | tr -d ' '); }
+check() { local name="$1"; shift; if "$@"; then echo "| $name | PASS |" >> "$RES"; echo "PASS $name"; else echo "| $name | **FAIL** |" >> "$RES"; echo "FAIL $name"; fi; }
 alive() { xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -q "UIKitApplication:$BUNDLE"; }
 has() { grep -qE "$2" "$1" 2>/dev/null; }
-crashes() { ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i -E '^App[-_.]' || true; }
-
-# ONLY="5 7" runs just those parts (1 and the setup always run).
-# Machine load every 30 s (a run that wedges the Mac shows what was eating it).
-( while sleep 30; do echo "$(date +%H:%M:%S) $(sysctl -n vm.loadavg) free=$(vm_stat | awk '/Pages free/{print $3*16/1024"MB"}') top: $(ps -Ao rss=,comm= | sort -rn | head -4 | awk '{printf "%dMB %s; ", $1/1024, $2}')"; done > "$OUT/load.log" 2>&1 & )
+t() { touch_cmd "$@" || true; }
 stamp() { echo "== $(date +%H:%M:%S) $*"; }
-part() { [ -z "${ONLY:-}" ] || [[ " $ONLY " == *" $1 "* ]]; }
-boot_sim
-if [ -x "$HOME/.maestro/bin/maestro" ]; then MAESTRO=1; else MAESTRO=0; echo "No Maestro: touch steps skipped"; fi
 
-# 1) Cold start.
-launch "$OUT/ios-console-menu.txt"
-sleep 8; shot 01-intro
-sleep 14; shot 02-menu
-check "Cold start reaches the menu, app alive" alive
-
-# 2-4) Real touch on the menu and in the tutorial.
-if [ "$MAESTRO" = 1 ] && part 2; then
-  maestro_run menu-tutorial
+case "$PART" in
+boot)
+  ( while sleep 30; do echo "$(date +%H:%M:%S) load $(sysctl -n vm.loadavg) free=$(vm_stat | awk '/Pages free/{printf "%dMB", $3*16/1024}') $(ps -Ao rss=,comm= | sort -rn | head -4 | awk '{printf "%dMB %s; ", $1/1024, $2}')"; done > "$OUT/load.log" 2>&1 & )
+  boot_sim; echo "$UDID" > "$OUT/udid"
+  stamp "touch driver"
+  if touch_start; then echo "$TOUCH_PID" > "$OUT/touch.pid"; check "Touch driver running" true; else check "Touch driver running" false; fi
+  ;;
+cold)
+  launch "$OUT/ios-console-menu.txt"
+  sleep 8; shot 01-intro
+  sleep 14; shot 02-menu
+  check "Cold start reaches the menu, app alive" alive
+  ;;
+touch)
+  t shot t01-menu
+  t text "Type a name"; t type Tester; t tap 0.5 0.04
+  t shot t02-name
+  t text Tutorial; sleep 5; t shot t03-move-step
+  t drag 0.22 0.65 0.29 0.62 3; t drag 0.22 0.65 0.29 0.68 3; t shot t04-after-move
+  t drag 0.20 0.65 0.40 0.65 4; t drag 0.20 0.65 0.40 0.60 4; t shot t05-after-sprint
+  for _ in 1 2 3; do t text ROLL; sleep 1.5; done; t shot t06-after-roll
+  t text Continue; sleep 1; t shot t07-after-card
+  for _ in 1 2 3 4; do t text SHOOT; sleep 1.5; done; t shot t08-after-shoot
+  t hold 0.92 0.58 2; t shot t09-after-aim
   check "Tutorial with real touches, app alive" alive
-  maestro_run settings-photo
-  check "Settings + photo picker (Take Photo), app alive" alive
-  maestro_run rotate
-  check "Rotation, app alive" alive
-  maestro_run background -e STEP=b1
-  check "Home button and back (menu), app alive" alive
-fi
-
-# 5) Online match with real thumbs.
-servers_up
-if part 5; then
-host_bot "${ROOM}h" 8
-start_at "autojoin=Tester&applog&noupdate&attract=off&$RELAY" "${ROOM}h"
-LOG5="$OUT/ios-console-online.txt"
-launch "$LOG5"
-wait_log "$LOG5" 'APPLOG platform=.*peers=1' 120; shot 10-joined
-check "Online: joined the bot's room over WebRTC" has "$LOG5" 'APPLOG platform=ios .*peers=1'
-wait_log "$LOG5" 'mode=online.*phase=playing' 90; shot 11-playing
-check "Online: match running" has "$LOG5" 'mode=online.*phase=playing'
-if [ "$MAESTRO" = 1 ]; then
-  maestro_run fight -e STEP=f1 -e ROUNDS=6
-  shot 12-after-fight
-  maestro_run background -e STEP=b2
-  sleep 15; shot 13-after-background
-  check "Online: app pause/resume events" has "$LOG5" 'APPLOG app resume'
-  tail_after_resume=$(awk '/APPLOG app resume/{f=1} f' "$LOG5" | grep 'APPLOG platform' | tail -1)
-  echo "after resume: $tail_after_resume"
-  check "Online: still connected after the home button" bash -c "echo '$tail_after_resume' | grep -q 'peers=1'"
-  check "Online: sound running again after the home button" bash -c "echo '$tail_after_resume' | grep -q 'audio=running'"
-fi
-check "Online: no desync" bash -c "! grep -q 'desync=[0-9]' '$LOG5'"
-check "Online part, app alive" alive
-fi
-
-# 6) A whole Blitz series (first to 3), the app playing as a bot.
-if part 6; then
-host_bot "${ROOM}s" 20
-start_at "bot&watch&name=Tester&applog&noupdate&attract=off&$RELAY" "${ROOM}s"
-LOG6="$OUT/ios-console-series.txt"
-launch "$LOG6"
-for i in $(seq 1 16); do
-  sleep 60; shot "2$(printf %02d $i)-series"
-  applog_last "$LOG6"
-  has "$LOG6" 'seriesDone=true' && break
-done
-sleep 6; shot 299-series-end
-check "Blitz series played to the end" has "$LOG6" 'seriesDone=true'
-check "Blitz series: no desync" bash -c "! grep -q 'desync=[0-9]' '$LOG6'"
-fps=$(grep -o 'APPLOG platform=ios mode=online.*' "$LOG6" | grep -o 'fps=[0-9.]*' | cut -d= -f2 | sort -n | awk '{a[NR]=$1} END{if(NR) print "min " a[1] ", median " a[int((NR+1)/2)] ", max " a[NR]}')
-echo "Series fps: $fps"
-fi
-
-# 7) Live update: a "site" with a newer build of the game -> the app switches to it.
-if part 7; then
-LIVE="$OUT/live-site"; rm -rf "$LIVE"; cp -R dist-app "$LIVE"
-python3 - "$LIVE/version.json" <<'PY'
+  t tap 0.04 0.08; sleep 1; t shot s01-pause
+  t text Settings; sleep 2; t shot s02-settings
+  t text Done; t text Back; t tap 0.04 0.08; sleep 1
+  t text "Skip tutorial"; t text "Leave match"; sleep 3; t shot s03-menu-again
+  t text "Add a photo"; sleep 2; t shot s04-photo-picker
+  t text "Take Photo"; sleep 3; t shot s05-take-photo
+  t text Cancel; t text Cancel; sleep 1
+  check "Photo picker + Take Photo, app alive" alive
+  t text Controls; sleep 2; t shot s06-controls; t tap 0.5 0.04
+  t orient portrait; sleep 2; t shot r01-portrait
+  t orient right; sleep 2; t shot r02-landscape-right
+  t orient left; sleep 2; t shot r03-landscape-left
+  check "Rotation (stays landscape), app alive" alive
+  t home; sleep 5; t shot b01-home-screen; t activate; sleep 4; t shot b02-back
+  check "Home button and back on the menu, app alive" alive
+  touch_shots
+  ;;
+online)
+  servers_up
+  host_bot "${ROOM}h" 8
+  start_at "autojoin=Tester&applog&noupdate&attract=off&$RELAY" "${ROOM}h"
+  L="$OUT/ios-console-online.txt"
+  launch "$L"
+  wait_log "$L" 'APPLOG platform=.*peers=1' 120; shot 10-joined
+  check "Online: joined the bot's room over WebRTC" has "$L" 'APPLOG platform=ios .*peers=1'
+  wait_log "$L" 'mode=online.*phase=playing' 90; shot 11-playing
+  check "Online: match running" has "$L" 'mode=online.*phase=playing'
+  for _ in 1 2 3 4 5 6; do
+    t drag 0.22 0.65 0.32 0.55 1.5; t text SHOOT; t text SHOOT; t drag 0.22 0.65 0.14 0.72 1.5; t hold 0.92 0.58 1.5; t text ROLL
+  done
+  t shot f01-fight
+  t home; sleep 15; t shot f02-home; t activate; sleep 15; t shot f03-back
+  check "Online: app pause/resume events" has "$L" 'APPLOG app resume'
+  after=$(awk '/APPLOG app resume/{f=1} f' "$L" | grep 'APPLOG platform' | tail -1); echo "after resume: $after"
+  check "Online: still connected after the home button" grep -q 'peers=1' <<< "$after"
+  check "Online: sound running again after the home button" grep -q 'audio=running' <<< "$after"
+  check "Online: no desync" bash -c "! grep -q 'desync=[0-9]' '$L'"
+  check "Online part, app alive" alive
+  touch_shots
+  ;;
+series)
+  servers_up
+  host_bot "${ROOM}s" 20
+  start_at "bot&watch&name=Tester&applog&noupdate&attract=off&$RELAY" "${ROOM}s"
+  L="$OUT/ios-console-series.txt"
+  launch "$L"
+  for i in $(seq 1 16); do
+    sleep 60; shot "2$(printf %02d "$i")-series"; applog_last "$L"
+    has "$L" 'seriesDone=true' && break
+  done
+  sleep 6; shot 299-series-end
+  check "Blitz series played to the end" has "$L" 'seriesDone=true'
+  check "Blitz series: no desync" bash -c "! grep -q 'desync=[0-9]' '$L'"
+  fps=$(grep -o 'APPLOG platform=ios mode=online.*' "$L" | grep -o 'fps=[0-9.]*' | cut -d= -f2 | sort -n | awk '{a[NR]=$1} END{if(NR) print "min " a[1] ", median " a[int((NR+1)/2)] ", max " a[NR]}')
+  echo "Series frame rate (simulator): ${fps:-n/a}" | tee "$OUT/fps.txt"
+  ;;
+update)
+  LIVE="$OUT/live-site"; rm -rf "$LIVE"; cp -R dist-app "$LIVE"
+  python3 - "$LIVE/version.json" <<'PY'
 import json, sys
 p = sys.argv[1]; v = json.load(open(p)); v['build'] = 'ci-newer'; v['built'] += 60000; json.dump(v, open(p, 'w'))
 PY
-(cd "$LIVE" && python3 -m http.server 4174 > "$OUT/live-site.log" 2>&1 &)
-sleep 2
-start_at "applog&attract=off&updatesite=http://localhost:4174/" "${ROOM}u"
-# CI only: let the test copy navigate to http://localhost:4174 (the real app only goes to https://snipefight.com).
-python3 - "$OUT/ci-app/App.app" <<'PY'
+  (cd "$LIVE" && exec python3 -m http.server 4174 > "$OUT/live-site.log" 2>&1) &
+  sleep 2
+  start_at "applog&attract=off&updatesite=http://localhost:4174/" "${ROOM}u"
+  # CI only: let the test copy go to http://localhost:4174 (the real app only goes to https://snipefight.com).
+  python3 - "$OUT/ci-app/App.app" <<'PY'
 import json, plistlib, sys
 app = sys.argv[1]
 c = json.load(open(app + '/capacitor.config.json')); c.setdefault('server', {}).setdefault('allowNavigation', []).append('localhost'); json.dump(c, open(app + '/capacitor.config.json', 'w'))
@@ -113,29 +121,33 @@ with open(app + '/Info.plist', 'rb') as f: p = plistlib.load(f)
 p['NSAppTransportSecurity'] = {'NSAllowsLocalNetworking': True}
 with open(app + '/Info.plist', 'wb') as f: plistlib.dump(p, f)
 PY
-install_app "$OUT/ci-app/App.app"
-LOG7="$OUT/ios-console-update.txt"
-launch "$LOG7"
-sleep 25; shot 30-live-update
-grep 'APPLOG update\|APPLOG env' "$LOG7" | head -5
-check "Live update: the app saw the newer build and switched" has "$LOG7" 'APPLOG update .*switching to the live site'
-check "Live update: the live page runs inside the app with the native bridge" has "$LOG7" 'APPLOG env .*origin=http://localhost:4174'
-plain_app
-fi
-
-c=$(crashes); [ -n "$c" ] && { echo "Crash reports:"; echo "$c"; for f in $c; do head -60 ~/Library/Logs/DiagnosticReports/$f; done; }
-check "No crash reports" test -z "$c"
-
-{
-  echo "## iPhone simulator test"; echo
-  echo "| Check | Result |"; echo "| --- | --- |"
-  printf '%s\n' "${RESULTS[@]}"
-  echo; echo "Blitz series frame rate in the simulator: ${fps:-n/a} (simulator, not a phone)"
-  echo; echo '```'; grep -h 'SNIPEFIGHT_APPLOG' "$LOG5" "$LOG6" "$LOG7" 2>/dev/null | grep -v 'platform=' | head -20; echo '```'
-  echo; echo "Last app status lines (series):"; echo '```'; grep -o 'SNIPEFIGHT_APPLOG platform=.*' "$LOG6" | tail -8; echo '```'
-} | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
-echo "== machine load"; tail -40 "$OUT/load.log"
-for f in "$OUT"/host-bot-*.log; do [ -e "$f" ] && { echo "== $(basename "$f")"; tail -25 "$f"; }; done
-for f in "$OUT"/ios-console-*.txt; do [ -e "$f" ] && { echo "== $(basename "$f") (app log lines)"; grep -o 'SNIPEFIGHT_APPLOG.*' "$f" | grep -vE 'platform=' | head -10; grep -iE 'error|exception' "$f" | grep -v RENDER | head -15; }; done
-OUT="$OUT" bash tools/mobile-ci/dump-shots.sh
-exit $FAILED
+  install_app "$OUT/ci-app/App.app"
+  L="$OUT/ios-console-update.txt"
+  launch "$L"
+  sleep 25; shot 30-live-update
+  grep -o 'SNIPEFIGHT_APPLOG \(update\|env\).*' "$L" | head -5
+  check "Live update: the app saw the newer build and switched" has "$L" 'APPLOG update .*switching to the live site'
+  check "Live update: the live page runs in the app with the native bridge" has "$L" 'APPLOG env .*origin=http://localhost:4174'
+  plain_app
+  ;;
+report)
+  touch_stop
+  c=$(ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -iE '^App[-_.]' || true)
+  [ -n "$c" ] && { echo "Crash reports:"; for f in $c; do head -60 ~/Library/Logs/DiagnosticReports/$f; done; }
+  check "No crash reports" test -z "$c"
+  {
+    echo "## iPhone simulator test"; echo
+    echo "| Check | Result |"; echo "| --- | --- |"; cat "$RES"
+    echo; cat "$OUT/fps.txt" 2>/dev/null
+    echo; echo '```'; cat "$OUT"/ios-console-*.txt 2>/dev/null | grep -o 'SNIPEFIGHT_APPLOG.*' | grep -v 'platform=' | head -20; echo '```'
+    echo; echo "Last status lines:"; echo '```'; cat "$OUT"/ios-console-series.txt "$OUT"/ios-console-online.txt 2>/dev/null | grep -o 'SNIPEFIGHT_APPLOG platform=.*' | tail -8; echo '```'
+  } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  echo "== machine load"; tail -30 "$OUT/load.log" 2>/dev/null
+  for f in "$OUT"/host-bot-*.log; do [ -e "$f" ] && { echo "== $(basename "$f")"; tail -20 "$f"; }; done
+  for f in "$OUT"/ios-console-*.txt; do [ -e "$f" ] && { echo "== $(basename "$f")"; grep -iE 'error|exception' "$f" | grep -v RENDER | head -12; }; done
+  echo "== touch driver"; tail -15 "$OUT/touch-run.log" 2>/dev/null
+  OUT="$OUT" bash tools/mobile-ci/dump-shots.sh
+  ! grep -q FAIL "$RES"
+  ;;
+esac
+exit 0

@@ -17,7 +17,7 @@ in `src/native.ts`. `?noupdate` turns it off; `?updatesite=URL` (dev builds) che
 
 | Task | What it does |
 | --- | --- |
-| `test` (PRs, `claude/**` pushes, by hand) | Full simulator run with real taps (Maestro): menu, tutorial, settings, photo picker, rotation, home button, online match vs a bot with real thumbs, home button mid-match, a whole Blitz series, the live-site switch. PASS/FAIL table on the run page. |
+| `test` (PRs, `claude/**` pushes, by hand) | Full simulator run with real taps (an XCUITest touch driver, `tools/ios-touch`): menu, tutorial, settings, photo picker, rotation, home button, online match vs a bot with real thumbs, home button mid-match, a whole Blitz series, the live-site switch. PASS/FAIL table on the run page. |
 | `screens` | iPhone 17 Pro Max, iPad Pro 13", iPhone 16e: menu, Firing Range, match. Full-size copies (App Store screenshot candidates) in the `store-*` artifacts. |
 | `join` | Puts the app in a room over the real internet for N minutes (cross-platform stress test seat). |
 | `release` | Release archive for real iPhones; signed + uploaded to TestFlight when the secrets below exist. |
