@@ -56,6 +56,10 @@ async function launch() {
         'media.autoplay.default': 0, 'dom.min_background_timeout_value': 4, 'dom.timeout.enable_budget_timer_throttling': false,
         'media.peerconnection.ice.obfuscate_host_addresses': false,
         // CI machines have no GPU and Firefox blocklists their software GL; the game needs WebGL to start.
+        // Run 4: Playwright's Firefox gathered no ICE candidates at all on GitHub's Linux machines.
+        'media.peerconnection.ice.no_host': false, 'media.peerconnection.ice.default_address_only': false,
+        'media.peerconnection.ice.proxy_only': false, 'media.peerconnection.ice.relay_only': false, 'media.peerconnection.ice.loopback': true,
+        'media.peerconnection.enabled': true,
         'webgl.force-enabled': true, 'webgl.disabled': false, 'webgl.enable-webgl2': true,
       },
     });
