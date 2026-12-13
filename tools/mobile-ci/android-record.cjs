@@ -283,6 +283,24 @@ async function walkthrough() {
   if ((await ev(info))?.lobby !== 'menu') { back(); await sleep(3000); }
 
   await ensureFront();
+  rec.mark('Tutorial');
+  await tapEl('[data-id="tutorial"]');
+  await waitInGame();
+  await refreshGeo();
+  for (let k = 0; k < 4; k++) { await sleep(3000); tap(0.5, 0.5); }
+  await play(60000);
+  rec.mark('Pause menu (back button)');
+  back();
+  await sleep(6000);
+  await tapEl('.hud > .pause [data-id="resume"]');
+  await sleep(3000);
+  await pauseThen('skiptutorial');
+  await waitMenu(60000);
+  if ((await ev(info))?.mode !== 'lobby') await pauseThen('leave');
+  await waitMenu(60000);
+  await sleep(4000);
+
+  await ensureFront();
   rec.mark('Create match');
   await tapEl('[data-id="create"]');
   await sleep(8000);
@@ -302,27 +320,9 @@ async function walkthrough() {
   await sleep(2500);
   await tapEl('[data-id="customize"]', 'Done');
   await sleep(3000);
-  rec.mark('Back from the room');
-  back();
-  await sleep(4000);
-  if ((await ev(info))?.lobby !== 'menu') { await tapEl('[data-id="cancel"]'); await sleep(4000); }
-
-  await ensureFront();
-  rec.mark('Tutorial');
-  await tapEl('[data-id="tutorial"]');
-  await waitInGame();
-  await refreshGeo();
-  for (let k = 0; k < 4; k++) { await sleep(3000); tap(0.5, 0.5); }
-  await play(60000);
-  rec.mark('Pause menu (back button)');
-  back();
-  await sleep(6000);
-  await tapEl('.hud > .pause [data-id="resume"]');
-  await sleep(3000);
-  await pauseThen('skiptutorial');
-  await waitMenu(60000);
-  if ((await ev(info))?.mode !== 'lobby') await pauseThen('leave');
-  await waitMenu(60000);
+  // (Back does nothing in a room on purpose: leaving takes the Leave button.)
+  rec.mark('Leave the room');
+  await tapEl('[data-id="cancel"]');
   await sleep(4000);
 
   await ensureFront();
@@ -376,6 +376,7 @@ async function gameplay() {
     }
     if (!i || i.error) { log(`game: page unreachable (${i?.error}); top ${top().trim()}`); await ensureFront(); await connect(30000); }
     if (reelAt && Date.now() - reelAt > 90000) break;
+    if (games.size && last?.mode === 'lobby' && last.lobby === 'menu') { note(`Gameplay: the app is back on the menu (${await ev(() => document.querySelector('.lobby-wrap')?.innerText?.match(/[^\n]*(dropped|lost|left)[^\n]*/i)?.[0] ?? '')})`); await sleep(20000); break; }
     if (!reelAt && last?.phase === 'matchEnd' && last.done && !last.reel && rec.timeline.filter((x) => x.mark === 'Final results').length && Date.now() - rec.timeline.find((x) => x.mark === 'Final results').t > 15 * 60000) { note('Highlight reel did not show within 15 min of the results'); break; }
     await sleep(5000);
   }
