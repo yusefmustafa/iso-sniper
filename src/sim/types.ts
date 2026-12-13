@@ -589,6 +589,10 @@ export interface GameState {
   padLast: number;
   /** Power-up pads: how many ticks the running wait for padNext lasts in all (the grey circle's fill). */
   padWait: number;
+  /** Power-up pads, own timers (Config.padTimers 1): ticks left on each pad's meter (0 = holding a power-up); empty until the first tick. */
+  padClocks?: number[];
+  /** ...and how long each pad's running wait lasts in all (the meter's fill). */
+  padWaits?: number[];
   nextPickupId: number;
   wires: Tripwire[]; // tripwires strung across the map
   rails: RailTrail[]; // Rail Gun trails still burning
