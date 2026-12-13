@@ -436,7 +436,7 @@ export class Hud {
           ${tile('bots', 't-bots', pxIcon('bot'), 'Play vs bots', '', `data-nav-left="[data-id=create]" data-nav-down="[data-id=practice]"`)}
           ${tile('practice', 't-range', reticleIcon(), 'Firing Range', '', `data-nav-left="[data-id=create]" data-nav-up="[data-id=bots]" data-nav-down="[data-id=joincode]"`)}
           <div class="t t-join code-entry"><label class="t-lbl" for="join-code"><span>Join with code</span></label>
-            <input id="join-code" class="code" data-nav-up="[data-id=create]" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" /><button data-id="joincode" class="primary" data-nav-up="[data-id=practice]">Join</button></div>
+            <input id="join-code" class="code" data-nav-up="[data-id=create]" maxlength="200" autocomplete="off" inputmode="numeric" enterkeyhint="go" autocapitalize="off" spellcheck="false" placeholder="1234 5678" aria-label="Join code" /><button data-id="joincode" class="primary" data-nav-up="[data-id=practice]">Join</button></div>
         </div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}
         <div class="links">${chip('tutorial', pxIcon('help'), 'Tutorial')}${chip('controls', pxIcon('pad'), 'Controls')}${CAREER_STATS ? chip('stats', pxIcon('stats'), 'Stats') : ''}${chip('settings', pxIcon('gear'), 'Settings')}${isDesktopApp() ? chip('quit', pxIcon('quit'), 'Quit') : ''}
@@ -548,6 +548,15 @@ export class Hud {
       view.on(b.dataset.id!, b.dataset.slot ?? name);
     }));
     codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.join.querySelector<HTMLButtonElement>('button[data-id="joincode"]')?.click(); });
+    // Number codes group as they're typed ("1234 5678") so they're easy to check against the host's screen.
+    // Only while typing at the end of a short all-digit entry: a pasted link or an older letter code is left alone.
+    codeInput?.addEventListener('input', () => {
+      const v = codeInput.value;
+      if (codeInput.selectionStart !== v.length || !/^[0-9 ]{1,9}$/.test(v)) return;
+      const d = v.replace(/ /g, '');
+      const g = d.length > 4 ? `${d.slice(0, 4)} ${d.slice(4)}` : d;
+      if (g !== v) codeInput.value = g;
+    });
     // A tap anywhere on the Join with code strip (not just the box) puts the cursor in the box (yusef 2026-12-13).
     this.join.querySelector<HTMLElement>('.t-join')?.addEventListener('click', (e) => {
       if (!codeInput || (e.target as HTMLElement).closest('button, input')) return;

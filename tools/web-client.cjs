@@ -5,7 +5,7 @@
  *
  *   node tools/web-client.cjs --create [--players 2] [--wins 3] [--name Desk]      # prints {"event":"room","link":..,"code":..}
  *   node tools/web-client.cjs --join "https://snipefight.com/#abcd1234" [--name Desk]
- *   node tools/web-client.cjs --join ABCD-EFGH                                      # types the join code on the menu
+ *   node tools/web-client.cjs --join 1234-5678                                      # types the join code on the menu
  *
  * Options
  *   --base URL        site to open (default https://snipefight.com/; a local build: http://localhost:8080/dev/)
@@ -85,8 +85,7 @@ const roomOf = (s) => (/#/.test(s) ? s.split('#').pop() : s.replace(/[\s-]/g, ''
   const shot = async (n) => { if (shots) await page.screenshot({ path: `${shots}/${Date.now()}-${n}.png` }).catch(() => {}); };
 
   if (play === 'bot') {
-    const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // src/net/roomCode.ts
-    const room = create ? Array.from({ length: 8 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('') : roomOf(joinArg);
+    const room = create ? Array.from({ length: 8 }, () => Math.floor(Math.random() * 10)).join('') : roomOf(joinArg); // 8 digits, as src/net/roomCode.ts
     const q = `${extra}&bot=normal&watch&name=${encodeURIComponent(name)}${create ? `&host=${players}${addbots ? '&fill' : ''}` : ''}`;
     if (create) emit('room', { link: url('', room), code: room.toUpperCase(), room });
     await page.goto(url(q, room));

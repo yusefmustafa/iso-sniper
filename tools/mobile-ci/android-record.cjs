@@ -274,7 +274,7 @@ async function walkthrough() {
   await sleep(2500);
   await tapEl('.code-entry input');
   await sleep(2000);
-  sh('input text ABCD2345');
+  sh('input text 40271936');
   await sleep(2500);
   back(); // keyboard
   await sleep(1500);
