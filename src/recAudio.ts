@@ -3,8 +3,9 @@
  * recorder has no sound, so with `?recaudio` (only inside the native app, where nobody types a URL) every
  * live AudioContext's output is also copied, as 16-bit PCM, into the console:
  *   SNIPEFIGHT_REC start id=1 rate=24000 ch=2 wall=<Date.now() ms> at=<ctx.currentTime s>
- *   SNIPEFIGHT_REC a id=1 t=<ctx time of the chunk's first sample, s> <base64 little-endian int16 frames>
- * The recording script puts the chunks on the video's clock (wall time) and mixes them into its sound track.
+ *   SNIPEFIGHT_REC a id=1 t=<ctx time of the chunk's first sample, s> w=<Date.now() ms> <base64 little-endian int16 frames>
+ * The recording script puts the chunks on the video's clock (wall time; the simulator's audio clock drifts and
+ * stops while suspended, so each chunk carries both) and mixes them into its sound track.
  * Must load before any AudioContext exists: imported first thing in main.ts.
  */
 import { isNativeApp } from './native';
@@ -44,7 +45,7 @@ export function installRecordingTap() {
       const bytes = new Uint8Array(pcm.buffer);
       let s = '';
       for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-      console.log(`SNIPEFIGHT_REC a id=${id} t=${e.playbackTime.toFixed(4)} ${btoa(s)}`);
+      console.log(`SNIPEFIGHT_REC a id=${id} t=${e.playbackTime.toFixed(4)} w=${Date.now()} ${btoa(s)}`);
     };
     return tap;
   };

@@ -84,7 +84,7 @@ const WALK: Step[] = [
   ['privacy link (shown, not opened: it leaves the app)', '.legal a', 3],
   ['close settings', 'Done', 2],
   ['controls', 'Controls', 4],
-  ['controls touch', 'Touch', 3], ['controls pad', 'Controller', 3], ['controls kbm', 'Mouse & keyboard', 3],
+  ['controls kbm', 'Mouse & keyboard', 3], ['controls pad', 'Controller', 3], ['controls touch', 'Touch', 3], // (touch last: the tab also picks the scheme shown)
   ['close controls', '.sheet-close', 2],
   ['join with code', 'Join with code', 2],
   ['join code', 'type:input[placeholder="ABCD EFGH"]=QZXW7K2P', 1],
