@@ -1426,19 +1426,19 @@ function handleEvents(events: SimEvent[]) {
     // Hit and kill confirms at the target, for the shooter only (yusef 2026-12-13: Titanfall 2 / CoD hitmarkers).
     if (e.type === 'hit' && e.by === mine && e.player !== mine) { const o = state.players[e.player]; if (o) hud.hitMarker(o.x, o.z, e.player, o.hp <= 0); } // (the Firing Range sends no 'eliminated')
     if (e.type === 'eliminated' && e.by === mine && e.player !== mine) { const o = state.players[e.player]; if (o) hud.hitMarker(o.x, o.z, e.player, true); }
-    if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', `${names[state.eight.turn]?.toUpperCase()} BREAKS · YOUR BULLET IS THE CUE`, 2.2);
-    else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', 'SINK YOUR BALLS · ONE SHOT KILLS', 2);
+    if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', '', 2.2);
+    else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', '', 2);
     else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1}`, '', 1.8); // no grey sub line: it flashed by too fast to read (yusef 2026-12-12)
     else if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, '', blitz ? 1.6 : 0.9);
     if (e.type === 'potted' && e.owner >= 0) hud.feed(`${tag(e.owner)} +1 · ball ${e.ball} sunk${e.by >= 0 && e.by !== e.owner ? ` by ${tag(e.by)}` : ''}`);
     if (e.type === 'potted' && e.owner < 0) hud.feed(e.foul ? `${e.by >= 0 ? tag(e.by) : 'Someone'} sank the 8 too early · −1, it comes back` : `${tag(e.by)} sank the 8!`, 4);
     if (e.type === 'pocketed') hud.feed(e.by !== e.player ? `${tag(e.by)} +1 · knocked ${tag(e.player)} into a pocket` : `${tag(e.player)} fell into a pocket`);
-    if (e.type === 'eightLive') hud.flash(`${names[e.player]?.toUpperCase()} IS ON THE 8`, 'ALL THEIR BALLS ARE DOWN · SINK THE 8 TO WIN', 2.2);
+    if (e.type === 'eightLive') hud.flash(`${names[e.player]?.toUpperCase()} IS ON THE 8`, '', 2.2);
     if (e.type === 'eightTurn') {
       const me = mode === 'online' && session ? session.local : 0;
       const who = e.player === me ? 'YOUR SHOT' : `${names[e.player]?.toUpperCase()}'S SHOT`;
-      if (e.foul) hud.flash(`FOUL · ${FOUL_TEXT[e.foul]}`, `${who} · 2 SHOTS`, 2);
-      else if (e.again) hud.flash(e.visits > 1 ? 'SHOOT AGAIN' : who, e.visits > 1 ? '' : 'SHOOT AGAIN', 1.1);
+      if (e.foul) hud.flash(`FOUL · ${FOUL_TEXT[e.foul]}`, '', 2);
+      else if (e.again) hud.flash(e.visits > 1 ? 'SHOOT AGAIN' : who, '', 1.1);
       else hud.flash(who, '', 1.1);
     }
     if (e.type === 'eightGroups') {
@@ -1462,11 +1462,11 @@ function handleEvents(events: SimEvent[]) {
     const who = ('player' in e ? e.player : 0) as number;
     const winner = teams && (e.type === 'roundWon' || e.type === 'matchWon') ? `${TEAM_NAMES[sideOf(state, who)]?.toUpperCase()} TEAM` : names[who]?.toUpperCase();
     if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(e.by === e.player ? `${tag(e.player)} ${envDeathLine(e.cause)}${blitz ? ' (−1)' : ''}` : `${tag(e.by)} eliminated ${tag(e.player)}`);
-    if (e.type === 'overtime') hud.flash('OVERTIME', pool ? 'TIED ON POINTS · NEXT POINT WINS' : '', 2.2);
+    if (e.type === 'overtime') hud.flash('OVERTIME', '', 2.2);
     if (e.type === 'roundWon') hud.flash(`${winner} WINS`, '', 2);
     if (e.type === 'matchWon' && state.eight) hud.flash(`${winner} WINS THE RACK`, '', 2.8);
     else if (e.type === 'matchWon' && state.series) hud.flash(`${winner} WINS GAME ${state.series.game + 1}`, '', 2.4); // the standings follow
-    else if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, pool && !state.blitz?.overtime && !e.timeUp ? 'SANK THE 8' : '', 2.8); // the results card follows
+    else if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, '', 2.8); // the results card follows
   }
 }
 
