@@ -214,28 +214,71 @@ function heliWreck(k: Kit) {
 
 /**
  * Rubble the crash throws onto the pad (sim/maps.ts HELI_RUBBLE, movers kind 'heliBit'), drawn inside
- * its len x wid footprint and 1.6 m tall like its box, so what looks solid is solid.
- * Variant 0: a torn-off slab of fuselage standing on its crumpled belly; 1: the engine and gearbox.
+ * its len x wid footprint and 1.6 m tall like its box, so what looks solid is solid. Built from torn,
+ * askew bits (no clean boxes), each of the four a different chunk of the helicopter:
+ * 0: a slab of cabin skin torn off with its window, standing on a crumpled belly; 2: the tail, its boom
+ * snapped short and the fin up; 1: the engine on its side, cowling peeled back; 3: the gearbox with the
+ * rotor mast and two snapped blade roots.
  */
 function heliRubble(k: Kit, variant: number, len: number, wid: number) {
-  const SKIN = 0x2e3e62, SOOT = 0x0e0e10;
+  const SKIN = 0x2e3e62, SOOT = 0x0e0e10, RAW = 0x6a6e76;
+  const rr = rng(41 + variant * 7);
+  const j = (a: number) => (rr() - 0.5) * 2 * a; // a little jitter
+  const soot = (pts: readonly (readonly [number, number, number, number])[]) => { for (const [x, y, z, r] of pts) k.sphere(x, y, z, r, SOOT, { seg: 7, sy: 0.35, mat: 'rough' }); };
+  const L = len / 2 - 0.1, D = wid / 2 - 0.08;
   if (variant === 0) {
-    k.box(0, 0, 0, len - 0.1, 0.35, wid - 0.06, NAVY, { mat: 'rough', ry: 0.02 }); // the crumpled belly
-    k.atR(0, 0.3, -0.05, 0.1, 0, 0.04, () => {
-      k.box(0, 0, 0, len - 0.25, 1.22, 0.12, SKIN, { mat: 'glossy' }); // the side panel, torn and standing
-      k.box(0.05, 0.62, 0.07, len - 0.4, 0.08, 0.02, GOLD, { mat: 'metal', shadow: false }); // the cheat line
-      k.box(-0.45, 0.72, 0.07, 0.6, 0.38, 0.02, GLASS, { mat: 'glossy', shadow: false }); // a window, cracked dark
-      for (const x of [-0.85, -0.25, 0.35, 0.95]) k.box(x * (len / 2.4), 0, -0.1, 0.06, 1.18, 0.08, STEEL, { mat: 'metal' }); // ribs
+    // The belly: buckled into three bits at odd angles.
+    for (const [x, w] of [[-L + 0.4, 0.8], [0, 0.75], [L - 0.38, 0.72]] as const) k.atR(x, 0, j(0.06), j(0.12), j(0.18), j(0.1), () => k.box(0, 0, 0, w, 0.22 + rr() * 0.18, wid - 0.25, NAVY, { mat: 'rough' }));
+    // The torn side panel leaning back, its top edge ragged (strips of uneven height).
+    k.atR(j(0.05), 0.15, -0.08, 0.16, 0.05, 0.05, () => {
+      const n = 7;
+      for (let i = 0; i < n; i++) {
+        const w = (2 * L - 0.1) / n, x = -L + 0.05 + w * (i + 0.5), hh = 0.95 + rr() * 0.42;
+        k.atR(x, 0, 0, j(0.06), 0, j(0.08), () => k.box(0, 0, 0, w + 0.03, hh, 0.1, i % 3 === 1 ? 0x24324f : SKIN, { mat: 'glossy' }));
+      }
+      k.atR(0.1, 0.62, 0.06, 0, 0, 0.05, () => k.box(0, 0, 0, 2 * L - 0.5, 0.07, 0.02, GOLD, { mat: 'metal', shadow: false })); // the cheat line
+      k.box(-0.5, 0.66, 0.06, 0.55, 0.34, 0.02, GLASS, { mat: 'glossy', shadow: false }); // a window, blown out dark
+      for (const x of [-0.7, 0.05, 0.75]) k.atR(x, 0.9, -0.05, 0, 0, 0.5 + j(0.3), () => k.box(0, 0, 0, 0.05, 0.55, 0.05, RAW, { mat: 'metal' })); // ribs sprung loose
     });
-    k.atR(0.55, 0.45, 0.2, 0, 0.35, 0.55, () => k.box(0, 0, 0, 1.0, 0.05, 0.2, BLADE, { mat: 'satin' })); // a snapped blade leaning on it
-    for (const [x, y, z, r] of [[0.6, 1.0, 0.05, 0.4], [-0.8, 0.5, 0.1, 0.35]] as const) k.sphere(x, y, z, r, SOOT, { seg: 8, sy: 0.4, mat: 'rough' });
+    k.atR(0.5, 0.25, 0.18, 0.2, 0.4, 0.75, () => k.box(0, 0, 0, 0.95, 0.04, 0.2, BLADE, { mat: 'satin' })); // a blade end leaning on it
+    soot([[0.55, 1.0, 0.0, 0.42], [-0.75, 0.55, 0.05, 0.38], [0.0, 0.2, 0.1, 0.5]]);
+  } else if (variant === 2) {
+    // The tail boom, snapped short and lying along the ground, the fin standing up off its end.
+    k.atR(0.15, 0.3, 0, 0, 0, 0.06, () => k.rod(0, 0, 0, 0.27, 2 * L - 0.55, NAVY, { mat: 'glossy', seg: 10 }));
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; k.atR(-L + 0.42, 0.3 + Math.sin(a) * 0.22, Math.cos(a) * 0.22, a, 0, 0.3 + j(0.4), () => k.box(0, 0, 0, 0.2 + rr() * 0.15, 0.03, 0.1, RAW, { mat: 'metal' })); } // the torn root, petals of skin
+    const fin = new THREE.Shape();
+    fin.moveTo(0, 0); fin.lineTo(0.75, 0); fin.lineTo(0.32, 1.25); fin.lineTo(0.05, 1.3); fin.lineTo(-0.08, 0.7); fin.lineTo(0, 0);
+    const fg = new THREE.ExtrudeGeometry(fin, { depth: 0.07, bevelEnabled: false });
+    fg.translate(0, 0, -0.035);
+    k.atR(L - 0.85, 0.28, 0, 0.12, 0, 0, () => k.part(fg, NAVY, 0, 0, 0, { mat: 'glossy' }));
+    k.atR(L - 0.55, 0.55, 0.16, 0.12, 0, 0, () => k.part(new THREE.TorusGeometry(0.3, 0.07, 6, 16, 4.2), 0x24324f, 0, 0, 0, { mat: 'glossy' })); // the shroud, cracked open
+    k.atR(-0.3, 0.6, 0, 0.5, 0.2, -0.15, () => k.box(0, 0, 0, 0.5, 0.04, 0.6, NAVY, { mat: 'glossy' })); // the stabilizer, bent up
+    soot([[0.3, 0.45, 0.1, 0.45], [L - 0.5, 0.9, 0.04, 0.3]]);
+  } else if (variant === 1) {
+    // The engine on its side, the cowling peeled back off it.
+    k.atR(0, 0, 0, 0.08, 0.12, 0.06, () => {
+      k.box(0, 0, 0, 2 * L - 0.15, 0.75, 2 * D - 0.35, DARK, { mat: 'metal' });
+      k.at(0, 0, 0, Math.PI / 2, () => k.rod(0, 1.05, 0.05, 0.3, 2 * D - 0.15, STEEL, { mat: 'metal', seg: 12 })); // the turbine
+      k.at(0, 0, 0, Math.PI / 2, () => k.rod(-D + 0.12, 1.05, 0.05, 0.34, 0.08, DARK, { mat: 'metal', seg: 12 })); // its intake ring
+    });
+    k.atR(0.3, 0.75, -0.35, -0.7, 0.2, 0.3, () => k.box(0, 0, 0, 0.5, 0.04, 0.7, NAVY, { mat: 'glossy' })); // cowling, peeled up
+    k.atR(-0.35, 0.95, 0.4, 0.4, 0, -0.6, () => k.box(0, 0, 0, 0.45, 0.04, 0.5, 0x24324f, { mat: 'glossy' }));
+    k.cyl(0.3, 1.15, -0.45, 0.12, 0.35, 0x3a3a3e, { mat: 'metal', seg: 9, r2: 0.15, rz: 0.35 }); // the exhaust, bent
+    for (let i = 0; i < 5; i++) k.atR(j(L - 0.2), 0, j(D - 0.2), 0, rr() * 3, 0, () => k.box(0, 0, 0, 0.18 + rr() * 0.2, 0.05, 0.12, RAW, { mat: 'metal' })); // bits round it
+    soot([[0.15, 0.85, 0.25, 0.38], [-0.3, 0.35, -0.45, 0.32]]);
   } else {
-    k.box(0, 0, 0, len - 0.1, 0.9, wid - 0.3, DARK, { mat: 'metal' }); // the gearbox
-    k.at(0, 0, 0, Math.PI / 2, () => k.rod(0, 1.14, 0, 0.3, wid - 0.1, STEEL, { mat: 'metal', seg: 14 })); // the turbine, lying across
-    k.at(0, 0, 0, Math.PI / 2, () => k.rod(-wid / 2 + 0.1, 1.14, 0, 0.33, 0.1, DARK, { mat: 'metal', seg: 14 })); // its intake ring
-    k.cyl(-0.32, 0.9, 0.42, 0.1, 0.7, STEEL, { mat: 'metal', seg: 10 }); // the snapped rotor mast
-    k.cyl(0.32, 1.2, -0.4, 0.13, 0.32, 0x3a3a3e, { mat: 'metal', seg: 10, r2: 0.16 }); // an exhaust stack
-    for (const [x, y, z, r] of [[0.2, 0.9, 0.3, 0.35], [-0.3, 0.4, -0.45, 0.3]] as const) k.sphere(x, y, z, r, SOOT, { seg: 8, sy: 0.4, mat: 'rough' });
+    // The gearbox, the rotor mast still in it, two blade roots snapped off at angles.
+    k.atR(0, 0, 0, -0.1, -0.2, 0.08, () => {
+      k.box(0, 0, 0, 2 * L - 0.25, 0.85, 2 * D - 0.3, DARK, { mat: 'metal' });
+      k.cyl(0, 0.85, 0, 0.32, 0.18, STEEL, { mat: 'metal', seg: 12, r2: 0.25 });
+      k.atR(0.05, 0.95, 0.05, 0.25, 0, -0.2, () => {
+        k.cyl(0, 0, 0, 0.11, 0.6, STEEL, { mat: 'metal', seg: 9 }); // the mast
+        k.atR(0, 0.55, 0, 0.3, 0.6, 0.5, () => k.box(0.3, 0, 0, 0.75, 0.04, 0.2, BLADE, { mat: 'satin' })); // blade roots
+        k.atR(0, 0.5, 0, -0.4, 2.4, 0.35, () => k.box(0.25, 0, 0, 0.6, 0.04, 0.2, BLADE, { mat: 'satin' }));
+      });
+    });
+    for (let i = 0; i < 5; i++) k.atR(j(L - 0.2), 0, j(D - 0.2), 0, rr() * 3, 0, () => k.box(0, 0, 0, 0.18 + rr() * 0.2, 0.05, 0.12, i % 2 ? RAW : NAVY, { mat: 'metal' }));
+    soot([[0.2, 0.7, -0.3, 0.36], [-0.25, 0.45, 0.4, 0.32]]);
   }
 }
 
@@ -500,7 +543,8 @@ export const highrise: ThemeFn = (ctx) => {
   const flash = glowSprite(0, 1.2, 0, 9 * HELI.danger / 1.3, 0xffb060, 0); // the blast grows with the kill zone
   group.add(flash);
   let rumbleNow = 0, landedFor = -1;
-  const bits: { m: MoverDef; i: number; obj: THREE.Object3D; fire: THREE.Sprite; spin: number }[] = [];
+  const bits: { m: MoverDef; i: number; obj: THREE.Object3D; fire: THREE.Sprite; pop: THREE.Sprite; mark: THREE.Mesh; spin: number; roll: number; yaw: number; state: number }[] = [];
+  const RUBBLE_FLY = 34; // ticks each piece is in the air, blown off the wreck to where it lands
   const FLY = HELI.fall; // ticks it spends coming down
   const circle = (p: number) => {
     const a = (p / 60) * 0.12;
@@ -532,8 +576,12 @@ export const highrise: ThemeFn = (ctx) => {
       s.obj.visible = false;
       const holder = new THREE.Group(); // the theme moves this one; the piece itself is placed below
       const fire = glowSprite(0, 0, 0, 1.3, 0xff7a20, 0);
-      group.add(fire);
-      bits.push({ m, i, obj: s.obj, fire, spin: (r() - 0.5) * 7 });
+      const pop = glowSprite(0, 0, 0, 3.2, 0xff8a2a, 0); // the secondary blast that throws it
+      const mark = new THREE.Mesh(new THREE.CircleGeometry(Math.max(m.len, m.wid) * 0.85, 20), new THREE.MeshBasicMaterial({ map: softGlow(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
+      mark.rotation.x = -Math.PI / 2; mark.position.set(land.x, 0.022, land.z);
+      group.add(fire, pop, mark);
+      const v = m.variant ?? 0;
+      bits.push({ m, i, obj: s.obj, fire, pop, mark, spin: (v % 2 ? -1 : 1) * (5 + r() * 3), roll: (r() - 0.5) * 6, yaw: [0.07, -0.09, -0.05, 0.1][v % 4], state: 0 });
       return holder;
     },
     rumble: () => rumbleNow,
@@ -626,22 +674,55 @@ export const highrise: ThemeFn = (ctx) => {
         sp.s.scale.setScalar(sp.big * (0.8 + k * 2.4));
         (sp.s.material as THREE.SpriteMaterial).opacity = 0.42 * (1 - k) * Math.min(1, sp.life * 4);
       }
-      // The rubble: thrown from the crash in a high arc to where it lands (its box), then lying there burning.
+      // The rubble: as the fireball burns out a secondary blast on the wreck throws each piece, tumbling and
+      // trailing smoke, in a high arc to where it lands (its box); it slams down, hops, kicks up dust and
+      // sparks, settles a little askew on a fresh scorch mark, and burns there for the rest of the round.
       for (const b of bits) {
         const now = f.movers?.[b.i];
         if (now?.kind === b.m.kind) b.m = now; // re-timed each round
-        const land = b.m.keys![2], from = m?.keys?.[2] ?? land; // from where the helicopter hit
-        const q = m ? moverPhase(b.m, f.tick) : 0, t0 = HELI.crash;
+        const land = b.m.keys![2], wreckAt = m ? moverAt(m, f.tick) : land;
+        const q = m ? moverPhase(b.m, f.tick) : 0, t0 = land.t - RUBBLE_FLY;
         const flying = !!m && q >= t0 && q < land.t, lying = !!m && q >= land.t;
+        if (!flying && !lying) b.state = 0;
         b.obj.visible = flying || lying;
+        const since = (q - t0) / 60; // seconds since it was thrown
+        (b.pop.material as THREE.SpriteMaterial).opacity = flying || lying ? Math.max(0, 0.95 - since * 3.2) : 0;
+        b.pop.scale.setScalar(2 + since * 6);
+        (b.mark.material as THREE.MeshBasicMaterial).opacity = lying ? Math.min(0.5, (q - land.t) / 20) : 0;
         (b.fire.material as THREE.SpriteMaterial).opacity = lying ? 0.45 + 0.3 * Math.sin(f.time * 11 + b.spin * 3) * Math.sin(f.time * 6 + b.spin) : 0;
         if (!flying && !lying) continue;
-        const u = flying ? (q - t0) / (land.t - t0) : 1;
-        const x = from.x + (land.x - from.x) * u, z = from.z + (land.z - from.z) * u;
-        b.obj.position.set(x, 3.2 * 4 * u * (1 - u), z);
-        b.obj.rotation.set(flying ? (1 - u) * b.spin * 0.6 : 0, flying ? (1 - u) * b.spin : 0, 0);
-        b.fire.position.set(x + 0.1, 1.0, z);
-        if (lying && r() < f.dt * 2.5) puff(x + (r() - 0.5) * 0.6, 1.6, z + (r() - 0.5) * 0.6, 0.9, 1.4);
+        // Out of the side of the wreck facing where it's going.
+        const dx = land.x - wreckAt.x, dz = land.z - wreckAt.z, dl = Math.hypot(dx, dz) || 1;
+        const sx = wreckAt.x + (dx / dl) * 1.3, sz = wreckAt.z + (dz / dl) * 1.3;
+        if (b.state === 0) {
+          b.state = 1;
+          b.pop.position.set(sx, 1.4, sz);
+          for (let k2 = 0; k2 < 5; k2++) puff(sx + (r() - 0.5), 1.2 + r(), sz + (r() - 0.5), 1.3, 1.2 + r());
+        }
+        let x: number, y: number, z: number, rx: number, ry: number, rz: number;
+        if (flying) {
+          const u = (q - t0) / RUBBLE_FLY;
+          x = sx + (land.x - sx) * u; z = sz + (land.z - sz) * u;
+          y = 1.4 * (1 - u) + 4.6 * 4 * u * (1 - u);
+          const left = 1 - u; // tumbling, slowing toward how it lies
+          rx = b.roll * left * 1.4; ry = b.yaw + b.spin * left; rz = b.spin * 0.5 * left;
+          if (r() < f.dt * 30) puff(x, y + 0.6, z, 0.7, 0.3);
+        } else {
+          const k = (q - land.t) / 60; // seconds since it hit
+          if (b.state === 1) {
+            b.state = 2;
+            rumbleNow = Math.max(rumbleNow, 0.45);
+            for (let k2 = 0; k2 < 7; k2++) puff(land.x + (r() - 0.5) * b.m.len, 0.3, land.z + (r() - 0.5) * b.m.wid, 1.1, 0.5 + r() * 0.6);
+          }
+          const hop = k < 0.3 ? 0.32 * Math.sin((k / 0.3) * Math.PI) : 0; // one hop, then it settles
+          const wob = k < 0.5 ? (1 - k / 0.5) * 0.12 * Math.sin(k * 40) : 0;
+          x = land.x; z = land.z; y = hop;
+          rx = wob; ry = b.yaw; rz = wob * 0.6;
+          if (r() < f.dt * 2.5) puff(x + (r() - 0.5) * 0.6, 1.6, z + (r() - 0.5) * 0.6, 0.9, 1.4);
+        }
+        b.obj.position.set(x, y, z);
+        b.obj.rotation.set(rx, ry, rz);
+        b.fire.position.set(x + 0.1, y + 1.0, z);
       }
       // The ground shakes as it comes in low, and hard when it hits.
       rumbleNow = Math.max(down ? 0 : u > 0.75 ? (u - 0.75) * 1.6 : 0, rumbleNow - f.dt * 1.8);
