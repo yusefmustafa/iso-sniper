@@ -253,6 +253,8 @@ export interface MoverDef {
   once?: boolean;
   /** Ticks of the period something about it should be heard (the Highrise helicopter falling, then crashing). */
   sounds?: { t: number; what: MoverSound }[];
+  /** The Airport's thrown suitcases (sim/bags.ts): every throw this mover makes in its period, picked by the sim's RNG. */
+  lanes?: { from: { x: number; z: number }; to: { x: number; z: number }; dir: { x: number; z: number }; len: number; at: number; ticks: number }[];
   /** Keyed movers: ticks of the period it's struck (a clack) or comes off a cushion, for the sound. */
   hits?: { t: number; speed: number; cue: boolean }[];
 }

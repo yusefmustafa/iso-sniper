@@ -10,6 +10,7 @@ import { blastZombies, hurtZombie, newHorde, rayToZombies, tickHorde, ZOMBIE, ty
 import { BEAST, beastLoose, bossFight, deathFrozen, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
 import { hazardClock, hazardCue, laserDist, laserNow, roundTick } from './hazards';
 import { HEIST_LASER } from './maps';
+import { BAG_MAP, bagsRolled, rollBags, unrollBags } from './bags';
 import { inTornadoPath, riftDist, riftLine, riftSide, riftStage, TORNADO, TORNADO_MAP, tornadoAt, tornadoStart, tornArena, untorn, warnTicks } from './tornado';
 import { countKill, hotDashes, hotReload, hotRoll, hotRun, tickStorms, tickSurgers } from './hot';
 import { breakCover, coverInBlast, restoreCover } from './cover';
@@ -129,6 +130,7 @@ export function resetRound(state: GameState, cfg: Config = defaultConfig) {
   // The Old West tornado: the ground is whole again and a new one comes (set on the first tick played).
   state.tornado = undefined;
   if (state.arena.rift) state.arena = untorn(state.arena);
+  state.arena = unrollBags(state.arena); // the Airport's suitcases: new lanes next round
   // Movers that play once a round (the Highrise crash) start over. A new arena object, not an
   // edit, so a snapshot from before the reset keeps the old timing (rollback).
   const ms = state.arena.movers;
@@ -341,6 +343,8 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
     if (tickHorde(state, cfg, hordeHooks(state, cfg))) return;
   }
   if (state.coverBack && --state.coverBack <= 0) { restoreCover(state); state.events.push({ type: 'coverBroken', boxes: [], x: 0, z: 0 }); } // Practice: the blown-up cover is back
+  // The Airport's thrown suitcases: every throw's lane picked by the RNG on the first tick played (sim/bags.ts).
+  if (state.phase === 'playing' && state.arena.map === BAG_MAP && !bagsRolled(state.arena)) { rollBags(state); updateMovers(state.arena, state.tick); }
   if (state.phase === 'playing' && state.arena.map === TORNADO_MAP && !state.pool && !state.eight) {
     state.tornado ??= { at: tornadoStart(state) };
     if (tickTornado(state, cfg)) return;

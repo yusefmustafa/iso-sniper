@@ -481,10 +481,34 @@ const RING: MapDef = {
  * island is the only cover in the middle and you fight round it.
  *
  * yusef 2026-12-04: no more thrown suitcases; the carousel is a grand one instead, like the big
- * international-arrivals belts (long, with a tall feed tower in the island sending bags down a
- * chute). Render only: the belt is still a drop, the island the cover.
+ * international-arrivals belts. yusef 2026-12-13: the thrown suitcases are back, each throw down a
+ * random lane (sim/bags.ts). The belt is still a drop, the island the cover.
  */
 export const CAROUSEL = { hw: 6.4, hd: 2.3, island: { w: 8.4, d: 1.2, h: 1.6 } };
+
+/**
+ * The carousel's thrown suitcases (sim/bags.ts; yusef 2026-12-13: back, with random directions).
+ */
+export const BAGS = {
+  every: 8 * 60, // ticks between throws
+  warn: 2 * 60, // the lane lights up, the beacons spin and the horn goes this long before
+  first: 4 * 60, // the first throw: 4 s after GO
+  throws: 30, // throws rolled at a time (4 minutes); then they come round again
+  v0: 16, v1: 8, // m/s off the belt, and when it hits what stops it
+  size: 1.0, // its box (square: it tumbles)
+  danger: 1.3, // what it runs into: 1.3x its box, like the helicopter
+  clear: 2, // lanes keep this far (m) from spawns, respawns and power-up pads
+  minLen: 4, // and run at least this far
+} as const;
+
+/** Where a ghost bag waits between throws (off any map). */
+export const bagPark = (side: number) => ({ x: (side ? 1 : -1) * 40, z: 90 });
+
+/** The two suitcases before sim/bags.ts rolls their throws: parked, never moving. */
+export const PARKED_BAGS: MoverDef[] = [0, 1].map((side) => ({
+  kind: 'bag', len: BAGS.size, wid: BAGS.size, h: 0.9, closed: false, path: [], variant: side, bump: 1.3,
+  ghost: true, danger: BAGS.danger, period: 1, offset: 0, keys: [{ t: 0, ...bagPark(side) }],
+}));
 
 const AIRPORT_BOXES: Box[] = sym([
   { x: -14.2, z: 0.2, w: 1.2, d: 1.2, h: 5, kind: 'pillar' },
@@ -504,6 +528,7 @@ const AIRPORT: MapDef = {
   // The claim island in the middle of the carousel (kept once: it sits on the middle).
   boxes: [{ x: 0, z: 0, ...CAROUSEL.island, kind: 'claim' }, ...AIRPORT_BOXES],
   holes: [{ x: 0, z: 0, w: 2 * CAROUSEL.hw, d: 2 * CAROUSEL.hd, h: 0, kind: 'carousel' }],
+  movers: PARKED_BAGS, // the thrown suitcases (sim/bags.ts picks their lanes on the first tick played)
   duel: duelAt(19.2),
   corners: [{ x: -21.5, z: -8.5 }, { x: 21.5, z: 8.5 }, { x: -6.5, z: 12.5 }, { x: 6.5, z: -12.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -11.8, z: -2.6 }, { x: 1.4, z: -11.6 }, { x: -7.6, z: -3.2 }, { x: -13.8, z: 12 }]),
