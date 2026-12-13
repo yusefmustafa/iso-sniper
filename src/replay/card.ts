@@ -6,7 +6,7 @@ import { cssHex, LOGO_RATIO, logoImage, SITE_LABEL } from './brand';
 export const CARD_W = 1200, CARD_H = 630;
 const RED = '#e8202a';
 
-export interface CardWho { name: string; color: number; photo: string | null }
+export interface CardWho { name: string; color: number }
 
 const loadImg = (src: string) => new Promise<HTMLImageElement | null>((resolve) => {
   const img = new Image();
@@ -54,17 +54,7 @@ async function base(bg: Blob | null): Promise<CanvasRenderingContext2D> {
 }
 
 async function who(ctx: CanvasRenderingContext2D, p: CardWho, y: number) {
-  let x = 64;
-  const photo = p.photo ? await loadImg(p.photo) : null;
-  if (photo) {
-    ctx.save();
-    ctx.beginPath(); ctx.arc(x + 34, y - 22, 34, 0, Math.PI * 2); ctx.closePath();
-    ctx.lineWidth = 6; ctx.strokeStyle = cssHex(p.color); ctx.stroke();
-    ctx.clip();
-    ctx.drawImage(photo, x, y - 56, 68, 68);
-    ctx.restore();
-    x += 88;
-  }
+  const x = 64;
   ctx.font = `700 44px ${UI_FONT}`;
   ctx.fillStyle = cssHex(p.color);
   ctx.fillText(p.name.toUpperCase(), x, y);

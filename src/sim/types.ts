@@ -228,6 +228,11 @@ export interface MoverDef {
    */
   danger?: number;
   /**
+   * While it moves (and is inside it), it runs into everyone in this circle instead of its box: the
+   * Highrise helicopter's crash takes the whole helipad (yusef 2026-12-13). Not scaled with the map.
+   */
+  zone?: { x: number; z: number; r: number };
+  /**
    * Not cover: a hazard that flies past (the Airport's thrown suitcases, 2026-12-04). Its box in
    * arena.boxes waits far off the map, so shots and players pass where it is; it only runs into
    * players (from where moverAt has it).

@@ -217,12 +217,14 @@ async function walkthrough() {
   await sleep(15000); // the menu with its gameplay clips behind it
 
   rec.mark('Name');
-  await tapEl('#name');
+  await tapEl('.name-btn'); // opens the name dialog, its box focused with the old name selected
   await sleep(2500);
   sh('input text Yusef');
   await sleep(2000);
   back(); // closes the keyboard
-  await sleep(2500);
+  await sleep(1500);
+  await tapEl('.name-dialog [data-ok]');
+  await sleep(2000);
 
   rec.mark('Character picker');
   await tapEl('[data-id="colorpanel"]');

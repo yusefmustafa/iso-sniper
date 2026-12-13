@@ -27,6 +27,9 @@
  * The exit code is 1 when the page threw, a desync was seen, or the client never got into a match.
  */
 const { chromium } = require('playwright');
+
+/** The front screen's name: the plate's name button opens a dialog (the invite and room screens still have input.name). */
+const setMenuName = async (p, name) => { await p.click('.name-btn'); await p.fill('.name-field', name); await p.click('.name-dialog [data-ok]'); };
 const fs = require('fs');
 
 const args = process.argv.slice(2);
@@ -89,10 +92,10 @@ const roomOf = (s) => (/#/.test(s) ? s.split('#').pop() : s.replace(/[\s-]/g, ''
     await page.goto(url(q, room));
   } else {
     await page.goto(url(`${extra}&attract=off`));
-    await page.waitForSelector('input.name', { timeout: 60_000 });
+    await page.waitForSelector('.name-btn', { timeout: 60_000 });
     await page.waitForTimeout(800);
     if (create) {
-      await page.fill('input.name', name);
+      await setMenuName(page, name);
       await page.click('button[data-id=create]');
       await page.waitForSelector('input.link-url', { timeout: 60_000 });
       const shown = (await page.textContent('.join-code'))?.trim();
@@ -118,8 +121,7 @@ const roomOf = (s) => (/#/.test(s) ? s.split('#').pop() : s.replace(/[\s-]/g, ''
       await page.fill('input.name', name);
       await page.click('button[data-id=join]');
     } else {
-      await page.fill('input.name', name);
-      await page.click('button[data-id=showcode]');
+      await setMenuName(page, name);
       await page.fill('input.code', joinArg);
       await page.click('button[data-id=joincode]');
     }

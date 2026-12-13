@@ -181,16 +181,19 @@ describe('maps', () => {
     expect(rayToWorld(g.arena, -6, 0, 1, 0, 12)).toBeCloseTo(6 - HELI.size / 2);
   });
 
-  it('Highrise: the crash kills over 1.95x the wreck, still on the pad, and the wreck stays 4.2 m cover', () => {
-    expect(HELI.danger).toBe(1.95);
-    const half = (HELI.size / 2) * HELI.danger;
-    expect(Math.hypot(Math.abs(HELI.from.x) + half, half)).toBeLessThan(7.6 * 0.9); // inside the pad's yellow ring
-    for (const [z, dies] of [[4.3, true], [5.1, false]] as const) {
+  it('Highrise: the crash kills the whole helipad, and nobody respawns or finds a power-up pad on it', () => {
+    const map = MAPS.highrise;
+    expect(map.movers![0].zone).toEqual({ x: 0, z: 0, r: HELI.pad });
+    for (const q of [...map.respawns, ...map.powerPads!]) expect(Math.hypot(q.x, q.z), `${q.x},${q.z}`).toBeGreaterThan(HELI.pad + 1);
+    for (const [x, z, dies] of [[0, 7.4, true], [-5.2, -5.2, true], [5.3, 0, true], [0, -8.3, false], [6.2, 6.2, false]] as const) {
       const g = createGame({ seed: 3, rules: { mode: 'hp', hp: 3, minutes: 1, map: 'highrise' } });
       const idle = () => g.players.map(() => emptyCommand());
-      const park = () => { g.players[0].x = -14; g.players[0].z = 0; g.players[1].x = HELI.from.x; g.players[1].z = z; g.players[1].invulnTicks = 0; };
+      const park = () => { g.players[0].x = -16; g.players[0].z = 0; g.players[1].x = x; g.players[1].z = z; g.players[1].invulnTicks = 0; };
+      // Nobody on the pad dies before it lands,
+      while (g.tick < HELI.crash - 1) { park(); step(g, idle()); }
+      expect(g.players[1].hp).toBe(3);
       while (g.tick < HELI.crash + 2) { if (g.tick < HELI.crash - 1) park(); step(g, idle()); }
-      expect(g.players[1].hp < 3).toBe(dies); // 4.3 m from its middle: safe at 1.3x (2.73 m half-width), not now (4.1 m)
+      expect(g.players[1].hp < 3, `${x},${z}`).toBe(dies); // then anywhere on it does
     }
   });
 
@@ -215,7 +218,7 @@ describe('maps', () => {
     const park = () => { g.players[0].x = -14; g.players[0].z = 0; g.players[1].x = p0.x; g.players[1].z = p0.z; g.players[1].invulnTicks = 600; }; // (the crash's own kill zone reaches here)
     while (g.tick < HELI.crash) { park(); step(g, idle()); }
     expect(ray()).toBe(8);
-    while (g.tick < HELI.crash + 160) step(g, idle());
+    while (g.tick < HELI.crash + 40) step(g, idle());
     // Now it's cover (shots stop on it), and the player it landed on is shoved clear. It never shoves or kills.
     for (const m of g.arena.movers!.filter((k) => k.kind === 'heliBit')) { expect(m.bump).toBe(0); expect(m.harmless).toBe(true); }
     expect(ray()).toBeCloseTo(4 - p0.len / 2);

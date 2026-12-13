@@ -593,9 +593,8 @@ export class GameRenderer {
         this.addTrauma(0.2);
       } else if (e.type === 'mover' && e.what === 'heliCrash') {
         // The Highrise helicopter hits the pad: the Launcher's fire, as big as the red warning ring.
-        const heli = state.arena.movers?.find((m) => m.kind === 'heli');
-        const at = heli?.keys?.[2];
-        if (at) this.rockets.fireball(at.x / 2, at.z / 2, 2.7 * (heli.danger ?? 1));
+        const zn = state.arena.movers?.find((m) => m.kind === 'heli')?.zone;
+        if (zn) this.rockets.fireball(zn.x, zn.z, zn.r); // exactly what it kills: the whole pad
       } else if (e.type === 'rocketBlast') {
         this.rockets.blast(e.x, e.z, e.dirX, e.dirZ, state.arena);
         this.spawnSparks(e.x, e.z, 0xffffff, 26);
@@ -1258,6 +1257,10 @@ export class GameRenderer {
     v.alive = alive;
     if (!alive && v.char.ragdolling) {
       v.ring.visible = v.glow.visible = false; // (they hang off the root, which now tumbles with the body)
+      // A dead player draws no aim line: the laser (and any FPS Railgun shell) live in world space, so
+      // they'd otherwise stay frozen where they were for the whole ragdoll (yusef 2026-12-13).
+      v.laserOuter.visible = v.laserCore.visible = v.shell.visible = false;
+      v.shellAmt = 0;
       this.updateRagdoll(state, p, v, dt, frozen);
       v.char.root.visible = v.char.ragdolling && !v.char.ragdollGone;
       return;

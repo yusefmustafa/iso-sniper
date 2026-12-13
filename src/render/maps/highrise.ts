@@ -6,8 +6,8 @@ import type { MoverDef } from '../../sim/types';
 import { canvasTex, css, floorMesh, glowSprite, Kit, rng, softGlow, speckle, tickWind, windMat } from './kit';
 import type { ThemeFn } from './theme';
 
-/** The helipad's radius: 7.6 m since the crash grew 50% (2026-12-12; was 6.2), so its yellow ring still holds the kill zone. */
-const HELI_PAD = 7.6;
+/** The helipad's radius (7.6 m since 2026-12-12; was 6.2): the crash kills all of it (HELI.pad). */
+const HELI_PAD = HELI.pad;
 
 /**
  * Highrise: the roof of a skyscraper on a clear, windy day. A helipad in the middle, a
@@ -490,7 +490,7 @@ export const highrise: ThemeFn = (ctx) => {
   const wreck = wk.obj;
   ctx.occluder(wreck, { x: 0, z: 0, w: HELI.size, d: HELI.size }, 2.4);
   wreck.visible = false;
-  const scorch = new THREE.Mesh(new THREE.CircleGeometry(3.4 * HELI.danger / 1.3, 28), new THREE.MeshBasicMaterial({ map: softGlow(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
+  const scorch = new THREE.Mesh(new THREE.CircleGeometry(5.1, 28), new THREE.MeshBasicMaterial({ map: softGlow(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
   scorch.rotation.x = -Math.PI / 2; scorch.position.y = 0.02;
   group.add(scorch);
   const fires = [[0.3, 0.9, 0.2, 2.6], [-1.0, 0.5, 0.5, 2.0], [0.7, 1.7, -0.5, 1.8]].map(([x, y, z, sz]) => { const f = glowSprite(x, y, z, sz, 0xff7a20, 0); group.add(f); return { f, x, y, z, sz }; });
@@ -518,14 +518,17 @@ export const highrise: ThemeFn = (ctx) => {
     m.visible = false; m.renderOrder = 22; group.add(m);
     return { m, x, y: y - 0.4, z, sz, ph: i * 1.7 };
   });
-  // The warning: the pad's ring flashes red, and its shadow grows as it falls. Both sized to
-  // what the crash kills (HELI.danger), still inside the pad's yellow ring.
-  const warnRing = new THREE.Mesh(new THREE.RingGeometry(2.6 * HELI.danger, 3.3 * HELI.danger, 48), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
-  warnRing.rotation.x = -Math.PI / 2; warnRing.position.y = 0.03; warnRing.renderOrder = 3;
-  group.add(warnRing);
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(2.2 * HELI.danger, 24), new THREE.MeshBasicMaterial({ map: softGlow(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.025;
-  group.add(shadow);
+  // The warning, the game's usual danger marker (like a grenade's landing marker, a lightning strike's
+  // or the Experiment's pounce; yusef 2026-12-13: "Make the red indicator for the heli also the normal
+  // danger indicator"): a thin red ring on the pad's rim (exactly what it kills), a faint red disc
+  // inside, and a red disc filling it from the middle as the helicopter comes down, the ring beating
+  // faster near the end.
+  const warnMat = (o: number) => new THREE.MeshBasicMaterial({ color: 0xff2a3a, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+  const warnRing = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 96), warnMat(0));
+  const warnBack = new THREE.Mesh(new THREE.CircleGeometry(1, 96), warnMat(0));
+  const warnFill = new THREE.Mesh(new THREE.CircleGeometry(1, 96), warnMat(0));
+  for (const [mk, y] of [[warnBack, 0.026], [warnFill, 0.028], [warnRing, 0.03]] as const) { mk.rotation.x = -Math.PI / 2; mk.position.y = y; mk.renderOrder = 3; mk.visible = false; group.add(mk); }
+  warnRing.scale.setScalar(HELI_PAD); warnBack.scale.setScalar(HELI_PAD);
   // Smoke: a trail behind it on the way down, then a column off the wreck.
   const smokeMat = () => new THREE.SpriteMaterial({ map: softGlow(), color: 0x5a5856, transparent: true, opacity: 0, depthWrite: false });
   const smoke = Array.from({ length: low ? 30 : 60 }, () => { const sp = new THREE.Sprite(smokeMat()); sp.visible = false; group.add(sp); return { s: sp, life: -1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, big: 1 }; });
@@ -538,13 +541,12 @@ export const highrise: ThemeFn = (ctx) => {
   const debris = Array.from({ length: 14 }, () => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.25 + r() * 0.3, 0.06, 0.15 + r() * 0.2), new THREE.MeshStandardMaterial({ color: r() < 0.5 ? NAVY : 0x1a1a1a, roughness: 0.6 }));
     m.visible = false; group.add(m);
-    return { m, a: r() * Math.PI * 2, v: (4 + r() * 6) * HELI.danger / 1.3, vy: 3 + r() * 5, spin: (r() - 0.5) * 20 };
+    return { m, a: r() * Math.PI * 2, v: (4 + r() * 6) * 1.5, vy: 3 + r() * 5, spin: (r() - 0.5) * 20 };
   });
-  const flash = glowSprite(0, 1.2, 0, 9 * HELI.danger / 1.3, 0xffb060, 0); // the blast grows with the kill zone
+  const flash = glowSprite(0, 1.2, 0, 13.5, 0xffb060, 0);
   group.add(flash);
   let rumbleNow = 0, landedFor = -1;
   const bits: { m: MoverDef; i: number; obj: THREE.Object3D; fire: THREE.Sprite; pop: THREE.Sprite; mark: THREE.Mesh; spin: number; roll: number; yaw: number; state: number }[] = [];
-  const RUBBLE_FLY = 34; // ticks each piece is in the air, blown off the wreck to where it lands
   const FLY = HELI.fall; // ticks it spends coming down
   const circle = (p: number) => {
     const a = (p / 60) * 0.12;
@@ -618,9 +620,15 @@ export const highrise: ThemeFn = (ctx) => {
       }
       // The pad warns you before it lands.
       const warn = m && !down && p >= crash - HELI.warn ? (p - (crash - HELI.warn)) / HELI.warn : 0;
-      (warnRing.material as THREE.MeshBasicMaterial).opacity = warn > 0 ? 0.35 + 0.45 * Math.max(0, Math.sin(f.time * (8 + warn * 16))) : 0;
-      (shadow.material as THREE.MeshBasicMaterial).opacity = warn * 0.5;
-      shadow.scale.setScalar(0.6 + warn * 0.9);
+      warnRing.visible = warnBack.visible = warnFill.visible = warn > 0;
+      if (warn > 0) {
+        const beat = 0.5 + 0.5 * Math.sin(f.time * (8 + 22 * warn));
+        (warnRing.material as THREE.MeshBasicMaterial).opacity = 0.65 + 0.35 * beat;
+        warnRing.scale.setScalar(HELI_PAD * (1 + 0.015 * beat));
+        (warnBack.material as THREE.MeshBasicMaterial).opacity = 0.1;
+        warnFill.scale.setScalar(Math.max(0.01, HELI_PAD * warn));
+        (warnFill.material as THREE.MeshBasicMaterial).opacity = 0.18 + 0.2 * warn;
+      }
       // Down: the wreck where its box is (it skids to a stop), burning.
       wreck.visible = down;
       (scorch.material as THREE.MeshBasicMaterial).opacity = down ? 0.32 : 0;
@@ -674,26 +682,27 @@ export const highrise: ThemeFn = (ctx) => {
         sp.s.scale.setScalar(sp.big * (0.8 + k * 2.4));
         (sp.s.material as THREE.SpriteMaterial).opacity = 0.42 * (1 - k) * Math.min(1, sp.life * 4);
       }
-      // The rubble: as the fireball burns out a secondary blast on the wreck throws each piece, tumbling and
-      // trailing smoke, in a high arc to where it lands (its box); it slams down, hops, kicks up dust and
-      // sparks, settles a little askew on a fresh scorch mark, and burns there for the rest of the round.
+      // The rubble: it breaks off the helicopter the moment it hits and falls out of it, tumbling, to where
+      // it lands (its box), inside the fireball; it slams down, hops, kicks up dust, settles a little askew
+      // on a fresh scorch mark, and burns there for the rest of the round.
       for (const b of bits) {
         const now = f.movers?.[b.i];
         if (now?.kind === b.m.kind) b.m = now; // re-timed each round
         const land = b.m.keys![2], wreckAt = m ? moverAt(m, f.tick) : land;
-        const q = m ? moverPhase(b.m, f.tick) : 0, t0 = land.t - RUBBLE_FLY;
+        const q = m ? moverPhase(b.m, f.tick) : 0, t0 = HELI.crash;
         const flying = !!m && q >= t0 && q < land.t, lying = !!m && q >= land.t;
         if (!flying && !lying) b.state = 0;
         b.obj.visible = flying || lying;
         const since = (q - t0) / 60; // seconds since it was thrown
-        (b.pop.material as THREE.SpriteMaterial).opacity = flying || lying ? Math.max(0, 0.95 - since * 3.2) : 0;
+        (b.pop.material as THREE.SpriteMaterial).opacity = flying || lying ? Math.max(0, 0.7 - since * 3) : 0;
         b.pop.scale.setScalar(2 + since * 6);
         (b.mark.material as THREE.MeshBasicMaterial).opacity = lying ? Math.min(0.5, (q - land.t) / 20) : 0;
         (b.fire.material as THREE.SpriteMaterial).opacity = lying ? 0.45 + 0.3 * Math.sin(f.time * 11 + b.spin * 3) * Math.sin(f.time * 6 + b.spin) : 0;
         if (!flying && !lying) continue;
-        // Out of the side of the wreck facing where it's going.
-        const dx = land.x - wreckAt.x, dz = land.z - wreckAt.z, dl = Math.hypot(dx, dz) || 1;
-        const sx = wreckAt.x + (dx / dl) * 1.3, sz = wreckAt.z + (dz / dl) * 1.3;
+        // Out of the side of the helicopter facing where it's going, where it hit.
+        const hit = m?.keys?.[2] ?? wreckAt;
+        const dx = land.x - hit.x, dz = land.z - hit.z, dl = Math.hypot(dx, dz) || 1;
+        const sx = hit.x + (dx / dl) * 1.3, sz = hit.z + (dz / dl) * 1.3;
         if (b.state === 0) {
           b.state = 1;
           b.pop.position.set(sx, 1.4, sz);
@@ -701,9 +710,9 @@ export const highrise: ThemeFn = (ctx) => {
         }
         let x: number, y: number, z: number, rx: number, ry: number, rz: number;
         if (flying) {
-          const u = (q - t0) / RUBBLE_FLY;
+          const u = (q - t0) / (land.t - t0);
           x = sx + (land.x - sx) * u; z = sz + (land.z - sz) * u;
-          y = 1.4 * (1 - u) + 4.6 * 4 * u * (1 - u);
+          y = 1.4 * (1 - u) + 1.8 * 4 * u * (1 - u);
           const left = 1 - u; // tumbling, slowing toward how it lies
           rx = b.roll * left * 1.4; ry = b.yaw + b.spin * left; rz = b.spin * 0.5 * left;
           if (r() < f.dt * 30) puff(x, y + 0.6, z, 0.7, 0.3);

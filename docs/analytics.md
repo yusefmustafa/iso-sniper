@@ -93,7 +93,7 @@ touch), browser family, session id, country, anonymous id, protocol version.
 | Event | When | Own fields |
 |---|---|---|
 | `page_view` | Page loads | entry (home/invite), referrer domain, utm source/medium/campaign, first visit, players in the link's preview |
-| `name_set` | A new or changed name is saved | first time, has photo |
+| `name_set` | A new or changed name is saved | first time |
 | `room_created` | Host creates a match | mode, map, room tag, teams, minutes |
 | `invite_copied` | Share/copy link pressed | method (share sheet/copy), room tag, players |
 | `room_joined` | Guest reaches the host's room | via (link/code), room tag, players, ms to get in |
