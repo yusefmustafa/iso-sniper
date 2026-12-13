@@ -397,7 +397,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'killBanner', label: 'Kill banner', dev: true,
-    hint: 'When YOU get a kill, "KILLED <name>" lands at the top of your screen, under the score, the name in their colour (yusef 2026-12-13). Only you see it. Kills close together stack (newest on top, up to 3); one shot that kills two reads "KILLED A + B". Reticle (default): the red sight spins in, its ticks slam shut on the dot, then the line wipes out of it. Slab: a black bar drops in with a red KILLED block, the name punches in. Stamp: no bar, the line stamps down big with a jolt, blinks out. Tape: a slanted red strip tears across, the name in white. Bracket: corner brackets snap shut round the line like a target lock. Off: none.',
+    hint: 'When YOU get a kill, "KILLED <name>" lands at the top of your screen, under the score, the name in their colour (yusef 2026-12-13). Only you see it. Always one line in one place: kills close together wait their turn and play one after another, like CoD; one shot that kills two reads "KILLED A + B". Reticle (default): the red sight spins in, its ticks slam shut on the dot, then the line wipes out of it. Slab: a black bar drops in with a red KILLED block, the name punches in. Stamp: no bar, the line stamps down big with a jolt, blinks out. Tape: a slanted red strip tears across, the name in white. Bracket: corner brackets snap shut round the line like a target lock. Off: none.',
     options: [{ value: 'reticle', label: 'Reticle' }, { value: 'slab', label: 'Slab' }, { value: 'stamp', label: 'Stamp' }, { value: 'tape', label: 'Tape' }, { value: 'bracket', label: 'Bracket' }, { value: 'off', label: 'Off' }],
   },
   {
