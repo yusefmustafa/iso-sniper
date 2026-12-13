@@ -2,7 +2,7 @@ import { config } from '../config';
 import { settings } from '../settings';
 import { rayToCircle, rayToWorld } from '../sim/arena';
 import { allies } from '../sim/teams';
-import { attackRadius, chargeProgress, dodging, grenadeArcHeight, hitRadius, grenadeTarget, rocketTarget, gunUp, hipSpreadAt, isCharged } from '../sim/sim';
+import { attackRadius, chargeProgress, dodging, grenadeArcHeight, hitRadius, grenadeTarget, rocketTarget, gunUp, hipSpreadAt, hipSpreadDeg, isCharged } from '../sim/sim';
 import type { Arena, GameState } from '../sim/types';
 import { AIM_HEIGHT, PLAYER_COLORS } from './scene';
 import { playerAtCrosshair, stickDistance } from './stickAim';
@@ -10,6 +10,8 @@ import { lockHook } from '../input/lockOn';
 
 const DEG = Math.PI / 180;
 const PAD_REACH = 7; // meters: cone length for players aiming with a stick
+/** The hip crosshair is drawn no bigger than the spread at this distance (m); farther, it keeps that width on screen. */
+const HIP_DRAW_MAX = 12;
 const MIN_REACH = 1.5;
 
 type ToScreen = (x: number, y: number, z: number) => { x: number; y: number };
@@ -378,6 +380,17 @@ export class AimCursor {
       const coneAlpha = ready ? 1 : 0.35;
       const alpha = 1;
       const half = (spreadDeg / 2) * DEG * open;
+      // How big the crosshair is drawn (2026-12-13, yusef: "cursor is huge on desktop!"). The spread is an
+      // angle, so drawn at a far cursor it ballooned; and the close-up floor (Config.hipMinWidth) opens the
+      // angle wide for a near enemy, which drawn out at the cursor made a giant ring. Now: the floor's width
+      // never grows past what it is at that enemy, and the plain angle is drawn as if the cursor were no
+      // farther than HIP_DRAW_MAX (a typical duel). Drawing only: the shot still rolls the full spread.
+      const baseHalf = (hipSpreadDeg(p, config) / 2) * DEG, trueHalf = (spreadDeg / 2) * DEG;
+      const drawHalf = (dist: number) => {
+        const d = Math.max(0.5, dist);
+        const hw = Math.max(Math.min(d, HIP_DRAW_MAX) * Math.tan(baseHalf), Math.min(d * Math.tan(trueHalf), config.hipMinWidth / 2));
+        return Math.atan(hw / d);
+      };
       const range = config.shotRange;
       const start = 0.7; // start the cone just past the muzzle
       // Settings: end the cone at the cursor, or project it the whole way out to the arena edge.
@@ -487,7 +500,7 @@ export class AimCursor {
         // (this frame), so any frame where the two disagreed (turning, starting to move, the camera following)
         // made the brackets jump; near your own body the crosshair even left the cursor. Then it eases.
         const dx = mouseAt.x - pos.x, dz = mouseAt.z - pos.z, d = Math.hypot(dx, dz) || 1;
-        const w = Math.max(MIN_REACH, d) * Math.tan((spreadDeg / 2) * DEG); // spread half-width at the cursor (m)
+        const w = Math.max(MIN_REACH, d) * Math.tan(drawHalf(Math.max(MIN_REACH, d))); // drawn spread half-width at the cursor (m)
         const nx = (-dz / d) * w, nz = (dx / d) * w;
         const e1 = toScreen(mouseAt.x + nx, AIM_HEIGHT, mouseAt.z + nz), e2 = toScreen(mouseAt.x - nx, AIM_HEIGHT, mouseAt.z - nz);
         const want = (Math.hypot(e1.x - c.x, e1.y - c.y) + Math.hypot(e2.x - c.x, e2.y - c.y)) / 2;
@@ -530,7 +543,7 @@ export class AimCursor {
         g.arc(c.x, c.y, 1.8, 0, Math.PI * 2);
         g.fill();
       } else {
-        this.drawSpreadCrosshair(shownAim, reach, c, (spreadDeg / 2) * DEG * open, open, stopAt, !!src.mouse, locked, ready, color, at, radius, blockedIn);
+        this.drawSpreadCrosshair(shownAim, reach, c, drawHalf(reach) * open, open, stopAt, !!src.mouse, locked, ready, color, at, radius, blockedIn);
       }
 
       // Empowered-shot charge ring around the crosshair (kneeling only).
