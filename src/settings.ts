@@ -68,6 +68,7 @@ export interface Settings {
   /** Look only. Eye: the rifle rides lower at the hip and comes up to the eye, head down on the scope, while aiming. Old: one shouldered pose. */
   aimPose: 'eye' | 'old';
   idleStance: 'ready' | 'old';
+  menuPose: 'stand' | 'kneel' | 'shoulder' | 'back' | 'cycle';
   /** Look only. Recover: a slight settle out of a Phase blink. Slide: a long, low slide to a stop (sparks, skid marks, a held beat). Old: the quick skid. Renamed from phaseLanding so the old saved pick doesn't stick. */
   phaseLand: 'skate' | 'recover' | 'slide' | 'old';
   /**
@@ -195,7 +196,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killMarker: 'execute', killerFlair: 'pillar', killPopStyle: 'off', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killMarker: 'execute', killerFlair: 'pillar', killPopStyle: 'off', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -304,6 +305,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'idleStance', label: 'Idle stance', dev: true,
     hint: 'Look only. Old (default): standing up straight. Ready (still being iterated, dev only): standing still, a confident soldier stance: feet staggered (left foot forward), weight sunk onto the back leg with soft knees, hips bladed while the shoulders stay square to the aim, chest a little forward, and a slow breath in the shoulders and rifle.',
     options: [{ value: 'old', label: 'Old' }, { value: 'ready', label: 'Ready (in progress)' }],
+  },
+  {
+    key: 'menuPose', label: 'Menu pose', dev: true,
+    hint: 'Look only: how your character stands on the front screen. Stand (default), Kneel (the Rail Gun kneel, scope glinting), Shoulder (rifle resting on the right shoulder), Back (rifle slung across the back, muzzle over the shoulder), Cycle (changes every few seconds).',
+    options: [{ value: 'stand', label: 'Stand' }, { value: 'kneel', label: 'Kneel' }, { value: 'shoulder', label: 'Shoulder' }, { value: 'back', label: 'Back' }, { value: 'cycle', label: 'Cycle' }],
   },
   {
     key: 'phaseLand', label: 'Phase landing', dev: true,
