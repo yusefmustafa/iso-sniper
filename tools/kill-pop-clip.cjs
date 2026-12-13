@@ -21,7 +21,7 @@ async function record(b, take, setup) {
     Element.prototype.requestPointerLock = function () { return Promise.resolve(); };
     localStorage.setItem('snipefight:tutorial', 'done'); localStorage.setItem('snipefight:name', 'Tester');
     localStorage.setItem('snipefight:settings:v16', JSON.stringify(s));
-  }, { deathStyle: process.env.DEATH || 'pop', killPop: take === 'before' ? 'off' : 'all', killPunch: take === 'before' ? 'off' : 'on', ...(LOOKS.includes(take) ? { killPopStyle: take, killMarker: 'off' } : {}), ...(MARKERS.includes(take) ? { killMarker: take, killPopStyle: 'off', killerFlair: 'off' } : {}), ...(FLAIRS.includes(take) ? { killerFlair: take, killMarker: 'execute', killPopStyle: 'off' } : {}), hipV: 2 });
+  }, { deathStyle: process.env.DEATH || 'pop', killPop: take === 'before' ? 'off' : 'all', killPunch: take === 'before' ? 'off' : 'on', ...(LOOKS.includes(take) ? { killPopStyle: take, hitMarks: 'off' } : {}), ...(MARKERS.includes(take) ? { killMarker: take, killPopStyle: 'off', killerLook: 'off' } : {}), ...(FLAIRS.includes(take) ? { killerLook: take, killMarker: 'execute', killPopStyle: 'off' } : {}), hipV: 2 });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   await page.clock.install(); await page.clock.pauseAt(Date.now() + 1000);
