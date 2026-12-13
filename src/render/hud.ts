@@ -10,7 +10,7 @@ import { playerStartHp, REVEAL_TIME, voters } from '../sim/sim';
 import { landTime, litAt } from './mapVote';
 import { HOT_TAG_COLORS, hotTier } from '../sim/hot';
 import { StreakHud } from './streakHud';
-import { escapeHtml, nameError, NAME_MAX } from '../net/names';
+import { cleanName, escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE, swatchHex } from '../colors';
 import { isUnlocked, killsFor, markUnlocksSeen, totalKills, unseenSkins } from '../unlocks';
@@ -283,7 +283,13 @@ export class Hud {
   /** The color panel: open over the lobby; what it needs to draw itself. */
   private colorPanel: HTMLElement;
   private colorOpen = false;
-  private colorCtx: { current: number; skin: string; taken: number[]; stageIndex: number; on: On } | null = null;
+  private colorCtx: { current: number; skin: string; taken: number[]; stageIndex: number; on: On; photo?: string | null } | null = null;
+  /** The front screen's name dialog (the pencil on your plate) and the name it holds; the plate shows the name as text. */
+  private nameDialog: HTMLElement;
+  private menuName = '';
+  /** One hidden file box for photos (the plate's avatar and the Locker's Photo row), and who hears about the pick. */
+  private photoFile: HTMLInputElement | null = null;
+  private photoOn: On | null = null;
   /** The map picker: a modal of map thumbnails for the room's (first) map (yusef 2026-12-04). */
   private mapPicker: HTMLElement;
   readonly boss: BossHud; // the Experiment's banner and health bar
@@ -318,12 +324,19 @@ export class Hud {
     document.addEventListener('pointerdown', (e) => {
       if (!this.colorOpen) return;
       const t = e.target as HTMLElement;
-      if (this.colorPanel.contains(t) || t.closest?.('.color-btn')) return;
+      if (this.colorPanel.contains(t) || t.closest?.('.color-btn, [data-locker]')) return;
       this.closeColors();
     }, true);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.colorOpen) { e.preventDefault(); this.closeColors(); } });
     window.addEventListener('resize', () => { if (this.colorOpen) this.placeColorPanel(); });
     this.lobbyWrap.addEventListener('scroll', () => { if (this.colorOpen) this.placeColorPanel(); }, { passive: true });
+    this.nameDialog = el('div', 'name-dialog', this.lobbyWrap);
+    this.nameDialog.setAttribute('role', 'dialog');
+    this.nameDialog.setAttribute('aria-modal', 'true');
+    this.nameDialog.setAttribute('aria-label', 'Your name');
+    this.nameDialog.hidden = true;
+    this.nameDialog.addEventListener('click', (e) => { if (e.target === this.nameDialog) this.closeNameDialog(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.nameDialog.hidden) { e.preventDefault(); this.closeNameDialog(); } });
     this.mapPicker = el('div', 'map-picker', this.lobbyWrap);
     this.mapPicker.setAttribute('role', 'dialog');
     this.mapPicker.setAttribute('aria-modal', 'true');
@@ -400,16 +413,19 @@ export class Hud {
       // The "Tiles" front screen (yusef picked mockup B, 2026-12-13): your character big on one side with your name, photo
       // and look under it; big slanted tiles with map art for Create match (tall, red), Play vs bots and Firing Range,
       // and a Join with code strip with its code box built in; Tutorial / Controls / Settings as small chips.
-      const photo = photosAllowed() ? `<div class="me">${avatar(view.photo, view.name || '?', 'big pick', `data-id="pickphoto" role="button" tabindex="0" title="${view.photo ? 'Change your photo' : 'Add a photo (optional)'}" aria-label="${view.photo ? 'Change your photo' : 'Add a photo (optional)'}"`)}
-        ${view.photo ? '<button class="unphoto" data-id="removephoto" title="Remove photo" aria-label="Remove photo">✕</button>' : ''}</div>` : '';
+      // UX review (yusef OK 2026-12-13): the plate is who you are, not a form. Your photo shows only once you have one
+      // (adding or removing it lives in the Locker); the name is text with a pencil that opens a small name dialog;
+      // tapping the plate or the character opens the Locker.
+      this.menuName = view.name;
+      const photo = photosAllowed() && view.photo ? `<div class="me">${avatar(view.photo, view.name || '?', 'big')}</div>` : '';
       const chip = (id: string, icon: string, label: string) => `<button data-id="${id}" class="chip" title="${label}" aria-label="${label}">${icon}<span>${label}</span></button>`;
       const tile = (id: string, cls: string, icon: string, label: string, sub = '', nav = '') =>
         `<button data-id="${id}" class="t ${cls}" ${nav}><span class="t-art" aria-hidden="true"></span><span class="t-ic">${icon}</span><span class="t-lbl">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
       body = `<p class="tag">Fast-paced arena sniping game.</p>
-        <div class="stage hero" style="--c:${hex(PALETTE[view.color]?.hex ?? 0xffffff)}"></div>
-        <div class="me-card">${photo}<div class="who">
-          <label class="name-wrap" title="Change your name"><input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" aria-label="Your name" value="${escapeHtml(view.name)}" data-action="create" />${pxIcon('edit', 'px edit')}</label>
-          ${lookButton(view.color, view.skin)}<p class="name-error"></p></div></div>
+        <div class="stage hero" data-locker title="Change your look" style="--c:${hex(PALETTE[view.color]?.hex ?? 0xffffff)}"></div>
+        <div class="me-card" data-locker title="Change your look">${photo}<div class="who">
+          <button class="name-btn${view.name ? '' : ' empty'}" data-id="editname" title="Change your name" aria-label="${view.name ? `Your name: ${escapeHtml(view.name)}. Change it` : 'Pick a name'}"><span class="nm">${escapeHtml(view.name || 'Pick a name')}</span>${pxIcon('edit', 'px edit')}</button>
+          ${lookButton(view.color, view.skin)}</div></div>
         <div class="tiles">
           ${tile('create', 'primary t-create', pxIcon('link'), 'Create match', 'Send a link, play anyone', `data-nav-right="[data-id=bots]" data-nav-down="#join-code"`)}
           ${tile('bots', 't-bots', pxIcon('bot'), 'Play vs bots', '', `data-nav-left="[data-id=create]" data-nav-down="[data-id=practice]"`)}
@@ -506,6 +522,12 @@ export class Hud {
     const codeInput = this.join.querySelector<HTMLInputElement>('input.code');
     if (codeInput && typedCode) codeInput.value = typedCode;
     this.join.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.id === 'editname' && view.kind === 'menu') { this.closeColors(); this.openNameDialog(view); return; }
+      // Create match and Join need a name: no name yet (or one that isn't allowed) asks for it first, then carries on.
+      if (view.kind === 'menu' && (b.dataset.id === 'create' || b.dataset.id === 'joincode') && nameError(this.menuName)) {
+        this.openNameDialog(view, () => b.click());
+        return;
+      }
       if (b.dataset.id === 'joincode') { view.on('joincode', codeInput?.value ?? ''); return; }
       if (b.dataset.id === 'showcode') {
         this.codeOpen = !this.codeOpen;
@@ -519,10 +541,17 @@ export class Hud {
       if (b.dataset.id === 'customize') { this.rulesOpen = !this.rulesOpen; this.lobbyKey = ''; this.showLobby(view); return; }
       if (b.dataset.id === 'mappicker' && view.kind === 'room') { this.openMapPicker(view); return; }
       if (b.dataset.id?.startsWith('rule-') && view.kind === 'room') { view.on('rules', JSON.stringify(nextRules(view.rules, b.dataset.id, b.dataset.slot!))); return; }
-      const name = this.join.querySelector<HTMLInputElement>('input.name')?.value;
+      const name = this.join.querySelector<HTMLInputElement>('input.name')?.value ?? (view.kind === 'menu' ? this.menuName : undefined);
       view.on(b.dataset.id!, b.dataset.slot ?? name);
     }));
-    codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') view.on('joincode', codeInput.value); });
+    codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.join.querySelector<HTMLButtonElement>('button[data-id="joincode"]')?.click(); });
+    if (view.kind === 'menu') {
+      const hero = this.join.querySelector<HTMLElement>('.stage.hero');
+      const plate = this.join.querySelector<HTMLElement>('.me-card');
+      const toggle = (e: Event) => { if ((e.target as HTMLElement).closest('button')) return; if (this.colorOpen) this.closeColors(); else this.openColors(); };
+      hero?.addEventListener('click', toggle);
+      plate?.addEventListener('click', toggle);
+    }
     this.wirePhotoPicker(view.on);
     this.join.querySelector<HTMLInputElement>('.link input')?.addEventListener('focus', (e) => (e.target as HTMLInputElement).select());
     const url = this.join.querySelector<HTMLInputElement>('.invite-box input.link-url');
@@ -604,6 +633,7 @@ export class Hud {
       colors = [view.color];
       skins = [view.skin];
       this.colorCtx = { current: view.color, skin: view.skin, taken: [], stageIndex: 0, on: view.on };
+      if (view.kind === 'menu' && photosAllowed()) this.colorCtx.photo = view.photo; // the front screen's Locker has your photo too
     } else if (view.kind === 'room') {
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
       colors = seated.map(({ s }) => (view.rules.teams ? TEAM_COLOR[s.team ?? 0] ?? s.color : s.color)); // a team match shows team colors
@@ -697,14 +727,20 @@ export class Hud {
         : '<svg class="rifle" viewBox="0 0 64 24" aria-hidden="true"><path d="M2 11h7l2-3h20l2-3h10v3h6v2h12v3H50v2h-6l-3 5h-6l2-5H22l-6 7H8l3-7H2z"/></svg>'}<span>${escapeHtml(g.name)}</span></div>`).join('')}</div>`;
     this.colorPanel.style.setProperty('--c', hex(cur.hex));
     this.colorPanel.style.setProperty('--s', hex(swatchHex(ctx.current)));
+    // Your photo (front screen only): optional, so it sits in here rather than on the plate.
+    const photoRow = ctx.photo === undefined ? '' : `<p class="eyebrow">Photo <em class="soon">Optional</em></p>
+      <div class="photo-row">${avatar(ctx.photo, this.menuName || '?', 'big')}
+        <button data-photo="pick">${ctx.photo ? 'Change photo' : 'Add a photo'}</button>${ctx.photo ? '<button data-photo="remove">Remove</button>' : ''}</div>`;
     this.colorPanel.innerHTML = `<div class="locker-head"><p class="locker-title">Your look</p><span class="locker-now"><i></i>${escapeHtml(cur.name)} · ${escapeHtml(skinName(ctx.skin))}</span>
       <button class="locker-done" data-done>Done</button></div>
-      <div class="locker-body"><p class="eyebrow">Player Color</p>${colors}<p class="eyebrow">Skin</p>${skins}
+      <div class="locker-body">${photoRow}<p class="eyebrow">Player Color</p>${colors}<p class="eyebrow">Skin</p>${skins}
       <p class="eyebrow">Gun <em class="soon">Coming soon</em></p>${guns}</div>`;
     this.colorPanel.querySelector('.locker-body')!.scrollTop = scroll;
     this.colorPanel.hidden = false;
     this.join.querySelector('.color-btn')?.setAttribute('aria-expanded', 'true');
     this.colorPanel.querySelector('[data-done]')!.addEventListener('click', () => this.closeColors());
+    this.colorPanel.querySelector('[data-photo="pick"]')?.addEventListener('click', () => { this.photoOn = ctx.on; this.pickPhoto(); });
+    this.colorPanel.querySelector('[data-photo="remove"]')?.addEventListener('click', () => ctx.on('removephoto'));
     const cards = [...this.colorPanel.querySelectorAll<HTMLImageElement>('button[data-skin] img')];
     const paintCards = (color: number) => cards.forEach((img) => { img.src = skinSrc(img.parentElement!.dataset.skin!, color); });
     this.colorPanel.querySelectorAll<HTMLButtonElement>('button[data-color]').forEach((b) => {
@@ -729,7 +765,7 @@ export class Hud {
     if (!btn) return;
     const r = btn.getBoundingClientRect();
     // On the front screen, keep your character (the preview) in view: beside it, not over it.
-    const model = btn.closest('.profile')?.querySelector('.stage')?.getBoundingClientRect();
+    const model = (btn.closest('.profile') ?? btn.closest('.join.tiles'))?.querySelector('.stage')?.getBoundingClientRect();
     const p = this.colorPanel;
     const pw = p.offsetWidth, ph = p.offsetHeight;
     const vw = window.innerWidth, vh = window.innerHeight, m = 8;
@@ -750,21 +786,79 @@ export class Hud {
   /** Anything with data-id="pickphoto" opens the file picker; the photo is shrunk here and handed on as a data URL. */
   private wirePhotoPicker(on: On) {
     const targets = this.join.querySelectorAll<HTMLElement>('[data-id="pickphoto"]');
-    if (!targets.length) return;
-    const file = document.createElement('input');
-    file.type = 'file';
-    file.accept = 'image/*';
-    file.hidden = true;
-    this.join.append(file);
-    file.addEventListener('change', async () => {
-      const f = file.files?.[0];
-      if (!f) return;
-      try { on('photo', await photoFromFile(f)); } catch (e) { on('photoerror', (e as Error).message); }
-    });
+    const pick = () => { this.photoOn = on; this.pickPhoto(); };
     for (const t of targets) {
-      t.addEventListener('click', () => file.click());
-      if (t.tagName !== 'BUTTON') t.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } });
+      t.addEventListener('click', pick);
+      if (t.tagName !== 'BUTTON') t.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
     }
+  }
+
+  /** Opens the file picker (one hidden box kept outside the menu, so a re-render can't drop a pick in flight). */
+  private pickPhoto() {
+    if (!this.photoFile) {
+      const file = this.photoFile = document.createElement('input');
+      file.type = 'file';
+      file.accept = 'image/*';
+      file.hidden = true;
+      this.lobbyWrap.append(file);
+      file.addEventListener('change', async () => {
+        const f = file.files?.[0];
+        file.value = ''; // the same file again still counts as a pick
+        const on = this.photoOn;
+        if (!f || !on) return;
+        try { on('photo', await photoFromFile(f)); } catch (e) { on('photoerror', (e as Error).message); }
+      });
+    }
+    this.photoFile.click();
+  }
+
+  /**
+   * The front screen's name dialog: a title, one text box, the rule it breaks (if any) and Cancel / Done. Done saves the
+   * name and puts it on your plate; `then` carries on with what asked for a name (Create match, Join).
+   */
+  private openNameDialog(view: Extract<LobbyView, { kind: 'menu' }>, then?: () => void) {
+    const d = this.nameDialog;
+    d.innerHTML = `<div class="sheet"><p class="title">${then ? 'Pick a name first' : 'Your name'}</p>
+      <input class="name-field" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" aria-label="Your name" value="${escapeHtml(this.menuName)}" />
+      <p class="name-error" aria-live="polite"></p>
+      <div class="row"><button data-cancel>Cancel</button><button class="primary" data-ok>${then ? 'Continue' : 'Done'}</button></div></div>`;
+    d.hidden = false;
+    const input = d.querySelector<HTMLInputElement>('input')!;
+    const ok = d.querySelector<HTMLButtonElement>('[data-ok]')!;
+    const err = d.querySelector<HTMLElement>('.name-error')!;
+    const check = (show: boolean) => {
+      const e = nameError(input.value);
+      ok.disabled = !!e;
+      err.textContent = show && e && input.value.trim() ? e : '';
+    };
+    check(false);
+    input.addEventListener('input', () => check(true));
+    const done = () => {
+      if (nameError(input.value)) return;
+      const name = cleanName(input.value);
+      this.menuName = name;
+      view.on('savename', name);
+      const btn = this.join.querySelector<HTMLElement>('.name-btn');
+      if (btn) {
+        btn.classList.remove('empty');
+        btn.querySelector('.nm')!.textContent = name;
+        btn.setAttribute('aria-label', `Your name: ${name}. Change it`);
+      }
+      this.closeNameDialog();
+      then?.();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } });
+    ok.addEventListener('click', done);
+    d.querySelector('[data-cancel]')!.addEventListener('click', () => this.closeNameDialog());
+    input.focus();
+    input.select();
+  }
+
+  private closeNameDialog() {
+    if (this.nameDialog.hidden) return;
+    this.nameDialog.hidden = true;
+    this.nameDialog.innerHTML = '';
+    this.join.querySelector<HTMLElement>('.name-btn')?.focus({ preventScroll: true });
   }
 
   /** End-of-match card: winner, final score and each player's stats. */

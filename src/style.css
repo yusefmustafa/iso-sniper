@@ -1986,12 +1986,16 @@ body.vote-up .hud > .score { visibility: hidden; } /* the vote card has the seri
 .join.tiles .me .unphoto { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; border-radius: 50%;
   display: grid; place-items: center; font-size: 11px; background: #000; border: 1px solid rgba(255,255,255,0.3); }
 .join.tiles .who { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
-.join.tiles .name-wrap { display: flex; align-items: center; gap: 8px; cursor: text; max-width: 100%; }
-.join.tiles input.name { width: 11ch; max-width: 100%; padding: 0 0 2px; margin: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
-  font: inherit; font-size: 36px; line-height: 1; color: #fff; text-shadow: 0 3px 0 #000; }
-.join.tiles input.name:hover { border-bottom-color: rgba(255,255,255,0.25); }
-.join.tiles input.name:focus { border-bottom-color: var(--red); outline: none; }
-.join.tiles input.name::placeholder { color: rgba(255,255,255,0.4); }
+/* Your name is plain text with a pencil after it; a tap opens the name dialog. */
+.join.tiles button.name-btn { display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; width: auto; height: auto; min-height: 0; padding: 0 0 2px; margin: 0;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none;
+  font: inherit; font-size: 36px; line-height: 1; color: #fff; text-shadow: 0 3px 0 #000; cursor: pointer; }
+.join.tiles button.name-btn .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.join.tiles button.name-btn:hover { border-bottom-color: rgba(255,255,255,0.25); background: none; }
+.join.tiles button.name-btn:hover .px.edit { color: #fff; }
+.join.tiles button.name-btn.empty .nm { color: rgba(255,255,255,0.55); }
+.join.tiles button.name-btn.empty .px.edit { color: var(--red); }
+.join.tiles .stage.hero, .join.tiles .me-card { cursor: pointer; }
 .join.tiles .px { display: block; width: calc(var(--w) * var(--px, 2px)); height: calc(var(--h) * var(--px, 2px)); fill: currentColor; flex: none; }
 .join.tiles .px.edit { --px: 2px; color: rgba(255,255,255,0.45); }
 .join.tiles .name-error { margin: 0; font-size: 13px; }
@@ -2063,7 +2067,7 @@ body:has(.lobby-wrap.tiles-menu[style*='flex']) .vol-widget { left: auto; bottom
   .join.tiles .tag { display: none; }
   .join.tiles h1 .sf-logo-wrap { max-width: 190px; }
   .join.tiles .me .avatar.big { width: 44px; height: 44px; }
-  .join.tiles input.name { font-size: 26px; }
+  .join.tiles button.name-btn { font-size: 26px; }
   .join.tiles button.color-btn.look { height: 32px; font-size: 16px; }
   .join.tiles .who { gap: 4px; }
   .join.tiles .tiles { width: 100%; height: 100%; gap: 9px; grid-template-rows: 1fr 1fr 50px; padding: 0 18px; }
@@ -2090,7 +2094,7 @@ body:has(.lobby-wrap.tiles-menu[style*='flex']) .vol-widget { left: auto; bottom
   .join.tiles .tag { font-size: 13px; }
   .join.tiles .stage.hero { margin: 0 -16px 0 -40px; }
   .join.tiles .me-card { flex-direction: column; align-items: flex-start; gap: 8px; align-self: start; margin-top: 8px; }
-  .join.tiles input.name { font-size: 30px; width: 8.5ch; }
+  .join.tiles button.name-btn { font-size: 30px; }
   .join.tiles .tiles { width: 100%; height: clamp(250px, 40vh, 380px); justify-self: stretch; gap: 10px; padding: 0 22px;
     grid-template-columns: 1fr 1fr; grid-template-rows: 1.35fr 1fr 58px; }
   .join.tiles .t-create { grid-row: 1; grid-column: 1 / 3; }
@@ -2108,8 +2112,8 @@ body:has(.lobby-wrap.tiles-menu[style*='flex']) .vol-widget { left: auto; bottom
   body:has(.lobby-wrap.tiles-menu[style*='flex']) .vol-widget { top: calc(env(safe-area-inset-top) + 16px); right: calc(env(safe-area-inset-right) + 16px); height: 40px; padding: 0; }
 }
 /* Phones keep inputs at 16 px or more (iOS zooms in on smaller ones: line 641's rule); the name is bigger on purpose. */
-body.touchscreen .join.tiles input.name { font-size: 30px !important; }
-@media (max-height: 520px) and (orientation: landscape) { body.touchscreen .join.tiles input.name { font-size: 26px !important; } }
+body.touchscreen .join.tiles button.name-btn { font-size: 30px !important; }
+@media (max-height: 520px) and (orientation: landscape) { body.touchscreen .join.tiles button.name-btn { font-size: 26px !important; } }
 @media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
   .join.tiles .t-join .t-lbl { font-size: 19px; } .join.tiles .t-join .t-lbl .px { display: none; }
   .join.tiles .t-join input.code { width: 6.2em; }
@@ -2145,7 +2149,7 @@ body.touchscreen .join.tiles input.name { font-size: 30px !important; }
     background: rgba(10,10,12,0.86); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.12), 0 6px 0 rgba(0,0,0,0.45); transform: skewX(-8deg); }
   .join.tiles .me-card > * { transform: skewX(8deg); }
   .join.tiles .me .avatar.big { width: 56px; height: 56px; }
-  .join.tiles input.name { font-size: 30px; }
+  .join.tiles button.name-btn { font-size: 30px; }
   .join.tiles button.color-btn.look { transform: none; background: rgba(255,255,255,0.06); height: 32px; font-size: 17px; }
   .join.tiles button.color-btn.look > * { transform: none; }
 }
@@ -2156,7 +2160,7 @@ body.touchscreen .join.tiles input.name { font-size: 30px !important; }
 @media (max-height: 520px) and (orientation: landscape) {
   .join.tiles .me-card { margin-top: -30px; padding: 6px 14px 6px 8px; gap: 8px; }
   .join.tiles .me .avatar.big { width: 40px; height: 40px; }
-  body.touchscreen .join.tiles input.name { font-size: 22px !important; }
+  body.touchscreen .join.tiles button.name-btn { font-size: 22px !important; }
   .join.tiles button.color-btn.look { height: 28px; font-size: 15px; }
   .join.tiles .t-create .t-lbl { font-size: clamp(26px, 13cqi, 42px); }
 }
@@ -2179,8 +2183,8 @@ body.touchscreen .join.tiles input.name { font-size: 30px !important; }
   .join.tiles .me-card .who { flex-direction: column; align-items: flex-start; gap: 2px; }
   .join.tiles .me-card .px.edit { display: none; }
   .join.tiles button.color-btn.look { min-height: 0; height: 26px; padding: 0 10px 0 8px; font-size: 14px; }
-  body.touchscreen .join.tiles input.name { font-size: 20px !important; }
-  .join.tiles input.name { min-height: 0; }
+  body.touchscreen .join.tiles button.name-btn { font-size: 20px !important; }
+  .join.tiles button.name-btn { min-height: 0; }
 }
 /* Portrait: the same plate under the character as on every other screen (stacked beside the logo, it ran into the tiles
    on short phones such as an iPhone SE with Safari's bars). */
@@ -2195,8 +2199,8 @@ body.touchscreen .join.tiles input.name { font-size: 30px !important; }
   .join.tiles .me-card > * { transform: skewX(8deg); }
   .join.tiles .me .avatar.big { width: 48px; height: 48px; }
   .join.tiles .me-card .who { gap: 4px; }
-  body.touchscreen .join.tiles input.name { font-size: 24px !important; }
-  .join.tiles input.name { min-height: 0; }
+  body.touchscreen .join.tiles button.name-btn { font-size: 24px !important; }
+  .join.tiles button.name-btn { min-height: 0; }
   .join.tiles button.color-btn.look { transform: none; background: rgba(255,255,255,0.06); min-height: 0; height: 30px; font-size: 16px; }
   .join.tiles button.color-btn.look > * { transform: none; }
   .join.tiles .tiles { height: clamp(220px, 38vh, 360px); }
@@ -2206,3 +2210,30 @@ body.touchscreen .join.tiles input.name { font-size: 30px !important; }
   .join.tiles .tiles { height: 216px; grid-template-rows: 1.25fr 1fr 50px; }
   .join.tiles .t-create .t-lbl { font-size: 34px; }
 }
+
+/* ---- Tiles menu, round 4 (UX review, yusef OK 2026-12-13): photo in the Locker, name dialog. */
+.color-panel .photo-row { display: flex; align-items: center; gap: 10px; margin: 0 2px 14px; }
+.color-panel .photo-row .avatar.big { width: 48px; height: 48px; flex: none; }
+.color-panel .photo-row button { width: auto; margin: 0; padding: 0 14px; height: 36px; border-radius: 999px; font: inherit; font-size: 17px; color: var(--ink);
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); cursor: pointer; }
+.color-panel .photo-row button:hover { border-color: rgba(255,255,255,0.4); }
+.name-dialog { position: fixed; inset: 0; z-index: 1003; display: flex; align-items: center; justify-content: center; padding: 12px;
+  background: rgba(0,0,0,0.66); pointer-events: auto; animation: panel-in 0.14s ease-out; }
+.name-dialog[hidden] { display: none; }
+body:has(.name-dialog:not([hidden])) .vol-widget { display: none !important; }
+.name-dialog .sheet { width: min(380px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 18px; transform: skewX(-6deg);
+  background: #101218; border: 0; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14), 0 16px 48px rgba(0,0,0,0.6); }
+.name-dialog .sheet > * { transform: skewX(6deg); }
+.name-dialog .title { margin: 0; font-size: 26px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); }
+.name-dialog input.name-field { width: 100%; margin: 0; padding: 8px 12px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.4);
+  font: inherit; font-size: 26px; color: #fff; outline: none; }
+.name-dialog input.name-field:focus { border-color: var(--red); }
+body.touchscreen .name-dialog input.name-field { font-size: 24px !important; }
+.name-dialog .name-error { margin: -4px 0 0; min-height: 1.2em; font-size: 15px; color: #ff6b6b; }
+.name-dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
+.name-dialog .row button { width: auto; margin: 0; min-width: 96px; height: 40px; padding: 0 16px; font: inherit; font-size: 19px; cursor: pointer; }
+.name-dialog .row button:disabled { opacity: 0.45; cursor: default; }
+/* A phone on its side: the dialog sits at the top, above the on-screen keyboard. */
+@media (max-height: 520px) and (orientation: landscape) { .name-dialog { align-items: flex-start; padding-top: 10px; } }
+.name-dialog .row button[data-cancel] { color: var(--ink); background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); }
+.name-dialog .row button.primary { color: #fff; background: var(--red); border: 1px solid var(--red); }
