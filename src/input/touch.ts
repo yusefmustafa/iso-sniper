@@ -18,8 +18,8 @@ import { screenToWorldDir, type InputDevice } from './devices';
  * - ROLL: roll, in the middle of the cluster (the corner) since it's used most. (Holding a Rail Gun,
  *   ADS kneels and charges it; lift ADS once charged to fire.)
  * The rest of the right half does nothing: HIPFIRE and AIM are the aim sticks.
- * On screen (2026-12-01, yusef): HIPFIRE is labelled SHOOT, with "drag to switch targets" above it
- * (it's always locked on). The code keeps the old name.
+ * On screen (2026-12-01, yusef): HIPFIRE is labelled SHOOT (it's always locked on; the
+ * "drag to switch targets" line above it was removed 2026-12-13, yusef). The code keeps the old name.
  */
 
 const STICK_R = 64; // px from the stick's center to its edge
@@ -133,7 +133,7 @@ export class TouchControls implements InputDevice {
       <div class="tstick move"><i></i></div>
       <button class="tbtn tjoy ads" aria-label="Aim: hold, drag to aim, lift to shoot"><b>AIM</b><i></i></button>
       <button class="tbtn roll" aria-label="Roll">ROLL</button>
-      <button class="tbtn tjoy fire" aria-label="Shoot: locks onto the nearest enemy, drag toward another to switch, lift to shoot"><b>SHOOT</b><s>drag to switch targets</s><i></i></button>
+      <button class="tbtn tjoy fire" aria-label="Shoot: locks onto the nearest enemy, drag toward another to switch, lift to shoot"><b>SHOOT</b><i></i></button>
       <button class="tbtn menu" aria-label="Menu"><span></span><span></span></button>`;
     parent.appendChild(this.el);
     this.moveEl = this.el.querySelector('.tstick.move')!;
