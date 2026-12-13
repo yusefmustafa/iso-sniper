@@ -247,7 +247,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
   );
   const WHAT: Record<string, string> = {
     railshot: 'One lethal beam that goes through walls.',
-    grenade: 'They explode where they land.',
+    grenade: 'Shoot grenades that explode on impact.',
     rocket: 'One rocket. The blast kills everything near it.',
     ricochet: 'Your shots bounce off walls.',
     tripwire: 'Your shot leaves a wire that kills whoever touches it.',
