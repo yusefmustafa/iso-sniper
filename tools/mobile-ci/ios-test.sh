@@ -26,6 +26,7 @@ case "$PART" in
 boot)
   ( exec < /dev/null; while sleep 30; do echo "$(date +%H:%M:%S) load $(sysctl -n vm.loadavg) free=$(vm_stat | awk '/Pages free/{printf "%dMB", $3*16/1024}') $(ps -Ao rss=,comm= | sort -rn | head -4 | awk '{printf "%dMB %s; ", $1/1024, $2}')"; done > "$OUT/load.log" 2>&1 & )
   boot_sim; echo "$UDID" > "$OUT/udid"
+  [ -n "${NO_TOUCH:-}" ] && exit 0 # (recordings: the app taps itself)
   stamp "touch driver"
   if touch_start; then echo "$TOUCH_PID" > "$OUT/touch.pid"; check "Touch driver running" true; else check "Touch driver running" false; fi
   ;;

@@ -204,39 +204,43 @@ jobs:
     needs: simulator-build
     if: github.event.inputs.task == 'record'
     runs-on: macos-26
-    timeout-minutes: 120
+    timeout-minutes: 90
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [walkthrough, gameplay] # one Mac each: a run that loses its Mac keeps the other video
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/ios-sim-setup
-      - name: Boot the simulator, install, start the touch driver
+      - name: Boot the simulator, install
         timeout-minutes: 15
-        run: bash tools/mobile-ci/ios-test.sh boot
-      - name: Walkthrough of every screen
+        run: NO_TOUCH=1 bash tools/mobile-ci/ios-test.sh boot
+      - name: Record ${{ matrix.part }}
         if: "!cancelled()"
-        timeout-minutes: 20
-        run: bash tools/mobile-ci/ios-record.sh walkthrough
-      - name: Play vs bots, a whole Blitz series
-        if: "!cancelled()"
-        timeout-minutes: 30
-        run: bash tools/mobile-ci/ios-record.sh gameplay
-      - name: Sound + small MP4s
+        timeout-minutes: 35
+        run: bash tools/mobile-ci/ios-record.sh ${{ matrix.part }}
+      - name: Sound + small MP4
         if: always()
-        timeout-minutes: 40
-        run: bash tools/mobile-ci/ios-record.sh finish
-      - name: Put the videos on a draft release
+        timeout-minutes: 30
+        run: bash tools/mobile-ci/ios-record.sh finish ${{ matrix.part }}
+      - name: Put the video on a draft release
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -l "$OUT/video" || exit 0
+          ls -l "$OUT"/video/*.mp4 || exit 0
           tag="ios-recordings-${{ github.run_id }}"
           # Only the newest recordings are kept: older ios-recordings drafts go.
-          gh api "repos/${{ github.repository }}/releases?per_page=100" --jq '.[] | select(.draft and (.name | startswith("iPhone app recordings"))) | .id' |
+          gh api "repos/${{ github.repository }}/releases?per_page=100" --jq ".[] | select(.draft and (.name | startswith(\"iPhone app recordings\")) and .tag_name != \"$tag\") | .id" |
             while read -r id; do gh api -X DELETE "repos/${{ github.repository }}/releases/$id" && echo "deleted old draft $id"; done
-          gh release create "$tag" --draft --target "${{ github.sha }}" --title "iPhone app recordings (run ${{ github.run_id }})" \
-            --notes "Simulator screen recordings from run ${{ github.run_id }}. Draft: delete when done." "$OUT"/video/*.mp4
+          for i in 1 2 3; do
+            gh release upload "$tag" "$OUT"/video/*.mp4 --clobber && break
+            gh release create "$tag" --draft --target "${{ github.sha }}" --title "iPhone app recordings (run ${{ github.run_id }})" \
+              --notes "Simulator screen recordings from run ${{ github.run_id }}. Draft: delete when done." "$OUT"/video/*.mp4 && break
+            sleep $((RANDOM % 20 + 5))
+          done
       - name: Screenshots in the log
         if: always()
         run: OUT="$OUT" bash tools/mobile-ci/dump-shots.sh

@@ -2,7 +2,7 @@
 # Screen recordings of the iPhone app on the simulator, with the game's sound (task=record in ios.yml).
 #   bash tools/mobile-ci/ios-record.sh walkthrough   every screen, the app tapping its own buttons (?tour)
 #   bash tools/mobile-ci/ios-record.sh gameplay      Play vs bots: a whole Blitz series to the results and highlight reel
-#   bash tools/mobile-ci/ios-record.sh finish        mixes in the sound, makes small MP4s ($OUT/video/*.mp4)
+#   bash tools/mobile-ci/ios-record.sh finish [part] mixes in the sound, makes small MP4s ($OUT/video/*.mp4)
 # Run after `ios-test.sh boot` (simulator up, app installed).
 # Sound: the simulator's recorder has none, so the app (?recaudio, src/recAudio.ts) prints its audio
 # output into the console log and `finish` lays it under the video by wall-clock time.
@@ -60,7 +60,7 @@ finish)
   stop_all
   command -v ffmpeg >/dev/null || brew install ffmpeg > "$OUT/brew.log" 2>&1 || tail -20 "$OUT/brew.log"
   mkdir -p "$OUT/video"
-  for name in walkthrough gameplay; do
+  for name in ${2:-walkthrough gameplay}; do
     [ -s "$OUT/rec-$name.mov" ] || { echo "no $name video"; continue; }
     python3 tools/mobile-ci/rec-audio.py "$OUT/ios-console-$name.txt" "$(cat "$OUT/rec-$name.t0")" "$OUT/rec-$name.wav"
     dims=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "$OUT/rec-$name.mov"); echo "$name video $dims"
