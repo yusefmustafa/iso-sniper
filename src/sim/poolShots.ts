@@ -5,12 +5,12 @@ import type { Box, MoverDef } from './types';
  * as keys (MoverDef.keys) counted from the start of the round (MoverDef.once), so the balls stay a
  * pure function of the tick like every other mover.
  *
- * - Two white cue balls, each the other's turn by 180 degrees. Every 7 s the cue (only seen for
+ * - Two white cue balls, each the other's turn by 180 degrees. Every 10 s the cue (only seen for
  *   the jab) sends each white into a ball; the white stops dead on it and that ball rolls off,
  *   banks off the cushions and slows to a stop. Its twin does the same, turned 180 degrees, so
  *   both halves of the table always look the same.
  * - The Break: each round starts with a rack of nine (a diamond, the 8 at its heart) in the
- *   middle, one big block of cover. The fifth shot (32 s into play) is the break, with a longer
+ *   middle, one big block of cover. The fourth shot (34 s into play) is the break, with a longer
  *   warning: both whites hit the rack at once from either side, the balls fly out and come to rest
  *   round the table as new cover. Then the whites keep playing the scattered balls.
  * - Every ball (and a white) kills while it rolls; at rest it's cover.
@@ -25,12 +25,12 @@ export const POOL_HALL = {
   speed: 15, // m/s a struck ball leaves at; it slows evenly to a stop where the roll ends
   cueSpeed: 13, // m/s a white rolls at, steady, until it stops dead on the ball it hits
   breakSpeed: 20, // the whites on the break
-  every: 7 * 60, // ticks between shots
+  every: 10 * 60, // ticks between shots (7 s was too chaotic with two whites a shot: yusef 2026-12-13)
   warn: 2 * 60, // the routes light up this long before a shot
   breakWarn: 3 * 60, // and this long before the break
   first: 7 * 60, // the first shot: 4 s after the countdown
-  breakSlot: 4, // the fifth shot is the break
-  slots: 26, // shots worked out for a round (3 min; HP rounds and Practice stop after that)
+  breakSlot: 3, // the fourth shot is the break (34 s into play)
+  slots: 18, // shots worked out for a round (3 min; HP rounds and Practice stop after that)
   period: 6 * 60 * 60 * 60, // once a round: never comes round again
 };
 export const POOL_BREAK = POOL_HALL.first + POOL_HALL.breakSlot * POOL_HALL.every;
