@@ -7,7 +7,7 @@ import { escapeHtml } from '../net/names';
  * animation of sort with the players name that you killed... Show me at least 4 variants"). F2 'Kill banner'.
  *
  * One bold line per kill (no grey sub line), red/black/white with the victim's name in their colour, Jersey 10.
- * Nothing flashes white and nothing fades: it comes and goes by slams, wipes and hard blinks. It sits under the
+ * Nothing flashes white. Stamp (default) leaves by rising and fading (yusef: "without blinking. Fade it out or move it out"). It sits under the
  * score bar (and under the Experiment's health bar while that is up), never over them. Always ONE line in one place
  * (yusef 2026-12-13: "Don't over clutter the screen... Just keep it in one place"): kills close together wait their
  * turn and play one after another, each cut to 0.9 s while others wait; a shot that kills two makes one line ("KILLED ANA + BO").
@@ -41,7 +41,7 @@ export class KillBanner {
   }
 
   /** You killed `victim` (a seat), shown as `name` in `color` (#rrggbb). */
-  killed(victim: number, name: string, color: string, look: KillBannerLook = settings.killBanner) {
+  killed(victim: number, name: string, color: string, look: KillBannerLook = settings.killBannerLook) {
     if (look === 'off') return;
     const now = performance.now();
     const all = this.row ? [this.row.kill, ...this.waiting] : this.waiting;
