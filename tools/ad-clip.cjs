@@ -29,10 +29,11 @@ const TWEAKS = {
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR });
-  await ctx.addInitScript(() => {
+  await ctx.addInitScript((st) => {
     Element.prototype.requestPointerLock = function () { return Promise.resolve(); };
     localStorage.setItem('snipefight:tutorial', 'done'); localStorage.setItem('snipefight:name', 'You');
-  });
+    if (st) localStorage.setItem('snipefight:settings:v16', st); // F2 picks for the footage (SETTINGS='{"killMarker":"off"}')
+  }, process.env.SETTINGS || '');
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   page.on('console', (m) => { if (m.text().startsWith('AD ')) console.log(m.text()); });
