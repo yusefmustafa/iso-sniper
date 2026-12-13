@@ -2432,9 +2432,7 @@ body.touchscreen .join.tiles button.color-btn.costume { min-height: 44px; }
 .kb-wrap { position: absolute; left: 0; right: 0; top: 64px; display: flex; flex-direction: column; align-items: center; gap: calc(6px * var(--hs)); pointer-events: none; z-index: 3; }
 .kb { --size: calc(30px * var(--hs)); font-family: var(--tac-font); font-size: var(--size); line-height: 1; letter-spacing: 0.06em; color: var(--ink);
   white-space: nowrap; display: flex; align-items: center; max-width: 94vw; }
-.kb ~ .kb { --size: calc(21px * var(--hs)); }
 body.touchscreen .kb { --size: 21px; }
-body.touchscreen .kb ~ .kb { --size: 15px; }
 .kb .kb-text { display: inline-block; overflow: hidden; text-overflow: ellipsis; }
 .kb .kb-names { display: inline-block; }
 .kb-reticle .kb-text, .kb-stamp .kb-text, .kb-bracket .kb-text { padding: 0.12em 0.14em 0.06em; }
@@ -2442,8 +2440,6 @@ body.touchscreen .kb ~ .kb { --size: 15px; }
 .kb .kb-plus { color: var(--ink); }
 .kb-outline, .kb-reticle .kb-text, .kb-stamp .kb-text, .kb-bracket .kb-text {
   text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 3px 6px rgba(0,0,0,0.8); }
-.kb.kb-step { animation: kb-step 0.16s ease-out; }
-@keyframes kb-step { from { transform: translateY(-60%); } }
 
 /* Reticle (default): the logo's red sight spins in, ring draws, ticks slam shut on the dot, then the line wipes out of it. */
 .kb-reticle { gap: 0.25em; }

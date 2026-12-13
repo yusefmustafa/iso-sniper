@@ -8,17 +8,20 @@ import { escapeHtml } from '../net/names';
  *
  * One bold line per kill (no grey sub line), red/black/white with the victim's name in their colour, Jersey 10.
  * Nothing flashes white and nothing fades: it comes and goes by slams, wipes and hard blinks. It sits under the
- * score bar (and under the Experiment's health bar while that is up), never over them. Several kills close together
- * stack, newest on top, up to 3; a shot that kills two at once makes one line ("KILLED ANA + BO").
+ * score bar (and under the Experiment's health bar while that is up), never over them. Always ONE line in one place
+ * (yusef 2026-12-13: "Don't over clutter the screen... Just keep it in one place"): kills close together wait their
+ * turn and play one after another, each cut to 0.9 s while others wait; a shot that kills two makes one line ("KILLED ANA + BO").
  */
 export type KillBannerLook = 'off' | 'reticle' | 'slab' | 'stamp' | 'tape' | 'bracket';
 
-const HOLD_MS = 1900; // how long a line stays up before it leaves
+const HOLD_MS = 1900; // how long a line stays up when nothing is waiting behind it
+const MIN_MS = 900; // with kills waiting, each still gets this long before the next takes its place
 const OUT_MS = 380; // its exit animation
 const MERGE_MS = 150; // kills this close together are one shot: one line
-const MAX_ROWS = 3;
+const MAX_WAITING = 5; // a longer backlog drops its oldest waiting kills
 
-interface Row { el: HTMLElement; born: number; victims: number[]; names: string[]; colors: string[]; timer: number; }
+interface Kill { born: number; look: KillBannerLook; victims: number[]; names: string[]; colors: string[]; }
+interface Row { el: HTMLElement; kill: Kill; shown: number; timer: number; leaving: boolean; }
 
 // The reticle: the logo's red sight (ring, four ticks, a centre dot), drawn as separate parts so each can animate.
 const RETICLE = `<svg class="kb-ret" viewBox="-20 -20 40 40" aria-hidden="true">
@@ -28,7 +31,8 @@ const RETICLE = `<svg class="kb-ret" viewBox="-20 -20 40 40" aria-hidden="true">
 
 export class KillBanner {
   private wrap: HTMLElement;
-  private rows: Row[] = [];
+  private row: Row | null = null; // the one line on screen
+  private waiting: Kill[] = []; // kills still to show, oldest first (yusef: "It's fine if it takes some time to catch up like cod does")
 
   constructor(parent: HTMLElement) {
     this.wrap = document.createElement('div');
@@ -40,40 +44,51 @@ export class KillBanner {
   killed(victim: number, name: string, color: string, look: KillBannerLook = settings.killBanner) {
     if (look === 'off') return;
     const now = performance.now();
-    if (this.rows.some((r) => r.victims.includes(victim) && now - r.born < 400)) return; // the same kill reported twice (hit + eliminated)
-    this.place();
-    const last = this.rows[0];
+    const all = this.row ? [this.row.kill, ...this.waiting] : this.waiting;
+    if (all.some((k) => k.victims.includes(victim) && now - k.born < 400)) return; // the same kill reported twice (hit + eliminated)
     const clean = name.replace(/\s*\(bot\)$/i, '').toUpperCase();
-    if (last && now - last.born < MERGE_MS && last.el.dataset.look === look) { // one shot, two kills: one line
+    const last = all[all.length - 1];
+    if (last && now - last.born < MERGE_MS && last.look === look) { // one shot, two kills: one line
       last.victims.push(victim); last.names.push(clean); last.colors.push(color);
-      last.el.querySelector('.kb-names')!.innerHTML = namesHtml(last.names, last.colors);
+      if (this.row?.kill === last) this.row.el.querySelector('.kb-names')!.innerHTML = namesHtml(last.names, last.colors);
       return;
     }
-    const el = document.createElement('div');
-    el.className = `kb kb-${look}`;
-    el.dataset.look = look;
-    el.innerHTML = rowHtml(look, [clean], [color]);
-    this.wrap.prepend(el);
-    const row: Row = { el, born: now, victims: [victim], names: [clean], colors: [color], timer: 0 };
-    row.timer = window.setTimeout(() => this.leave(row), HOLD_MS);
-    this.rows.unshift(row);
-    while (this.rows.length > MAX_ROWS) this.drop(this.rows[this.rows.length - 1]);
-    // An older line steps down a row as the new one lands on top (a short slide, so nothing jumps).
-    for (const r of this.rows.slice(1)) { r.el.classList.remove('kb-step'); void r.el.offsetWidth; r.el.classList.add('kb-step'); }
+    this.waiting.push({ born: now, look, victims: [victim], names: [clean], colors: [color] });
+    while (this.waiting.length > MAX_WAITING) this.waiting.shift();
+    if (!this.row) this.next();
+    else if (!this.row.leaving) { // cut the line on screen short, but not before it has had its moment
+      clearTimeout(this.row.timer);
+      const row = this.row;
+      row.timer = window.setTimeout(() => this.leave(row), Math.max(0, row.shown + MIN_MS - now));
+    }
   }
 
   /** Off the screen at once (a new match, back to the menu). */
-  clear() { for (const r of [...this.rows]) this.drop(r); }
-
-  private leave(row: Row) {
-    row.el.classList.add('kb-out');
-    row.timer = window.setTimeout(() => this.drop(row), OUT_MS);
+  clear() {
+    this.waiting = [];
+    if (this.row) { clearTimeout(this.row.timer); this.row.el.remove(); this.row = null; }
   }
 
-  private drop(row: Row) {
-    clearTimeout(row.timer);
-    row.el.remove();
-    this.rows = this.rows.filter((r) => r !== row);
+  private next() {
+    const kill = this.waiting.shift();
+    if (!kill) return;
+    this.place();
+    const el = document.createElement('div');
+    el.className = `kb kb-${kill.look}`;
+    el.innerHTML = rowHtml(kill.look, kill.names, kill.colors);
+    this.wrap.appendChild(el);
+    const row: Row = { el, kill, shown: performance.now(), timer: 0, leaving: false };
+    row.timer = window.setTimeout(() => this.leave(row), this.waiting.length ? MIN_MS : HOLD_MS);
+    this.row = row;
+  }
+
+  private leave(row: Row) {
+    row.leaving = true;
+    row.el.classList.add('kb-out');
+    row.timer = window.setTimeout(() => {
+      row.el.remove();
+      if (this.row === row) { this.row = null; this.next(); }
+    }, OUT_MS);
   }
 
   /** Just under the score bar, and under the boss health bar while it is showing. */
