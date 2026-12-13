@@ -91,9 +91,7 @@ if (TOUCH) {
   turn.className = 'rotate';
   // The rotation lock icon (a padlock inside a circling arrow) as phones show it in their quick settings.
   const lockIcon = '<svg class="rot-lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 9.5A8 8 0 1 0 20 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M21.8 7.2 19.9 10.4 16.8 8.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="8.6" y="11" width="6.8" height="5.2" rx="1" fill="currentColor"/><path d="M10 11V9.6a2 2 0 0 1 4 0V11" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-  turn.innerHTML = `<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn't turn, switch off rotation lock ${lockIcon}.</span><button type="button" class="rot-leave">Leave</button>`;
-  // A way out without turning the phone (rotation lock on and no idea where to switch it off).
-  turn.querySelector('.rot-leave')!.addEventListener('click', () => leaveMatch());
+  turn.innerHTML = `<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn't turn, switch off rotation lock ${lockIcon}.</span>`; // no Leave here (yusef 2026-12-13): turn the phone, then leave from the pause menu
   document.body.append(turn);
 }
 /** A phone still in portrait holds the match's first countdown for everyone until it turns (the sim keeps it in sync). */

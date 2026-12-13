@@ -725,8 +725,6 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
 .rotate b { font-size: 20px; letter-spacing: 0.06em; }
 .rotate span { color: var(--quiet); font-size: 14px; max-width: 280px; line-height: 1.5; }
 .rotate .rot-lock { width: 1.35em; height: 1.35em; vertical-align: -0.32em; color: var(--ink); }
-.rotate .rot-leave { margin-top: 10px; min-width: 120px; min-height: 44px; padding: 10px 20px; border-radius: 10px; font: inherit; font-weight: 700;
-  color: var(--quiet); background: transparent; border: 1px solid rgba(255,255,255,0.18); cursor: pointer; }
 .rotate i { width: 46px; height: 78px; border: 3px solid var(--ink); border-radius: 9px; animation: turn 2.4s ease-in-out infinite; }
 @keyframes turn { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
 @media (orientation: portrait) { body.touchscreen.playing .rotate { display: flex; } }
