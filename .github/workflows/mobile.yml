@@ -8,7 +8,9 @@ name: Mobile apps
 # (headless Chromium on the same runner) and logs frame rate + network numbers from inside the app.
 # Results: the run's summary page; screenshots, logs and the installable APK: the run's artifacts.
 #
-# Runs on PRs that touch the app shell, and by hand from the Actions tab.
+# Runs AFTER merges: on pushes to dev and main that touch the app shell, and by hand from the Actions tab.
+# It does not run on pull requests (it took 25+ minutes and held up merges and prod promotes). A failure shows
+# as a red X on that dev/main commit and on the Actions tab (workflow "Mobile apps").
 
 on:
   workflow_dispatch:
@@ -35,18 +37,9 @@ on:
         type: choice
         options: ['', 'walk,game', 'walk', 'game']
         default: ''
-  pull_request:
-    branches: [dev, main]
-    paths:
-      - 'android/**'
-      - 'capacitor.config.ts'
-      - 'src/native.ts'
-      - 'tools/mobile-ci/**'
-      - 'tools/app-shell.*'
-      - 'src/nativeBack.ts'
-      - '.github/workflows/mobile.yml'
+  # After merges only (not on PRs, so it never gates a merge or a promote).
   push:
-    branches: ['claude/**']
+    branches: [dev, main]
     paths:
       - 'android/**'
       - 'capacitor.config.ts'
