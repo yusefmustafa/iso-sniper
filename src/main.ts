@@ -393,7 +393,7 @@ function onLobby(id: string, value?: string) {
     // It opens on the last pick (first time: 1 bot at the Settings difficulty), so a fast start is still one more tap.
     hud.openBotSetup(loadBotPick(), (pick) => {
       saveBotPick(pick);
-      const go = () => { createRoom(); quickBots = pick.count; quickLevel = pick.level; track('play_vs_bots', { level: pick.level, bots: pick.count }); };
+      const go = () => { createRoom(); quickBots = pick.count; quickLevel = pick.level; lobby = { kind: 'connecting', status: 'Starting the match…', on: onLobby }; track('play_vs_bots', { level: pick.level, bots: pick.count }); };
       if (!BOT && !SELFPLAY && !tutorialSeen()) startTutorial(go);
       else go();
     });
@@ -483,6 +483,10 @@ function onLobby(id: string, value?: string) {
 }
 
 function roomView(s: LobbyState): LobbyView {
+  // Play vs bots: the room is only a means to the match (bots seated, started for you), so it is never shown;
+  // the screen says "Starting the match…" until the map vote. (yusef 2026-12-13: the room flashed for a moment.)
+  // If the start somehow stalls, the room shows after a few seconds so nobody is stuck.
+  if (quickBots && performance.now() - connectStart < QUICK_ROOM_HIDE_MS) return { kind: 'connecting', status: 'Starting the match…', on: onLobby };
   const copied = lobby.kind === 'room' ? lobby.copied : false;
   return {
     kind: 'room', link: roomId ? shareLinkFor(roomId) : null, code: roomId, local: s.local, slots: s.slots, hostFound: s.hostFound,
@@ -616,6 +620,8 @@ function acceptRejoin(from: string, msg: Extract<NetMessage, { t: 'rejoin' }>) {
 
 /** Bots still to seat before a Play vs bots room starts itself; 0 for every other room. */
 let quickBots = 0;
+/** How long a Play vs bots room stays hidden behind "Starting the match…" at most. */
+const QUICK_ROOM_HIDE_MS = 6000;
 /** How hard the Play vs bots bots are (every one the same). */
 let quickLevel: BotLevel = settings.botLevel;
 const BOT_PICK_KEY = 'snipefight:vsBots';
@@ -630,7 +636,7 @@ function loadBotPick(): BotSetupPick {
 function saveBotPick(p: BotSetupPick) { try { localStorage.setItem(BOT_PICK_KEY, JSON.stringify(p)); } catch { /* no storage */ } }
 /** Play vs bots: seat the bots, then start, as soon as the room is ours. */
 function quickLobby() {
-  if (mode !== 'lobby' || lobby.kind !== 'room' || !room?.isHost) return;
+  if (mode !== 'lobby' || !room?.isHost || !room.state.hostFound) return; // (its room is never on screen: see roomView)
   const want = Math.min(MAX_PLAYERS, 1 + quickBots);
   if (room.filled < want) { onLobby('addbot'); return; }
   if (room.canStart) { quickBots = 0; onLobby('start'); }
