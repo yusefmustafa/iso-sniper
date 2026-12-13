@@ -1,3 +1,4 @@
+import { controlLabel } from '../input/controlLabels';
 /**
  * FPS Railgun (practice test, 2026-11-30): the sniper scope drawn over the first person view,
  * and the phone controls that replace the normal touch layout while you're scoped.
@@ -57,8 +58,7 @@ export class ScopeHud {
     this.el.classList.toggle('locked', v.target !== null);
     const text = v.target !== null ? `TARGET ${v.target.toFixed(1)} m` : `${v.wall.toFixed(1)} m`;
     if (this.range.textContent !== text) this.range.textContent = text;
-    const hint = v.scheme === 'kbm' ? 'Click to fire · let go of Aim to cancel'
-      : v.scheme === 'pad' ? 'RT to fire · let go of LT to cancel' : '';
+    const hint = v.scheme === 'touch' ? '' : `${controlLabel('shoot', v.scheme)} to fire · let go of ${controlLabel('aim', v.scheme)} to cancel`;
     if (hint !== this.key) { this.key = hint; this.hint.textContent = hint; }
   }
 }

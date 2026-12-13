@@ -21,7 +21,7 @@ export function powerupTagline(kind: PowerupKind): string {
   if (kind === 'fpsrail') return 'Aim to scope in: first person, can\'t be hit, one lethal beam';
   if (kind === 'grenade') return 'Shoot grenades that explode on impact';
   if (kind === 'ricochet') return 'Bullets that bounce off the wall';
-  if (kind === 'rocket') return 'Fire a rocket that blows up everything near it';
+  if (kind === 'rocket') return 'Fire a rocket that destroys everything in a large radius';
   if (kind === 'shield') return n === 1 ? 'Blocks the next hit' : `Blocks the next ${n} hits`;
   return 'Aim and shoot to string a deadly wire';
 }

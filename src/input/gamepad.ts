@@ -48,6 +48,8 @@ const AIM_DEADZONE = 0.25;
  * fast. A stick left alone holds the laser dead still. Pushing toward a spot ahead of the laser eases it there.
  * 'point': the old way, the laser points where the stick points (turns scaled by the sensitivity).
  */
+/** F2 'Pad edge sprint' (yusef 2026-12-13): the move stick pushed to its edge sprints too (L3 still does). 0 = off. */
+export const padSprint = { edge: 0.9 };
 export const padAim = { style: 'speed' as 'direct' | 'speed' | 'point', speed: 150, curve: 2, deadzone: 0.15, smooth: 0.04 };
 /** A stick already held when Aim starts is ignored until it comes back to centre or turns this far (it was pointing the hip lock). */
 const HELD_TURN = (30 * Math.PI) / 180;
@@ -164,6 +166,7 @@ export class Gamepad implements InputDevice {
         c.aimActive = true;
       } else {
         if (stickAim !== null) { this.lastAim = stickAim; c.aimActive = true; }
+        lockHook.lock.padPush = r.mag;
         const locked = lockHook.fn?.(pos, r.mag >= PAD_PUSH ? stickAim : null, false, 'pad') ?? null;
         if (locked !== null) { this.lastAim = locked; c.aimActive = true; }
       }
@@ -196,6 +199,7 @@ export class Gamepad implements InputDevice {
       } else {
         this.heldAt = null;
         if (stickAim !== null) { this.lastAim = stickAim; c.aimActive = true; }
+        lockHook.lock.padPush = r.mag;
         const locked = lockHook.fn?.(pos, r.mag >= PAD_PUSH ? stickAim : null, false, 'pad') ?? null;
         if (locked !== null) { this.lastAim = locked; c.aimActive = true; }
       }
@@ -216,7 +220,8 @@ export class Gamepad implements InputDevice {
     // Sprint: click L3 (the left stick) and run until you stop pushing it or raise Aim. L3 only (yusef 2026-12-12).
     if (b(K.L3) && !this.prevButtons[K.L3]) this.sprintOn = !this.sprintOn;
     if (l.mag === 0 || c.ads) this.sprintOn = false;
-    c.sprint = this.sprintOn;
+    const edge = padSprint.edge > 0 && Math.hypot(p.axes[0] ?? 0, p.axes[1] ?? 0) >= padSprint.edge;
+    c.sprint = this.sprintOn || (edge && !c.ads);
     if (c.ads && !this.prevAds && b(K.A)) this.rollLatched = true;
     if (!c.ads) this.rollLatched = false;
     this.prevAds = c.ads;

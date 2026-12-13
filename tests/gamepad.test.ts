@@ -101,7 +101,7 @@ describe('(Speed style, F2) controller Aim turns the laser at a speed (yusef 202
 describe('2026-12-12: triggers, L3 sprint, 360 Aim, raw Xbox pads', () => {
   it('LB aims and RB shoots like the triggers; LB never sprints', () => {
     const pad = new Gamepad(0, 'test');
-    fake.axes = [1, 0, 0, 0];
+    fake.axes = [0.8, 0, 0, 0];
     set(4, true); let c = tickAt(pad); expect(c.ads).toBe(true); expect(c.sprint).toBe(false); set(4, false);
     set(5, true); c = tickAt(pad); expect(c.fire).toBe(true); set(5, false);
   });
@@ -111,12 +111,14 @@ describe('2026-12-12: triggers, L3 sprint, 360 Aim, raw Xbox pads', () => {
 
   it('L3 click sprints until the left stick is let go', () => {
     const pad = new Gamepad(0, 'test');
-    fake.axes = [1, 0, 0, 0];
+    fake.axes = [0.8, 0, 0, 0]; // short of the edge: walking
     expect(tickAt(pad).sprint).toBe(false);
     set(10, true); expect(tickAt(pad).sprint).toBe(true);
     set(10, false); for (let i = 0; i < 20; i++) expect(tickAt(pad).sprint).toBe(true);
     fake.axes = [0, 0, 0, 0]; expect(tickAt(pad).sprint).toBe(false);
-    fake.axes = [1, 0, 0, 0]; expect(tickAt(pad).sprint).toBe(false);
+    fake.axes = [0.8, 0, 0, 0]; expect(tickAt(pad).sprint).toBe(false);
+    fake.axes = [0.7, 0.7, 0, 0]; expect(tickAt(pad).sprint).toBe(true); // the edge sprints too (2026-12-13)
+    fake.axes = [0.6, 0.3, 0, 0]; expect(tickAt(pad).sprint).toBe(false);
   });
 
   it('Direct Aim (F2): the laser goes where the right stick points, all the way round', () => {
