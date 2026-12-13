@@ -697,13 +697,14 @@ export class Hud {
     const levels: [BotLevel, string][] = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
     const row = (id: string, label: string, options: [string, string][], on: string) =>
       `<div class="bs-row"><p class="bs-label">${label}</p><div class="bs-strip" role="radiogroup" aria-label="${label}">${options.map(([v, text]) =>
-        `<button data-${id}="${v}" role="radio" aria-checked="${v === on}">${text}</button>`).join('')}</div></div>`;
+        `<button data-${id}="${v}" role="radio" aria-checked="${v === on}"><span>${text}</span></button>`).join('')}</div></div>`;
     const draw = () => {
-      this.botSetup.innerHTML = `<div class="sheet"><div class="map-picker-head"><p class="title">Play vs bots</p>
-        <button class="map-picker-x" data-close aria-label="Close">✕</button></div>
+      // In the Tiles menu's look (yusef 2026-12-13): a slanted panel over the Play vs bots tile's art, slanted chips, a red Start tile.
+      this.botSetup.innerHTML = `<div class="sheet bs-panel"><div class="bs-head"><span class="bs-ic">${pxIcon('bot')}</span><p class="title">Play vs bots</p>
+        <button class="bs-x" data-close aria-label="Close"><span>✕</span></button></div>
         <div class="bs-body">${row('count', 'Bots', counts.map((c) => [c, c]), String(cur.count))}
         ${row('level', 'Difficulty', levels, cur.level)}
-        <button data-id="botsgo" class="primary bs-go">Start</button></div></div>`;
+        <button data-id="botsgo" class="bs-go"><span>Start</span></button></div></div>`;
       this.botSetup.querySelector('[data-close]')!.addEventListener('click', () => this.closeBotSetup());
       this.botSetup.querySelector('[data-id=botsgo]')!.addEventListener('click', () => { this.closeBotSetup(false); go({ ...cur }); });
       this.botSetup.querySelectorAll<HTMLButtonElement>('button[data-count], button[data-level]').forEach((b) => b.addEventListener('click', () => {

@@ -690,7 +690,7 @@ window.addEventListener('pointerup', (e) => {
 /** F2 "Touch lock trail": seconds the always-on touch lock takes to catch up with a moving target. */
 const LOCK_TRAIL: Record<string, number> = { off: 0, light: 0.05, normal: 0.08, strong: 0.13 };
 lockHook.fn = (pos, stickAim, laser, from = false) => {
-  if (settings.lockOn !== 'on' || mode === 'lobby') { lockHook.lock.clear(); return null; }
+  if (settings.lockOn !== 'on' || mode === 'lobby' || countdownFrozen(state)) { lockHook.lock.clear(); return null; } // no lock-on in the 3-2-1
   if (laser) return null; // the laser is aimed by hand; the lock waits
   const me = mode === 'online' && session ? session.local : 0;
   // 8-Ball: the only thing worth locking onto is the cue ball.
@@ -809,6 +809,25 @@ function fpsCommand(cmd: Command, me: PlayerState) {
   cmd.aim = fpsAim.yaw; cmd.aimActive = true;
   cmd.moveX = cmd.moveZ = 0; cmd.roll = false; cmd.sprint = false;
   if (sc === 'touch' && fpsTouch) { cmd.ads = !fpsTouch.cancelled; cmd.fire = fpsTouch.takeShot(); }
+}
+
+/**
+ * The 3-2-1 freezes everyone (yusef 2026-12-13: "don't allow movement while countdown is going. don't allow ADS or
+ * cursor moving / lock on"). The sim holds moves, Aim, shots and turning (sim.ts countdown); on screen the mouse
+ * cursor, the stick/touch crosshair and lock-on stay put too. F2 'Move during 3-2-1' lets Blitz players roam as before.
+ */
+function countdownFrozen(s: GameState) {
+  return mode !== 'lobby' && s.phase === 'countdown' && !(config.countdownMove && s.blitz && !s.pool && !s.eight && !s.waiting);
+}
+
+/**
+ * While frozen the mouse cursor sits 6 m out the way the player faces, so the crosshair doesn't move and SNIPE! starts
+ * from there. Sticks and touch need nothing: their crosshair follows the player's (frozen) aim, at a fixed distance.
+ */
+function pinCursor(me: PlayerState) {
+  if (!kbm.cursor) return;
+  const at = renderer.isoToScreen(me.x + Math.cos(me.aim) * 6, AIM_HEIGHT, me.z + Math.sin(me.aim) * 6);
+  kbm.setCursor(at.x, at.y);
 }
 
 /** Out of the scope (shot, cancelled or the power-up gone): keep facing where the scope left you. */
@@ -1889,6 +1908,7 @@ function frame(now: number) {
 function frameBody(now: number) {
   if (BOT && !WATCH) { botFrame(now); return; }
   if (mode === 'lobby') cancelLoading();
+  kbm.frozen = false; // the 3-2-1 sets it again below (countdownFrozen)
   const blocked = mode !== 'lobby' && loadStep(now);
   // Practice waits for its loading screen; online the match keeps time (it's in its countdown).
   const dt = blocked && mode !== 'online' ? ((last = now), 0) : advance(now);
@@ -1918,7 +1938,10 @@ function frameBody(now: number) {
     const toScreen = (x: number, y: number, z: number) => renderer.worldToScreen(x, y, z);
     const me = mode === 'online' && session ? session.local : 0;
     hud.update(s, toScreen, labels, BOT ? null : me, renderer.hiddenInBrush);
-    const sources = s.players.map((_, i) => (i === me ? { mouse: input.active === kbm ? kbm.cursor : null, push: input.active.aimPush } : null));
+    const frozen = !BOT && countdownFrozen(s);
+    kbm.frozen = frozen;
+    if (frozen && s.players[me]) pinCursor(s.players[me]);
+    const sources = s.players.map((_, i) => (i === me ? { mouse: input.active === kbm ? kbm.cursor : null, push: frozen ? undefined : input.active.aimPush } : null));
     if (renderer.firstPerson) cursor.clear(); // the scope is the crosshair
     else cursor.draw(s, renderer.positions, sources, toScreen, renderer.screenToWorld, dt);
   }
