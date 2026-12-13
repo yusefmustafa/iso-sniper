@@ -82,6 +82,9 @@ export class TouchControls implements InputDevice {
   aimGain = 1;
   /** Fast swipes move the laser up to this many times farther per px (F2 "Touch Aim acceleration"), 1 = off. */
   aimAccel = 1;
+  /** F2 "Touch move stick": true (Follow, the default) drags the move stick's base along behind a thumb that
+   *  goes past its edge; false (Planted) keeps the base where the thumb first landed. Set by the game. */
+  moveFollow: () => boolean = () => true;
   /**
    * The aim through the point `dx, dy` screen px from where the aim `aim` points (at the range of
    * the player it points at, or a few meters out), set by the game. Null when off screen.
@@ -270,9 +273,10 @@ export class TouchControls implements InputDevice {
       }
       e.preventDefault();
       s.x = e.clientX; s.y = e.clientY;
-      // A thumb that wanders far drags the stick's base along, so it never runs out of travel.
+      // A thumb that wanders far drags the stick's base along, so it never runs out of travel (F2 "Touch move
+      // stick: Planted" keeps the base still instead; past the edge still reads as a full push).
       const dx = s.x - s.ox, dy = s.y - s.oy, d = Math.hypot(dx, dy);
-      if (d > STICK_R * 1.4) { s.ox = s.x - (dx / d) * STICK_R * 1.4; s.oy = s.y - (dy / d) * STICK_R * 1.4; }
+      if (d > STICK_R * 1.4 && (s !== this.move || this.moveFollow())) { s.ox = s.x - (dx / d) * STICK_R * 1.4; s.oy = s.y - (dy / d) * STICK_R * 1.4; }
       this.placeFloating(s, v);
     });
     const up = (e: PointerEvent) => {

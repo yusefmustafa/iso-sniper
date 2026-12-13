@@ -253,6 +253,8 @@ export interface MoverDef {
   once?: boolean;
   /** Ticks of the period something about it should be heard (the Highrise helicopter falling, then crashing). */
   sounds?: { t: number; what: MoverSound }[];
+  /** The Airport's thrown suitcases (sim/bags.ts): every throw this mover makes in its period, picked by the sim's RNG. */
+  lanes?: { from: { x: number; z: number }; to: { x: number; z: number }; dir: { x: number; z: number }; len: number; at: number; ticks: number }[];
   /** Keyed movers: ticks of the period it's struck (a clack) or comes off a cushion, for the sound. */
   hits?: { t: number; speed: number; cue: boolean }[];
 }
@@ -589,6 +591,10 @@ export interface GameState {
   padLast: number;
   /** Power-up pads: how many ticks the running wait for padNext lasts in all (the grey circle's fill). */
   padWait: number;
+  /** Power-up pads, own timers (Config.padTimers 1): ticks left on each pad's meter (0 = holding a power-up); empty until the first tick. */
+  padClocks?: number[];
+  /** ...and how long each pad's running wait lasts in all (the meter's fill). */
+  padWaits?: number[];
   nextPickupId: number;
   wires: Tripwire[]; // tripwires strung across the map
   rails: RailTrail[]; // Rail Gun trails still burning

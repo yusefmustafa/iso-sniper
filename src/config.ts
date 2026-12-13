@@ -53,7 +53,10 @@ export const config = {
   kneelWindow: 0.25, // unused since the default Rail Shot was removed (2026-11-30)
 
   // Shooting
-  hipSpreadDeg: 10, // full spread width of a hip shot (the cone or crosshair shows it). Was 8 until 2026-11-29, 12 until 2026-12-02 (yusef: 7.5% less accurate), 12.9 until 2026-12-05 (yusef: tighten to 10, reload unchanged). With hipBloom, the width while walking
+  hipSpreadDeg: 10, // sim default (tests); the game sets 18 from F2 Hip spread since 2026-12-13 (main.ts applyPowerupSettings). Full spread width of a hip shot (the cone or crosshair shows it). Was 8 until 2026-11-29, 12 until 2026-12-02 (yusef: 7.5% less accurate), 12.9 until 2026-12-05 (yusef: tighten to 10, reload unchanged). With hipBloom, the width while walking
+  hipHitTrim: 0, // hip shots hit bodies this many meters narrower than Aim shots (0 = same 0.45 m). F2 'Hip hitbox' (2026-12-12, yusef: hipfire too strong)
+  hipMinWidth: 0, // sim default (tests); the game sets 2 m from F2 since 2026-12-13. Hip spread never covers less than this many meters at the nearest enemy in front (0 = off: the angle alone). F2 'Hip close-up floor' (2026-12-13)
+  hipRange: 0, // hip shots fizzle out past this many meters (0 = full shotRange). F2 'Hip range' (2026-12-12)
   hipBloom: 0, // 1 = movement bloom (tried on by default 2026-12-02, yusef found it annoying, now off): hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting/rolling
   hipSpreadStillDeg: 12, // hipBloom: spread when standing still (yusef 2026-12-02: never tighter than the old fixed 12)
   hipSpreadSprintDeg: 20, // hipBloom: spread at full sprint speed, while sprinting and while rolling
@@ -87,6 +90,8 @@ export const config = {
   // Power-up pads (yusef 2026-12-05): matches spawn on each map's two fixed pads after a countdown ring.
   powerPads: 1, // 1 = pads; 0 = the old random spots (F2 'Power-up pads')
   padMax: 1, // at most this many power-ups out on the pads at once (2026-12-05: 1, so nobody takes both; F2 'Power-ups on the pads')
+  padTimers: 1, // 1: each pad runs its own timer, restarting the moment its power-up is taken (yusef 2026-12-13); 0: one shared timer, one out at a time, pads take turns
+  padRestock: 30, // padTimers 1: seconds a pad takes to refill after its power-up is taken (scaled by padCrowd). 30 keeps the old supply (bot games, 1:15 Blitz: 2p 4.1, 4p 4.9, 6p 5.8 taken)
   padCrowd: 1, // 1: pads restock faster in bigger lobbies (3-4 players x0.8, 5-6 x0.65), 0: same for all (2026-12-06)
   padWarnTime: 3, // the countdown ring on the pad runs this long before the power-up appears
   pickupMax: 2, // at most this many on the floor at once
@@ -126,7 +131,7 @@ export const config = {
   rocketSpeed: 32, // m/s in flight (12 m in 0.38 s): fast, but you can see it coming and roll
   rocketRadius: 3, // blast radius: anyone whose body touches it dies, whatever their HP (grenade: 1.8)
   rocketRange: 40, // farthest it flies before going off on its own (aimed spot, if nearer, wins)
-  rocketShoulderTime: 0.3, // the kneel and shoulder before a rocket can leave (any press waits for it)
+  rocketShoulderTime: 0.6, // the kneel and shoulder before a rocket can leave (any press waits for it); 0.6 s (yusef 2026-12-12 "2x rocket charge time", was 0.3)
   rocketBoltTime: 0.7, // reload between the two rockets
   rocketKnockback: 3.2, // meters a survivor (Shield, respawn protection) is thrown
   rocketBreaks: 0, // off (yusef 2026-12-06: "don't destroy assets anymore"). 1 = a blast destroys every piece of cover it reaches for the rest of the game (not walls or set pieces, sim/cover.ts)

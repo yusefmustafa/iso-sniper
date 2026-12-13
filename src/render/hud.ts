@@ -10,7 +10,7 @@ import { playerStartHp, REVEAL_TIME, voters } from '../sim/sim';
 import { landTime, litAt } from './mapVote';
 import { HOT_TAG_COLORS, hotTier } from '../sim/hot';
 import { StreakHud } from './streakHud';
-import { escapeHtml, nameError, NAME_MAX } from '../net/names';
+import { cleanName, escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE, swatchHex } from '../colors';
 import { isUnlocked, killsFor, markUnlocksSeen, totalKills, unseenSkins } from '../unlocks';
@@ -19,7 +19,7 @@ const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path
 import { GUNS, LAUNCH_SKINS, SKINS, skinName } from '../skins';
 import { photoFromFile, photosAllowed } from '../profile';
 import { isDesktopApp } from '../native';
-import { logoSvg } from './logo';
+import { logoSvg, LOGO_PATHS } from './logo';
 import { playLogoIntro } from './logoIntro';
 import { sideOf, sides, sideTotal, TEAM_COLOR, TEAM_NAMES, TEAM_PICKS, teamsOn } from '../sim/teams';
 
@@ -79,11 +79,15 @@ function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
 import { formatCode } from '../net/roomCode';
 import { CAREER_STATS, modeAllowed, UNLOCKS } from '../devTools';
 import { isTouchDevice } from '../input/touch';
+import type { BotLevel } from '../bot/brain';
 import { LobbyStage } from './lobbyStage';
 import { ballCss } from './eightball';
 import { GROUP_NAMES, groupOf, eightPower, eightTeam } from '../sim/eightball';
 
 type On = (id: string, value?: string) => void;
+/** The Play vs bots setup's pick: how many bots, all at one level. */
+export interface BotSetupPick { count: number; level: BotLevel }
+
 export type LobbyView =
   | { kind: 'menu'; name: string; color: number; skin: string; photo: string | null; message?: string; on: On }
   | { kind: 'invite'; name: string; color: number; skin: string; photo: string | null; message?: string; on: On } // opened someone's link
@@ -212,6 +216,31 @@ const avatar = (photo: string | null, name: string, cls = '', attrs = '') => pho
   ? `<span class="avatar ${cls}" ${attrs}><img src="${escapeHtml(photo)}" alt="" draggable="false" /></span>`
   : `<span class="avatar empty ${cls}" ${attrs}>${escapeHtml([...name.trim()][0]?.toUpperCase() ?? '?')}</span>`;
 
+/**
+ * Small pixel icons for the front screen's tiles and links (menu redesign "Tiles", yusef 2026-12-13), drawn square to
+ * sit with Jersey 10. Each is a bitmap: '#' = a filled pixel.
+ */
+const PX_ICONS: Record<string, string[]> = {
+  gear: ['....###....', '.#..###..#.', '..#######..', '..##...##..', '####...####', '####...####', '####...####', '..##...##..', '..#######..', '.#..###..#.', '....###....'],
+  pad: ['.###########.', '##.######.###', '#...####.#.##', '##.######.###', '#############', '####.....####', '.##.......##.'],
+  help: ['.#####.', '##...##', '.....##', '....##.', '...##..', '...##..', '.......', '...##..'],
+  bot: ['....#....', '....#....', '#########', '#.......#', '#.##.##.#', '#.......#', '#..###..#', '#########'],
+  hash: ['..#..#..', '..#..#..', '########', '..#..#..', '..#..#..', '########', '..#..#..', '..#..#..'],
+  link: ['.####...', '##..##..', '##..##..', '.##.....', '.....##.', '..##..##', '..##..##', '...####.'],
+  edit: ['.....##', '....###', '...###.', '..###..', '.###...', '##.....', '###....'],
+  stats: ['......##', '......##', '...##.##', '...##.##', '##.##.##', '##.##.##', '##.##.##', '##.##.##'],
+  quit: ['#####...', '#.......', '#....#..', '#.######', '#....#..', '#.......', '#####...'],
+};
+const pxIcon = (name: string, cls = 'px') => {
+  const g = PX_ICONS[name];
+  let rects = '';
+  g.forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') rects += `<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`; }));
+  return `<svg class="${cls}" viewBox="0 0 ${g[0].length} ${g.length}" style="--w:${g[0].length};--h:${g.length}" aria-hidden="true" shape-rendering="crispEdges">${rects}</svg>`;
+};
+
+/** The logo's red reticle on its own (the Firing Range tile's icon). */
+const reticleIcon = () => `<svg class="ret-ic" viewBox="164 6 72 72" aria-hidden="true"><path d="${LOGO_PATHS().at(-1)}"/></svg>`;
+
 /** DOM overlay: score, banners, join screen, names and HP pips over heads. */
 export class Hud {
   private root: HTMLElement;
@@ -245,6 +274,7 @@ export class Hud {
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
   private streaks: StreakHud[] = [];
+  private markers: { el: HTMLElement; x: number; z: number; victim: number; kill: boolean; born: number }[] = []; // hit/kill confirms at the target
   private killPops: HTMLElement[] = []; // "+1" per name tag on a Blitz kill
   private lastKills: number[] = []; // per player, to spot a kill (render only: read off the state)
   private pops: HTMLElement[] = []; // pickup pop-up per name tag (by reference: the tag holds the streak tag too) // per player: their hot streak tier over their head
@@ -257,9 +287,17 @@ export class Hud {
   /** The color panel: open over the lobby; what it needs to draw itself. */
   private colorPanel: HTMLElement;
   private colorOpen = false;
-  private colorCtx: { current: number; skin: string; taken: number[]; stageIndex: number; on: On } | null = null;
+  private colorCtx: { current: number; skin: string; taken: number[]; stageIndex: number; on: On; photo?: string | null } | null = null;
+  /** The front screen's name dialog (the pencil on your plate) and the name it holds; the plate shows the name as text. */
+  private nameDialog: HTMLElement;
+  private menuName = '';
+  /** One hidden file box for photos (the plate's avatar and the Locker's Photo row), and who hears about the pick. */
+  private photoFile: HTMLInputElement | null = null;
+  private photoOn: On | null = null;
   /** The map picker: a modal of map thumbnails for the room's (first) map (yusef 2026-12-04). */
   private mapPicker: HTMLElement;
+  /** Play vs bots setup (yusef 2026-12-13): how many bots and how hard, then Start. Shares the map picker's modal look. */
+  private botSetup: HTMLElement;
   readonly boss: BossHud; // the Experiment's banner and health bar
 
   constructor(parent: HTMLElement) {
@@ -292,18 +330,32 @@ export class Hud {
     document.addEventListener('pointerdown', (e) => {
       if (!this.colorOpen) return;
       const t = e.target as HTMLElement;
-      if (this.colorPanel.contains(t) || t.closest?.('.color-btn')) return;
+      if (this.colorPanel.contains(t) || t.closest?.('.color-btn, [data-locker]')) return;
       this.closeColors();
     }, true);
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.colorOpen) { e.preventDefault(); this.closeColors(); } });
     window.addEventListener('resize', () => { if (this.colorOpen) this.placeColorPanel(); });
     this.lobbyWrap.addEventListener('scroll', () => { if (this.colorOpen) this.placeColorPanel(); }, { passive: true });
+    this.nameDialog = el('div', 'name-dialog', this.lobbyWrap);
+    this.nameDialog.setAttribute('role', 'dialog');
+    this.nameDialog.setAttribute('aria-modal', 'true');
+    this.nameDialog.setAttribute('aria-label', 'Your name');
+    this.nameDialog.hidden = true;
+    this.nameDialog.addEventListener('click', (e) => { if (e.target === this.nameDialog) this.closeNameDialog(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.nameDialog.hidden) { e.preventDefault(); this.closeNameDialog(); } });
     this.mapPicker = el('div', 'map-picker', this.lobbyWrap);
     this.mapPicker.setAttribute('role', 'dialog');
     this.mapPicker.setAttribute('aria-modal', 'true');
     this.mapPicker.hidden = true;
     this.mapPicker.addEventListener('click', (e) => { if (e.target === this.mapPicker) this.closeMapPicker(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.mapPicker.hidden) { e.preventDefault(); this.closeMapPicker(); } });
+    this.botSetup = el('div', 'map-picker bot-setup', this.lobbyWrap);
+    this.botSetup.setAttribute('role', 'dialog');
+    this.botSetup.setAttribute('aria-modal', 'true');
+    this.botSetup.setAttribute('aria-label', 'Play vs bots');
+    this.botSetup.hidden = true;
+    this.botSetup.addEventListener('click', (e) => { if (e.target === this.botSetup) this.closeBotSetup(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.botSetup.hidden) { e.preventDefault(); this.closeBotSetup(); } });
     this.net = el('div', 'net', this.root);
     this.pause = el('div', 'pause', this.root);
     this.results = el('div', 'results', this.root);
@@ -317,7 +369,7 @@ export class Hud {
       const pop = el('div', 'pu-pop', t);
       this.pops.push(pop);
       const kp = el('div', 'kill-pop', t); // "+1" over their head on a Blitz kill
-      kp.addEventListener('animationend', (e) => { if (e.animationName.startsWith('kill-pop')) kp.classList.remove('go'); }); // (not the ring's: a pseudo-element's end fires on the tag too)
+      kp.addEventListener('animationend', (e) => { if (e.target === kp && e.animationName.startsWith('kill-pop')) kp.classList.remove('go'); }); // (not the ring's: a pseudo-element's end fires on the tag too)
       this.killPops.push(kp);
       this.streaks.push(new StreakHud(t)); // "Amped Up!" etc. over their head while hot
       // Done once it has played: a tag hidden while you're dead would replay it on respawn.
@@ -371,13 +423,32 @@ export class Hud {
     const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button>${CAREER_STATS ? '<button data-id="stats" class="linkish">Stats</button>' : ''}${isDesktopApp() ? '<button data-id="quit" class="linkish">Quit</button>' : ''}<button data-id="settings" class="linkish gear" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button></div>`;
     let body = '';
     if (view.kind === 'menu') {
+      // The "Tiles" front screen (yusef picked mockup B, 2026-12-13): your character big on one side with your name, photo
+      // and look under it; big slanted tiles with map art for Create match (tall, red), Play vs bots and Firing Range,
+      // and a Join with code strip with its code box built in; Tutorial / Controls / Settings as small chips.
+      // UX review (yusef OK 2026-12-13): the plate is who you are, not a form. Your photo shows only once you have one
+      // (adding or removing it lives in the Locker); the name is text with a pencil that opens a small name dialog;
+      // tapping the plate or the character opens the Locker.
+      this.menuName = view.name;
+      const photo = photosAllowed() && view.photo ? `<div class="me">${avatar(view.photo, view.name || '?', 'big')}</div>` : '';
+      const chip = (id: string, icon: string, label: string) => `<button data-id="${id}" class="chip" title="${label}" aria-label="${label}">${icon}<span>${label}</span></button>`;
+      const tile = (id: string, cls: string, icon: string, label: string, sub = '', nav = '') =>
+        `<button data-id="${id}" class="t ${cls}" ${nav}><span class="t-art" aria-hidden="true"></span><span class="t-ic">${icon}</span><span class="t-lbl">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
       body = `<p class="tag">Fast-paced arena sniping game.</p>
-        ${profileBox(view.name, 'create', view.color, view.skin, view.photo)}
-        <div class="acts"><div class="row1">${btn('create', 'Create match', true)}${btn('bots', 'Play vs bots', false)}</div><div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Firing Range')}</div></div>
-        ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
-        ${modeAllowed('eight') ? `<button data-id="eightpractice" class="linkish pool-practice">New: practice 8-Ball vs a bot</button>` : ''}
-        <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
-        ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
+        <div class="stage hero" data-locker title="Change your look" style="--c:${hex(PALETTE[view.color]?.hex ?? 0xffffff)}"></div>
+        <div class="me-card" data-locker title="Change your look">${photo}<div class="who">
+          <button class="name-btn${view.name ? '' : ' empty'}" data-id="editname" title="Change your name" aria-label="${view.name ? `Your name: ${escapeHtml(view.name)}. Change it` : 'Pick a name'}"><span class="nm">${escapeHtml(view.name || 'Pick a name')}</span>${pxIcon('edit', 'px edit')}</button>
+          ${lookButton(view.color, view.skin)}</div></div>
+        <div class="tiles">
+          ${tile('create', 'primary t-create', pxIcon('link'), 'Create match', 'Send a link, play anyone', `data-nav-right="[data-id=bots]" data-nav-down="#join-code"`)}
+          ${tile('bots', 't-bots', pxIcon('bot'), 'Play vs bots', '', `data-nav-left="[data-id=create]" data-nav-down="[data-id=practice]"`)}
+          ${tile('practice', 't-range', reticleIcon(), 'Firing Range', '', `data-nav-left="[data-id=create]" data-nav-up="[data-id=bots]" data-nav-down="[data-id=joincode]"`)}
+          <div class="t t-join code-entry"><label class="t-lbl" for="join-code">${pxIcon('hash')}<span>Join with code</span></label>
+            <input id="join-code" class="code" data-nav-up="[data-id=create]" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" /><button data-id="joincode" class="primary" data-nav-up="[data-id=practice]">Join</button></div>
+        </div>
+        ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}
+        <div class="links">${chip('tutorial', pxIcon('help'), 'Tutorial')}${chip('controls', pxIcon('pad'), 'Controls')}${CAREER_STATS ? chip('stats', pxIcon('stats'), 'Stats') : ''}${chip('settings', pxIcon('gear'), 'Settings')}${isDesktopApp() ? chip('quit', pxIcon('quit'), 'Quit') : ''}
+          ${modeAllowed('pool') ? `<button data-id="poolpractice" class="chip dev">Pool Brawl vs bot</button>` : ''}${modeAllowed('eight') ? `<button data-id="eightpractice" class="chip dev">8-Ball vs bot</button>` : ''}</div>`;
     } else if (view.kind === 'invite') {
       body = `<p class="tag invite">You've been invited to a match.</p>${profileBox(view.name, 'join', view.color, view.skin, view.photo)}<div class="acts">${btn('join', 'Join match', true)}${btn('cancel', 'Back')}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
@@ -453,6 +524,8 @@ export class Hud {
     const logo = this.join.querySelector('h1');
     const intro = !logo && !logoIntroPlayed;
     this.join.classList.toggle('front', view.kind === 'menu' || view.kind === 'invite');
+    this.join.classList.toggle('tiles', view.kind === 'menu');
+    this.lobbyWrap.classList.toggle('tiles-menu', view.kind === 'menu');
     this.join.innerHTML = `<h1>${logo ? '' : logoHtml(intro)}</h1>${body}`;
     if (logo) this.join.querySelector('h1')!.replaceWith(logo);
     if (intro) startLogoIntro(this.join.querySelector<HTMLElement>('h1 .sf-logo-wrap'), this.lobbyWrap);
@@ -462,6 +535,12 @@ export class Hud {
     const codeInput = this.join.querySelector<HTMLInputElement>('input.code');
     if (codeInput && typedCode) codeInput.value = typedCode;
     this.join.querySelectorAll<HTMLButtonElement>('button[data-id]').forEach((b) => b.addEventListener('click', () => {
+      if (b.dataset.id === 'editname' && view.kind === 'menu') { this.closeColors(); this.openNameDialog(view); return; }
+      // Create match and Join need a name: no name yet (or one that isn't allowed) asks for it first, then carries on.
+      if (view.kind === 'menu' && (b.dataset.id === 'create' || b.dataset.id === 'joincode') && nameError(this.menuName)) {
+        this.openNameDialog(view, () => b.click());
+        return;
+      }
       if (b.dataset.id === 'joincode') { view.on('joincode', codeInput?.value ?? ''); return; }
       if (b.dataset.id === 'showcode') {
         this.codeOpen = !this.codeOpen;
@@ -475,10 +554,17 @@ export class Hud {
       if (b.dataset.id === 'customize') { this.rulesOpen = !this.rulesOpen; this.lobbyKey = ''; this.showLobby(view); return; }
       if (b.dataset.id === 'mappicker' && view.kind === 'room') { this.openMapPicker(view); return; }
       if (b.dataset.id?.startsWith('rule-') && view.kind === 'room') { view.on('rules', JSON.stringify(nextRules(view.rules, b.dataset.id, b.dataset.slot!))); return; }
-      const name = this.join.querySelector<HTMLInputElement>('input.name')?.value;
+      const name = this.join.querySelector<HTMLInputElement>('input.name')?.value ?? (view.kind === 'menu' ? this.menuName : undefined);
       view.on(b.dataset.id!, b.dataset.slot ?? name);
     }));
-    codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') view.on('joincode', codeInput.value); });
+    codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.join.querySelector<HTMLButtonElement>('button[data-id="joincode"]')?.click(); });
+    if (view.kind === 'menu') {
+      const hero = this.join.querySelector<HTMLElement>('.stage.hero');
+      const plate = this.join.querySelector<HTMLElement>('.me-card');
+      const toggle = (e: Event) => { if ((e.target as HTMLElement).closest('button')) return; if (this.colorOpen) this.closeColors(); else this.openColors(); };
+      hero?.addEventListener('click', toggle);
+      plate?.addEventListener('click', toggle);
+    }
     this.wirePhotoPicker(view.on);
     this.join.querySelector<HTMLInputElement>('.link input')?.addEventListener('focus', (e) => (e.target as HTMLInputElement).select());
     const url = this.join.querySelector<HTMLInputElement>('.invite-box input.link-url');
@@ -493,7 +579,10 @@ export class Hud {
         action.disabled = !!e;
         err.textContent = showError && e && input.value.trim() ? e : '';
       };
-      input.addEventListener('input', () => { check(true); view.on('name', input.value); });
+      // The Tiles front screen shows the name as big plain text: the box is as wide as the name, the pencil right after it.
+      const fit = () => { if (input.closest('.tiles-menu')) input.style.width = `${Math.max(5, [...input.value].length + 1)}ch`; };
+      fit();
+      input.addEventListener('input', () => { fit(); check(true); view.on('name', input.value); });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !action.disabled) action.click(); });
       check(false);
       if (!input.value) input.focus();
@@ -557,6 +646,7 @@ export class Hud {
       colors = [view.color];
       skins = [view.skin];
       this.colorCtx = { current: view.color, skin: view.skin, taken: [], stageIndex: 0, on: view.on };
+      if (view.kind === 'menu' && photosAllowed()) this.colorCtx.photo = view.photo; // the front screen's Locker has your photo too
     } else if (view.kind === 'room') {
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
       colors = seated.map(({ s }) => (view.rules.teams ? TEAM_COLOR[s.team ?? 0] ?? s.color : s.color)); // a team match shows team colors
@@ -591,6 +681,51 @@ export class Hud {
     const cur = this.mapPicker.querySelector<HTMLButtonElement>('[aria-checked="true"]');
     cur?.focus({ preventScroll: true });
     cur?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /**
+   * Play vs bots setup: a row for how many bots (1 to 5: the match holds 6) and one for how hard every bot is,
+   * each a strip of big buttons that scrolls sideways when it doesn't fit, then Start. Opens on the last pick.
+   */
+  openBotSetup(pick: BotSetupPick, go: (pick: BotSetupPick) => void) {
+    const cur = { ...pick };
+    const counts = Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => String(i + 1));
+    const levels: [BotLevel, string][] = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
+    const row = (id: string, label: string, options: [string, string][], on: string) =>
+      `<div class="bs-row"><p class="bs-label">${label}</p><div class="bs-strip" role="radiogroup" aria-label="${label}">${options.map(([v, text]) =>
+        `<button data-${id}="${v}" role="radio" aria-checked="${v === on}">${text}</button>`).join('')}</div></div>`;
+    const draw = () => {
+      const n = cur.count;
+      this.botSetup.innerHTML = `<div class="sheet"><div class="map-picker-head"><p class="title">Play vs bots</p>
+        <button class="map-picker-x" data-close aria-label="Close">✕</button></div>
+        <div class="bs-body">${row('count', 'Bots', counts.map((c) => [c, c]), String(n))}
+        ${row('level', 'Difficulty', levels, cur.level)}
+        <p class="bs-note">${n === 1 ? 'A 1v1 duel.' : `Free-for-all, ${n + 1} players.`}</p>
+        <button data-id="botsgo" class="primary bs-go">Start</button></div></div>`;
+      this.botSetup.querySelector('[data-close]')!.addEventListener('click', () => this.closeBotSetup());
+      this.botSetup.querySelector('[data-id=botsgo]')!.addEventListener('click', () => { this.closeBotSetup(false); go({ ...cur }); });
+      this.botSetup.querySelectorAll<HTMLButtonElement>('button[data-count], button[data-level]').forEach((b) => b.addEventListener('click', () => {
+        if (b.dataset.count) cur.count = Number(b.dataset.count);
+        if (b.dataset.level) cur.level = b.dataset.level as BotLevel;
+        const which = b.dataset.count ? `[data-count="${cur.count}"]` : `[data-level="${cur.level}"]`;
+        draw();
+        const again = this.botSetup.querySelector<HTMLButtonElement>(which);
+        again?.focus({ preventScroll: true });
+        again?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }));
+    };
+    draw();
+    this.botSetup.hidden = false;
+    // Start has the focus, so a controller's A (or Enter) starts the usual pick straight away.
+    this.botSetup.querySelector<HTMLButtonElement>('[data-id=botsgo]')?.focus({ preventScroll: true });
+    this.botSetup.querySelectorAll<HTMLElement>('.bs-strip [aria-checked="true"]').forEach((b) => b.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  }
+
+  private closeBotSetup(refocus = true) {
+    if (this.botSetup.hidden) return;
+    this.botSetup.hidden = true;
+    this.botSetup.innerHTML = '';
+    if (refocus) this.join.querySelector<HTMLElement>('[data-id="bots"]')?.focus({ preventScroll: true });
   }
 
   private closeMapPicker() {
@@ -650,14 +785,20 @@ export class Hud {
         : '<svg class="rifle" viewBox="0 0 64 24" aria-hidden="true"><path d="M2 11h7l2-3h20l2-3h10v3h6v2h12v3H50v2h-6l-3 5h-6l2-5H22l-6 7H8l3-7H2z"/></svg>'}<span>${escapeHtml(g.name)}</span></div>`).join('')}</div>`;
     this.colorPanel.style.setProperty('--c', hex(cur.hex));
     this.colorPanel.style.setProperty('--s', hex(swatchHex(ctx.current)));
+    // Your photo (front screen only): optional, so it sits in here rather than on the plate.
+    const photoRow = ctx.photo === undefined ? '' : `<p class="eyebrow">Photo <em class="soon">Optional</em></p>
+      <div class="photo-row">${avatar(ctx.photo, this.menuName || '?', 'big')}
+        <button data-photo="pick">${ctx.photo ? 'Change photo' : 'Add a photo'}</button>${ctx.photo ? '<button data-photo="remove">Remove</button>' : ''}</div>`;
     this.colorPanel.innerHTML = `<div class="locker-head"><p class="locker-title">Your look</p><span class="locker-now"><i></i>${escapeHtml(cur.name)} · ${escapeHtml(skinName(ctx.skin))}</span>
       <button class="locker-done" data-done>Done</button></div>
-      <div class="locker-body"><p class="eyebrow">Player Color</p>${colors}<p class="eyebrow">Skin</p>${skins}
+      <div class="locker-body">${photoRow}<p class="eyebrow">Player Color</p>${colors}<p class="eyebrow">Skin</p>${skins}
       <p class="eyebrow">Gun <em class="soon">Coming soon</em></p>${guns}</div>`;
     this.colorPanel.querySelector('.locker-body')!.scrollTop = scroll;
     this.colorPanel.hidden = false;
     this.join.querySelector('.color-btn')?.setAttribute('aria-expanded', 'true');
     this.colorPanel.querySelector('[data-done]')!.addEventListener('click', () => this.closeColors());
+    this.colorPanel.querySelector('[data-photo="pick"]')?.addEventListener('click', () => { this.photoOn = ctx.on; this.pickPhoto(); });
+    this.colorPanel.querySelector('[data-photo="remove"]')?.addEventListener('click', () => ctx.on('removephoto'));
     const cards = [...this.colorPanel.querySelectorAll<HTMLImageElement>('button[data-skin] img')];
     const paintCards = (color: number) => cards.forEach((img) => { img.src = skinSrc(img.parentElement!.dataset.skin!, color); });
     this.colorPanel.querySelectorAll<HTMLButtonElement>('button[data-color]').forEach((b) => {
@@ -682,7 +823,7 @@ export class Hud {
     if (!btn) return;
     const r = btn.getBoundingClientRect();
     // On the front screen, keep your character (the preview) in view: beside it, not over it.
-    const model = btn.closest('.profile')?.querySelector('.stage')?.getBoundingClientRect();
+    const model = (btn.closest('.profile') ?? btn.closest('.join.tiles'))?.querySelector('.stage')?.getBoundingClientRect();
     const p = this.colorPanel;
     const pw = p.offsetWidth, ph = p.offsetHeight;
     const vw = window.innerWidth, vh = window.innerHeight, m = 8;
@@ -703,21 +844,79 @@ export class Hud {
   /** Anything with data-id="pickphoto" opens the file picker; the photo is shrunk here and handed on as a data URL. */
   private wirePhotoPicker(on: On) {
     const targets = this.join.querySelectorAll<HTMLElement>('[data-id="pickphoto"]');
-    if (!targets.length) return;
-    const file = document.createElement('input');
-    file.type = 'file';
-    file.accept = 'image/*';
-    file.hidden = true;
-    this.join.append(file);
-    file.addEventListener('change', async () => {
-      const f = file.files?.[0];
-      if (!f) return;
-      try { on('photo', await photoFromFile(f)); } catch (e) { on('photoerror', (e as Error).message); }
-    });
+    const pick = () => { this.photoOn = on; this.pickPhoto(); };
     for (const t of targets) {
-      t.addEventListener('click', () => file.click());
-      if (t.tagName !== 'BUTTON') t.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } });
+      t.addEventListener('click', pick);
+      if (t.tagName !== 'BUTTON') t.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
     }
+  }
+
+  /** Opens the file picker (one hidden box kept outside the menu, so a re-render can't drop a pick in flight). */
+  private pickPhoto() {
+    if (!this.photoFile) {
+      const file = this.photoFile = document.createElement('input');
+      file.type = 'file';
+      file.accept = 'image/*';
+      file.hidden = true;
+      this.lobbyWrap.append(file);
+      file.addEventListener('change', async () => {
+        const f = file.files?.[0];
+        file.value = ''; // the same file again still counts as a pick
+        const on = this.photoOn;
+        if (!f || !on) return;
+        try { on('photo', await photoFromFile(f)); } catch (e) { on('photoerror', (e as Error).message); }
+      });
+    }
+    this.photoFile.click();
+  }
+
+  /**
+   * The front screen's name dialog: a title, one text box, the rule it breaks (if any) and Cancel / Done. Done saves the
+   * name and puts it on your plate; `then` carries on with what asked for a name (Create match, Join).
+   */
+  private openNameDialog(view: Extract<LobbyView, { kind: 'menu' }>, then?: () => void) {
+    const d = this.nameDialog;
+    d.innerHTML = `<div class="sheet"><p class="title">${then ? 'Pick a name first' : 'Your name'}</p>
+      <input class="name-field" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" aria-label="Your name" value="${escapeHtml(this.menuName)}" />
+      <p class="name-error" aria-live="polite"></p>
+      <div class="row"><button data-cancel>Cancel</button><button class="primary" data-ok>${then ? 'Continue' : 'Done'}</button></div></div>`;
+    d.hidden = false;
+    const input = d.querySelector<HTMLInputElement>('input')!;
+    const ok = d.querySelector<HTMLButtonElement>('[data-ok]')!;
+    const err = d.querySelector<HTMLElement>('.name-error')!;
+    const check = (show: boolean) => {
+      const e = nameError(input.value);
+      ok.disabled = !!e;
+      err.textContent = show && e && input.value.trim() ? e : '';
+    };
+    check(false);
+    input.addEventListener('input', () => check(true));
+    const done = () => {
+      if (nameError(input.value)) return;
+      const name = cleanName(input.value);
+      this.menuName = name;
+      view.on('savename', name);
+      const btn = this.join.querySelector<HTMLElement>('.name-btn');
+      if (btn) {
+        btn.classList.remove('empty');
+        btn.querySelector('.nm')!.textContent = name;
+        btn.setAttribute('aria-label', `Your name: ${name}. Change it`);
+      }
+      this.closeNameDialog();
+      then?.();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(); } });
+    ok.addEventListener('click', done);
+    d.querySelector('[data-cancel]')!.addEventListener('click', () => this.closeNameDialog());
+    input.focus();
+    input.select();
+  }
+
+  private closeNameDialog() {
+    if (this.nameDialog.hidden) return;
+    this.nameDialog.hidden = true;
+    this.nameDialog.innerHTML = '';
+    this.join.querySelector<HTMLElement>('.name-btn')?.focus({ preventScroll: true });
   }
 
   /** End-of-match card: winner, final score and each player's stats. */
@@ -742,38 +941,27 @@ export class Hud {
     const pct = (i: number) => (stats.shots[i] ? `${Math.round((100 * stats.hits[i]) / stats.shots[i])}%` : '–');
     const col = (i: number) => `style="--c:${hex(PLAYER_COLORS[i])}"`;
     const eight = r.state.eight;
-    const rows: [string, (i: number) => string, boolean?][] = eight ? [
-      ['Balls sunk', (i) => String(eight.potted[i] ?? 0), true],
-      ['Shots', (i) => String(stats.shots[i])],
-      ['Fouls', (i) => String(eight.fouls[i] ?? 0)],
+    const num = (label: string, f: (i: number) => number, main = false): Bars => ({ label, v: f, text: (i) => String(f(i)), main });
+    const rows: Bars[] = eight ? [
+      num('Balls sunk', (i) => eight.potted[i] ?? 0, true),
+      num('Shots', (i) => stats.shots[i]),
+      num('Fouls', (i) => eight.fouls[i] ?? 0),
     ] : [
-      ...(pool ? [['Balls sunk', (i: number) => `${r.state.pool!.sunk[i]} / ${r.state.pool!.owned[i]}`], ['Kills', (i: number) => String(stats.kills[i])]] as [string, (i: number) => string][] : []),
-      ['Accuracy', pct, true],
-      ['Shots landed', (i) => `${stats.hits[i]} / ${stats.shots[i]}`],
-      ['Railgun hits', (i) => String(stats.charged[i])],
-      ['Longest hit', (i) => (stats.hits[i] ? `${stats.longest[i].toFixed(1)} m` : '–')],
+      ...(pool ? [{ label: 'Balls sunk', v: (i: number) => r.state.pool!.sunk[i], text: (i: number) => `${r.state.pool!.sunk[i]} / ${r.state.pool!.owned[i]}` }, num('Kills', (i) => stats.kills[i])] : []),
+      { label: 'Accuracy', v: (i) => (stats.shots[i] ? stats.hits[i] / stats.shots[i] : 0), text: pct },
+      { label: 'Shots landed', v: (i) => stats.hits[i], text: (i) => `${stats.hits[i]} / ${stats.shots[i]}` },
+      num('Railgun hits', (i) => stats.charged[i]),
+      { label: 'Longest hit', v: (i) => (stats.hits[i] ? stats.longest[i] : 0), text: (i) => (stats.hits[i] ? `${stats.longest[i].toFixed(1)} m` : '–') },
     ];
-    let table: string;
-    if (n === 2 && !teams) {
-      const row = ([label, f, main]: (typeof rows)[number]) =>
-        `<tr class="${main ? 'main' : ''}"><td ${col(0)}>${f(0)}</td><th>${label}</th><td ${col(1)}>${f(1)}</td></tr>`;
-      table = `<table>
-        <tr class="who"><td ${col(0)}>${escapeHtml(r.names[0])}</td><th></th><td ${col(1)}>${escapeHtml(r.names[1])}</td></tr>
-        ${rows.map(row).join('')}</table>`;
-    } else {
-      // Free-for-all: one column per player, best first.
-      // Teams: grouped by team, the winners first.
-      const side = (i: number) => sideOf(r.state, i);
-      const order = [...score.keys()].sort((a, b) => (teams ? (side(a) === side(winner) ? 0 : 1) - (side(b) === side(winner) ? 0 : 1) || side(a) - side(b) : 0)
-        || score[b] - score[a] || stats.kills[b] - stats.kills[a]);
-      let ffaRows: (typeof rows) = eight ? rows : blitz
-        ? [[pool ? 'Points' : 'Kills', (i) => String(score[i]), true], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)]
-        : [['Rounds won', (i) => String(score[i]), true], ['Eliminations', (i) => String(stats.kills[i])], ...rows.slice(0, 1).map(([l, f]) => [l, f] as (typeof rows)[number]), ...rows.slice(1)];
-      if (teams) ffaRows = [['Team', (i) => escapeHtml(TEAM_NAMES[side(i)] ?? ''), false], ...(teams && !blitz ? ffaRows.slice(1) : ffaRows)];
-      table = `<table class="ffa">
-        <tr class="who"><th></th>${order.map((i) => `<td ${col(i)}>${escapeHtml(r.names[i])}</td>`).join('')}</tr>
-        ${ffaRows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><th>${label}</th>${order.map((i) => `<td ${col(i)}>${f(i)}</td>`).join('')}</tr>`).join('')}</table>`;
-    }
+    // Free-for-all: best first. Teams: grouped by team, the winners first.
+    const side = (i: number) => sideOf(r.state, i);
+    const duel = n === 2 && !teams;
+    const order = duel ? [0, 1] : [...score.keys()].sort((a, b) => (teams ? (side(a) === side(winner) ? 0 : 1) - (side(b) === side(winner) ? 0 : 1) || side(a) - side(b) : 0)
+      || score[b] - score[a] || stats.kills[b] - stats.kills[a]);
+    const charts: Bars[] = duel || eight ? rows : blitz
+      ? [num(pool ? 'Points' : 'Kills', (i) => score[i], true), ...rows]
+      : [num('Rounds won', (i) => score[i], true), num('Eliminations', (i) => stats.kills[i]), ...rows];
+    const table = barCharts(charts, order, (i) => `${escapeHtml(r.names[i])}${teams ? ` <small>${escapeHtml(TEAM_NAMES[side(i)] ?? '')}</small>` : ''}`);
     // The body scrolls on a short screen (a phone on its side); the buttons stay pinned below it.
     this.results.innerHTML = `<div class="card${n > 2 ? ' wide' : ''}${n > 4 ? ' six' : ''}"><div class="card-body">
       ${r.photos[winner] && !teams ? `<div class="winner-photo" ${col(winner)}>${avatar(r.photos[winner], r.names[winner], 'winner')}</div>` : ''}
@@ -793,7 +981,7 @@ export class Hud {
   private placeExtra(extra = true) {
     // The stats table scrolls sideways on its own when it's wider than the card (six players on a phone): the card
     // never grows past the screen, so nothing ends up out of reach to the left (yusef 2026-12-03).
-    this.results.querySelectorAll<HTMLElement>('.card-body > table').forEach((t) => {
+    this.results.querySelectorAll<HTMLElement>('.card-body > table, .card-body > .stat-bars').forEach((t) => {
       const wrap = document.createElement('div');
       wrap.className = 'stats-scroll';
       t.replaceWith(wrap);
@@ -840,16 +1028,15 @@ export class Hud {
     const winner = sr.winners[sr.winners.length - 1] ?? 0;
     const name = (i: number) => escapeHtml(r.names[i] ?? '');
     const head = teams ? `${teamLabel(side(winner))} WINS` : `${escapeHtml((r.names[winner] ?? '').toUpperCase())} ${(r.names[winner] ?? '').toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}`;
-    const s = st.stats;
-    const pct = (i: number) => (s.shots[i] ? `${Math.round((100 * s.hits[i]) / s.shots[i])}%` : '–');
     const pips = (i: number) => `<span class="pips">${Array.from({ length: need }, (_, k) => `<i class="${k < sr.wins[i] ? 'on' : ''}"></i>`).join('')}</span>`;
     const order = seriesOrder(sr, n);
     if (teams) order.sort((a, b) => sr.wins[b] - sr.wins[a] || side(a) - side(b) || st.score[b] - st.score[a] || a - b);
-    const rows = order.map((i) => `<tr ${col(i)}><td class="who">${name(i)}${teams ? ` <small>${escapeHtml(TEAM_NAMES[side(i)] ?? '')}</small>` : ''}</td><td>${pips(i)}</td><td>${st.score[i]}</td><td>${s.deaths[i]}</td><td>${pct(i)}</td></tr>`).join('');
+    // Just each player's kills this game (yusef 2026-12-13: the bar graphs are for the end of the series only).
+    const rows = order.map((i) => `<tr ${col(i)}><td class="who">${name(i)}${teams ? ` <small>${escapeHtml(TEAM_NAMES[side(i)] ?? '')}</small>` : ''}</td><td>${pips(i)}</td><td class="k">${st.score[i]}</td></tr>`).join('');
     const race = n === 2 && !teams ? `<div class="final"><span ${col(0)}>${sr.wins[0]}</span><i>–</i><span ${col(1)}>${sr.wins[1]}</span></div>` : '';
     return `<p class="eyebrow">GAME ${g + 1} · ${escapeHtml(mapName(sr.maps[g]).toUpperCase())} · FIRST TO ${need}</p>
       <h1 ${col(winner)}>${head} GAME ${g + 1}</h1>${race}
-      <table class="vote-stats"><tr><th></th><th>Games</th><th>Kills</th><th>Deaths</th><th>Acc.</th></tr>${rows}</table>`;
+      <table class="vote-stats"><tr><th></th><th>Games</th><th>Kills</th></tr>${rows}</table>`;
   }
 
   private voteCard(r: { names: string[]; state: GameState; me?: number; on: (id: string) => void }, sr: SeriesState) {
@@ -978,35 +1165,26 @@ export class Hud {
       return `<li class="${cls}" ${w !== undefined ? col(w) : ''} title="${escapeHtml(mapName(m))}${w !== undefined ? ` · ${who(w)}` : ''}"><span class="n">${k + 1}</span><span class="m">${escapeHtml(mapName(m))}</span>${w !== undefined ? `<span class="w">${who(w)}</span>` : ''}</li>`;
     }).join('')}</ol>`;
     const pct = (i: number) => (t.shots[i] ? `${Math.round((100 * t.hits[i]) / t.shots[i])}%` : '–');
-    type Row = [string, (i: number) => string, boolean?];
     const pips = (i: number) => `<span class="pips">${Array.from({ length: need }, (_, k) => `<i class="${k < sr.wins[i] ? 'on' : ''}"></i>`).join('')}</span>`;
-    const teamRow: Row[] = teams ? [['Team', (i) => escapeHtml(TEAM_NAMES[side(i)] ?? '')]] : [];
-    const rows: Row[] = done ? [
-      ...teamRow,
-      ['Games won', (i) => String(sr.wins[i]), true],
-      ['Kills', (i) => String(t.kills[i])],
-      ['Deaths', (i) => String(t.deaths[i])],
-      ['Accuracy', pct],
-      ['Shots landed', (i) => `${t.hits[i]} / ${t.shots[i]}`],
-      ['Power-ups collected', (i) => String(t.pickups[i])],
-      ['Longest hit', (i) => (t.hits[i] ? `${t.longest[i].toFixed(1)} m` : '–')],
+    // The totals as horizontal bar graphs (yusef 2026-12-12): one chart per stat, a bar per player in their colour,
+    // scaled to the best value, the number at the end. Players keep the same order in every chart.
+    const bars: Bars[] = done ? [
+      // A duel has the big "3 – 2" above: no games-won chart there.
+      ...(n === 2 && !teams ? [] : [{ label: 'Games won', v: (i: number) => sr.wins[i], text: (i: number) => String(sr.wins[i]), max: need, main: true }]),
+      { label: 'Kills', v: (i) => t.kills[i], text: (i) => String(t.kills[i]) },
+      { label: 'Deaths', v: (i) => t.deaths[i], text: (i) => String(t.deaths[i]) },
+      { label: 'Accuracy', v: (i) => (t.shots[i] ? t.hits[i] / t.shots[i] : 0), text: pct },
+      { label: 'Shots landed', v: (i) => t.hits[i], text: (i) => `${t.hits[i]} / ${t.shots[i]}` },
+      { label: 'Power-ups collected', v: (i) => t.pickups[i], text: (i) => String(t.pickups[i]) },
+      { label: 'Longest hit', v: (i) => (t.hits[i] ? t.longest[i] : 0), text: (i) => (t.hits[i] ? `${t.longest[i].toFixed(1)} m` : '–') },
     ] : [
       // Between games only the standings (yusef: stats are for the end of the Blitz).
-      ...teamRow,
-      [`Games won · first to ${need}`, (i) => `${sr.wins[i]} ${pips(i)}`, true],
-      ...(teams ? [['Kills this game', (i: number) => String(score[i])] as Row] : []),
+      { label: `Games won · first to ${need}`, v: (i) => sr.wins[i], text: (i) => String(sr.wins[i]), max: need, main: true },
+      ...(teams ? [{ label: 'Kills this game', v: (i: number) => score[i], text: (i: number) => String(score[i]) }] : []),
     ];
-    let table: string;
-    if (n === 2 && !done && !teams) table = `<div class="race"><span ${col(0)}>${pips(0)}</span><b>FIRST TO ${need}</b><span ${col(1)}>${pips(1)}</span></div>`; // the big score above, and the race to 3
-    else if (n === 2 && !teams) {
-      table = `<table>
-        <tr class="who"><td ${col(0)}>${name(0)}</td><th></th><td ${col(1)}>${name(1)}</td></tr>
-        ${rows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><td ${col(0)}>${f(0)}</td><th>${label}</th><td ${col(1)}>${f(1)}</td></tr>`).join('')}</table>`;
-    } else {
-      table = `<table class="ffa">
-        <tr class="who"><th></th>${order.map((i) => `<td ${col(i)}>${name(i)}</td>`).join('')}</tr>
-        ${rows.map(([label, f, main]) => `<tr class="${main ? 'main' : ''}"><th>${label}</th>${order.map((i) => `<td ${col(i)}>${f(i)}</td>`).join('')}</tr>`).join('')}</table>`;
-    }
+    const table = n === 2 && !done && !teams
+      ? `<div class="race"><span ${col(0)}>${pips(0)}</span><b>FIRST TO ${need}</b><span ${col(1)}>${pips(1)}</span></div>` // the big score above, and the race to 3
+      : barCharts(bars, order, (i) => `${name(i)}${teams ? ` <small>${escapeHtml(TEAM_NAMES[side(i)] ?? '')}</small>` : ''}`);
     let actions: string;
     if (done) {
       actions = `<div class="actions"><button data-id="again" class="primary">Play again</button><button data-id="leave">Leave</button></div>`;
@@ -1165,6 +1343,8 @@ export class Hud {
     this.waitNote.style.opacity = '0';
     for (const s of this.streaks) s.clear();
     this.lastKills = [];
+    for (const m of this.markers) m.el.remove();
+    this.markers = [];
     for (const k of this.killPops) k.classList.remove('go');
     this.feedEl.replaceChildren();
     this.youRing.classList.remove('go');
@@ -1300,7 +1480,8 @@ export class Hud {
       s.set(tier, HOT_TAG_COLORS[tier] ?? '#fff');
       s.update();
     });
-    this.updateKillPops(state, n); // after the streak tags, so a kill that levels you up puts the +1 above the new tag
+    this.updateKillPops(state, n);
+    this.updateMarkers(toScreen); // after the streak tags, so a kill that levels you up puts the +1 above the new tag
     this.updateYou(state, toScreen, me);
     this.updateHeld(me !== null ? state.players[me] : undefined);
   }
@@ -1312,7 +1493,7 @@ export class Hud {
    */
   private updateKillPops(state: GameState, n: number) {
     const mode = settings.killPop;
-    const on = mode !== 'off' && !state.eight && (state.sandbox ? mode === 'all' : !!state.blitz && state.rules.mode === 'blitz');
+    const on = mode !== 'off' && settings.killPopStyle !== 'off' && !state.eight && (state.sandbox ? mode === 'all' : !!state.blitz && state.rules.mode === 'blitz');
     for (let i = 0; i < n; i++) {
       const k = state.stats.kills[i] ?? 0, before = this.lastKills[i];
       this.lastKills[i] = k;
@@ -1322,7 +1503,10 @@ export class Hud {
       const up = kp.classList.contains('go') ? Number(kp.dataset.n) || 0 : 0;
       kp.dataset.n = String(up + k - before);
       kp.classList.toggle('again', up > 0);
-      kp.textContent = `+${kp.dataset.n}`;
+      const look = reduced() ? 'plus' : settings.killPopStyle;
+      kp.dataset.look = look;
+      kp.classList.toggle('side', look !== 'plus');
+      kp.innerHTML = killPopHtml(look, Number(kp.dataset.n), up);
       kp.classList.toggle('calm', settings.reduceMotion === 'on');
       kp.classList.toggle('above-tag', this.tags[i].classList.contains('hot-tag') || this.pops[i].classList.contains('go'));
       kp.classList.remove('go');
@@ -1330,6 +1514,32 @@ export class Hud {
       kp.classList.add('go');
     }
     this.lastKills.length = n;
+  }
+
+  /**
+   * A hit or kill confirm where the target was, for the shooter (F2 'Kill hitmarker', yusef 2026-12-13: "some sort
+   * of confirmed hit marker execution animation. See titanfall 2 and cod"). A hit shows the plain white X; the
+   * kill turns it into the look's kill confirm (a hit and a kill in the same shot become one kill marker).
+   */
+  hitMarker(x: number, z: number, victim: number, kill: boolean) {
+    const look = settings.killMarker;
+    if (look === 'off') return;
+    const now = performance.now();
+    const last = this.markers.find((m) => m.victim === victim && now - m.born < 150);
+    if (last) { if (!kill || last.kill) return; last.el.remove(); this.markers.splice(this.markers.indexOf(last), 1); }
+    const el = document.createElement('div');
+    el.className = `hm hm-${kill ? look : 'hit'}${reduced() ? ' calm' : ''}`;
+    el.innerHTML = hitMarkerHtml(kill ? look : 'hit');
+    el.addEventListener('animationend', (e) => { if (e.target === el) { el.remove(); this.markers = this.markers.filter((m) => m.el !== el); } });
+    this.root.appendChild(el);
+    this.markers.push({ el, x, z, victim, kill, born: now });
+  }
+
+  private updateMarkers(toScreen: (x: number, y: number, z: number) => { x: number; y: number }) {
+    for (const m of this.markers) {
+      const p = toScreen(m.x, 1.15, m.z); // chest height, where the shot landed
+      m.el.style.left = `${p.x}px`; m.el.style.top = `${p.y}px`;
+    }
   }
 
   /**
@@ -1454,6 +1664,25 @@ function mapTile(id: string, cls = '') {
     : `<img class="map-tile ${cls}" src="${mapThumb(id)}" alt="" loading="lazy" draggable="false" onerror="this.style.visibility='hidden'" />`;
 }
 
+/** One stat on the results card as a horizontal bar graph: v sizes the bar, text is the number shown at its end. */
+interface Bars { label: string; v: (i: number) => number; text: (i: number) => string; max?: number; main?: boolean }
+/**
+ * The results card's stats as horizontal bar graphs (yusef 2026-12-12: "a bar graph instead of individual numbers to
+ * show comparison easier"): a small chart per stat, a bar per player in their colour, scaled to the best value
+ * (or to max, e.g. the wins needed), the number at the end of the bar. The players are in the same order in every chart.
+ */
+function barCharts(charts: Bars[], order: number[], label: (i: number) => string): string {
+  return `<div class="stat-bars${order.length > 4 ? ' many' : ''}">${charts.map((c) => {
+    const vals = order.map((i) => Math.max(0, c.v(i) || 0));
+    const top = c.max ?? Math.max(...vals);
+    return `<section class="sb${c.main ? ' main' : ''}"><h3>${c.label}</h3>${order.map((i, k) => {
+      const w = top > 0 ? Math.min(100, (100 * vals[k]) / top) : 0;
+      return `<div class="sb-row" style="--c:${hex(PLAYER_COLORS[i])}"><span class="sb-who">${label(i)}</span>`
+        + `<span class="sb-track"><i style="width:${w > 0 ? Math.max(w, 3).toFixed(1) : 0}%"></i></span><b>${c.text(i)}</b></div>`;
+    }).join('')}</section>`;
+  }).join('')}</div>`;
+}
+
 /** Blitz standings: most games won, then most kills, then fewest deaths. */
 export function seriesOrder(sr: SeriesState, n: number): number[] {
   const t = sr.totals;
@@ -1530,4 +1759,97 @@ function teamScoreLine(state: GameState, per: number[], label: string, shared = 
   const all = sides(state);
   const value = (t: number) => (shared ? per[state.players.find((p) => sideOf(state, p.id) === t)?.id ?? 0] ?? 0 : sideTotal(state, t, per));
   return `<div class="final">${all.map((t) => `<span style="--c:${teamHex(t)}">${value(t)}</span>`).join('<i>–</i>')}</div><p class="final-label">${escapeHtml(label)}</p>`;
+}
+
+/** Reduce motion (the setting or the system's): kill pops fall back to the plain +1 with a calm fade. */
+const reduced = () => {
+  if (settings.reduceMotion === 'on') return true;
+  try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+};
+
+/**
+ * The kill confirm over a player's head, per F2 'Kill pop look' (yusef 2026-12-12: "+1 is lacking... a sniper
+ * reticle top right of the player... like popular shooters"). All are styled in style.css (.kill-pop[data-look]):
+ * lock (no number): the ring draws itself, ticks slam in, it beats twice and spins away; snap (no number): a scope
+ * ring collapses onto the head with ghost rings, the crosshair snaps square, a hard blink. Both show a pip per kill
+ * in the stack. plus: the old slammed +1. reticle: the logo's reticle spins in and locks on beside the head, ticks pulling in,
+ * then the +N stamps next to it. hitmarker: a big red X hitmarker cracks out with the +N. ring: a badge whose
+ * ring lights a segment per kill in the stack (like a shooter's kill banner), the count in the middle.
+ */
+function killPopHtml(look: string, n: number, before: number): string {
+  if (look === 'reticle') {
+    return `<svg class="kp-ret" viewBox="-32 -32 64 64" aria-hidden="true"><circle class="kp-c" r="17"/><g class="kp-ticks"><path d="M0 -29V-11M0 11V29M-29 0H-11M11 0H29"/></g><circle class="kp-dot" r="3.6"/></svg><b>+${n}</b>`;
+  }
+  const pips = () => `<span class="kp-pips">${Array.from({ length: Math.min(n, 9) }, (_, k) => `<i${k >= before ? ' class="fresh"' : ''}></i>`).join('')}</span>`;
+  // 2026-12-13 yusef: "not good... new colors, new animations. Try 5 new iterations." Five new directions:
+  if (look === 'skull') {
+    // Skull (CoD/Apex style): a white skull with a gold glow drops in and bites down, eyes flare gold; x2, x3 on a stack.
+    return `<span class="kp-mark"><svg class="kp-skull" viewBox="-32 -32 64 64" aria-hidden="true"><g class="kp-sk"><path class="kp-head" d="M0 -22C-13 -22-20-13-20-3C-20 5-16 9-12 11V15H12V11C16 9 20 5 20-3C20-13 13-22 0-22Z"/>`
+      + `<ellipse class="kp-eye" cx="-8" cy="-2" rx="5" ry="5.6"/><ellipse class="kp-eye" cx="8" cy="-2" rx="5" ry="5.6"/><path class="kp-nose" d="M0 5L-3 10H3Z"/></g>`
+      + `<path class="kp-jaw" d="M-11 13H11V20C11 22 9 23 7 23H-7C-9 23-11 22-11 20ZM-5 13V23M0 13V23M5 13V23"/></svg></span>${n > 1 ? `<b class="kp-x">x${n}</b>` : ''}`;
+  }
+  if (look === 'shatter') {
+    // Shatter: shards in the killer's colour burst out round a four-point star; a pip per kill in the stack.
+    const shards = Array.from({ length: 8 }, (_, k) => `<path class="kp-shard" style="--a:${k * 45 + 22}deg" d="M-4.6 -6L4.6 -6L0 -19Z"/>`).join('');
+    return `<span class="kp-mark"><svg class="kp-shatter" viewBox="-32 -32 64 64" aria-hidden="true">${shards}<path class="kp-star" d="M0 -13L3 -3L13 0L3 3L0 13L-3 3L-13 0L-3 -3Z"/></svg>${pips()}</span>`;
+  }
+  if (look === 'medal') {
+    // Medal (Halo style): an electric blue hexagon flips in edge-on, a shine sweeps across it, the count inside.
+    const id = `kpm${Math.random().toString(36).slice(2, 8)}`;
+    return `<span class="kp-mark"><svg class="kp-medal" viewBox="-32 -32 64 64" aria-hidden="true"><defs><clipPath id="${id}"><path d="M0 -21L18 -10.5V10.5L0 21L-18 10.5V-10.5Z"/></clipPath></defs>`
+      + `<path class="kp-hex" d="M0 -21L18 -10.5V10.5L0 21L-18 10.5V-10.5Z"/><path class="kp-hex2" d="M0 -15L13 -7.5V7.5L0 15L-13 7.5V-7.5Z"/>`
+      + `<g clip-path="url(#${id})"><rect class="kp-shine" x="-6" y="-30" width="8" height="60" transform="rotate(25)"/></g></svg><b class="kp-mn">${n}</b></span>`;
+  }
+  if (look === 'glitch') {
+    // Glitch: +N tears in with cyan and magenta copies splitting off it, sliced and jittering, then locks clean.
+    return `<b class="kp-gl" data-t="+${n}">+${n}</b>`;
+  }
+  if (look === 'chevrons') {
+    // Chevrons: a gold chevron rockets up into a stack, one per kill in a row (rank-up style).
+    return `<span class="kp-chevs">${Array.from({ length: Math.min(n, 5) }, (_, k) => `<svg class="kp-chev${k >= before ? ' fresh' : ''}" viewBox="-14 -9 28 18" aria-hidden="true"><path d="M-12 7L0 -3L12 7V1L0 -9L-12 1Z"/></svg>`).join('')}</span>`;
+  }
+  if (look === 'lock') {
+    return `<span class="kp-mark"><svg class="kp-lock" viewBox="-32 -32 64 64" aria-hidden="true"><circle class="kp-draw" r="16" pathLength="100" transform="rotate(-90)"/>`
+      + `<path class="kp-tk n" d="M0 -29V-11"/><path class="kp-tk s" d="M0 11V29"/><path class="kp-tk e" d="M11 0H29"/><path class="kp-tk w" d="M-29 0H-11"/><circle class="kp-dot" r="3.4"/></svg>${pips()}</span>`;
+  }
+  if (look === 'snap') {
+    return `<span class="kp-mark"><svg class="kp-snap" viewBox="-32 -32 64 64" aria-hidden="true"><circle class="kp-g" r="16"/><circle class="kp-g b" r="16"/><circle class="kp-c" r="16"/>`
+      + `<path class="kp-x" d="M-28 0H-7M7 0H28M0 -28V-7M0 7V28"/><circle class="kp-dot" r="3"/></svg>${pips()}</span>`;
+  }
+  if (look === 'hitmarker') {
+    return `<svg class="kp-x" viewBox="-32 -32 64 64" aria-hidden="true"><path class="kp-xo" d="M-24 -24L-9 -9M24 -24L9 -9M-24 24L-9 9M24 24L9 9"/><path class="kp-xi" d="M-24 -24L-9 -9M24 -24L9 -9M-24 24L-9 9M24 24L9 9"/></svg><b>+${n}</b>`;
+  }
+  if (look === 'ring') {
+    const SEGS = 5, r = 21, c = 2 * Math.PI * r, gap = 4, len = c / SEGS - gap;
+    const segs = Array.from({ length: SEGS }, (_, k) => {
+      const lit = k < n, fresh = lit && k >= Math.min(before, SEGS) ? ' fresh' : '';
+      return `<circle class="kp-seg${lit ? ' on' : ''}${fresh}" r="${r}" stroke-dasharray="${len.toFixed(2)} ${(c - len).toFixed(2)}" stroke-dashoffset="${(-(k * c) / SEGS - gap / 2).toFixed(2)}"/>`;
+    }).join('');
+    return `<svg class="kp-ring" viewBox="-32 -32 64 64" aria-hidden="true"><circle class="kp-bg" r="16"/><g transform="rotate(-90)">${segs}</g></svg><b>${n}</b>`;
+  }
+  return `+${n}`;
+}
+
+/** Four slashes round the middle, the classic hitmarker X (CoD 4 on). */
+const X_PATH = 'M-22 -22L-8 -8M22 -22L8 -8M-22 22L-8 8M22 22L8 8';
+
+/**
+ * Hit and kill confirm markers (F2 'Kill hitmarker'), styled in style.css (.hm-*):
+ * hit: a small white X that ticks out and fades (any hit that doesn't kill).
+ * cod: the kill X is red and bigger, punches in, the slashes kick outward, and a thin white X echo flies off it.
+ * titan: brackets snap in round the target like a lock, then a red X stamps inside and a red ring pulses out.
+ * execute (default): a red X slams down from big with two long slash streaks crossing through the target and a
+ * jolt, then fades (yusef 2026-12-13: it doesn't need to fall apart).
+ */
+function hitMarkerHtml(look: string): string {
+  const x = (cls: string) => `<path class="${cls}" d="${X_PATH}"/>`;
+  const svg = (inner: string) => `<svg viewBox="-40 -40 80 80" aria-hidden="true">${inner}</svg>`;
+  if (look === 'hit') return svg(x('hx'));
+  if (look === 'cod') return svg(`<g class="echo">${x('hx')}</g><g class="main">${x('ho')}${x('hr')}</g>`);
+  if (look === 'titan') {
+    return svg(`<path class="br" d="M-30 -18V-30H-18M30 -18V-30H18M-30 18V30H-18M30 18V30H18"/><circle class="ring" r="14"/><g class="main">${x('ho')}${x('hr')}</g>`);
+  }
+  // execute
+  const parts = ['M-22 -22L-8 -8', 'M22 -22L8 -8', 'M-22 22L-8 8', 'M22 22L8 8'].map((d, k) => `<g class="pc p${k}"><path class="ho" d="${d}"/><path class="hr" d="${d}"/></g>`).join('');
+  return svg(`<path class="slash a" d="M-38 -14L38 14"/><path class="slash b" d="M-38 14L38 -14"/>${parts}`);
 }

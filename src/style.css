@@ -170,6 +170,184 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
   62% { opacity: 1; transform: translateX(-50%) translateY(-8px) scale(1); }
   100% { opacity: 0; transform: translateX(-50%) translateY(-34px) scale(0.9); }
 }
+/* Kill pop looks (yusef 2026-12-12: "+1 is lacking... sniper reticle top right of the player"), F2 'Kill pop look'.
+   Reticle / Hitmarker / Ring sit beside the head, top right; the whole thing holds then drifts up and fades. */
+.kill-pop.side { left: calc(50% + calc(18px * var(--hs))); bottom: calc(100% - calc(10px * var(--hs)));
+  transform: none; display: none; align-items: center; gap: calc(1px * var(--hs)); font-size: calc(31px * var(--hs)); } /* smaller (yusef 2026-12-12: "a bit too large"; was 46 px + 64 px marks) */
+.kill-pop.side.above-tag { bottom: calc(100% + calc(26px * var(--hs))); }
+.kill-pop.side.go { display: flex; animation: kill-pop-hold 1.15s linear forwards; }
+.kill-pop.side::before { left: calc(21px * var(--hs)); }
+.kill-pop[data-look] svg { width: calc(42px * var(--hs)); height: calc(42px * var(--hs)); overflow: visible; flex: none;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) drop-shadow(0 2px 3px rgba(0,0,0,0.7)); }
+.kill-pop[data-look] b { display: block; font-weight: inherit; }
+.touchscreen .kill-pop.side { font-size: 24px; }
+.touchscreen .kill-pop[data-look] svg { width: 32px; height: 32px; }
+@keyframes kill-pop-hold { 0% { opacity: 1; transform: translateY(0); } 72% { opacity: 1; transform: translateY(0); } 100% { opacity: 0; transform: translateY(-16px); } }
+/* The number stamps in beside the mark once it has landed. */
+.kill-pop[data-look] b { animation: kp-num 0.32s cubic-bezier(.2,1.4,.4,1) 0.16s both; transform-origin: left center; }
+@keyframes kp-num { 0% { opacity: 0; transform: translateX(-14px) scale(2.2); } 45% { opacity: 1; transform: translateX(2px) scale(0.86); } 100% { opacity: 1; transform: none; } }
+
+/* Reticle: spins in big, overshoots, locks (ticks pull in, the dot pops). Red, like the logo's reticle. */
+.kp-ret .kp-c { fill: none; stroke: #ff2a2a; stroke-width: 3.6; }
+.kp-ret .kp-ticks path { fill: none; stroke: #ff2a2a; stroke-width: 3.6; stroke-linecap: square; }
+.kp-ret .kp-dot { fill: #ff2a2a; }
+.kp-ret { animation: kp-ret-in 0.34s cubic-bezier(.2,.9,.3,1) both; }
+.kp-ret .kp-ticks { transform-box: fill-box; transform-origin: center; animation: kp-ticks 0.26s cubic-bezier(.3,1.6,.5,1) 0.12s both; }
+.kp-ret .kp-dot { transform-box: fill-box; transform-origin: center; animation: kp-dot 0.24s ease-out 0.22s both; }
+@keyframes kp-ret-in { 0% { opacity: 0; transform: scale(2.4) rotate(-140deg); } 55% { opacity: 1; transform: scale(0.86) rotate(10deg); } 78% { transform: scale(1.07) rotate(-3deg); } 100% { opacity: 1; transform: none; } }
+@keyframes kp-ticks { 0% { transform: scale(1.6); } 100% { transform: scale(1); } }
+@keyframes kp-dot { 0% { transform: scale(0); } 55% { transform: scale(2.1); fill: #fff; } 100% { transform: scale(1); } }
+
+/* Hitmarker: four slashes crack outward from the middle and settle, red with a white core. */
+.kp-x path { fill: none; stroke-linecap: square; }
+.kp-x .kp-xo { stroke: #ff2a2a; stroke-width: 7; }
+.kp-x .kp-xi { stroke: #fff; stroke-width: 2.4; }
+.kp-x { animation: kp-x-in 0.36s cubic-bezier(.2,1,.3,1) both; }
+@keyframes kp-x-in { 0% { opacity: 0; transform: scale(0.35); } 30% { opacity: 1; transform: scale(1.35); } 55% { transform: scale(0.92) rotate(4deg); } 100% { opacity: 1; transform: none; } }
+
+/* Ring: a black badge, one red segment per kill in the stack; the new one flashes in white and settles red. */
+.kp-ring .kp-bg { fill: rgba(10,10,11,0.85); }
+.kp-ring .kp-seg { fill: none; stroke: rgba(255,255,255,0.22); stroke-width: 5; }
+.kp-ring .kp-seg.on { stroke: #ff2a2a; }
+.kp-ring .kp-seg.fresh { animation: kp-seg 0.4s ease-out 0.08s both; }
+.kp-ring { animation: kp-ring-in 0.3s cubic-bezier(.2,1.5,.4,1) both; }
+.kill-pop[data-look='ring'] { gap: 0; }
+.kill-pop[data-look='ring'] b { position: absolute; left: 0; width: calc(42px * var(--hs)); text-align: center; font-size: 0.82em; animation-name: kp-ring-num; transform-origin: center; }
+.touchscreen .kill-pop[data-look='ring'] b { width: 32px; }
+@keyframes kp-ring-in { 0% { opacity: 0; transform: scale(1.9); } 60% { opacity: 1; transform: scale(0.92); } 100% { opacity: 1; transform: none; } }
+@keyframes kp-seg { 0% { stroke: #fff; stroke-width: 9; } 100% { stroke: #ff2a2a; stroke-width: 5; } }
+@keyframes kp-ring-num { 0% { opacity: 0; transform: scale(2.4); } 50% { opacity: 1; transform: scale(0.85); } 100% { opacity: 1; transform: none; } }
+/* No-number looks (yusef 2026-12-12: "more animated... may not need the +1"): the reticle alone carries the kill,
+   a pip per kill in the stack under it (newest pops). */
+.kill-pop.side .kp-mark { position: relative; display: block; flex: none; line-height: 0; }
+.kp-pips { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); display: flex; gap: calc(3px * var(--hs)); margin-top: calc(1px * var(--hs)); }
+.kp-pips i { width: calc(6px * var(--hs)); height: calc(6px * var(--hs)); background: #ff2a2a; transform: rotate(45deg); box-shadow: 0 0 0 calc(1.5px * var(--hs)) #000; }
+.kp-pips i.fresh { animation: kp-pip 0.35s cubic-bezier(.2,1.6,.4,1) 0.28s both; }
+@keyframes kp-pip { 0% { transform: rotate(45deg) scale(0); background: #fff; } 60% { transform: rotate(45deg) scale(1.8); background: #fff; } 100% { transform: rotate(45deg) scale(1); } }
+.kp-lock *, .kp-snap * { fill: none; stroke: #ff2a2a; stroke-linecap: square; }
+.kp-lock .kp-dot, .kp-snap .kp-dot { fill: #ff2a2a; stroke: none; transform-box: fill-box; transform-origin: center; animation: kp-dot 0.24s ease-out 0.24s both; }
+
+/* Lock: the ring draws itself round, the four ticks slam in from outside, the dot pops; it beats twice like a
+   heartbeat, then spins a quarter turn and shrinks away. */
+.kp-lock { animation: kp-lock 1.15s linear both; }
+.kp-lock .kp-draw { stroke-width: 3.4; stroke-dasharray: 100; animation: kp-draw 0.24s cubic-bezier(.4,0,.2,1) both; }
+.kp-lock .kp-tk { stroke-width: 3.4; animation: kp-tk 0.2s cubic-bezier(.2,1.5,.4,1) 0.1s both; }
+.kp-lock .kp-tk.n { --tx: 0px; --ty: -14px; } .kp-lock .kp-tk.s { --tx: 0px; --ty: 14px; } .kp-lock .kp-tk.e { --tx: 14px; --ty: 0px; } .kp-lock .kp-tk.w { --tx: -14px; --ty: 0px; }
+@keyframes kp-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes kp-tk { from { opacity: 0; transform: translate(var(--tx), var(--ty)); } to { opacity: 1; transform: none; } }
+@keyframes kp-lock {
+  0% { transform: scale(1.5) rotate(-90deg); } 20% { transform: scale(1) rotate(0deg); }
+  30% { transform: scale(1.22); } 36% { transform: scale(1); } 44% { transform: scale(1.14); } 50% { transform: scale(1); }
+  74% { transform: scale(1) rotate(0deg); } 100% { transform: scale(0.45) rotate(90deg); }
+}
+
+/* Snap: a wide scope ring collapses onto the head with two ghost rings trailing it (like a scope focusing),
+   the crosshair snaps from 45 degrees square, then a hard red/white blink on the lock. */
+.kp-snap { animation: kp-snap-beat 1.15s steps(1, end) both; }
+.kp-snap .kp-c { stroke-width: 3.2; transform-box: fill-box; transform-origin: center; animation: kp-collapse 0.26s cubic-bezier(.5,0,.3,1.4) both; }
+.kp-snap .kp-g { stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; animation: kp-ghost 0.34s ease-out both; }
+.kp-snap .kp-g.b { animation-delay: 0.05s; }
+.kp-snap .kp-x { stroke-width: 2.6; transform-box: view-box; transform-origin: center; animation: kp-cross 0.22s cubic-bezier(.3,1.6,.5,1) 0.16s both; }
+@keyframes kp-collapse { 0% { transform: scale(3.2); opacity: 0.2; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes kp-ghost { 0% { transform: scale(3.6); opacity: 0.7; } 100% { transform: scale(1.1); opacity: 0; } }
+@keyframes kp-cross { 0% { transform: rotate(45deg) scale(1.6); opacity: 0; } 100% { transform: none; opacity: 1; } }
+@keyframes kp-snap-beat { 0%, 26% { filter: none; } 27%, 32% { filter: brightness(2.2) saturate(0.2); } 33%, 38% { filter: none; } 39%, 44% { filter: brightness(2.2) saturate(0.2); } 45%, 100% { filter: none; } }
+/* 2026-12-13 set (yusef: "new colors, new animations"). The burst ring takes each look's colour. */
+.kill-pop[data-look='skull']::before, .kill-pop[data-look='chevrons']::before { border-color: #ffd23f; }
+.kill-pop[data-look='medal']::before { border-color: #2fc8ff; }
+.kill-pop[data-look='glitch']::before { border-color: #ff2bd6; }
+.kill-pop.side b.kp-x { font-size: 0.75em; color: #ffd23f; animation: kp-num 0.3s cubic-bezier(.2,1.4,.4,1) 0.18s both; }
+/* Skull: white, gold glow, drops in, jaw bites shut, eyes flare gold. */
+.kp-skull { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) drop-shadow(0 0 5px #ffd23f) drop-shadow(0 2px 3px rgba(0,0,0,0.7)) !important;
+  animation: kp-skull-in 0.42s cubic-bezier(.2,1.3,.4,1) both; transform-origin: 50% 60%; }
+.kp-skull .kp-head { fill: #fff; }
+.kp-skull .kp-eye, .kp-skull .kp-nose { fill: #0a0a0b; animation: kp-eyes 0.5s ease-out 0.2s both; }
+.kp-skull .kp-jaw { fill: #fff; stroke: #0a0a0b; stroke-width: 1.6; transform-box: view-box; transform-origin: 0 13px; animation: kp-bite 0.36s cubic-bezier(.3,1.6,.5,1) 0.12s both; }
+@keyframes kp-skull-in { 0% { opacity: 0; transform: translateY(-22px) scale(1.7) rotate(18deg); } 55% { opacity: 1; transform: translateY(2px) scale(0.9) rotate(-6deg); } 75% { transform: scale(1.06) rotate(3deg); } 100% { opacity: 1; transform: none; } }
+@keyframes kp-bite { 0% { transform: translateY(7px); } 50% { transform: translateY(-1px); } 70% { transform: translateY(3px); } 100% { transform: none; } }
+@keyframes kp-eyes { 0% { fill: #0a0a0b; } 25% { fill: #ffd23f; } 100% { fill: #0a0a0b; } }
+
+/* Shatter: shards in the killer's colour (--c) fly out and hang in a ring, a white star twists in the middle. */
+.kp-shatter { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 4px var(--c)) !important; }
+.kp-shatter .kp-shard { fill: var(--c); stroke: #000; stroke-width: 1; transform-box: view-box; transform-origin: 50% 50%; animation: kp-shard 0.5s cubic-bezier(.1,.8,.3,1) both; }
+.kp-shatter .kp-star { fill: #fff; stroke: #000; stroke-width: 1.2; transform-box: fill-box; transform-origin: center; animation: kp-star 0.45s cubic-bezier(.2,1.5,.4,1) both; }
+@keyframes kp-shard { 0% { transform: rotate(var(--a)) translateY(8px) scale(0.3); opacity: 0; } 25% { opacity: 1; } 60% { transform: rotate(calc(var(--a) + 25deg)) translateY(-9px) scale(1.15); } 100% { transform: rotate(calc(var(--a) + 30deg)) translateY(-6px) scale(1); opacity: 1; } }
+@keyframes kp-star { 0% { transform: scale(0) rotate(-90deg); } 60% { transform: scale(1.5) rotate(20deg); } 100% { transform: scale(1) rotate(45deg); } }
+.kill-pop[data-look='shatter'] .kp-pips i { background: var(--c); }
+
+/* Medal: electric blue hexagon flips in edge-on, a white shine sweeps over it, the count pops inside. */
+.kp-medal { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 6px #2fc8ff) drop-shadow(0 2px 3px rgba(0,0,0,0.7)) !important; animation: kp-flip 0.5s cubic-bezier(.2,1.2,.4,1) both; }
+.kp-medal .kp-hex { fill: #071a2c; stroke: #2fc8ff; stroke-width: 3; }
+.kp-medal .kp-hex2 { fill: none; stroke: #9be8ff; stroke-width: 1.2; opacity: 0.8; }
+.kp-medal .kp-shine { fill: #fff; opacity: 0.85; animation: kp-shine 0.45s ease-in-out 0.38s both; }
+.kill-pop[data-look='medal'] .kp-mn { position: absolute; left: 0; top: 50%; width: 100%; transform: translateY(-50%); text-align: center; font-size: 0.72em; line-height: 1; color: #fff;
+  text-shadow: 0 0 6px #2fc8ff, 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000; animation: kp-mn 0.3s cubic-bezier(.2,1.6,.4,1) 0.3s both; }
+@keyframes kp-flip { 0% { opacity: 0; transform: perspective(160px) rotateY(-260deg) scale(0.6); } 70% { opacity: 1; transform: perspective(160px) rotateY(15deg) scale(1.1); } 100% { opacity: 1; transform: perspective(160px) rotateY(0) scale(1); } }
+@keyframes kp-shine { 0% { transform: rotate(25deg) translateX(-34px); } 100% { transform: rotate(25deg) translateX(34px); } }
+@keyframes kp-mn { 0% { opacity: 0; transform: translateY(-50%) scale(2.4); } 100% { opacity: 1; transform: translateY(-50%) scale(1); } }
+
+/* Glitch: cyan and magenta copies split off the +N, sliced, jittering in hard steps, then it locks clean. */
+.kill-pop[data-look='glitch'] .kp-gl { position: relative; display: block; color: #fff; font-size: 1.15em; animation: kp-gl-in 0.5s steps(1, end) both; }
+.kp-gl::before, .kp-gl::after { content: attr(data-t); position: absolute; left: 0; top: 0; text-shadow: none; mix-blend-mode: screen; }
+.kp-gl::before { color: #00f0ff; animation: kp-gl-c 0.7s steps(1, end) both; }
+.kp-gl::after { color: #ff2bd6; animation: kp-gl-m 0.7s steps(1, end) both; }
+@keyframes kp-gl-in { 0% { opacity: 0; } 8% { opacity: 1; transform: translateX(-6px) skewX(-20deg); } 16% { transform: translateX(5px) skewX(12deg); } 24% { transform: translateX(-2px); } 32%, 100% { opacity: 1; transform: none; } }
+@keyframes kp-gl-c { 0% { transform: translate(-7px, -2px); clip-path: inset(0 0 55% 0); } 15% { transform: translate(5px, 1px); clip-path: inset(40% 0 20% 0); } 30% { transform: translate(-4px, 0); clip-path: inset(10% 0 60% 0); } 45% { transform: translate(-2px, 0); clip-path: inset(0); opacity: 0.9; } 70% { transform: translate(-1px, 0); opacity: 0.6; } 100% { transform: none; opacity: 0; } }
+@keyframes kp-gl-m { 0% { transform: translate(7px, 2px); clip-path: inset(50% 0 0 0); } 15% { transform: translate(-5px, -1px); clip-path: inset(15% 0 50% 0); } 30% { transform: translate(4px, 0); clip-path: inset(60% 0 5% 0); } 45% { transform: translate(2px, 0); clip-path: inset(0); opacity: 0.9; } 70% { transform: translate(1px, 0); opacity: 0.6; } 100% { transform: none; opacity: 0; } }
+
+/* Chevrons: gold, one per kill in a row, the newest rockets up into the stack with a streak under it. */
+.kill-pop[data-look='chevrons'] .kp-chevs { display: flex; flex-direction: column-reverse; align-items: center; gap: 0; }
+.kill-pop[data-look='chevrons'] svg.kp-chev { width: calc(30px * var(--hs)); height: calc(19px * var(--hs)); margin-top: calc(-5px * var(--hs));
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) drop-shadow(0 0 4px #ffd23f) !important; }
+.touchscreen .kill-pop[data-look='chevrons'] svg.kp-chev { width: 22px; height: 14px; margin-top: -4px; }
+.kp-chev path { fill: #ffd23f; }
+.kp-chev.fresh { animation: kp-chev 0.4s cubic-bezier(.2,1.3,.4,1) both; }
+.kp-chev:not(.fresh) { animation: kp-chev-bump 0.25s ease-out both; }
+@keyframes kp-chev { 0% { opacity: 0; transform: translateY(34px) scaleY(2.2) scaleX(0.6); } 50% { opacity: 1; transform: translateY(-5px) scale(1.15); } 100% { opacity: 1; transform: none; } }
+@keyframes kp-chev-bump { 0% { transform: translateY(6px); } 100% { transform: none; } }
+/* Hit / kill confirms at the target, for the shooter (yusef 2026-12-13: Titanfall 2 / CoD hitmarkers), F2 'Kill hitmarker'. */
+.hm { position: absolute; left: 0; top: 0; width: calc(58px * var(--hs)); height: calc(58px * var(--hs)); margin: calc(-29px * var(--hs)) 0 0 calc(-29px * var(--hs)); pointer-events: none; z-index: 3; }
+.touchscreen .hm { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+.hm svg { width: 100%; height: 100%; overflow: visible; }
+.hm path, .hm circle { fill: none; stroke-linecap: butt; }
+.hm .ho { stroke: #000; stroke-width: 8.5; }
+.hm .hr { stroke: #ff2a2a; stroke-width: 4.5; }
+.hm .hx { stroke: #fff; stroke-width: 3.5; filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1px #000); }
+.hm * { transform-box: view-box; transform-origin: 50% 50%; }
+/* A plain hit: a small white X ticks out and is gone in a quarter second. */
+.hm-hit { animation: hm-fade 0.28s linear both; }
+.hm-hit svg { animation: hm-tick 0.28s ease-out both; }
+@keyframes hm-tick { 0% { transform: scale(0.55); } 30% { transform: scale(0.8); } 100% { transform: scale(0.75); } }
+@keyframes hm-fade { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
+/* CoD: a big red X punches in, the slashes kick outward, a white echo flies off it. */
+.hm-cod { animation: hm-hold 0.75s linear both; }
+.hm-cod .main { animation: hm-cod 0.3s cubic-bezier(.2,1.6,.4,1) both; }
+.hm-cod .echo { animation: hm-echo 0.35s ease-out both; }
+@keyframes hm-cod { 0% { transform: scale(0.5); } 45% { transform: scale(1.3); } 100% { transform: scale(1.1); } }
+@keyframes hm-echo { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(2.1); opacity: 0; } }
+@keyframes hm-hold { 0%, 65% { opacity: 1; } 100% { opacity: 0; } }
+/* Titanfall: brackets snap in round the target, the X stamps red inside, a red ring pulses out. */
+.hm-titan { animation: hm-hold 0.8s linear both; }
+.hm-titan .br { stroke: #fff; stroke-width: 3; filter: drop-shadow(0 0 1.5px #000); animation: hm-br 0.16s cubic-bezier(.3,1.4,.5,1) both; }
+.hm-titan .main { animation: hm-stamp 0.22s cubic-bezier(.2,1.5,.4,1) 0.1s both; }
+.hm-titan .ring { stroke: #ff2a2a; stroke-width: 2.5; animation: hm-ring 0.4s ease-out 0.14s both; }
+@keyframes hm-br { 0% { transform: scale(1.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes hm-stamp { 0% { transform: scale(1.8); opacity: 0; } 60% { transform: scale(0.9); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes hm-ring { 0% { transform: scale(0.5); opacity: 1; } 100% { transform: scale(2.6); opacity: 0; } }
+/* Execute: a red X slams down from big, two slash streaks cut across the target, a jolt, then the slashes break off. */
+.hm-execute { animation: hm-hold 0.85s linear both; }
+.hm-execute svg { animation: hm-jolt 0.3s steps(1, end) 0.1s both; }
+.hm-execute .pc { animation: hm-slam 0.16s cubic-bezier(.5,0,.6,1.4) both; } /* no break-apart (yusef 2026-12-13) */
+.hm-execute .p0 { --bx: -16px; --by: -16px; --br: -40deg; } .hm-execute .p1 { --bx: 16px; --by: -16px; --br: 40deg; }
+.hm-execute .p2 { --bx: -16px; --by: 16px; --br: 40deg; } .hm-execute .p3 { --bx: 16px; --by: 16px; --br: -40deg; }
+.hm-execute .slash { stroke: #fff; stroke-width: 2; stroke-dasharray: 90; filter: drop-shadow(0 0 2px #ff2a2a) drop-shadow(0 0 1px #000); animation: hm-slash 0.32s ease-out 0.06s both; }
+.hm-execute .slash.b { animation-delay: 0.12s; }
+@keyframes hm-slam { 0% { transform: scale(2.6); opacity: 0; } 70% { transform: scale(0.88); opacity: 1; } 100% { transform: scale(1.12); opacity: 1; } }
+@keyframes hm-break { 0% { transform: scale(1.12); opacity: 1; } 100% { transform: translate(var(--bx), var(--by)) rotate(var(--br)) scale(0.9); opacity: 0; } }
+@keyframes hm-slash { 0% { stroke-dashoffset: 90; opacity: 1; } 60% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: -90; opacity: 0; } }
+@keyframes hm-jolt { 0% { transform: translate(3px, -2px); } 25% { transform: translate(-3px, 2px); } 50% { transform: translate(2px, 1px); } 75%, 100% { transform: none; } }
+.hm.calm, .hm.calm * { animation-duration: 0.01s !important; animation-delay: 0s !important; }
+.hm.calm { animation: hm-hold 0.8s linear both !important; }
 @keyframes kill-ring { 0% { opacity: 1; transform: scale(0.4); } 100% { opacity: 0; transform: scale(3.2); border-width: 1px; } }
 @media (prefers-reduced-motion: reduce) { .kill-pop.go, .kill-pop.again.go { animation-name: kill-pop-calm; } .kill-pop.go::before { animation: none; } }
 .kill-pop.calm.go, .kill-pop.calm.again.go { animation-name: kill-pop-calm; }
@@ -718,12 +896,30 @@ body:has(.map-picker:not([hidden])) .vol-widget { display: none !important; }
 .map-tile { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
 .map-tile.random { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 56px; line-height: 1; color: var(--red);
   background: repeating-linear-gradient(135deg, #17191e 0 10px, #121418 10px 20px); }
+/* Play vs bots setup (2026-12-13): two rows of big choices that scroll sideways when they don't fit, then Start. */
+.bot-setup .sheet { width: min(560px, 100%); }
+.bs-body { display: flex; flex-direction: column; gap: 14px; padding: 14px 18px 18px; overflow-y: auto; overscroll-behavior: contain; }
+.bs-label { margin: 0 0 6px; font-size: 18px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet); }
+.bs-strip { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding: 3px; margin: -3px;
+  scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.25) transparent; -webkit-overflow-scrolling: touch; }
+.map-picker .bs-strip button { flex: 1 0 auto; min-width: 72px; min-height: 56px; margin: 0; padding: 0 18px; border-radius: 10px; font-size: 28px; line-height: 1;
+  scroll-snap-align: start; border-width: 2px; background: rgba(255,255,255,0.04); }
+.map-picker .bs-strip button:hover, .map-picker .bs-strip button:focus-visible { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.45); }
+.map-picker .bs-strip button[aria-checked="true"] { border-color: var(--red); background: var(--red); color: #fff; box-shadow: 0 0 14px rgba(232,32,42,0.35); }
+.bs-note { margin: 0; font-size: 16px; color: var(--quiet); }
+.map-picker .bs-go { width: 100%; min-height: 56px; margin: 0; border-radius: 10px; font-size: 30px; letter-spacing: 0.08em; text-transform: uppercase;
+  background: var(--red); border-color: var(--red); color: #fff; }
+.map-picker .bs-go:hover { background: var(--red-hi); }
 @media (max-height: 500px), (max-width: 560px) {
   .map-picker { padding: 6px; }
   .map-picker-head { padding: 6px 8px 6px 12px; }
   .map-picker-head .title { font-size: 20px; }
   .map-picker-head .note { font-size: 13px; }
   .map-picker-x { width: 34px; height: 34px; }
+  .bs-body { gap: 8px; padding: 8px 12px 12px; }
+  .bs-label { font-size: 15px; margin-bottom: 4px; }
+  .map-picker .bs-strip button { min-height: 46px; font-size: 24px; }
+  .map-picker .bs-go { min-height: 48px; font-size: 26px; }
   .map-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; padding: 8px; }
   .map-grid button span { font-size: 15px; letter-spacing: 0; }
   .map-tile.random { font-size: 36px; }
@@ -775,7 +971,9 @@ body:has(.map-picker:not([hidden])) .vol-widget { display: none !important; }
 .join .profile .me { position: relative; flex: none; }
 .join .profile .avatar.big { width: 56px; height: 56px; }
 .join .profile .unphoto { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; margin: 0; padding: 0; border-radius: 50%;
-  font-size: 11px; line-height: 1; background: #2a2e37; border: 1px solid rgba(255,255,255,0.25); }
+  font-size: 11px; line-height: 1; background: #111; border: 1px solid rgba(255,255,255,0.35); color: #fff;
+  display: grid; place-items: center; box-sizing: border-box; }
+.join .profile .unphoto:hover { background: var(--red); border-color: var(--red); }
 /* The color button: a dot (plus a label and caret in the room lineup). */
 .join button.color-btn { display: inline-flex; align-items: center; gap: 7px; width: auto; margin: 8px 0 0; padding: 6px 10px 6px 7px;
   border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: 0.02em; color: var(--ink);
@@ -1388,7 +1586,10 @@ body.attract:not(.playing) .attract-bg { display: block; }
   .join button.color-btn.dot { width: 44px; height: 44px; }
   .join .profile .avatar.big { width: 44px; height: 44px; }
   .join .profile .photo-hint { min-height: 44px; display: inline-flex; flex-direction: column; justify-content: center; }
-  .join .profile .unphoto, .join .slot .x, .join .slot .team-chip, .join .lineup .color-btn { position: relative; }
+  /* The photo's remove x stays a small badge pinned to the photo's corner (it's absolutely positioned, so no
+     position: relative and no 44 px min-height here, or it drops below the photo as a tall pill). */
+  .join .profile .unphoto { min-height: 0; }
+  .join .slot .x, .join .slot .team-chip, .join .lineup .color-btn { position: relative; }
   .join .profile .unphoto::after, .join .slot .x::after, .join .slot button.team-chip::after { content: ''; position: absolute; inset: -12px; }
   .join .slot .x { min-height: 32px; min-width: 32px; }
   .join .addbot { min-height: 44px; }
@@ -1730,3 +1931,327 @@ body.vote-up .hud > .score { visibility: hidden; } /* the vote card has the seri
 @media (min-height: 1900px) and (min-width: 2600px) {
   body:not(.touchscreen) :is(.lobby-wrap > *, .pause > *, .results > *, .settings-scrim > *, .tutorial .tut-card) { zoom: 1.9; }
 }
+
+/* Results stats as horizontal bar graphs (yusef 2026-12-12): a chart per stat, a bar per player in their colour,
+   scaled to the best value, the number at the end. */
+.results .stat-bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 22px; margin-top: 8px; text-align: left; }
+.results .stat-bars .sb { display: grid; grid-template-columns: fit-content(96px) minmax(40px, 1fr) auto; column-gap: 8px; row-gap: 4px; align-items: center; align-content: start; min-width: 0; }
+.results .stat-bars .sb.main { grid-column: 1 / -1; grid-template-columns: fit-content(140px) minmax(40px, 1fr) auto; }
+.results .stat-bars h3 { grid-column: 1 / -1; margin: 0 0 1px; font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--quiet); }
+.results .stat-bars .sb-row { display: contents; }
+.results .sb-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 700; color: var(--c); }
+.results .sb-who small { color: var(--quiet); font-weight: 400; }
+.results .sb-track { display: block; height: 10px; border-radius: 2px; background: rgba(255,255,255,0.07); overflow: hidden; }
+.results .sb-track i { display: block; height: 100%; border-radius: 2px; background: var(--c); transform-origin: left; animation: sb-grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.results .stat-bars b { min-width: 2.2em; text-align: right; font-size: 14px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.results .stat-bars .sb.main .sb-who { font-size: 14px; }
+.results .stat-bars .sb.main .sb-track { height: 12px; }
+.results .stat-bars .sb.main b { font-size: 17px; }
+/* Five or six players: the final card gets wider so the charts sit three across instead of running long. */
+@media (min-height: 521px) and (min-width: 980px) { .results .card.series.six.final-card { width: min(940px, 100%); } .results .card.six .stat-bars .sb.main { grid-column: auto; } }
+@keyframes sb-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .results .sb-track i { animation: none; } }
+.results .stats-scroll:has(> .stat-bars) { overflow: visible; }
+@media (max-height: 520px) {
+  .results .stat-bars { gap: 8px 16px; margin-top: 2px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+  .results .stat-bars .sb { row-gap: 2px; }
+  .results .stat-bars h3 { font-size: 10px; }
+  .results .sb-who { font-size: 12px; }
+  .results .sb-track { height: 8px; }
+  .results .stat-bars b { font-size: 13px; }
+  .results .stat-bars .sb.main .sb-track { height: 10px; }
+  .results .stat-bars .sb.main b { font-size: 15px; }
+  .results .stat-bars .sb.main .sb-who { font-size: 12px; }
+}
+/* Between games: just each player's kills (yusef 2026-12-13). */
+.results .vote-stats th:last-child, .results .vote-stats td.k { text-align: right; }
+.results .vote-stats td.k { font-size: 18px; font-weight: 700; color: var(--c); }
+
+/* ---------------------------------------------------------------- front screen "Tiles" (yusef picked mockup B, 2026-12-13)
+   The menu fills the screen over the gameplay clip: logo and your character on one side, with your photo, name and look
+   under it; big slanted tiles with map art on the other (Create match tall and red, Play vs bots, Firing Range, and a
+   Join with code strip with the code box in it); Tutorial / Controls / Settings as small chips. The tile the controller
+   (or mouse) is on gets the white outline; with nothing picked, Create match wears it. The invite screen keeps the card. */
+.lobby-wrap.tiles-menu { overflow: hidden; }
+.lobby-wrap.tiles-menu > .controls { display: none; }
+.lobby-wrap.tiles-menu.show-controls > .controls { display: block; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20;
+  width: min(460px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto; margin: 0 !important;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.6); background: rgba(14, 16, 21, 0.98); animation: none; }
+.lobby-wrap.tiles-menu.show-controls > .controls kbd { white-space: normal; display: inline-block; }
+.lobby-wrap.tiles-menu.show-controls::before { content: ''; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 19; }
+.lobby-wrap.tiles-menu.show-controls .controls .sheet-close { display: block; position: absolute; top: 8px; right: 8px; width: 40px; height: 40px;
+  border-radius: 50%; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: var(--ink); font: inherit; cursor: pointer; }
+.lobby-wrap.tiles-menu.show-controls .controls .controls-head { padding-right: 44px; }
+.lobby-wrap.tiles-menu.show-controls .controls .controls-head button[data-id='controls'] { display: inline-block; }
+
+.join.front.tiles { position: fixed; inset: 0; width: auto; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: none;
+  text-align: left; display: grid; gap: 10px 28px; min-height: 0;
+  padding: calc(env(safe-area-inset-top) + 22px) calc(env(safe-area-inset-right) + 28px) calc(env(safe-area-inset-bottom) + 22px) calc(env(safe-area-inset-left) + 28px);
+  grid-template-columns: minmax(300px, 38%) 1fr; grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: 'logo links' 'tag tiles' 'hero tiles' 'me tiles'; }
+/* Darker where the tiles are, so labels read over any clip. */
+.join.front.tiles::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(100deg, rgba(0,0,0,0.2), rgba(0,0,0,0.45) 45%, rgba(0,0,0,0.78)); }
+.lobby-wrap.intro-hold > .join.tiles::before { opacity: 0; }
+.join.tiles h1 { grid-area: logo; align-self: start; }
+.join.tiles h1 .sf-logo-wrap { max-width: 380px; margin: 0; }
+.join.tiles .tag { grid-area: tag; margin: 0; font-size: 15px; color: rgba(255,255,255,0.7); }
+.join.tiles .stage.hero { grid-area: hero; position: relative; min-height: 0; width: auto; border: 0; background: none; border-radius: 0; margin: 0 -10%; }
+.join.tiles .stage.hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.join.tiles .me-card { grid-area: me; display: flex; align-items: center; gap: 14px; position: relative; z-index: 2; min-width: 0; }
+.join.tiles .me { position: relative; flex: none; }
+.join.tiles .me .avatar.big { width: 64px; height: 64px; box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(0,0,0,0.6); }
+.join.tiles .me .unphoto { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; font-size: 11px; background: #000; border: 1px solid rgba(255,255,255,0.3); }
+.join.tiles .who { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+/* Your name is plain text with a pencil after it; a tap opens the name dialog. */
+.join.tiles button.name-btn { display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; width: auto; height: auto; min-height: 0; padding: 0 0 2px; margin: 0;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; box-shadow: none;
+  font: inherit; font-size: 36px; line-height: 1; color: #fff; text-shadow: 0 3px 0 #000; cursor: pointer; }
+.join.tiles button.name-btn .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.join.tiles button.name-btn:hover { border-bottom-color: rgba(255,255,255,0.25); background: none; }
+.join.tiles button.name-btn:hover .px.edit { color: #fff; }
+.join.tiles button.name-btn.empty .nm { color: rgba(255,255,255,0.55); }
+.join.tiles button.name-btn.empty .px.edit { color: var(--red); }
+.join.tiles .stage.hero, .join.tiles .me-card { cursor: pointer; }
+.join.tiles .px { display: block; width: calc(var(--w) * var(--px, 2px)); height: calc(var(--h) * var(--px, 2px)); fill: currentColor; flex: none; }
+.join.tiles .px.edit { --px: 2px; color: rgba(255,255,255,0.45); }
+.join.tiles .name-error { margin: 0; font-size: 13px; }
+.join.tiles button.color-btn.look { margin: 0; height: 36px; padding: 4px 14px 4px 10px; border-radius: 2px; transform: skewX(-10deg); background: rgba(10,10,12,0.82);
+  border: 0; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14); font-size: 18px; }
+.join.tiles button.color-btn.look > * { transform: skewX(10deg); }
+.join.tiles button.color-btn.look:hover { background: rgba(30,30,34,0.9); }
+
+.join.tiles .tiles { grid-area: tiles; align-self: center; justify-self: end; width: min(100%, 860px); height: min(100%, 660px); min-height: 0;
+  display: grid; gap: 14px; grid-template-columns: 1.3fr 1fr; grid-template-rows: 1fr 1fr minmax(64px, 0.36fr);
+  transform: skewX(-8deg); padding: 0 calc(0.07 * min(100%, 660px)); }
+.join.tiles .t { position: relative; display: block; width: auto; height: auto; min-height: 0; margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: 3px;
+  background: #0d0d10; color: #fff; text-align: left; font-weight: 400; box-shadow: 0 6px 0 rgba(0,0,0,0.5); outline: 4px solid transparent; outline-offset: 4px;
+  transition: outline-color 0.12s, transform 0.12s; cursor: pointer; }
+.join.tiles .t-art { position: absolute; inset: 0; transform: skewX(8deg) scale(1.3); background: #111 center / cover no-repeat; transition: transform 0.35s cubic-bezier(.2,.8,.2,1); }
+.join.tiles .t-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.88), rgba(0,0,0,0.1) 70%); }
+.join.tiles .t-create { grid-row: 1 / 3; background: var(--red); }
+.join.tiles .t-create .t-art { background-image: url('./assets/menu/tile-create.jpg'); }
+.join.tiles .t-create .t-art::after { background: linear-gradient(to top, rgba(232,32,42,1) 8%, rgba(232,32,42,0.6) 55%, rgba(232,32,42,0.3)); }
+.join.tiles .t-bots .t-art { background-image: url('./assets/menu/tile-bots.jpg'); }
+.join.tiles .t-range .t-art { background-image: url('./assets/menu/tile-range.jpg'); }
+.join.tiles .t-lbl { position: absolute; left: 22px; right: 18px; bottom: 14px; z-index: 2; transform: skewX(8deg); transform-origin: left bottom;
+  font-size: 40px; line-height: 0.85; text-shadow: 0 3px 0 #000; }
+.join.tiles .t-create .t-lbl { font-size: 72px; }
+.join.tiles .t-lbl small { display: block; margin-top: 8px; font-size: 0.36em; line-height: 1; color: rgba(255,255,255,0.8); text-shadow: none; }
+.join.tiles .t-ic { position: absolute; right: 16px; top: 14px; z-index: 2; transform: skewX(8deg); }
+.join.tiles .t-ic .px { --px: 3px; }
+.join.tiles .t-ic .ret-ic { display: block; width: 30px; height: 30px; fill: var(--red); }
+.join.tiles .t:hover .t-art, .join.tiles .t:focus-visible .t-art { transform: skewX(8deg) scale(1.38); }
+.join.tiles .t:active { transform: scale(0.98); }
+/* The white "selected" outline: on Create match until another tile is pointed at or picked with the pad. */
+.join.tiles .t-create, .join.tiles .t:hover, .join.tiles .t:focus-visible, body.pad-nav .join.tiles .t:focus,
+body.pad-nav .join.tiles .t-join:focus-within { outline-color: #fff; outline-offset: 4px; }
+.join.tiles .tiles:has(> .t:not(.t-create):hover, > .t:not(.t-create):focus-visible, > .t-join:focus-within) .t-create:not(:hover):not(:focus-visible) { outline-color: transparent; }
+body.pad-nav .join.tiles .t-create:not(:focus) { outline-color: transparent; }
+body.pad-nav .join.tiles .t-join :focus { outline-offset: 2px; }
+.join.tiles .t-join { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; padding: 0 18px 0 24px; cursor: default; }
+.join.tiles .t-join .t-lbl { position: static; display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; font-size: 34px; white-space: nowrap; cursor: pointer; }
+.join.tiles .t-join .t-lbl .px { --px: 3px; }
+.join.tiles .t-join input.code { transform: skewX(8deg); width: 9.5em; height: 46px; min-height: 0; padding: 0 12px; margin: 0; border: 0; border-radius: 2px;
+  background: #1c1c21; box-shadow: inset 0 -3px 0 rgba(255,255,255,0.35); color: #fff; font: inherit; font-size: 22px; letter-spacing: 0.12em; text-transform: uppercase; }
+.join.tiles .t-join input.code:focus { box-shadow: inset 0 -3px 0 var(--red); outline: none; }
+.join.tiles .t-join button[data-id='joincode'] { transform: skewX(8deg); width: auto; height: 46px; min-height: 0; margin: 0; padding: 0 18px; border-radius: 2px; font-size: 22px; font-weight: 400; }
+
+.join.tiles .links { grid-area: links; justify-self: end; align-self: start; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px;
+  margin-right: 170px; /* room for the volume control, which moves up here on this screen */ }
+.join.tiles button.chip { display: inline-flex; align-items: center; gap: 8px; width: auto; height: 40px; min-height: 0; margin: 0; padding: 0 14px; border: 0; border-radius: 2px;
+  transform: skewX(-10deg); background: rgba(10,10,12,0.82); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14); color: rgba(255,255,255,0.88); font-size: 19px; font-weight: 400; }
+.join.tiles button.chip > * { transform: skewX(10deg); }
+.join.tiles button.chip:hover { background: rgba(34,34,40,0.92); color: #fff; }
+.join.tiles button.chip.dev { color: rgba(255,255,255,0.6); font-size: 15px; }
+.join.tiles > .hint.warn { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 14px); transform: translateX(-50%); margin: 0; z-index: 3;
+  padding: 8px 14px; background: rgba(0,0,0,0.85); border-radius: 4px; font-size: 16px; }
+/* The volume control sits top right on this screen (its usual bottom-left corner holds your name). */
+body:has(.lobby-wrap.tiles-menu[style*='flex']) .vol-widget { left: auto; bottom: auto; right: calc(env(safe-area-inset-right) + 24px); top: calc(env(safe-area-inset-top) + 22px);
+  height: 40px; padding: 0 10px; border-radius: 2px; background: rgba(10,10,12,0.82); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14); border: 0; }
+
+/* Desktop, big windows: bigger still. */
+@media (min-width: 1700px) and (min-height: 950px) {
+  .join.tiles h1 .sf-logo-wrap { max-width: 460px; }
+  .join.tiles .tiles { width: min(100%, 1000px); height: min(100%, 760px); }
+  .join.tiles .t-create .t-lbl { font-size: 88px; }
+}
+/* Phone on its side: logo over the character on the left, tiles on the right, chips along the top. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.front.tiles { gap: 8px 18px; grid-template-columns: minmax(210px, 32%) 1fr; grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'logo links' 'hero tiles' 'me tiles';
+    padding: calc(env(safe-area-inset-top) + 12px) max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 12px) max(16px, env(safe-area-inset-left)); }
+  .join.tiles .tag { display: none; }
+  .join.tiles h1 .sf-logo-wrap { max-width: 190px; }
+  .join.tiles .me .avatar.big { width: 44px; height: 44px; }
+  .join.tiles button.name-btn { font-size: 26px; }
+  .join.tiles button.color-btn.look { height: 32px; font-size: 16px; }
+  .join.tiles .who { gap: 4px; }
+  .join.tiles .tiles { width: 100%; height: 100%; gap: 9px; grid-template-rows: 1fr 1fr 50px; padding: 0 18px; }
+  .join.tiles .t-lbl { font-size: 26px; left: 16px; bottom: 10px; }
+  .join.tiles .t-create .t-lbl { font-size: 42px; }
+  .join.tiles .t-ic .px { --px: 2px; } .join.tiles .t-ic .ret-ic { width: 22px; height: 22px; } .join.tiles .t-ic { right: 12px; top: 10px; }
+  .join.tiles .t-join { padding: 0 10px 0 16px; gap: 8px; }
+  .join.tiles .t-join .t-lbl { font-size: 22px; gap: 8px; } .join.tiles .t-join .t-lbl .px { --px: 2px; }
+  .join.tiles .t-join input.code { width: 8.5em; height: 34px; font-size: 16px; }
+  .join.tiles .t-join button[data-id='joincode'] { height: 34px; font-size: 17px; padding: 0 12px; }
+  .join.tiles .links { gap: 6px; margin-right: 56px; }
+  .join.tiles button.chip { height: 34px; padding: 0 10px; font-size: 16px; }
+  .join.tiles button.chip span { display: none; }
+  .join.tiles button.chip.dev span, .join.tiles button.chip.dev { display: none; }
+  body:has(.lobby-wrap.tiles-menu[style*='flex']) .vol-widget { top: calc(env(safe-area-inset-top) + 12px); right: max(16px, env(safe-area-inset-right)); height: 34px; padding: 0 2px; }
+}
+/* Portrait phone: logo, name and look top left with the character beside them; tiles below; chips along the bottom. */
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.front.tiles { gap: 10px 8px; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'logo hero' 'tag hero' 'me hero' 'tiles tiles' 'links links';
+    padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 16px); }
+  .join.tiles h1 { margin-top: 6px; }
+  .join.tiles h1 .sf-logo-wrap { max-width: 210px; }
+  .join.tiles .tag { font-size: 13px; }
+  .join.tiles .stage.hero { margin: 0 -16px 0 -40px; }
+  .join.tiles .me-card { flex-direction: column; align-items: flex-start; gap: 8px; align-self: start; margin-top: 8px; }
+  .join.tiles button.name-btn { font-size: 30px; }
+  .join.tiles .tiles { width: 100%; height: clamp(250px, 40vh, 380px); justify-self: stretch; gap: 10px; padding: 0 22px;
+    grid-template-columns: 1fr 1fr; grid-template-rows: 1.35fr 1fr 58px; }
+  .join.tiles .t-create { grid-row: 1; grid-column: 1 / 3; }
+  .join.tiles .t-lbl { font-size: 26px; left: 14px; bottom: 10px; }
+  .join.tiles .t-create .t-lbl { font-size: 46px; left: 18px; }
+  .join.tiles .t-ic .px { --px: 2px; } .join.tiles .t-ic .ret-ic { width: 22px; height: 22px; } .join.tiles .t-ic { right: 12px; top: 10px; }
+  .join.tiles .t-join { padding: 0 10px 0 14px; gap: 8px; }
+  .join.tiles .t-join .t-lbl { font-size: 21px; gap: 8px; } .join.tiles .t-join .t-lbl .px { --px: 2px; }
+  .join.tiles .t-join input.code { width: 6.4em; height: 36px; font-size: 14px; letter-spacing: 0.06em; padding: 0 8px; }
+  .join.tiles .t-join button[data-id='joincode'] { height: 36px; font-size: 17px; padding: 0 10px; }
+  .join.tiles .links { justify-self: stretch; justify-content: space-between; margin: 4px 0 0; gap: 6px; flex-wrap: nowrap; }
+  .join.tiles button.chip { height: 40px; padding: 0 10px; font-size: 16px; flex: 1 1 auto; justify-content: center; }
+  .join.tiles button.chip .px { --px: 1.6px; }
+  .join.tiles button.chip.dev { display: none; }
+  body:has(.lobby-wrap.tiles-menu[style*='flex']) .vol-widget { top: calc(env(safe-area-inset-top) + 16px); right: calc(env(safe-area-inset-right) + 16px); height: 40px; padding: 0; }
+}
+/* Phones keep inputs at 16 px or more (iOS zooms in on smaller ones: line 641's rule); the name is bigger on purpose. */
+body.touchscreen .join.tiles button.name-btn { font-size: 30px !important; }
+@media (max-height: 520px) and (orientation: landscape) { body.touchscreen .join.tiles button.name-btn { font-size: 26px !important; } }
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.tiles .t-join .t-lbl { font-size: 19px; } .join.tiles .t-join .t-lbl .px { display: none; }
+  .join.tiles .t-join input.code { width: 6.2em; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.tiles .stage.hero { grid-row: 1 / 3; grid-column: 1; margin: 6px -10% 0; }
+  .join.tiles h1 { position: relative; z-index: 2; }
+}
+/* The code box gives way first when the strip is narrow (the label stays whole). */
+.join.tiles .t-join .t-lbl { flex: 0 0 auto; }
+.join.tiles .t-join input.code { flex: 1 1 auto; width: auto; min-width: 0; max-width: 9.5em; }
+/* Mid-size windows (tablets, small laptops): the chips are icons only so they stay on one row. */
+@media (orientation: landscape) and (min-height: 521px) and (max-width: 1180px) {
+  .join.tiles button.chip span { display: none; }
+  .join.tiles .t-create .t-lbl { font-size: 60px; }
+}
+
+/* ---- Tiles menu, round 2 (yusef 2026-12-13 on a wide window: "spread out a lot", the Create match text, "the bottom left
+   profile stuff is awkward"). The menu is one group of at most 1480 px in the middle of the screen; the Create match label
+   sizes to its tile and stays inside its slanted edge; your photo, name and look are one plate under your character. */
+.join.front.tiles { --tiles-max: 1480px;
+  padding-left: max(calc(env(safe-area-inset-left) + 28px), calc((100vw - var(--tiles-max)) / 2));
+  padding-right: max(calc(env(safe-area-inset-right) + 28px), calc((100vw - var(--tiles-max)) / 2)); }
+/* Upright labels in a slanted tile: pin them at their top left, so lower lines lean in, not out past the edge. */
+.join.tiles .t-lbl { transform-origin: left top; }
+.join.tiles .t-create { container-type: inline-size; }
+.join.tiles .t-create .t-lbl { font-size: clamp(30px, 13.5cqi, 72px); right: 14px; }
+.join.tiles .t-create .t-lbl small { font-size: max(16px, 0.34em); color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,0.45); }
+.join.tiles .t-create .t-art::after { background: linear-gradient(to top, #b3121b 0%, rgba(205,24,34,0.97) 22%, rgba(232,32,42,0.62) 60%, rgba(232,32,42,0.3)); }
+/* Your plate: photo, name and look in one slanted dark box, centred under the character and over its feet. */
+@media (orientation: landscape) and (min-width: 701px) {
+  .join.tiles .me-card { justify-self: center; align-self: end; margin-top: -56px; padding: 10px 22px 10px 12px; gap: 12px; max-width: 100%;
+    background: rgba(10,10,12,0.86); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.12), 0 6px 0 rgba(0,0,0,0.45); transform: skewX(-8deg); }
+  .join.tiles .me-card > * { transform: skewX(8deg); }
+  .join.tiles .me .avatar.big { width: 56px; height: 56px; }
+  .join.tiles button.name-btn { font-size: 30px; }
+  .join.tiles button.color-btn.look { transform: none; background: rgba(255,255,255,0.06); height: 32px; font-size: 17px; }
+  .join.tiles button.color-btn.look > * { transform: none; }
+}
+/* The volume control lines up with the group's right edge, not the window's. */
+@media (orientation: landscape) and (min-height: 521px) {
+  body:has(.lobby-wrap.tiles-menu[style*='flex']) .vol-widget { right: max(calc(env(safe-area-inset-right) + 24px), calc((100vw - 1480px) / 2)); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.tiles .me-card { margin-top: -30px; padding: 6px 14px 6px 8px; gap: 8px; }
+  .join.tiles .me .avatar.big { width: 40px; height: 40px; }
+  body.touchscreen .join.tiles button.name-btn { font-size: 22px !important; }
+  .join.tiles button.color-btn.look { height: 28px; font-size: 15px; }
+  .join.tiles .t-create .t-lbl { font-size: clamp(26px, 13cqi, 42px); }
+}
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.tiles .t-create .t-lbl { font-size: clamp(30px, 13cqi, 46px); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.tiles .me-card .who { flex-direction: row; align-items: center; gap: 10px; }
+  .join.tiles .me-card .who .name-error { display: none; }
+  .join.tiles .me-card .who .name-error:not(:empty) { display: block; position: absolute; left: 0; top: 100%; margin-top: 4px; }
+}
+
+/* ---- Tiles menu, round 3 (yusef's iPhone in landscape, 2026-12-13: the character's head ran into the logo and the
+   photo/name/look plate ran into Join with code). On a phone on its side the character stands under the logo, never
+   behind it, and the plate stacks name over look so it stays inside the left column. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.front.tiles { grid-template-columns: minmax(200px, 30%) 1fr; }
+  .join.tiles .stage.hero { grid-row: 2; grid-column: 1; margin: 0 -8%; }
+  .join.tiles .me-card { justify-self: center; max-width: 100%; margin-top: -26px; padding: 6px 12px 6px 8px; }
+  .join.tiles .me-card .who { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .join.tiles .me-card .px.edit { display: none; }
+  .join.tiles button.color-btn.look { min-height: 0; height: 26px; padding: 0 10px 0 8px; font-size: 14px; }
+  body.touchscreen .join.tiles button.name-btn { font-size: 20px !important; }
+  .join.tiles button.name-btn { min-height: 0; }
+}
+/* Portrait: the same plate under the character as on every other screen (stacked beside the logo, it ran into the tiles
+   on short phones such as an iPhone SE with Safari's bars). */
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.front.tiles { grid-template-columns: 1fr; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+    grid-template-areas: 'logo' 'tag' 'hero' 'me' 'tiles' 'links'; gap: 8px; }
+  .join.tiles h1 { justify-self: start; margin-right: 60px; }
+  .join.tiles .tag { margin-top: -4px; }
+  .join.tiles .stage.hero { margin: 0 -16px; }
+  .join.tiles .me-card { flex-direction: row; align-items: center; justify-self: center; align-self: end; margin-top: -34px; padding: 8px 18px 8px 10px; gap: 10px;
+    background: rgba(10,10,12,0.86); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.12), 0 6px 0 rgba(0,0,0,0.45); transform: skewX(-8deg); }
+  .join.tiles .me-card > * { transform: skewX(8deg); }
+  .join.tiles .me .avatar.big { width: 48px; height: 48px; }
+  .join.tiles .me-card .who { gap: 4px; }
+  body.touchscreen .join.tiles button.name-btn { font-size: 24px !important; }
+  .join.tiles button.name-btn { min-height: 0; }
+  .join.tiles button.color-btn.look { transform: none; background: rgba(255,255,255,0.06); min-height: 0; height: 30px; font-size: 16px; }
+  .join.tiles button.color-btn.look > * { transform: none; }
+  .join.tiles .tiles { height: clamp(220px, 38vh, 360px); }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  .join.tiles .tag { display: none; }
+  .join.tiles .tiles { height: 216px; grid-template-rows: 1.25fr 1fr 50px; }
+  .join.tiles .t-create .t-lbl { font-size: 34px; }
+}
+
+/* ---- Tiles menu, round 4 (UX review, yusef OK 2026-12-13): photo in the Locker, name dialog. */
+.color-panel .photo-row { display: flex; align-items: center; gap: 10px; margin: 0 2px 14px; }
+.color-panel .photo-row .avatar.big { width: 48px; height: 48px; flex: none; }
+.color-panel .photo-row button { width: auto; margin: 0; padding: 0 14px; height: 36px; border-radius: 999px; font: inherit; font-size: 17px; color: var(--ink);
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); cursor: pointer; }
+.color-panel .photo-row button:hover { border-color: rgba(255,255,255,0.4); }
+.name-dialog { position: fixed; inset: 0; z-index: 1003; display: flex; align-items: center; justify-content: center; padding: 12px;
+  background: rgba(0,0,0,0.66); pointer-events: auto; animation: panel-in 0.14s ease-out; }
+.name-dialog[hidden] { display: none; }
+body:has(.name-dialog:not([hidden])) .vol-widget { display: none !important; }
+.name-dialog .sheet { width: min(380px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 18px; transform: skewX(-6deg);
+  background: #101218; border: 0; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14), 0 16px 48px rgba(0,0,0,0.6); }
+.name-dialog .sheet > * { transform: skewX(6deg); }
+.name-dialog .title { margin: 0; font-size: 26px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); }
+.name-dialog input.name-field { width: 100%; margin: 0; padding: 8px 12px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.4);
+  font: inherit; font-size: 26px; color: #fff; outline: none; }
+.name-dialog input.name-field:focus { border-color: var(--red); }
+body.touchscreen .name-dialog input.name-field { font-size: 24px !important; }
+.name-dialog .name-error { margin: -4px 0 0; min-height: 1.2em; font-size: 15px; color: #ff6b6b; }
+.name-dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
+.name-dialog .row button { width: auto; margin: 0; min-width: 96px; height: 40px; padding: 0 16px; font: inherit; font-size: 19px; cursor: pointer; }
+.name-dialog .row button:disabled { opacity: 0.45; cursor: default; }
+/* A phone on its side: the dialog sits at the top, above the on-screen keyboard. */
+@media (max-height: 520px) and (orientation: landscape) { .name-dialog { align-items: flex-start; padding-top: 10px; } }
+.name-dialog .row button[data-cancel] { color: var(--ink); background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); }
+.name-dialog .row button.primary { color: #fff; background: var(--red); border: 1px solid var(--red); }

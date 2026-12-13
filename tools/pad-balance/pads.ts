@@ -1,4 +1,4 @@
-// Usage: npx vite-node tools/pad-balance/pads.ts   Env: PLAYERS (2,4,6), SEEDS (6), MAPS (range,highrise,airport,train,temple,west), INTERVAL (s), FIRST (s)
+// Usage: npx vite-node tools/pad-balance/pads.ts   Env: PLAYERS (2,4,6), SEEDS (6), MAPS (range,highrise,airport,train,temple,west), INTERVAL (s), FIRST (s), TIMERS (0/1), RESTOCK (s)
 // Headless bot Blitz games (the first 1:15 game only): how many power-ups the pads give out per game, how long
 // one waits on its pad before someone takes it, and how long the pads sit empty. For balancing the pad timer
 // (yusef 2026-12-06).
@@ -8,6 +8,8 @@ import { createGame, step } from '../../src/sim/sim';
 
 if (process.env.INTERVAL) cfg.pickupInterval = Number(process.env.INTERVAL);
 if (process.env.FIRST) cfg.pickupFirstDelay = Number(process.env.FIRST);
+if (process.env.TIMERS) cfg.padTimers = Number(process.env.TIMERS);
+if (process.env.RESTOCK) cfg.padRestock = Number(process.env.RESTOCK);
 const counts = (process.env.PLAYERS ?? '2,4,6').split(',').map(Number);
 const seeds = Number(process.env.SEEDS ?? 6);
 const maps = (process.env.MAPS ?? 'range,highrise,airport,train,temple,west').split(',');

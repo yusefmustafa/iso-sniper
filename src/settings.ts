@@ -26,12 +26,21 @@ export interface Settings {
   aimMoveSpeed: '70' | '55' | '50' | '40';
   aimSettle: '0' | '0.1' | '0.2' | '0.3';
   sprintHipfire: 'off' | 'on';
-  hipSpread: '12.9' | '10' | '8';
+  hipSpread: '18' | '15' | '12.9' | '10' | '8';
+  /** Dev: hip shots hit a narrower body than Aim shots (yusef 2026-12-12: hipfire too strong). */
+  hipHitbox: 'same' | '0.40' | '0.35';
+  /** Dev: hip shots fizzle out past this range. */
+  hipRange: 'off' | '16' | '12' | '10';
+  /** Dev: hip spread never narrower than this many meters at the nearest enemy (2026-12-13). */
+  hipFloor: 'off' | '1.5' | '2' | '2.5';
   killHitstop: '4' | '8' | '12';
   killSound: 'punch' | 'old';
   /** What a body does when it dies (render only). */
   deathStyle: 'pop' | 'ragdoll' | 'explode';
   killPop: 'blitz' | 'all' | 'off';
+  killMarker: 'execute' | 'cod' | 'titan' | 'off';
+  killerFlair: 'pillar' | 'halo' | 'fountain' | 'ripple' | 'off';
+  killPopStyle: 'off' | 'skull' | 'shatter' | 'medal' | 'glitch' | 'chevrons' | 'lock' | 'snap' | 'reticle' | 'hitmarker' | 'ring' | 'plus';
   killPunch: 'on' | 'off';
   killConfirm: 'on' | 'off';
   ragdollForce: 'soft' | 'normal' | 'big';
@@ -59,6 +68,7 @@ export interface Settings {
   /** Look only. Eye: the rifle rides lower at the hip and comes up to the eye, head down on the scope, while aiming. Old: one shouldered pose. */
   aimPose: 'eye' | 'old';
   idleStance: 'ready' | 'old';
+  menuPose: 'stand' | 'kneel' | 'shoulder' | 'back' | 'cycle';
   /** Look only. Recover: a slight settle out of a Phase blink. Slide: a long, low slide to a stop (sparks, skid marks, a held beat). Old: the quick skid. Renamed from phaseLanding so the old saved pick doesn't stick. */
   phaseLand: 'skate' | 'recover' | 'slide' | 'old';
   /**
@@ -86,6 +96,8 @@ export interface Settings {
   touchLock: 'always' | 'point';
   /** Dev: how far the always-on touch hip lock trails a moving target (yusef 2026-12-04: touch hip fire was more accurate than a mouse). */
   touchLockTrail: 'off' | 'light' | 'normal' | 'strong';
+  /** Dev: mouse hip-fire crosshair smoothing (yusef 2026-12-12: it "spazzes" while the camera and mouse both move). Drawing only, the shot is unchanged. */
+  hipCursorSmooth: 'off' | 'light' | 'strong';
   /** Dev: controller hip lock rule (input/lockOn.ts). 'flick': nearest the stick wins (2026-12-06). 'old': the rule before. */
   padLockRule: 'flick' | 'old';
   /** Dev: controller hip fire. 'always': always locked onto someone, the stick moves the lock (2026-12-12). 'point': locks only when you point at someone. */
@@ -106,6 +118,8 @@ export interface Settings {
   touchAimSpeed: 'slow' | 'medium' | 'fast' | 'faster' | 'fastest';
   /** Dev: touch Aim acceleration. A fast thumb swipe moves the laser farther per px than a slow one (like a trackpad). */
   touchAimAccel: 'off' | 'light' | 'strong';
+  /** Dev: does the touch move stick's base follow a thumb that goes past its edge (follow) or stay put (planted)? */
+  touchMoveStick: 'follow' | 'planted';
   /** Unused since the default Rail Shot was removed (2026-11-30); kept so old saved settings still load. */
   empoweredStyle: 'thin' | 'thick' | 'thickFast' | 'pierce';
   /** Power-ups (game rules: practice uses them, and online the host's picks apply to everyone). */
@@ -113,6 +127,7 @@ export interface Settings {
   pickupRate: 'few' | 'normal' | 'lots' | 'old';
   powerPads: 'on' | 'off';
   padMax: '1' | '2';
+  padTimer: 'own' | 'shared';
   phaseDistance: 'short' | 'normal' | 'long';
   /** Game rule: how much of the blink is the slide at the end (the total distance stays the same). Renamed from phaseSkid when Slight became the default. */
   phaseSlideLen: 'slight' | 'short' | 'medium' | 'long';
@@ -164,7 +179,7 @@ export interface Settings {
   reduceMotion: 'on' | 'off';
   /** 2: the phone default moved from 85% to 100% (a saved 85%, the old default, is moved up once). */
   sensV?: number;
-  hipV?: number; // 2 = the 12.9° -> 10° hip spread move (2026-12-05) has been applied
+  hipV?: number; // 2 = the 12.9° -> 10° hip spread move (2026-12-05) applied, 3 = 18° + 2 m floor (2026-12-13)
 }
 
 const KEY = 'snipefight:settings:v16'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail, v12 long-stride sprint, v13 full sprint, v14 faster roll cooldown, v15 faster touch Aim, v16 Raptor armor body)
@@ -181,8 +196,8 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killMarker: 'execute', killerFlair: 'pillar', killPopStyle: 'off', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -234,10 +249,12 @@ if ((settings.padV ?? 0) < 3) { settings.padAimStyle = 'speed'; settings.padAimS
 // 2026-12-01 (yusef): phones default to 100% like everything else. A phone still on the old 85%
 // default moves up once; a sensitivity someone picked themselves stays.
 // 2026-12-05 (yusef): hip spread tightened to 10°. A dev build still on the old 12.9° default moves once.
-if (settings.hipV !== 2) {
+if ((settings.hipV ?? 0) < 2) {
   if (settings.hipSpread === '12.9') settings.hipSpread = '10';
   settings.hipV = 2;
 }
+// 2026-12-13 (yusef: "ship 18 and 2m to dev as default"): hip spread 18° + close-up floor 2 m. Moves everyone once.
+if ((settings.hipV ?? 0) < 3) { settings.hipSpread = '18'; settings.hipFloor = '2'; settings.hipV = 3; }
 if (settings.sensV !== 2) {
   if (isTouchDevice() && Math.abs(settings.aimSensitivity - 0.85) < 1e-6) settings.aimSensitivity = 1;
   settings.sensV = 2;
@@ -290,6 +307,11 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'old', label: 'Old' }, { value: 'ready', label: 'Ready (in progress)' }],
   },
   {
+    key: 'menuPose', label: 'Menu pose', dev: true,
+    hint: 'Look only: how your character stands on the front screen. Stand (default), Kneel (the Rail Gun kneel, scope glinting), Shoulder (rifle resting on the right shoulder), Back (rifle slung across the back, muzzle over the shoulder), Cycle (changes every few seconds).',
+    options: [{ value: 'stand', label: 'Stand' }, { value: 'kneel', label: 'Kneel' }, { value: 'shoulder', label: 'Shoulder' }, { value: 'back', label: 'Back' }, { value: 'cycle', label: 'Cycle' }],
+  },
+  {
     key: 'phaseLand', label: 'Phase landing', dev: true,
     hint: 'Look only. Skate: you land turning side-on and slide to a stop on both feet, knees bent, like stopping a skateboard, then turn back to your aim. Recover: a slight dip out of the blink and a quick settle, with a few flecks off the heel. Big slide: low slide to a stop, back knee and free hand dragging sparks and skid marks (best with a Long slide). Old: the first quick skid.',
     options: [{ value: 'skate', label: 'Skate stop' }, { value: 'recover', label: 'Recover' }, { value: 'slide', label: 'Big slide' }, { value: 'old', label: 'Old' }],
@@ -321,8 +343,23 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hipSpread', label: 'Hip spread', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). Full width of the hip spread when Spread grows with speed is off. 10° (default since 2026-12-05) lands about 43% of perfect shots at 12 m; 12.9° (old) about 1 in 3; 8° about 54%. Reload is the same for all.',
-    options: [{ value: '12.9', label: '12.9° (old)' }, { value: '10', label: '10°' }, { value: '8', label: '8°' }],
+    hint: 'Game rule (the host\'s pick applies online). Full width of the hip spread when Spread grows with speed is off. Default 18° since 2026-12-13. Duel test at 12 m (pad/touch lock, one shot / at least one hit in 3 peeks): 10° 41% / 79%, 12.9° 33% / 70%, 15° 29% / 64%, 18° 24% / 56%. Reload is the same for all.',
+    options: [{ value: '18', label: '18° (default)' }, { value: '15', label: '15°' }, { value: '12.9', label: '12.9° (old)' }, { value: '10', label: '10°' }, { value: '8', label: '8°' }],
+  },
+  {
+    key: 'hipHitbox', label: 'Hip hitbox', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). How wide a body is to a HIP shot (Aim shots keep the full 0.45 m). Same (default) = 0.45 m; 0.40 m = the bare body; 0.35 m = slimmer than the body. Crosshair looks the same. At 12 m: 41% / 37% / 32% a shot.',
+    options: [{ value: 'same', label: 'Same as Aim' }, { value: '0.40', label: '0.40 m' }, { value: '0.35', label: '0.35 m' }],
+  },
+  {
+    key: 'hipRange', label: 'Hip range', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). Hip shots fizzle out past this distance (Aim shots fly the whole map). The crosshair greys out past it, like behind cover. Typical duel distance is about 12 m. Off (default) = no limit.',
+    options: [{ value: 'off', label: 'Off' }, { value: '16', label: '16 m' }, { value: '12', label: '12 m' }, { value: '10', label: '10 m' }],
+  },
+  {
+    key: 'hipFloor', label: 'Hip close-up floor', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). The hip spread is an angle, so it covers less and less as an enemy gets closer. With a floor it never covers less than this width at the nearest enemy in front of you: up close the angle opens up (the crosshair shows it). Default 2 m since 2026-12-13; Off = the angle alone. Duel test with 18° (pad/touch lock, one hip shot at 3 m / 5 m): Off 72% / 55%, 1.5 m 60% / 55%, 2 m 49% / 46%, 2.5 m 41% / 38%. 8 m and farther stay the same.',
+    options: [{ value: 'off', label: 'Off' }, { value: '1.5', label: '1.5 m' }, { value: '2', label: '2 m' }, { value: '2.5', label: '2.5 m' }],
   },
   {
     key: 'killHitstop', label: 'Kill freeze', dev: true,
@@ -348,6 +385,21 @@ const choices: Choice<keyof Settings>[] = [
     key: 'killPop', label: 'Kill +1', dev: true,
     hint: 'A "+1" slams in over a player\'s head each time they get a kill (2026-12-10). Blitz (default): Blitz matches only. Blitz + Firing Range: practice kills too. Off: none.',
     options: [{ value: 'blitz', label: 'Blitz' }, { value: 'all', label: 'Blitz + Firing Range' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'killerFlair', label: 'Killer flair', dev: true,
+    hint: 'What the player who got the kill does, for everyone to see (2026-12-13). Pillar (default): a column of light in their colour shoots up round them and thins away. Halo: a ring drops from over their head, clamps round their waist spinning, then flares out. Fountain: sparks in their colour spray up out of them. Ripple: three rings ripple out across the floor from their feet. Off.',
+    options: [{ value: 'pillar', label: 'Pillar' }, { value: 'halo', label: 'Halo' }, { value: 'fountain', label: 'Fountain' }, { value: 'ripple', label: 'Ripple' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'killMarker', label: 'Kill hitmarker', dev: true,
+    hint: 'Hit and kill confirms at the target, for the shooter (2026-12-13, after Titanfall 2 and Call of Duty). A hit that doesn\'t kill: a small white X. Execute (default): a red X slams down with two slash streaks crossing the target and a jolt, then fades. CoD: a bigger red X punches in, slashes kick out, a white echo flies off. Titanfall: brackets snap in round the target, a red X stamps inside, a ring pulses. Off: none.',
+    options: [{ value: 'execute', label: 'Execute' }, { value: 'cod', label: 'CoD' }, { value: 'titan', label: 'Titanfall' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'killPopStyle', label: 'Kill pop look', dev: true,
+    hint: 'The over-the-head kill pop beside the killer, seen by everyone. Off (default since the hitmarkers, 2026-12-13). 2026-12-13 set: Skull (default): white skull, gold glow, drops in and bites, x2/x3 on a stack. Shatter: shards in your colour burst round a star, pips. Medal: blue hexagon flips in with a shine, count inside. Glitch: +N with cyan/magenta copies tearing off it. Chevrons: a gold chevron rockets into a stack per kill. Older: Lock: no number; the reticle ring draws itself, ticks slam in, it beats twice and spins away, a pip per kill in a row. Snap: no number; a scope ring collapses onto the head with ghost rings, the crosshair snaps square, a hard blink, pips. Reticle: a sniper reticle spins in beside the head and locks on, then +1 stamps next to it. Hitmarker: a big red X hitmarker cracks out with the +1. Ring: a badge whose ring lights one segment per kill in a row, the count in the middle. +1: the first version. All of them stack (+2, +3...) on a kill while still up.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'skull', label: 'Skull' }, { value: 'shatter', label: 'Shatter' }, { value: 'medal', label: 'Medal' }, { value: 'glitch', label: 'Glitch' }, { value: 'chevrons', label: 'Chevrons' }, { value: 'lock', label: 'Lock' }, { value: 'snap', label: 'Snap' }, { value: 'reticle', label: 'Reticle' }, { value: 'hitmarker', label: 'Hitmarker' }, { value: 'ring', label: 'Ring' }, { value: 'plus', label: '+1 (old)' }],
   },
   {
     key: 'killPunch', label: 'Kill punch', dev: true,
@@ -390,6 +442,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'touchLock', label: 'Touch hip lock', dev: true,
     hint: 'Phones and tablets, hip fire. Always: you are always locked onto someone (the nearest player to start); push the SHOOT stick toward someone else to move the lock onto them. On point: the controller way, it locks only when you point the stick at someone.',
     options: [{ value: 'always', label: 'Always' }, { value: 'point', label: 'On point' }],
+  },
+  {
+    key: 'hipCursorSmooth', label: 'Mouse crosshair smoothing', dev: true,
+    hint: 'Mouse hip fire. The spread brackets used to jump a frame at a time while you and the camera moved, and the crosshair hopped off the cursor when it came near your own body. Light (default): steady bracket size that eases over about 30 ms, the crosshair always stays on the cursor. Strong: the brackets ease over about 80 ms and the crosshair itself trails the cursor slightly in hip fire (at most 8 px) (back on the cursor the moment you Aim). Off: the old drawing. Only the drawing changes: shots go exactly where the mouse points.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'strong', label: 'Strong' }],
   },
   {
     key: 'touchLockTrail', label: 'Touch lock trail', dev: true,
@@ -457,6 +514,11 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'strong', label: 'Strong' }],
   },
   {
+    key: 'touchMoveStick', label: 'Touch move stick', dev: true,
+    hint: 'Phones and tablets: what the move stick does when your thumb goes past its edge. Follow (default): the ring slides along behind your thumb, so it never runs out of room and a direction change starts from close by. Planted: the ring stays where your thumb first landed; past the edge still counts as a full push, but turning around means sliding your thumb all the way back across.',
+    options: [{ value: 'follow', label: 'Follow' }, { value: 'planted', label: 'Planted' }],
+  },
+  {
     key: 'laserAssist', label: 'Touch laser help',
     hint: 'Phones and tablets: the laser leans part way toward a player it nearly covers. Off by default (the laser is aimed by hand). Mouse and controller never get this.',
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
@@ -515,8 +577,13 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off (old)' }],
   },
   {
+    key: 'padTimer', label: 'Power-up pad timers', dev: true,
+    hint: 'Game rule (yusef 2026-12-13). Each pad: every pad runs its own 30 s meter, starting the moment its power-up is taken, so a pad is always holding one or counting down. Shared (old): one timer for both pads, one power-up out at a time, the meter jumps to the other pad.',
+    options: [{ value: 'own', label: 'Each pad' }, { value: 'shared', label: 'Shared (old)' }],
+  },
+  {
     key: 'padMax', label: 'Power-ups on the pads', dev: true,
-    hint: 'Game rule. 1: one power-up out at a time, and the pads take turns (so one player can\'t take both). 2: both pads can hold one at once (the first version).',
+    hint: 'Game rule, only with Power-up pad timers Shared. 1: one power-up out at a time, and the pads take turns (so one player can\'t take both). 2: both pads can hold one at once (the first version).',
     options: [{ value: '1', label: 'One at a time' }, { value: '2', label: 'Both pads' }],
   },
   {

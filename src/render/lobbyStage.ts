@@ -3,6 +3,19 @@ import { Character, makeGlintTexture } from './character';
 import { characterEnv } from './cyber';
 import { createGame } from '../sim/sim';
 import { MAX_PLAYERS, type PlayerState } from '../sim/types';
+import { settings } from '../settings';
+
+/**
+ * Front screen poses (F2 "Menu pose", yusef 2026-12-13: "stand, kneel shot, sniper behind back above shoulder"):
+ * where the rifle sits for the hand-placed ones (character space) and where the free hands go.
+ */
+type Showcase = NonNullable<Character['showcase']>;
+const MENU_POSES: Record<'shoulder' | 'back', Showcase> = {
+  shoulder: { pos: [0.08, 1.38, 0.22], rot: [0.35, 0, 2.6], leftHand: [0.08, 0.98, -0.3] }, // resting on the right shoulder, muzzle up behind
+  back: { pos: [-0.15, 1.15, -0.1], rot: [0.8, 1.57, 0], leftHand: [0.05, 0.95, -0.28], rightHand: [0.2, 1.3, 0.08] }, // slung across the back, a hand on the strap
+};
+const CYCLE = ['stand', 'kneel', 'shoulder', 'back'] as const;
+const CYCLE_SECONDS = 6;
 
 /**
  * The lobby's lineup: each player's character standing in an idle pose, in
@@ -152,6 +165,11 @@ export class LobbyStage {
       // Idle: weight shifts and a slow look around, each player on their own beat.
       const t = this.time + i * 1.7;
       p.aim = FACE + (solo ? this.spin - TURN : -LINEUP_TURN) + 0.16 * Math.sin(t * 0.55) + 0.06 * Math.sin(t * 1.3);
+      // Alone on the stage (front screen, invite): the F2 Menu pose.
+      const pose = solo ? (settings.menuPose === 'cycle' ? CYCLE[Math.floor(this.time / CYCLE_SECONDS) % CYCLE.length] : settings.menuPose) : 'stand';
+      p.stance = pose === 'kneel' ? 'kneel' : 'normal';
+      p.railshotShots = pose === 'kneel' ? 1 : 0;
+      this.chars[i].showcase = pose === 'shoulder' || pose === 'back' ? MENU_POSES[pose] : null;
       this.chars[i].update(p, dt, false, this.time);
       this.chars[i].root.position.y = 0.012 * Math.sin(t * 2.1);
     }

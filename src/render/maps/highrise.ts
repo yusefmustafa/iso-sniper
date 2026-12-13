@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import type { Box } from '../../sim/types';
 import { moverAt, moverPhase } from '../../sim/arena';
 import { HELI } from '../../sim/maps';
+import type { MoverDef } from '../../sim/types';
+import { canvasTex, css, floorMesh, glowSprite, Kit, rng, softGlow, speckle, tickWind, windMat } from './kit';
+import type { ThemeFn } from './theme';
 
 /** The helipad's radius: 7.6 m since the crash grew 50% (2026-12-12; was 6.2), so its yellow ring still holds the kill zone. */
 const HELI_PAD = 7.6;
-import { canvasTex, css, floorMesh, glowSprite, Kit, rng, softGlow, speckle, tickWind, windMat } from './kit';
-import type { ThemeFn } from './theme';
 
 /**
  * Highrise: the roof of a skyscraper on a clear, windy day. A helipad in the middle, a
@@ -209,6 +210,33 @@ function heliWreck(k: Kit) {
   k.box(-S + 0.5, 0, S - 0.6, 0.9, 0.06, 0.55, NAVY, { mat: 'glossy', ry: 0.6 });
   k.box(S - 0.6, 0, -S + 0.7, 0.7, 0.05, 0.9, 0x141a26, { mat: 'glossy', ry: -0.4 });
   k.box(S - 0.5, 0, S - 0.9, 1.1, 0.05, 0.26, BLADE, { mat: 'satin', ry: 1.1 });
+}
+
+/**
+ * Rubble the crash throws onto the pad (sim/maps.ts HELI_RUBBLE, movers kind 'heliBit'), drawn inside
+ * its len x wid footprint and 1.6 m tall like its box, so what looks solid is solid.
+ * Variant 0: a torn-off slab of fuselage standing on its crumpled belly; 1: the engine and gearbox.
+ */
+function heliRubble(k: Kit, variant: number, len: number, wid: number) {
+  const SKIN = 0x2e3e62, SOOT = 0x0e0e10;
+  if (variant === 0) {
+    k.box(0, 0, 0, len - 0.1, 0.35, wid - 0.06, NAVY, { mat: 'rough', ry: 0.02 }); // the crumpled belly
+    k.atR(0, 0.3, -0.05, 0.1, 0, 0.04, () => {
+      k.box(0, 0, 0, len - 0.25, 1.22, 0.12, SKIN, { mat: 'glossy' }); // the side panel, torn and standing
+      k.box(0.05, 0.62, 0.07, len - 0.4, 0.08, 0.02, GOLD, { mat: 'metal', shadow: false }); // the cheat line
+      k.box(-0.45, 0.72, 0.07, 0.6, 0.38, 0.02, GLASS, { mat: 'glossy', shadow: false }); // a window, cracked dark
+      for (const x of [-0.85, -0.25, 0.35, 0.95]) k.box(x * (len / 2.4), 0, -0.1, 0.06, 1.18, 0.08, STEEL, { mat: 'metal' }); // ribs
+    });
+    k.atR(0.55, 0.45, 0.2, 0, 0.35, 0.55, () => k.box(0, 0, 0, 1.0, 0.05, 0.2, BLADE, { mat: 'satin' })); // a snapped blade leaning on it
+    for (const [x, y, z, r] of [[0.6, 1.0, 0.05, 0.4], [-0.8, 0.5, 0.1, 0.35]] as const) k.sphere(x, y, z, r, SOOT, { seg: 8, sy: 0.4, mat: 'rough' });
+  } else {
+    k.box(0, 0, 0, len - 0.1, 0.9, wid - 0.3, DARK, { mat: 'metal' }); // the gearbox
+    k.at(0, 0, 0, Math.PI / 2, () => k.rod(0, 1.14, 0, 0.3, wid - 0.1, STEEL, { mat: 'metal', seg: 14 })); // the turbine, lying across
+    k.at(0, 0, 0, Math.PI / 2, () => k.rod(-wid / 2 + 0.1, 1.14, 0, 0.33, 0.1, DARK, { mat: 'metal', seg: 14 })); // its intake ring
+    k.cyl(-0.32, 0.9, 0.42, 0.1, 0.7, STEEL, { mat: 'metal', seg: 10 }); // the snapped rotor mast
+    k.cyl(0.32, 1.2, -0.4, 0.13, 0.32, 0x3a3a3e, { mat: 'metal', seg: 10, r2: 0.16 }); // an exhaust stack
+    for (const [x, y, z, r] of [[0.2, 0.9, 0.3, 0.35], [-0.3, 0.4, -0.45, 0.3]] as const) k.sphere(x, y, z, r, SOOT, { seg: 8, sy: 0.4, mat: 'rough' });
+  }
 }
 
 function stairHouse(k: Kit, b: Box) {
@@ -472,6 +500,7 @@ export const highrise: ThemeFn = (ctx) => {
   const flash = glowSprite(0, 1.2, 0, 9 * HELI.danger / 1.3, 0xffb060, 0); // the blast grows with the kill zone
   group.add(flash);
   let rumbleNow = 0, landedFor = -1;
+  const bits: { m: MoverDef; i: number; obj: THREE.Object3D; fire: THREE.Sprite; spin: number }[] = [];
   const FLY = HELI.fall; // ticks it spends coming down
   const circle = (p: number) => {
     const a = (p / 60) * 0.12;
@@ -491,7 +520,22 @@ export const highrise: ThemeFn = (ctx) => {
   }
 
   return {
-    mover: () => new THREE.Group(), // the wreck is drawn here (it isn't there until the crash)
+    // The wreck is drawn here (it isn't there until the crash); the rubble pieces come back from here
+    // and fly from the crash to where they land (update below).
+    mover: (m, i) => {
+      if (m.kind !== 'heliBit') return new THREE.Group();
+      const land = m.keys![2];
+      const s = ctx.sub();
+      heliRubble(s.kit, m.variant ?? 0, m.len, m.wid);
+      s.kit.flush();
+      ctx.occluder(s.obj, { x: land.x, z: land.z, w: m.len, d: m.wid }, m.h);
+      s.obj.visible = false;
+      const holder = new THREE.Group(); // the theme moves this one; the piece itself is placed below
+      const fire = glowSprite(0, 0, 0, 1.3, 0xff7a20, 0);
+      group.add(fire);
+      bits.push({ m, i, obj: s.obj, fire, spin: (r() - 0.5) * 7 });
+      return holder;
+    },
     rumble: () => rumbleNow,
     look: { bg: 0x9cc6e8, fog: [0xa8cce8, 60, 150], hemi: [0xe8f4ff, 0x5a6470, 1.3], sun: [0xfff4e4, 2.8], sunPos: [-12, 30, 10], exposure: 1.02, fpsBg: 0x9cc6e8 },
     update: (f) => {
@@ -581,6 +625,23 @@ export const highrise: ThemeFn = (ctx) => {
         sp.s.position.set(sp.x + sp.vx * sp.life, sp.y + sp.vy * sp.life, sp.z + sp.vz * sp.life);
         sp.s.scale.setScalar(sp.big * (0.8 + k * 2.4));
         (sp.s.material as THREE.SpriteMaterial).opacity = 0.42 * (1 - k) * Math.min(1, sp.life * 4);
+      }
+      // The rubble: thrown from the crash in a high arc to where it lands (its box), then lying there burning.
+      for (const b of bits) {
+        const now = f.movers?.[b.i];
+        if (now?.kind === b.m.kind) b.m = now; // re-timed each round
+        const land = b.m.keys![2], from = m?.keys?.[2] ?? land; // from where the helicopter hit
+        const q = m ? moverPhase(b.m, f.tick) : 0, t0 = HELI.crash;
+        const flying = !!m && q >= t0 && q < land.t, lying = !!m && q >= land.t;
+        b.obj.visible = flying || lying;
+        (b.fire.material as THREE.SpriteMaterial).opacity = lying ? 0.45 + 0.3 * Math.sin(f.time * 11 + b.spin * 3) * Math.sin(f.time * 6 + b.spin) : 0;
+        if (!flying && !lying) continue;
+        const u = flying ? (q - t0) / (land.t - t0) : 1;
+        const x = from.x + (land.x - from.x) * u, z = from.z + (land.z - from.z) * u;
+        b.obj.position.set(x, 3.2 * 4 * u * (1 - u), z);
+        b.obj.rotation.set(flying ? (1 - u) * b.spin * 0.6 : 0, flying ? (1 - u) * b.spin : 0, 0);
+        b.fire.position.set(x + 0.1, 1.0, z);
+        if (lying && r() < f.dt * 2.5) puff(x + (r() - 0.5) * 0.6, 1.6, z + (r() - 0.5) * 0.6, 0.9, 1.4);
       }
       // The ground shakes as it comes in low, and hard when it hits.
       rumbleNow = Math.max(down ? 0 : u > 0.75 ? (u - 0.75) * 1.6 : 0, rumbleNow - f.dt * 1.8);

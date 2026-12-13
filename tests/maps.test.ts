@@ -3,7 +3,7 @@ import { blocksShots, concealed, defaultArena, MAP_ORDER, MAPS, PRACTICE_MAPS, r
 import { createGame, resetRound, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
-import { CAROUSEL, CREEK, HELI, POOL_HALL } from '../src/sim/maps';
+import { BAGS, CAROUSEL, CREEK, HELI, HELI_RUBBLE, POOL_HALL } from '../src/sim/maps';
 import { cellIndex, flowTo, navGrid } from '../src/bot/nav';
 import { hashState, cloneState } from '../src/net/snapshot';
 import { emptyCommand, MAP_IDS, cleanRules, type Arena, type MoverDef } from '../src/sim/types';
@@ -194,6 +194,40 @@ describe('maps', () => {
     }
   });
 
+  it('Highrise: the crash throws rubble onto the pad that stays as cover, fair to both sides, and never kills', () => {
+    const map = MAPS.highrise;
+    expect(HELI_RUBBLE).toHaveLength(4);
+    for (const p of HELI_RUBBLE) {
+      // Its partner, turned 180 degrees, is the same piece.
+      expect(HELI_RUBBLE.some((q) => q.x === -p.x && q.z === -p.z && q.len === p.len && q.wid === p.wid)).toBe(true);
+      // On the pad (7.6 m), clear of the wreck (a walkway round it) and of power-ups and respawns.
+      expect(Math.hypot(Math.abs(p.x) + p.len / 2, Math.abs(p.z) + p.wid / 2)).toBeLessThan(7.6);
+      expect(Math.max(Math.abs(p.x) - p.len / 2, Math.abs(p.z) - p.wid / 2) - HELI.size / 2).toBeGreaterThan(1.2);
+      const gap = (q: { x: number; z: number }) => Math.hypot(Math.max(0, Math.abs(q.x - p.x) - p.len / 2), Math.max(0, Math.abs(q.z - p.z) - p.wid / 2));
+      for (const q of [...map.powerPads!, ...map.powerSpots!, ...map.respawns]) expect(gap(q)).toBeGreaterThan(1.2);
+      for (const b of map.boxes) expect(Math.max(Math.abs(b.x - p.x) - (b.w + p.len) / 2, Math.abs(b.z - p.z) - (b.d + p.wid) / 2)).toBeGreaterThan(0.9);
+    }
+    const g = createGame({ seed: 3, rules: { mode: 'hp', hp: 3, minutes: 1, map: 'highrise' } });
+    const idle = () => g.players.map(() => emptyCommand());
+    const p0 = HELI_RUBBLE[0];
+    const ray = () => rayToWorld(g.arena, p0.x - 4, p0.z, 1, 0, 8);
+    // Before the crash a shot crosses where it will land; someone stands right there.
+    const park = () => { g.players[0].x = -14; g.players[0].z = 0; g.players[1].x = p0.x; g.players[1].z = p0.z; g.players[1].invulnTicks = 600; }; // (the crash's own kill zone reaches here)
+    while (g.tick < HELI.crash) { park(); step(g, idle()); }
+    expect(ray()).toBe(8);
+    while (g.tick < HELI.crash + 40) step(g, idle());
+    // Now it's cover (shots stop on it), and the player it landed on is shoved clear. It never shoves or kills.
+    for (const m of g.arena.movers!.filter((k) => k.kind === 'heliBit')) { expect(m.bump).toBe(0); expect(m.harmless).toBe(true); }
+    expect(ray()).toBeCloseTo(4 - p0.len / 2);
+    expect(g.players[1].hp).toBe(3);
+    const pl = g.players[1];
+    expect(Math.abs(pl.x - p0.x) >= p0.len / 2 || Math.abs(pl.z - p0.z) >= p0.wid / 2).toBe(true);
+    // A new round starts with it gone.
+    resetRound(g);
+    step(g, idle());
+    expect(ray()).toBe(8);
+  });
+
   it('Forest creek: no wading, the log bridges are the only way over, and bots can path across them', () => {
     for (const players of [2, 6]) {
       const a = staticArena('forest');
@@ -291,12 +325,12 @@ describe('maps', () => {
     expect(g.score[0]).toBe(0);
   });
 
-  // yusef 2026-12-04: no thrown suitcases any more; a grand carousel (a drop) round a steel island (cover).
-  it('Airport: nothing moves; shots fly over the belt but not through the island, and nobody walks on the belt', () => {
+  // yusef 2026-12-04: a grand carousel (a drop) round a steel island (cover). 2026-12-13: the thrown suitcases are back.
+  it('Airport: shots fly over the belt and a flying suitcase but not through the island, and nobody walks on the belt', () => {
     for (const players of [2, 6]) {
       const a = defaultArena(players, 'airport');
       const s = a.width / 46;
-      expect(a.movers ?? []).toHaveLength(0);
+      expect(a.movers!.every((m) => m.kind === 'bag' && m.ghost && !m.lanes)).toBe(true); // parked until the first tick played
       expect(rayToWorld(a, -2.8 * s, 4 * s, 0, -1, 8 * s)).toBeLessThan(4 * s);
       expect(rayToWorld(a, -(CAROUSEL.island.w / 2 + 0.8) * s, 4 * s, 0, -1, 8 * s)).toBeGreaterThan(7.9 * s);
       const p = { x: -5 * s, z: 1.2 * s };
@@ -304,6 +338,79 @@ describe('maps', () => {
       expect(Math.abs(p.x) > CAROUSEL.hw * s || Math.abs(p.z) > CAROUSEL.hd * s).toBe(true);
     }
   });
+
+  // yusef 2026-12-13: "Bring it back and introduce randomness in the directions."
+  it('Airport: a suitcase pair is thrown every 8 s, each throw down a random lane the RNG picks, clear of spawns, respawns and pads', () => {
+    const lanesOf = (seed: number, players = 2) => {
+      const g = createGame({ seed, players, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'airport' } });
+      const cmds = g.players.map(() => emptyCommand());
+      while (g.phase !== 'playing') step(g, cmds);
+      step(g, cmds);
+      return g;
+    };
+    for (const players of [2, 4, 6]) {
+      const g = lanesOf(7, players);
+      const a = g.arena, s = a.width / 46;
+      const [m0, m1] = a.movers!;
+      expect(m0.lanes!.length).toBe(BAGS.throws);
+      // Many different directions, never the same lane twice running; the twin is the lane turned 180 degrees.
+      const dirs = new Set(m0.lanes!.map((l) => `${l.dir.x.toFixed(2)},${l.dir.z.toFixed(2)}`));
+      expect(dirs.size).toBeGreaterThanOrEqual(8);
+      for (let i = 1; i < m0.lanes!.length; i++) expect(m0.lanes![i].from === m0.lanes![i - 1].from && m0.lanes![i].dir === m0.lanes![i - 1].dir).toBe(false);
+      m0.lanes!.forEach((l, i) => { expect(m1.lanes![i].from.x).toBeCloseTo(-l.from.x, 6); expect(m1.lanes![i].dir.z).toBeCloseTo(-l.dir.z, 6); });
+      // Throws land every BAGS.every ticks, two at a time.
+      const onFloor = (t: number) => a.movers!.filter((m) => moverMoving(m, t) && Math.abs(moverAt(m, t).x) < a.width / 2).length;
+      const starts: number[] = [];
+      for (let t = g.tick; t < g.tick + 4 * BAGS.every + BAGS.first; t++) if (onFloor(t) && !onFloor(t - 1)) starts.push(t);
+      expect(starts.length).toBeGreaterThanOrEqual(4);
+      for (let i = 1; i < starts.length; i++) expect(starts[i] - starts[i - 1]).toBe(BAGS.every);
+      for (const t of starts) expect(onFloor(t + 2)).toBe(2);
+      // Every lane it can ever pick keeps clear of spawns, respawns, start corners and power-up pads.
+      const pts = [...a.spawns, ...a.respawns, ...(a.powerPads ?? [])];
+      for (const l of [...m0.lanes!, ...m1.lanes!]) {
+        expect(l.len).toBeGreaterThanOrEqual(BAGS.minLen * s - 1e-6);
+        for (const p of pts) {
+          const u = Math.max(0, Math.min(l.len, (p.x - l.from.x) * l.dir.x + (p.z - l.from.z) * l.dir.z));
+          expect(Math.hypot(p.x - l.from.x - l.dir.x * u, p.z - l.from.z - l.dir.z * u), `${p.x},${p.z}`).toBeGreaterThan(BAGS.clear * s - 1e-6);
+        }
+      }
+      // A flying suitcase isn't cover: its box waits off the map.
+      updateMovers(a, starts[0] + 10);
+      const at = moverAt(m0, starts[0] + 10);
+      expect(a.boxes.some((b) => Math.abs(b.x - at.x) < b.w / 2 && Math.abs(b.z - at.z) < b.d / 2)).toBe(false);
+      expect(a.boxes[a.moverBase!].x).toBeGreaterThan(a.width);
+    }
+    // Another seed throws other lanes; the same seed the same ones (every peer agrees).
+    const key = (g: ReturnType<typeof lanesOf>) => JSON.stringify(g.arena.movers![0].lanes);
+    expect(key(lanesOf(7))).toBe(key(lanesOf(7)));
+    expect(key(lanesOf(7))).not.toBe(key(lanesOf(8)));
+  });
+
+  it('Airport: a flying suitcase kills (-1 in Blitz, cause bag), and rollback replays the throws exactly', () => {
+    const g = createGame({ seed: 3, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 1, map: 'airport' } });
+    const cmds = [emptyCommand(), emptyCommand()];
+    while (g.phase !== 'playing') step(g, cmds);
+    step(g, cmds);
+    const snap = cloneState(g);
+    const m = g.arena.movers![0], l = m.lanes![0];
+    const t0 = g.tick - 1 + BAGS.first; // the roll was on the tick before
+    const p = g.players[0], q = g.players[1];
+    let died = false;
+    while (g.tick < t0 + l.ticks) {
+      p.x = l.from.x + l.dir.x * l.len * 0.6; p.z = l.from.z + l.dir.z * l.len * 0.6; p.invulnTicks = 0;
+      q.x = -p.x; q.z = -p.z + 50; // the twin's lane is the other way round: keep the other player off it
+      step(g, cmds);
+      if (g.events.some((e) => e.type === 'eliminated' && e.player === 0 && e.by === 0 && e.cause === 'bag')) { died = true; break; }
+    }
+    expect(died).toBe(true);
+    expect(g.score[0]).toBe(-1);
+    // Replay from before, no one in the way: same throws, same hash.
+    const a = cloneState(snap), b = cloneState(snap);
+    for (let i = 0; i < 900; i++) { step(a, cmds); step(b, cmds); }
+    expect(hashState(a)).toBe(hashState(b));
+    expect(a.arena.movers![0].lanes).toBe(snap.arena.movers![0].lanes);
+  });
+
 
   it('a wrestler comes through the ropes every 15 s, the lanes and directions taking turns', () => {
     const a = defaultArena(2, 'ring');
