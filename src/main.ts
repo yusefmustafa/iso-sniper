@@ -132,6 +132,9 @@ const attract = BOT || params.get('attract') === 'off' ? null : new AttractReel(
 // `&host=N` makes it create the room in the link and start once N players are in (`&fill` tops up with
 // bots it plays itself), `&name=` names it. `?netstats` shows per-peer network numbers in any tab.
 const WATCH = BOT && params.has('watch');
+// `&watch=clean` (app recordings): no network numbers on screen. `&stay` (a hosting bot): stay on the final results, no rematch.
+const WATCH_CLEAN = WATCH && params.get('watch') === 'clean';
+const BOT_STAY = BOT && params.has('stay');
 // `?selfplay` (or `=easy|normal|hard`), only inside the native apps (nobody types a URL there): an ordinary player
 // whose own seat is driven by the bot AI. Everything else stays as a player sees and hears it (music, results,
 // highlight reel). For the app's screen recordings (tools/mobile-ci/ios-record.sh).
@@ -161,7 +164,7 @@ if (!BOT) setIntroAudio({
 let musicCue: { track: number; game: number; id: number } | null = null;
 let musicCues = 0;
 const BOT_HOST = BOT && params.has('host') ? Math.max(2, Math.min(MAX_PLAYERS, Number(params.get('host')) || MAX_PLAYERS)) : 0;
-const NETSTATS = params.has('netstats') || WATCH;
+const NETSTATS = params.has('netstats') || (WATCH && !WATCH_CLEAN);
 const BOT_LEVELS: BotLevel[] = ['easy', 'normal', 'hard'];
 const levelOf = (v: string | null): BotLevel => (BOT_LEVELS.includes(v as BotLevel) ? (v as BotLevel) : settings.botLevel);
 
@@ -1679,11 +1682,13 @@ function padStart() {
 }
 const menuNav = BOT ? null : new MenuNav({ layer: menuLayer, onStart: padStart });
 // Android back button / gesture (src/nativeBack.ts): like B on a controller; in a match it opens / closes the pause
-// menu; on the front screen it returns false and the app goes to the background. In a room it does nothing (Leave is a button).
+// menu; on the front screen it returns false and the app goes to the background. In a room it leaves the room, like
+// its Leave button (yusef 2026-12-13; a controller's B still doesn't, so nobody leaves by accident).
 if (!BOT) void startAndroidBack(() => {
   const layer = menuLayer();
   if (layer?.back) { layer.back(); return true; }
   if (mode !== 'lobby') { padStart(); return true; }
+  if (lobby.kind === 'room') { onLobby('cancel'); return true; }
   return lobby.kind !== 'menu';
 });
 /** While a menu is up in a match, a controller drives the menu, not the player. */
@@ -1747,7 +1752,7 @@ function tick() {
     if (playAgain) { cmd.start = true; playAgain = false; }
     if (nextPick) { cmd.next = nextPick; nextPick = 0; }
     // A hosting bot calls the rematch a few seconds after the results, so a stress test keeps going (between Blitz games the next map starts by itself).
-    if (BOT_HOST && session.state.phase === 'matchEnd' && session.state.slowmoTicks === 0 && !(session.state.series && !session.state.series.done)) cmd.start = ++botResultsTicks > 5 * config.tickRate;
+    if (BOT_HOST && !BOT_STAY && session.state.phase === 'matchEnd' && session.state.slowmoTicks === 0 && !(session.state.series && !session.state.series.done)) cmd.start = ++botResultsTicks > 5 * config.tickRate;
     else botResultsTicks = 0;
     input.endTick();
     const before = session.state.players.map((p) => ({ x: p.x, z: p.z }));

@@ -30,6 +30,20 @@ if [ -n "${JOIN_ROOM:-}" ]; then
   exit 0
 fi
 
+if [ -n "${RECORD:-}" ]; then
+  # Screen recordings (workflow_dispatch "record"): a walkthrough of every screen, then a whole Blitz series against a
+  # bot hosting $ROOM that stays on the final results (no rematch) so the highlight reel shows. tools/mobile-ci/android-record.cjs
+  BOT_EXTRA=stay BOT_MINUTES=240 bash tools/mobile-ci/host-bot.sh
+  adb reverse tcp:4173 tcp:4173
+  adb reverse tcp:7777 tcp:7777
+  adb install -r "$TEST"
+  ROOM="$ROOM" RELAY=ws://localhost:7777 PARTS="${RECORD_PARTS:-walk,game}" node tools/mobile-ci/android-record.cjs
+  echo "--- app crashes"; adb logcat -d -b crash | grep -A8 "$PKG" | head -40
+  echo "--- app log (last lines)"; grep -E 'SNIPEFIGHT_APPLOG|ANR in' "$OUT/android-logcat.txt" | tail -40
+  echo "--- host bot log"; tail -30 "$OUT/host-bot.log"
+  exit 0
+fi
+
 # 1) Store build smoke test.
 {
   echo "## Android store build (release APK, plays the live site)"
