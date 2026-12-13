@@ -74,7 +74,7 @@ async function leave(button: string) {
 }
 
 const WALK: Step[] = [
-  ['name', async () => { if (await tap('Pick a name')) await sleep(1.5); if (!(await typeInto('input.name-field, input#name', 'Yusef'))) return false; await sleep(0.8); await tap('[data-ok]'); return true; }, 2],
+  ['name', async () => { if (await tap('Pick a name')) await sleep(1.5); if (!(await typeInto('.name-field', 'Yusef'))) return false; await sleep(0.8); await tap('[data-ok]'); return true; }, 2],
   ['character picker', '[data-id=colorpanel]', 3],
   ...['Highlander', 'Ghost', 'Trench', 'Santa', 'Fishbot', 'Recon'].map((c): Step => [`character ${c}`, c, 2.5]),
   ['color blue', 'Blue', 2], ['color red', 'Red', 2],
