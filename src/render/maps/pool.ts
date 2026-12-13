@@ -7,10 +7,10 @@ import { canvasTex, css, glowSprite, lightPool, rng, speckle } from './kit';
 import type { ThemeFn } from './theme';
 
 /**
- * Pool Hall: you're tiny, on the felt of a pool table under a hanging lamp. The balls are
- * boulders. Before each strike its whole route lights up on the felt, red chevrons running the
- * way the ball will go off every cushion to a ring where it stops. There's no wind-up: the cue
- * only shows for the hit itself, a quick jab, and the ball rolls the lit route.
+ * 8 Ball (was Pool Hall): you're tiny, on the felt of a pool table under a hanging lamp, in a dark
+ * pool hall. The balls are boulders. Before each shot the routes light up on the felt, red chevrons
+ * running the way the white and the ball it hits will go, off every cushion to a ring where each
+ * stops. There's no wind-up: the cue only shows for the hit itself, a quick jab into a white.
  */
 
 const FELT = 0x1c8a52;
@@ -253,6 +253,53 @@ export const pool: ThemeFn = (ctx) => {
     ctx.occluder(s2.obj, b, b.h);
   }
 
+  // A cue someone left lying on the felt (2026-12-13): a long wall. Its box is the shaft and butt
+  // (round, as thick as the box is wide and tall); the tip end points at the middle of the table.
+  for (const b of ctx.boxes('cue')) {
+    const s2 = ctx.sub();
+    const rad = b.d / 2, dir = b.x < 0 ? 1 : -1; // +1: the tip is at +x
+    const x0 = b.x - dir * (b.w / 2), len = b.w; // x0: the butt end
+    const seg = (from: number, to: number, r0: number, r1: number, color: number, mat: 'glossy' | 'satin' | 'matte' | 'rough' | 'metal') => {
+      const a = x0 + dir * from * len, c = x0 + dir * to * len;
+      const g = new THREE.CylinderGeometry(dir > 0 ? r1 : r0, dir > 0 ? r0 : r1, Math.abs(c - a), 28);
+      s2.kit.part(g, color, (a + c) / 2, rad, b.z, { rz: Math.PI / 2, mat });
+    };
+    seg(0, 0.03, rad * 1.02, rad * 1.02, 0x0c0c0c, 'matte'); // rubber bumper
+    seg(0.03, 0.2, rad * 1.03, rad * 1.02, 0x151515, 'matte'); // the wrap
+    seg(0.2, 0.42, rad * 1.02, rad * 1.01, 0x3a1a10, 'glossy'); // the butt's dark wood
+    seg(0.42, 0.44, rad * 1.02, rad * 1.02, 0xd0d0d0, 'metal'); // the joint
+    seg(0.44, 1, rad * 1.005, rad, 0xe0b877, 'satin'); // the maple shaft
+    // Past the end of its box: the white ferrule and the chalked blue tip.
+    const tipX = x0 + dir * len;
+    s2.kit.part(new THREE.CylinderGeometry(rad * 0.97, rad * 0.97, 0.5, 28), 0xf2efe6, tipX + dir * 0.25, rad, b.z, { rz: Math.PI / 2, mat: 'glossy' });
+    s2.kit.part(new THREE.CylinderGeometry(rad * 0.9, rad * 0.9, 0.18, 28), 0x2f7bd0, tipX + dir * 0.59, rad, b.z, { rz: Math.PI / 2, mat: 'rough' });
+    s2.kit.flush();
+    ctx.occluder(s2.obj, b, b.h);
+  }
+
+  // ------------------------------------------------ the pool hall round the table (2026-12-13)
+  // Other tables at the same height in the dark, each under its own lamp, so the table sits in a
+  // room instead of a black void. Far outside the play area: nothing here is cover.
+  {
+    const s3 = ctx.sub();
+    const TW = W + 2 * (CUSH + RAIL), TD = D + 2 * (CUSH + RAIL);
+    const GAP_X = TW + 12 * s, GAP_Z = TD + 12 * s;
+    const rr = rng(23);
+    const COLORS = [0xd8b02a, 0x2a4cb0, 0xc0302a, 0x5a2a8a, 0xd86a1a, 0x1a7a42, 0x7a1a1a];
+    for (const [ix, iz] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) {
+      const cx = ix * GAP_X, cz = iz * GAP_Z;
+      s3.kit.box(cx, -0.4, cz, TW, 0.4 + RAIL_H, TD, 0x2a160c, { mat: 'satin', shadow: false }); // darker than ours: background, not floor
+      s3.kit.flat(cx, RAIL_H + 0.01, cz, W + 2 * CUSH * 0.3, D + 2 * CUSH * 0.3, 0x0d3a22, { mat: 'matte' });
+      s3.kit.box(cx, -DROP, cz, TW * 0.82, DROP - 0.4, TD * 0.82, 0x24120a, { mat: 'satin', shadow: false });
+      // A few balls left where the last game stopped.
+      for (let i = 0; i < 5; i++) {
+        s3.kit.sphere(cx + (rr() - 0.5) * W * 0.8, RAIL_H + 0.8 * s, cz + (rr() - 0.5) * D * 0.8, 0.8 * s, COLORS[Math.floor(rr() * COLORS.length)], { mat: 'glossy', seg: 16, shadow: false });
+      }
+      group.add(lightPool(cx, cz, Math.max(W, D) * 0.45, 0xffd890, 0.1, RAIL_H + 0.03));
+    }
+    s3.kit.flush();
+  }
+
   // ------------------------------------------------ the balls, their lit routes and their cues
   interface BallView {
     m: MoverDef; obj: THREE.Group; ball: THREE.Mesh; rad: number; q: THREE.Quaternion; last: Pt | null;
@@ -297,7 +344,6 @@ export const pool: ThemeFn = (ctx) => {
   };
 
   const inv = new THREE.Quaternion(), axis = new THREE.Vector3();
-  const { warn } = POOL_HALL;
   let rumbleNow = 0;
   // Dust kicked up off the cushions.
   const puffs = Array.from({ length: low ? 8 : 16 }, () => {
@@ -334,6 +380,7 @@ export const pool: ThemeFn = (ctx) => {
         let cueOn = false;
         v.strikes.forEach((st, i) => {
           const lane = v.lanes[i];
+          const warn = m.warns?.find((w) => w.t === st.at)?.warn ?? POOL_HALL.warn; // the break's routes light up sooner
           let dt = st.at - phase; // ticks until the strike (negative: rolling, or done)
           if (dt > m.period / 2) dt -= m.period;
           if (dt < -m.period / 2) dt += m.period;
@@ -346,10 +393,10 @@ export const pool: ThemeFn = (ctx) => {
           lane.mat.uniforms.uPassed.value = passed;
           lane.mesh.visible = lane.ring.visible = on > 0.001;
           (lane.ring.material as THREE.MeshBasicMaterial).opacity = Math.min(1, on * 1.2);
-          // The cue: no wind-up. It only shows the hit: a quick jab into the ball, a follow through,
-          // then it fades. The lit route is the warning.
+          // The cue (only on a white: a white hits the other balls): no wind-up. It only shows the
+          // hit, a quick jab into the ball, a follow through, then it fades. The lit route is the warning.
           const JAB = 5, FOLLOW = 30;
-          if ((dt > 0 && dt <= JAB) || (dt <= 0 && -dt < FOLLOW)) {
+          if (m.kind === 'cueball' && ((dt > 0 && dt <= JAB) || (dt <= 0 && -dt < FOLLOW))) {
             cueOn = true;
             let gap: number, fade = 1;
             if (dt <= 0) { const k = -dt / FOLLOW; gap = -1.6 * Math.min(1, k * 3) + k * 6; fade = 1 - k; }
