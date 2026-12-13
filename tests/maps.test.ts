@@ -3,7 +3,7 @@ import { blocksShots, concealed, defaultArena, MAP_ORDER, MAPS, PRACTICE_MAPS, r
 import { createGame, resetRound, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
-import { BAGS, CAROUSEL, CREEK, HELI, POOL_HALL } from '../src/sim/maps';
+import { BAGS, CAROUSEL, CREEK, HELI, HELI_RUBBLE, POOL_HALL } from '../src/sim/maps';
 import { cellIndex, flowTo, navGrid } from '../src/bot/nav';
 import { hashState, cloneState } from '../src/net/snapshot';
 import { emptyCommand, MAP_IDS, cleanRules, type Arena, type MoverDef } from '../src/sim/types';
@@ -192,6 +192,40 @@ describe('maps', () => {
       while (g.tick < HELI.crash + 2) { if (g.tick < HELI.crash - 1) park(); step(g, idle()); }
       expect(g.players[1].hp < 3).toBe(dies); // 4.3 m from its middle: safe at 1.3x (2.73 m half-width), not now (4.1 m)
     }
+  });
+
+  it('Highrise: the crash throws rubble onto the pad that stays as cover, fair to both sides, and never kills', () => {
+    const map = MAPS.highrise;
+    expect(HELI_RUBBLE).toHaveLength(4);
+    for (const p of HELI_RUBBLE) {
+      // Its partner, turned 180 degrees, is the same piece.
+      expect(HELI_RUBBLE.some((q) => q.x === -p.x && q.z === -p.z && q.len === p.len && q.wid === p.wid)).toBe(true);
+      // On the pad (7.6 m), clear of the wreck (a walkway round it) and of power-ups and respawns.
+      expect(Math.hypot(Math.abs(p.x) + p.len / 2, Math.abs(p.z) + p.wid / 2)).toBeLessThan(7.6);
+      expect(Math.max(Math.abs(p.x) - p.len / 2, Math.abs(p.z) - p.wid / 2) - HELI.size / 2).toBeGreaterThan(1.2);
+      const gap = (q: { x: number; z: number }) => Math.hypot(Math.max(0, Math.abs(q.x - p.x) - p.len / 2), Math.max(0, Math.abs(q.z - p.z) - p.wid / 2));
+      for (const q of [...map.powerPads!, ...map.powerSpots!, ...map.respawns]) expect(gap(q)).toBeGreaterThan(1.2);
+      for (const b of map.boxes) expect(Math.max(Math.abs(b.x - p.x) - (b.w + p.len) / 2, Math.abs(b.z - p.z) - (b.d + p.wid) / 2)).toBeGreaterThan(0.9);
+    }
+    const g = createGame({ seed: 3, rules: { mode: 'hp', hp: 3, minutes: 1, map: 'highrise' } });
+    const idle = () => g.players.map(() => emptyCommand());
+    const p0 = HELI_RUBBLE[0];
+    const ray = () => rayToWorld(g.arena, p0.x - 4, p0.z, 1, 0, 8);
+    // Before the crash a shot crosses where it will land; someone stands right there.
+    const park = () => { g.players[0].x = -14; g.players[0].z = 0; g.players[1].x = p0.x; g.players[1].z = p0.z; g.players[1].invulnTicks = 600; }; // (the crash's own kill zone reaches here)
+    while (g.tick < HELI.crash) { park(); step(g, idle()); }
+    expect(ray()).toBe(8);
+    while (g.tick < HELI.crash + 40) step(g, idle());
+    // Now it's cover (shots stop on it), and the player it landed on is shoved clear. It never shoves or kills.
+    for (const m of g.arena.movers!.filter((k) => k.kind === 'heliBit')) { expect(m.bump).toBe(0); expect(m.harmless).toBe(true); }
+    expect(ray()).toBeCloseTo(4 - p0.len / 2);
+    expect(g.players[1].hp).toBe(3);
+    const pl = g.players[1];
+    expect(Math.abs(pl.x - p0.x) >= p0.len / 2 || Math.abs(pl.z - p0.z) >= p0.wid / 2).toBe(true);
+    // A new round starts with it gone.
+    resetRound(g);
+    step(g, idle());
+    expect(ray()).toBe(8);
   });
 
   it('Forest creek: no wading, the log bridges are the only way over, and bots can path across them', () => {

@@ -559,6 +559,36 @@ export class RocketFx {
   }
 
   /**
+   * The Highrise helicopter crash (yusef 2026-12-13: "borrow some of the rocket launcher shader to make
+   * it a legit firey crash"): the Launcher's blast (the dome look picked in F2, rough by default) at
+   * radius R round where it hits, with more dark smoke, more debris and its light, but no screen flash.
+   */
+  fireball(x: number, z: number, R: number) {
+    const lite = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    const look = settings.blastPick ?? 'rough';
+    this.ringOfFire(x, z, R, lite, look in DOME_VARIANTS ? DOME_VARIANTS[look as DomeVariant] : DOME_VARIANTS.rough);
+    for (let i = 0; i < (lite ? 6 : 12); i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smoke, color: 0x2a2b2f, transparent: true, opacity: 0, depthWrite: false }));
+      s.position.set(x + (Math.random() - 0.5) * R * 0.9, 1 + Math.random() * 1.5, z + (Math.random() - 0.5) * R * 0.9);
+      const life = 2.4 + Math.random() * 1.2;
+      this.push({ obj: s, mats: [s.material], life, max: life, peak: 0.6, vel: new THREE.Vector3(0.3, 1 + Math.random() * 0.8, 0), tick: (f, k) => {
+        s.scale.setScalar(2 + 3 * k);
+        f.mats[0].opacity = 0.6 * Math.min(1, k * 6) * (1 - k);
+      } });
+    }
+    for (let i = 0; i < (lite ? 10 : 22); i++) {
+      const a = Math.random() * Math.PI * 2, sp = 5 + Math.random() * 8;
+      const m = new THREE.Mesh(this.chunkGeo, this.chunkMat);
+      m.scale.set(0.08 + Math.random() * 0.16, 0.05 + Math.random() * 0.1, 0.08 + Math.random() * 0.16);
+      m.position.set(x, 0.6, z);
+      this.push({ obj: m, mats: [this.chunkMat], life: 1.6, max: 1.6, peak: 1, vel: new THREE.Vector3(Math.cos(a) * sp, 4 + Math.random() * 8, Math.sin(a) * sp), gravity: 24, floor: true, spin: 10 + Math.random() * 10,
+        tick: (_f, k) => { if (k > 0.8) m.scale.multiplyScalar(0.9); } });
+    }
+    this.light.position.set(x, 2.5, z);
+    this.lightT = 0.5;
+  }
+
+  /**
    * The ring-of-fire blast look: a bright circle on the floor exactly at the kill radius with a wall of
    * cartoon flames standing on it, a faint see-through tint inside, then the flames sink, ash drifts down
    * and embers float up, and the floor circle (with its edge) clears with the dome at 1.7 s.
