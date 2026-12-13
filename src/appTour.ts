@@ -74,14 +74,15 @@ async function leave(button: string) {
 }
 
 const WALK: Step[] = [
-  ['name', 'type:Type a name=Yusef', 2],
+  ['name', async () => { if (await tap('Pick a name')) await sleep(1.5); if (!(await typeInto('input.name-field, input#name', 'Yusef'))) return false; await sleep(0.8); await tap('[data-ok]'); return true; }, 2],
   ['character picker', '[data-id=colorpanel]', 3],
   ...['Highlander', 'Ghost', 'Trench', 'Santa', 'Fishbot', 'Recon'].map((c): Step => [`character ${c}`, c, 2.5]),
   ['color blue', 'Blue', 2], ['color red', 'Red', 2],
   ['close picker', 'Done', 2],
   ['settings', 'Settings', 3],
   ...['Controls', 'Video', 'Gameplay', 'Accessibility', 'Audio'].map((t): Step => [`settings ${t}`, t, 3.5]),
-  ['privacy link (shown, not opened: it leaves the app)', '.legal a', 3],
+  // Shown, not opened: both links leave the app (and Contact us opens the mail app on top of it).
+  ['privacy link (shown, not opened)', () => { const a = [...document.querySelectorAll('.legal a, .settings-foot a')].find((x) => /privacy/i.test(x.textContent ?? '')); if (a instanceof HTMLElement) ring(a); return !!a; }, 3],
   ['close settings', 'Done', 2],
   ['controls', 'Controls', 4],
   ['controls kbm', 'Mouse & keyboard', 3], ['controls pad', 'Controller', 3], ['controls touch', 'Touch', 3], // (touch last: the tab also picks the scheme shown)
@@ -115,7 +116,7 @@ export async function runTour(kind: string) {
   const steps: Step[] = kind === 'play' ? [['play vs bots', 'Play vs bots', 3], ['start vs bots', '[data-id=botsgo]', 0]] : WALK;
   for (const [label, target, wait] of steps) {
     let ok: boolean;
-    if (typeof target === 'function') { await target(); ok = true; }
+    if (typeof target === 'function') ok = (await target()) !== false;
     else if (target.startsWith('type:')) { const k = target.lastIndexOf('='); const t = target.slice(5, k), text = target.slice(k + 1); ok = await typeInto(t, text); }
     else ok = await tap(target);
     log(`${label} ${ok ? 'ok' : 'missing'}`);
