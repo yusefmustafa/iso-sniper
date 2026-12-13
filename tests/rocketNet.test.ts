@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config } from '../src/config';
 import { BotBrain } from '../src/bot/brain';
 import { loopbackMesh } from '../src/net/mesh';
@@ -13,8 +13,10 @@ import type { MatchRules, SimEvent } from '../src/sim/types';
  */
 const lcg = (seed: number) => { let r = seed; return () => ((r = (r * 16807) % 2147483647) / 2147483647); };
 const saved = { ...SPAWN_WEIGHTS };
-beforeAll(() => { for (const k of MATCH_SPAWN_KINDS) SPAWN_WEIGHTS[k] = k === 'rocket' ? 1 : 0; });
-afterAll(() => { for (const k of MATCH_SPAWN_KINDS) delete SPAWN_WEIGHTS[k]; Object.assign(SPAWN_WEIGHTS, saved); });
+// The bot brains roll Math.random; seed it so the run is the same every time (unseeded, a 6-player run
+// sometimes saw no rocket fired at all and failed the "at least one" check).
+beforeAll(() => { for (const k of MATCH_SPAWN_KINDS) SPAWN_WEIGHTS[k] = k === 'rocket' ? 1 : 0; vi.spyOn(Math, 'random').mockImplementation(lcg(20261213)); });
+afterAll(() => { for (const k of MATCH_SPAWN_KINDS) delete SPAWN_WEIGHTS[k]; Object.assign(SPAWN_WEIGHTS, saved); vi.restoreAllMocks(); });
 
 function play(n: number, rules: MatchRules, frames: number, map = 'range') {
   const cfg = { ...config, pickupFirstDelay: 1, pickupInterval: 2.5, padMax: 2 };
