@@ -30,7 +30,7 @@ const VIEW_HEIGHT = 2.45; // world units shown top to bottom, whatever the canva
 const LINEUP_HEIGHT = 2.75; // a bit smaller when several share the stage, so rifles stay in their column
 const LOOK_Y = 0.98;
 const FACE = Math.PI / 2; // aim +Z: straight at the camera
-const TURN = 0.55; // ...turned a little to the side so the rifle and visor read
+const TURN = 0.55; // ...turned a little to the side so the rifle and visor read (the rifle points left: your name sits to the right)
 const SPIN_PER_PX = 0.012; // drag to spin: radians per pixel (about a full turn across 520px)
 const MAX_SPIN_VEL = 14; // radians per second of coast after a flick
 const LINEUP_TURN = 0.28; // less in a lineup, so the rifle points out of the screen, not into the next player
@@ -154,7 +154,13 @@ export class LobbyStage {
     const host = this.canvas.parentElement!;
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
-    if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.renderer.setSize(w, h, false); this.layout(); }
+    if (w !== this.w || h !== this.h) {
+      this.w = w; this.h = h;
+      const a = parseFloat(getComputedStyle(host).getPropertyValue('--anchor'));
+      this.anchor = a > 0.1 && a < 0.9 ? a : 0.5;
+      this.renderer.setSize(w, h, false);
+      this.layout();
+    }
     const solo = this.colors.length === 1;
     this.canvas.classList.toggle('spin', solo);
     if (!solo) { this.spin = this.spinVel = 0; this.drag = null; }
@@ -167,7 +173,7 @@ export class LobbyStage {
       const p = this.players[i];
       // Idle: weight shifts and a slow look around, each player on their own beat.
       const t = this.time + i * 1.7;
-      p.aim = FACE + (solo ? this.spin - TURN : -LINEUP_TURN) + 0.16 * Math.sin(t * 0.55) + 0.06 * Math.sin(t * 1.3);
+      p.aim = FACE + (solo ? this.spin + TURN : -LINEUP_TURN) + 0.16 * Math.sin(t * 0.55) + 0.06 * Math.sin(t * 1.3);
       // Alone on the stage (front screen, invite): the F2 Menu pose.
       const pose = solo ? (settings.menuPose === 'cycle' ? CYCLE[Math.floor(this.time / CYCLE_SECONDS) % CYCLE.length] : settings.menuPose) : 'stand';
       p.stance = pose === 'kneel' ? 'kneel' : 'normal';
@@ -183,6 +189,8 @@ export class LobbyStage {
   private glint: THREE.Texture | null = null;
   /** Half the view's width the lone character needs (world units): its widest point, plus a little air. */
   private fitW = 0;
+  /** Where a lone character stands across its canvas, 0 (left edge) to 1: the page's --anchor on the stage (default the middle). */
+  private anchor = 0.5;
 
   /** Measure how far the lone character reaches sideways on screen and ease the camera out (fast) or back in (slowly). */
   private fitToReach(dt: number) {
@@ -190,7 +198,7 @@ export class LobbyStage {
     if (!root) return;
     root.updateMatrixWorld(true);
     this.camera.updateMatrixWorld();
-    let reach = 0;
+    let left = 0, right = 0;
     root.traverseVisible((o) => {
       const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
       if (!(o as THREE.Mesh).isMesh || !g) return;
@@ -199,10 +207,13 @@ export class LobbyStage {
       _m.multiplyMatrices(this.camera.matrixWorldInverse, o.matrixWorld);
       for (let k = 0; k < 8; k++) {
         _v.set(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z).applyMatrix4(_m);
-        reach = Math.max(reach, Math.abs(_v.x));
+        left = Math.max(left, -_v.x);
+        right = Math.max(right, _v.x);
       }
     });
-    const want = reach + 0.15;
+    // Half the view's width that fits both sides, given where the character stands across the canvas.
+    const a = this.anchor;
+    const want = Math.max((left + 0.15) / (2 * a), (right + 0.15) / (2 * (1 - a)));
     const rate = want > this.fitW ? 12 : 1.5;
     const next = this.fitW + (want - this.fitW) * (1 - Math.exp(-rate * dt));
     if (Math.abs(next - this.fitW) < 1e-4) return;
@@ -243,7 +254,8 @@ export class LobbyStage {
     // The feet keep their place at the bottom, so the name plate under them still lines up; the extra room goes above.
     const base = (this.colors.length > 1 ? LINEUP_HEIGHT : VIEW_HEIGHT) / 2;
     const halfH = this.colors.length > 1 ? base : Math.max(base, this.fitW / aspect), halfW = halfH * aspect;
-    Object.assign(this.camera, { left: -halfW, right: halfW, top: 2 * halfH - base, bottom: -base });
+    const a = this.colors.length > 1 ? 0.5 : this.anchor;
+    Object.assign(this.camera, { left: -2 * halfW * a, right: 2 * halfW * (1 - a), top: 2 * halfH - base, bottom: -base });
     this.camera.updateProjectionMatrix();
     const n = Math.max(1, this.colors.length);
     for (let i = 0; i < n && i < this.chars.length; i++) {
