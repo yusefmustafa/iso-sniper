@@ -305,6 +305,49 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .kp-chev:not(.fresh) { animation: kp-chev-bump 0.25s ease-out both; }
 @keyframes kp-chev { 0% { opacity: 0; transform: translateY(34px) scaleY(2.2) scaleX(0.6); } 50% { opacity: 1; transform: translateY(-5px) scale(1.15); } 100% { opacity: 1; transform: none; } }
 @keyframes kp-chev-bump { 0% { transform: translateY(6px); } 100% { transform: none; } }
+/* Hit / kill confirms at the target, for the shooter (yusef 2026-12-13: Titanfall 2 / CoD hitmarkers), F2 'Kill hitmarker'. */
+.hm { position: absolute; left: 0; top: 0; width: calc(58px * var(--hs)); height: calc(58px * var(--hs)); margin: calc(-29px * var(--hs)) 0 0 calc(-29px * var(--hs)); pointer-events: none; z-index: 3; }
+.touchscreen .hm { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+.hm svg { width: 100%; height: 100%; overflow: visible; }
+.hm path, .hm circle { fill: none; stroke-linecap: butt; }
+.hm .ho { stroke: #000; stroke-width: 8.5; }
+.hm .hr { stroke: #ff2a2a; stroke-width: 4.5; }
+.hm .hx { stroke: #fff; stroke-width: 3.5; filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1px #000); }
+.hm * { transform-box: view-box; transform-origin: 50% 50%; }
+/* A plain hit: a small white X ticks out and is gone in a quarter second. */
+.hm-hit { animation: hm-fade 0.28s linear both; }
+.hm-hit svg { animation: hm-tick 0.28s ease-out both; }
+@keyframes hm-tick { 0% { transform: scale(0.55); } 30% { transform: scale(0.8); } 100% { transform: scale(0.75); } }
+@keyframes hm-fade { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
+/* CoD: a big red X punches in, the slashes kick outward, a white echo flies off it. */
+.hm-cod { animation: hm-hold 0.75s linear both; }
+.hm-cod .main { animation: hm-cod 0.3s cubic-bezier(.2,1.6,.4,1) both; }
+.hm-cod .echo { animation: hm-echo 0.35s ease-out both; }
+@keyframes hm-cod { 0% { transform: scale(0.5); } 45% { transform: scale(1.3); } 100% { transform: scale(1.1); } }
+@keyframes hm-echo { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(2.1); opacity: 0; } }
+@keyframes hm-hold { 0%, 65% { opacity: 1; } 100% { opacity: 0; } }
+/* Titanfall: brackets snap in round the target, the X stamps red inside, a red ring pulses out. */
+.hm-titan { animation: hm-hold 0.8s linear both; }
+.hm-titan .br { stroke: #fff; stroke-width: 3; filter: drop-shadow(0 0 1.5px #000); animation: hm-br 0.16s cubic-bezier(.3,1.4,.5,1) both; }
+.hm-titan .main { animation: hm-stamp 0.22s cubic-bezier(.2,1.5,.4,1) 0.1s both; }
+.hm-titan .ring { stroke: #ff2a2a; stroke-width: 2.5; animation: hm-ring 0.4s ease-out 0.14s both; }
+@keyframes hm-br { 0% { transform: scale(1.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes hm-stamp { 0% { transform: scale(1.8); opacity: 0; } 60% { transform: scale(0.9); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes hm-ring { 0% { transform: scale(0.5); opacity: 1; } 100% { transform: scale(2.6); opacity: 0; } }
+/* Execute: a red X slams down from big, two slash streaks cut across the target, a jolt, then the slashes break off. */
+.hm-execute { animation: hm-hold 0.85s linear both; }
+.hm-execute svg { animation: hm-jolt 0.3s steps(1, end) 0.1s both; }
+.hm-execute .pc { animation: hm-slam 0.16s cubic-bezier(.5,0,.6,1.4) both, hm-break 0.4s cubic-bezier(.3,0,.6,1) 0.48s both; }
+.hm-execute .p0 { --bx: -16px; --by: -16px; --br: -40deg; } .hm-execute .p1 { --bx: 16px; --by: -16px; --br: 40deg; }
+.hm-execute .p2 { --bx: -16px; --by: 16px; --br: 40deg; } .hm-execute .p3 { --bx: 16px; --by: 16px; --br: -40deg; }
+.hm-execute .slash { stroke: #fff; stroke-width: 2; stroke-dasharray: 90; filter: drop-shadow(0 0 2px #ff2a2a) drop-shadow(0 0 1px #000); animation: hm-slash 0.32s ease-out 0.06s both; }
+.hm-execute .slash.b { animation-delay: 0.12s; }
+@keyframes hm-slam { 0% { transform: scale(2.6); opacity: 0; } 70% { transform: scale(0.88); opacity: 1; } 100% { transform: scale(1.12); opacity: 1; } }
+@keyframes hm-break { 0% { transform: scale(1.12); opacity: 1; } 100% { transform: translate(var(--bx), var(--by)) rotate(var(--br)) scale(0.9); opacity: 0; } }
+@keyframes hm-slash { 0% { stroke-dashoffset: 90; opacity: 1; } 60% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: -90; opacity: 0; } }
+@keyframes hm-jolt { 0% { transform: translate(3px, -2px); } 25% { transform: translate(-3px, 2px); } 50% { transform: translate(2px, 1px); } 75%, 100% { transform: none; } }
+.hm.calm, .hm.calm * { animation-duration: 0.01s !important; animation-delay: 0s !important; }
+.hm.calm { animation: hm-hold 0.8s linear both !important; }
 @keyframes kill-ring { 0% { opacity: 1; transform: scale(0.4); } 100% { opacity: 0; transform: scale(3.2); border-width: 1px; } }
 @media (prefers-reduced-motion: reduce) { .kill-pop.go, .kill-pop.again.go { animation-name: kill-pop-calm; } .kill-pop.go::before { animation: none; } }
 .kill-pop.calm.go, .kill-pop.calm.again.go { animation-name: kill-pop-calm; }

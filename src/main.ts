@@ -1363,7 +1363,11 @@ function handleEvents(events: SimEvent[]) {
   const ffa = state.players.length > 2 && !state.sandbox;
   const pool = !!state.pool;
   const blitz = !!state.blitz && !pool;
+  const mine = BOT ? -2 : mode === 'online' && session ? session.local : 0;
   for (const e of events) {
+    // Hit and kill confirms at the target, for the shooter only (yusef 2026-12-13: Titanfall 2 / CoD hitmarkers).
+    if (e.type === 'hit' && e.by === mine && e.player !== mine) { const o = state.players[e.player]; if (o) hud.hitMarker(o.x, o.z, e.player, o.hp <= 0); } // (the Firing Range sends no 'eliminated')
+    if (e.type === 'eliminated' && e.by === mine && e.player !== mine) { const o = state.players[e.player]; if (o) hud.hitMarker(o.x, o.z, e.player, true); }
     if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', `${names[state.eight.turn]?.toUpperCase()} BREAKS · YOUR BULLET IS THE CUE`, 2.2);
     else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', 'SINK YOUR BALLS · ONE SHOT KILLS', 2);
     else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1}`, '', 1.8); // no grey sub line: it flashed by too fast to read (yusef 2026-12-12)
