@@ -1520,7 +1520,7 @@ export class Hud {
    * kill turns it into the look's kill confirm (a hit and a kill in the same shot become one kill marker).
    */
   hitMarker(x: number, z: number, victim: number, kill: boolean) {
-    const look = settings.killMarker;
+    const look = settings.hitMarks;
     if (look === 'off') return;
     const now = performance.now();
     const last = this.markers.find((m) => m.victim === victim && now - m.born < 150);

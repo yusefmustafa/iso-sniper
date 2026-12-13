@@ -38,7 +38,8 @@ export interface Settings {
   /** What a body does when it dies (render only). */
   deathStyle: 'pop' | 'ragdoll' | 'explode';
   killPop: 'blitz' | 'all' | 'off';
-  killMarker: 'execute' | 'cod' | 'titan' | 'off';
+  /** New key 2026-12-13 so the Off default reaches saved settings (old key killMarker). */
+  hitMarks: 'off' | 'execute' | 'cod' | 'titan';
   killerFlair: 'pillar' | 'halo' | 'fountain' | 'ripple' | 'off';
   killPopStyle: 'off' | 'skull' | 'shatter' | 'medal' | 'glitch' | 'chevrons' | 'lock' | 'snap' | 'reticle' | 'hitmarker' | 'ring' | 'plus';
   killPunch: 'on' | 'off';
@@ -196,7 +197,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killMarker: 'execute', killerFlair: 'pillar', killPopStyle: 'off', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerFlair: 'pillar', killPopStyle: 'off', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -392,9 +393,9 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'pillar', label: 'Pillar' }, { value: 'halo', label: 'Halo' }, { value: 'fountain', label: 'Fountain' }, { value: 'ripple', label: 'Ripple' }, { value: 'off', label: 'Off' }],
   },
   {
-    key: 'killMarker', label: 'Kill hitmarker', dev: true,
-    hint: 'Hit and kill confirms at the target, for the shooter (2026-12-13, after Titanfall 2 and Call of Duty). A hit that doesn\'t kill: a small white X. Execute (default): a red X slams down with two slash streaks crossing the target and a jolt, then fades. CoD: a bigger red X punches in, slashes kick out, a white echo flies off. Titanfall: brackets snap in round the target, a red X stamps inside, a ring pulses. Off: none.',
-    options: [{ value: 'execute', label: 'Execute' }, { value: 'cod', label: 'CoD' }, { value: 'titan', label: 'Titanfall' }, { value: 'off', label: 'Off' }],
+    key: 'hitMarks', label: 'Kill hitmarker', dev: true,
+    hint: 'Hit and kill confirms at the target, for the shooter (2026-12-13, after Titanfall 2 and Call of Duty). A hit that doesn\'t kill: a small white X. Off (DEFAULT since yusef 2026-12-13: "hitmarker should\'ve been removed from gameplay. it looks weird"). Execute: a red X slams down with two slash streaks crossing the target and a jolt, then fades. CoD: a bigger red X punches in, slashes kick out, a white echo flies off. Titanfall: brackets snap in round the target, a red X stamps inside, a ring pulses.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'execute', label: 'Execute' }, { value: 'cod', label: 'CoD' }, { value: 'titan', label: 'Titanfall' }],
   },
   {
     key: 'killPopStyle', label: 'Kill pop look', dev: true,
