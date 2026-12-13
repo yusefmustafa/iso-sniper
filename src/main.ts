@@ -41,7 +41,7 @@ import { STICK_FAR, STICK_NEAR, stickDistance } from './render/stickAim';
 import { settings, SettingsUi } from './settings';
 import { analytics, track } from './analytics';
 import { escapeHtml } from './net/names';
-import { Hud, logoIntroBusy, openMapGrid, rulesSummary, type LobbyView } from './render/hud';
+import { Hud, logoIntroBusy, openMapGrid, rulesSummary, type BotSetupPick, type LobbyView } from './render/hud';
 import { AttractReel } from './render/attract';
 import { LoadingScreen } from './render/loading';
 import { AIM_HEIGHT, PLAYER_COLORS, setPlayerColors, setPlayerSkins } from './render/scene';
@@ -381,9 +381,14 @@ function onLobby(id: string, value?: string) {
     const typed = cleanName(value ?? '');
     if (typed && nameError(typed)) { if (lobby.kind === 'menu') lobby = { ...lobby, name: myName, message: 'Pick a different name first.' }; return; }
     if (typed) saveName(typed); else myName = 'Player';
-    const go = () => { createRoom(); quickBots = 1; track('play_vs_bots', { level: settings.botLevel }); };
-    if (!BOT && !SELFPLAY && !tutorialSeen()) startTutorial(go);
-    else go();
+    // A quick setup first (yusef 2026-12-13): how many bots (1-5) and one difficulty for all of them, then Start.
+    // It opens on the last pick (first time: 1 bot at the Settings difficulty), so a fast start is still one more tap.
+    hud.openBotSetup(loadBotPick(), (pick) => {
+      saveBotPick(pick);
+      const go = () => { createRoom(); quickBots = pick.count; quickLevel = pick.level; track('play_vs_bots', { level: pick.level, bots: pick.count }); };
+      if (!BOT && !SELFPLAY && !tutorialSeen()) startTutorial(go);
+      else go();
+    });
   } else if (id === 'joincode' && value !== undefined) {
     const r = parseCode(value);
     const err = nameError(myName);
@@ -433,7 +438,7 @@ function onLobby(id: string, value?: string) {
     else if (room) { roomMessage = value; lobby = roomView(room.state); }
   } else if (id === 'addbot' && room) {
     // The host's browser plays the bot; it needs no window or connection of its own.
-    room.addBot(settings.botLevel);
+    room.addBot(quickBots ? quickLevel : settings.botLevel); // Play vs bots seats its own pick
   } else if (id === 'removebot' && room && value !== undefined) {
     room.removeBot(Number(value));
   } else if (id === 'team' && room && value !== undefined) {
@@ -603,6 +608,18 @@ function acceptRejoin(from: string, msg: Extract<NetMessage, { t: 'rejoin' }>) {
 
 /** Bots still to seat before a Play vs bots room starts itself; 0 for every other room. */
 let quickBots = 0;
+/** How hard the Play vs bots bots are (every one the same). */
+let quickLevel: BotLevel = settings.botLevel;
+const BOT_PICK_KEY = 'snipefight:vsBots';
+/** The last Play vs bots pick; the first time, 1 bot at the Settings difficulty. */
+function loadBotPick(): BotSetupPick {
+  try {
+    const p = JSON.parse(localStorage.getItem(BOT_PICK_KEY) ?? '{}') as Partial<BotSetupPick>;
+    const count = Number(p.count);
+    return { count: count >= 1 && count < MAX_PLAYERS ? Math.floor(count) : 1, level: BOT_LEVELS.includes(p.level as BotLevel) ? p.level as BotLevel : settings.botLevel };
+  } catch { return { count: 1, level: settings.botLevel }; }
+}
+function saveBotPick(p: BotSetupPick) { try { localStorage.setItem(BOT_PICK_KEY, JSON.stringify(p)); } catch { /* no storage */ } }
 /** Play vs bots: seat the bots, then start, as soon as the room is ours. */
 function quickLobby() {
   if (mode !== 'lobby' || lobby.kind !== 'room' || !room?.isHost) return;
