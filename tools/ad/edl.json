@@ -1,0 +1,119 @@
+{
+ "segments": [
+  {
+   "clip": "A",
+   "start": 836,
+   "speed": 0.5,
+   "dur": 0.5572789924395817
+  },
+  {
+   "clip": "A",
+   "start": 853,
+   "speed": 0.25,
+   "dur": 1.1145579848791634,
+   "punch": false
+  },
+  {
+   "clip": "A",
+   "start": 870,
+   "speed": 1,
+   "dur": 0.5572789924395817,
+   "punch": false
+  },
+  {
+   "clip": "A",
+   "start": 200,
+   "speed": 1,
+   "dur": 1.671836977318745,
+   "count": true
+  },
+  {
+   "clip": "A",
+   "start": 555,
+   "speed": 1,
+   "dur": 2.2291159697583267,
+   "count": true
+  },
+  {
+   "clip": "A",
+   "start": 1085,
+   "speed": 0.6,
+   "dur": 2.2291159697583267,
+   "count": true
+  },
+  {
+   "clip": "B",
+   "start": 335,
+   "speed": 1,
+   "dur": 1.1145579848791634
+  },
+  {
+   "clip": "C",
+   "start": 660,
+   "speed": 1,
+   "dur": 1.1145579848791634
+  },
+  {
+   "clip": "B",
+   "start": 700,
+   "speed": 1,
+   "dur": 1.1145579848791634
+  }
+ ],
+ "captions": [
+  {
+   "text": "ONE SHOT. *ONE KILL.*",
+   "t0": 0.05,
+   "t1": 2.2291159697583267
+  },
+  {
+   "text": "*CHAIN* YOUR KILLS",
+   "t0": 2.2291159697583267,
+   "t1": 3.9009529470770716
+  },
+  {
+   "text": "STACK THE *STREAK*",
+   "t0": 3.9009529470770716,
+   "t1": 6.130068916835398
+  },
+  {
+   "text": "CALL THE *STORM*",
+   "t0": 6.130068916835398,
+   "t1": 8.359184886593725
+  },
+  {
+   "text": "PICK YOUR *ARENA*",
+   "t0": 8.359184886593725,
+   "t1": 11.702858841231215
+  }
+ ],
+ "endcard": {
+  "dur": 3.6,
+  "lines": [
+   {
+    "text": "FAST-PACED ARENA SNIPING",
+    "size": 100,
+    "y": 840,
+    "at": 0.35
+   },
+   {
+    "text": "FREE IN YOUR BROWSER",
+    "size": 82,
+    "y": 945,
+    "at": 0.55
+   },
+   {
+    "text": "SEND A LINK. *DUEL A FRIEND.*",
+    "size": 82,
+    "y": 1030,
+    "at": 0.75
+   }
+  ],
+  "cta": {
+   "text": "PLAY FREE AT SNIPEFIGHT.COM",
+   "size": 84,
+   "y": 1165,
+   "at": 1.0
+  }
+ }
+}
