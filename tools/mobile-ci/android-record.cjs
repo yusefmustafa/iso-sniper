@@ -357,11 +357,20 @@ async function gameplay() {
   if (!ROOM) { note('Gameplay: no ROOM'); return; }
   const rec = new Recorder('game');
   rec.start();
-  rec.mark('Join the bot\'s room');
-  sh(`am start -W -a android.intent.action.VIEW -d 'snipefight://join/${ROOM}?bot=normal&watch=clean&applog&relay=${RELAY}' ${PKG}`);
+  // `?selfplay&tour=play` (native apps only, main.ts / appTour.ts): an ordinary player whose seat the bot AI drives
+  // taps Play vs bots: a whole Blitz series vs a bot with everything a player sees (HUD, map votes, results, reel).
+  // GAME_ONLINE=1 instead joins the runner's bot room as a watched bot (real WebRTC).
+  if (process.env.GAME_ONLINE) {
+    rec.mark('Join the bot\'s room');
+    sh(`am start -W -a android.intent.action.VIEW -d 'snipefight://join/${ROOM}?bot=normal&watch=clean&applog&relay=${RELAY}' ${PKG}`);
+  } else {
+    await connect();
+    rec.mark('Play vs bots');
+    await ev(() => { location.href = `${location.origin}/?selfplay=hard&tour=play&applog`; });
+  }
   await sleep(8000);
   await connect();
-  const inGame = await waitFor(() => (window.__iso?.mode === 'online' ? true : null), null, 600000, 3000);
+  const inGame = await waitFor(() => (window.__iso?.mode && window.__iso.mode !== 'lobby' ? true : null), null, 600000, 3000);
   if (!inGame) note('Gameplay: the app never joined the match');
   const end = Date.now() + GAME_MIN * 60000;
   let last = null, games = new Set(), reelAt = 0;
