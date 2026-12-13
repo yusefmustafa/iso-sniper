@@ -104,6 +104,8 @@ export interface Settings {
   padLockRule: 'flick' | 'old';
   /** Dev: controller hip fire. 'always': always locked onto someone, the stick moves the lock (2026-12-12). 'point': locks only when you point at someone. */
   padLock: 'always' | 'point';
+  /** Dev: controller, the move stick pushed to its edge sprints (L3 too). Value = how far, 'off' = L3 only. */
+  padEdgeSprint: 'off' | '0.85' | '0.9' | '0.95';
   /** Dev: controller Aim. 'speed': the stick turns the laser at a speed (2026-12-06). 'point': the laser points where the stick does (the old way). */
   padAimStyle: 'direct' | 'speed' | 'point';
   /** Dev: controller Aim with Direct style, seconds the laser takes to settle where the stick points. */
@@ -198,7 +200,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -454,6 +456,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'touchLockTrail', label: 'Touch lock trail', dev: true,
     hint: 'Phones and tablets, hip fire with the always-on lock. The lock chases a moving target instead of sitting dead on them, so shots at someone running across you can land behind them, like a mouse player who doesn\'t lead. Standing targets are unchanged. Behind a walking target by about: Light 0.25 m, Normal 0.4 m (default), Strong 0.6 m; double that at a sprint. Off: dead centre every frame (the old way).',
     options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
+  },
+  {
+    key: 'padEdgeSprint', label: 'Pad edge sprint', dev: true,
+    hint: 'Controller: push the move stick all the way to its edge and you sprint; less than that walks. Clicking L3 still sprints too. Edge 90% (default) is how far the stick must go; Off = L3 only.',
+    options: [{ value: '0.85', label: '85%' }, { value: '0.9', label: '90%' }, { value: '0.95', label: '95%' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'padLock', label: 'Pad hip lock', dev: true,

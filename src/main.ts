@@ -9,7 +9,7 @@ import { InputManager } from './input/manager';
 import { isTouchDevice, TouchControls } from './input/touch';
 import { touchAssist } from './input/assist';
 import { FpsAim } from './input/fpsAim';
-import { Gamepad, padAim, padScreen } from './input/gamepad';
+import { Gamepad, padAim, padScreen, padSprint } from './input/gamepad';
 import { aimSens } from './input/sensitivity';
 import { showPadReadout } from './input/padReadout';
 import { MenuNav, type Layer } from './input/menuNav';
@@ -1747,6 +1747,7 @@ function aimDistance(me: PlayerState, cmd: Command, s: GameState): number {
 function tick() {
   // Controller Aim feel (F2, input/gamepad.ts padAim).
   padAim.style = settings.padAimStyle; padAim.speed = +settings.padAimSpeed || 150; padAim.curve = +settings.padAimCurve || 2; padAim.smooth = +settings.padAimSmooth;
+  padSprint.edge = settings.padEdgeSprint === 'off' ? 0 : +settings.padEdgeSprint || 0.9;
   if (mode === 'online' && session) {
     const me = session.state.players[session.local];
     kbm.aimAtFloor = me.grenadeShots > 0;

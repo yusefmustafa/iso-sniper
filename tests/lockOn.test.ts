@@ -125,6 +125,12 @@ describe('lock-on', () => {
     expect(l.target).toBe(1); // not yet: held 7 ticks
     l.update(0, me, 88 * DEG, [me, a, b], true, true);
     expect(l.target).toBe(2);
+    // A flick (full push) swaps after 2 ticks (2026-12-13).
+    l.padPush = 1;
+    l.update(0, me, 2 * DEG, [me, a, b], true, true);
+    expect(l.target).toBe(2);
+    l.update(0, me, 2 * DEG, [me, a, b], true, true);
+    expect(l.target).toBe(1);
   });
 
   it('a tap with no stick keeps shooting at the locked player', () => {
