@@ -1,4 +1,5 @@
 import './style.css';
+import './recAudio'; // iPhone app screen recordings only (?recaudio in the app); must run before any AudioContext
 import { allies, sideOf, TEAM_COLOR, TEAM_NAMES, teamsOn } from './sim/teams';
 import { config, type Config } from './config';
 import { BotBrain, type BotLevel } from './bot/brain';
@@ -131,6 +132,11 @@ const attract = BOT || params.get('attract') === 'off' ? null : new AttractReel(
 // `&host=N` makes it create the room in the link and start once N players are in (`&fill` tops up with
 // bots it plays itself), `&name=` names it. `?netstats` shows per-peer network numbers in any tab.
 const WATCH = BOT && params.has('watch');
+// `?selfplay` (or `=easy|normal|hard`), only inside the native apps (nobody types a URL there): an ordinary player
+// whose own seat is driven by the bot AI. Everything else stays as a player sees and hears it (music, results,
+// highlight reel). For the app's screen recordings (tools/mobile-ci/ios-record.sh).
+const SELFPLAY = !BOT && isNativeApp() && params.has('selfplay');
+if (SELFPLAY && params.has('tour')) void import('./appTour').then((t) => t.runTour(params.get('tour') ?? ''));
 // Music (not in a bot tab, which plays nothing). Audio waits for the first click, tap or key: browsers require one.
 const music = BOT ? null : new Music();
 music?.preloadMenu(); // it plays as soon as audio is allowed, under the logo intro
@@ -376,7 +382,7 @@ function onLobby(id: string, value?: string) {
     if (typed && nameError(typed)) { if (lobby.kind === 'menu') lobby = { ...lobby, name: myName, message: 'Pick a different name first.' }; return; }
     if (typed) saveName(typed); else myName = 'Player';
     const go = () => { createRoom(); quickBots = 1; track('play_vs_bots', { level: settings.botLevel }); };
-    if (!BOT && !tutorialSeen()) startTutorial(go);
+    if (!BOT && !SELFPLAY && !tutorialSeen()) startTutorial(go);
     else go();
   } else if (id === 'joincode' && value !== undefined) {
     const r = parseCode(value);
@@ -969,7 +975,7 @@ function startOnline(s: MatchSetup, resume?: { state: GameState; takeovers: Take
   // A rejoin records from the state it came back into.
   recorder = BOT ? null : new MatchRecorder(s.seed, s.slots.length, s.rules, config, resume?.state);
   brains = new Map(s.slots.map((x, i) => [i, x] as const).filter(([, x]) => x.bot && x.owner === s.self).map(([i, x]) => [i, new BotBrain(x.bot!)]));
-  if (BOT) brains.set(s.local, new BotBrain(levelOf(params.get('bot'))));
+  if (BOT || SELFPLAY) brains.set(s.local, new BotBrain(levelOf(params.get(BOT ? 'bot' : 'selfplay'))));
   const sess = session;
   seatBot = s.slots.map((_, i) => sess.isBot(i));
   seatHolder = s.slots.map((_, i) => sess.holder(i));
@@ -1269,10 +1275,11 @@ function sandboxCommand(i: number): Command {
   const you = state.players[0];
   const scripted = import.meta.env.DEV ? devTargetCmds[i] : undefined;
   if (scripted) return { ...emptyCommand(), ...scripted };
+  if (SELFPLAY && i === 0 && !brains.has(0)) brains.set(0, new BotBrain(levelOf(params.get('selfplay'))));
   const brain = brains.get(i);
   if (brain) {
     // "Only you": the bot doesn't see the other targets, so it never picks them.
-    const view = sb.botsFight === 'all' || tutorial || devSelfBot ? state : { ...state, players: state.players.map((q) => (q.id === 0 || q.id === i ? q : { ...q, hp: 0 })) };
+    const view = sb.botsFight === 'all' || tutorial || devSelfBot || i === 0 ? state : { ...state, players: state.players.map((q) => (q.id === 0 || q.id === i ? q : { ...q, hp: 0 })) };
     return brain.think(view, i, config);
   }
   const c = emptyCommand();
@@ -1709,7 +1716,7 @@ function tick() {
     const me = session.state.players[session.local];
     kbm.aimAtFloor = me.grenadeShots > 0;
     // While the tab is hidden the player can't see or steer: stand still (keys and pads can stick when focus leaves).
-    const cmd = BOT ? botCommand(session.local, session.state) : document.hidden ? { ...emptyCommand(), aim: me.aim } : input.command(me);
+    const cmd = BOT || SELFPLAY ? botCommand(session.local, session.state) : document.hidden ? { ...emptyCommand(), aim: me.aim } : input.command(me);
     if (!BOT) padInMenu(cmd);
     if (!BOT) cmd.aimDist = aimDistance(me, cmd, session.state);
     if (!BOT) cmd.wait = holdForTurn(session.state);
@@ -1763,7 +1770,7 @@ function tick() {
     const ax = aimPoint.x - me.x, az = aimPoint.z - me.z, ad = Math.hypot(ax, az);
     if (ad < 2.5) aimPoint = ad > 0.01 ? { x: me.x + (ax / ad) * 2.5, z: me.z + (az / ad) * 2.5 } : { x: me.x + Math.cos(me.aim) * 2.5, z: me.z + Math.sin(me.aim) * 2.5 };
     if (import.meta.env.DEV && cmd.fire) devFireAims.push(cmd.aim); // stress tools read the aim each press went out with
-    step(state, state.players.map((_, i) => (i === 0 && !devSelfBot ? cmd : sandboxCommand(i))));
+    step(state, state.players.map((_, i) => (i === 0 && !devSelfBot && !(SELFPLAY && !tutorial) ? cmd : sandboxCommand(i))));
     if (import.meta.env.DEV) for (const e of state.events) if (e.type === 'shot' && e.player === 0) {
       const lt = lockHook.lock.target, q = lt !== null ? state.players[lt] : undefined, m = state.players[0];
       const lockErr = q ? Math.atan2(Math.sin(m.aim - aimThrough(m.x, m.z, q.x, q.z)), Math.cos(m.aim - aimThrough(m.x, m.z, q.x, q.z))) : null;
