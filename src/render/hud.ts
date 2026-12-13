@@ -1700,7 +1700,7 @@ const X_PATH = 'M-22 -22L-8 -8M22 -22L8 -8M-22 22L-8 8M22 22L8 8';
  * cod: the kill X is red and bigger, punches in, the slashes kick outward, and a thin white X echo flies off it.
  * titan: brackets snap in round the target like a lock, then a red X stamps inside and a red ring pulses out.
  * execute (default): a red X slams down from big with two long slash streaks crossing through the target and a
- * jolt; then the four slashes break off and fly apart.
+ * jolt, then fades (yusef 2026-12-13: it doesn't need to fall apart).
  */
 function hitMarkerHtml(look: string): string {
   const x = (cls: string) => `<path class="${cls}" d="${X_PATH}"/>`;

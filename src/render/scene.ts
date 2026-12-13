@@ -19,6 +19,7 @@ import { MAX_PLAYERS, POWERUP_KINDS, type Arena, type GameState, type PlayerStat
 import { Character, makeGlintTexture, SHOULDER_HEIGHT } from './character';
 import { characterEnv } from './cyber';
 import { DeathFx } from './death';
+import { KillerFx } from './killerFx';
 import { EightFx } from './eightball';
 import { firstBall, eightCanShoot, eightPower } from '../sim/eightball';
 import { setCameraYaw } from '../input/devices';
@@ -123,6 +124,7 @@ export class GameRenderer {
   private time = 0;
   private glintTexture: THREE.Texture | null = null;
   private deaths = new DeathFx(this.scene);
+  private killerFx = new KillerFx(this.scene); // the kill, shown on the killer (F2 'Killer flair')
   private powerups = new PowerupFx(this.scene, PLAYER_COLORS);
   private rangeTargets = new RangeTargetsFx(this.scene);
   private grenades = new GrenadeFx(this.scene);
@@ -549,6 +551,13 @@ export class GameRenderer {
 
   /** React to sim events with one-off effects. */
   onEvents(events: SimEvent[], state: GameState) {
+    // Who got a kill this batch: a hit that left the target down (the Firing Range sends no 'eliminated') or a kill.
+    const killers = new Set<number>();
+    for (const e of events) {
+      if (e.type === 'hit' && e.by !== e.player && (state.players[e.player]?.hp ?? 1) <= 0) killers.add(e.by);
+      if (e.type === 'eliminated' && e.by !== e.player) killers.add(e.by);
+    }
+    for (const id of killers) if (this.views[id]) this.killerFx.spawn(id, PLAYER_COLORS[id]);
     for (const e of events) {
       // A player with no view yet (rejoining a running match: the sim runs while the map and bodies load) has
       // nothing to show it on.
@@ -711,7 +720,7 @@ export class GameRenderer {
         this.addTrauma(0.08);
       } else if (e.type === 'roundStart') {
         this.camVel.set(0, 0, 0);
-        this.deaths.clear();
+        this.deaths.clear(); this.killerFx.clear();
         for (const v of this.views) v.char.endRagdoll();
         this.powerups.clear();
         this.rail.clear();
@@ -772,7 +781,7 @@ export class GameRenderer {
     for (const t of this.tracers) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); (t.mesh.material as THREE.Material).dispose(); }
     for (const sp of this.sparks) { this.scene.remove(sp.mesh); sp.mesh.geometry.dispose(); (sp.mesh.material as THREE.Material).dispose(); }
     this.tracers = []; this.sparks = [];
-    this.deaths.clear();
+    this.deaths.clear(); this.killerFx.clear();
     this.muzzleLight.intensity = 0;
     this.trauma = 0;
   }
@@ -1453,6 +1462,7 @@ export class GameRenderer {
 
   private updateEffects(dt: number) {
     this.deaths.update(dt);
+    this.killerFx.update(dt, (id) => this.views[id]?.char.root.position ?? null);
     this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 300);
     this.tracers = this.tracers.filter((t) => {
       t.life -= dt;
