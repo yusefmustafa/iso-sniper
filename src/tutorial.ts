@@ -2,6 +2,8 @@ import { HOT_NAMES } from './sim/hot';
 import type { Command, GameState, PlayerState, PowerupKind, SimEvent } from './sim/types';
 import { POWERUP_FIELD } from './sim/types';
 import { rayToWorld } from './sim/arena';
+import { bounceDir } from './sim/sim';
+import { config } from './config';
 import type { ControlScheme } from './render/hud';
 import { perScheme } from './input/controlLabels';
 import type { DummyMode } from './render/sandbox';
@@ -49,8 +51,6 @@ export interface TutorialWorld {
   readonly tiers: readonly [number, number, number];
   /** Replace the power-ups on the floor (none: []). */
   setPickups(list: { kind: PowerupKind; x: number; z: number }[]): void;
-  /** Ricochet help for the bank-shot lesson: a bounce bends onto the dummy when it's roughly right (on) or plays by the normal rule (off). */
-  assistRicochet(on: boolean): void;
 }
 
 type Text = string | Record<ControlScheme, string>;
@@ -75,8 +75,6 @@ interface Step {
   count?(t: { me: PlayerState; mem: Record<string, number> }): string;
   /** Runs every tick of the task, done or not (keeps the lesson's world in order; may raise a card). */
   watch?(t: Tick, tut: Tutorial): void;
-  /** Ricochet bounces bend onto the dummy during this step (TutorialWorld.assistRicochet). */
-  assist?: boolean;
 }
 
 const SECTIONS = ['Controls', 'Get hot', 'Power-ups'];
@@ -106,7 +104,8 @@ const clear = (w: TutorialWorld, a: { x: number; z: number }, b: { x: number; z:
 };
 /**
  * The Ricochet dummy (yusef 2026-12-12: "make the bankshot easier"): beside the side wall nearest you, at a
- * spot where nothing stands between you and the wall, or between the wall and the dummy, so the bank is open.
+ * spot a bank off that wall can reach by the game's real bounce rule (no help bending the shot onto it:
+ * yusef 2026-12-13 "let the user actually learn"), with nothing in the way of the bank.
  */
 function bankSpot(w: TutorialWorld, me: PlayerState) {
   const a = w.state.arena, side = me.z > 0 ? 1 : -1, wallZ = side * (a.depth / 2), dz = side * (a.depth / 2 - 1.8);
@@ -116,10 +115,25 @@ function bankSpot(w: TutorialWorld, me: PlayerState) {
     const x = me.x + s * d;
     if (Math.abs(x) > endX) continue;
     const spot = { x, z: dz };
-    const bounce = { x: (me.x + spot.x) / 2, z: wallZ - side * 0.05 };
-    if (clear(w, me, bounce) && clear(w, bounce, spot) && clear(w, spot, { x: spot.x, z: wallZ - side * 0.05 })) return spot;
+    if (canBank(w, me, spot, wallZ, side)) return spot;
   }
   return { x: Math.max(-endX, Math.min(endX, ahead(me, 8).x)), z: dz };
+}
+
+/** Some spot on the side wall at wallZ where a shot from `me` bounces (Config.ricochetRule) straight into `spot`. */
+function canBank(w: TutorialWorld, me: { x: number; z: number }, spot: { x: number; z: number }, wallZ: number, side: number) {
+  const lo = Math.min(me.x, spot.x) - 6, hi = Math.max(me.x, spot.x) + 6;
+  const nz = -side, bz = wallZ - side * 0.05;
+  for (let bx = lo; bx <= hi; bx += 0.1) {
+    const b = { x: bx, z: bz };
+    const ix = bx - me.x, iz = bz - me.z, il = Math.hypot(ix, iz);
+    const [ox, oz] = bounceDir(w.state, 0, bx, bz, ix / il, iz / il, 0, nz, 50, config);
+    // How close the bounced line passes the dummy (ahead of the wall only).
+    const px = spot.x - bx, pz = spot.z - bz, along = px * ox + pz * oz;
+    if (along <= 0 || Math.abs(px * oz - pz * ox) > 0.3) continue;
+    if (clear(w, me, b) && clear(w, b, spot)) return true;
+  }
+  return false;
 }
 
 const myShot = (t: Tick, aimed?: boolean) => t.events.some((e) => e.type === 'shot' && e.player === t.me.id && e.hit !== null && e.hit !== t.me.id && (aimed === undefined || e.aimed === aimed));
@@ -280,7 +294,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
         watch: (t) => { only(kind)(t); offer(kind)(t); },
         check: (t) => usesLeft(t.me, kind) > 0 },
       { section: 2, card: true, title: named(kind), text: { kbm: `${WHAT[kind]} ${how.kbm}`, pad: `${WHAT[kind]} ${how.pad}`, touch: `${WHAT[kind]} ${how.touch}` } },
-      { section: 2, title: kind === 'ricochet' ? 'Kill the dummy with a bounce' : 'Kill the dummy', text: how, assist: kind === 'ricochet',
+      { section: 2, title: kind === 'ricochet' ? 'Kill the dummy with a bounce' : 'Kill the dummy', text: how,
         hint: (mem) => (kind === 'ricochet' && mem.direct ? 'Direct hits don\'t count. Bounce it off a wall.' : kind === 'tripwire' && mem.hip ? { kbm: `Only an aimed shot sets it. ${how.kbm}`, pad: `Only an aimed shot sets it. ${how.pad}`, touch: `Only an aimed shot sets it. ${how.touch}` } : undefined),
         enter: (w, mem) => {
           // Ricochet: set the dummy up again from where you are now (you walked to the power-up), so the bank is open.
@@ -387,7 +401,6 @@ export class Tutorial {
     this.mem = {};
     this.cardT = 0;
     this.prevPress = true;
-    this.w.assistRicochet(!!this.steps[i]?.assist);
     if (i >= this.steps.length) { this.end(true); return; }
     this.steps[i].enter?.(this.w, this.mem);
   }
@@ -472,14 +485,13 @@ export class Tutorial {
 
   private end(done: boolean) {
     this.finished = true;
-    this.w.assistRicochet(false);
     this.w.setPickups([]);
     this.el.remove();
     this.onEnd(done, this.stepId);
   }
 
   /** Remove without calling back (you left the Firing Range another way). */
-  destroy() { this.finished = true; this.w.assistRicochet(false); this.el.remove(); }
+  destroy() { this.finished = true; this.el.remove(); }
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));

@@ -2,7 +2,7 @@
 // Needs `npx vite --port 5179`. Prints each step; a line starting with !! is a failure. Screenshots land in the current folder.
 const { chromium } = require('playwright');
 const DEV = process.argv[2] || 'kbm';
-const { bank, bankSpot } = require('./lib.cjs');
+const { bank } = require('./lib.cjs');
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 960, height: 540 } });
@@ -18,7 +18,7 @@ const { bank, bankSpot } = require('./lib.cjs');
   const wait = (ms) => page.waitForTimeout(ms);
   const guard = async () => { for (let i = 0; i < 100; i++) { if (await page.evaluate(() => (window.__snipe.tutorial?.cardT ?? 9) >= 0.9)) return; await wait(100); } };
   const leave = async (name, ms = 30000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const s = await st(); if (!s.step.includes(name)) return true; await wait(100); } console.log('  !! stuck on', name); return false; };
-  const st = () => page.evaluate(() => { const s = window.__snipe, p = s.state.players[0], t = s.tutorial; return { step: t ? t.stepId : null, frozen: t ? t.frozen : null, hp: p.hp, streak: p.streak, kills: s.state.stats.kills[0], gren: p.grenadeShots, rail: p.railshotShots, rico: p.ricochetShots, trip: p.tripwireShots, pick: s.state.pickups.length, scheme: document.querySelector('.tut-go span')?.textContent ?? '' }; });
+  const st = () => page.evaluate(() => { const s = window.__snipe, p = s.state.players[0], t = s.tutorial; return { step: t ? t.stepId : null, frozen: t ? t.frozen : null, hp: p.hp, streak: p.streak, kills: s.state.stats.kills[0], gren: p.grenadeShots, rail: p.railshotShots, rico: p.ricochetShots, rocket: p.rocketShots, trip: p.tripwireShots, pick: s.state.pickups.length, scheme: document.querySelector('.tut-go span')?.textContent ?? '' }; });
   const log = async (m) => { const s = await st(); console.log(m.padEnd(22), '|', s.step, s.frozen ? '[CARD] ' + s.scheme : '', 'hp', s.hp, 'streak', s.streak, 'kills', s.kills); return s; };
   let n = 0; const snap = (name) => page.screenshot({ path: `${DEV}-${String(++n).padStart(2, '0')}-${name}.png` });
   const tp = (fn, arg) => page.evaluate(fn, arg);
@@ -47,7 +47,7 @@ const { bank, bankSpot } = require('./lib.cjs');
   if (DEV === 'kbm') { await page.mouse.move(480, 270); await page.mouse.down(); await page.mouse.up(); await wait(300); }
   await log('start'); await snap('move');
   if (DEV === 'kbm') { await page.keyboard.down('KeyD'); await leave('Move'); await log('moved'); await snap('sprint'); await page.keyboard.down('ShiftLeft'); await leave('Sprint'); await page.keyboard.up('ShiftLeft'); await page.keyboard.up('KeyD'); }
-  else { await axes([0.6, 0, 0, 0]); await leave('Move'); await log('moved'); await snap('sprint'); await axes([1, 0, 0, 0]); await tp(() => window.__btn(4, true)); await leave('Sprint'); await tp(() => window.__btn(4, false)); await axes([0, 0, 0, 0]); }
+  else { await axes([0.6, 0, 0, 0]); await leave('Move'); await log('moved'); await snap('sprint'); await axes([1, 0, 0, 0]); await tp(() => window.__btn(10, true)); await leave('Sprint'); await tp(() => window.__btn(10, false)); await axes([0, 0, 0, 0]); }
   await wait(300); await log('roll step'); await snap('roll'); for (let i = 0; i < 5 && (await st()).step.includes('Roll'); i++) { await roll(); await wait(1500); } await leave('Roll');
   await log('shoot'); await snap('shoot');
   for (let i = 0; i < 12; i++) { if (!(await st()).step.includes('Shoot a dummy')) break; await closeTo(); await wait(150); const t = await target(); if (t < 0) { await wait(500); continue; } await pointAt(t); await fire(); await wait(1400); }
@@ -75,11 +75,11 @@ const { bank, bankSpot } = require('./lib.cjs');
     await wait(600); };
   await log('grab shield'); await snap('grab-shield'); await grab(); await leave('Grab', 8000); await log('grabbed'); await card('shield');
   await log('take hit'); await leave('Take the hit', 60000); await log('after hit');
-  for (const kind of ['rail', 'gren', 'rico', 'trip']) {
+  for (const kind of ['rail', 'gren', 'rocket', 'rico', 'trip']) {
     await wait(300); await log('grab ' + kind); await grab(); await leave('Grab', 8000); await log('grabbed'); await card('card-' + kind); await log('use ' + kind); await snap('use-' + kind);
     for (let i = 0; i < 10; i++) { const s = await st(); if (!s.step.includes('Kill the dummy')) break; if (s.pick && s[kind] === 0) { await grab(); continue; }
       if (kind === 'rico') { // Aim at the wall beside the dummy so the shot comes off it
-        await bankSpot(page); await wait(200); let q = await bank(page); if (!q.alive) { await wait(800); continue; }
+        await wait(200); let q = await bank(page); console.log('  bank from where you stand:', q.found ? q.window.toFixed(1) + ' deg window' : '!! NONE'); if (!q.alive) { await wait(800); continue; }
         if (DEV === 'kbm') { const m = { x: q.to.x, y: q.to.y }; await page.mouse.move(m.x, m.y); await page.mouse.down({ button: 'right' }); await wait(900);
           for (let k = 0; k < 25; k++) { q = await bank(page); if (Math.abs(q.err) < 0.006) break; m.x += (q.to.x - q.at.x) * 0.6; m.y += (q.to.y - q.at.y) * 0.6; await page.mouse.move(m.x, m.y); await wait(90); } // (steer by the laser, as a player does by the dots)
           await snap('ricochet-dots'); await fire(); await wait(150); await page.mouse.up({ button: 'right' }); }
@@ -94,7 +94,7 @@ const { bank, bankSpot } = require('./lib.cjs');
         else { await tp(() => window.__btn(6, true)); await wait(800); await btn(7); await wait(150); await tp(() => window.__btn(6, false)); }
         await wait(4000); continue; }
       await closeTo(kind === 'gren' ? 6 : 3); await wait(150); await pointAt(1);
-      if (kind === 'rail') { if (DEV === 'kbm') { await page.mouse.down({ button: 'right' }); await wait(1700); await pointAt(1); await page.mouse.down(); await wait(60); await page.mouse.up(); await wait(100); await page.mouse.up({ button: 'right' }); } else { await tp(() => window.__btn(6, true)); await wait(1700); await pointAt(1); await btn(7); await wait(100); await tp(() => window.__btn(6, false)); } await wait(1500); }
+      if (kind === 'rail' || kind === 'rocket') { if (DEV === 'kbm') { await page.mouse.down({ button: 'right' }); await wait(1700); await pointAt(1); await page.mouse.down(); await wait(60); await page.mouse.up(); await wait(100); await page.mouse.up({ button: 'right' }); } else { await tp(() => window.__btn(6, true)); await wait(1700); await pointAt(1); await btn(7); await wait(100); await tp(() => window.__btn(6, false)); } await wait(1500); }
       else { await fire(); await wait(2600); } }
     await leave('Kill the dummy', 8000);
   }
