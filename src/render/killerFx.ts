@@ -43,7 +43,7 @@ export class KillerFx {
   constructor(private scene: THREE.Scene) {}
 
   spawn(player: number, color: number) {
-    const look = settings.killerFlair;
+    const look = settings.killerLook;
     if (look === 'off') return;
     // A second kill while one plays starts it over.
     this.list = this.list.filter((f) => { if (f.player !== player) return true; this.drop(f); return false; });

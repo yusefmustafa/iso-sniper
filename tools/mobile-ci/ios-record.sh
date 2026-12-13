@@ -50,9 +50,13 @@ gameplay)
     sleep 60; applog_last "$L"
     grep -q 'seriesDone=true' "$L" && break
   done
-  stamp "series over; results and highlight reel"; sleep 75; shot g-results
+  stamp "series over; results and highlight reel"
+  # Wait for the highlight reel (up to 5 minutes), then let it play a little.
+  for _ in $(seq 1 20); do sleep 15; applog_last "$L" | grep -o 'reel=[^ ]*'; applog_last "$L" | grep -q 'reel=done' && break; done
+  sleep 30; shot g-results
   rec_stop gameplay
   grep -o 'SNIPEFIGHT_APPLOG tour.*' "$L"
+  grep -iE 'highlight reel' "$L" | head -5
   grep -q 'seriesDone=true' "$L" && echo "SERIES DONE" || echo "SERIES NOT DONE"
   grep -c 'SNIPEFIGHT_REC a ' "$L" | sed 's/^/audio chunks: /'
   ;;

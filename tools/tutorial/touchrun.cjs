@@ -1,7 +1,7 @@
 // Plays the whole tutorial at phone size with real touch events: node tools/tutorial/touchrun.cjs
 // Needs `npx vite --port 5179`. Prints each step; a line starting with !! is a failure. Screenshots land in the current folder.
 // Positions are set directly (walking is tested on the Move steps); every press that matters is a real touch.
-const { open, bank, bankSpot } = require('./lib.cjs');
+const { open, bank } = require('./lib.cjs');
 (async () => {
   const { b, page, T, tapEl, st, wait, center, leave, guard } = await open('touch');
   const log = async (m) => { const s = await st(); console.log(m.padEnd(22), '|', s.step, s.frozen ? '[CARD]' : '', 'hp', s.hp, 'streak', s.streak, 'kills', s.kills); return s; };
@@ -71,22 +71,23 @@ const { open, bank, bankSpot } = require('./lib.cjs');
   };
   await log('grab shield'); await snap('grab-shield'); await grab(); await leave('Grab the Shield', 10000); await log('shield card'); await card('shield-card');
   await log('take the hit'); await snap('take-hit'); await leave('Take the hit', 90000); await log('after hit');
-  for (const [name, field] of [['Railgun', 'rail'], ['Grenade Launcher', 'gren'], ['Ricochet', 'rico'], ['Tripwire', 'trip']]) {
+  for (const [name, field] of [['Railgun', 'rail'], ['Grenades', 'gren'], ['Launcher', 'rocket'], ['Ricochet', 'rico'], ['Tripwire', 'trip']]) {
     await log('grab ' + name); await snap('grab-' + name); await grab(); await leave('Grab the', 10000); await card('card-' + name);
     await log('use ' + name); await snap('use-' + name);
     for (let i = 0; i < 14; i++) {
       const s = await st(); if (!s.step.includes('Kill the dummy')) break;
       if (s.pick && s[field] === 0) { await grab(); continue; }
-      if (name === 'Railgun') { await closeTo(6); await T.down(4, a.x, a.y); await wait(3500); await T.up(4); await wait(2500); }
+      if (name === 'Railgun' || name === 'Launcher') { await closeTo(6); await T.down(4, a.x, a.y); await wait(3500); await T.up(4); await wait(2500); }
       else if (name === 'Ricochet') { // a straight tap first (must not count), then hold AIM, drag the laser onto the wall beside the dummy, let go
         if (i === 0) { await closeTo(3); await wait(200); await tapEl('.tbtn.fire', 3); await wait(2500); const c = await page.evaluate(() => document.querySelector('.tut-card').innerText); console.log(c.includes('Direct hits') && (await st()).step.includes('bounce') ? '  ok: a straight hit did not count' : '  !! straight hit: ' + c.replace(/\n+/g, ' | ')); continue; }
-        await bankSpot(page); await wait(200); if (!(await bank(page)).alive) { await wait(800); continue; }
+        await wait(200); { const q0 = await bank(page); console.log('  bank from where you stand:', q0.found ? q0.window.toFixed(1) + ' deg window' : '!! NONE'); if (!q0.alive) { await wait(800); continue; } }
         const th = { x: a.x, y: a.y }; await T.down(4, th.x, th.y); await wait(500);
         for (let k = 0; k < 25; k++) { const q = await bank(page); if (Math.abs(q.err) < 0.006) break; th.x += (q.to.x - q.at.x) * 0.5; th.y += (q.to.y - q.at.y) * 0.5; await T.move(4, th.x, th.y); await wait(90); }
         await snap('ricochet-dots'); await T.up(4); await wait(2600);
       } else if (name === 'Tripwire') { // stand off to the side of its line and shoot straight ahead: across its path, not at it
         await tp(() => { const s = window.__snipe.state, me = s.players[0], h = s.arena.spawns[1]; me.x = h.x - 7; me.z = h.z; });
-        await wait(300); await tapEl('.tbtn.fire', 3); await wait(4000);
+        // Aimed shots only (2026-12-13): hold AIM, then lift.
+        await wait(300); await T.down(4, a.x, a.y); await wait(900); await T.up(4); await wait(4000);
       } else { await closeTo(6); await wait(150); await tapEl('.tbtn.fire', 3); await wait(3000); }
     }
     await leave('Kill the dummy', 15000);

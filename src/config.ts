@@ -16,7 +16,7 @@ export const config = {
   respawnShieldMin: 1, // Blitz: a shot this soon after respawning doesn't end the shield at once: it ends at this mark (design review 2026-12-05). 0 = a shot always ends it, as before. F2 'Shot keeps respawn shield'
   respawnMiddle: 1, // Blitz 1v1: respawn points in the middle third of the map (between the two start sides) win over outer ones, safety first (design review 2026-12-05). 0 = as before. F2 '1v1 respawns'
   startShieldTime: 0, // Blitz: seconds of respawn-style protection for everyone when a game's 3-2-1 ends (until it runs out or they shoot). 0 = none (yusef 2026-12-05 removed it, PR #456). F2 'Shield at GO'
-  countdownMove: 1, // 1 = Blitz players can walk, sprint and roll during a game's 3-2-1; Aim and shooting wait for GO, so the 0.2 s Aim settle starts at GO (design review 2026-12-05; Aim was allowed 15:17 to then). 0 = frozen, as before. F2 'Move during 3-2-1'
+  countdownMove: 0, // 0 = frozen until SNIPE! (yusef 2026-12-13: no moving, Aim, turning, cursor or lock-on in the 3-2-1). 1 = Blitz players can walk, sprint and roll during a game's 3-2-1; Aim and shooting wait for GO, so the 0.2 s Aim settle starts at GO (design review 2026-12-05; Aim was allowed 15:17 to then). F2 'Move during 3-2-1'
 
   // Movement
   walkSpeed: 4.725, // movement speeds were +5% on 2026-11-28 (from 4.5 / 7.5 / 1.5, roll 5 m)
@@ -91,7 +91,7 @@ export const config = {
   powerPads: 1, // 1 = pads; 0 = the old random spots (F2 'Power-up pads')
   padMax: 1, // at most this many power-ups out on the pads at once (2026-12-05: 1, so nobody takes both; F2 'Power-ups on the pads')
   padTimers: 1, // 1: each pad runs its own timer, restarting the moment its power-up is taken (yusef 2026-12-13); 0: one shared timer, one out at a time, pads take turns
-  padRestock: 30, // padTimers 1: seconds a pad takes to refill after its power-up is taken (scaled by padCrowd). 30 keeps the old supply (bot games, 1:15 Blitz: 2p 4.1, 4p 4.9, 6p 5.8 taken)
+  padRestock: 20, // padTimers 1: seconds a pad takes to refill after its power-up is taken (scaled by padCrowd). yusef 2026-12-13 "do 20 second" (was 30; bot games, 1:15 Blitz: 2p 6.0, 4p 6.9, 6p 7.9 taken, 30 s gave 4.1/4.9/5.8)
   padCrowd: 1, // 1: pads restock faster in bigger lobbies (3-4 players x0.8, 5-6 x0.65), 0: same for all (2026-12-06)
   padWarnTime: 3, // the countdown ring on the pad runs this long before the power-up appears
   pickupMax: 2, // at most this many on the floor at once

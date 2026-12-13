@@ -29,10 +29,11 @@ const TWEAKS = {
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR });
-  await ctx.addInitScript(() => {
+  await ctx.addInitScript((st) => {
     Element.prototype.requestPointerLock = function () { return Promise.resolve(); };
     localStorage.setItem('snipefight:tutorial', 'done'); localStorage.setItem('snipefight:name', 'You');
-  });
+    if (st) localStorage.setItem('snipefight:settings:v16', st); // F2 picks for the footage (SETTINGS='{"killMarker":"off"}')
+  }, process.env.SETTINGS || '');
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   page.on('console', (m) => { if (m.text().startsWith('AD ')) console.log(m.text()); });
@@ -135,8 +136,10 @@ const TWEAKS = {
         c.fire = shootable && d <= 7.5 && !H.prevFire;
       }
       if (c.fire) H.adsFrom = -1;
+      // Once the streak earns Phase dashes (hot tier 2), the hero dashes far more often.
+      const dashing = cfg.hotStreak > 0 && cfg.hotDash > 0 && (p.streak ?? 0) >= cfg.hotKills2;
       // A roll every so often, across the line of fire, never while lining up an Aim shot.
-      if (!c.ads && t >= H.rollAt && p.stance !== 'roll' && !c.fire && d > 4) { c.roll = !H.prevRoll; if (c.roll) H.rollAt = t + 70 + ((t * 13) % 50); }
+      if (!c.ads && t >= H.rollAt && p.stance !== 'roll' && !c.fire && d > 4) { c.roll = !H.prevRoll; if (c.roll) H.rollAt = t + (dashing ? 28 + ((t * 7) % 20) : 70 + ((t * 13) % 50)); }
       H.prevFire = c.fire; H.prevRoll = c.roll;
       return c;
     };

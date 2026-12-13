@@ -151,7 +151,7 @@ const CONTROLS: [string, string, string, string][] = [
   ['Aim', 'Hold right click', 'Hold LT or LB', 'Hold AIM'],
   ['Shoot', 'Left click', 'RT or RB', 'Lift SHOOT or AIM (SHOOT tap: at the lock)'],
   ['Cancel shot', '', '', 'Drag SHOOT back to center, then lift'],
-  ['Sprint', 'Hold Shift', 'Click L3 (left stick)', 'Left thumb to the edge'],
+  ['Sprint', 'Hold Shift', 'Left stick to the edge, or click L3', 'Left thumb to the edge'],
   ['Roll', 'Space', 'A', 'ROLL'],
 ];
 
@@ -225,7 +225,6 @@ const PX_ICONS: Record<string, string[]> = {
   pad: ['.###########.', '##.######.###', '#...####.#.##', '##.######.###', '#############', '####.....####', '.##.......##.'],
   help: ['.#####.', '##...##', '.....##', '....##.', '...##..', '...##..', '.......', '...##..'],
   bot: ['....#....', '....#....', '#########', '#.......#', '#.##.##.#', '#.......#', '#..###..#', '#########'],
-  hash: ['..#..#..', '..#..#..', '########', '..#..#..', '..#..#..', '########', '..#..#..', '..#..#..'],
   link: ['.####...', '##..##..', '##..##..', '.##.....', '.....##.', '..##..##', '..##..##', '...####.'],
   edit: ['.....##', '....###', '...###.', '..###..', '.###...', '##.....', '###....'],
   stats: ['......##', '......##', '...##.##', '...##.##', '##.##.##', '##.##.##', '##.##.##', '##.##.##'],
@@ -443,7 +442,7 @@ export class Hud {
           ${tile('create', 'primary t-create', pxIcon('link'), 'Create match', 'Send a link, play anyone', `data-nav-right="[data-id=bots]" data-nav-down="#join-code"`)}
           ${tile('bots', 't-bots', pxIcon('bot'), 'Play vs bots', '', `data-nav-left="[data-id=create]" data-nav-down="[data-id=practice]"`)}
           ${tile('practice', 't-range', reticleIcon(), 'Firing Range', '', `data-nav-left="[data-id=create]" data-nav-up="[data-id=bots]" data-nav-down="[data-id=joincode]"`)}
-          <div class="t t-join code-entry"><label class="t-lbl" for="join-code">${pxIcon('hash')}<span>Join with code</span></label>
+          <div class="t t-join code-entry"><label class="t-lbl" for="join-code"><span>Join with code</span></label>
             <input id="join-code" class="code" data-nav-up="[data-id=create]" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" /><button data-id="joincode" class="primary" data-nav-up="[data-id=practice]">Join</button></div>
         </div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}
@@ -558,6 +557,11 @@ export class Hud {
       view.on(b.dataset.id!, b.dataset.slot ?? name);
     }));
     codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.join.querySelector<HTMLButtonElement>('button[data-id="joincode"]')?.click(); });
+    // A tap anywhere on the Join with code strip (not just the box) puts the cursor in the box (yusef 2026-12-13).
+    this.join.querySelector<HTMLElement>('.t-join')?.addEventListener('click', (e) => {
+      if (!codeInput || (e.target as HTMLElement).closest('button, input')) return;
+      codeInput.focus();
+    });
     if (view.kind === 'menu') {
       const hero = this.join.querySelector<HTMLElement>('.stage.hero');
       const plate = this.join.querySelector<HTMLElement>('.me-card');
@@ -693,13 +697,14 @@ export class Hud {
     const levels: [BotLevel, string][] = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
     const row = (id: string, label: string, options: [string, string][], on: string) =>
       `<div class="bs-row"><p class="bs-label">${label}</p><div class="bs-strip" role="radiogroup" aria-label="${label}">${options.map(([v, text]) =>
-        `<button data-${id}="${v}" role="radio" aria-checked="${v === on}">${text}</button>`).join('')}</div></div>`;
+        `<button data-${id}="${v}" role="radio" aria-checked="${v === on}"><span>${text}</span></button>`).join('')}</div></div>`;
     const draw = () => {
-      this.botSetup.innerHTML = `<div class="sheet"><div class="map-picker-head"><p class="title">Play vs bots</p>
-        <button class="map-picker-x" data-close aria-label="Close">✕</button></div>
+      // In the Tiles menu's look (yusef 2026-12-13): a slanted panel over the Play vs bots tile's art, slanted chips, a red Start tile.
+      this.botSetup.innerHTML = `<div class="sheet bs-panel"><div class="bs-head"><span class="bs-ic">${pxIcon('bot')}</span><p class="title">Play vs bots</p>
+        <button class="bs-x" data-close aria-label="Close"><span>✕</span></button></div>
         <div class="bs-body">${row('count', 'Bots', counts.map((c) => [c, c]), String(cur.count))}
         ${row('level', 'Difficulty', levels, cur.level)}
-        <button data-id="botsgo" class="primary bs-go">Start</button></div></div>`;
+        <button data-id="botsgo" class="bs-go"><span>Start</span></button></div></div>`;
       this.botSetup.querySelector('[data-close]')!.addEventListener('click', () => this.closeBotSetup());
       this.botSetup.querySelector('[data-id=botsgo]')!.addEventListener('click', () => { this.closeBotSetup(false); go({ ...cur }); });
       this.botSetup.querySelectorAll<HTMLButtonElement>('button[data-count], button[data-level]').forEach((b) => b.addEventListener('click', () => {
@@ -1520,7 +1525,7 @@ export class Hud {
    * kill turns it into the look's kill confirm (a hit and a kill in the same shot become one kill marker).
    */
   hitMarker(x: number, z: number, victim: number, kill: boolean) {
-    const look = settings.killMarker;
+    const look = settings.hitMarks;
     if (look === 'off') return;
     const now = performance.now();
     const last = this.markers.find((m) => m.victim === victim && now - m.born < 150);

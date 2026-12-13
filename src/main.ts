@@ -9,7 +9,7 @@ import { InputManager } from './input/manager';
 import { isTouchDevice, TouchControls } from './input/touch';
 import { touchAssist } from './input/assist';
 import { FpsAim } from './input/fpsAim';
-import { Gamepad, padAim, padScreen } from './input/gamepad';
+import { Gamepad, padAim, padScreen, padSprint } from './input/gamepad';
 import { aimSens } from './input/sensitivity';
 import { showPadReadout } from './input/padReadout';
 import { MenuNav, type Layer } from './input/menuNav';
@@ -53,7 +53,7 @@ import { blockIfSoftwareRendering } from './render/hwaccel';
 import { MatchRecorder, type MatchRecording } from './replay/recorder';
 import { CareerScreen, PostMatchPanel } from './render/postMatch';
 import { recordMatch, summarizeMatch } from './career';
-import { DUMMY_HP_DEFAULT, aimThrough, createGame, fpsScoped, hipSpreadDeg, killPlayer, secToTicks, shotOrigin, step, traceShot } from './sim/sim';
+import { DUMMY_HP_DEFAULT, aimThrough, createGame, fpsScoped, hipSpreadDeg, killPlayer, secToTicks, shotOrigin, shotPath, step, traceShot } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
@@ -257,7 +257,7 @@ const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
 const devFireAims: number[] = [];
 /** Dev builds: every practice shot of yours (tick, aimed, aim) for the stress tools (tools/touch-sprint-aim-stress.cjs). */
 const devShots: { tick: number; aimed: boolean; aim: number; t: number; lockErr: number | null }[] = [];
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, shots: devShots, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), tutorialNext: () => tutorial?.skipStep(), touch, kbm, get tutorial() { return tutorial; }, get tw() { return tutorialWorld; }, get input() { return input; }, settings, config, setSens: (v: number) => { settings.aimSensitivity = aimSens.value = v; },
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, shots: devShots, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), tutorialNext: () => tutorial?.skipStep(), touch, kbm, get tutorial() { return tutorial; }, get tw() { return tutorialWorld; }, shotPath, shotOrigin, get input() { return input; }, settings, config, setSens: (v: number) => { settings.aimSensitivity = aimSens.value = v; },
   /** tools/render-perf.cjs: add practice bots (spread round the arena) for render measurements. */
   spawnBots: (n: number) => { for (let i = 0; i < n; i++) { const sp = state.arena.spawns[(i + 1) % state.arena.spawns.length]; aimPoint = { x: sp.x, z: sp.z }; spawnTarget(true); } },
   /** tools/map-thumbs.cjs: the map with nobody on it, the camera on its middle. */
@@ -393,7 +393,7 @@ function onLobby(id: string, value?: string) {
     // It opens on the last pick (first time: 1 bot at the Settings difficulty), so a fast start is still one more tap.
     hud.openBotSetup(loadBotPick(), (pick) => {
       saveBotPick(pick);
-      const go = () => { createRoom(); quickBots = pick.count; quickLevel = pick.level; track('play_vs_bots', { level: pick.level, bots: pick.count }); };
+      const go = () => { createRoom(); quickBots = pick.count; quickLevel = pick.level; lobby = { kind: 'connecting', status: 'Starting the match…', on: onLobby }; track('play_vs_bots', { level: pick.level, bots: pick.count }); };
       if (!BOT && !SELFPLAY && !tutorialSeen()) startTutorial(go);
       else go();
     });
@@ -483,6 +483,10 @@ function onLobby(id: string, value?: string) {
 }
 
 function roomView(s: LobbyState): LobbyView {
+  // Play vs bots: the room is only a means to the match (bots seated, started for you), so it is never shown;
+  // the screen says "Starting the match…" until the map vote. (yusef 2026-12-13: the room flashed for a moment.)
+  // If the start somehow stalls, the room shows after a few seconds so nobody is stuck.
+  if (quickBots && performance.now() - connectStart < QUICK_ROOM_HIDE_MS) return { kind: 'connecting', status: 'Starting the match…', on: onLobby };
   const copied = lobby.kind === 'room' ? lobby.copied : false;
   return {
     kind: 'room', link: roomId ? shareLinkFor(roomId) : null, code: roomId, local: s.local, slots: s.slots, hostFound: s.hostFound,
@@ -616,6 +620,8 @@ function acceptRejoin(from: string, msg: Extract<NetMessage, { t: 'rejoin' }>) {
 
 /** Bots still to seat before a Play vs bots room starts itself; 0 for every other room. */
 let quickBots = 0;
+/** How long a Play vs bots room stays hidden behind "Starting the match…" at most. */
+const QUICK_ROOM_HIDE_MS = 6000;
 /** How hard the Play vs bots bots are (every one the same). */
 let quickLevel: BotLevel = settings.botLevel;
 const BOT_PICK_KEY = 'snipefight:vsBots';
@@ -630,7 +636,7 @@ function loadBotPick(): BotSetupPick {
 function saveBotPick(p: BotSetupPick) { try { localStorage.setItem(BOT_PICK_KEY, JSON.stringify(p)); } catch { /* no storage */ } }
 /** Play vs bots: seat the bots, then start, as soon as the room is ours. */
 function quickLobby() {
-  if (mode !== 'lobby' || lobby.kind !== 'room' || !room?.isHost) return;
+  if (mode !== 'lobby' || !room?.isHost || !room.state.hostFound) return; // (its room is never on screen: see roomView)
   const want = Math.min(MAX_PLAYERS, 1 + quickBots);
   if (room.filled < want) { onLobby('addbot'); return; }
   if (room.canStart) { quickBots = 0; onLobby('start'); }
@@ -684,7 +690,7 @@ window.addEventListener('pointerup', (e) => {
 /** F2 "Touch lock trail": seconds the always-on touch lock takes to catch up with a moving target. */
 const LOCK_TRAIL: Record<string, number> = { off: 0, light: 0.05, normal: 0.08, strong: 0.13 };
 lockHook.fn = (pos, stickAim, laser, from = false) => {
-  if (settings.lockOn !== 'on' || mode === 'lobby') { lockHook.lock.clear(); return null; }
+  if (settings.lockOn !== 'on' || mode === 'lobby' || countdownFrozen(state)) { lockHook.lock.clear(); return null; } // no lock-on in the 3-2-1
   if (laser) return null; // the laser is aimed by hand; the lock waits
   const me = mode === 'online' && session ? session.local : 0;
   // 8-Ball: the only thing worth locking onto is the cue ball.
@@ -803,6 +809,25 @@ function fpsCommand(cmd: Command, me: PlayerState) {
   cmd.aim = fpsAim.yaw; cmd.aimActive = true;
   cmd.moveX = cmd.moveZ = 0; cmd.roll = false; cmd.sprint = false;
   if (sc === 'touch' && fpsTouch) { cmd.ads = !fpsTouch.cancelled; cmd.fire = fpsTouch.takeShot(); }
+}
+
+/**
+ * The 3-2-1 freezes everyone (yusef 2026-12-13: "don't allow movement while countdown is going. don't allow ADS or
+ * cursor moving / lock on"). The sim holds moves, Aim, shots and turning (sim.ts countdown); on screen the mouse
+ * cursor, the stick/touch crosshair and lock-on stay put too. F2 'Move during 3-2-1' lets Blitz players roam as before.
+ */
+function countdownFrozen(s: GameState) {
+  return mode !== 'lobby' && s.phase === 'countdown' && !(config.countdownMove && s.blitz && !s.pool && !s.eight && !s.waiting);
+}
+
+/**
+ * While frozen the mouse cursor sits 6 m out the way the player faces, so the crosshair doesn't move and SNIPE! starts
+ * from there. Sticks and touch need nothing: their crosshair follows the player's (frozen) aim, at a fixed distance.
+ */
+function pinCursor(me: PlayerState) {
+  if (!kbm.cursor) return;
+  const at = renderer.isoToScreen(me.x + Math.cos(me.aim) * 6, AIM_HEIGHT, me.z + Math.sin(me.aim) * 6);
+  kbm.setCursor(at.x, at.y);
 }
 
 /** Out of the scope (shot, cancelled or the power-up gone): keep facing where the scope left you. */
@@ -1091,7 +1116,8 @@ function startPractice(tutorialMap = false) {
   beginLoading(...loadingText(), tutorialMap ? undefined : rangeHint);
 }
 
-const rangeHint = () => hud.flash('FIRING RANGE', TOUCH ? 'Tap the panel at the top left for targets' : 'Tab frees the mouse to use the panel', 1.6);
+// No grey sub line (yusef 2026-12-13): the panel's own header already says "Tab to click".
+const rangeHint = () => hud.flash('FIRING RANGE', '', 1.6);
 
 // ---------------------------------------------------------------- tutorial
 
@@ -1101,7 +1127,6 @@ let afterTutorial: (() => void) | null = null;
 let tutorialCarded = false; // a tutorial card was up last frame
 
 const RICOCHET_RULES: Record<string, number> = { mirror: 0, screen: 1, right: 2, straight: 3, snap45: 4, bend: 5 };
-const ricochetBendDefault = config.ricochetBendDeg;
 /** What the tutorial can do on the Firing Range (src/tutorial.ts). */
 const tutorialWorld: TutorialWorld = {
   get state() { return state; },
@@ -1115,11 +1140,6 @@ const tutorialWorld: TutorialWorld = {
     if (state.players.length === before) return null;
     sbSlots[before].mode = m;
     return before;
-  },
-  assistRicochet: (on) => {
-    // Bend a roughly right bounce onto the dummy (Config rule 5, 55 deg); off: back to the Settings pick.
-    config.ricochetRule = on ? 5 : RICOCHET_RULES[settings.ricochetRule] ?? 0;
-    config.ricochetBendDeg = on ? 55 : ricochetBendDefault;
   },
   setDummyMode: (slot, m) => { const t = sbSlots[slot]; if (t && !t.bot) t.mode = m; },
   addBots: (spots) => {
@@ -1400,19 +1420,19 @@ function handleEvents(events: SimEvent[]) {
     // Hit and kill confirms at the target, for the shooter only (yusef 2026-12-13: Titanfall 2 / CoD hitmarkers).
     if (e.type === 'hit' && e.by === mine && e.player !== mine) { const o = state.players[e.player]; if (o) hud.hitMarker(o.x, o.z, e.player, o.hp <= 0); } // (the Firing Range sends no 'eliminated')
     if (e.type === 'eliminated' && e.by === mine && e.player !== mine) { const o = state.players[e.player]; if (o) hud.hitMarker(o.x, o.z, e.player, true); }
-    if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', `${names[state.eight.turn]?.toUpperCase()} BREAKS · YOUR BULLET IS THE CUE`, 2.2);
-    else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', 'SINK YOUR BALLS · ONE SHOT KILLS', 2);
+    if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', '', 2.2);
+    else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', '', 2);
     else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1}`, '', 1.8); // no grey sub line: it flashed by too fast to read (yusef 2026-12-12)
     else if (e.type === 'roundStart') hud.flash(blitz ? 'BLITZ' : `ROUND ${e.round}`, '', blitz ? 1.6 : 0.9);
     if (e.type === 'potted' && e.owner >= 0) hud.feed(`${tag(e.owner)} +1 · ball ${e.ball} sunk${e.by >= 0 && e.by !== e.owner ? ` by ${tag(e.by)}` : ''}`);
     if (e.type === 'potted' && e.owner < 0) hud.feed(e.foul ? `${e.by >= 0 ? tag(e.by) : 'Someone'} sank the 8 too early · −1, it comes back` : `${tag(e.by)} sank the 8!`, 4);
     if (e.type === 'pocketed') hud.feed(e.by !== e.player ? `${tag(e.by)} +1 · knocked ${tag(e.player)} into a pocket` : `${tag(e.player)} fell into a pocket`);
-    if (e.type === 'eightLive') hud.flash(`${names[e.player]?.toUpperCase()} IS ON THE 8`, 'ALL THEIR BALLS ARE DOWN · SINK THE 8 TO WIN', 2.2);
+    if (e.type === 'eightLive') hud.flash(`${names[e.player]?.toUpperCase()} IS ON THE 8`, '', 2.2);
     if (e.type === 'eightTurn') {
       const me = mode === 'online' && session ? session.local : 0;
       const who = e.player === me ? 'YOUR SHOT' : `${names[e.player]?.toUpperCase()}'S SHOT`;
-      if (e.foul) hud.flash(`FOUL · ${FOUL_TEXT[e.foul]}`, `${who} · 2 SHOTS`, 2);
-      else if (e.again) hud.flash(e.visits > 1 ? 'SHOOT AGAIN' : who, e.visits > 1 ? '' : 'SHOOT AGAIN', 1.1);
+      if (e.foul) hud.flash(`FOUL · ${FOUL_TEXT[e.foul]}`, '', 2);
+      else if (e.again) hud.flash(e.visits > 1 ? 'SHOOT AGAIN' : who, '', 1.1);
       else hud.flash(who, '', 1.1);
     }
     if (e.type === 'eightGroups') {
@@ -1436,11 +1456,11 @@ function handleEvents(events: SimEvent[]) {
     const who = ('player' in e ? e.player : 0) as number;
     const winner = teams && (e.type === 'roundWon' || e.type === 'matchWon') ? `${TEAM_NAMES[sideOf(state, who)]?.toUpperCase()} TEAM` : names[who]?.toUpperCase();
     if (e.type === 'eliminated' && (ffa || blitz)) hud.feed(e.by === e.player ? `${tag(e.player)} ${envDeathLine(e.cause)}${blitz ? ' (−1)' : ''}` : `${tag(e.by)} eliminated ${tag(e.player)}`);
-    if (e.type === 'overtime') hud.flash('OVERTIME', pool ? 'TIED ON POINTS · NEXT POINT WINS' : '', 2.2);
+    if (e.type === 'overtime') hud.flash('OVERTIME', '', 2.2);
     if (e.type === 'roundWon') hud.flash(`${winner} WINS`, '', 2);
     if (e.type === 'matchWon' && state.eight) hud.flash(`${winner} WINS THE RACK`, '', 2.8);
     else if (e.type === 'matchWon' && state.series) hud.flash(`${winner} WINS GAME ${state.series.game + 1}`, '', 2.4); // the standings follow
-    else if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, pool && !state.blitz?.overtime && !e.timeUp ? 'SANK THE 8' : '', 2.8); // the results card follows
+    else if (e.type === 'matchWon') hud.flash(`${winner} WINS THE MATCH`, '', 2.8); // the results card follows
   }
 }
 
@@ -1741,6 +1761,7 @@ function aimDistance(me: PlayerState, cmd: Command, s: GameState): number {
 function tick() {
   // Controller Aim feel (F2, input/gamepad.ts padAim).
   padAim.style = settings.padAimStyle; padAim.speed = +settings.padAimSpeed || 150; padAim.curve = +settings.padAimCurve || 2; padAim.smooth = +settings.padAimSmooth;
+  padSprint.edge = settings.padEdgeSprint === 'off' ? 0 : +settings.padEdgeSprint || 0.9;
   if (mode === 'online' && session) {
     const me = session.state.players[session.local];
     kbm.aimAtFloor = me.grenadeShots > 0;
@@ -1882,6 +1903,7 @@ function frame(now: number) {
 function frameBody(now: number) {
   if (BOT && !WATCH) { botFrame(now); return; }
   if (mode === 'lobby') cancelLoading();
+  kbm.frozen = false; // the 3-2-1 sets it again below (countdownFrozen)
   const blocked = mode !== 'lobby' && loadStep(now);
   // Practice waits for its loading screen; online the match keeps time (it's in its countdown).
   const dt = blocked && mode !== 'online' ? ((last = now), 0) : advance(now);
@@ -1911,7 +1933,10 @@ function frameBody(now: number) {
     const toScreen = (x: number, y: number, z: number) => renderer.worldToScreen(x, y, z);
     const me = mode === 'online' && session ? session.local : 0;
     hud.update(s, toScreen, labels, BOT ? null : me, renderer.hiddenInBrush);
-    const sources = s.players.map((_, i) => (i === me ? { mouse: input.active === kbm ? kbm.cursor : null, push: input.active.aimPush } : null));
+    const frozen = !BOT && countdownFrozen(s);
+    kbm.frozen = frozen;
+    if (frozen && s.players[me]) pinCursor(s.players[me]);
+    const sources = s.players.map((_, i) => (i === me ? { mouse: input.active === kbm ? kbm.cursor : null, push: frozen ? undefined : input.active.aimPush } : null));
     if (renderer.firstPerson) cursor.clear(); // the scope is the crosshair
     else cursor.draw(s, renderer.positions, sources, toScreen, renderer.screenToWorld, dt);
   }

@@ -5,6 +5,7 @@ import { padSpots } from '../sim/powerups';
 import { drawFloatRing, drawPad, FLOAT_PX, PAD_CANVAS_M, PAD_PX, type PadLook } from './padLooks';
 import { buildLauncher, buildRpg } from './character';
 import { settings } from '../settings';
+import { CAMERA_YAW } from '../input/devices';
 import { badgeCanvas, bubbleIconCanvas, nameCanvas, POWERUP_COLORS, sparkleCanvas } from './powerIcons';
 import { uiFontReady } from './uiFont';
 
@@ -21,6 +22,7 @@ const BADGE_Y = 1.05; // the badge floats a little higher than the old bubble so
 const BADGE_SIZE = 1.5; // meters across: bigger than the pickup radius so the picture reads from across the map
 
 const SPARKLES = 3;
+const SPARKLE_ORBIT = BADGE_SIZE / 2 + 0.12; // just outside the badge's rim
 /**
  * One power-up on the floor. Two looks (F2 "Power-up look"): badge = a big sticker that bobs, wobbles,
  * hops and twinkles over a glow on the floor, with its name under it; bubble = the first look.
@@ -623,7 +625,11 @@ export class PowerupFx {
         const a = this.time * 1.3 + phase + (i / SPARKLES) * Math.PI * 2;
         const tw = Math.max(0, Math.sin(this.time * 4.5 + i * 2.1 + phase));
         sp.visible = true;
-        sp.position.set(Math.cos(a) * 0.62, 0.15 + Math.sin(a * 1.7) * 0.3, Math.sin(a) * 0.62);
+        // Round the rim, outside the badge (1.5 m across), so a twinkle never lands on the icon (yusef 2026-12-13).
+        // The circle faces the camera like the badge: across = screen right, up = world up (which the
+        // 35 deg camera shortens to ~0.82, so it's stretched back).
+        const rx = Math.cos(a) * SPARKLE_ORBIT, ry = (Math.sin(a) * SPARKLE_ORBIT) / 0.82;
+        sp.position.set(Math.cos(CAMERA_YAW) * rx, ry, -Math.sin(CAMERA_YAW) * rx);
         sp.scale.setScalar(0.08 + tw * tw * 0.3);
       });
       // Floor: a pulsing ring and a soft glow that shrinks while the badge is up in a hop.
@@ -635,7 +641,8 @@ export class PowerupFx {
       b.glow.scale.setScalar(ease * (2.1 - hop * 1.5));
       // Its name on the floor just in front of it (toward the camera, so under it on screen).
       b.label.visible = blinkOn && settings.powerupNames === 'on';
-      b.label.position.set(k.x + 0.62, 0.12, k.z + 0.62);
+      // Toward the camera whichever way it's turned (Practice can turn it; 8-Ball faces square).
+      b.label.position.set(k.x + Math.sin(CAMERA_YAW) * 0.88, 0.12, k.z + Math.cos(CAMERA_YAW) * 0.88);
       b.label.scale.set(1.5 * ease, 0.375 * ease, 1);
     }
     for (const b of this.bubbles) if (!used.has(b)) { b.group.visible = b.ring.visible = b.glow.visible = b.label.visible = false; b.id = -1; }

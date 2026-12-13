@@ -38,8 +38,10 @@ export interface Settings {
   /** What a body does when it dies (render only). */
   deathStyle: 'pop' | 'ragdoll' | 'explode';
   killPop: 'blitz' | 'all' | 'off';
-  killMarker: 'execute' | 'cod' | 'titan' | 'off';
-  killerFlair: 'pillar' | 'halo' | 'fountain' | 'ripple' | 'off';
+  /** New key 2026-12-13 so the Off default reaches saved settings (old key killMarker). */
+  hitMarks: 'off' | 'execute' | 'cod' | 'titan';
+  /** New key 2026-12-13 so the Off default reaches saved settings (old key killerFlair). */
+  killerLook: 'off' | 'pillar' | 'halo' | 'fountain' | 'ripple';
   killPopStyle: 'off' | 'skull' | 'shatter' | 'medal' | 'glitch' | 'chevrons' | 'lock' | 'snap' | 'reticle' | 'hitmarker' | 'ring' | 'plus';
   killPunch: 'on' | 'off';
   killConfirm: 'on' | 'off';
@@ -102,6 +104,8 @@ export interface Settings {
   padLockRule: 'flick' | 'old';
   /** Dev: controller hip fire. 'always': always locked onto someone, the stick moves the lock (2026-12-12). 'point': locks only when you point at someone. */
   padLock: 'always' | 'point';
+  /** Dev: controller, the move stick pushed to its edge sprints (L3 too). Value = how far, 'off' = L3 only. */
+  padEdgeSprint: 'off' | '0.85' | '0.9' | '0.95';
   /** Dev: controller Aim. 'speed': the stick turns the laser at a speed (2026-12-06). 'point': the laser points where the stick does (the old way). */
   padAimStyle: 'direct' | 'speed' | 'point';
   /** Dev: controller Aim with Direct style, seconds the laser takes to settle where the stick points. */
@@ -179,6 +183,7 @@ export interface Settings {
   reduceMotion: 'on' | 'off';
   /** 2: the phone default moved from 85% to 100% (a saved 85%, the old default, is moved up once). */
   sensV?: number;
+  countdownV?: number; // 1 = the 3-2-1 freeze (Move during 3-2-1 Off, 2026-12-13) applied once
   hipV?: number; // 2 = the 12.9° -> 10° hip spread move (2026-12-05) applied, 3 = 18° + 2 m floor (2026-12-13)
 }
 
@@ -196,8 +201,8 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killMarker: 'execute', killerFlair: 'pillar', killPopStyle: 'off', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'off', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -255,6 +260,8 @@ if ((settings.hipV ?? 0) < 2) {
 }
 // 2026-12-13 (yusef: "ship 18 and 2m to dev as default"): hip spread 18° + close-up floor 2 m. Moves everyone once.
 if ((settings.hipV ?? 0) < 3) { settings.hipSpread = '18'; settings.hipFloor = '2'; settings.hipV = 3; }
+// 2026-12-13 (yusef: "don't allow movement while countdown is going"): the 3-2-1 is frozen. Moves everyone once.
+if ((settings.countdownV ?? 0) < 1) { settings.countdownPlay = 'off'; settings.countdownV = 1; }
 if (settings.sensV !== 2) {
   if (isTouchDevice() && Math.abs(settings.aimSensitivity - 0.85) < 1e-6) settings.aimSensitivity = 1;
   settings.sensV = 2;
@@ -387,14 +394,14 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'blitz', label: 'Blitz' }, { value: 'all', label: 'Blitz + Firing Range' }, { value: 'off', label: 'Off' }],
   },
   {
-    key: 'killerFlair', label: 'Killer flair', dev: true,
-    hint: 'What the player who got the kill does, for everyone to see (2026-12-13). Pillar (default): a column of light in their colour shoots up round them and thins away. Halo: a ring drops from over their head, clamps round their waist spinning, then flares out. Fountain: sparks in their colour spray up out of them. Ripple: three rings ripple out across the floor from their feet. Off.',
-    options: [{ value: 'pillar', label: 'Pillar' }, { value: 'halo', label: 'Halo' }, { value: 'fountain', label: 'Fountain' }, { value: 'ripple', label: 'Ripple' }, { value: 'off', label: 'Off' }],
+    key: 'killerLook', label: 'Killer flair', dev: true,
+    hint: 'What the player who got the kill does, for everyone to see (2026-12-13). Off (DEFAULT since yusef 2026-12-13: "you don\'t need the kill feedback we\'ve been adding"). Pillar: a column of light in their colour shoots up round them and thins away. Halo: a ring drops from over their head, clamps round their waist spinning, then flares out. Fountain: sparks in their colour spray up out of them. Ripple: three rings ripple out across the floor from their feet.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'pillar', label: 'Pillar' }, { value: 'halo', label: 'Halo' }, { value: 'fountain', label: 'Fountain' }, { value: 'ripple', label: 'Ripple' }],
   },
   {
-    key: 'killMarker', label: 'Kill hitmarker', dev: true,
-    hint: 'Hit and kill confirms at the target, for the shooter (2026-12-13, after Titanfall 2 and Call of Duty). A hit that doesn\'t kill: a small white X. Execute (default): a red X slams down with two slash streaks crossing the target and a jolt, then fades. CoD: a bigger red X punches in, slashes kick out, a white echo flies off. Titanfall: brackets snap in round the target, a red X stamps inside, a ring pulses. Off: none.',
-    options: [{ value: 'execute', label: 'Execute' }, { value: 'cod', label: 'CoD' }, { value: 'titan', label: 'Titanfall' }, { value: 'off', label: 'Off' }],
+    key: 'hitMarks', label: 'Kill hitmarker', dev: true,
+    hint: 'Hit and kill confirms at the target, for the shooter (2026-12-13, after Titanfall 2 and Call of Duty). A hit that doesn\'t kill: a small white X. Off (DEFAULT since yusef 2026-12-13: "hitmarker should\'ve been removed from gameplay. it looks weird"). Execute: a red X slams down with two slash streaks crossing the target and a jolt, then fades. CoD: a bigger red X punches in, slashes kick out, a white echo flies off. Titanfall: brackets snap in round the target, a red X stamps inside, a ring pulses.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'execute', label: 'Execute' }, { value: 'cod', label: 'CoD' }, { value: 'titan', label: 'Titanfall' }],
   },
   {
     key: 'killPopStyle', label: 'Kill pop look', dev: true,
@@ -452,6 +459,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'touchLockTrail', label: 'Touch lock trail', dev: true,
     hint: 'Phones and tablets, hip fire with the always-on lock. The lock chases a moving target instead of sitting dead on them, so shots at someone running across you can land behind them, like a mouse player who doesn\'t lead. Standing targets are unchanged. Behind a walking target by about: Light 0.25 m, Normal 0.4 m (default), Strong 0.6 m; double that at a sprint. Off: dead centre every frame (the old way).',
     options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'normal', label: 'Normal' }, { value: 'strong', label: 'Strong' }],
+  },
+  {
+    key: 'padEdgeSprint', label: 'Pad edge sprint', dev: true,
+    hint: 'Controller: push the move stick all the way to its edge and you sprint; less than that walks. Clicking L3 still sprints too. Edge 90% (default) is how far the stick must go; Off = L3 only.',
+    options: [{ value: '0.85', label: '85%' }, { value: '0.9', label: '90%' }, { value: '0.95', label: '95%' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'padLock', label: 'Pad hip lock', dev: true,
@@ -578,7 +590,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'padTimer', label: 'Power-up pad timers', dev: true,
-    hint: 'Game rule (yusef 2026-12-13). Each pad: every pad runs its own 30 s meter, starting the moment its power-up is taken, so a pad is always holding one or counting down. Shared (old): one timer for both pads, one power-up out at a time, the meter jumps to the other pad.',
+    hint: 'Game rule (yusef 2026-12-13). Each pad: every pad runs its own 20 s meter, starting the moment its power-up is taken, so a pad is always holding one or counting down. Shared (old): one timer for both pads, one power-up out at a time, the meter jumps to the other pad.',
     options: [{ value: 'own', label: 'Each pad' }, { value: 'shared', label: 'Shared (old)' }],
   },
   {
@@ -633,7 +645,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'countdownPlay', label: 'Move during 3-2-1', dev: true,
-    hint: 'Game rule (Blitz; the host\'s pick applies online). On (default since 2026-12-05): during a game\'s 3-2-1 you can walk, sprint and roll. Aim and shooting wait for GO, so the 0.2 s Aim settle starts at GO (design review 2026-12-05). It stays frozen while a phone player is still turning sideways. Off: frozen until GO, as before. Pairs with Shield at GO: without it, players walk into sight of each other and deaths in the first second after GO went from 1 game in 4 to almost 1 a game (bot test).',
+    hint: 'Game rule (Blitz; the host\'s pick applies online). Off is the default (yusef 2026-12-13): everyone is frozen until SNIPE!, no moving, Aim, turning, cursor or lock-on. On (the default 2026-12-05 to 12-13): during a game\'s 3-2-1 you can walk, sprint and roll. Aim and shooting wait for GO, so the 0.2 s Aim settle starts at GO (design review 2026-12-05). It stays frozen while a phone player is still turning sideways. Pairs with Shield at GO: without it, players walk into sight of each other and deaths in the first second after GO went from 1 game in 4 to almost 1 a game (bot test).',
     options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
   },
   {

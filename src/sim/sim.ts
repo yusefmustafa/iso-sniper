@@ -245,9 +245,10 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
         const after = Math.ceil(state.phaseTicks / cfg.tickRate);
         if (after !== before && after > 0) state.events.push({ type: 'countdown', secondsLeft: after });
       }
-      // Players can aim during the countdown but not move or shoot. Blitz with Config.countdownMove:
-      // they can walk, sprint and roll too once it is counting (not while a phone holds it). Aim and shooting
-      // wait for GO, so nobody has a settled laser parked on a spawn when it ends (design review 2026-12-05).
+      // Everyone is frozen in the countdown (yusef 2026-12-13): no moving, Aim, shooting or even turning;
+      // they keep facing the way they spawned until SNIPE!. Blitz with Config.countdownMove (F2, off by default):
+      // they can walk, sprint, roll and turn once it is counting (not while a phone holds it). Aim and shooting
+      // still wait for GO, so nobody has a settled laser parked on a spawn when it ends (design review 2026-12-05).
       const roam = !!cfg.countdownMove && !!state.blitz && !state.pool && !state.eight && !hold;
       state.players.forEach((p, i) => {
         const c = commands[i];
@@ -257,8 +258,6 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
           p.fireBuffer = 0;
           return;
         }
-        if (!p.dummy && c && c.aimActive) p.aim = c.aim;
-        if (!p.dummy && c) p.aimDist = c.aimDist;
         if (c) { p.prevFire = c.fire; p.prevRoll = c.roll; }
       });
       if (roam) separatePlayers(state, cfg);
@@ -1047,7 +1046,10 @@ export function hipSpreadAt(state: GameState, p: PlayerState, cfg: Config = defa
 
 function fire(state: GameState, p: PlayerState, cfg: Config) {
   if (state.eight) { eightFire(state, p, cfg); return; }
-  const { railshot: superLoaded, grenade, ricochet, tripwire } = shotMods(p);
+  const { railshot: superLoaded, grenade, ricochet, tripwire: wireLoaded } = shotMods(p);
+  // Tripwire works like the Rail Gun and Launcher (yusef 2026-12-13): only an aimed shot strings the
+  // wire. A hip shot while holding it is a normal bullet and keeps the wire for later.
+  const tripwire = wireLoaded && p.ads;
   if (p.rocketShots > 0 && !state.pool && isCharged(p, cfg)) { fireRocket(state, p, cfg); return; } // Launcher: only from its kneel; hip fire stays a bullet
   if (grenade && !state.pool) { fireGrenade(state, p, cfg); return; }
   if (state.pool) { firePool(state, p, cfg); return; }
