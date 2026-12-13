@@ -115,6 +115,8 @@ export class GameRenderer {
   private camVel = new THREE.Vector3();
   /** Dev clip tools only: frame the Experiment up close at this zoom. */
   devCam: { zoom: number; dx?: number; dz?: number } | null = null;
+  /** Dev clip tools only (tools/ad-clip.cjs): hold the camera on this spot at this zoom, set every frame by the script. */
+  adCam: { x: number; z: number; zoom: number } | null = null;
   private zoom = 14;
   private zoomVel = 0;
   private trauma = 0;
@@ -1418,6 +1420,8 @@ export class GameRenderer {
     if (deathCam) { cx = boss.x; cz = boss.z; }
     const dc = import.meta.env.DEV ? this.devCam : null; // dev clip tools: hold a close-up on the Experiment
     if (dc && boss) { cx = boss.x + (dc.dx ?? 0); cz = boss.z + (dc.dz ?? 0); }
+    const ad = import.meta.env.DEV ? this.adCam : null;
+    if (ad) { cx = ad.x; cz = ad.z; }
 
     // Critically damped spring toward the target: smooth, never overshoots.
     // The attract reel's camera eases along much more slowly, like a broadcast camera.
@@ -1440,7 +1444,7 @@ export class GameRenderer {
     const want = table
       ? Math.max(state.arena.depth * 0.65 + 2.5, (state.arena.width + 0.5) / aspect)
       : viewHeight(sw, sh, aspect, maxZoom, settings.cameraView, CAMERA_ZOOM[settings.cameraZoom]);
-    const zoomTo = dc && boss ? dc.zoom : deathCam ? 11 : this.attract ? Math.max(want, 19) + Math.sin(this.time * 0.11) : want; // never a close-up behind the menu, breathing slowly
+    const zoomTo = ad ? ad.zoom : dc && boss ? dc.zoom : deathCam ? 11 : this.attract ? Math.max(want, 19) + Math.sin(this.time * 0.11) : want; // never a close-up behind the menu, breathing slowly
     if ((this.attract || this.cutNext) && this.camSnap) {
       this.cutNext = false;
       // A new map in the reel: start framed, not gliding in from the last one.
