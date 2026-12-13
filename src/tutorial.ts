@@ -311,7 +311,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
         } },
     );
   });
-  steps.push({ section: 2, card: true, title: 'You\'re ready', text: 'Go snipe your friends.' });
+  steps.push({ section: 2, card: true, title: 'You\'re ready', text: '' }); // just the title + Play (yusef 2026-12-13 dropped "Go snipe your friends.")
   return steps;
 }
 
@@ -455,7 +455,7 @@ export class Tutorial {
       const label = last ? 'Play' : 'Continue';
       // The button says what to do; beside it only the key that does the same, where there is one.
       const keycap = scheme === 'kbm' ? 'Enter' : scheme === 'pad' ? 'A' : '';
-      this.el.innerHTML = `<div class="tut-scrim"></div><div class="tut-card big pop">${top}<b class="tut-title">${esc(card.title)}</b><p>${esc(card.text)}</p>
+      this.el.innerHTML = `<div class="tut-scrim"></div><div class="tut-card big pop">${top}<b class="tut-title">${esc(card.title)}</b>${card.text ? `<p>${esc(card.text)}</p>` : ''}
         <div class="tut-go"><button class="primary" data-tut="next">${label}</button>${keycap ? `<kbd>${keycap}</kbd>` : ''}</div></div>`;
       this.el.classList.add('carded');
       return;
