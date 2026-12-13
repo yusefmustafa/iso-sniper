@@ -18,7 +18,7 @@ import { isUnlocked, killsFor, markUnlocksSeen, totalKills, unseenSkins } from '
 const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>';
 import { GUNS, LAUNCH_SKINS, SKINS, skinName } from '../skins';
 import { isDesktopApp } from '../native';
-import { logoSvg, LOGO_PATHS } from './logo';
+import { logoSvg } from './logo';
 import { playLogoIntro } from './logoIntro';
 import { sideOf, sides, sideTotal, TEAM_COLOR, TEAM_NAMES, TEAM_PICKS, teamsOn } from '../sim/teams';
 
@@ -226,7 +226,6 @@ const PX_ICONS: Record<string, string[]> = {
   pad: ['.###########.', '##.######.###', '#...####.#.##', '##.######.###', '#############', '####.....####', '.##.......##.'],
   help: ['.#####.', '##...##', '.....##', '....##.', '...##..', '...##..', '.......', '...##..'],
   bot: ['....#....', '....#....', '#########', '#.......#', '#.##.##.#', '#.......#', '#..###..#', '#########'],
-  link: ['.####...', '##..##..', '##..##..', '.##.....', '.....##.', '..##..##', '..##..##', '...####.'],
   edit: ['.....##', '....###', '...###.', '..###..', '.###...', '##.....', '###....'],
   stats: ['......##', '......##', '...##.##', '...##.##', '##.##.##', '##.##.##', '##.##.##', '##.##.##'],
   chev: ['##...', '.##..', '..##.', '...##', '..##.', '.##..', '##...'],
@@ -238,9 +237,6 @@ const pxIcon = (name: string, cls = 'px') => {
   g.forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') rects += `<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`; }));
   return `<svg class="${cls}" viewBox="0 0 ${g[0].length} ${g.length}" style="--w:${g[0].length};--h:${g.length}" aria-hidden="true" shape-rendering="crispEdges">${rects}</svg>`;
 };
-
-/** The logo's red reticle on its own (the Firing Range tile's icon). */
-const reticleIcon = () => `<svg class="ret-ic" viewBox="164 6 72 72" aria-hidden="true"><path d="${LOGO_PATHS().at(-1)}"/></svg>`;
 
 /** DOM overlay: score, banners, join screen, names and HP pips over heads. */
 export class Hud {
@@ -424,17 +420,17 @@ export class Hud {
       // tapping the plate or the character opens the Locker.
       this.menuName = view.name;
       const chip = (id: string, icon: string, label: string) => `<button data-id="${id}" class="chip" title="${label}" aria-label="${label}">${icon}<span>${label}</span></button>`;
-      const tile = (id: string, cls: string, icon: string, label: string, sub = '', nav = '') =>
-        `<button data-id="${id}" class="t ${cls}" ${nav}><span class="t-art" aria-hidden="true"></span><span class="t-ic">${icon}</span><span class="t-lbl">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+      const tile = (id: string, cls: string, label: string, nav = '') => // just the title over the art (yusef 2026-12-13: no corner icons, no subtitles)
+        `<button data-id="${id}" class="t ${cls}" ${nav}><span class="t-art" aria-hidden="true"></span><span class="t-lbl">${label}</span></button>`;
       body = `<p class="tag">Fast-paced arena sniping game.</p>
         <div class="stage hero" data-locker title="Change your look" style="--c:${hex(PALETTE[view.color]?.hex ?? 0xffffff)}"></div>
         <div class="me-card" data-locker title="Change your look"><div class="who">
           <button class="name-btn${view.name ? '' : ' empty'}" data-id="editname" title="Change your name" aria-label="${view.name ? `Your name: ${escapeHtml(view.name)}. Change it` : 'Pick a name'}"><span class="nm">${escapeHtml(view.name || 'Pick a name')}</span>${pxIcon('edit', 'px edit')}</button>
           ${costumeButton(view.skin)}</div></div>
         <div class="tiles">
-          ${tile('create', 'primary t-create', pxIcon('link'), 'Create match', 'Send a link, play anyone', `data-nav-right="[data-id=bots]" data-nav-down="#join-code"`)}
-          ${tile('bots', 't-bots', pxIcon('bot'), 'Play vs bots', '', `data-nav-left="[data-id=create]" data-nav-down="[data-id=practice]"`)}
-          ${tile('practice', 't-range', reticleIcon(), 'Firing Range', '', `data-nav-left="[data-id=create]" data-nav-up="[data-id=bots]" data-nav-down="[data-id=joincode]"`)}
+          ${tile('create', 'primary t-create', 'Create match', `data-nav-right="[data-id=bots]" data-nav-down="#join-code"`)}
+          ${tile('bots', 't-bots', 'Play vs bots', `data-nav-left="[data-id=create]" data-nav-down="[data-id=practice]"`)}
+          ${tile('practice', 't-range', 'Firing Range', `data-nav-left="[data-id=create]" data-nav-up="[data-id=bots]" data-nav-down="[data-id=joincode]"`)}
           <div class="t t-join code-entry"><label class="t-lbl" for="join-code"><span>Join with code</span></label>
             <input id="join-code" class="code" data-nav-up="[data-id=create]" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" /><button data-id="joincode" class="primary" data-nav-up="[data-id=practice]">Join</button></div>
         </div>

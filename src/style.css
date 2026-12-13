@@ -2315,3 +2315,48 @@ body:has(.color-panel:not([hidden])) .vol-widget { display: none !important; }
   .join.tiles button.color-btn.costume { gap: 7px; padding: 4px 8px 4px 9px; font-size: 17px; }
   .join.tiles button.color-btn.costume .val { min-width: 0; }
 }
+
+/* ---- Tiles menu, round 8 (yusef 2026-12-13: "Give more breathing room to the name and skin box... text is way too
+   close to border"; UI review pass). One spacing scale (4/8/12/16/24): roomier plate with extra room on the slanted
+   sides, a clear gap between name and Skin, a roomier Skin field, 44 px touch targets, the plate drawn on every phone. */
+.join.tiles .me-card { background: rgba(10,10,12,0.86); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.12), 0 6px 0 rgba(0,0,0,0.45); transform: skewX(-8deg); }
+.join.tiles .me-card > * { transform: skewX(8deg); }
+.join.tiles button.color-btn.costume .cap { font-size: 0.75em; color: rgba(255,255,255,0.65); margin-right: 2px; }
+.join.tiles button.color-btn.costume .px.chev { margin-left: auto; padding-left: 4px; box-sizing: content-box; }
+body.touchscreen .join.tiles button.name-btn { min-height: 40px; padding: 4px 0 6px; }
+body.touchscreen .join.tiles button.color-btn.costume { min-height: 44px; }
+@media (orientation: landscape) and (min-width: 701px) {
+  .join.tiles .me-card { padding: 16px 28px 18px 26px; }
+  .join.tiles .me-card .who { gap: 12px; align-items: stretch; }
+  .join.tiles button.name-btn { align-self: flex-start; }
+  .join.tiles button.color-btn.costume { padding: 10px 14px 10px 16px; gap: 12px; }
+}
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.tiles .me-card { padding: 12px 20px 14px 20px; max-width: 58%; }
+  .join.tiles .me-card .who { gap: 10px; align-items: stretch; }
+  .join.tiles button.name-btn { align-self: flex-start; }
+  .join.tiles button.color-btn.costume { padding: 0 12px 0 14px; gap: 10px; min-height: 40px; }
+  .join.tiles .t-join input.code { padding: 0 10px; letter-spacing: 0.04em; max-width: none; }
+  body.touchscreen .join.tiles .t-join input.code, body.touchscreen .join.tiles .t-join button[data-id='joincode'] { height: 44px; }
+  .join.tiles .links > * { min-height: 44px; padding: 0 14px; }
+  .join.tiles .tiles { gap: 16px; }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  body.touchscreen .join.tiles button.name-btn { font-size: 24px !important; }
+  .join.tiles button.color-btn.costume { font-size: 15px; }
+  .join.tiles .tiles { gap: 12px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.tiles .me-card { padding: 10px 16px 12px 16px; }
+  .join.tiles .me-card .who { gap: 8px; align-items: stretch; }
+  .join.tiles button.name-btn { align-self: flex-start; }
+  .join.tiles .me-card .px.edit { display: block; --px: 1.5px; }
+  .join.tiles button.color-btn.costume { padding: 0 10px 0 12px; gap: 8px; }
+  body.touchscreen .join.tiles button.color-btn.costume { min-height: 40px; }
+  body.touchscreen .join.tiles button.name-btn { min-height: 32px; padding: 2px 0 4px; }
+}
+@media (max-height: 520px) and (orientation: landscape) and (max-width: 700px) {
+  .join.tiles .me-card { max-width: 64%; padding: 8px 12px 10px 12px; }
+  .join.tiles .stage.hero { --anchor: 0.3; }
+  .join.tiles button.name-btn { font-size: 18px !important; }
+}
