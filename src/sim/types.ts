@@ -262,6 +262,8 @@ export interface MoverDef {
   lanes?: { from: { x: number; z: number }; to: { x: number; z: number }; dir: { x: number; z: number }; len: number; at: number; ticks: number }[];
   /** Keyed movers: ticks of the period it's struck (a clack) or comes off a cushion, for the sound. */
   hits?: { t: number; speed: number; cue: boolean }[];
+  /** Keyed movers (8 Ball): for a roll starting at tick t of the period, how long before it its route lights up (render only). */
+  warns?: { t: number; warn: number }[];
 }
 
 export interface Arena {

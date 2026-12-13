@@ -324,6 +324,7 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
   separatePlayers(state, cfg);
   if (state.sandbox?.targets) tickTargets(state);
   if (state.arena.movers) bumpPlayers(state, cfg);
+  if (state.phase === 'playing' && state.arena.map === 'pool') tickPockets(state, cfg);
   if (state.phase === 'playing') tickHazards(state, cfg);
   if (state.phase === 'playing' && state.pool) tickPool(state, cfg, timeScale(state, cfg) / cfg.tickRate, true);
   if (state.eight) { if (state.phase === 'playing') tickEight(state, cfg); return; } // eight: no wires or power-ups
@@ -902,6 +903,31 @@ function tickHazards(state: GameState, cfg: Config) {
     const nx = (-lz / ll) * side, nz = (lx / ll) * side;
     state.events.push({ type: 'mover', what: 'laserZap', x: p.x, z: p.z });
     if (applyHit(state, p, p, false, nx, nz, cfg, cfg.knockback, p.hp, 'laser')) return;
+  }
+}
+
+/**
+ * 8 Ball (yusef 2026-12-13): thrown into a pocket, you fall in. Walking stops at the rim as always;
+ * only a knock that is carrying you into one (a Launcher blast, a hit) drops you. A death by the
+ * map (-1 in Blitz), or the kill of whoever's rocket threw you (applyHit's shovedBy).
+ */
+const POCKET_KNOCK = 2; // m/s of knockback toward the pocket that tips you in
+function tickPockets(state: GameState, cfg: Config) {
+  const holes = state.arena.holes;
+  if (!holes) return;
+  for (const p of state.players) {
+    if (p.hp <= 0 || p.knockTicks <= 0 || p.invulnTicks > 0) continue;
+    const kl = Math.sqrt(p.knockX * p.knockX + p.knockZ * p.knockZ);
+    if (kl < POCKET_KNOCK) continue;
+    const r = hitRadius(p, cfg);
+    for (const h of holes) {
+      if (h.kind !== 'pocket') continue;
+      const cx = Math.max(h.x - h.w / 2, Math.min(p.x, h.x + h.w / 2)), cz = Math.max(h.z - h.d / 2, Math.min(p.z, h.z + h.d / 2));
+      const dx = cx - p.x, dz = cz - p.z;
+      if (dx * dx + dz * dz > (r + 0.05) * (r + 0.05) || dx * p.knockX + dz * p.knockZ <= 0) continue;
+      if (applyHit(state, p, p, false, p.knockX / kl, p.knockZ / kl, cfg, cfg.knockback, p.hp, 'pocket')) return;
+      break;
+    }
   }
 }
 

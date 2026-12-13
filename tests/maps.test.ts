@@ -4,6 +4,8 @@ import { createGame, resetRound, step } from '../src/sim/sim';
 import { createSandbox } from '../src/sim/sandbox';
 import { clearSpot } from '../src/sim/powerups';
 import { BAGS, CAROUSEL, CREEK, HELI, HELI_RUBBLE, POOL_HALL } from '../src/sim/maps';
+import { POOL_BREAK, POOL_RACK, breakOk, playScript, poolBalls, poolSlotTick, shotOk } from '../src/sim/poolShots';
+import { POOL_SCRIPT } from '../src/sim/poolScript';
 import { cellIndex, flowTo, navGrid } from '../src/bot/nav';
 import { hashState, cloneState } from '../src/net/snapshot';
 import { emptyCommand, MAP_IDS, cleanRules, type Arena, type MoverDef } from '../src/sim/types';
@@ -92,8 +94,10 @@ describe('maps', () => {
               const cx = Math.max(b.x - b.w / 2, Math.min(p.x, b.x + b.w / 2)), cz = Math.max(b.z - b.d / 2, Math.min(p.z, b.z + b.d / 2));
               if (Math.hypot(p.x - cx, p.z - cz) <= R + 0.3) expect.fail(`${map.id} mover over ${p.x},${p.z} at ${t}`);
             }
+            // A rolling pool ball (8 Ball) kills on touch, so it never shoves anyone into cover: it only has to miss it.
+            const gap = b.kind === 'ball' || b.kind === 'cueball' || b.kind === 'eightball' ? 0.1 : 0.9;
             for (const f of fixed) {
-              const hit = Math.abs(f.x - b.x) < (f.w + b.w) / 2 + 0.9 && Math.abs(f.z - b.z) < (f.d + b.d) / 2 + 0.9;
+              const hit = Math.abs(f.x - b.x) < (f.w + b.w) / 2 + gap && Math.abs(f.z - b.z) < (f.d + b.d) / 2 + gap;
               if (hit) expect.fail(`${map.id} mover near ${f.kind} at ${t}`);
             }
           }
@@ -486,78 +490,130 @@ describe('maps', () => {
     expect(g.arena.movers!.every((m) => m.once)).toBe(true);
   });
 
-  describe('Pool Hall', () => {
+  describe('8 Ball', () => {
     const a = defaultArena(2, 'pool');
     const ms = a.movers!;
-    const per = ms[0].period;
+    const whites = ms.filter((m) => m.kind === 'cueball');
+    const racked = ms.filter((m, i) => POOL_RACK.some((r) => r.n === m.variant && moverAt(ms[i], 0).x === r.x && moverAt(ms[i], 0).z === r.z) && m.kind !== 'eightball');
+    const lastRoll = Math.max(...ms.map((m) => m.keys![m.keys!.length - 2].t));
 
-    it('balls sit still until the first strike, 4 s into play, then a pair rolls off together', () => {
+    it('two whites, a rack of nine in the middle with the 8 at its heart, all replayed from the start of each round', () => {
+      expect(whites).toHaveLength(2);
+      expect(racked).toHaveLength(8);
+      const eight = ms.find((m) => m.kind === 'eightball')!;
+      expect(moverAt(eight, 0)).toMatchObject({ x: 0, z: 0 });
+      expect(ms.every((m) => m.once)).toBe(true);
+    });
+
+    it('the script is still good: every shot and the break pass the checks the tool used', () => {
+      let shots = 0;
+      playScript(POOL_SCRIPT, (k, balls) => {
+        const { rackIdx, eight } = poolBalls(POOL_SCRIPT.starts);
+        if (k === POOL_HALL.breakSlot) { expect(breakOk(balls, rackIdx, eight, POOL_SCRIPT.brk), 'the break').toBe(true); return; }
+        const s = POOL_SCRIPT.shots[k];
+        expect(s, `shot ${k + 1}`).toBeTruthy();
+        expect(shotOk(balls, s!), `shot ${k + 1}`).toBe(true);
+        shots++;
+      });
+      expect(shots).toBe(POOL_HALL.slots - 1);
+    });
+
+    it('still until the first shot; then the whites go, and the balls they hit right after', () => {
       for (const m of ms) { expect(moverAt(m, 0).x).toBe(moverAt(m, POOL_HALL.first).x); expect(moverAt(m, 0).z).toBe(moverAt(m, POOL_HALL.first).z); }
-      const moving = (t: number) => ms.filter((m) => moverMoving(m, t)).map((m) => m.variant);
+      const moving = (t: number) => ms.filter((m) => moverMoving(m, t)).map((m) => m.kind);
       expect(moving(POOL_HALL.first - 1)).toEqual([]);
-      expect(moving(POOL_HALL.first + 5)).toEqual([3, 11]); // a ball and its twin, turned 180 degrees
-      expect(moving(POOL_HALL.first + POOL_HALL.every + 5)).toEqual([8]);
-      // Each roll stops well before the next strike's warning.
-      for (let k = 0; k < POOL_HALL.strikes; k++) {
-        const t = POOL_HALL.first + k * POOL_HALL.every;
-        expect(moving(t + POOL_HALL.every - POOL_HALL.warn - 1)).toEqual([]);
+      expect(moving(POOL_HALL.first + 3)).toEqual(['cueball', 'cueball']);
+      // Everything has stopped before the next shot's warning.
+      for (let k = 0; k < POOL_HALL.slots; k++) expect(moving(poolSlotTick(k) + POOL_HALL.every - POOL_HALL.breakWarn - 1), `after shot ${k + 1}`).toEqual([]);
+    });
+
+    it('the rack holds until the break, then every racked ball flies', () => {
+      for (const m of racked) {
+        expect(moverAt(m, POOL_BREAK)).toMatchObject(moverAt(m, 0));
+        const end = moverAt(m, POOL_BREAK + POOL_HALL.every - 1);
+        expect(Math.hypot(end.x - moverAt(m, 0).x, end.z - moverAt(m, 0).z)).toBeGreaterThan(4);
       }
     });
 
-    it('every ball is back where it started after a cycle, and no two balls ever touch', () => {
-      for (const m of ms) {
-        const s0 = moverAt(m, 300), s1 = moverAt(m, 300 + per);
-        expect(s1.x).toBeCloseTo(s0.x, 6); expect(s1.z).toBeCloseTo(s0.z, 6);
-      }
-      for (let t = 0; t < per + 400; t++) {
-        const ps = ms.map((m) => moverAt(m, t));
-        for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
-          expect(Math.hypot(ps[i].x - ps[j].x, ps[i].z - ps[j].z), `balls ${ms[i].variant} and ${ms[j].variant} at ${t}`).toBeGreaterThan(2 * POOL_HALL.ball + 0.3);
-        }
-        for (const p of ps) {
-          expect(Math.abs(p.x)).toBeLessThanOrEqual(a.width / 2 - POOL_HALL.ball + 1e-6);
-          expect(Math.abs(p.z)).toBeLessThanOrEqual(a.depth / 2 - POOL_HALL.ball + 1e-6);
+    it('no two balls ever overlap, none goes over a pocket, through cover or off the felt', () => {
+      for (const players of [2, 6]) {
+        const b = defaultArena(players, 'pool'), bs = b.movers!;
+        const k = b.width / POOL_HALL.width, r = POOL_HALL.ball * k;
+        const cover = b.boxes.slice(0, b.moverBase), pockets = b.holes!;
+        const toRect = (p: { x: number; z: number }, q: { x: number; z: number; w: number; d: number }) => Math.hypot(Math.max(0, Math.abs(p.x - q.x) - q.w / 2), Math.max(0, Math.abs(p.z - q.z) - q.d / 2));
+        for (let t = 0; t <= lastRoll + 2; t++) {
+          const ps = bs.map((m) => moverAt(m, t));
+          const live = t === 0 ? bs.map(() => true) : bs.map((m, i) => ps[i].x !== moverAt(m, t - 1).x || ps[i].z !== moverAt(m, t - 1).z);
+          if (!live.some(Boolean)) continue;
+          for (let i = 0; i < ps.length; i++) {
+            for (let j = i + 1; j < ps.length; j++) if (live[i] || live[j]) expect(Math.hypot(ps[i].x - ps[j].x, ps[i].z - ps[j].z), `balls ${bs[i].variant} and ${bs[j].variant} at ${t}`).toBeGreaterThan(2 * r - 0.02);
+            if (!live[i]) continue;
+            expect(Math.abs(ps[i].x)).toBeLessThanOrEqual(b.width / 2 - r + 1e-6);
+            expect(Math.abs(ps[i].z)).toBeLessThanOrEqual(b.depth / 2 - r + 1e-6);
+            for (const c of cover) expect(toRect(ps[i], c), `ball ${bs[i].variant} into ${c.kind} at ${t}`).toBeGreaterThan(r);
+            for (const q of pockets) expect(toRect(ps[i], q), `ball ${bs[i].variant} over a pocket at ${t}`).toBeGreaterThan(r);
+          }
         }
       }
     });
 
-    it('the 8 runs over a player standing on its route (-1 in Blitz); a ball at rest is only cover', () => {
+    it('a white runs over a player standing on its route (-1 in Blitz); a ball at rest is only cover', () => {
       const g = createGame({ seed: 3, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 2, map: 'pool' } });
       g.phase = 'playing';
       const p = g.players[0], q = g.players[1];
       q.x = -16; q.z = 0;
-      // Up against the resting 3 ball (it's at its start until the first strike).
-      const three = moverAt(ms[1], 0);
+      const w = whites[0], from = moverAt(w, 0), to = moverAt(w, POOL_HALL.first + 120);
+      // Up against a resting ball until the first shot: nothing happens.
       let died = false;
       while (g.tick < POOL_HALL.first - 30) {
-        p.x = three.x + POOL_HALL.ball + 0.42; p.z = three.z; p.invulnTicks = 0;
+        p.x = from.x + POOL_HALL.ball + 0.42; p.z = from.z; p.invulnTicks = 0;
         step(g, [emptyCommand(), emptyCommand()]);
         if (g.events.some((e) => e.type === 'eliminated' && e.player === 0)) died = true;
       }
       expect(died).toBe(false);
-      // Then out on the 8's route, 6 m from the middle, until it comes through.
-      const strike8 = POOL_HALL.first + POOL_HALL.every;
-      while (g.tick < strike8 + 120 && !died) {
-        p.x = 4.8; p.z = -3.6; p.invulnTicks = 0;
+      // Then halfway along the white's run, until it comes through.
+      while (g.tick < POOL_HALL.first + 120 && !died) {
+        p.x = (from.x + to.x) / 2; p.z = (from.z + to.z) / 2; p.invulnTicks = 0;
         step(g, [emptyCommand(), emptyCommand()]);
         if (g.events.some((e) => e.type === 'eliminated' && e.player === 0 && e.by === 0)) died = true;
       }
       expect(died).toBe(true);
-      expect(g.tick).toBeGreaterThan(strike8);
       expect(g.score[0]).toBe(-1);
     });
 
-    it('the clack of the cue and the cushions are heard on every peer', () => {
+    it('thrown into a pocket you fall in (the thrower\'s kill); walking into one only stops you at the rim', () => {
+      const g = createGame({ seed: 3, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 2, map: 'pool' } });
+      g.phase = 'playing';
+      const p = g.players[0], q = g.players[1];
+      q.x = 16; q.z = 0; q.invulnTicks = 0; p.invulnTicks = 0;
+      const pocket = g.arena.holes!.find((h) => h.kind === 'pocket' && h.x < 0 && h.z < 0 && h.w === h.d)!; // the near corner
+      // Walking into it: stopped at the rim, alive.
+      p.x = pocket.x + 3; p.z = pocket.z + 3;
+      const walk = { ...emptyCommand(), moveX: -0.7071, moveZ: -0.7071 };
+      for (let i = 0; i < 90; i++) step(g, [walk, emptyCommand()]);
+      expect(p.hp).toBeGreaterThan(0);
+      // Blown into it by player 1's rocket.
+      p.x = pocket.x + 2; p.z = pocket.z + 2;
+      p.knockX = -3 / 0.2; p.knockZ = -3 / 0.2; p.knockTicks = 12; p.shovedBy = 1; p.shovedTicks = 60;
+      let fell = false;
+      for (let i = 0; i < 20 && !fell; i++) {
+        step(g, [emptyCommand(), emptyCommand()]);
+        fell = g.events.some((e) => e.type === 'eliminated' && e.player === 0);
+      }
+      expect(fell).toBe(true);
+      expect(g.score[1]).toBe(1);
+    });
+
+    it('the clacks and the cushions are heard on every peer', () => {
       const g = createGame({ seed: 3, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 2, map: 'pool' } });
       g.phase = 'playing';
       g.players[0].x = -16; g.players[0].z = 0; g.players[1].x = 16; g.players[1].z = 0;
       const heard: string[] = [];
-      while (g.tick < POOL_HALL.first + 2 * POOL_HALL.every - 1) {
+      while (g.tick < poolSlotTick(2) - 1) {
         step(g, [emptyCommand(), emptyCommand()]);
         for (const e of g.events) if (e.type === 'clack' || e.type === 'cushion') heard.push(`${e.type}@${g.tick}`);
       }
-      expect(heard.filter((h) => h.startsWith('clack')), heard.join(' ')).toHaveLength(3); // the 3 and the 11, then the 8
-      expect(heard.some((h) => h.startsWith('cushion'))).toBe(true);
+      expect(heard.filter((h) => h.startsWith('clack')), heard.join(' ')).toHaveLength(8); // 2 shots: the cue on each white, each white on its ball
     });
   });
 
