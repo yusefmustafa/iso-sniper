@@ -1566,6 +1566,33 @@ function killPopHtml(look: string, n: number, before: number): string {
     return `<svg class="kp-ret" viewBox="-32 -32 64 64" aria-hidden="true"><circle class="kp-c" r="17"/><g class="kp-ticks"><path d="M0 -29V-11M0 11V29M-29 0H-11M11 0H29"/></g><circle class="kp-dot" r="3.6"/></svg><b>+${n}</b>`;
   }
   const pips = () => `<span class="kp-pips">${Array.from({ length: Math.min(n, 9) }, (_, k) => `<i${k >= before ? ' class="fresh"' : ''}></i>`).join('')}</span>`;
+  // 2026-12-13 yusef: "not good... new colors, new animations. Try 5 new iterations." Five new directions:
+  if (look === 'skull') {
+    // Skull (CoD/Apex style): a white skull with a gold glow drops in and bites down, eyes flare gold; x2, x3 on a stack.
+    return `<span class="kp-mark"><svg class="kp-skull" viewBox="-32 -32 64 64" aria-hidden="true"><g class="kp-sk"><path class="kp-head" d="M0 -22C-13 -22-20-13-20-3C-20 5-16 9-12 11V15H12V11C16 9 20 5 20-3C20-13 13-22 0-22Z"/>`
+      + `<ellipse class="kp-eye" cx="-8" cy="-2" rx="5" ry="5.6"/><ellipse class="kp-eye" cx="8" cy="-2" rx="5" ry="5.6"/><path class="kp-nose" d="M0 5L-3 10H3Z"/></g>`
+      + `<path class="kp-jaw" d="M-11 13H11V20C11 22 9 23 7 23H-7C-9 23-11 22-11 20ZM-5 13V23M0 13V23M5 13V23"/></svg></span>${n > 1 ? `<b class="kp-x">x${n}</b>` : ''}`;
+  }
+  if (look === 'shatter') {
+    // Shatter: shards in the killer's colour burst out round a four-point star; a pip per kill in the stack.
+    const shards = Array.from({ length: 8 }, (_, k) => `<path class="kp-shard" style="--a:${k * 45 + 22}deg" d="M-4.6 -6L4.6 -6L0 -19Z"/>`).join('');
+    return `<span class="kp-mark"><svg class="kp-shatter" viewBox="-32 -32 64 64" aria-hidden="true">${shards}<path class="kp-star" d="M0 -13L3 -3L13 0L3 3L0 13L-3 3L-13 0L-3 -3Z"/></svg>${pips()}</span>`;
+  }
+  if (look === 'medal') {
+    // Medal (Halo style): an electric blue hexagon flips in edge-on, a shine sweeps across it, the count inside.
+    const id = `kpm${Math.random().toString(36).slice(2, 8)}`;
+    return `<span class="kp-mark"><svg class="kp-medal" viewBox="-32 -32 64 64" aria-hidden="true"><defs><clipPath id="${id}"><path d="M0 -21L18 -10.5V10.5L0 21L-18 10.5V-10.5Z"/></clipPath></defs>`
+      + `<path class="kp-hex" d="M0 -21L18 -10.5V10.5L0 21L-18 10.5V-10.5Z"/><path class="kp-hex2" d="M0 -15L13 -7.5V7.5L0 15L-13 7.5V-7.5Z"/>`
+      + `<g clip-path="url(#${id})"><rect class="kp-shine" x="-6" y="-30" width="8" height="60" transform="rotate(25)"/></g></svg><b class="kp-mn">${n}</b></span>`;
+  }
+  if (look === 'glitch') {
+    // Glitch: +N tears in with cyan and magenta copies splitting off it, sliced and jittering, then locks clean.
+    return `<b class="kp-gl" data-t="+${n}">+${n}</b>`;
+  }
+  if (look === 'chevrons') {
+    // Chevrons: a gold chevron rockets up into a stack, one per kill in a row (rank-up style).
+    return `<span class="kp-chevs">${Array.from({ length: Math.min(n, 5) }, (_, k) => `<svg class="kp-chev${k >= before ? ' fresh' : ''}" viewBox="-14 -9 28 18" aria-hidden="true"><path d="M-12 7L0 -3L12 7V1L0 -9L-12 1Z"/></svg>`).join('')}</span>`;
+  }
   if (look === 'lock') {
     return `<span class="kp-mark"><svg class="kp-lock" viewBox="-32 -32 64 64" aria-hidden="true"><circle class="kp-draw" r="16" pathLength="100" transform="rotate(-90)"/>`
       + `<path class="kp-tk n" d="M0 -29V-11"/><path class="kp-tk s" d="M0 11V29"/><path class="kp-tk e" d="M11 0H29"/><path class="kp-tk w" d="M-29 0H-11"/><circle class="kp-dot" r="3.4"/></svg>${pips()}</span>`;
