@@ -334,7 +334,7 @@ const offsets = Array.from({ length: MAX_PLAYERS }, () => ({ x: 0, z: 0 }));
 
 // ---------------------------------------------------------------- lobby
 
-// A code in the link in any case or with dashes (as people read it out: ABCD-EFGH) is the same room.
+// A code in the link with spaces or dashes (as people read it out: 1234-5678), or an older letter code in any case, is the same room.
 const roomFromHash = () => { const h = location.hash.slice(1); return parseCode(h) ?? (/^[a-z0-9]{4,32}$/.test(h) ? h : null); };
 const HOST_WAIT_MS = 20000;
 /** The room this tab created (kept for a reload), or null; storage can be blocked (privacy settings), so never throw. */
