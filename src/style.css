@@ -337,7 +337,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 /* Execute: a red X slams down from big, two slash streaks cut across the target, a jolt, then the slashes break off. */
 .hm-execute { animation: hm-hold 0.85s linear both; }
 .hm-execute svg { animation: hm-jolt 0.3s steps(1, end) 0.1s both; }
-.hm-execute .pc { animation: hm-slam 0.16s cubic-bezier(.5,0,.6,1.4) both, hm-break 0.4s cubic-bezier(.3,0,.6,1) 0.48s both; }
+.hm-execute .pc { animation: hm-slam 0.16s cubic-bezier(.5,0,.6,1.4) both; } /* no break-apart (yusef 2026-12-13) */
 .hm-execute .p0 { --bx: -16px; --by: -16px; --br: -40deg; } .hm-execute .p1 { --bx: 16px; --by: -16px; --br: 40deg; }
 .hm-execute .p2 { --bx: -16px; --by: 16px; --br: 40deg; } .hm-execute .p3 { --bx: 16px; --by: 16px; --br: -40deg; }
 .hm-execute .slash { stroke: #fff; stroke-width: 2; stroke-dasharray: 90; filter: drop-shadow(0 0 2px #ff2a2a) drop-shadow(0 0 1px #000); animation: hm-slash 0.32s ease-out 0.06s both; }

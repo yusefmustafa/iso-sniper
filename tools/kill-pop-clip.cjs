@@ -11,8 +11,9 @@ const FPS = 60, FRAME = 1000 / FPS;
 const OUT = process.argv[2] || path.join(__dirname, '..', 'raw-clips', 'kill-pop.mp4');
 const TMP = path.join(__dirname, '..', 'raw-clips', 'kill-pop');
 const MARKERS = ['execute', 'cod', 'titan'];
+const FLAIRS = ['pillar', 'halo', 'fountain', 'ripple'];
 const LOOKS = ['skull', 'shatter', 'medal', 'glitch', 'chevrons', 'lock', 'snap', 'reticle', 'hitmarker', 'ring', 'plus'];
-const LABEL = { execute: 'Hitmarker: Execute', cod: 'Hitmarker: CoD', titan: 'Hitmarker: Titanfall',  after: 'Kill +1 and Kill punch', before: 'Before (ragdoll only)', skull: 'Skull', shatter: 'Shatter', medal: 'Medal', glitch: 'Glitch', chevrons: 'Chevrons', lock: 'Lock (no number)', snap: 'Snap (no number)', reticle: 'Reticle (smaller)', hitmarker: 'Hitmarker', ring: 'Ring', plus: '+1 (old)' };
+const LABEL = { pillar: 'Killer flair: Pillar', halo: 'Killer flair: Halo', fountain: 'Killer flair: Fountain', ripple: 'Killer flair: Ripple', execute: 'Hitmarker: Execute', cod: 'Hitmarker: CoD', titan: 'Hitmarker: Titanfall',  after: 'Kill +1 and Kill punch', before: 'Before (ragdoll only)', skull: 'Skull', shatter: 'Shatter', medal: 'Medal', glitch: 'Glitch', chevrons: 'Chevrons', lock: 'Lock (no number)', snap: 'Snap (no number)', reticle: 'Reticle (smaller)', hitmarker: 'Hitmarker', ring: 'Ring', plus: '+1 (old)' };
 
 async function record(b, take, setup) {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
@@ -20,7 +21,7 @@ async function record(b, take, setup) {
     Element.prototype.requestPointerLock = function () { return Promise.resolve(); };
     localStorage.setItem('snipefight:tutorial', 'done'); localStorage.setItem('snipefight:name', 'Tester');
     localStorage.setItem('snipefight:settings:v16', JSON.stringify(s));
-  }, { deathStyle: process.env.DEATH || 'pop', killPop: take === 'before' ? 'off' : 'all', killPunch: take === 'before' ? 'off' : 'on', ...(LOOKS.includes(take) ? { killPopStyle: take, killMarker: 'off' } : {}), ...(MARKERS.includes(take) ? { killMarker: take, killPopStyle: 'off' } : {}), hipV: 2 });
+  }, { deathStyle: process.env.DEATH || 'pop', killPop: take === 'before' ? 'off' : 'all', killPunch: take === 'before' ? 'off' : 'on', ...(LOOKS.includes(take) ? { killPopStyle: take, killMarker: 'off' } : {}), ...(MARKERS.includes(take) ? { killMarker: take, killPopStyle: 'off', killerFlair: 'off' } : {}), ...(FLAIRS.includes(take) ? { killerFlair: take, killMarker: 'execute', killPopStyle: 'off' } : {}), hipV: 2 });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   await page.clock.install(); await page.clock.pauseAt(Date.now() + 1000);
