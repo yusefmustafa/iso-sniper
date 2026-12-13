@@ -1069,6 +1069,11 @@ body.pad-nav .bot-setup button:focus { outline: 3px solid #fff; outline-offset: 
 .join .profile .who > .eyebrow { margin: 0 0 -6px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--quiet); }
 .join .profile .who input.name { width: 100%; }
 .join .lineup .col .color-btn { max-width: 100%; padding: 5px 9px 5px 6px; }
+.join .lineup .col .color-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 5-6 seats on a phone: columns are narrow (they must stay equal to sit under the models), so your
+   button drops its dot (its border keeps your color) and tightens up to leave room for your name. */
+.join .lineup .cols.crowded .col .color-btn i { display: none; }
+.join .lineup .cols.crowded .col .color-btn { padding: 4px 5px; gap: 2px; font-size: 12px; }
 @media (max-height: 520px) { .join .profile .who > .eyebrow { display: none; } }
 
 /* Pool Brawl: the balls each player still has to sink, then the 8 once they're all down. */
