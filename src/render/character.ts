@@ -97,6 +97,8 @@ export class Character {
   private rifle = new THREE.Group();
   private launcher: THREE.Group;
   private rpg: RpgModel;
+  /** Menu showcase pose: where the rifle sits (character space, as a GunPose) and, if set, where the free left hand goes. */
+  showcase: { pos: [number, number, number]; rot: [number, number, number]; leftHand?: [number, number, number]; rightHand?: [number, number, number] } | null = null;
   private rpgAmt = 0; // 0..1: the Rocket Launcher up on the shoulder (kneeling with it)
   /** Phase afterimages: copies of the body, posed when a blink happens. The scene adds them to the world. */
   readonly ghosts: { root: THREE.Group; parts: THREE.Object3D[]; mat: THREE.MeshBasicMaterial; life: number; max: number; peak: number }[] = [];
@@ -970,17 +972,24 @@ export class Character {
       this.head.position.x += 0.04 * r; this.head.position.z += 0.05 * r;
       this.head.rotation.z += -0.22 * r; this.head.rotation.x += 0.15 * r;
     }
+    // Menu showcase pose (the front screen's character, lobbyStage.ts): the rifle placed by hand, the left hand optionally free.
+    const show = this.showcase;
+    if (show) { this.gun.position.set(...show.pos); this.gun.rotation.set(...show.rot); }
     this.gun.updateMatrix();
     // One-hand carry frees the left arm to swing with the stride.
     // In a slide the left hand lets go and drags on the floor out to the side.
     // (Recover keeps both hands on the rifle.)
-    const freeLeft = Math.max((settings.sprintCarry === 'onehand' ? this.gunDown : 0) * (1 - this.tuck), bigSlide ? sl : 0);
+    const freeLeft = show?.leftHand ? 1 : Math.max((settings.sprintCarry === 'onehand' ? this.gunDown : 0) * (1 - this.tuck), bigSlide ? sl : 0);
     this.arms.forEach((arm, i) => {
       if (i === 1 && freeLeft > 0.01) {
         const swingFwd = -Math.sin(this.bob) * 0.26 * this.walk; // opposite the left leg
         _free.set(arm.shoulder.x + swingFwd, arm.shoulder.y - 0.5, arm.shoulder.z - 0.05);
+        if (show?.leftHand) _free.set(...show.leftHand);
         if (sl > 0) _free.lerp(_slideHand, Math.min(1, sl * 1.5));
         this.solveArm(arm, freeLeft);
+      } else if (i === 0 && show?.rightHand) {
+        _free.set(...show.rightHand);
+        this.solveArm(arm, 1);
       } else this.solveArm(arm, 0);
     });
 
