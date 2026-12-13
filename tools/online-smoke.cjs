@@ -11,6 +11,9 @@
  * BroadcastChannel between two tabs instead of WebRTC (no relay needed).
  */
 const { chromium } = require('playwright');
+
+/** The front screen's name: the plate's name button opens a dialog (the invite and room screens still have input.name). */
+const setMenuName = async (p, name) => { await p.click('.name-btn'); await p.fill('.name-field', name); await p.click('.name-dialog [data-ok]'); };
 const net = process.argv[2] || 'webrtc';
 const base = process.env.URL || 'http://localhost:5173/';
 (async () => {
@@ -23,7 +26,7 @@ const base = process.env.URL || 'http://localhost:5173/';
   const shots = process.env.SHOTS; // optional folder for screenshots
   const shot = (p, n) => (shots ? p.screenshot({ path: `${shots}/${n}.png` }) : null);
   await a.goto(base + q);
-  await a.fill('input.name', 'Orange Ace');
+  await setMenuName(a, 'Orange Ace');
   await shot(a, '1-menu');
   await a.click('button[data-id=create]');
   await a.waitForSelector('input.link-url'); // the invite box shows the link without https://; the page's own URL carries the room

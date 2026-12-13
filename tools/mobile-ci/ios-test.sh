@@ -4,7 +4,7 @@
 #   boot     pick + boot the simulator, install the app, start the touch driver (tools/ios-touch)
 #   cold     cold start: logo intro, menu
 #   touch    real taps/drags: name, tutorial (move, sprint, roll, card, shoot, aim), pause menu,
-#            settings, photo picker (Take Photo must not crash), rotation, home button and back
+#            settings, rotation, home button and back
 #   online   online match vs a bot with real thumbs, home button mid-match and back
 #   series   a whole Blitz series vs a bot (the app plays as a bot so it can win or lose for real)
 #   update   a newer build on "the site" -> the app switches to it, native bridge still there
@@ -40,7 +40,7 @@ cold)
   ;;
 touch)
   t shot t01-menu
-  t text "Type a name"; t type Tester; t tap 0.5 0.04
+  t text "Pick a name"; sleep 1; t type Tester; t text Done; sleep 1 # the plate's name opens the name dialog
   t shot t02-name
   t text Tutorial; sleep 5; t shot t03-move-step
   t drag 0.22 0.65 0.29 0.62 3; t drag 0.22 0.65 0.29 0.68 3; t shot t04-after-move
@@ -54,10 +54,6 @@ touch)
   t text Settings; sleep 2; t shot s02-settings
   t text Done; t text Back; t tap 0.11 0.08; sleep 1
   t text "Skip tutorial"; t text "Leave match"; sleep 3; t shot s03-menu-again
-  t text "Add a photo"; sleep 2; t shot s04-photo-picker
-  t text "Take Photo"; sleep 3; t shot s05-take-photo
-  t text Cancel; t text Cancel; sleep 1
-  check "Photo picker + Take Photo, app alive" alive
   t text Controls; sleep 2; t shot s06-controls; t tap 0.5 0.04
   t orient portrait; sleep 2; t shot r01-portrait
   t orient right; sleep 2; t shot r02-landscape-right

@@ -202,7 +202,7 @@ export class PostMatchPanel {
 /** The Stats page from the front screen: your career and head-to-head records, kept in this browser. */
 export class CareerScreen {
   readonly root = document.createElement('div');
-  private who: () => CardWho = () => ({ name: '', color: 0, photo: null });
+  private who: () => CardWho = () => ({ name: '', color: 0 });
   private hint = '';
 
   constructor(parent: HTMLElement) {

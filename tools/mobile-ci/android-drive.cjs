@@ -212,18 +212,20 @@ async function tapSel(sel) {
 
   // ------------------------------------------------------------ 5. tutorial with real touch
   await ev(() => { localStorage.removeItem('snipefight:tutorial'); });
-  // A name first (the menu asks for one before anything starts): tap the box, type on the keyboard, close it.
-  await ev(() => { const i = document.querySelector('#name'); i.value = ''; });
-  await tapSel('#name');
-  await sleep(2000);
+  // A name first: tap the name on the plate (it opens the name dialog with its box focused), type on the keyboard, close it.
+  await tapSel('.name-btn');
+  await sleep(1500);
+  await ev(() => { const i = document.querySelector('.name-field'); i.value = ''; });
   sh('input text Tester');
   await sleep(1000);
   sh('input keyevent KEYCODE_BACK');
   await sleep(1500);
   info = await ev(gameInfo);
   check('Back with the keyboard up only closes the keyboard', info.lobby === 'menu' && inFront(), `lobby=${info.lobby}`);
-  const typed = await ev(() => document.querySelector('#name')?.value);
+  const typed = await ev(() => document.querySelector('.name-field')?.value);
   check('Typed a name with the on-screen keyboard', typed?.trim() === 'Tester', JSON.stringify(typed));
+  await tapSel('.name-dialog [data-ok]');
+  await sleep(1000);
   const tapped = await tapSel('[data-id="tutorial"]');
   check('Tutorial button (tap)', tapped);
   // (Loading a map takes minutes here: the emulator compiles the shaders in software.)
