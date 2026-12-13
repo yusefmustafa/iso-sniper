@@ -173,7 +173,7 @@ export interface Settings {
   reduceMotion: 'on' | 'off';
   /** 2: the phone default moved from 85% to 100% (a saved 85%, the old default, is moved up once). */
   sensV?: number;
-  hipV?: number; // 2 = the 12.9° -> 10° hip spread move (2026-12-05) has been applied
+  hipV?: number; // 2 = the 12.9° -> 10° hip spread move (2026-12-05) applied, 3 = 18° + 2 m floor (2026-12-13)
 }
 
 const KEY = 'snipefight:settings:v16'; // bumped when a default changes (v2 full cone, v3 low-ready sprint, v4 cut cone, v5 graceful port-arms sprint, v6 cyber body, v7 back to tactical, v8 Vanguard soldier, v9 back to tactical, v10 Ronin + cyber rifle, v11 shorter Rail Gun trail, v12 long-stride sprint, v13 full sprint, v14 faster roll cooldown, v15 faster touch Aim, v16 Raptor armor body)
@@ -190,7 +190,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', hipHitbox: 'same', hipRange: 'off', hipFloor: 'off', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPopLook: 'skull', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPopLook: 'skull', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -243,10 +243,12 @@ if ((settings.padV ?? 0) < 3) { settings.padAimStyle = 'speed'; settings.padAimS
 // 2026-12-01 (yusef): phones default to 100% like everything else. A phone still on the old 85%
 // default moves up once; a sensitivity someone picked themselves stays.
 // 2026-12-05 (yusef): hip spread tightened to 10°. A dev build still on the old 12.9° default moves once.
-if (settings.hipV !== 2) {
+if ((settings.hipV ?? 0) < 2) {
   if (settings.hipSpread === '12.9') settings.hipSpread = '10';
   settings.hipV = 2;
 }
+// 2026-12-13 (yusef: "ship 18 and 2m to dev as default"): hip spread 18° + close-up floor 2 m. Moves everyone once.
+if ((settings.hipV ?? 0) < 3) { settings.hipSpread = '18'; settings.hipFloor = '2'; settings.hipV = 3; }
 if (settings.sensV !== 2) {
   if (isTouchDevice() && Math.abs(settings.aimSensitivity - 0.85) < 1e-6) settings.aimSensitivity = 1;
   settings.sensV = 2;
@@ -330,8 +332,8 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hipSpread', label: 'Hip spread', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). Full width of the hip spread when Spread grows with speed is off. Duel test at 12 m (pad/touch lock, one shot / at least one hit in 3 peeks): 10° (default) 41% / 79%, 12.9° 33% / 70%, 15° 29% / 64%, 18° 24% / 56%. Reload is the same for all.',
-    options: [{ value: '18', label: '18°' }, { value: '15', label: '15°' }, { value: '12.9', label: '12.9° (old)' }, { value: '10', label: '10°' }, { value: '8', label: '8°' }],
+    hint: 'Game rule (the host\'s pick applies online). Full width of the hip spread when Spread grows with speed is off. Default 18° since 2026-12-13. Duel test at 12 m (pad/touch lock, one shot / at least one hit in 3 peeks): 10° 41% / 79%, 12.9° 33% / 70%, 15° 29% / 64%, 18° 24% / 56%. Reload is the same for all.',
+    options: [{ value: '18', label: '18° (default)' }, { value: '15', label: '15°' }, { value: '12.9', label: '12.9° (old)' }, { value: '10', label: '10°' }, { value: '8', label: '8°' }],
   },
   {
     key: 'hipHitbox', label: 'Hip hitbox', dev: true,
@@ -345,7 +347,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'hipFloor', label: 'Hip close-up floor', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). The hip spread is an angle, so it covers less and less as an enemy gets closer. With a floor it never covers less than this width at the nearest enemy in front of you: up close the angle opens up (the crosshair shows it). Off (default) = the angle alone. Duel test with 18° (pad/touch lock, one hip shot at 3 m / 5 m): Off 72% / 55%, 1.5 m 60% / 55%, 2 m 49% / 46%, 2.5 m 41% / 38%. 8 m and farther stay the same.',
+    hint: 'Game rule (the host\'s pick applies online). The hip spread is an angle, so it covers less and less as an enemy gets closer. With a floor it never covers less than this width at the nearest enemy in front of you: up close the angle opens up (the crosshair shows it). Default 2 m since 2026-12-13; Off = the angle alone. Duel test with 18° (pad/touch lock, one hip shot at 3 m / 5 m): Off 72% / 55%, 1.5 m 60% / 55%, 2 m 49% / 46%, 2.5 m 41% / 38%. 8 m and farther stay the same.',
     options: [{ value: 'off', label: 'Off' }, { value: '1.5', label: '1.5 m' }, { value: '2', label: '2 m' }, { value: '2.5', label: '2.5 m' }],
   },
   {
