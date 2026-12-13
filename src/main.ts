@@ -1639,11 +1639,13 @@ function padStart() {
 }
 const menuNav = BOT ? null : new MenuNav({ layer: menuLayer, onStart: padStart });
 // Android back button / gesture (src/nativeBack.ts): like B on a controller; in a match it opens / closes the pause
-// menu; on the front screen it returns false and the app goes to the background. In a room it does nothing (Leave is a button).
+// menu; on the front screen it returns false and the app goes to the background. In a room it leaves the room, like
+// its Leave button (yusef 2026-12-13; a controller's B still doesn't, so nobody leaves by accident).
 if (!BOT) void startAndroidBack(() => {
   const layer = menuLayer();
   if (layer?.back) { layer.back(); return true; }
   if (mode !== 'lobby') { padStart(); return true; }
+  if (lobby.kind === 'room') { onLobby('cancel'); return true; }
   return lobby.kind !== 'menu';
 });
 /** While a menu is up in a match, a controller drives the menu, not the player. */
