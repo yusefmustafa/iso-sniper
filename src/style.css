@@ -2049,7 +2049,7 @@ body.pad-nav .join.tiles .t-join:focus-within { outline-color: #fff; outline-off
 .join.tiles .tiles:has(> .t:not(.t-create):hover, > .t:not(.t-create):focus-visible, > .t-join:focus-within) .t-create:not(:hover):not(:focus-visible) { outline-color: transparent; }
 body.pad-nav .join.tiles .t-create:not(:focus) { outline-color: transparent; }
 body.pad-nav .join.tiles .t-join :focus { outline-offset: 2px; }
-.join.tiles .t-join { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; padding: 0 18px 0 24px; cursor: default; }
+.join.tiles .t-join { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; padding: 0 18px 0 24px; cursor: text; }
 .join.tiles .t-join .t-lbl { position: static; display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; font-size: 34px; white-space: nowrap; cursor: pointer; }
 .join.tiles .t-join .t-lbl .px { --px: 3px; }
 .join.tiles .t-join input.code { transform: skewX(8deg); width: 9.5em; height: 46px; min-height: 0; padding: 0 12px; margin: 0; border: 0; border-radius: 2px;
