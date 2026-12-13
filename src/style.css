@@ -1069,6 +1069,11 @@ body.pad-nav .bot-setup button:focus { outline: 3px solid #fff; outline-offset: 
 .join .profile .who > .eyebrow { margin: 0 0 -6px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--quiet); }
 .join .profile .who input.name { width: 100%; }
 .join .lineup .col .color-btn { max-width: 100%; padding: 5px 9px 5px 6px; }
+.join .lineup .col .color-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 5-6 seats on a phone: columns are narrow (they must stay equal to sit under the models), so your
+   button drops its dot (its border keeps your color) and tightens up to leave room for your name. */
+.join .lineup .cols.crowded .col .color-btn i { display: none; }
+.join .lineup .cols.crowded .col .color-btn { padding: 4px 5px; gap: 2px; font-size: 12px; }
 @media (max-height: 520px) { .join .profile .who > .eyebrow { display: none; } }
 
 /* Pool Brawl: the balls each player still has to sink, then the 8 once they're all down. */
@@ -2129,6 +2134,8 @@ body.touchscreen .join.tiles button.name-btn { font-size: 30px !important; }
 @media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
   .join.tiles .t-join .t-lbl { font-size: 19px; } .join.tiles .t-join .t-lbl .px { display: none; }
   .join.tiles .t-join input.code { width: 6.2em; }
+  /* Number codes ("1234 5678") must fit whole on a narrow phone: no extra spacing, slim padding. */
+  .join.tiles .t-join input.code { letter-spacing: 0; padding: 0 6px; text-align: center; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .join.tiles .stage.hero { grid-row: 1 / 3; grid-column: 1; margin: 6px -10% 0; }
@@ -2314,4 +2321,110 @@ body:has(.color-panel:not([hidden])) .vol-widget { display: none !important; }
 @media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
   .join.tiles button.color-btn.costume { gap: 7px; padding: 4px 8px 4px 9px; font-size: 17px; }
   .join.tiles button.color-btn.costume .val { min-width: 0; }
+}
+
+/* ---- Tiles menu, round 8 (yusef 2026-12-13: "Give more breathing room to the name and skin box... text is way too
+   close to border"; UI review pass). One spacing scale (4/8/12/16/24): roomier plate with extra room on the slanted
+   sides, a clear gap between name and Skin, a roomier Skin field, 44 px touch targets, the plate drawn on every phone. */
+.join.tiles .me-card { background: rgba(10,10,12,0.86); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.12), 0 6px 0 rgba(0,0,0,0.45); transform: skewX(-8deg); }
+.join.tiles .me-card > * { transform: skewX(8deg); }
+.join.tiles button.color-btn.costume .cap { font-size: 0.75em; color: rgba(255,255,255,0.65); margin-right: 2px; }
+.join.tiles button.color-btn.costume .px.chev { margin-left: auto; padding-left: 4px; box-sizing: content-box; }
+body.touchscreen .join.tiles button.name-btn { min-height: 40px; padding: 4px 0 6px; }
+body.touchscreen .join.tiles button.color-btn.costume { min-height: 44px; }
+@media (orientation: landscape) and (min-width: 701px) {
+  .join.tiles .me-card { padding: 16px 28px 18px 26px; }
+  .join.tiles .me-card .who { gap: 12px; align-items: stretch; }
+  .join.tiles button.name-btn { align-self: flex-start; }
+  .join.tiles button.color-btn.costume { padding: 10px 14px 10px 16px; gap: 12px; }
+}
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.tiles .me-card { padding: 12px 20px 14px 20px; max-width: 58%; }
+  .join.tiles .me-card .who { gap: 10px; align-items: stretch; }
+  .join.tiles button.name-btn { align-self: flex-start; }
+  .join.tiles button.color-btn.costume { padding: 0 12px 0 14px; gap: 10px; min-height: 40px; }
+  .join.tiles .t-join input.code { padding: 0 10px; letter-spacing: 0.04em; max-width: none; }
+  body.touchscreen .join.tiles .t-join input.code, body.touchscreen .join.tiles .t-join button[data-id='joincode'] { height: 44px; }
+  .join.tiles .links > * { min-height: 44px; padding: 0 14px; }
+  .join.tiles .tiles { gap: 16px; }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  body.touchscreen .join.tiles button.name-btn { font-size: 24px !important; }
+  .join.tiles button.color-btn.costume { font-size: 15px; }
+  .join.tiles .tiles { gap: 12px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.tiles .me-card { padding: 10px 16px 12px 16px; }
+  .join.tiles .me-card .who { gap: 8px; align-items: stretch; }
+  .join.tiles button.name-btn { align-self: flex-start; }
+  .join.tiles .me-card .px.edit { display: block; --px: 1.5px; }
+  .join.tiles button.color-btn.costume { padding: 0 10px 0 12px; gap: 8px; }
+  body.touchscreen .join.tiles button.color-btn.costume { min-height: 40px; }
+  body.touchscreen .join.tiles button.name-btn { min-height: 32px; padding: 2px 0 4px; }
+}
+@media (max-height: 520px) and (orientation: landscape) and (max-width: 700px) {
+  .join.tiles .me-card { max-width: 64%; padding: 8px 12px 10px 12px; }
+  .join.tiles .stage.hero { --anchor: 0.3; }
+  .join.tiles button.name-btn { font-size: 18px !important; }
+}
+
+/* ---- Tiles menu, round 9 (yusef 2026-12-13 11:30: the name + Skin box "still super weird... Maybe name goes above
+   player and skin selector below?", "don't shrink the player... don't just cut off when there's clearly open space",
+   tagline "not sitting nicely"). Your name floats over the character's head, the Skin picker sits under its feet, no
+   box. The character's canvas runs wider than its stage (under the tiles, which stay on top), so a rifle pointing
+   sideways goes into open space; the character's size only follows the stage's height. */
+.join.tiles .me-name, .join.tiles .me-skin { grid-area: hero; justify-self: center; position: relative; z-index: 3; min-width: 0; max-width: 100%; }
+.join.tiles .me-name { align-self: start; }
+.join.tiles .me-skin { align-self: end; }
+.join.tiles .stage.hero { --name-h: 44px; --skin-h: 48px; margin: var(--name-h) 0 var(--skin-h); }
+/* A canvas is a replaced element: width:auto would take its pixel size, so give the oversized box explicitly. */
+.join.tiles .stage.hero .stage-canvas { left: -70%; right: auto; width: 240%; top: -13%; bottom: auto; height: 126%; }
+/* ^ also a little taller than the stage: the character's head reaches the stage's top edge (the name sits right over it)
+   and its feet the bottom edge (the Skin picker right under them), instead of floating in the camera's headroom. */
+.join.tiles h1, .join.tiles .tag, .join.tiles .links { position: relative; z-index: 3; }
+.join.tiles button.name-btn { margin: 0 auto; font-size: 34px; text-shadow: 0 3px 0 #000, 0 0 12px rgba(0,0,0,0.6); }
+.join.tiles button.name-btn .px.edit { display: block; }
+.join.tiles button.color-btn.costume { min-width: 0; background: rgba(8,8,10,0.78); }
+/* The Locker: no heading, just Done on the right. */
+.color-panel .locker-head { justify-content: flex-end; padding: 6px 6px 0 14px; background: none; border: 0; }
+/* The tagline sits right under the wordmark, same left edge, in step with the logo's size (--logo-w). */
+.join.tiles { --logo-w: 380px; }
+.join.tiles h1 .sf-logo-wrap { width: var(--logo-w); max-width: 100%; }
+.join.tiles .tag { width: var(--logo-w); max-width: 100%; margin: 4px 0 0; font-size: calc(var(--logo-w) * 0.052);
+  line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(255,255,255,0.78); padding-left: calc(var(--logo-w) * 0.012); letter-spacing: 0.02em; }
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.tiles { --logo-w: 200px; }
+  .join.front.tiles { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'logo links' 'hero tiles'; }
+  .join.tiles .stage.hero { --name-h: 26px; --skin-h: 38px; }
+  .join.tiles button.name-btn { font-size: 20px !important; }
+  .join.tiles .tag { display: none; }
+}
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.tiles { --logo-w: 250px; }
+  .join.tiles .stage.hero { --name-h: 36px; --skin-h: 46px; margin-left: 0; margin-right: 0; }
+  .join.tiles button.name-btn { font-size: 26px !important; }
+  .join.tiles .tag { display: block; margin-top: -10px; }
+  /* Shorter tiles so the character gets the height (it is never shrunk to fit). */
+  .join.tiles .tiles { height: clamp(190px, 30vh, 300px); grid-template-rows: 1.2fr 1fr 48px; }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  .join.tiles { --logo-w: 220px; }
+  .join.tiles .stage.hero { --name-h: 30px; --skin-h: 42px; }
+  .join.tiles button.name-btn { font-size: 22px !important; }
+  .join.front.tiles { gap: 8px; }
+  .join.tiles .tag { margin-top: -6px; }
+  .join.tiles .tiles { height: 180px; gap: 10px; grid-template-rows: 1.15fr 1fr 46px; }
+}
+/* Round 9 UI review: the name keeps clear of the tagline on desktop, and of "alpha" on landscape phones; the join code
+   box shows its whole placeholder on narrow portrait phones. */
+@media (orientation: landscape) and (min-width: 701px) and (min-height: 521px) {
+  .join.tiles .stage.hero { --name-h: 64px; }
+  .join.tiles .me-name { margin-top: 18px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.tiles .me-name { margin-top: 6px; }
+  .join.tiles .stage.hero { --name-h: 32px; }
+}
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.tiles .t-join input.code { min-width: 104px; }
 }

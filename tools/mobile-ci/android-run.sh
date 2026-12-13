@@ -39,6 +39,7 @@ if [ -n "${RECORD:-}" ]; then
   adb install -r "$TEST"
   ROOM="$ROOM" RELAY=ws://localhost:7777 PARTS="${RECORD_PARTS:-walk,game}" node tools/mobile-ci/android-record.cjs
   echo "--- app crashes"; adb logcat -d -b crash | grep -A8 "$PKG" | head -40
+  echo "--- tour steps"; grep -o 'SNIPEFIGHT_APPLOG tour.*' "$OUT/android-logcat.txt" | head -80
   echo "--- app log (last lines)"; grep -E 'SNIPEFIGHT_APPLOG|ANR in' "$OUT/android-logcat.txt" | tail -40
   echo "--- host bot log"; tail -30 "$OUT/host-bot.log"
   exit 0

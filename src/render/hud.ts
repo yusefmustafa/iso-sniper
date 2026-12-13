@@ -18,7 +18,7 @@ import { isUnlocked, killsFor, markUnlocksSeen, totalKills, unseenSkins } from '
 const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h1zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>';
 import { GUNS, LAUNCH_SKINS, SKINS, skinName } from '../skins';
 import { isDesktopApp } from '../native';
-import { logoSvg, LOGO_PATHS } from './logo';
+import { logoSvg } from './logo';
 import { playLogoIntro } from './logoIntro';
 import { sideOf, sides, sideTotal, TEAM_COLOR, TEAM_NAMES, TEAM_PICKS, teamsOn } from '../sim/teams';
 
@@ -226,7 +226,6 @@ const PX_ICONS: Record<string, string[]> = {
   pad: ['.###########.', '##.######.###', '#...####.#.##', '##.######.###', '#############', '####.....####', '.##.......##.'],
   help: ['.#####.', '##...##', '.....##', '....##.', '...##..', '...##..', '.......', '...##..'],
   bot: ['....#....', '....#....', '#########', '#.......#', '#.##.##.#', '#.......#', '#..###..#', '#########'],
-  link: ['.####...', '##..##..', '##..##..', '.##.....', '.....##.', '..##..##', '..##..##', '...####.'],
   edit: ['.....##', '....###', '...###.', '..###..', '.###...', '##.....', '###....'],
   stats: ['......##', '......##', '...##.##', '...##.##', '##.##.##', '##.##.##', '##.##.##', '##.##.##'],
   chev: ['##...', '.##..', '..##.', '...##', '..##.', '.##..', '##...'],
@@ -238,9 +237,6 @@ const pxIcon = (name: string, cls = 'px') => {
   g.forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') rects += `<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`; }));
   return `<svg class="${cls}" viewBox="0 0 ${g[0].length} ${g.length}" style="--w:${g[0].length};--h:${g.length}" aria-hidden="true" shape-rendering="crispEdges">${rects}</svg>`;
 };
-
-/** The logo's red reticle on its own (the Firing Range tile's icon). */
-const reticleIcon = () => `<svg class="ret-ic" viewBox="164 6 72 72" aria-hidden="true"><path d="${LOGO_PATHS().at(-1)}"/></svg>`;
 
 /** DOM overlay: score, banners, join screen, names and HP pips over heads. */
 export class Hud {
@@ -289,7 +285,7 @@ export class Hud {
   private colorPanel: HTMLElement;
   private colorOpen = false;
   private colorCtx: { current: number; skin: string; taken: number[]; stageIndex: number; on: On } | null = null;
-  /** The front screen's name dialog (the pencil on your plate) and the name it holds; the plate shows the name as text. */
+  /** The front screen's name dialog (the pencil by your name) and the name it holds; the menu shows the name as text. */
   private nameDialog: HTMLElement;
   private menuName = '';
   /** The map picker: a modal of map thumbnails for the room's (first) map (yusef 2026-12-04). */
@@ -419,24 +415,22 @@ export class Hud {
       // The "Tiles" front screen (yusef picked mockup B, 2026-12-13): your character big on one side with your name, photo
       // and look under it; big slanted tiles with map art for Create match (tall, red), Play vs bots and Firing Range,
       // and a Join with code strip with its code box built in; Tutorial / Controls / Settings as small chips.
-      // UX review (yusef OK 2026-12-13): the plate is who you are, not a form. Your photo shows only once you have one
-      // (adding or removing it lives in the Locker); the name is text with a pencil that opens a small name dialog;
-      // tapping the plate or the character opens the Locker.
+      // yusef 2026-12-13: your name over the character's head (text + pencil, opens a small name dialog) and the Skin
+      // picker under its feet (opens the Locker); no box around them. Tapping the character opens the Locker too.
       this.menuName = view.name;
       const chip = (id: string, icon: string, label: string) => `<button data-id="${id}" class="chip" title="${label}" aria-label="${label}">${icon}<span>${label}</span></button>`;
-      const tile = (id: string, cls: string, icon: string, label: string, sub = '', nav = '') =>
-        `<button data-id="${id}" class="t ${cls}" ${nav}><span class="t-art" aria-hidden="true"></span><span class="t-ic">${icon}</span><span class="t-lbl">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
+      const tile = (id: string, cls: string, label: string, nav = '') => // just the title over the art (yusef 2026-12-13: no corner icons, no subtitles)
+        `<button data-id="${id}" class="t ${cls}" ${nav}><span class="t-art" aria-hidden="true"></span><span class="t-lbl">${label}</span></button>`;
       body = `<p class="tag">Fast-paced arena sniping game.</p>
         <div class="stage hero" data-locker title="Change your look" style="--c:${hex(PALETTE[view.color]?.hex ?? 0xffffff)}"></div>
-        <div class="me-card" data-locker title="Change your look"><div class="who">
-          <button class="name-btn${view.name ? '' : ' empty'}" data-id="editname" title="Change your name" aria-label="${view.name ? `Your name: ${escapeHtml(view.name)}. Change it` : 'Pick a name'}"><span class="nm">${escapeHtml(view.name || 'Pick a name')}</span>${pxIcon('edit', 'px edit')}</button>
-          ${costumeButton(view.skin)}</div></div>
+        <div class="me-name"><button class="name-btn${view.name ? '' : ' empty'}" data-id="editname" title="Change your name" aria-label="${view.name ? `Your name: ${escapeHtml(view.name)}. Change it` : 'Pick a name'}"><span class="nm">${escapeHtml(view.name || 'Pick a name')}</span>${pxIcon('edit', 'px edit')}</button></div>
+        <div class="me-skin">${costumeButton(view.skin)}</div>
         <div class="tiles">
-          ${tile('create', 'primary t-create', pxIcon('link'), 'Create match', 'Send a link, play anyone', `data-nav-right="[data-id=bots]" data-nav-down="#join-code"`)}
-          ${tile('bots', 't-bots', pxIcon('bot'), 'Play vs bots', '', `data-nav-left="[data-id=create]" data-nav-down="[data-id=practice]"`)}
-          ${tile('practice', 't-range', reticleIcon(), 'Firing Range', '', `data-nav-left="[data-id=create]" data-nav-up="[data-id=bots]" data-nav-down="[data-id=joincode]"`)}
+          ${tile('create', 'primary t-create', 'Create match', `data-nav-right="[data-id=bots]" data-nav-down="#join-code"`)}
+          ${tile('bots', 't-bots', 'Play vs bots', `data-nav-left="[data-id=create]" data-nav-down="[data-id=practice]"`)}
+          ${tile('practice', 't-range', 'Firing Range', `data-nav-left="[data-id=create]" data-nav-up="[data-id=bots]" data-nav-down="[data-id=joincode]"`)}
           <div class="t t-join code-entry"><label class="t-lbl" for="join-code"><span>Join with code</span></label>
-            <input id="join-code" class="code" data-nav-up="[data-id=create]" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" /><button data-id="joincode" class="primary" data-nav-up="[data-id=practice]">Join</button></div>
+            <input id="join-code" class="code" data-nav-up="[data-id=create]" maxlength="200" autocomplete="off" inputmode="numeric" enterkeyhint="go" autocapitalize="off" spellcheck="false" placeholder="1234 5678" aria-label="Join code" /><button data-id="joincode" class="primary" data-nav-up="[data-id=practice]">Join</button></div>
         </div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}
         <div class="links">${chip('tutorial', pxIcon('help'), 'Tutorial')}${chip('controls', pxIcon('pad'), 'Controls')}${CAREER_STATS ? chip('stats', pxIcon('stats'), 'Stats') : ''}${chip('settings', pxIcon('gear'), 'Settings')}${isDesktopApp() ? chip('quit', pxIcon('quit'), 'Quit') : ''}
@@ -500,11 +494,12 @@ export class Hud {
           ${btn('copy', view.copied ? 'Copied ✓' : this.shareLabel, true)}</div>` : ''}</div>` : `<p class="count-row">${count}</p>`;
       // Under the seats: just the host's Add a bot button while there's room (no row around it).
       const openRow = open > 0 && view.isHost && view.hostFound ? '<div class="addbot-row"><button class="addbot" data-id="addbot">+ Add a bot</button></div>' : '';
-      // The lineup: everyone's character, with their name under it; yours has the color button.
+      // The lineup: everyone's character, with their name under it. Yours is your name on the color button
+      // (yusef 2026-12-13: not "You"; the dropdown already says which one is you).
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
       const cols = seated.map(({ s, i }) => `<div class="col" style="--c:${view.rules.teams ? teamHex(s.team ?? 0) : hex(PALETTE[s.color]?.hex ?? 0xffffff)}">
-          ${i === view.local ? colorButton(s.color, 'You') : `<b>${s.name ? escapeHtml(s.name) : '…'}</b>`}</div>`).join('');
-      const lineup = seated.length ? `<div class="lineup"><div class="stage"></div><div class="cols">${cols}</div></div>` : '';
+          ${i === view.local ? colorButton(s.color, s.name ? escapeHtml(s.name) : '…') : `<b>${s.name ? escapeHtml(s.name) : '…'}</b>`}</div>`).join('');
+      const lineup = seated.length ? `<div class="lineup"><div class="stage"></div><div class="cols${seated.length >= 5 ? ' crowded' : ''}">${cols}</div></div>` : '';
       body = `${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${invite}${lineup}
         ${seatOrder(view).map((i) => slot(i)).join('')}${openRow}${this.rulesCard(view)}${actions}
         <div class="foot"><button data-id="cancel" class="linkish">Leave</button></div>`;
@@ -548,6 +543,15 @@ export class Hud {
       view.on(b.dataset.id!, b.dataset.slot ?? name);
     }));
     codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.join.querySelector<HTMLButtonElement>('button[data-id="joincode"]')?.click(); });
+    // Number codes group as they're typed ("1234 5678") so they're easy to check against the host's screen.
+    // Only while typing at the end of a short all-digit entry: a pasted link or an older letter code is left alone.
+    codeInput?.addEventListener('input', () => {
+      const v = codeInput.value;
+      if (codeInput.selectionStart !== v.length || !/^[0-9 ]{1,9}$/.test(v)) return;
+      const d = v.replace(/ /g, '');
+      const g = d.length > 4 ? `${d.slice(0, 4)} ${d.slice(4)}` : d;
+      if (g !== v) codeInput.value = g;
+    });
     // A tap anywhere on the Join with code strip (not just the box) puts the cursor in the box (yusef 2026-12-13).
     this.join.querySelector<HTMLElement>('.t-join')?.addEventListener('click', (e) => {
       if (!codeInput || (e.target as HTMLElement).closest('button, input')) return;
@@ -555,10 +559,12 @@ export class Hud {
     });
     if (view.kind === 'menu') {
       const hero = this.join.querySelector<HTMLElement>('.stage.hero');
-      const plate = this.join.querySelector<HTMLElement>('.me-card');
-      const toggle = (e: Event) => { if ((e.target as HTMLElement).closest('button')) return; if (this.colorOpen) this.closeColors(); else this.openColors(); };
-      hero?.addEventListener('click', toggle);
-      plate?.addEventListener('click', toggle);
+      // The canvas runs wider than the stage (room for the rifle): only a tap on the stage itself opens the Locker.
+      hero?.addEventListener('click', (e) => {
+        const r = hero.getBoundingClientRect();
+        const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        if (this.colorOpen) this.closeColors(); else if (inside) this.openColors();
+      });
     }
     this.join.querySelector<HTMLInputElement>('.link input')?.addEventListener('focus', (e) => (e.target as HTMLInputElement).select());
     const url = this.join.querySelector<HTMLInputElement>('.invite-box input.link-url');
@@ -777,8 +783,8 @@ export class Hud {
         : '<svg class="rifle" viewBox="0 0 64 24" aria-hidden="true"><path d="M2 11h7l2-3h20l2-3h10v3h6v2h12v3H50v2h-6l-3 5h-6l2-5H22l-6 7H8l3-7H2z"/></svg>'}<span>${escapeHtml(g.name)}</span></div>`).join('')}</div>`;
     this.colorPanel.style.setProperty('--c', hex(cur.hex));
     this.colorPanel.style.setProperty('--s', hex(swatchHex(ctx.current)));
-    this.colorPanel.innerHTML = `<div class="locker-head"><p class="locker-title">Your look</p><span class="locker-now"><i></i>${escapeHtml(cur.name)} · ${escapeHtml(skinName(ctx.skin))}</span>
-      <button class="locker-done" data-done>Done</button></div>
+    // No "Your look" heading (yusef 2026-12-13): just Done.
+    this.colorPanel.innerHTML = `<div class="locker-head"><button class="locker-done" data-done>Done</button></div>
       <div class="locker-body"><p class="eyebrow">Player Color</p>${colors}<p class="eyebrow">Skin</p>${skins}
       <p class="eyebrow">Gun <em class="soon">Coming soon</em></p>${guns}</div>`;
     this.colorPanel.querySelector('.locker-body')!.scrollTop = scroll;
@@ -829,7 +835,7 @@ export class Hud {
 
   /**
    * The front screen's name dialog: a title, one text box, the rule it breaks (if any) and Cancel / Done. Done saves the
-   * name and puts it on your plate; `then` carries on with what asked for a name (Create match, Join).
+   * name and shows it over your character; `then` carries on with what asked for a name (Create match, Join).
    */
   private openNameDialog(view: Extract<LobbyView, { kind: 'menu' }>, then?: () => void) {
     const d = this.nameDialog;
