@@ -115,6 +115,8 @@ export interface Settings {
   touchAimSpeed: 'slow' | 'medium' | 'fast' | 'faster' | 'fastest';
   /** Dev: touch Aim acceleration. A fast thumb swipe moves the laser farther per px than a slow one (like a trackpad). */
   touchAimAccel: 'off' | 'light' | 'strong';
+  /** Dev: does the touch move stick's base follow a thumb that goes past its edge (follow) or stay put (planted)? */
+  touchMoveStick: 'follow' | 'planted';
   /** Unused since the default Rail Shot was removed (2026-11-30); kept so old saved settings still load. */
   empoweredStyle: 'thin' | 'thick' | 'thickFast' | 'pierce';
   /** Power-ups (game rules: practice uses them, and online the host's picks apply to everyone). */
@@ -190,7 +192,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPopLook: 'skull', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPopLook: 'skull', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -491,6 +493,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'touchAimAccel', label: 'Touch Aim acceleration', dev: true,
     hint: 'Phones and tablets: a quick swipe on AIM moves the laser farther than a slow drag over the same distance (like a laptop trackpad), so you can swing onto someone fast and still make tiny corrections. Off: every px of thumb moves the laser the same. Light: a fast swipe moves it up to 2x. Strong: up to 3x.',
     options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'strong', label: 'Strong' }],
+  },
+  {
+    key: 'touchMoveStick', label: 'Touch move stick', dev: true,
+    hint: 'Phones and tablets: what the move stick does when your thumb goes past its edge. Follow (default): the ring slides along behind your thumb, so it never runs out of room and a direction change starts from close by. Planted: the ring stays where your thumb first landed; past the edge still counts as a full push, but turning around means sliding your thumb all the way back across.',
+    options: [{ value: 'follow', label: 'Follow' }, { value: 'planted', label: 'Planted' }],
   },
   {
     key: 'laserAssist', label: 'Touch laser help',

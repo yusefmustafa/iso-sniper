@@ -709,6 +709,7 @@ padScreen.fn = (pos, sx, sy) => {
 
 if (touch) {
   touch.onMenu = () => { menuOpen = true; };
+  touch.moveFollow = () => settings.touchMoveStick !== 'planted';
   touch.aimFromScreen = aimFromScreen;
   // AIM starts the laser on the hipfire crosshair. F2 "Touch Aim starts: In hip spread" starts it at a
   // random spot where a hip shot could land instead.
