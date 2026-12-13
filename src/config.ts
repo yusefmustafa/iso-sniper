@@ -62,7 +62,7 @@ export const config = {
   hipSpreadSprintDeg: 20, // hipBloom: spread at full sprint speed, while sprinting and while rolling
   hipBloomRecover: 20, // hipBloom: degrees per second the spread shrinks back after you slow down (it grows instantly)
   boltTime: 0.9, // reload between shots (2026-12-01: was 1.2)
-  kneelChargeTime: 0.75, // Rail Gun: Aim kneels and charges this long before it can fire
+  kneelChargeTime: 1.125, // Rail Gun: Aim kneels and charges this long before it can fire (1.5x the old 0.75 s, yusef 2026-12-13)
   railWindupTime: 0.25, // Rail Gun: the shot goes off this long after the press (a wind-up; 0 = instant). Added 2026-12-01
   railWindupLockAim: 1, // 1 = the aim freezes during the Rail Gun wind-up (the beam goes where the laser froze)
   aimShotRadius: 0.02, // an aimed (Aim) shot hits anyone within this many meters of its line: bodies are 0.4 m, so 5% wider (2026-12-02)
