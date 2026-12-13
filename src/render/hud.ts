@@ -695,12 +695,10 @@ export class Hud {
       `<div class="bs-row"><p class="bs-label">${label}</p><div class="bs-strip" role="radiogroup" aria-label="${label}">${options.map(([v, text]) =>
         `<button data-${id}="${v}" role="radio" aria-checked="${v === on}">${text}</button>`).join('')}</div></div>`;
     const draw = () => {
-      const n = cur.count;
       this.botSetup.innerHTML = `<div class="sheet"><div class="map-picker-head"><p class="title">Play vs bots</p>
         <button class="map-picker-x" data-close aria-label="Close">✕</button></div>
-        <div class="bs-body">${row('count', 'Bots', counts.map((c) => [c, c]), String(n))}
+        <div class="bs-body">${row('count', 'Bots', counts.map((c) => [c, c]), String(cur.count))}
         ${row('level', 'Difficulty', levels, cur.level)}
-        <p class="bs-note">${n === 1 ? 'A 1v1 duel.' : `Free-for-all, ${n + 1} players.`}</p>
         <button data-id="botsgo" class="primary bs-go">Start</button></div></div>`;
       this.botSetup.querySelector('[data-close]')!.addEventListener('click', () => this.closeBotSetup());
       this.botSetup.querySelector('[data-id=botsgo]')!.addEventListener('click', () => { this.closeBotSetup(false); go({ ...cur }); });
