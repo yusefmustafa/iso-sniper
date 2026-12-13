@@ -500,11 +500,12 @@ export class Hud {
           ${btn('copy', view.copied ? 'Copied ✓' : this.shareLabel, true)}</div>` : ''}</div>` : `<p class="count-row">${count}</p>`;
       // Under the seats: just the host's Add a bot button while there's room (no row around it).
       const openRow = open > 0 && view.isHost && view.hostFound ? '<div class="addbot-row"><button class="addbot" data-id="addbot">+ Add a bot</button></div>' : '';
-      // The lineup: everyone's character, with their name under it; yours has the color button.
+      // The lineup: everyone's character, with their name under it. Yours is your name on the color button
+      // (yusef 2026-12-13: not "You"; the dropdown already says which one is you).
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
       const cols = seated.map(({ s, i }) => `<div class="col" style="--c:${view.rules.teams ? teamHex(s.team ?? 0) : hex(PALETTE[s.color]?.hex ?? 0xffffff)}">
-          ${i === view.local ? colorButton(s.color, 'You') : `<b>${s.name ? escapeHtml(s.name) : '…'}</b>`}</div>`).join('');
-      const lineup = seated.length ? `<div class="lineup"><div class="stage"></div><div class="cols">${cols}</div></div>` : '';
+          ${i === view.local ? colorButton(s.color, s.name ? escapeHtml(s.name) : '…') : `<b>${s.name ? escapeHtml(s.name) : '…'}</b>`}</div>`).join('');
+      const lineup = seated.length ? `<div class="lineup"><div class="stage"></div><div class="cols${seated.length >= 5 ? ' crowded' : ''}">${cols}</div></div>` : '';
       body = `${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${invite}${lineup}
         ${seatOrder(view).map((i) => slot(i)).join('')}${openRow}${this.rulesCard(view)}${actions}
         <div class="foot"><button data-id="cancel" class="linkish">Leave</button></div>`;
