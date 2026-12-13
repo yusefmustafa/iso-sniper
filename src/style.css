@@ -2299,3 +2299,19 @@ body.pad-nav .join.tiles .t-join:focus-within { outline-offset: 3px; }
 }
 /* The Locker can reach the top of a phone screen: the volume button steps aside so it never covers Done. */
 body:has(.color-panel:not([hidden])) .vol-widget { display: none !important; }
+
+/* ---- Tiles menu, round 7 (yusef 2026-12-13: "Add an explicit Skin field that's set as whatever and an option to
+   select"): the costume reads as a field, a small SKIN caption, the skin's name and a red chevron in a dark box. */
+.join.tiles button.color-btn.costume { gap: 10px; padding: 6px 10px 6px 12px; border-radius: 3px; text-transform: none; letter-spacing: 0;
+  background: rgba(0,0,0,0.45); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.16); color: #fff; font-size: 20px; }
+.join.tiles button.color-btn.costume:hover { background: rgba(255,255,255,0.08); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.4); }
+.join.tiles button.color-btn.costume .cap { font-size: 0.7em; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255,255,255,0.55); }
+.join.tiles button.color-btn.costume .val { min-width: 4.5em; text-align: left; }
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.tiles button.color-btn.costume { gap: 6px; padding: 3px 7px 3px 8px; font-size: 15px; }
+  .join.tiles button.color-btn.costume .val { min-width: 0; }
+}
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.tiles button.color-btn.costume { gap: 7px; padding: 4px 8px 4px 9px; font-size: 17px; }
+  .join.tiles button.color-btn.costume .val { min-width: 0; }
+}
