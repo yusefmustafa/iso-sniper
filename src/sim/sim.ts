@@ -1339,7 +1339,8 @@ function tickRails(state: GameState, cfg: Config) {
     const lx = w.bx - w.ax, lz = w.bz - w.az;
     const len2 = lx * lx + lz * lz;
     for (const o of state.players) {
-      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || dodging(o) || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
+      // A roll's i-frames don't dodge a wire (yusef 2026-12-13: crossing a Tripwire always trips it). Hit/respawn protection still does.
+      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
       const t = len2 > 1e-9 ? Math.max(0, Math.min(1, ((o.x - w.ax) * lx + (o.z - w.az) * lz) / len2)) : 0;
       const cx = w.ax + lx * t, cz = w.az + lz * t;
       const ex = o.x - cx, ez = o.z - cz;
@@ -1388,7 +1389,8 @@ function tickWires(state: GameState, cfg: Config) {
     if (w.life > 0 && --w.life === 0) { state.wires = state.wires.filter((q) => q !== w); continue; }
     const ux = (w.bx - w.ax) / w.len, uz = (w.bz - w.az) / w.len;
     for (const o of state.players) {
-      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || dodging(o) || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
+      // A roll's i-frames don't dodge a wire (yusef 2026-12-13: crossing a Tripwire always trips it). Hit/respawn protection still does.
+      if (o.id === w.owner || o.hp <= 0 || o.invulnTicks > 0 || w.caught & (1 << o.id) || allies(state, w.owner, o.id)) continue;
       // Distance from their body to the formed part of the wire.
       const t = Math.max(0, Math.min(w.grown, (o.x - w.ax) * ux + (o.z - w.az) * uz));
       const cx = w.ax + ux * t, cz = w.az + uz * t;
