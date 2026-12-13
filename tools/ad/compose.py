@@ -133,12 +133,12 @@ def main():
         enc.stdin.write(img.convert('RGB').tobytes())
     # End card
     bg = last.convert('RGB').filter(ImageFilter.GaussianBlur(18))
-    bg = ImageEnhance.Brightness(bg).enhance(0.28).convert('RGBA')
+    bg = ImageEnhance.Brightness(bg).enhance(endcard.get('bg', 0.28)).convert('RGBA')
     letters = Image.open('logo_letters.png'); ret = Image.open('logo_reticle.png').crop((316, 0, 484, 168))  # reticle centered at (400,84)
     LW = 900; ls = LW / letters.width
     lt = letters.resize((LW, int(letters.height * ls)), Image.LANCZOS)
     rt0 = ret.resize((int(ret.width * ls), int(ret.height * ls)), Image.LANCZOS)
-    lx, ly = (W - LW) // 2, 470
+    lx, ly = (W - LW) // 2, endcard.get('ly', 470)
     rcx, rcy = lx + 400 * ls, ly + 84 * ls
     lines = [(parse(l['text']), l.get('size', 80), l['y'], l.get('at', 0.3)) for l in endcard['lines']]
     nend = round(endcard['dur'] * FPS)
@@ -147,6 +147,7 @@ def main():
         fr = bg.copy()
         a = ease_out(tt / 0.25)
         lt2 = lt.copy(); lt2.putalpha(lt.getchannel('A').point(lambda v: int(v * a)))
+        if endcard.get('ly'): pass
         fr.alpha_composite(lt2, (lx, ly))
         # the reticle snaps into the i's dot, then keeps slowly turning
         ks = (tt - 0.15) / 0.3
@@ -161,8 +162,8 @@ def main():
                 if key not in caption.cache: caption.cache[key] = text_img(parts, size, 6)
                 paste_center(fr, caption.cache[key], W / 2, y + 30 * (1 - ease_out(kk)), 1.0, min(1, kk))
         # CTA box
-        cta = endcard['cta']
-        if tt >= cta['at']:
+        cta = endcard.get('cta')
+        if cta and tt >= cta['at']:
             kk = ease_out((tt - cta['at']) / 0.2)
             d = ImageDraw.Draw(fr)
             f = font(cta.get('size', 84))

@@ -17,3 +17,5 @@ Work in a scratch folder (frames are ~1.5 GB per clip), with `npx vite --port 51
 edl.json: segments (clip, raw 60 fps start frame, speed, output seconds; cuts land on the beat of "Breath", 107.7 BPM),
 captions, end card. The compositor caps how fast the picture can brighten, so lightning never strobes.
 Music: "Breath" by HoliznaCC0 (CC0), from 19.34 s.
+
+v2 (yusef 2026-12-13: less hype, just gameplay): `MAP=highrise SEED=11`, `MAP=temple SEED=8`, `MAP=west SEED=4`, all with `N=4 SECS=17 NOPICKUPS=1 TWEAKS='{"hotStreak":0}'` into raw/D, E, F; cut with edl-v2.json (no captions, real-speed takes, logo card).
