@@ -2,7 +2,10 @@ import { HOT_NAMES } from './sim/hot';
 import type { Command, GameState, PlayerState, PowerupKind, SimEvent } from './sim/types';
 import { POWERUP_FIELD } from './sim/types';
 import { rayToWorld } from './sim/arena';
+import { bounceDir } from './sim/sim';
+import { config } from './config';
 import type { ControlScheme } from './render/hud';
+import { perScheme } from './input/controlLabels';
 import type { DummyMode } from './render/sandbox';
 import { POWERUP_NAMES } from './render/powerIcons';
 
@@ -48,8 +51,6 @@ export interface TutorialWorld {
   readonly tiers: readonly [number, number, number];
   /** Replace the power-ups on the floor (none: []). */
   setPickups(list: { kind: PowerupKind; x: number; z: number }[]): void;
-  /** Ricochet help for the bank-shot lesson: a bounce bends onto the dummy when it's roughly right (on) or plays by the normal rule (off). */
-  assistRicochet(on: boolean): void;
 }
 
 type Text = string | Record<ControlScheme, string>;
@@ -74,8 +75,6 @@ interface Step {
   count?(t: { me: PlayerState; mem: Record<string, number> }): string;
   /** Runs every tick of the task, done or not (keeps the lesson's world in order; may raise a card). */
   watch?(t: Tick, tut: Tutorial): void;
-  /** Ricochet bounces bend onto the dummy during this step (TutorialWorld.assistRicochet). */
-  assist?: boolean;
 }
 
 const SECTIONS = ['Controls', 'Get hot', 'Power-ups'];
@@ -105,7 +104,8 @@ const clear = (w: TutorialWorld, a: { x: number; z: number }, b: { x: number; z:
 };
 /**
  * The Ricochet dummy (yusef 2026-12-12: "make the bankshot easier"): beside the side wall nearest you, at a
- * spot where nothing stands between you and the wall, or between the wall and the dummy, so the bank is open.
+ * spot a bank off that wall can reach by the game's real bounce rule (no help bending the shot onto it:
+ * yusef 2026-12-13 "let the user actually learn"), with nothing in the way of the bank.
  */
 function bankSpot(w: TutorialWorld, me: PlayerState) {
   const a = w.state.arena, side = me.z > 0 ? 1 : -1, wallZ = side * (a.depth / 2), dz = side * (a.depth / 2 - 1.8);
@@ -115,27 +115,43 @@ function bankSpot(w: TutorialWorld, me: PlayerState) {
     const x = me.x + s * d;
     if (Math.abs(x) > endX) continue;
     const spot = { x, z: dz };
-    const bounce = { x: (me.x + spot.x) / 2, z: wallZ - side * 0.05 };
-    if (clear(w, me, bounce) && clear(w, bounce, spot) && clear(w, spot, { x: spot.x, z: wallZ - side * 0.05 })) return spot;
+    if (canBank(w, me, spot, wallZ, side)) return spot;
   }
   return { x: Math.max(-endX, Math.min(endX, ahead(me, 8).x)), z: dz };
 }
 
+/** Some spot on the side wall at wallZ where a shot from `me` bounces (Config.ricochetRule) straight into `spot`. */
+function canBank(w: TutorialWorld, me: { x: number; z: number }, spot: { x: number; z: number }, wallZ: number, side: number) {
+  const lo = Math.min(me.x, spot.x) - 6, hi = Math.max(me.x, spot.x) + 6;
+  const nz = -side, bz = wallZ - side * 0.05;
+  for (let bx = lo; bx <= hi; bx += 0.1) {
+    const b = { x: bx, z: bz };
+    const ix = bx - me.x, iz = bz - me.z, il = Math.hypot(ix, iz);
+    const [ox, oz] = bounceDir(w.state, 0, bx, bz, ix / il, iz / il, 0, nz, 50, config);
+    // How close the bounced line passes the dummy (ahead of the wall only).
+    const px = spot.x - bx, pz = spot.z - bz, along = px * ox + pz * oz;
+    if (along <= 0 || Math.abs(px * oz - pz * ox) > 0.3) continue;
+    if (clear(w, me, b) && clear(w, b, spot)) return true;
+  }
+  return false;
+}
+
 const myShot = (t: Tick, aimed?: boolean) => t.events.some((e) => e.type === 'shot' && e.player === t.me.id && e.hit !== null && e.hit !== t.me.id && (aimed === undefined || e.aimed === aimed));
 const killsOf = (w: TutorialWorld) => w.state.stats.kills[0] ?? 0;
-const all = (s: string): Record<ControlScheme, string> => ({ kbm: s, pad: s, touch: s });
+/** Press on a keyboard or controller, tap on a touch screen. */
+const press = (s: ControlScheme) => (s === 'touch' ? 'Tap' : 'Press');
 
 function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): Step[] {
   const steps: Step[] = [];
 
   // ---- 1. Controls: moving
   steps.push(
-    { section: 0, title: 'Move', text: { kbm: 'Use WASD.', pad: 'Use the left stick.', touch: 'Drag your left thumb.' }, hold: 1,
+    { section: 0, title: 'Move', text: perScheme((c, s) => (s === 'touch' ? 'Drag your left thumb.' : `Use ${c('move')}.`)), hold: 1,
       enter: (w) => { w.clearTargets(); w.setPickups([]); },
       check: (t) => Math.hypot(t.cmd.moveX, t.cmd.moveZ) > 0.3 && t.me.stunTicks <= 0 },
-    { section: 0, title: 'Sprint', text: { kbm: 'Hold Shift while you move.', pad: 'Click the left stick (L3) while you move.', touch: 'Push your thumb to the edge.' }, hold: 0.8,
+    { section: 0, title: 'Sprint', text: perScheme((c, s) => (s === 'touch' ? 'Push your thumb to the edge.' : (s === 'pad' ? `Push the left stick all the way, or click ${c('sprint')}.` : `Hold ${c('sprint')} while you move.`))), hold: 0.8,
       check: (t) => t.me.stance === 'sprint' },
-    { section: 0, title: 'Roll', text: { kbm: 'Press Space. Rolls dodge shots.', pad: 'Press A. Rolls dodge shots.', touch: 'Tap ROLL. Rolls dodge shots.' },
+    { section: 0, title: 'Roll', text: perScheme((c, s) => `${press(s)} ${c('roll')}. Rolls dodge shots.`),
       check: (t) => t.events.some((e) => e.type === 'roll' && e.player === t.me.id) },
   );
 
@@ -145,11 +161,11 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
     w.clearTargets();
     for (const at of row(me, 9, [-3.5, 3.5])) w.addDummy(at, 'still');
   };
-  const SHOOT: Text = { kbm: 'Left click. Hip shots spread, so get close.', pad: 'Pull RT. Hip shots spread, so get close.', touch: 'Tap SHOOT. Hip shots spread, so get close.' };
+  const SHOOT: Text = perScheme((c, s) => `${press(s)} ${c('shoot')}. Hip shots spread, so get close.`);
   if (mobile) {
     steps.push(
-      { section: 0, card: true, title: 'Shooting', text: 'SHOOT locks onto an enemy for you. The ring shows your target.', enter: twoDummies },
-      { section: 0, title: 'Switch targets', text: { kbm: 'Point at the other dummy.', pad: 'Point the right stick at the other dummy.', touch: 'Drag SHOOT toward the other dummy.' },
+      { section: 0, card: true, title: 'Shooting', text: perScheme((c) => `${c('shoot')} locks onto an enemy for you. The ring shows your target.`), enter: twoDummies },
+      { section: 0, title: 'Switch targets', text: perScheme((c, s) => (s === 'touch' ? 'Drag SHOOT toward the other dummy.' : `Point ${c('look')} at the other dummy.`)),
         check: (t) => {
           const lock = t.w.lockTarget();
           if (lock === null) return false;
@@ -163,7 +179,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
   }
   steps.push({
     section: 0, title: 'Aim',
-    text: { kbm: 'Hold right click for a laser, then left click. Hit the moving dummy.', pad: 'Hold LT for a laser, then pull RT. Hit the moving dummy.', touch: 'Hold AIM, drag the laser onto the moving dummy, let go.' },
+    text: perScheme((c, s) => (s === 'touch' ? 'Hold AIM, drag the laser onto the moving dummy, let go.' : `Hold ${c('aim')} for a laser, then ${c('shoot')}. Hit the moving dummy.`)),
     enter: (w) => { const me = w.state.players[0]; w.clearTargets(); w.addDummy(ahead(me, 10), 'strafe'); },
     check: (t) => myShot(t, true),
   });
@@ -182,7 +198,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
     check: (t) => t.me.hp > 0 && t.me.streak >= goal,
   });
   steps.push(
-    { section: 1, card: true, title: 'Get hot', text: `Kills in a row level you up. ${tiers[0]}: ${HOT_NAMES[1]} ${tiers[1]}: ${HOT_NAMES[2]} ${tiers[2]}: ${HOT_NAMES[3]}`,
+    { section: 1, card: true, title: 'Get hot', text: `Consecutive kills grant you enhanced abilities. ${tiers[0]}: ${HOT_NAMES[1]} ${tiers[1]}: ${HOT_NAMES[2]} ${tiers[2]}: ${HOT_NAMES[3]}`,
       enter: (w) => {
         w.clearTargets();
         const me = w.state.players[0];
@@ -193,7 +209,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
     streakTask(tiers[0], 0),
     { section: 1, card: true, title: HOT_NAMES[1], text: `${tiers[0]} in a row. You run faster and reload quicker.` },
     streakTask(tiers[1], tiers[0]),
-    { section: 1, card: true, title: HOT_NAMES[2], text: { kbm: `${tiers[1]} in a row. Your roll is now a Phase dash. Space to dash.`, pad: `${tiers[1]} in a row. Your roll is now a Phase dash. A to dash.`, touch: `${tiers[1]} in a row. Your roll is now a Phase dash. ROLL to dash.` } },
+    { section: 1, card: true, title: HOT_NAMES[2], text: perScheme((c, s) => `${tiers[1]} in a row. Your roll is now a Phase dash. ${press(s)} ${c('roll')} to dash.`) },
     streakTask(tiers[2], tiers[1]),
     { section: 1, card: true, title: HOT_NAMES[3], text: `${tiers[2]} in a row. Lightning now strikes near your closest enemy every few seconds.` },
     // The top reward, seen for real: since yusef 2026-12-05 it strikes on its own round you (no dash), so watch it land.
@@ -247,17 +263,18 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
   );
   const WHAT: Record<string, string> = {
     railshot: 'One lethal beam that goes through walls.',
-    grenade: 'They explode where they land.',
-    rocket: 'One rocket. The blast kills everything near it.',
+    grenade: 'Shoot grenades that explode on impact.',
+    rocket: 'Fire a rocket that destroys everything in a large radius.',
     ricochet: 'Your shots bounce off walls.',
     tripwire: 'Your shot leaves a wire that kills whoever touches it.',
   };
   const HOW: Record<string, Record<ControlScheme, string>> = {
-    railshot: { kbm: 'Hold right click to charge, then left click.', pad: 'Hold LT to charge, then pull RT.', touch: 'Hold AIM to charge, then let go.' },
-    grenade: { kbm: 'Left click lobs one where you point.', pad: 'Pull RT to lob one at your target.', touch: 'Tap SHOOT to lob one at your target.' },
-    rocket: { kbm: 'Hold right click to kneel, then left click.', pad: 'Hold LT to kneel, then pull RT.', touch: 'Hold AIM to kneel, then let go.' },
-    ricochet: { kbm: 'Hold right click to see the path.', pad: 'Hold LT to see the path.', touch: 'Hold AIM to see the path.' },
-    tripwire: all('Shoot across the dummy\'s path.'),
+    railshot: perScheme((c, s) => `Hold ${c('aim')} to charge, then ${s === 'touch' ? 'let go' : c('shoot')}.`),
+    grenade: perScheme((c, s) => `${press(s)} ${c('shoot')} to lob one ${s === 'kbm' ? 'where you point' : 'at your target'}.`),
+    // yusef 2026-12-13: "Hold right click to aim and then shoot."
+    rocket: perScheme((c, s) => `Hold ${c('aim')} to aim and then ${s === 'touch' ? 'let go to shoot' : c('shoot')}.`),
+    ricochet: perScheme((c) => `Hold ${c('aim')} to see the path.`),
+    tripwire: perScheme((c) => `${c('shoot')} across the dummy's path.`),
   };
   const named = (k: PowerupKind) => POWERUP_NAMES[k].charAt(0) + POWERUP_NAMES[k].slice(1).toLowerCase().replace(/ (\w)/g, (_, c: string) => ` ${c.toUpperCase()}`);
   DAMAGE_KINDS.forEach((kind) => {
@@ -276,7 +293,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
         watch: (t) => { only(kind)(t); offer(kind)(t); },
         check: (t) => usesLeft(t.me, kind) > 0 },
       { section: 2, card: true, title: named(kind), text: { kbm: `${WHAT[kind]} ${how.kbm}`, pad: `${WHAT[kind]} ${how.pad}`, touch: `${WHAT[kind]} ${how.touch}` } },
-      { section: 2, title: kind === 'ricochet' ? 'Kill the dummy with a bounce' : 'Kill the dummy', text: how, assist: kind === 'ricochet',
+      { section: 2, title: kind === 'ricochet' ? 'Kill the dummy with a bounce' : 'Kill the dummy', text: how,
         hint: (mem) => (kind === 'ricochet' && mem.direct ? 'Direct hits don\'t count. Bounce it off a wall.' : undefined),
         enter: (w, mem) => {
           // Ricochet: set the dummy up again from where you are now (you walked to the power-up), so the bank is open.
@@ -308,7 +325,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
         } },
     );
   });
-  steps.push({ section: 2, card: true, title: 'You\'re ready', text: 'Go snipe your friends.' });
+  steps.push({ section: 2, card: true, title: 'You\'re ready', text: '' }); // just the title + Play (yusef 2026-12-13 dropped "Go snipe your friends.")
   return steps;
 }
 
@@ -381,7 +398,6 @@ export class Tutorial {
     this.mem = {};
     this.cardT = 0;
     this.prevPress = true;
-    this.w.assistRicochet(!!this.steps[i]?.assist);
     if (i >= this.steps.length) { this.end(true); return; }
     this.steps[i].enter?.(this.w, this.mem);
   }
@@ -452,7 +468,7 @@ export class Tutorial {
       const label = last ? 'Play' : 'Continue';
       // The button says what to do; beside it only the key that does the same, where there is one.
       const keycap = scheme === 'kbm' ? 'Enter' : scheme === 'pad' ? 'A' : '';
-      this.el.innerHTML = `<div class="tut-scrim"></div><div class="tut-card big pop">${top}<b class="tut-title">${esc(card.title)}</b><p>${esc(card.text)}</p>
+      this.el.innerHTML = `<div class="tut-scrim"></div><div class="tut-card big pop">${top}<b class="tut-title">${esc(card.title)}</b>${card.text ? `<p>${esc(card.text)}</p>` : ''}
         <div class="tut-go"><button class="primary" data-tut="next">${label}</button>${keycap ? `<kbd>${keycap}</kbd>` : ''}</div></div>`;
       this.el.classList.add('carded');
       return;
@@ -466,14 +482,13 @@ export class Tutorial {
 
   private end(done: boolean) {
     this.finished = true;
-    this.w.assistRicochet(false);
     this.w.setPickups([]);
     this.el.remove();
     this.onEnd(done, this.stepId);
   }
 
   /** Remove without calling back (you left the Firing Range another way). */
-  destroy() { this.finished = true; this.w.assistRicochet(false); this.el.remove(); }
+  destroy() { this.finished = true; this.el.remove(); }
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));

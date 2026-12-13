@@ -69,6 +69,8 @@ export class KeyboardMouse implements InputDevice {
       // A release can be missed (let go outside the window, over a menu, during a focus change):
       // the event's button mask is the truth, so a button that's up is never stuck down.
       this.syncButtons(e.buttons);
+      // The 3-2-1 (main.ts countdownFrozen): the cursor stays where the game put it.
+      if (this.frozen && this.hasMouse) return;
       if (this.locked) {
         // Pointer lock hides the OS cursor; move a virtual one, kept on screen.
         this.mouseX = Math.min(window.innerWidth, Math.max(0, this.mouseX + e.movementX * aimSens.value));
@@ -85,6 +87,9 @@ export class KeyboardMouse implements InputDevice {
     if (!(mask & 1)) this.buttons.delete(0);
     if (!(mask & 2)) this.buttons.delete(2);
   }
+
+  /** Set by main.ts during the 3-2-1: mouse movement doesn't move the cursor. */
+  frozen = false;
 
   get locked() { return document.pointerLockElement === this.target; }
 

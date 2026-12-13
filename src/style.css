@@ -704,8 +704,6 @@ body.touchscreen input, body.touchscreen textarea { font-size: 16px !important; 
 .touch .tbtn.roll { width: 84px; height: 84px; right: calc(22px + env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); font-size: 14px; }
 .touch .tbtn.fire { width: 76px; height: 76px; right: calc(122px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom));
   font-size: 12px; letter-spacing: 0.04em; border-color: rgba(255,90,90,0.6); }
-.touch .tbtn.fire s { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap; text-decoration: none;
-  font-size: 9px; font-weight: 600; letter-spacing: 0.03em; opacity: 0.7; pointer-events: none; } /* subtitle above SHOOT */
 .touch .tbtn.ads { width: 70px; height: 70px; right: calc(30px + env(safe-area-inset-right)); bottom: calc(128px + env(safe-area-inset-bottom));
   font-size: 12px; border-color: rgba(255,70,70,0.5); }
 /* HIPFIRE and ADS turn into sticks under the thumb: a ring around the button and a knob that follows the drag. */
@@ -896,29 +894,55 @@ body:has(.map-picker:not([hidden])) .vol-widget { display: none !important; }
 .map-tile { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
 .map-tile.random { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 56px; line-height: 1; color: var(--red);
   background: repeating-linear-gradient(135deg, #17191e 0 10px, #121418 10px 20px); }
-/* Play vs bots setup (2026-12-13): two rows of big choices that scroll sideways when they don't fit, then Start. */
-.bot-setup .sheet { width: min(560px, 100%); }
-.bs-body { display: flex; flex-direction: column; gap: 14px; padding: 14px 18px 18px; overflow-y: auto; overscroll-behavior: contain; }
-.bs-label { margin: 0 0 6px; font-size: 18px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--quiet); }
-.bs-strip { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding: 3px; margin: -3px;
+/* Play vs bots setup (2026-12-13), in the Tiles menu's look: a slanted panel over the Play vs bots tile art,
+   slanted chips (red when picked) in rows that scroll sideways when they don't fit, and a slanted red Start tile. */
+.bot-setup { background: rgba(0,0,0,0.72); }
+.bot-setup .bs-panel { position: relative; width: min(600px, calc(100% - 90px)); max-height: calc(100% - 24px); overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.bot-setup .bs-panel::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: skewX(-8deg); border-radius: 3px; outline: 4px solid #fff; outline-offset: 4px;
+  background: linear-gradient(to top, rgba(0,0,0,0.94) 30%, rgba(0,0,0,0.6)), #111 url('./assets/menu/tile-bots.jpg') center / cover no-repeat; box-shadow: 0 10px 0 rgba(0,0,0,0.5); }
+.bs-head { display: flex; align-items: center; gap: 12px; padding: 20px 22px 4px 30px; }
+.bs-head .title { flex: 1; margin: 0; font-size: 46px; line-height: 0.85; color: #fff; text-shadow: 0 3px 0 #000; }
+.bs-ic .px, .bot-setup .px { display: block; width: calc(var(--w) * 3px); height: calc(var(--h) * 3px); fill: currentColor; }
+.bs-ic { color: var(--red); }
+.bot-setup button { font: inherit; font-weight: 400; color: #fff; cursor: pointer; }
+.bot-setup button > span { display: inline-block; transform: skewX(10deg); }
+.bot-setup .bs-x { flex: none; width: 44px; height: 40px; margin: 0; padding: 0; border: 0; border-radius: 2px; transform: skewX(-10deg); font-size: 20px;
+  background: rgba(10,10,12,0.82); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14); }
+.bot-setup .bs-x:hover { background: rgba(34,34,40,0.92); }
+.bs-body { display: flex; flex-direction: column; gap: 14px; padding: 10px 26px 24px 26px; overflow-y: auto; overscroll-behavior: contain; }
+.bs-label { margin: 0 0 6px; font-size: 22px; color: rgba(255,255,255,0.7); }
+.bs-strip { display: flex; gap: 10px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding: 4px 8px; margin: -4px -8px;
   scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.25) transparent; -webkit-overflow-scrolling: touch; }
-.map-picker .bs-strip button { flex: 1 0 auto; min-width: 72px; min-height: 56px; margin: 0; padding: 0 18px; border-radius: 10px; font-size: 28px; line-height: 1;
-  scroll-snap-align: start; border-width: 2px; background: rgba(255,255,255,0.04); }
-.map-picker .bs-strip button:hover, .map-picker .bs-strip button:focus-visible { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.45); }
-.map-picker .bs-strip button[aria-checked="true"] { border-color: var(--red); background: var(--red); color: #fff; box-shadow: 0 0 14px rgba(232,32,42,0.35); }
-.map-picker .bs-go { width: 100%; min-height: 56px; margin: 0; border-radius: 10px; font-size: 30px; letter-spacing: 0.08em; text-transform: uppercase;
-  background: var(--red); border-color: var(--red); color: #fff; }
-.map-picker .bs-go:hover { background: var(--red-hi); }
+.bot-setup .bs-strip button { flex: 1 0 auto; min-width: 70px; height: 54px; margin: 0; padding: 0 18px; border: 0; border-radius: 2px; transform: skewX(-10deg);
+  font-size: 30px; line-height: 1; scroll-snap-align: start; background: rgba(10,10,12,0.82); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14); color: rgba(255,255,255,0.88); }
+.bot-setup .bs-strip button:hover, .bot-setup .bs-strip button:focus-visible { background: rgba(34,34,40,0.92); color: #fff; }
+.bot-setup .bs-strip button[aria-checked="true"] { background: var(--red); color: #fff; box-shadow: 0 4px 0 rgba(0,0,0,0.5); }
+.bot-setup .bs-go { width: 100%; height: 64px; margin: 6px 0 0; border: 0; border-radius: 3px; transform: skewX(-8deg); font-size: 44px; line-height: 1;
+  background: var(--red); text-shadow: 0 3px 0 rgba(0,0,0,0.45); box-shadow: 0 6px 0 rgba(0,0,0,0.5); }
+.bot-setup .bs-go > span { transform: skewX(8deg); }
+.bot-setup .bs-go:hover { background: var(--red-hi); }
+.bot-setup .bs-go:active { transform: skewX(-8deg) scale(0.98); }
+body.pad-nav .bot-setup button:focus { outline: 3px solid #fff; outline-offset: 3px; }
+/* Portrait phones: tall panel, so a gentler slant (the corners would run off the screen) and the full width. */
+@media (orientation: portrait) and (max-width: 560px) {
+  .bot-setup .bs-panel { width: calc(100% - 36px) !important; }
+  .bot-setup .bs-panel::before { transform: skewX(-4deg); }
+  .bs-head .title { white-space: nowrap; font-size: 32px; }
+}
 @media (max-height: 500px), (max-width: 560px) {
   .map-picker { padding: 6px; }
   .map-picker-head { padding: 6px 8px 6px 12px; }
   .map-picker-head .title { font-size: 20px; }
   .map-picker-head .note { font-size: 13px; }
   .map-picker-x { width: 34px; height: 34px; }
-  .bs-body { gap: 8px; padding: 8px 12px 12px; }
-  .bs-label { font-size: 15px; margin-bottom: 4px; }
-  .map-picker .bs-strip button { min-height: 46px; font-size: 24px; }
-  .map-picker .bs-go { min-height: 48px; font-size: 26px; }
+  .bot-setup .bs-panel { width: calc(100% - 76px); }
+  .bs-head .bs-ic { display: none; }
+  .bs-head { padding: 10px 10px 0 18px; }
+  .bs-head .title { font-size: 34px; }
+  .bs-body { gap: 8px; padding: 6px 18px 14px; }
+  .bs-label { font-size: 17px; margin-bottom: 4px; }
+  .bot-setup .bs-strip button { height: 44px; font-size: 24px; }
+  .bot-setup .bs-go { height: 50px; font-size: 34px; }
   .map-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; padding: 8px; }
   .map-grid button span { font-size: 15px; letter-spacing: 0; }
   .map-tile.random { font-size: 36px; }

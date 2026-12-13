@@ -19,3 +19,7 @@ captions, end card. The compositor caps how fast the picture can brighten, so li
 Music: "Breath" by HoliznaCC0 (CC0), from 19.34 s.
 
 v2 (yusef 2026-12-13: less hype, just gameplay): `MAP=highrise SEED=11`, `MAP=temple SEED=8`, `MAP=west SEED=4`, all with `N=4 SECS=17 NOPICKUPS=1 TWEAKS='{"hotStreak":0}'` into raw/D, E, F; cut with edl-v2.json (no captions, real-speed takes, logo card).
+
+v3 30 s trailer (yusef 2026-12-13: Phase dash streak, no url): `MAP=highrise SEED=21`, `temple 13`, `west 9`, `train 6` into raw/G-J with `N=4 SECS=26 NOPICKUPS=1 SETTINGS='{"killMarker":"off","killerFlair":"off","killPop":"off"}' TWEAKS='{"hotKills1":3,"hotKills2":6,"hotKills3":99}'`; cut with edl-v3.json.
+
+v4 (yusef: v3 dashed everywhere, "i said just include it"): same G-J footage, mostly pre-dash takes; Phase dashes appear 3 times only, in the last take (edl-v4.json).
