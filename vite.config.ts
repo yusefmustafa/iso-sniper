@@ -17,7 +17,7 @@ function devBuildPage(): Plugin {
       return html
         .replace('<title>Snipefight</title>', '<title>Snipefight (dev)</title>\n    <meta name="robots" content="noindex, nofollow" />')
         .replaceAll('https://snipefight.com/', 'https://snipefight.com/dev/') // its link previews use its own cards
-        .replace('<body>', '<body>\n    <div style="position:fixed;top:6px;right:50%;transform:translateX(50%);z-index:9999;pointer-events:none;font:700 11px/1 system-ui,sans-serif;letter-spacing:.12em;color:#14161c;background:#ffd23f;padding:4px 8px;border-radius:4px;opacity:.85">' + tag + '</div>');
+        .replace('<body>', '<body>\n    <div style="position:fixed;top:0;right:50%;transform:translateX(50%);z-index:9999;pointer-events:none;white-space:nowrap;font:700 9px/1 system-ui,sans-serif;letter-spacing:.08em;color:#14161c;background:#ffd23f;padding:2px 6px;border-radius:0 0 4px 4px;opacity:.85">' + tag + '</div>');
     },
     // The match-link pages (public/N/) are copied as is: point their preview cards and links at /dev/ too.
     writeBundle(opts) {

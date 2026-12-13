@@ -285,7 +285,7 @@ export class Hud {
   private colorPanel: HTMLElement;
   private colorOpen = false;
   private colorCtx: { current: number; skin: string; taken: number[]; stageIndex: number; on: On } | null = null;
-  /** The front screen's name dialog (the pencil on your plate) and the name it holds; the plate shows the name as text. */
+  /** The front screen's name dialog (the pencil by your name) and the name it holds; the menu shows the name as text. */
   private nameDialog: HTMLElement;
   private menuName = '';
   /** The map picker: a modal of map thumbnails for the room's (first) map (yusef 2026-12-04). */
@@ -415,18 +415,16 @@ export class Hud {
       // The "Tiles" front screen (yusef picked mockup B, 2026-12-13): your character big on one side with your name, photo
       // and look under it; big slanted tiles with map art for Create match (tall, red), Play vs bots and Firing Range,
       // and a Join with code strip with its code box built in; Tutorial / Controls / Settings as small chips.
-      // UX review (yusef OK 2026-12-13): the plate is who you are, not a form. Your photo shows only once you have one
-      // (adding or removing it lives in the Locker); the name is text with a pencil that opens a small name dialog;
-      // tapping the plate or the character opens the Locker.
+      // yusef 2026-12-13: your name over the character's head (text + pencil, opens a small name dialog) and the Skin
+      // picker under its feet (opens the Locker); no box around them. Tapping the character opens the Locker too.
       this.menuName = view.name;
       const chip = (id: string, icon: string, label: string) => `<button data-id="${id}" class="chip" title="${label}" aria-label="${label}">${icon}<span>${label}</span></button>`;
       const tile = (id: string, cls: string, label: string, nav = '') => // just the title over the art (yusef 2026-12-13: no corner icons, no subtitles)
         `<button data-id="${id}" class="t ${cls}" ${nav}><span class="t-art" aria-hidden="true"></span><span class="t-lbl">${label}</span></button>`;
       body = `<p class="tag">Fast-paced arena sniping game.</p>
         <div class="stage hero" data-locker title="Change your look" style="--c:${hex(PALETTE[view.color]?.hex ?? 0xffffff)}"></div>
-        <div class="me-card" data-locker title="Change your look"><div class="who">
-          <button class="name-btn${view.name ? '' : ' empty'}" data-id="editname" title="Change your name" aria-label="${view.name ? `Your name: ${escapeHtml(view.name)}. Change it` : 'Pick a name'}"><span class="nm">${escapeHtml(view.name || 'Pick a name')}</span>${pxIcon('edit', 'px edit')}</button>
-          ${costumeButton(view.skin)}</div></div>
+        <div class="me-name"><button class="name-btn${view.name ? '' : ' empty'}" data-id="editname" title="Change your name" aria-label="${view.name ? `Your name: ${escapeHtml(view.name)}. Change it` : 'Pick a name'}"><span class="nm">${escapeHtml(view.name || 'Pick a name')}</span>${pxIcon('edit', 'px edit')}</button></div>
+        <div class="me-skin">${costumeButton(view.skin)}</div>
         <div class="tiles">
           ${tile('create', 'primary t-create', 'Create match', `data-nav-right="[data-id=bots]" data-nav-down="#join-code"`)}
           ${tile('bots', 't-bots', 'Play vs bots', `data-nav-left="[data-id=create]" data-nav-down="[data-id=practice]"`)}
@@ -561,10 +559,12 @@ export class Hud {
     });
     if (view.kind === 'menu') {
       const hero = this.join.querySelector<HTMLElement>('.stage.hero');
-      const plate = this.join.querySelector<HTMLElement>('.me-card');
-      const toggle = (e: Event) => { if ((e.target as HTMLElement).closest('button')) return; if (this.colorOpen) this.closeColors(); else this.openColors(); };
-      hero?.addEventListener('click', toggle);
-      plate?.addEventListener('click', toggle);
+      // The canvas runs wider than the stage (room for the rifle): only a tap on the stage itself opens the Locker.
+      hero?.addEventListener('click', (e) => {
+        const r = hero.getBoundingClientRect();
+        const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        if (this.colorOpen) this.closeColors(); else if (inside) this.openColors();
+      });
     }
     this.join.querySelector<HTMLInputElement>('.link input')?.addEventListener('focus', (e) => (e.target as HTMLInputElement).select());
     const url = this.join.querySelector<HTMLInputElement>('.invite-box input.link-url');
@@ -783,8 +783,8 @@ export class Hud {
         : '<svg class="rifle" viewBox="0 0 64 24" aria-hidden="true"><path d="M2 11h7l2-3h20l2-3h10v3h6v2h12v3H50v2h-6l-3 5h-6l2-5H22l-6 7H8l3-7H2z"/></svg>'}<span>${escapeHtml(g.name)}</span></div>`).join('')}</div>`;
     this.colorPanel.style.setProperty('--c', hex(cur.hex));
     this.colorPanel.style.setProperty('--s', hex(swatchHex(ctx.current)));
-    this.colorPanel.innerHTML = `<div class="locker-head"><p class="locker-title">Your look</p><span class="locker-now"><i></i>${escapeHtml(cur.name)} · ${escapeHtml(skinName(ctx.skin))}</span>
-      <button class="locker-done" data-done>Done</button></div>
+    // No "Your look" heading (yusef 2026-12-13): just Done.
+    this.colorPanel.innerHTML = `<div class="locker-head"><button class="locker-done" data-done>Done</button></div>
       <div class="locker-body"><p class="eyebrow">Player Color</p>${colors}<p class="eyebrow">Skin</p>${skins}
       <p class="eyebrow">Gun <em class="soon">Coming soon</em></p>${guns}</div>`;
     this.colorPanel.querySelector('.locker-body')!.scrollTop = scroll;
@@ -835,7 +835,7 @@ export class Hud {
 
   /**
    * The front screen's name dialog: a title, one text box, the rule it breaks (if any) and Cancel / Done. Done saves the
-   * name and puts it on your plate; `then` carries on with what asked for a name (Create match, Join).
+   * name and shows it over your character; `then` carries on with what asked for a name (Create match, Join).
    */
   private openNameDialog(view: Extract<LobbyView, { kind: 'menu' }>, then?: () => void) {
     const d = this.nameDialog;
