@@ -2131,3 +2131,45 @@ body.touchscreen .join.tiles input.name { font-size: 30px !important; }
   .join.tiles button.chip span { display: none; }
   .join.tiles .t-create .t-lbl { font-size: 60px; }
 }
+
+/* ---- Tiles menu, round 2 (yusef 2026-12-13 on a wide window: "spread out a lot", the Create match text, "the bottom left
+   profile stuff is awkward"). The menu is one group of at most 1480 px in the middle of the screen; the Create match label
+   sizes to its tile and stays inside its slanted edge; your photo, name and look are one plate under your character. */
+.join.front.tiles { --tiles-max: 1480px;
+  padding-left: max(calc(env(safe-area-inset-left) + 28px), calc((100vw - var(--tiles-max)) / 2));
+  padding-right: max(calc(env(safe-area-inset-right) + 28px), calc((100vw - var(--tiles-max)) / 2)); }
+/* Upright labels in a slanted tile: pin them at their top left, so lower lines lean in, not out past the edge. */
+.join.tiles .t-lbl { transform-origin: left top; }
+.join.tiles .t-create { container-type: inline-size; }
+.join.tiles .t-create .t-lbl { font-size: clamp(30px, 13.5cqi, 72px); right: 14px; }
+.join.tiles .t-create .t-lbl small { font-size: max(16px, 0.34em); color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,0.45); }
+.join.tiles .t-create .t-art::after { background: linear-gradient(to top, #b3121b 0%, rgba(205,24,34,0.97) 22%, rgba(232,32,42,0.62) 60%, rgba(232,32,42,0.3)); }
+/* Your plate: photo, name and look in one slanted dark box, centred under the character and over its feet. */
+@media (orientation: landscape) and (min-width: 701px) {
+  .join.tiles .me-card { justify-self: center; align-self: end; margin-top: -56px; padding: 10px 22px 10px 12px; gap: 12px; max-width: 100%;
+    background: rgba(10,10,12,0.86); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.12), 0 6px 0 rgba(0,0,0,0.45); transform: skewX(-8deg); }
+  .join.tiles .me-card > * { transform: skewX(8deg); }
+  .join.tiles .me .avatar.big { width: 56px; height: 56px; }
+  .join.tiles input.name { font-size: 30px; }
+  .join.tiles button.color-btn.look { transform: none; background: rgba(255,255,255,0.06); height: 32px; font-size: 17px; }
+  .join.tiles button.color-btn.look > * { transform: none; }
+}
+/* The volume control lines up with the group's right edge, not the window's. */
+@media (orientation: landscape) and (min-height: 521px) {
+  body:has(.lobby-wrap.tiles-menu[style*='flex']) .vol-widget { right: max(calc(env(safe-area-inset-right) + 24px), calc((100vw - 1480px) / 2)); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.tiles .me-card { margin-top: -30px; padding: 6px 14px 6px 8px; gap: 8px; }
+  .join.tiles .me .avatar.big { width: 40px; height: 40px; }
+  body.touchscreen .join.tiles input.name { font-size: 22px !important; }
+  .join.tiles button.color-btn.look { height: 28px; font-size: 15px; }
+  .join.tiles .t-create .t-lbl { font-size: clamp(26px, 13cqi, 42px); }
+}
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.tiles .t-create .t-lbl { font-size: clamp(30px, 13cqi, 46px); }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.tiles .me-card .who { flex-direction: row; align-items: center; gap: 10px; }
+  .join.tiles .me-card .who .name-error { display: none; }
+  .join.tiles .me-card .who .name-error:not(:empty) { display: block; position: absolute; left: 0; top: 100%; margin-top: 4px; }
+}
