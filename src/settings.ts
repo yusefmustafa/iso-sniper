@@ -580,7 +580,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'padTimer', label: 'Power-up pad timers', dev: true,
-    hint: 'Game rule (yusef 2026-12-13). Each pad: every pad runs its own 30 s meter, starting the moment its power-up is taken, so a pad is always holding one or counting down. Shared (old): one timer for both pads, one power-up out at a time, the meter jumps to the other pad.',
+    hint: 'Game rule (yusef 2026-12-13). Each pad: every pad runs its own 20 s meter, starting the moment its power-up is taken, so a pad is always holding one or counting down. Shared (old): one timer for both pads, one power-up out at a time, the meter jumps to the other pad.',
     options: [{ value: 'own', label: 'Each pad' }, { value: 'shared', label: 'Shared (old)' }],
   },
   {

@@ -204,7 +204,7 @@ describe('power-up pads, each on its own timer (yusef 2026-12-13: "power ups sho
     step(g, idle(g));
     expect(g.padClocks!.length).toBe(2);
     expect(g.padClocks!.every((c) => c > 0)).toBe(true);
-    expect(Math.abs(g.padClocks![0] - g.padClocks![1])).toBeGreaterThan(T(10));
+    expect(Math.abs(Math.abs(g.padClocks![0] - g.padClocks![1]) - T(padRestock(2, config)) / 2)).toBeLessThanOrEqual(1); // half a restock apart
   });
 
   it('taking a power-up restarts the meter on THAT pad the next tick; the other pad keeps its own', () => {
