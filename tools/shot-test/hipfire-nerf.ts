@@ -4,7 +4,8 @@
  * mouse hands, duel-mix target movement); runs it once per candidate rule set and reports the chance
  * one hip shot lands and the chance at least one of 3 peek shots lands (1 - miss^3).
  *
- *   node_modules/.bin/vite-node tools/shot-test/hipfire-nerf.ts [trialsPerCell] [out.json]
+ *   node_modules/.bin/vite-node tools/shot-test/hipfire-nerf.ts [trialsPerCell] [out.json] [floor]
+ * ('floor' runs the close-up floor set from 2026-12-13 instead of the first set.)
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -47,7 +48,7 @@ function fresh(): GameState {
 
 const MOTIONS = ['still', 'walk', 'strafe', 'sprintStrafe', 'rollStrafe'] as const;
 type Motion = typeof MOTIONS[number];
-const DISTS = [5, 8, 12, 16];
+const DISTS = [3, 5, 8, 12, 16];
 /** body: where on the body the crosshair goes. 'rifle' = always at rifle height (1.38 m, upper chest),
  * 'middle' = the middle of what they see, height ~ N(1.0 m, 0.25 m). The mouse aims on the rifle-height
  * plane through a 35 deg camera (PR #88/#89, pure projection), so a crosshair at another height on screen
@@ -137,7 +138,15 @@ function trial(d: number, motion: Motion, model: Model): boolean {
 
 
 const MIX: Record<Motion, number> = { still: 0.15, walk: 0.15, strafe: 0.35, sprintStrafe: 0.15, rollStrafe: 0.2 };
-const VARIANTS: Record<string, Partial<Config>> = {
+const VARIANTS: Record<string, Partial<Config>> = process.argv[4] === 'floor' ? {
+  // 2026-12-13 (yusef on 18 deg: "closes in very fast as the players run towards each other"): close-up floor.
+  'now (10 deg)': {},
+  '18 deg': { hipSpreadDeg: 18 },
+  '18 + floor 1.5 m': { hipSpreadDeg: 18, hipMinWidth: 1.5 },
+  '18 + floor 2 m': { hipSpreadDeg: 18, hipMinWidth: 2 },
+  '18 + floor 2.5 m': { hipSpreadDeg: 18, hipMinWidth: 2.5 },
+  '15 + floor 2 m': { hipSpreadDeg: 15, hipMinWidth: 2 },
+} : {
   'now (10 deg)': {},
   'spread 12.9': { hipSpreadDeg: 12.9 },
   'spread 15': { hipSpreadDeg: 15 },

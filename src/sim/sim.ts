@@ -1019,6 +1019,28 @@ export function hipSpreadDeg(p: Pick<PlayerState, 'vx' | 'vz'> & { bloom?: numbe
   return typeof p.bloom === 'number' ? p.bloom : bloomTarget(p, cfg);
 }
 
+/**
+ * The hip spread a shot actually uses: hipSpreadDeg, widened up close so it never covers less than
+ * Config.hipMinWidth meters at the nearest enemy in front (within 60 deg of the aim). Off (0) = the
+ * plain angle, which shrinks to nothing as players close in (yusef 2026-12-13: at 18 deg it "closes
+ * in very fast as the players run towards each other"). The crosshair draws exactly this.
+ */
+export function hipSpreadAt(state: GameState, p: PlayerState, cfg: Config = defaultConfig): number {
+  const base = hipSpreadDeg(p, cfg);
+  if (!(cfg.hipMinWidth > 0)) return base;
+  const ax = dcos(p.aim), az = dsin(p.aim);
+  let near = Infinity;
+  for (const o of state.players) {
+    if (o.id === p.id || o.hp <= 0 || allies(state, p.id, o.id)) continue;
+    const dx = o.x - p.x, dz = o.z - p.z, d = dhypot(dx, dz);
+    if (d < 1e-6 || (dx * ax + dz * az) < 0.5 * d) continue; // behind or off to the side
+    near = Math.min(near, d);
+  }
+  if (near === Infinity) return base;
+  const floor = (2 * datan2(cfg.hipMinWidth / 2, Math.max(0.5, near)) * 180) / Math.PI;
+  return Math.max(base, floor);
+}
+
 function fire(state: GameState, p: PlayerState, cfg: Config) {
   if (state.eight) { eightFire(state, p, cfg); return; }
   const { railshot: superLoaded, grenade, ricochet, tripwire } = shotMods(p);
@@ -1033,7 +1055,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   const railshot = superLoaded && charged;
   if (railshot) { if (p.fpsrailShots > 0) p.fpsrailShots--; else p.railshotShots--; }
   // Hip-fire lands at a random angle within the spread; an aimed shot goes exactly down the laser.
-  const spread = aimed ? 0 : (nextRandom(state) - 0.5) * hipSpreadDeg(p, cfg) * DEG;
+  const spread = aimed ? 0 : (nextRandom(state) - 0.5) * hipSpreadAt(state, p, cfg) * DEG;
   const ang = p.aim + spread;
   const dx = dcos(ang), dz = dsin(ang);
   const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);

@@ -46,3 +46,19 @@ describe('hipfire nerf candidates', () => {
     expect(traceShot(g, 0, -8, 0.38, 1, 0, -0.05).hit).toBe(1);
   });
 });
+
+describe('hip close-up floor (Config.hipMinWidth, 2026-12-13)', () => {
+  it('opens the angle up close so the spread covers the floor width at the nearest enemy in front', async () => {
+    const { hipSpreadAt } = await import('../src/sim/sim');
+    const g = createGame({ seed: 1 });
+    const [a, b] = g.players;
+    a.x = 0; a.z = 0; a.aim = 0;
+    const cfg = { ...config, hipSpreadDeg: 18, hipMinWidth: 2 };
+    b.x = 3; b.z = 0;
+    const deg = hipSpreadAt(g, a, cfg);
+    expect(2 * 3 * Math.tan((deg / 2) * Math.PI / 180)).toBeCloseTo(2, 2);
+    b.x = 12; expect(hipSpreadAt(g, a, cfg)).toBe(18); // far: the angle already covers more
+    b.x = -3; expect(hipSpreadAt(g, a, cfg)).toBe(18); // behind you: no floor
+    b.x = 3; expect(hipSpreadAt(g, a, { ...cfg, hipMinWidth: 0 })).toBe(18); // off
+  });
+});

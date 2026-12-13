@@ -2,7 +2,7 @@ import { config } from '../config';
 import { settings } from '../settings';
 import { rayToCircle, rayToWorld } from '../sim/arena';
 import { allies } from '../sim/teams';
-import { attackRadius, chargeProgress, dodging, grenadeArcHeight, hitRadius, grenadeTarget, rocketTarget, gunUp, hipSpreadDeg, isCharged } from '../sim/sim';
+import { attackRadius, chargeProgress, dodging, grenadeArcHeight, hitRadius, grenadeTarget, rocketTarget, gunUp, hipSpreadAt, isCharged } from '../sim/sim';
 import type { Arena, GameState } from '../sim/types';
 import { AIM_HEIGHT, PLAYER_COLORS } from './scene';
 import { playerAtCrosshair, stickDistance } from './stickAim';
@@ -338,7 +338,7 @@ export class AimCursor {
       const pos = positions[i];
 
       const useCone = settings.aimStyle === 'cone';
-      const hipDeg = hipSpreadDeg(p, config);
+      const hipDeg = hipSpreadAt(state, p, config); // with F2 'Hip close-up floor' it widens up close
       this.spreadS[i] += (hipDeg - this.spreadS[i]) * (this.spreadS[i] === 0 ? 1 : 1 - Math.exp(-40 * dt)); // the sim already eases recovery (p.bloom): only smooth frame jitter
       const spreadDeg = this.spreadS[i];
       const aimDx = Math.cos(p.aim), aimDz = Math.sin(p.aim);
