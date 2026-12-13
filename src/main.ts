@@ -360,6 +360,11 @@ const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, col
 function onLobby(id: string, value?: string) {
   if (id === 'name') {
     if (value !== undefined) myName = value; // typed, not yet validated or saved
+  } else if (id === 'savename') {
+    // The front screen's name dialog: checked there, saved here.
+    if (value === undefined || nameError(value)) return;
+    saveName(value);
+    if (lobby.kind === 'menu') lobby = { ...lobby, name: myName, message: undefined };
   } else if (id === 'create' || id === 'join') {
     if (value === undefined || nameError(value)) return;
     saveName(value);
@@ -1635,6 +1640,8 @@ function menuLayer(): Layer | null {
   if (settingsUi.open) {
     return { root: document.querySelector<HTMLElement>('.settings-panel')!, back: click('.settings-x'), tabs: (by) => settingsUi.cycleTab(by) };
   }
+  const named = document.querySelector<HTMLElement>('.name-dialog:not([hidden])');
+  if (named) return { root: named, back: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) };
   const maps = document.querySelector<HTMLElement>('.map-picker:not([hidden])');
   if (maps) return { root: maps, back: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) };
   const colors = document.querySelector<HTMLElement>('.color-panel');
