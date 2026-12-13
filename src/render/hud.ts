@@ -876,28 +876,15 @@ export class Hud {
     const winner = sr.winners[sr.winners.length - 1] ?? 0;
     const name = (i: number) => escapeHtml(r.names[i] ?? '');
     const head = teams ? `${teamLabel(side(winner))} WINS` : `${escapeHtml((r.names[winner] ?? '').toUpperCase())} ${(r.names[winner] ?? '').toUpperCase() === 'YOU' ? 'WIN' : 'WINS'}`;
-    const s = st.stats;
-    const pct = (i: number) => (s.shots[i] ? `${Math.round((100 * s.hits[i]) / s.shots[i])}%` : '–');
     const pips = (i: number) => `<span class="pips">${Array.from({ length: need }, (_, k) => `<i class="${k < sr.wins[i] ? 'on' : ''}"></i>`).join('')}</span>`;
     const order = seriesOrder(sr, n);
     if (teams) order.sort((a, b) => sr.wins[b] - sr.wins[a] || side(a) - side(b) || st.score[b] - st.score[a] || a - b);
-    // Each number sits on a bar in the player's colour, scaled to the column's best (yusef 2026-12-12: bar graphs to compare).
-    const acc = (i: number) => (s.shots[i] ? s.hits[i] / s.shots[i] : 0);
-    const bar = (f: (i: number) => number, text: (i: number) => string) => {
-      const top = Math.max(0, ...order.map(f));
-      return (i: number) => {
-        const w = top > 0 ? (100 * Math.max(0, f(i))) / top : 0;
-        return `<td class="cb"><span><i style="width:${w > 0 ? Math.max(w, 4).toFixed(1) : 0}%"></i><b>${text(i)}</b></span></td>`;
-      };
-    };
-    const kills = bar((i) => st.score[i], (i) => String(st.score[i]));
-    const deaths = bar((i) => s.deaths[i], (i) => String(s.deaths[i]));
-    const accs = bar(acc, pct);
-    const rows = order.map((i) => `<tr ${col(i)}><td class="who">${name(i)}${teams ? ` <small>${escapeHtml(TEAM_NAMES[side(i)] ?? '')}</small>` : ''}</td><td>${pips(i)}</td>${kills(i)}${deaths(i)}${accs(i)}</tr>`).join('');
+    // Just each player's kills this game (yusef 2026-12-13: the bar graphs are for the end of the series only).
+    const rows = order.map((i) => `<tr ${col(i)}><td class="who">${name(i)}${teams ? ` <small>${escapeHtml(TEAM_NAMES[side(i)] ?? '')}</small>` : ''}</td><td>${pips(i)}</td><td class="k">${st.score[i]}</td></tr>`).join('');
     const race = n === 2 && !teams ? `<div class="final"><span ${col(0)}>${sr.wins[0]}</span><i>–</i><span ${col(1)}>${sr.wins[1]}</span></div>` : '';
     return `<p class="eyebrow">GAME ${g + 1} · ${escapeHtml(mapName(sr.maps[g]).toUpperCase())} · FIRST TO ${need}</p>
       <h1 ${col(winner)}>${head} GAME ${g + 1}</h1>${race}
-      <table class="vote-stats"><tr><th></th><th>Games</th><th>Kills</th><th>Deaths</th><th>Acc.</th></tr>${rows}</table>`;
+      <table class="vote-stats"><tr><th></th><th>Games</th><th>Kills</th></tr>${rows}</table>`;
   }
 
   private voteCard(r: { names: string[]; state: GameState; me?: number; on: (id: string) => void }, sr: SeriesState) {
