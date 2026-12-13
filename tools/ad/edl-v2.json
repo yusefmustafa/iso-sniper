@@ -1,0 +1,53 @@
+{
+ "segments": [
+  {
+   "clip": "D",
+   "start": 300,
+   "speed": 1,
+   "dur": 3.6666666666666665,
+   "punch": false
+  },
+  {
+   "clip": "E",
+   "start": 610,
+   "speed": 1,
+   "dur": 3.3333333333333335,
+   "punch": false
+  },
+  {
+   "clip": "F",
+   "start": 585,
+   "speed": 1,
+   "dur": 1.9166666666666667,
+   "punch": false
+  },
+  {
+   "clip": "D",
+   "start": 700,
+   "speed": 1,
+   "dur": 2.5,
+   "punch": false
+  },
+  {
+   "clip": "F",
+   "start": 815,
+   "speed": 1,
+   "dur": 1.0,
+   "punch": false
+  }
+ ],
+ "captions": [],
+ "endcard": {
+  "dur": 2.2,
+  "bg": 0.12,
+  "ly": 800,
+  "lines": [
+   {
+    "text": "snipefight.com",
+    "size": 64,
+    "y": 1150,
+    "at": 0.5
+   }
+  ]
+ }
+}
