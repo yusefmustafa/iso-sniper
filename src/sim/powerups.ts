@@ -23,7 +23,7 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, powerupsOn, type Arena,
  *            enemy inside rocketRadius. Never its shooter.
  *   Ricochet the next ricochetShots rifle shots bounce once off the first wall they hit, like a
  *            ball off a cushion (angle in = angle out), and fly on.
- *   Tripwire the next rifle shot strings a deadly wire: it anchors where the shot lands, then
+ *   Tripwire the next AIMED rifle shot strings a deadly wire (hip fire stays a plain bullet): it anchors where the shot lands, then
  *            grows back along the shot's line, past the shooter, to the wall behind them.
  *   Shield   a bubble around you that takes the next hit for you, then breaks.
  *

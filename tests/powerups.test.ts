@@ -480,6 +480,15 @@ describe('tripwire', () => {
     expect(g.wires).toHaveLength(1);
   });
 
+  it('hip fire is a plain bullet and keeps the wire; only an aimed shot strings it (yusef 2026-12-13)', () => {
+    const g = wireDuel();
+    const ev = run(g, 1, () => cmd({ aim: 0, fire: true }), () => cmd({ aim: Math.PI }));
+    expect(shotIn(ev)).toBeDefined();
+    expect(ev.some((e) => e.type === 'tripwire')).toBe(false);
+    expect(g.players[0].tripwireShots).toBe(1);
+    expect(g.wires).toHaveLength(0);
+  });
+
   it('stops at cover behind the shooter (the 1 to 7 case)', () => {
     const g = wireDuel();
     g.arena = { ...g.arena, boxes: [{ x: -12, z: 0, w: 1, d: 4, h: 1.4 }] };
