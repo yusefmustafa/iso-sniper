@@ -34,7 +34,7 @@ function candidates(): { s: PoolShot; score: number }[] {
   const out: { s: PoolShot; score: number }[] = [];
   for (let x = 0; x < balls.length; x++) {
     if (balls[x].kind !== 'ball' || balls[x].rack) continue;
-    for (const u of DIRS) for (let len = 6; len <= 25; len += 1) {
+    for (const u of DIRS) for (let len = 6; len <= 18; len += 1) {
       const s: PoolShot = { w: 0, x, u, len };
       if (!shotOk(balls, s)) continue;
       const { cue, route } = shotPaths(balls, s);

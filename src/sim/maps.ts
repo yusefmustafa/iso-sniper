@@ -835,8 +835,8 @@ const RANGE: MapDef = {
 /**
  * The top of a pool table (yusef 2026-12-01: "an 8-ball map"), the 8-Ball and Pool Brawl felt
  * as a regular map. You're tiny; the balls are 1.6 m boulders and the cover. Two white cue balls
- * play a round of shots (sim/poolShots.ts, the script from tools/pool-shots.ts): every 7 s each
- * white is sent into a ball, which rolls off, banks and stops; the fifth shot breaks the rack in
+ * play a round of shots (sim/poolShots.ts, the script from tools/pool-shots.ts): every 10 s each
+ * white is sent into a ball, which rolls off, banks and stops; the fourth shot breaks the rack in
  * the middle (2026-12-13). A rolling ball kills (every mover kills; -1 in Blitz), a resting one is cover.
  */
 export { POOL_HALL, POOL_BREAK, poolRoll } from './poolShots';
