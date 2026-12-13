@@ -38,7 +38,8 @@ export interface Settings {
   /** What a body does when it dies (render only). */
   deathStyle: 'pop' | 'ragdoll' | 'explode';
   killPop: 'blitz' | 'all' | 'off';
-  killPopLook: 'skull' | 'shatter' | 'medal' | 'glitch' | 'chevrons' | 'lock' | 'snap' | 'reticle' | 'hitmarker' | 'ring' | 'plus';
+  killMarker: 'execute' | 'cod' | 'titan' | 'off';
+  killPopStyle: 'off' | 'skull' | 'shatter' | 'medal' | 'glitch' | 'chevrons' | 'lock' | 'snap' | 'reticle' | 'hitmarker' | 'ring' | 'plus';
   killPunch: 'on' | 'off';
   killConfirm: 'on' | 'off';
   ragdollForce: 'soft' | 'normal' | 'big';
@@ -115,6 +116,8 @@ export interface Settings {
   touchAimSpeed: 'slow' | 'medium' | 'fast' | 'faster' | 'fastest';
   /** Dev: touch Aim acceleration. A fast thumb swipe moves the laser farther per px than a slow one (like a trackpad). */
   touchAimAccel: 'off' | 'light' | 'strong';
+  /** Dev: does the touch move stick's base follow a thumb that goes past its edge (follow) or stay put (planted)? */
+  touchMoveStick: 'follow' | 'planted';
   /** Unused since the default Rail Shot was removed (2026-11-30); kept so old saved settings still load. */
   empoweredStyle: 'thin' | 'thick' | 'thickFast' | 'pierce';
   /** Power-ups (game rules: practice uses them, and online the host's picks apply to everyone). */
@@ -191,7 +194,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPopLook: 'skull', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killMarker: 'execute', killPopStyle: 'off', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -377,9 +380,14 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'blitz', label: 'Blitz' }, { value: 'all', label: 'Blitz + Firing Range' }, { value: 'off', label: 'Off' }],
   },
   {
-    key: 'killPopLook', label: 'Kill pop look', dev: true,
-    hint: 'How the kill confirm beside the killer looks. 2026-12-13 set: Skull (default): white skull, gold glow, drops in and bites, x2/x3 on a stack. Shatter: shards in your colour burst round a star, pips. Medal: blue hexagon flips in with a shine, count inside. Glitch: +N with cyan/magenta copies tearing off it. Chevrons: a gold chevron rockets into a stack per kill. Older: Lock: no number; the reticle ring draws itself, ticks slam in, it beats twice and spins away, a pip per kill in a row. Snap: no number; a scope ring collapses onto the head with ghost rings, the crosshair snaps square, a hard blink, pips. Reticle: a sniper reticle spins in beside the head and locks on, then +1 stamps next to it. Hitmarker: a big red X hitmarker cracks out with the +1. Ring: a badge whose ring lights one segment per kill in a row, the count in the middle. +1: the first version. All of them stack (+2, +3...) on a kill while still up.',
-    options: [{ value: 'skull', label: 'Skull' }, { value: 'shatter', label: 'Shatter' }, { value: 'medal', label: 'Medal' }, { value: 'glitch', label: 'Glitch' }, { value: 'chevrons', label: 'Chevrons' }, { value: 'lock', label: 'Lock' }, { value: 'snap', label: 'Snap' }, { value: 'reticle', label: 'Reticle' }, { value: 'hitmarker', label: 'Hitmarker' }, { value: 'ring', label: 'Ring' }, { value: 'plus', label: '+1 (old)' }],
+    key: 'killMarker', label: 'Kill hitmarker', dev: true,
+    hint: 'Hit and kill confirms at the target, for the shooter (2026-12-13, after Titanfall 2 and Call of Duty). A hit that doesn\'t kill: a small white X. Execute (default): a red X slams down with two slash streaks crossing the target, then its four pieces break off. CoD: a bigger red X punches in, slashes kick out, a white echo flies off. Titanfall: brackets snap in round the target, a red X stamps inside, a ring pulses. Off: none.',
+    options: [{ value: 'execute', label: 'Execute' }, { value: 'cod', label: 'CoD' }, { value: 'titan', label: 'Titanfall' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'killPopStyle', label: 'Kill pop look', dev: true,
+    hint: 'The over-the-head kill pop beside the killer, seen by everyone. Off (default since the hitmarkers, 2026-12-13). 2026-12-13 set: Skull (default): white skull, gold glow, drops in and bites, x2/x3 on a stack. Shatter: shards in your colour burst round a star, pips. Medal: blue hexagon flips in with a shine, count inside. Glitch: +N with cyan/magenta copies tearing off it. Chevrons: a gold chevron rockets into a stack per kill. Older: Lock: no number; the reticle ring draws itself, ticks slam in, it beats twice and spins away, a pip per kill in a row. Snap: no number; a scope ring collapses onto the head with ghost rings, the crosshair snaps square, a hard blink, pips. Reticle: a sniper reticle spins in beside the head and locks on, then +1 stamps next to it. Hitmarker: a big red X hitmarker cracks out with the +1. Ring: a badge whose ring lights one segment per kill in a row, the count in the middle. +1: the first version. All of them stack (+2, +3...) on a kill while still up.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'skull', label: 'Skull' }, { value: 'shatter', label: 'Shatter' }, { value: 'medal', label: 'Medal' }, { value: 'glitch', label: 'Glitch' }, { value: 'chevrons', label: 'Chevrons' }, { value: 'lock', label: 'Lock' }, { value: 'snap', label: 'Snap' }, { value: 'reticle', label: 'Reticle' }, { value: 'hitmarker', label: 'Hitmarker' }, { value: 'ring', label: 'Ring' }, { value: 'plus', label: '+1 (old)' }],
   },
   {
     key: 'killPunch', label: 'Kill punch', dev: true,
@@ -492,6 +500,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'touchAimAccel', label: 'Touch Aim acceleration', dev: true,
     hint: 'Phones and tablets: a quick swipe on AIM moves the laser farther than a slow drag over the same distance (like a laptop trackpad), so you can swing onto someone fast and still make tiny corrections. Off: every px of thumb moves the laser the same. Light: a fast swipe moves it up to 2x. Strong: up to 3x.',
     options: [{ value: 'off', label: 'Off' }, { value: 'light', label: 'Light' }, { value: 'strong', label: 'Strong' }],
+  },
+  {
+    key: 'touchMoveStick', label: 'Touch move stick', dev: true,
+    hint: 'Phones and tablets: what the move stick does when your thumb goes past its edge. Follow (default): the ring slides along behind your thumb, so it never runs out of room and a direction change starts from close by. Planted: the ring stays where your thumb first landed; past the edge still counts as a full push, but turning around means sliding your thumb all the way back across.',
+    options: [{ value: 'follow', label: 'Follow' }, { value: 'planted', label: 'Planted' }],
   },
   {
     key: 'laserAssist', label: 'Touch laser help',

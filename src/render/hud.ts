@@ -19,7 +19,7 @@ const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path
 import { GUNS, LAUNCH_SKINS, SKINS, skinName } from '../skins';
 import { photoFromFile, photosAllowed } from '../profile';
 import { isDesktopApp } from '../native';
-import { logoSvg } from './logo';
+import { logoSvg, LOGO_PATHS } from './logo';
 import { playLogoIntro } from './logoIntro';
 import { sideOf, sides, sideTotal, TEAM_COLOR, TEAM_NAMES, TEAM_PICKS, teamsOn } from '../sim/teams';
 
@@ -212,6 +212,31 @@ const avatar = (photo: string | null, name: string, cls = '', attrs = '') => pho
   ? `<span class="avatar ${cls}" ${attrs}><img src="${escapeHtml(photo)}" alt="" draggable="false" /></span>`
   : `<span class="avatar empty ${cls}" ${attrs}>${escapeHtml([...name.trim()][0]?.toUpperCase() ?? '?')}</span>`;
 
+/**
+ * Small pixel icons for the front screen's tiles and links (menu redesign "Tiles", yusef 2026-12-13), drawn square to
+ * sit with Jersey 10. Each is a bitmap: '#' = a filled pixel.
+ */
+const PX_ICONS: Record<string, string[]> = {
+  gear: ['....###....', '.#..###..#.', '..#######..', '..##...##..', '####...####', '####...####', '####...####', '..##...##..', '..#######..', '.#..###..#.', '....###....'],
+  pad: ['.###########.', '##.######.###', '#...####.#.##', '##.######.###', '#############', '####.....####', '.##.......##.'],
+  help: ['.#####.', '##...##', '.....##', '....##.', '...##..', '...##..', '.......', '...##..'],
+  bot: ['....#....', '....#....', '#########', '#.......#', '#.##.##.#', '#.......#', '#..###..#', '#########'],
+  hash: ['..#..#..', '..#..#..', '########', '..#..#..', '..#..#..', '########', '..#..#..', '..#..#..'],
+  link: ['.####...', '##..##..', '##..##..', '.##.....', '.....##.', '..##..##', '..##..##', '...####.'],
+  edit: ['.....##', '....###', '...###.', '..###..', '.###...', '##.....', '###....'],
+  stats: ['......##', '......##', '...##.##', '...##.##', '##.##.##', '##.##.##', '##.##.##', '##.##.##'],
+  quit: ['#####...', '#.......', '#....#..', '#.######', '#....#..', '#.......', '#####...'],
+};
+const pxIcon = (name: string, cls = 'px') => {
+  const g = PX_ICONS[name];
+  let rects = '';
+  g.forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') rects += `<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`; }));
+  return `<svg class="${cls}" viewBox="0 0 ${g[0].length} ${g.length}" style="--w:${g[0].length};--h:${g.length}" aria-hidden="true" shape-rendering="crispEdges">${rects}</svg>`;
+};
+
+/** The logo's red reticle on its own (the Firing Range tile's icon). */
+const reticleIcon = () => `<svg class="ret-ic" viewBox="164 6 72 72" aria-hidden="true"><path d="${LOGO_PATHS().at(-1)}"/></svg>`;
+
 /** DOM overlay: score, banners, join screen, names and HP pips over heads. */
 export class Hud {
   private root: HTMLElement;
@@ -245,6 +270,7 @@ export class Hud {
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
   private streaks: StreakHud[] = [];
+  private markers: { el: HTMLElement; x: number; z: number; victim: number; kill: boolean; born: number }[] = []; // hit/kill confirms at the target
   private killPops: HTMLElement[] = []; // "+1" per name tag on a Blitz kill
   private lastKills: number[] = []; // per player, to spot a kill (render only: read off the state)
   private pops: HTMLElement[] = []; // pickup pop-up per name tag (by reference: the tag holds the streak tag too) // per player: their hot streak tier over their head
@@ -371,13 +397,29 @@ export class Hud {
     const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button>${CAREER_STATS ? '<button data-id="stats" class="linkish">Stats</button>' : ''}${isDesktopApp() ? '<button data-id="quit" class="linkish">Quit</button>' : ''}<button data-id="settings" class="linkish gear" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button></div>`;
     let body = '';
     if (view.kind === 'menu') {
+      // The "Tiles" front screen (yusef picked mockup B, 2026-12-13): your character big on one side with your name, photo
+      // and look under it; big slanted tiles with map art for Create match (tall, red), Play vs bots and Firing Range,
+      // and a Join with code strip with its code box built in; Tutorial / Controls / Settings as small chips.
+      const photo = photosAllowed() ? `<div class="me">${avatar(view.photo, view.name || '?', 'big pick', `data-id="pickphoto" role="button" tabindex="0" title="${view.photo ? 'Change your photo' : 'Add a photo (optional)'}" aria-label="${view.photo ? 'Change your photo' : 'Add a photo (optional)'}"`)}
+        ${view.photo ? '<button class="unphoto" data-id="removephoto" title="Remove photo" aria-label="Remove photo">✕</button>' : ''}</div>` : '';
+      const chip = (id: string, icon: string, label: string) => `<button data-id="${id}" class="chip" title="${label}" aria-label="${label}">${icon}<span>${label}</span></button>`;
+      const tile = (id: string, cls: string, icon: string, label: string, sub = '', nav = '') =>
+        `<button data-id="${id}" class="t ${cls}" ${nav}><span class="t-art" aria-hidden="true"></span><span class="t-ic">${icon}</span><span class="t-lbl">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
       body = `<p class="tag">Fast-paced arena sniping game.</p>
-        ${profileBox(view.name, 'create', view.color, view.skin, view.photo)}
-        <div class="acts"><div class="row1">${btn('create', 'Create match', true)}${btn('bots', 'Play vs bots', false)}</div><div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Firing Range')}</div></div>
-        ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
-        ${modeAllowed('eight') ? `<button data-id="eightpractice" class="linkish pool-practice">New: practice 8-Ball vs a bot</button>` : ''}
-        <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
-        ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
+        <div class="stage hero" style="--c:${hex(PALETTE[view.color]?.hex ?? 0xffffff)}"></div>
+        <div class="me-card">${photo}<div class="who">
+          <label class="name-wrap" title="Change your name"><input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" aria-label="Your name" value="${escapeHtml(view.name)}" data-action="create" />${pxIcon('edit', 'px edit')}</label>
+          ${lookButton(view.color, view.skin)}<p class="name-error"></p></div></div>
+        <div class="tiles">
+          ${tile('create', 'primary t-create', pxIcon('link'), 'Create match', 'Send a link, play anyone', `data-nav-right="[data-id=bots]" data-nav-down="#join-code"`)}
+          ${tile('bots', 't-bots', pxIcon('bot'), 'Play vs bots', '', `data-nav-left="[data-id=create]" data-nav-down="[data-id=practice]"`)}
+          ${tile('practice', 't-range', reticleIcon(), 'Firing Range', '', `data-nav-left="[data-id=create]" data-nav-up="[data-id=bots]" data-nav-down="[data-id=joincode]"`)}
+          <div class="t t-join code-entry"><label class="t-lbl" for="join-code">${pxIcon('hash')}<span>Join with code</span></label>
+            <input id="join-code" class="code" data-nav-up="[data-id=create]" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" /><button data-id="joincode" class="primary" data-nav-up="[data-id=practice]">Join</button></div>
+        </div>
+        ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}
+        <div class="links">${chip('tutorial', pxIcon('help'), 'Tutorial')}${chip('controls', pxIcon('pad'), 'Controls')}${CAREER_STATS ? chip('stats', pxIcon('stats'), 'Stats') : ''}${chip('settings', pxIcon('gear'), 'Settings')}${isDesktopApp() ? chip('quit', pxIcon('quit'), 'Quit') : ''}
+          ${modeAllowed('pool') ? `<button data-id="poolpractice" class="chip dev">Pool Brawl vs bot</button>` : ''}${modeAllowed('eight') ? `<button data-id="eightpractice" class="chip dev">8-Ball vs bot</button>` : ''}</div>`;
     } else if (view.kind === 'invite') {
       body = `<p class="tag invite">You've been invited to a match.</p>${profileBox(view.name, 'join', view.color, view.skin, view.photo)}<div class="acts">${btn('join', 'Join match', true)}${btn('cancel', 'Back')}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
@@ -453,6 +495,8 @@ export class Hud {
     const logo = this.join.querySelector('h1');
     const intro = !logo && !logoIntroPlayed;
     this.join.classList.toggle('front', view.kind === 'menu' || view.kind === 'invite');
+    this.join.classList.toggle('tiles', view.kind === 'menu');
+    this.lobbyWrap.classList.toggle('tiles-menu', view.kind === 'menu');
     this.join.innerHTML = `<h1>${logo ? '' : logoHtml(intro)}</h1>${body}`;
     if (logo) this.join.querySelector('h1')!.replaceWith(logo);
     if (intro) startLogoIntro(this.join.querySelector<HTMLElement>('h1 .sf-logo-wrap'), this.lobbyWrap);
@@ -493,7 +537,10 @@ export class Hud {
         action.disabled = !!e;
         err.textContent = showError && e && input.value.trim() ? e : '';
       };
-      input.addEventListener('input', () => { check(true); view.on('name', input.value); });
+      // The Tiles front screen shows the name as big plain text: the box is as wide as the name, the pencil right after it.
+      const fit = () => { if (input.closest('.tiles-menu')) input.style.width = `${Math.max(5, [...input.value].length + 1)}ch`; };
+      fit();
+      input.addEventListener('input', () => { fit(); check(true); view.on('name', input.value); });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !action.disabled) action.click(); });
       check(false);
       if (!input.value) input.focus();
@@ -1157,6 +1204,8 @@ export class Hud {
     this.waitNote.style.opacity = '0';
     for (const s of this.streaks) s.clear();
     this.lastKills = [];
+    for (const m of this.markers) m.el.remove();
+    this.markers = [];
     for (const k of this.killPops) k.classList.remove('go');
     this.feedEl.replaceChildren();
     this.youRing.classList.remove('go');
@@ -1292,7 +1341,8 @@ export class Hud {
       s.set(tier, HOT_TAG_COLORS[tier] ?? '#fff');
       s.update();
     });
-    this.updateKillPops(state, n); // after the streak tags, so a kill that levels you up puts the +1 above the new tag
+    this.updateKillPops(state, n);
+    this.updateMarkers(toScreen); // after the streak tags, so a kill that levels you up puts the +1 above the new tag
     this.updateYou(state, toScreen, me);
     this.updateHeld(me !== null ? state.players[me] : undefined);
   }
@@ -1304,7 +1354,7 @@ export class Hud {
    */
   private updateKillPops(state: GameState, n: number) {
     const mode = settings.killPop;
-    const on = mode !== 'off' && !state.eight && (state.sandbox ? mode === 'all' : !!state.blitz && state.rules.mode === 'blitz');
+    const on = mode !== 'off' && settings.killPopStyle !== 'off' && !state.eight && (state.sandbox ? mode === 'all' : !!state.blitz && state.rules.mode === 'blitz');
     for (let i = 0; i < n; i++) {
       const k = state.stats.kills[i] ?? 0, before = this.lastKills[i];
       this.lastKills[i] = k;
@@ -1314,7 +1364,7 @@ export class Hud {
       const up = kp.classList.contains('go') ? Number(kp.dataset.n) || 0 : 0;
       kp.dataset.n = String(up + k - before);
       kp.classList.toggle('again', up > 0);
-      const look = reduced() ? 'plus' : settings.killPopLook;
+      const look = reduced() ? 'plus' : settings.killPopStyle;
       kp.dataset.look = look;
       kp.classList.toggle('side', look !== 'plus');
       kp.innerHTML = killPopHtml(look, Number(kp.dataset.n), up);
@@ -1325,6 +1375,32 @@ export class Hud {
       kp.classList.add('go');
     }
     this.lastKills.length = n;
+  }
+
+  /**
+   * A hit or kill confirm where the target was, for the shooter (F2 'Kill hitmarker', yusef 2026-12-13: "some sort
+   * of confirmed hit marker execution animation. See titanfall 2 and cod"). A hit shows the plain white X; the
+   * kill turns it into the look's kill confirm (a hit and a kill in the same shot become one kill marker).
+   */
+  hitMarker(x: number, z: number, victim: number, kill: boolean) {
+    const look = settings.killMarker;
+    if (look === 'off') return;
+    const now = performance.now();
+    const last = this.markers.find((m) => m.victim === victim && now - m.born < 150);
+    if (last) { if (!kill || last.kill) return; last.el.remove(); this.markers.splice(this.markers.indexOf(last), 1); }
+    const el = document.createElement('div');
+    el.className = `hm hm-${kill ? look : 'hit'}${reduced() ? ' calm' : ''}`;
+    el.innerHTML = hitMarkerHtml(kill ? look : 'hit');
+    el.addEventListener('animationend', (e) => { if (e.target === el) { el.remove(); this.markers = this.markers.filter((m) => m.el !== el); } });
+    this.root.appendChild(el);
+    this.markers.push({ el, x, z, victim, kill, born: now });
+  }
+
+  private updateMarkers(toScreen: (x: number, y: number, z: number) => { x: number; y: number }) {
+    for (const m of this.markers) {
+      const p = toScreen(m.x, 1.15, m.z); // chest height, where the shot landed
+      m.el.style.left = `${p.x}px`; m.el.style.top = `${p.y}px`;
+    }
   }
 
   /**
@@ -1613,4 +1689,28 @@ function killPopHtml(look: string, n: number, before: number): string {
     return `<svg class="kp-ring" viewBox="-32 -32 64 64" aria-hidden="true"><circle class="kp-bg" r="16"/><g transform="rotate(-90)">${segs}</g></svg><b>${n}</b>`;
   }
   return `+${n}`;
+}
+
+/** Four slashes round the middle, the classic hitmarker X (CoD 4 on). */
+const X_PATH = 'M-22 -22L-8 -8M22 -22L8 -8M-22 22L-8 8M22 22L8 8';
+
+/**
+ * Hit and kill confirm markers (F2 'Kill hitmarker'), styled in style.css (.hm-*):
+ * hit: a small white X that ticks out and fades (any hit that doesn't kill).
+ * cod: the kill X is red and bigger, punches in, the slashes kick outward, and a thin white X echo flies off it.
+ * titan: brackets snap in round the target like a lock, then a red X stamps inside and a red ring pulses out.
+ * execute (default): a red X slams down from big with two long slash streaks crossing through the target and a
+ * jolt; then the four slashes break off and fly apart.
+ */
+function hitMarkerHtml(look: string): string {
+  const x = (cls: string) => `<path class="${cls}" d="${X_PATH}"/>`;
+  const svg = (inner: string) => `<svg viewBox="-40 -40 80 80" aria-hidden="true">${inner}</svg>`;
+  if (look === 'hit') return svg(x('hx'));
+  if (look === 'cod') return svg(`<g class="echo">${x('hx')}</g><g class="main">${x('ho')}${x('hr')}</g>`);
+  if (look === 'titan') {
+    return svg(`<path class="br" d="M-30 -18V-30H-18M30 -18V-30H18M-30 18V30H-18M30 18V30H18"/><circle class="ring" r="14"/><g class="main">${x('ho')}${x('hr')}</g>`);
+  }
+  // execute
+  const parts = ['M-22 -22L-8 -8', 'M22 -22L8 -8', 'M-22 22L-8 8', 'M22 22L8 8'].map((d, k) => `<g class="pc p${k}"><path class="ho" d="${d}"/><path class="hr" d="${d}"/></g>`).join('');
+  return svg(`<path class="slash a" d="M-38 -14L38 14"/><path class="slash b" d="M-38 14L38 -14"/>${parts}`);
 }

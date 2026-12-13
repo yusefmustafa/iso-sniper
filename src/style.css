@@ -305,6 +305,49 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .kp-chev:not(.fresh) { animation: kp-chev-bump 0.25s ease-out both; }
 @keyframes kp-chev { 0% { opacity: 0; transform: translateY(34px) scaleY(2.2) scaleX(0.6); } 50% { opacity: 1; transform: translateY(-5px) scale(1.15); } 100% { opacity: 1; transform: none; } }
 @keyframes kp-chev-bump { 0% { transform: translateY(6px); } 100% { transform: none; } }
+/* Hit / kill confirms at the target, for the shooter (yusef 2026-12-13: Titanfall 2 / CoD hitmarkers), F2 'Kill hitmarker'. */
+.hm { position: absolute; left: 0; top: 0; width: calc(58px * var(--hs)); height: calc(58px * var(--hs)); margin: calc(-29px * var(--hs)) 0 0 calc(-29px * var(--hs)); pointer-events: none; z-index: 3; }
+.touchscreen .hm { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+.hm svg { width: 100%; height: 100%; overflow: visible; }
+.hm path, .hm circle { fill: none; stroke-linecap: butt; }
+.hm .ho { stroke: #000; stroke-width: 8.5; }
+.hm .hr { stroke: #ff2a2a; stroke-width: 4.5; }
+.hm .hx { stroke: #fff; stroke-width: 3.5; filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1px #000); }
+.hm * { transform-box: view-box; transform-origin: 50% 50%; }
+/* A plain hit: a small white X ticks out and is gone in a quarter second. */
+.hm-hit { animation: hm-fade 0.28s linear both; }
+.hm-hit svg { animation: hm-tick 0.28s ease-out both; }
+@keyframes hm-tick { 0% { transform: scale(0.55); } 30% { transform: scale(0.8); } 100% { transform: scale(0.75); } }
+@keyframes hm-fade { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
+/* CoD: a big red X punches in, the slashes kick outward, a white echo flies off it. */
+.hm-cod { animation: hm-hold 0.75s linear both; }
+.hm-cod .main { animation: hm-cod 0.3s cubic-bezier(.2,1.6,.4,1) both; }
+.hm-cod .echo { animation: hm-echo 0.35s ease-out both; }
+@keyframes hm-cod { 0% { transform: scale(0.5); } 45% { transform: scale(1.3); } 100% { transform: scale(1.1); } }
+@keyframes hm-echo { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(2.1); opacity: 0; } }
+@keyframes hm-hold { 0%, 65% { opacity: 1; } 100% { opacity: 0; } }
+/* Titanfall: brackets snap in round the target, the X stamps red inside, a red ring pulses out. */
+.hm-titan { animation: hm-hold 0.8s linear both; }
+.hm-titan .br { stroke: #fff; stroke-width: 3; filter: drop-shadow(0 0 1.5px #000); animation: hm-br 0.16s cubic-bezier(.3,1.4,.5,1) both; }
+.hm-titan .main { animation: hm-stamp 0.22s cubic-bezier(.2,1.5,.4,1) 0.1s both; }
+.hm-titan .ring { stroke: #ff2a2a; stroke-width: 2.5; animation: hm-ring 0.4s ease-out 0.14s both; }
+@keyframes hm-br { 0% { transform: scale(1.9); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes hm-stamp { 0% { transform: scale(1.8); opacity: 0; } 60% { transform: scale(0.9); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes hm-ring { 0% { transform: scale(0.5); opacity: 1; } 100% { transform: scale(2.6); opacity: 0; } }
+/* Execute: a red X slams down from big, two slash streaks cut across the target, a jolt, then the slashes break off. */
+.hm-execute { animation: hm-hold 0.85s linear both; }
+.hm-execute svg { animation: hm-jolt 0.3s steps(1, end) 0.1s both; }
+.hm-execute .pc { animation: hm-slam 0.16s cubic-bezier(.5,0,.6,1.4) both, hm-break 0.4s cubic-bezier(.3,0,.6,1) 0.48s both; }
+.hm-execute .p0 { --bx: -16px; --by: -16px; --br: -40deg; } .hm-execute .p1 { --bx: 16px; --by: -16px; --br: 40deg; }
+.hm-execute .p2 { --bx: -16px; --by: 16px; --br: 40deg; } .hm-execute .p3 { --bx: 16px; --by: 16px; --br: -40deg; }
+.hm-execute .slash { stroke: #fff; stroke-width: 2; stroke-dasharray: 90; filter: drop-shadow(0 0 2px #ff2a2a) drop-shadow(0 0 1px #000); animation: hm-slash 0.32s ease-out 0.06s both; }
+.hm-execute .slash.b { animation-delay: 0.12s; }
+@keyframes hm-slam { 0% { transform: scale(2.6); opacity: 0; } 70% { transform: scale(0.88); opacity: 1; } 100% { transform: scale(1.12); opacity: 1; } }
+@keyframes hm-break { 0% { transform: scale(1.12); opacity: 1; } 100% { transform: translate(var(--bx), var(--by)) rotate(var(--br)) scale(0.9); opacity: 0; } }
+@keyframes hm-slash { 0% { stroke-dashoffset: 90; opacity: 1; } 60% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: -90; opacity: 0; } }
+@keyframes hm-jolt { 0% { transform: translate(3px, -2px); } 25% { transform: translate(-3px, 2px); } 50% { transform: translate(2px, 1px); } 75%, 100% { transform: none; } }
+.hm.calm, .hm.calm * { animation-duration: 0.01s !important; animation-delay: 0s !important; }
+.hm.calm { animation: hm-hold 0.8s linear both !important; }
 @keyframes kill-ring { 0% { opacity: 1; transform: scale(0.4); } 100% { opacity: 0; transform: scale(3.2); border-width: 1px; } }
 @media (prefers-reduced-motion: reduce) { .kill-pop.go, .kill-pop.again.go { animation-name: kill-pop-calm; } .kill-pop.go::before { animation: none; } }
 .kill-pop.calm.go, .kill-pop.calm.again.go { animation-name: kill-pop-calm; }
@@ -1910,3 +1953,181 @@ body.vote-up .hud > .score { visibility: hidden; } /* the vote card has the seri
   transform-origin: left; animation: sb-grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .results .vote-stats td.cb b { position: relative; padding: 0 6px; line-height: 20px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.7); }
 @media (max-height: 500px) { .results .vote-stats td.cb span { height: 17px; min-width: 28px; } .results .vote-stats td.cb b { line-height: 17px; padding: 0 4px; } }
+
+/* ---------------------------------------------------------------- front screen "Tiles" (yusef picked mockup B, 2026-12-13)
+   The menu fills the screen over the gameplay clip: logo and your character on one side, with your photo, name and look
+   under it; big slanted tiles with map art on the other (Create match tall and red, Play vs bots, Firing Range, and a
+   Join with code strip with the code box in it); Tutorial / Controls / Settings as small chips. The tile the controller
+   (or mouse) is on gets the white outline; with nothing picked, Create match wears it. The invite screen keeps the card. */
+.lobby-wrap.tiles-menu { overflow: hidden; }
+.lobby-wrap.tiles-menu > .controls { display: none; }
+.lobby-wrap.tiles-menu.show-controls > .controls { display: block; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20;
+  width: min(460px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow-y: auto; margin: 0 !important;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.6); background: rgba(14, 16, 21, 0.98); animation: none; }
+.lobby-wrap.tiles-menu.show-controls > .controls kbd { white-space: normal; display: inline-block; }
+.lobby-wrap.tiles-menu.show-controls::before { content: ''; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 19; }
+.lobby-wrap.tiles-menu.show-controls .controls .sheet-close { display: block; position: absolute; top: 8px; right: 8px; width: 40px; height: 40px;
+  border-radius: 50%; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: var(--ink); font: inherit; cursor: pointer; }
+.lobby-wrap.tiles-menu.show-controls .controls .controls-head { padding-right: 44px; }
+.lobby-wrap.tiles-menu.show-controls .controls .controls-head button[data-id='controls'] { display: inline-block; }
+
+.join.front.tiles { position: fixed; inset: 0; width: auto; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: none;
+  text-align: left; display: grid; gap: 10px 28px; min-height: 0;
+  padding: calc(env(safe-area-inset-top) + 22px) calc(env(safe-area-inset-right) + 28px) calc(env(safe-area-inset-bottom) + 22px) calc(env(safe-area-inset-left) + 28px);
+  grid-template-columns: minmax(300px, 38%) 1fr; grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: 'logo links' 'tag tiles' 'hero tiles' 'me tiles'; }
+/* Darker where the tiles are, so labels read over any clip. */
+.join.front.tiles::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(100deg, rgba(0,0,0,0.2), rgba(0,0,0,0.45) 45%, rgba(0,0,0,0.78)); }
+.lobby-wrap.intro-hold > .join.tiles::before { opacity: 0; }
+.join.tiles h1 { grid-area: logo; align-self: start; }
+.join.tiles h1 .sf-logo-wrap { max-width: 380px; margin: 0; }
+.join.tiles .tag { grid-area: tag; margin: 0; font-size: 15px; color: rgba(255,255,255,0.7); }
+.join.tiles .stage.hero { grid-area: hero; position: relative; min-height: 0; width: auto; border: 0; background: none; border-radius: 0; margin: 0 -10%; }
+.join.tiles .stage.hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.join.tiles .me-card { grid-area: me; display: flex; align-items: center; gap: 14px; position: relative; z-index: 2; min-width: 0; }
+.join.tiles .me { position: relative; flex: none; }
+.join.tiles .me .avatar.big { width: 64px; height: 64px; box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(0,0,0,0.6); }
+.join.tiles .me .unphoto { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; font-size: 11px; background: #000; border: 1px solid rgba(255,255,255,0.3); }
+.join.tiles .who { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.join.tiles .name-wrap { display: flex; align-items: center; gap: 8px; cursor: text; max-width: 100%; }
+.join.tiles input.name { width: 11ch; max-width: 100%; padding: 0 0 2px; margin: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
+  font: inherit; font-size: 36px; line-height: 1; color: #fff; text-shadow: 0 3px 0 #000; }
+.join.tiles input.name:hover { border-bottom-color: rgba(255,255,255,0.25); }
+.join.tiles input.name:focus { border-bottom-color: var(--red); outline: none; }
+.join.tiles input.name::placeholder { color: rgba(255,255,255,0.4); }
+.join.tiles .px { display: block; width: calc(var(--w) * var(--px, 2px)); height: calc(var(--h) * var(--px, 2px)); fill: currentColor; flex: none; }
+.join.tiles .px.edit { --px: 2px; color: rgba(255,255,255,0.45); }
+.join.tiles .name-error { margin: 0; font-size: 13px; }
+.join.tiles button.color-btn.look { margin: 0; height: 36px; padding: 4px 14px 4px 10px; border-radius: 2px; transform: skewX(-10deg); background: rgba(10,10,12,0.82);
+  border: 0; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14); font-size: 18px; }
+.join.tiles button.color-btn.look > * { transform: skewX(10deg); }
+.join.tiles button.color-btn.look:hover { background: rgba(30,30,34,0.9); }
+
+.join.tiles .tiles { grid-area: tiles; align-self: center; justify-self: end; width: min(100%, 860px); height: min(100%, 660px); min-height: 0;
+  display: grid; gap: 14px; grid-template-columns: 1.3fr 1fr; grid-template-rows: 1fr 1fr minmax(64px, 0.36fr);
+  transform: skewX(-8deg); padding: 0 calc(0.07 * min(100%, 660px)); }
+.join.tiles .t { position: relative; display: block; width: auto; height: auto; min-height: 0; margin: 0; padding: 0; overflow: hidden; border: 0; border-radius: 3px;
+  background: #0d0d10; color: #fff; text-align: left; font-weight: 400; box-shadow: 0 6px 0 rgba(0,0,0,0.5); outline: 4px solid transparent; outline-offset: 4px;
+  transition: outline-color 0.12s, transform 0.12s; cursor: pointer; }
+.join.tiles .t-art { position: absolute; inset: 0; transform: skewX(8deg) scale(1.3); background: #111 center / cover no-repeat; transition: transform 0.35s cubic-bezier(.2,.8,.2,1); }
+.join.tiles .t-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.88), rgba(0,0,0,0.1) 70%); }
+.join.tiles .t-create { grid-row: 1 / 3; background: var(--red); }
+.join.tiles .t-create .t-art { background-image: url('./assets/menu/tile-create.jpg'); }
+.join.tiles .t-create .t-art::after { background: linear-gradient(to top, rgba(232,32,42,1) 8%, rgba(232,32,42,0.6) 55%, rgba(232,32,42,0.3)); }
+.join.tiles .t-bots .t-art { background-image: url('./assets/menu/tile-bots.jpg'); }
+.join.tiles .t-range .t-art { background-image: url('./assets/menu/tile-range.jpg'); }
+.join.tiles .t-lbl { position: absolute; left: 22px; right: 18px; bottom: 14px; z-index: 2; transform: skewX(8deg); transform-origin: left bottom;
+  font-size: 40px; line-height: 0.85; text-shadow: 0 3px 0 #000; }
+.join.tiles .t-create .t-lbl { font-size: 72px; }
+.join.tiles .t-lbl small { display: block; margin-top: 8px; font-size: 0.36em; line-height: 1; color: rgba(255,255,255,0.8); text-shadow: none; }
+.join.tiles .t-ic { position: absolute; right: 16px; top: 14px; z-index: 2; transform: skewX(8deg); }
+.join.tiles .t-ic .px { --px: 3px; }
+.join.tiles .t-ic .ret-ic { display: block; width: 30px; height: 30px; fill: var(--red); }
+.join.tiles .t:hover .t-art, .join.tiles .t:focus-visible .t-art { transform: skewX(8deg) scale(1.38); }
+.join.tiles .t:active { transform: scale(0.98); }
+/* The white "selected" outline: on Create match until another tile is pointed at or picked with the pad. */
+.join.tiles .t-create, .join.tiles .t:hover, .join.tiles .t:focus-visible, body.pad-nav .join.tiles .t:focus,
+body.pad-nav .join.tiles .t-join:focus-within { outline-color: #fff; outline-offset: 4px; }
+.join.tiles .tiles:has(> .t:not(.t-create):hover, > .t:not(.t-create):focus-visible, > .t-join:focus-within) .t-create:not(:hover):not(:focus-visible) { outline-color: transparent; }
+body.pad-nav .join.tiles .t-create:not(:focus) { outline-color: transparent; }
+body.pad-nav .join.tiles .t-join :focus { outline-offset: 2px; }
+.join.tiles .t-join { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; padding: 0 18px 0 24px; cursor: default; }
+.join.tiles .t-join .t-lbl { position: static; display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; font-size: 34px; white-space: nowrap; cursor: pointer; }
+.join.tiles .t-join .t-lbl .px { --px: 3px; }
+.join.tiles .t-join input.code { transform: skewX(8deg); width: 9.5em; height: 46px; min-height: 0; padding: 0 12px; margin: 0; border: 0; border-radius: 2px;
+  background: #1c1c21; box-shadow: inset 0 -3px 0 rgba(255,255,255,0.35); color: #fff; font: inherit; font-size: 22px; letter-spacing: 0.12em; text-transform: uppercase; }
+.join.tiles .t-join input.code:focus { box-shadow: inset 0 -3px 0 var(--red); outline: none; }
+.join.tiles .t-join button[data-id='joincode'] { transform: skewX(8deg); width: auto; height: 46px; min-height: 0; margin: 0; padding: 0 18px; border-radius: 2px; font-size: 22px; font-weight: 400; }
+
+.join.tiles .links { grid-area: links; justify-self: end; align-self: start; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px;
+  margin-right: 170px; /* room for the volume control, which moves up here on this screen */ }
+.join.tiles button.chip { display: inline-flex; align-items: center; gap: 8px; width: auto; height: 40px; min-height: 0; margin: 0; padding: 0 14px; border: 0; border-radius: 2px;
+  transform: skewX(-10deg); background: rgba(10,10,12,0.82); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14); color: rgba(255,255,255,0.88); font-size: 19px; font-weight: 400; }
+.join.tiles button.chip > * { transform: skewX(10deg); }
+.join.tiles button.chip:hover { background: rgba(34,34,40,0.92); color: #fff; }
+.join.tiles button.chip.dev { color: rgba(255,255,255,0.6); font-size: 15px; }
+.join.tiles > .hint.warn { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 14px); transform: translateX(-50%); margin: 0; z-index: 3;
+  padding: 8px 14px; background: rgba(0,0,0,0.85); border-radius: 4px; font-size: 16px; }
+/* The volume control sits top right on this screen (its usual bottom-left corner holds your name). */
+body:has(.lobby-wrap.tiles-menu[style*='flex']) .vol-widget { left: auto; bottom: auto; right: calc(env(safe-area-inset-right) + 24px); top: calc(env(safe-area-inset-top) + 22px);
+  height: 40px; padding: 0 10px; border-radius: 2px; background: rgba(10,10,12,0.82); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14); border: 0; }
+
+/* Desktop, big windows: bigger still. */
+@media (min-width: 1700px) and (min-height: 950px) {
+  .join.tiles h1 .sf-logo-wrap { max-width: 460px; }
+  .join.tiles .tiles { width: min(100%, 1000px); height: min(100%, 760px); }
+  .join.tiles .t-create .t-lbl { font-size: 88px; }
+}
+/* Phone on its side: logo over the character on the left, tiles on the right, chips along the top. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.front.tiles { gap: 8px 18px; grid-template-columns: minmax(210px, 32%) 1fr; grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'logo links' 'hero tiles' 'me tiles';
+    padding: calc(env(safe-area-inset-top) + 12px) max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 12px) max(16px, env(safe-area-inset-left)); }
+  .join.tiles .tag { display: none; }
+  .join.tiles h1 .sf-logo-wrap { max-width: 190px; }
+  .join.tiles .me .avatar.big { width: 44px; height: 44px; }
+  .join.tiles input.name { font-size: 26px; }
+  .join.tiles button.color-btn.look { height: 32px; font-size: 16px; }
+  .join.tiles .who { gap: 4px; }
+  .join.tiles .tiles { width: 100%; height: 100%; gap: 9px; grid-template-rows: 1fr 1fr 50px; padding: 0 18px; }
+  .join.tiles .t-lbl { font-size: 26px; left: 16px; bottom: 10px; }
+  .join.tiles .t-create .t-lbl { font-size: 42px; }
+  .join.tiles .t-ic .px { --px: 2px; } .join.tiles .t-ic .ret-ic { width: 22px; height: 22px; } .join.tiles .t-ic { right: 12px; top: 10px; }
+  .join.tiles .t-join { padding: 0 10px 0 16px; gap: 8px; }
+  .join.tiles .t-join .t-lbl { font-size: 22px; gap: 8px; } .join.tiles .t-join .t-lbl .px { --px: 2px; }
+  .join.tiles .t-join input.code { width: 8.5em; height: 34px; font-size: 16px; }
+  .join.tiles .t-join button[data-id='joincode'] { height: 34px; font-size: 17px; padding: 0 12px; }
+  .join.tiles .links { gap: 6px; margin-right: 56px; }
+  .join.tiles button.chip { height: 34px; padding: 0 10px; font-size: 16px; }
+  .join.tiles button.chip span { display: none; }
+  .join.tiles button.chip.dev span, .join.tiles button.chip.dev { display: none; }
+  body:has(.lobby-wrap.tiles-menu[style*='flex']) .vol-widget { top: calc(env(safe-area-inset-top) + 12px); right: max(16px, env(safe-area-inset-right)); height: 34px; padding: 0 2px; }
+}
+/* Portrait phone: logo, name and look top left with the character beside them; tiles below; chips along the bottom. */
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.front.tiles { gap: 10px 8px; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-areas: 'logo hero' 'tag hero' 'me hero' 'tiles tiles' 'links links';
+    padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 14px) calc(env(safe-area-inset-left) + 16px); }
+  .join.tiles h1 { margin-top: 6px; }
+  .join.tiles h1 .sf-logo-wrap { max-width: 210px; }
+  .join.tiles .tag { font-size: 13px; }
+  .join.tiles .stage.hero { margin: 0 -16px 0 -40px; }
+  .join.tiles .me-card { flex-direction: column; align-items: flex-start; gap: 8px; align-self: start; margin-top: 8px; }
+  .join.tiles input.name { font-size: 30px; width: 8.5ch; }
+  .join.tiles .tiles { width: 100%; height: clamp(250px, 40vh, 380px); justify-self: stretch; gap: 10px; padding: 0 22px;
+    grid-template-columns: 1fr 1fr; grid-template-rows: 1.35fr 1fr 58px; }
+  .join.tiles .t-create { grid-row: 1; grid-column: 1 / 3; }
+  .join.tiles .t-lbl { font-size: 26px; left: 14px; bottom: 10px; }
+  .join.tiles .t-create .t-lbl { font-size: 46px; left: 18px; }
+  .join.tiles .t-ic .px { --px: 2px; } .join.tiles .t-ic .ret-ic { width: 22px; height: 22px; } .join.tiles .t-ic { right: 12px; top: 10px; }
+  .join.tiles .t-join { padding: 0 10px 0 14px; gap: 8px; }
+  .join.tiles .t-join .t-lbl { font-size: 21px; gap: 8px; } .join.tiles .t-join .t-lbl .px { --px: 2px; }
+  .join.tiles .t-join input.code { width: 6.4em; height: 36px; font-size: 14px; letter-spacing: 0.06em; padding: 0 8px; }
+  .join.tiles .t-join button[data-id='joincode'] { height: 36px; font-size: 17px; padding: 0 10px; }
+  .join.tiles .links { justify-self: stretch; justify-content: space-between; margin: 4px 0 0; gap: 6px; flex-wrap: nowrap; }
+  .join.tiles button.chip { height: 40px; padding: 0 10px; font-size: 16px; flex: 1 1 auto; justify-content: center; }
+  .join.tiles button.chip .px { --px: 1.6px; }
+  .join.tiles button.chip.dev { display: none; }
+  body:has(.lobby-wrap.tiles-menu[style*='flex']) .vol-widget { top: calc(env(safe-area-inset-top) + 16px); right: calc(env(safe-area-inset-right) + 16px); height: 40px; padding: 0; }
+}
+/* Phones keep inputs at 16 px or more (iOS zooms in on smaller ones: line 641's rule); the name is bigger on purpose. */
+body.touchscreen .join.tiles input.name { font-size: 30px !important; }
+@media (max-height: 520px) and (orientation: landscape) { body.touchscreen .join.tiles input.name { font-size: 26px !important; } }
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.tiles .t-join .t-lbl { font-size: 19px; } .join.tiles .t-join .t-lbl .px { display: none; }
+  .join.tiles .t-join input.code { width: 6.2em; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.tiles .stage.hero { grid-row: 1 / 3; grid-column: 1; margin: 6px -10% 0; }
+  .join.tiles h1 { position: relative; z-index: 2; }
+}
+/* The code box gives way first when the strip is narrow (the label stays whole). */
+.join.tiles .t-join .t-lbl { flex: 0 0 auto; }
+.join.tiles .t-join input.code { flex: 1 1 auto; width: auto; min-width: 0; max-width: 9.5em; }
+/* Mid-size windows (tablets, small laptops): the chips are icons only so they stay on one row. */
+@media (orientation: landscape) and (min-height: 521px) and (max-width: 1180px) {
+  .join.tiles button.chip span { display: none; }
+  .join.tiles .t-create .t-lbl { font-size: 60px; }
+}
