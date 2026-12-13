@@ -204,12 +204,12 @@ const lookButton = (color: number, skin: string) => {
     aria-label="Change your look (${c.name}, ${escapeHtml(skinName(skin))})"><i aria-hidden="true"></i><span>${escapeHtml(skinName(skin))}</span><small aria-hidden="true">▾</small>${fresh ? '<b class="new-dot" title="New character unlocked"></b>' : ''}</button>`;
 };
 /**
- * Tiles front screen: your costume's name as a quiet label that opens the Locker. No color dot (yusef 2026-12-13: the
+ * Tiles front screen: a Skin field (yusef 2026-12-13: "an explicit Skin field"), its caption, your skin's name and a chevron; it opens the Locker. No color dot (yusef 2026-12-13: the
  * color shows on your character; only the Locker shows swatches).
  */
 const costumeButton = (skin: string) => {
   const fresh = unseenSkins().length > 0;
-  return `<button class="color-btn costume" data-id="colorpanel" aria-haspopup="dialog" title="Change your look" aria-label="Change your look (${escapeHtml(skinName(skin))})"><span>${escapeHtml(skinName(skin))}</span>${pxIcon('chev', 'px chev')}${fresh ? '<b class="new-dot" title="New character unlocked"></b>' : ''}</button>`;
+  return `<button class="color-btn costume" data-id="colorpanel" aria-haspopup="dialog" title="Change your look" aria-label="Skin: ${escapeHtml(skinName(skin))}. Change it"><small class="cap">Skin</small><span class="val">${escapeHtml(skinName(skin))}</span>${pxIcon('chev', 'px chev')}${fresh ? '<b class="new-dot" title="New character unlocked"></b>' : ''}</button>`;
 };
 /** A Locker card's picture: the skin in your color (public/skins, made by tools/skin-thumbs.cjs). */
 const skinSrc = (id: string, color: number) => `skins/${id}-${PALETTE[color] ? color : 0}.webp`;
