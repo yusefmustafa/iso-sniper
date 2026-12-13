@@ -179,6 +179,7 @@ export interface Settings {
   reduceMotion: 'on' | 'off';
   /** 2: the phone default moved from 85% to 100% (a saved 85%, the old default, is moved up once). */
   sensV?: number;
+  countdownV?: number; // 1 = the 3-2-1 freeze (Move during 3-2-1 Off, 2026-12-13) applied once
   hipV?: number; // 2 = the 12.9° -> 10° hip spread move (2026-12-05) applied, 3 = 18° + 2 m floor (2026-12-13)
 }
 
@@ -197,7 +198,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killMarker: 'execute', killerFlair: 'pillar', killPopStyle: 'off', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
+  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'off', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -255,6 +256,8 @@ if ((settings.hipV ?? 0) < 2) {
 }
 // 2026-12-13 (yusef: "ship 18 and 2m to dev as default"): hip spread 18° + close-up floor 2 m. Moves everyone once.
 if ((settings.hipV ?? 0) < 3) { settings.hipSpread = '18'; settings.hipFloor = '2'; settings.hipV = 3; }
+// 2026-12-13 (yusef: "don't allow movement while countdown is going"): the 3-2-1 is frozen. Moves everyone once.
+if ((settings.countdownV ?? 0) < 1) { settings.countdownPlay = 'off'; settings.countdownV = 1; }
 if (settings.sensV !== 2) {
   if (isTouchDevice() && Math.abs(settings.aimSensitivity - 0.85) < 1e-6) settings.aimSensitivity = 1;
   settings.sensV = 2;
@@ -633,7 +636,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'countdownPlay', label: 'Move during 3-2-1', dev: true,
-    hint: 'Game rule (Blitz; the host\'s pick applies online). On (default since 2026-12-05): during a game\'s 3-2-1 you can walk, sprint and roll. Aim and shooting wait for GO, so the 0.2 s Aim settle starts at GO (design review 2026-12-05). It stays frozen while a phone player is still turning sideways. Off: frozen until GO, as before. Pairs with Shield at GO: without it, players walk into sight of each other and deaths in the first second after GO went from 1 game in 4 to almost 1 a game (bot test).',
+    hint: 'Game rule (Blitz; the host\'s pick applies online). Off is the default (yusef 2026-12-13): everyone is frozen until SNIPE!, no moving, Aim, turning, cursor or lock-on. On (the default 2026-12-05 to 12-13): during a game\'s 3-2-1 you can walk, sprint and roll. Aim and shooting wait for GO, so the 0.2 s Aim settle starts at GO (design review 2026-12-05). It stays frozen while a phone player is still turning sideways. Pairs with Shield at GO: without it, players walk into sight of each other and deaths in the first second after GO went from 1 game in 4 to almost 1 a game (bot test).',
     options: [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }],
   },
   {
