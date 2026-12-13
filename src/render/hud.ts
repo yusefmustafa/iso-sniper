@@ -10,6 +10,7 @@ import { playerStartHp, REVEAL_TIME, voters } from '../sim/sim';
 import { landTime, litAt } from './mapVote';
 import { HOT_TAG_COLORS, hotTier } from '../sim/hot';
 import { StreakHud } from './streakHud';
+import { KillBanner } from './killBanner';
 import { cleanName, escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE, swatchHex } from '../colors';
@@ -271,6 +272,8 @@ export class Hud {
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
   private streaks: StreakHud[] = [];
+  /** "KILLED <name>" at the top for the killer (F2 'Kill banner'). */
+  readonly kills: KillBanner;
   private markers: { el: HTMLElement; x: number; z: number; victim: number; kill: boolean; born: number }[] = []; // hit/kill confirms at the target
   private killPops: HTMLElement[] = []; // "+1" per name tag on a Blitz kill
   private lastKills: number[] = []; // per player, to spot a kill (render only: read off the state)
@@ -305,6 +308,7 @@ export class Hud {
     this.banner = el('div', 'banner', this.root);
     this.sub = el('div', 'banner-sub', this.root);
     this.boss = new BossHud(this.root);
+    this.kills = new KillBanner(this.root);
     this.waitNote = el('div', 'wait-note', this.root);
     this.lobbyWrap = el('div', 'lobby-wrap', this.root);
     this.join = el('div', 'join', this.lobbyWrap);
@@ -1308,6 +1312,7 @@ export class Hud {
     this.markers = [];
     for (const k of this.killPops) k.classList.remove('go');
     this.feedEl.replaceChildren();
+    this.kills.clear();
     this.youRing.classList.remove('go');
     this.youAlive = false;
     this.youPhase = null;

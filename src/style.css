@@ -2426,3 +2426,83 @@ body.touchscreen .join.tiles button.color-btn.costume { min-height: 44px; }
 @media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
   .join.tiles .t-join input.code { min-width: 104px; }
 }
+
+/* "KILLED <name>" at the top of the killer's screen (render/killBanner.ts, F2 'Kill banner', yusef 2026-12-13).
+   One bold line, red/black/white, the name in the victim's colour. No white flashes and no fades: slams, wipes and hard blinks. */
+.kb-wrap { position: absolute; left: 0; right: 0; top: 64px; display: flex; flex-direction: column; align-items: center; gap: calc(6px * var(--hs)); pointer-events: none; z-index: 3; }
+.kb { --size: calc(30px * var(--hs)); font-family: var(--tac-font); font-size: var(--size); line-height: 1; letter-spacing: 0.06em; color: var(--ink);
+  white-space: nowrap; display: flex; align-items: center; max-width: 94vw; }
+.kb ~ .kb { --size: calc(21px * var(--hs)); }
+body.touchscreen .kb { --size: 21px; }
+body.touchscreen .kb ~ .kb { --size: 15px; }
+.kb .kb-text { display: inline-block; overflow: hidden; text-overflow: ellipsis; }
+.kb .kb-names { display: inline-block; }
+.kb-reticle .kb-text, .kb-stamp .kb-text, .kb-bracket .kb-text { padding: 0.12em 0.14em 0.06em; }
+.kb .kb-name { color: var(--c); }
+.kb .kb-plus { color: var(--ink); }
+.kb-outline, .kb-reticle .kb-text, .kb-stamp .kb-text, .kb-bracket .kb-text {
+  text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 3px 6px rgba(0,0,0,0.8); }
+.kb.kb-step { animation: kb-step 0.16s ease-out; }
+@keyframes kb-step { from { transform: translateY(-60%); } }
+
+/* Reticle (default): the logo's red sight spins in, ring draws, ticks slam shut on the dot, then the line wipes out of it. */
+.kb-reticle { gap: 0.25em; }
+.kb-reticle .kb-ret { width: 1.35em; height: 1.35em; overflow: visible; fill: none; stroke: var(--red); stroke-width: 3.2; stroke-linecap: square;
+  filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 1px 2px rgba(0,0,0,0.9)); animation: kb-spin 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.kb-reticle .kb-ring { stroke-dasharray: 100; animation: kb-draw 0.3s ease-out both; }
+.kb-reticle .kb-ticks { transform-origin: 0 0; animation: kb-ticks 0.14s cubic-bezier(0.5, 0, 0.9, 0.5) 0.26s both; }
+.kb-reticle .kb-dot { fill: var(--red); stroke: none; transform-origin: 0 0; animation: kb-dot 0.22s cubic-bezier(0.2, 1.8, 0.4, 1) 0.38s both; }
+.kb-reticle .kb-text { animation: kb-wipe-r 0.24s cubic-bezier(0.2, 0.8, 0.3, 1) 0.36s both; }
+.kb-reticle.kb-out .kb-text { animation: kb-unwipe-r 0.18s ease-in both; }
+.kb-reticle.kb-out .kb-ret { animation: kb-spin-out 0.2s ease-in 0.16s both; }
+@keyframes kb-spin { from { transform: rotate(-200deg) scale(1.6); } to { transform: none; } }
+@keyframes kb-draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes kb-ticks { from { transform: scale(2.6); visibility: hidden; } 1% { visibility: visible; } to { transform: scale(1); } }
+@keyframes kb-dot { from { transform: scale(0); } to { transform: scale(1); } }
+@keyframes kb-wipe-r { from { clip-path: inset(-20% 100% -20% 0); transform: translateX(-0.4em); } to { clip-path: inset(-20% -5% -20% 0); transform: none; } }
+@keyframes kb-unwipe-r { from { clip-path: inset(-20% -5% -20% 0); } to { clip-path: inset(-20% 100% -20% 0); transform: translateX(-0.4em); } }
+@keyframes kb-spin-out { to { transform: rotate(160deg) scale(0); } }
+
+/* Slab: a black bar slams down from the top, a red KILLED block on its left, the name punches in; it rolls back up. */
+.kb-slab { background: rgba(10,10,11,0.9); border-bottom: 3px solid var(--red); animation: kb-drop 0.24s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.kb-slab .kb-word { background: var(--red); color: #fff; padding: 0.16em 0.35em 0.1em; }
+.kb-slab .kb-text { padding: 0.16em 0.45em 0.1em; }
+.kb-slab .kb-names { animation: kb-punch 0.22s cubic-bezier(0.2, 1.6, 0.4, 1) 0.12s both; }
+.kb-slab.kb-out { animation: kb-roll-up 0.22s ease-in both; }
+@keyframes kb-drop { from { transform: translateY(-180%); } to { transform: none; } }
+@keyframes kb-punch { from { transform: scale(1.7); } to { transform: none; } }
+@keyframes kb-roll-up { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 100% 0); transform: translateY(-40%); } }
+
+/* Stamp: no bar; the line stamps down big with a jolt, holds, then hard-blinks out (blinks, never a fade). */
+.kb-stamp { --size: calc(36px * var(--hs)); animation: kb-stamp 0.22s cubic-bezier(0.3, 0, 0.6, 1) both, kb-jolt 0.16s steps(4) 0.22s; }
+body.touchscreen .kb-stamp { --size: 24px; }
+.kb-stamp.kb-out { animation: kb-blink 0.38s steps(1, end) both; }
+@keyframes kb-stamp { 0% { transform: scale(2.6); visibility: hidden; } 1% { visibility: visible; } 80% { transform: scale(0.94); } 100% { transform: none; } }
+@keyframes kb-jolt { 25% { transform: translate(3px, 2px); } 50% { transform: translate(-3px, -1px); } 75% { transform: translate(2px, -2px); } }
+@keyframes kb-blink { 0% { visibility: hidden; } 25% { visibility: visible; } 50% { visibility: hidden; } 75% { visibility: visible; } 100% { visibility: hidden; } }
+
+/* Tape: a slanted red strip tears across left to right, KILLED in black, the name in white underlined in their colour. */
+.kb-tape { background: var(--red); transform: skewX(-14deg); padding: 0.14em 0.6em 0.08em; box-shadow: 0 3px 0 #000, 0 4px 10px rgba(0,0,0,0.6);
+  animation: kb-tear 0.2s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+.kb-tape .kb-text { transform: skewX(14deg); animation: kb-slide 0.26s cubic-bezier(0.2, 1.4, 0.4, 1) 0.06s both; }
+.kb-tape .kb-word { color: #0a0a0b; }
+.kb-tape .kb-name { color: #fff; box-shadow: inset 0 -0.14em 0 var(--c); text-shadow: 0 2px 0 rgba(0,0,0,0.55); }
+.kb-tape.kb-out { animation: kb-tear-off 0.22s ease-in both; }
+@keyframes kb-tear { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -2% 0 0); } }
+@keyframes kb-slide { from { transform: skewX(14deg) translateX(-1.2em); } to { transform: skewX(14deg); } }
+@keyframes kb-tear-off { from { clip-path: inset(0 -2% 0 0); } to { clip-path: inset(0 -2% 0 100%); } }
+
+/* Bracket: red corner brackets fly in and snap shut round the line like a target lock, squeeze once; they spread out to leave. */
+.kb-bracket { gap: 0.18em; }
+.kb-bracket .kb-br { width: 0.42em; height: 1.25em; border: 0.12em solid var(--red); filter: drop-shadow(0 0 1.5px #000); }
+.kb-bracket .kb-br-l { border-right: none; animation: kb-br-l 0.2s cubic-bezier(0.5, 0, 0.9, 0.6) both, kb-squeeze-l 0.16s ease-out 0.42s; }
+.kb-bracket .kb-br-r { border-left: none; animation: kb-br-r 0.2s cubic-bezier(0.5, 0, 0.9, 0.6) both, kb-squeeze-r 0.16s ease-out 0.42s; }
+.kb-bracket .kb-text { animation: kb-open 0.22s cubic-bezier(0.2, 0.8, 0.3, 1) 0.18s both; }
+.kb-bracket.kb-out .kb-br-l { animation: kb-br-l 0.22s ease-in reverse both; }
+.kb-bracket.kb-out .kb-br-r { animation: kb-br-r 0.22s ease-in reverse both; }
+.kb-bracket.kb-out .kb-text { animation: kb-open 0.18s ease-in reverse both; }
+@keyframes kb-br-l { from { transform: translateX(-3em); visibility: hidden; } 1% { visibility: visible; } to { transform: none; } }
+@keyframes kb-br-r { from { transform: translateX(3em); visibility: hidden; } 1% { visibility: visible; } to { transform: none; } }
+@keyframes kb-squeeze-l { 40% { transform: translateX(0.18em); } }
+@keyframes kb-squeeze-r { 40% { transform: translateX(-0.18em); } }
+@keyframes kb-open { from { clip-path: inset(-20% 50% -20% 50%); } to { clip-path: inset(-20% -5% -20% -5%); } }
