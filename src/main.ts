@@ -1116,7 +1116,8 @@ function startPractice(tutorialMap = false) {
   beginLoading(...loadingText(), tutorialMap ? undefined : rangeHint);
 }
 
-const rangeHint = () => hud.flash('FIRING RANGE', TOUCH ? 'Tap the panel at the top left for targets' : 'Tab frees the mouse to use the panel', 1.6);
+// No grey sub line (yusef 2026-12-13): the panel's own header already says "Tab to click".
+const rangeHint = () => hud.flash('FIRING RANGE', '', 1.6);
 
 // ---------------------------------------------------------------- tutorial
 
