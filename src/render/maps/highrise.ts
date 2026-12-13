@@ -6,8 +6,8 @@ import type { MoverDef } from '../../sim/types';
 import { canvasTex, css, floorMesh, glowSprite, Kit, rng, softGlow, speckle, tickWind, windMat } from './kit';
 import type { ThemeFn } from './theme';
 
-/** The helipad's radius: 7.6 m since the crash grew 50% (2026-12-12; was 6.2), so its yellow ring still holds the kill zone. */
-const HELI_PAD = 7.6;
+/** The helipad's radius (7.6 m since 2026-12-12; was 6.2): the crash kills all of it (HELI.pad). */
+const HELI_PAD = HELI.pad;
 
 /**
  * Highrise: the roof of a skyscraper on a clear, windy day. A helipad in the middle, a
@@ -490,7 +490,7 @@ export const highrise: ThemeFn = (ctx) => {
   const wreck = wk.obj;
   ctx.occluder(wreck, { x: 0, z: 0, w: HELI.size, d: HELI.size }, 2.4);
   wreck.visible = false;
-  const scorch = new THREE.Mesh(new THREE.CircleGeometry(3.4 * HELI.danger / 1.3, 28), new THREE.MeshBasicMaterial({ map: softGlow(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
+  const scorch = new THREE.Mesh(new THREE.CircleGeometry(5.1, 28), new THREE.MeshBasicMaterial({ map: softGlow(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
   scorch.rotation.x = -Math.PI / 2; scorch.position.y = 0.02;
   group.add(scorch);
   const fires = [[0.3, 0.9, 0.2, 2.6], [-1.0, 0.5, 0.5, 2.0], [0.7, 1.7, -0.5, 1.8]].map(([x, y, z, sz]) => { const f = glowSprite(x, y, z, sz, 0xff7a20, 0); group.add(f); return { f, x, y, z, sz }; });
@@ -519,11 +519,11 @@ export const highrise: ThemeFn = (ctx) => {
     return { m, x, y: y - 0.4, z, sz, ph: i * 1.7 };
   });
   // The warning: the pad's ring flashes red, and its shadow grows as it falls. Both sized to
-  // what the crash kills (HELI.danger), still inside the pad's yellow ring.
-  const warnRing = new THREE.Mesh(new THREE.RingGeometry(2.6 * HELI.danger, 3.3 * HELI.danger, 48), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+  // what the crash kills: the whole pad (HELI.pad), the ring on its rim.
+  const warnRing = new THREE.Mesh(new THREE.RingGeometry(HELI_PAD - 0.75, HELI_PAD, 64), new THREE.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
   warnRing.rotation.x = -Math.PI / 2; warnRing.position.y = 0.03; warnRing.renderOrder = 3;
   group.add(warnRing);
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(2.2 * HELI.danger, 24), new THREE.MeshBasicMaterial({ map: softGlow(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(HELI_PAD / 1.5, 32), new THREE.MeshBasicMaterial({ map: softGlow(), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.025;
   group.add(shadow);
   // Smoke: a trail behind it on the way down, then a column off the wreck.
@@ -538,9 +538,9 @@ export const highrise: ThemeFn = (ctx) => {
   const debris = Array.from({ length: 14 }, () => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.25 + r() * 0.3, 0.06, 0.15 + r() * 0.2), new THREE.MeshStandardMaterial({ color: r() < 0.5 ? NAVY : 0x1a1a1a, roughness: 0.6 }));
     m.visible = false; group.add(m);
-    return { m, a: r() * Math.PI * 2, v: (4 + r() * 6) * HELI.danger / 1.3, vy: 3 + r() * 5, spin: (r() - 0.5) * 20 };
+    return { m, a: r() * Math.PI * 2, v: (4 + r() * 6) * 1.5, vy: 3 + r() * 5, spin: (r() - 0.5) * 20 };
   });
-  const flash = glowSprite(0, 1.2, 0, 9 * HELI.danger / 1.3, 0xffb060, 0); // the blast grows with the kill zone
+  const flash = glowSprite(0, 1.2, 0, 13.5, 0xffb060, 0);
   group.add(flash);
   let rumbleNow = 0, landedFor = -1;
   const bits: { m: MoverDef; i: number; obj: THREE.Object3D; fire: THREE.Sprite; pop: THREE.Sprite; mark: THREE.Mesh; spin: number; roll: number; yaw: number; state: number }[] = [];
