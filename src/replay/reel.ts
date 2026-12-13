@@ -55,6 +55,10 @@ export class EncoderStalled extends Error {
 /** How long an encoder may hold its queue full without giving back a single frame. */
 const STALL_MS = 6000;
 
+function canPlay(codec: string): boolean {
+  try { return document.createElement('video').canPlayType(`video/mp4; codecs="${codec}"`) !== ''; } catch { return true; }
+}
+
 async function pickVideoCodec(w: number, h: number, fps: number, bitrate: number, skip: string[] = []): Promise<{ config: VideoEncoderConfig; muxer: 'avc' | 'vp9' } | null> {
   const base = { width: w, height: h, framerate: fps, bitrate };
   // H.264 level 4.0 for 720p at 60 fps (3.1 tops out at 30), then VP9.
@@ -63,6 +67,8 @@ async function pickVideoCodec(w: number, h: number, fps: number, bitrate: number
     : [['avc1.4d401f', 'avc'], ['avc1.42001f', 'avc'], ['vp09.00.31.08', 'vp9']];
   for (const [codec, muxer] of tries) {
     if (skip.includes(muxer)) continue;
+    // A reel this page can't play back is no use (iOS makes VP9 but its video player won't show it).
+    if (!canPlay(codec)) continue;
     const config: VideoEncoderConfig = { ...base, codec, ...(muxer === 'avc' ? { avc: { format: 'avc' } } : {}) } as VideoEncoderConfig;
     try { if ((await VideoEncoder.isConfigSupported(config)).supported) return { config, muxer }; } catch { /* next */ }
   }
