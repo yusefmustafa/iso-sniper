@@ -593,9 +593,8 @@ export class GameRenderer {
         this.addTrauma(0.2);
       } else if (e.type === 'mover' && e.what === 'heliCrash') {
         // The Highrise helicopter hits the pad: the Launcher's fire, as big as the red warning ring.
-        const heli = state.arena.movers?.find((m) => m.kind === 'heli');
-        const at = heli?.keys?.[2];
-        if (at) this.rockets.fireball(at.x / 2, at.z / 2, 2.7 * (heli.danger ?? 1));
+        const zn = state.arena.movers?.find((m) => m.kind === 'heli')?.zone;
+        if (zn) this.rockets.fireball(zn.x, zn.z, zn.r); // exactly what it kills: the whole pad
       } else if (e.type === 'rocketBlast') {
         this.rockets.blast(e.x, e.z, e.dirX, e.dirZ, state.arena);
         this.spawnSparks(e.x, e.z, 0xffffff, 26);
