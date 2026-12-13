@@ -90,6 +90,8 @@ export const config = {
   // Power-up pads (yusef 2026-12-05): matches spawn on each map's two fixed pads after a countdown ring.
   powerPads: 1, // 1 = pads; 0 = the old random spots (F2 'Power-up pads')
   padMax: 1, // at most this many power-ups out on the pads at once (2026-12-05: 1, so nobody takes both; F2 'Power-ups on the pads')
+  padTimers: 1, // 1: each pad runs its own timer, restarting the moment its power-up is taken (yusef 2026-12-13); 0: one shared timer, one out at a time, pads take turns
+  padRestock: 30, // padTimers 1: seconds a pad takes to refill after its power-up is taken (scaled by padCrowd). 30 keeps the old supply (bot games, 1:15 Blitz: 2p 4.1, 4p 4.9, 6p 5.8 taken)
   padCrowd: 1, // 1: pads restock faster in bigger lobbies (3-4 players x0.8, 5-6 x0.65), 0: same for all (2026-12-06)
   padWarnTime: 3, // the countdown ring on the pad runs this long before the power-up appears
   pickupMax: 2, // at most this many on the floor at once

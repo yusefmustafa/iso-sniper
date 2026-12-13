@@ -125,6 +125,7 @@ export interface Settings {
   pickupRate: 'few' | 'normal' | 'lots' | 'old';
   powerPads: 'on' | 'off';
   padMax: '1' | '2';
+  padTimer: 'own' | 'shared';
   phaseDistance: 'short' | 'normal' | 'long';
   /** Game rule: how much of the blink is the slide at the end (the total distance stays the same). Renamed from phaseSkid when Slight became the default. */
   phaseSlideLen: 'slight' | 'short' | 'medium' | 'long';
@@ -194,7 +195,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killMarker: 'execute', killPopStyle: 'off', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
+  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -564,8 +565,13 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off (old)' }],
   },
   {
+    key: 'padTimer', label: 'Power-up pad timers', dev: true,
+    hint: 'Game rule (yusef 2026-12-13). Each pad: every pad runs its own 30 s meter, starting the moment its power-up is taken, so a pad is always holding one or counting down. Shared (old): one timer for both pads, one power-up out at a time, the meter jumps to the other pad.',
+    options: [{ value: 'own', label: 'Each pad' }, { value: 'shared', label: 'Shared (old)' }],
+  },
+  {
     key: 'padMax', label: 'Power-ups on the pads', dev: true,
-    hint: 'Game rule. 1: one power-up out at a time, and the pads take turns (so one player can\'t take both). 2: both pads can hold one at once (the first version).',
+    hint: 'Game rule, only with Power-up pad timers Shared. 1: one power-up out at a time, and the pads take turns (so one player can\'t take both). 2: both pads can hold one at once (the first version).',
     options: [{ value: '1', label: 'One at a time' }, { value: '2', label: 'Both pads' }],
   },
   {

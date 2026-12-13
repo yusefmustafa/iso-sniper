@@ -147,6 +147,8 @@ export function resetPickups(state: GameState, cfg: Config) {
   state.padNext = -1;
   state.padLast = -1;
   state.padWait = 0;
+  state.padClocks = [];
+  state.padWaits = [];
 }
 
 /**
@@ -180,7 +182,38 @@ export function padInterval(players: number, cfg: Config): number {
   return cfg.pickupInterval * scale;
 }
 
+/** Seconds a pad takes to refill after its power-up is taken, with its own timer (Config.padTimers 1). */
+export function padRestock(players: number, cfg: Config): number {
+  return cfg.padRestock * (padInterval(players, cfg) / Math.max(0.001, cfg.pickupInterval));
+}
+
+/**
+ * Each pad on its own timer (yusef 2026-12-13: "power ups should always be on a timer"). A pad's meter
+ * starts the moment its power-up is taken and fills on that same pad; when it runs out the power-up
+ * appears there. So a pad is always either holding a power-up or counting down. At the start of a
+ * game the first pad fills after pickupFirstDelay and the other half a restock later, so they don't
+ * pop together.
+ */
+function tickPadTimers(state: GameState, cfg: Config, pads: { x: number; z: number }[]) {
+  const restock = Math.max(1, secToTicks(padRestock(state.players.length, cfg), cfg));
+  if (state.padClocks?.length !== pads.length || state.padWaits?.length !== pads.length) {
+    const first = Math.max(1, secToTicks(cfg.pickupFirstDelay, cfg));
+    const lead = ((state.seed >>> 0) + state.round) % pads.length; // no RNG draw
+    state.padClocks = pads.map((_, i) => first + Math.round((((i - lead + pads.length) % pads.length) * restock) / pads.length));
+    state.padWaits = [...state.padClocks];
+  }
+  const clocks = state.padClocks!, waits = state.padWaits!;
+  const q = (v: number) => Math.round(v * 20) / 20 || 0;
+  pads.forEach((pad, i) => {
+    if (!padFree(state, pad)) { clocks[i] = 0; return; } // holding one: no meter
+    if (clocks[i] <= 0) clocks[i] = waits[i] = restock; // just taken: the meter starts now, on this pad
+    if (--clocks[i] > 0) return;
+    state.pickups.push({ id: state.nextPickupId++, kind: pickSpawnKind(nextRandom(state)), x: q(pad.x), z: q(pad.z), life: 0, pad: false, cooldown: 0 });
+  });
+}
+
 function tickPads(state: GameState, cfg: Config, pads: { x: number; z: number }[]) {
+  if (cfg.padTimers >= 0.5) return tickPadTimers(state, cfg, pads);
   const free = pads.map((_, i) => i).filter((i) => padFree(state, pads[i]));
   // One out at a time by default (yusef 2026-12-05: with two out, one player could grab both).
   const room = state.pickups.filter((k) => !k.pad).length < Math.min(pads.length, Math.max(1, cfg.pickupMax), Math.max(1, cfg.padMax));
