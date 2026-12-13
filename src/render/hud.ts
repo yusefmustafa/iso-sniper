@@ -245,6 +245,7 @@ export class Hud {
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
   private streaks: StreakHud[] = [];
+  private markers: { el: HTMLElement; x: number; z: number; victim: number; kill: boolean; born: number }[] = []; // hit/kill confirms at the target
   private killPops: HTMLElement[] = []; // "+1" per name tag on a Blitz kill
   private lastKills: number[] = []; // per player, to spot a kill (render only: read off the state)
   private pops: HTMLElement[] = []; // pickup pop-up per name tag (by reference: the tag holds the streak tag too) // per player: their hot streak tier over their head
@@ -1157,6 +1158,8 @@ export class Hud {
     this.waitNote.style.opacity = '0';
     for (const s of this.streaks) s.clear();
     this.lastKills = [];
+    for (const m of this.markers) m.el.remove();
+    this.markers = [];
     for (const k of this.killPops) k.classList.remove('go');
     this.feedEl.replaceChildren();
     this.youRing.classList.remove('go');
@@ -1292,7 +1295,8 @@ export class Hud {
       s.set(tier, HOT_TAG_COLORS[tier] ?? '#fff');
       s.update();
     });
-    this.updateKillPops(state, n); // after the streak tags, so a kill that levels you up puts the +1 above the new tag
+    this.updateKillPops(state, n);
+    this.updateMarkers(toScreen); // after the streak tags, so a kill that levels you up puts the +1 above the new tag
     this.updateYou(state, toScreen, me);
     this.updateHeld(me !== null ? state.players[me] : undefined);
   }
@@ -1304,7 +1308,7 @@ export class Hud {
    */
   private updateKillPops(state: GameState, n: number) {
     const mode = settings.killPop;
-    const on = mode !== 'off' && !state.eight && (state.sandbox ? mode === 'all' : !!state.blitz && state.rules.mode === 'blitz');
+    const on = mode !== 'off' && settings.killPopStyle !== 'off' && !state.eight && (state.sandbox ? mode === 'all' : !!state.blitz && state.rules.mode === 'blitz');
     for (let i = 0; i < n; i++) {
       const k = state.stats.kills[i] ?? 0, before = this.lastKills[i];
       this.lastKills[i] = k;
@@ -1314,7 +1318,7 @@ export class Hud {
       const up = kp.classList.contains('go') ? Number(kp.dataset.n) || 0 : 0;
       kp.dataset.n = String(up + k - before);
       kp.classList.toggle('again', up > 0);
-      const look = reduced() ? 'plus' : settings.killPopLook;
+      const look = reduced() ? 'plus' : settings.killPopStyle;
       kp.dataset.look = look;
       kp.classList.toggle('side', look !== 'plus');
       kp.innerHTML = killPopHtml(look, Number(kp.dataset.n), up);
@@ -1325,6 +1329,32 @@ export class Hud {
       kp.classList.add('go');
     }
     this.lastKills.length = n;
+  }
+
+  /**
+   * A hit or kill confirm where the target was, for the shooter (F2 'Kill hitmarker', yusef 2026-12-13: "some sort
+   * of confirmed hit marker execution animation. See titanfall 2 and cod"). A hit shows the plain white X; the
+   * kill turns it into the look's kill confirm (a hit and a kill in the same shot become one kill marker).
+   */
+  hitMarker(x: number, z: number, victim: number, kill: boolean) {
+    const look = settings.killMarker;
+    if (look === 'off') return;
+    const now = performance.now();
+    const last = this.markers.find((m) => m.victim === victim && now - m.born < 150);
+    if (last) { if (!kill || last.kill) return; last.el.remove(); this.markers.splice(this.markers.indexOf(last), 1); }
+    const el = document.createElement('div');
+    el.className = `hm hm-${kill ? look : 'hit'}${reduced() ? ' calm' : ''}`;
+    el.innerHTML = hitMarkerHtml(kill ? look : 'hit');
+    el.addEventListener('animationend', (e) => { if (e.target === el) { el.remove(); this.markers = this.markers.filter((m) => m.el !== el); } });
+    this.root.appendChild(el);
+    this.markers.push({ el, x, z, victim, kill, born: now });
+  }
+
+  private updateMarkers(toScreen: (x: number, y: number, z: number) => { x: number; y: number }) {
+    for (const m of this.markers) {
+      const p = toScreen(m.x, 1.15, m.z); // chest height, where the shot landed
+      m.el.style.left = `${p.x}px`; m.el.style.top = `${p.y}px`;
+    }
   }
 
   /**
@@ -1613,4 +1643,28 @@ function killPopHtml(look: string, n: number, before: number): string {
     return `<svg class="kp-ring" viewBox="-32 -32 64 64" aria-hidden="true"><circle class="kp-bg" r="16"/><g transform="rotate(-90)">${segs}</g></svg><b>${n}</b>`;
   }
   return `+${n}`;
+}
+
+/** Four slashes round the middle, the classic hitmarker X (CoD 4 on). */
+const X_PATH = 'M-22 -22L-8 -8M22 -22L8 -8M-22 22L-8 8M22 22L8 8';
+
+/**
+ * Hit and kill confirm markers (F2 'Kill hitmarker'), styled in style.css (.hm-*):
+ * hit: a small white X that ticks out and fades (any hit that doesn't kill).
+ * cod: the kill X is red and bigger, punches in, the slashes kick outward, and a thin white X echo flies off it.
+ * titan: brackets snap in round the target like a lock, then a red X stamps inside and a red ring pulses out.
+ * execute (default): a red X slams down from big with two long slash streaks crossing through the target and a
+ * jolt; then the four slashes break off and fly apart.
+ */
+function hitMarkerHtml(look: string): string {
+  const x = (cls: string) => `<path class="${cls}" d="${X_PATH}"/>`;
+  const svg = (inner: string) => `<svg viewBox="-40 -40 80 80" aria-hidden="true">${inner}</svg>`;
+  if (look === 'hit') return svg(x('hx'));
+  if (look === 'cod') return svg(`<g class="echo">${x('hx')}</g><g class="main">${x('ho')}${x('hr')}</g>`);
+  if (look === 'titan') {
+    return svg(`<path class="br" d="M-30 -18V-30H-18M30 -18V-30H18M-30 18V30H-18M30 18V30H18"/><circle class="ring" r="14"/><g class="main">${x('ho')}${x('hr')}</g>`);
+  }
+  // execute
+  const parts = ['M-22 -22L-8 -8', 'M22 -22L8 -8', 'M-22 22L-8 8', 'M22 22L8 8'].map((d, k) => `<g class="pc p${k}"><path class="ho" d="${d}"/><path class="hr" d="${d}"/></g>`).join('');
+  return svg(`<path class="slash a" d="M-38 -14L38 14"/><path class="slash b" d="M-38 14L38 -14"/>${parts}`);
 }
