@@ -53,9 +53,9 @@ export const config = {
   kneelWindow: 0.25, // unused since the default Rail Shot was removed (2026-11-30)
 
   // Shooting
-  hipSpreadDeg: 10, // full spread width of a hip shot (the cone or crosshair shows it). Was 8 until 2026-11-29, 12 until 2026-12-02 (yusef: 7.5% less accurate), 12.9 until 2026-12-05 (yusef: tighten to 10, reload unchanged). With hipBloom, the width while walking
+  hipSpreadDeg: 10, // sim default (tests); the game sets 18 from F2 Hip spread since 2026-12-13 (main.ts applyPowerupSettings). Full spread width of a hip shot (the cone or crosshair shows it). Was 8 until 2026-11-29, 12 until 2026-12-02 (yusef: 7.5% less accurate), 12.9 until 2026-12-05 (yusef: tighten to 10, reload unchanged). With hipBloom, the width while walking
   hipHitTrim: 0, // hip shots hit bodies this many meters narrower than Aim shots (0 = same 0.45 m). F2 'Hip hitbox' (2026-12-12, yusef: hipfire too strong)
-  hipMinWidth: 0, // hip spread never covers less than this many meters at the nearest enemy in front (0 = off: the angle alone). F2 'Hip close-up floor' (2026-12-13)
+  hipMinWidth: 0, // sim default (tests); the game sets 2 m from F2 since 2026-12-13. Hip spread never covers less than this many meters at the nearest enemy in front (0 = off: the angle alone). F2 'Hip close-up floor' (2026-12-13)
   hipRange: 0, // hip shots fizzle out past this many meters (0 = full shotRange). F2 'Hip range' (2026-12-12)
   hipBloom: 0, // 1 = movement bloom (tried on by default 2026-12-02, yusef found it annoying, now off): hipSpreadStillDeg standing still, hipSpreadDeg walking, wider sprinting/rolling
   hipSpreadStillDeg: 12, // hipBloom: spread when standing still (yusef 2026-12-02: never tighter than the old fixed 12)

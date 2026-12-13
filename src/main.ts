@@ -1943,7 +1943,7 @@ function applyEmpoweredShot() {
 // Power-up F2 picks are game rules: practice uses them, and the host's copy of the config
 // (sent at match start) carries them to everyone. Set once per change so the ` panel can fine-tune.
 /** F2 "Spread grows with speed": still / walking / sprinting-rolling spread (degrees) and recovery (deg/s). */
-const HIP_SPREAD = 10; // constant hip spread with bloom off (12.9 from 2026-12-02; yusef 2026-12-05: tighten to 10°, reload unchanged)
+const HIP_SPREAD = 18; // 2026-12-13 (yusef): 18° + close-up floor 2 m. // constant hip spread with bloom off (12.9 from 2026-12-02; yusef 2026-12-05: tighten to 10°, reload unchanged)
 const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
   off: null, light: [12, 14, 17, 30], normal: [12, 15, 20, 20], strong: [12, 17, 24, 15],
 };
@@ -1962,7 +1962,7 @@ function applyPowerupSettings() {
   else config.hipSpreadDeg = Number(settings.hipSpread) || HIP_SPREAD;
   config.hipHitTrim = { same: 0, '0.40': 0.05, '0.35': 0.1 }[settings.hipHitbox] ?? 0; // hipfire nerf candidates (2026-12-12)
   config.hipRange = Number(settings.hipRange) || 0;
-  config.hipMinWidth = Number(settings.hipFloor) || 0; // close-up spread floor (2026-12-13)
+  config.hipMinWidth = settings.hipFloor === 'off' ? 0 : Number(settings.hipFloor) || 2; // close-up spread floor (2026-12-13)
   config.adsSpeed = { '70': 3.3075, '55': 2.6, '50': 2.3625, '40': 1.89 }[settings.aimMoveSpeed] ?? 2.6; // Aim nerf 2026-12-05
   config.aimInTime = Number(settings.aimSettle) || 0;
   config.killHitstopFrames = Number(settings.killHitstop) || 8; // kill freeze frames (2026-12-05)
