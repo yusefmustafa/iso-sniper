@@ -89,7 +89,10 @@ const { bank } = require('./lib.cjs');
         await wait(2600); continue; }
       if (kind === 'trip') { await tp(() => { const s = window.__snipe.state, me = s.players[0], h = s.arena.spawns[1]; me.x = h.x - 7; me.z = h.z; }); await wait(300);
         if (DEV === 'kbm') { const v = await tp(() => { const s = window.__snipe, me = s.state.players[0]; return s.renderer.worldToScreen(me.x + 8, 1.1, me.z); }); await page.mouse.move(v.x, v.y); await wait(100); } else { const d = await tp(() => { const s = window.__snipe, me = s.state.players[0]; const o = s.renderer.worldToScreen(me.x, 1.1, me.z), c = s.renderer.worldToScreen(me.x + 8, 1.1, me.z); const m = Math.hypot(c.x - o.x, c.y - o.y); return [(c.x - o.x) / m, (c.y - o.y) / m]; }); await axes([0, 0, d[0], d[1]]); await wait(150); }
-        await fire(); await wait(4000); continue; }
+        // Tripwire strings its wire only from an aimed shot (2026-12-13): hold Aim, then shoot.
+        if (DEV === 'kbm') { await page.mouse.down({ button: 'right' }); await wait(800); await fire(); await wait(150); await page.mouse.up({ button: 'right' }); }
+        else { await tp(() => window.__btn(6, true)); await wait(800); await btn(7); await wait(150); await tp(() => window.__btn(6, false)); }
+        await wait(4000); continue; }
       await closeTo(kind === 'gren' ? 6 : 3); await wait(150); await pointAt(1);
       if (kind === 'rail' || kind === 'rocket') { if (DEV === 'kbm') { await page.mouse.down({ button: 'right' }); await wait(1700); await pointAt(1); await page.mouse.down(); await wait(60); await page.mouse.up(); await wait(100); await page.mouse.up({ button: 'right' }); } else { await tp(() => window.__btn(6, true)); await wait(1700); await pointAt(1); await btn(7); await wait(100); await tp(() => window.__btn(6, false)); } await wait(1500); }
       else { await fire(); await wait(2600); } }

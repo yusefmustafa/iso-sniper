@@ -266,7 +266,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
     grenade: 'Shoot grenades that explode on impact.',
     rocket: 'Fire a rocket that destroys everything in a large radius.',
     ricochet: 'Your shots bounce off walls.',
-    tripwire: 'Your shot leaves a wire that kills whoever touches it.',
+    tripwire: 'An aimed shot leaves a wire that kills whoever touches it.',
   };
   const HOW: Record<string, Record<ControlScheme, string>> = {
     railshot: perScheme((c, s) => `Hold ${c('aim')} to charge, then ${s === 'touch' ? 'let go' : c('shoot')}.`),
@@ -274,7 +274,8 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
     // yusef 2026-12-13: "Hold right click to aim and then shoot."
     rocket: perScheme((c, s) => `Hold ${c('aim')} to aim and then ${s === 'touch' ? 'let go to shoot' : c('shoot')}.`),
     ricochet: perScheme((c) => `Hold ${c('aim')} to see the path.`),
-    tripwire: perScheme((c) => `${c('shoot')} across the dummy's path.`),
+    // yusef 2026-12-13: Tripwire only from Aim, like the Rail Gun and Launcher.
+    tripwire: perScheme((c, s) => `Hold ${c('aim')} across its path, then ${s === 'touch' ? 'let go' : c('shoot')}.`),
   };
   const named = (k: PowerupKind) => POWERUP_NAMES[k].charAt(0) + POWERUP_NAMES[k].slice(1).toLowerCase().replace(/ (\w)/g, (_, c: string) => ` ${c.toUpperCase()}`);
   DAMAGE_KINDS.forEach((kind) => {
@@ -294,7 +295,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
         check: (t) => usesLeft(t.me, kind) > 0 },
       { section: 2, card: true, title: named(kind), text: { kbm: `${WHAT[kind]} ${how.kbm}`, pad: `${WHAT[kind]} ${how.pad}`, touch: `${WHAT[kind]} ${how.touch}` } },
       { section: 2, title: kind === 'ricochet' ? 'Kill the dummy with a bounce' : 'Kill the dummy', text: how,
-        hint: (mem) => (kind === 'ricochet' && mem.direct ? 'Direct hits don\'t count. Bounce it off a wall.' : undefined),
+        hint: (mem) => (kind === 'ricochet' && mem.direct ? 'Direct hits don\'t count. Bounce it off a wall.' : kind === 'tripwire' && mem.hip ? { kbm: `Only an aimed shot sets it. ${how.kbm}`, pad: `Only an aimed shot sets it. ${how.pad}`, touch: `Only an aimed shot sets it. ${how.touch}` } : undefined),
         enter: (w, mem) => {
           // Ricochet: set the dummy up again from where you are now (you walked to the power-up), so the bank is open.
           if (kind === 'ricochet') { w.clearTargets(); w.addDummy(bankSpot(w, w.state.players[0]), 'still'); }
@@ -321,6 +322,8 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
             if (got) t.mem.direct = 1;
             return false;
           }
+          // Tripwire: a hip kill doesn't string the wire (aimed shots only since 2026-12-13), so say how.
+          if (kind === 'tripwire' && got && !t.mem.used) t.mem.hip = 1;
           return got && !!t.mem.used;
         } },
     );

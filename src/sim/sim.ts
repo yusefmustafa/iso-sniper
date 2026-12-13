@@ -1046,7 +1046,10 @@ export function hipSpreadAt(state: GameState, p: PlayerState, cfg: Config = defa
 
 function fire(state: GameState, p: PlayerState, cfg: Config) {
   if (state.eight) { eightFire(state, p, cfg); return; }
-  const { railshot: superLoaded, grenade, ricochet, tripwire } = shotMods(p);
+  const { railshot: superLoaded, grenade, ricochet, tripwire: wireLoaded } = shotMods(p);
+  // Tripwire works like the Rail Gun and Launcher (yusef 2026-12-13): only an aimed shot strings the
+  // wire. A hip shot while holding it is a normal bullet and keeps the wire for later.
+  const tripwire = wireLoaded && p.ads;
   if (p.rocketShots > 0 && !state.pool && isCharged(p, cfg)) { fireRocket(state, p, cfg); return; } // Launcher: only from its kneel; hip fire stays a bullet
   if (grenade && !state.pool) { fireGrenade(state, p, cfg); return; }
   if (state.pool) { firePool(state, p, cfg); return; }
