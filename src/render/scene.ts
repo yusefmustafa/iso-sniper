@@ -1257,6 +1257,10 @@ export class GameRenderer {
     v.alive = alive;
     if (!alive && v.char.ragdolling) {
       v.ring.visible = v.glow.visible = false; // (they hang off the root, which now tumbles with the body)
+      // A dead player draws no aim line: the laser (and any FPS Railgun shell) live in world space, so
+      // they'd otherwise stay frozen where they were for the whole ragdoll (yusef 2026-12-13).
+      v.laserOuter.visible = v.laserCore.visible = v.shell.visible = false;
+      v.shellAmt = 0;
       this.updateRagdoll(state, p, v, dt, frozen);
       v.char.root.visible = v.char.ragdolling && !v.char.ragdollGone;
       return;
