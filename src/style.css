@@ -2469,13 +2469,13 @@ body.touchscreen .kb { --size: 21px; }
 @keyframes kb-punch { from { transform: scale(1.7); } to { transform: none; } }
 @keyframes kb-roll-up { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 100% 0); transform: translateY(-40%); } }
 
-/* Stamp: no bar; the line stamps down big with a jolt, holds, then hard-blinks out (blinks, never a fade). */
+/* Stamp (default): no bar; the line stamps down big with a jolt, holds, then rises and fades away (yusef: no blinking). */
 .kb-stamp { --size: calc(36px * var(--hs)); animation: kb-stamp 0.22s cubic-bezier(0.3, 0, 0.6, 1) both, kb-jolt 0.16s steps(4) 0.22s; }
 body.touchscreen .kb-stamp { --size: 24px; }
-.kb-stamp.kb-out { animation: kb-blink 0.38s steps(1, end) both; }
+.kb-stamp.kb-out { animation: kb-rise-out 0.36s cubic-bezier(0.4, 0, 0.8, 0.6) both; }
+@keyframes kb-rise-out { from { transform: none; opacity: 1; } to { transform: translateY(-30%) scale(0.9); opacity: 0; } }
 @keyframes kb-stamp { 0% { transform: scale(2.6); visibility: hidden; } 1% { visibility: visible; } 80% { transform: scale(0.94); } 100% { transform: none; } }
 @keyframes kb-jolt { 25% { transform: translate(3px, 2px); } 50% { transform: translate(-3px, -1px); } 75% { transform: translate(2px, -2px); } }
-@keyframes kb-blink { 0% { visibility: hidden; } 25% { visibility: visible; } 50% { visibility: hidden; } 75% { visibility: visible; } 100% { visibility: hidden; } }
 
 /* Tape: a slanted red strip tears across left to right, KILLED in black, the name in white underlined in their colour. */
 .kb-tape { background: var(--red); transform: skewX(-14deg); padding: 0.14em 0.6em 0.08em; box-shadow: 0 3px 0 #000, 0 4px 10px rgba(0,0,0,0.6);

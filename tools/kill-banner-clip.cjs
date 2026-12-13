@@ -1,7 +1,7 @@
 // Records the F2 'Kill banner' looks ("KILLED <name>" at the top for the killer, yusef 2026-12-13): a real Blitz kill
 // on a bot that stands still, then two more kills 0.5 s apart that wait their turn (fed straight to the banner), per look.
 // Run `npm run dev -- --port 5179` first, then: node tools/kill-banner-clip.cjs [out.mp4]
-// Env TAKES=reticle,slab,stamp,tape,bracket (default), SLOW=reticle (a quarter-speed replay of that take; SLOW= for none),
+// Env TAKES=stamp,reticle,slab,tape,bracket (default), SLOW=stamp (a quarter-speed replay of that take; SLOW= for none),
 // REUSE=reticle,slab (use those takes' frames from the last run; each take takes ~2 min to record).
 // The page clock is faked and stepped one frame at a time; CSS animations are stepped with it.
 const { chromium } = require('playwright');
@@ -11,7 +11,7 @@ const { execFileSync } = require('child_process');
 const FPS = 60, FRAME = 1000 / FPS;
 const OUT = process.argv[2] || path.join(__dirname, '..', 'raw-clips', 'kill-banner.mp4');
 const TMP = path.join(__dirname, '..', 'raw-clips', 'kill-banner');
-const LABEL = { reticle: 'Reticle (default)', slab: 'Slab', stamp: 'Stamp', tape: 'Tape', bracket: 'Bracket' };
+const LABEL = { reticle: 'Reticle', slab: 'Slab', stamp: 'Stamp (default)', tape: 'Tape', bracket: 'Bracket' };
 
 async function record(b, take) {
   const kept = path.join(TMP, take);
@@ -21,7 +21,7 @@ async function record(b, take) {
     Element.prototype.requestPointerLock = function () { return Promise.resolve(); };
     localStorage.setItem('snipefight:tutorial', 'done'); localStorage.setItem('snipefight:name', 'Tester');
     localStorage.setItem('snipefight:settings:v16', JSON.stringify(s));
-  }, { killBanner: take, hipV: 2 });
+  }, { killBannerLook: take, hipV: 2 });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   await page.clock.install(); await page.clock.pauseAt(Date.now() + 1000);
@@ -58,8 +58,8 @@ async function record(b, take) {
 }
 
 (async () => {
-  const takes = (process.env.TAKES || 'reticle,slab,stamp,tape,bracket').split(',');
-  const slowTake = process.env.SLOW ?? 'reticle';
+  const takes = (process.env.TAKES || 'stamp,reticle,slab,tape,bracket').split(',');
+  const slowTake = process.env.SLOW ?? 'stamp';
   const b = await chromium.launch();
   const recs = [];
   for (const t of takes) recs.push(await record(b, t));
