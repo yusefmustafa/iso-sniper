@@ -15,6 +15,7 @@ const MAP = process.env.MAP || 'highrise', SEED = Number(process.env.SEED || 7),
 const SECS = Number(process.env.SECS || 30), ZOOM = Number(process.env.ZOOM || 15);
 const VW = Number(process.env.W || 540), VH = Number(process.env.H || 960), DPR = Number(process.env.DPR || 2);
 const GIVE = JSON.parse(process.env.GIVE || '{}'); // { frame: 'railshot' | 'rocket' }: hand the hero that power-up then
+const NOPICKUPS = !!process.env.NOPICKUPS; // clear every power-up off the floor
 const EVERY = Number(process.env.EVERY || 1); // screenshot every this many frames (a quick look: 30)
 // Footage-only tweaks (the game's defaults are untouched): quicker reload, hipfire without spread that keeps the
 // sprint going, streak tiers sooner, foes back quicker, the storm striking more often.
@@ -43,7 +44,7 @@ const TWEAKS = {
   const W = async (ms) => { for (let i = 0; i < Math.round(ms / FRAME); i++) { await page.clock.runFor(FRAME); await stepCss(); } };
   await page.goto(process.env.URL || 'http://localhost:5179/');
   await W(1500);
-  await page.evaluate(async ({ MAP, SEED, N, TWEAKS, ZOOM }) => {
+  await page.evaluate(async ({ MAP, SEED, N, TWEAKS, ZOOM, NOPICKUPS }) => {
     const S = window.__snipe;
     const { BotBrain } = await import('/src/bot/brain.ts');
     const { rayToWorld } = await import('/src/sim/arena.ts');
@@ -159,10 +160,11 @@ const TWEAKS = {
       if (H.hold > 0) { H.hold--; x = H.camX; z = H.camZ; want = Math.max(want, H.camZoom); } // stay on a blast for a moment
       else { H.camX = x; H.camZ = z; H.camZoom = want; }
       S.renderer.adCam = { x, z, zoom: Math.min(24, want) };
+      if (NOPICKUPS) s.pickups.length = 0; // footage without power-ups
       const pl = s.players[0];
       log.frames.push({ tick: s.tick, kills: s.stats.kills[0], streak: pl.streak ?? 0, hp: pl.hp, hitstop: s.hitstop, phase: s.phase });
     };
-  }, { MAP, SEED, N, TWEAKS, ZOOM });
+  }, { MAP, SEED, N, TWEAKS, ZOOM, NOPICKUPS });
   await page.addStyleTag({ content: '.sandbox, .score, .feed, .vol-widget, #hud .nametag ~ .nametag .who-row { display: none !important; }' });
   await W(200);
   const total = Math.round(SECS * FPS);
