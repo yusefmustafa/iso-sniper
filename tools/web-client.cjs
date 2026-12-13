@@ -5,7 +5,7 @@
  *
  *   node tools/web-client.cjs --create [--players 2] [--wins 3] [--name Desk]      # prints {"event":"room","link":..,"code":..}
  *   node tools/web-client.cjs --join "https://snipefight.com/#abcd1234" [--name Desk]
- *   node tools/web-client.cjs --join ABCD-EFGH                                      # types the join code on the menu
+ *   node tools/web-client.cjs --join 1234-5678                                      # types the join code on the menu
  *
  * Options
  *   --base URL        site to open (default https://snipefight.com/; a local build: http://localhost:8080/dev/)
@@ -27,6 +27,9 @@
  * The exit code is 1 when the page threw, a desync was seen, or the client never got into a match.
  */
 const { chromium } = require('playwright');
+
+/** The front screen's name: the plate's name button opens a dialog (the invite and room screens still have input.name). */
+const setMenuName = async (p, name) => { await p.click('.name-btn'); await p.fill('.name-field', name); await p.click('.name-dialog [data-ok]'); };
 const fs = require('fs');
 
 const args = process.argv.slice(2);
@@ -82,17 +85,16 @@ const roomOf = (s) => (/#/.test(s) ? s.split('#').pop() : s.replace(/[\s-]/g, ''
   const shot = async (n) => { if (shots) await page.screenshot({ path: `${shots}/${Date.now()}-${n}.png` }).catch(() => {}); };
 
   if (play === 'bot') {
-    const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'; // src/net/roomCode.ts
-    const room = create ? Array.from({ length: 8 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('') : roomOf(joinArg);
+    const room = create ? Array.from({ length: 8 }, () => Math.floor(Math.random() * 10)).join('') : roomOf(joinArg); // 8 digits, as src/net/roomCode.ts
     const q = `${extra}&bot=normal&watch&name=${encodeURIComponent(name)}${create ? `&host=${players}${addbots ? '&fill' : ''}` : ''}`;
     if (create) emit('room', { link: url('', room), code: room.toUpperCase(), room });
     await page.goto(url(q, room));
   } else {
     await page.goto(url(`${extra}&attract=off`));
-    await page.waitForSelector('input.name', { timeout: 60_000 });
+    await page.waitForSelector('.name-btn', { timeout: 60_000 });
     await page.waitForTimeout(800);
     if (create) {
-      await page.fill('input.name', name);
+      await setMenuName(page, name);
       await page.click('button[data-id=create]');
       await page.waitForSelector('input.link-url', { timeout: 60_000 });
       const shown = (await page.textContent('.join-code'))?.trim();
@@ -118,8 +120,7 @@ const roomOf = (s) => (/#/.test(s) ? s.split('#').pop() : s.replace(/[\s-]/g, ''
       await page.fill('input.name', name);
       await page.click('button[data-id=join]');
     } else {
-      await page.fill('input.name', name);
-      await page.click('button[data-id=showcode]');
+      await setMenuName(page, name);
       await page.fill('input.code', joinArg);
       await page.click('button[data-id=joincode]');
     }

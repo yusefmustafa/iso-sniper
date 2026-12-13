@@ -568,9 +568,6 @@ body.playing.results-up #game { cursor: default; }
 .results tr.main td { font-size: 26px; }
 .results .hint { margin: 10px 0 0; color: var(--quiet); font-size: 12px; }
 .results .card { pointer-events: auto; }
-/* The winner's profile photo, ringed in their color, above "X WINS". */
-.results .winner-photo { display: flex; justify-content: center; margin-bottom: 12px; }
-.results .avatar.winner { width: 96px; height: 96px; border: 4px solid var(--c); box-shadow: 0 0 24px var(--c), 0 4px 16px rgba(0,0,0,0.6); }
 .results .actions { display: flex; gap: 10px; margin-top: 18px; }
 .results .actions button { flex: 1; padding: 13px 16px; border-radius: 10px; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer;
   background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); }
@@ -616,21 +613,13 @@ body.bot #game, body.bot #hud, body.bot .settings-btn, body.bot .settings-scrim,
 .join .slot .role { text-transform: uppercase; font-size: 11px; letter-spacing: 0.08em; }
 .join .slot:not(.open) { background: rgba(255,255,255,0.015); }
 
-/* Profile photos */
+/* Seat badges: the first letter of the name in the player colour (profile photos were removed 2026-12-13) */
 .avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
   overflow: hidden; border: 2px solid var(--c, rgba(255,255,255,0.3)); background: rgba(255,255,255,0.06); color: var(--c, var(--quiet));
   font-size: 13px; font-weight: 800; line-height: 1; user-select: none; }
-.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.avatar.big { width: 56px; height: 56px; font-size: 22px; --c: rgba(255,255,255,0.25); }
-.avatar.pick { cursor: pointer; transition: transform 0.12s, box-shadow 0.12s; }
-.avatar.pick:hover, .avatar.pick:focus-visible { transform: scale(1.06); box-shadow: 0 0 0 3px rgba(255,255,255,0.18); outline: none; }
-.avatar.empty.big { font-size: 0; }
-.avatar.empty.big::before { content: '+'; font-size: 26px; font-weight: 400; color: var(--quiet); }
 .join .slot .avatar { margin-right: -2px; }
 .join .slot.open .avatar { border-style: dashed; }
 .join .name-label small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; opacity: 0.8; }
-.photo-row { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
-.join .photo-row button { width: auto; margin: 0; padding: 8px 14px; font-size: 13px; }
 .nametag .who-row { display: flex; align-items: center; gap: calc(5px * var(--hs)); }
 
 /* Practice sandbox panel (left edge). Faded while you play; Tab frees the mouse to click it. */
@@ -772,7 +761,7 @@ body.touchscreen .sandbox kbd, body.touchscreen .sandbox .head .hint { display: 
   .results .final { font-size: 30px; margin-bottom: 6px; }
   .results .actions { margin-top: 10px; }
   .results .actions button { padding: 10px 14px; }
-  .results .avatar.winner { width: 60px; height: 60px; border-width: 3px; } .results .winner-photo { margin-bottom: 6px; } }
+}
 
 /* ---------------------------------------------------------------- front screen (redesign 2026-11-28) */
 .join .tag { margin: 6px 0 18px; }
@@ -991,12 +980,7 @@ body.pad-nav .bot-setup button:focus { outline: 3px solid #fff; outline-offset: 
 .join .profile .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; justify-content: center; }
 /* Look button and photo: one row with a shared left edge (the name box's), wrapping to two when the column is narrow. */
 .join .profile .kit { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.join .profile .me { position: relative; flex: none; }
 .join .profile .avatar.big { width: 56px; height: 56px; }
-.join .profile .unphoto { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; margin: 0; padding: 0; border-radius: 50%;
-  font-size: 11px; line-height: 1; background: #111; border: 1px solid rgba(255,255,255,0.35); color: #fff;
-  display: grid; place-items: center; box-sizing: border-box; }
-.join .profile .unphoto:hover { background: var(--red); border-color: var(--red); }
 /* The color button: a dot (plus a label and caret in the room lineup). */
 .join button.color-btn { display: inline-flex; align-items: center; gap: 7px; width: auto; margin: 8px 0 0; padding: 6px 10px 6px 7px;
   border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: 0.02em; color: var(--ink);
@@ -1084,11 +1068,12 @@ body.pad-nav .bot-setup button:focus { outline: 3px solid #fff; outline-offset: 
 }
 .join .profile .who > .eyebrow { margin: 0 0 -6px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--quiet); }
 .join .profile .who input.name { width: 100%; }
-.join .profile .photo-line { display: flex; align-items: center; gap: 10px; }
-.join .profile .photo-hint { font-size: 13px; font-weight: 600; color: var(--quiet); cursor: pointer; line-height: 1.3; }
-.join .profile .photo-hint:hover { color: var(--ink); }
-.join .profile .photo-hint small { font-weight: 400; font-size: 11px; opacity: 0.8; }
 .join .lineup .col .color-btn { max-width: 100%; padding: 5px 9px 5px 6px; }
+.join .lineup .col .color-btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 5-6 seats on a phone: columns are narrow (they must stay equal to sit under the models), so your
+   button drops its dot (its border keeps your color) and tightens up to leave room for your name. */
+.join .lineup .cols.crowded .col .color-btn i { display: none; }
+.join .lineup .cols.crowded .col .color-btn { padding: 4px 5px; gap: 2px; font-size: 12px; }
 @media (max-height: 520px) { .join .profile .who > .eyebrow { display: none; } }
 
 /* Pool Brawl: the balls each player still has to sink, then the 8 once they're all down. */
@@ -1279,7 +1264,6 @@ body.touchscreen .scope-hint { display: none; }
   .results .card.series h1, .results .card.series.final-card h1 { font-size: 22px; margin: 2px 0; }
   .results .final { font-size: 26px; margin: 0 0 4px; line-height: 1.1; }
   .results .final-label { margin: -2px 0 4px; font-size: 10px; }
-  .results .avatar.winner { width: 44px; height: 44px; border-width: 3px; box-shadow: 0 0 12px var(--c); } .results .winner-photo { margin-bottom: 4px; }
   .results .games { margin: 2px 0 6px; }
   .results .games li { padding: 3px 6px; }
   .results .card.final-card td, .results .card.final-card th { padding: 2px 4px; }
@@ -1608,12 +1592,9 @@ body.attract:not(.playing) .attract-bg { display: block; }
   .join button.gear svg { width: 22px; height: 22px; }
   .join button.color-btn.dot { width: 44px; height: 44px; }
   .join .profile .avatar.big { width: 44px; height: 44px; }
-  .join .profile .photo-hint { min-height: 44px; display: inline-flex; flex-direction: column; justify-content: center; }
   /* The photo's remove x stays a small badge pinned to the photo's corner (it's absolutely positioned, so no
      position: relative and no 44 px min-height here, or it drops below the photo as a tall pill). */
-  .join .profile .unphoto { min-height: 0; }
   .join .slot .x, .join .slot .team-chip, .join .lineup .color-btn { position: relative; }
-  .join .profile .unphoto::after, .join .slot .x::after, .join .slot button.team-chip::after { content: ''; position: absolute; inset: -12px; }
   .join .slot .x { min-height: 32px; min-width: 32px; }
   .join .addbot { min-height: 44px; }
   .join .seg button, .join .stepper button { min-height: 44px; }
@@ -2022,10 +2003,6 @@ body.vote-up .hud > .score { visibility: hidden; } /* the vote card has the seri
 .join.tiles .stage.hero { grid-area: hero; position: relative; min-height: 0; width: auto; border: 0; background: none; border-radius: 0; margin: 0 -10%; }
 .join.tiles .stage.hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .join.tiles .me-card { grid-area: me; display: flex; align-items: center; gap: 14px; position: relative; z-index: 2; min-width: 0; }
-.join.tiles .me { position: relative; flex: none; }
-.join.tiles .me .avatar.big { width: 64px; height: 64px; box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(0,0,0,0.6); }
-.join.tiles .me .unphoto { position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; border-radius: 50%;
-  display: grid; place-items: center; font-size: 11px; background: #000; border: 1px solid rgba(255,255,255,0.3); }
 .join.tiles .who { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
 /* Your name is plain text with a pencil after it; a tap opens the name dialog. */
 .join.tiles button.name-btn { display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; width: auto; height: auto; min-height: 0; padding: 0 0 2px; margin: 0;
@@ -2107,7 +2084,6 @@ body:has(.lobby-wrap.tiles-menu[style*='flex']) .vol-widget { left: auto; bottom
     padding: calc(env(safe-area-inset-top) + 12px) max(16px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 12px) max(16px, env(safe-area-inset-left)); }
   .join.tiles .tag { display: none; }
   .join.tiles h1 .sf-logo-wrap { max-width: 190px; }
-  .join.tiles .me .avatar.big { width: 44px; height: 44px; }
   .join.tiles button.name-btn { font-size: 26px; }
   .join.tiles button.color-btn.look { height: 32px; font-size: 16px; }
   .join.tiles .who { gap: 4px; }
@@ -2158,6 +2134,8 @@ body.touchscreen .join.tiles button.name-btn { font-size: 30px !important; }
 @media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
   .join.tiles .t-join .t-lbl { font-size: 19px; } .join.tiles .t-join .t-lbl .px { display: none; }
   .join.tiles .t-join input.code { width: 6.2em; }
+  /* Number codes ("1234 5678") must fit whole on a narrow phone: no extra spacing, slim padding. */
+  .join.tiles .t-join input.code { letter-spacing: 0; padding: 0 6px; text-align: center; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .join.tiles .stage.hero { grid-row: 1 / 3; grid-column: 1; margin: 6px -10% 0; }
@@ -2189,7 +2167,6 @@ body.touchscreen .join.tiles button.name-btn { font-size: 30px !important; }
   .join.tiles .me-card { justify-self: center; align-self: end; margin-top: -56px; padding: 10px 22px 10px 12px; gap: 12px; max-width: 100%;
     background: rgba(10,10,12,0.86); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.12), 0 6px 0 rgba(0,0,0,0.45); transform: skewX(-8deg); }
   .join.tiles .me-card > * { transform: skewX(8deg); }
-  .join.tiles .me .avatar.big { width: 56px; height: 56px; }
   .join.tiles button.name-btn { font-size: 30px; }
   .join.tiles button.color-btn.look { transform: none; background: rgba(255,255,255,0.06); height: 32px; font-size: 17px; }
   .join.tiles button.color-btn.look > * { transform: none; }
@@ -2200,7 +2177,6 @@ body.touchscreen .join.tiles button.name-btn { font-size: 30px !important; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .join.tiles .me-card { margin-top: -30px; padding: 6px 14px 6px 8px; gap: 8px; }
-  .join.tiles .me .avatar.big { width: 40px; height: 40px; }
   body.touchscreen .join.tiles button.name-btn { font-size: 22px !important; }
   .join.tiles button.color-btn.look { height: 28px; font-size: 15px; }
   .join.tiles .t-create .t-lbl { font-size: clamp(26px, 13cqi, 42px); }
@@ -2238,7 +2214,6 @@ body.touchscreen .join.tiles button.name-btn { font-size: 30px !important; }
   .join.tiles .me-card { flex-direction: row; align-items: center; justify-self: center; align-self: end; margin-top: -34px; padding: 8px 18px 8px 10px; gap: 10px;
     background: rgba(10,10,12,0.86); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.12), 0 6px 0 rgba(0,0,0,0.45); transform: skewX(-8deg); }
   .join.tiles .me-card > * { transform: skewX(8deg); }
-  .join.tiles .me .avatar.big { width: 48px; height: 48px; }
   .join.tiles .me-card .who { gap: 4px; }
   body.touchscreen .join.tiles button.name-btn { font-size: 24px !important; }
   .join.tiles button.name-btn { min-height: 0; }
@@ -2253,11 +2228,6 @@ body.touchscreen .join.tiles button.name-btn { font-size: 30px !important; }
 }
 
 /* ---- Tiles menu, round 4 (UX review, yusef OK 2026-12-13): photo in the Locker, name dialog. */
-.color-panel .photo-row { display: flex; align-items: center; gap: 10px; margin: 0 2px 14px; }
-.color-panel .photo-row .avatar.big { width: 48px; height: 48px; flex: none; }
-.color-panel .photo-row button { width: auto; margin: 0; padding: 0 14px; height: 36px; border-radius: 999px; font: inherit; font-size: 17px; color: var(--ink);
-  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); cursor: pointer; }
-.color-panel .photo-row button:hover { border-color: rgba(255,255,255,0.4); }
 .name-dialog { position: fixed; inset: 0; z-index: 1003; display: flex; align-items: center; justify-content: center; padding: 12px;
   background: rgba(0,0,0,0.66); pointer-events: auto; animation: panel-in 0.14s ease-out; }
 .name-dialog[hidden] { display: none; }
@@ -2278,3 +2248,122 @@ body.touchscreen .name-dialog input.name-field { font-size: 24px !important; }
 @media (max-height: 520px) and (orientation: landscape) { .name-dialog { align-items: flex-start; padding-top: 10px; } }
 .name-dialog .row button[data-cancel] { color: var(--ink); background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); }
 .name-dialog .row button.primary { color: #fff; background: var(--red); border: 1px solid var(--red); }
+
+/* ---- Tiles menu, round 6 (yusef 2026-12-13 on his iPhone: "Put profile info right of the avatar (vertically centered).
+   Give spacing between all the buttons below." and no colour in the menu UI, only in the Locker). Your name and costume
+   sit beside the character, level with its middle; the character stands left of them with its rifle pointing left.
+   The tiles, the code strip and the link row all have clear gaps. */
+.join.tiles .me-card { grid-area: hero; justify-self: end; align-self: center; margin: 0; z-index: 2; }
+/* The canvas fills the cell; the character stands at --anchor across it (lobbyStage.ts), left of the name. */
+.join.tiles .stage.hero { margin: 0 0 0 -6%; --anchor: 0.34; }
+.join.front.tiles { grid-template-columns: minmax(300px, 44%) 1fr; grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: 'logo links' 'tag tiles' 'hero tiles'; }
+.join.tiles .me-card .who { gap: 8px; }
+/* The costume: a quiet label with a chevron, no colour dot. */
+.join.tiles button.color-btn.costume { position: relative; display: inline-flex; align-items: center; gap: 8px; width: auto; height: auto; min-height: 0; margin: 0;
+  padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none;
+  font: inherit; font-size: 20px; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.72); text-shadow: 0 2px 0 #000; cursor: pointer; }
+.join.tiles button.color-btn.costume > * { transform: none; }
+.join.tiles button.color-btn.costume:hover { color: #fff; background: none; }
+.join.tiles button.color-btn.costume .px.chev { --px: 2px; color: var(--red); }
+.join.tiles button.color-btn.costume .new-dot { position: static; }
+/* Clear gaps: the white "selected" outline is thinner and tighter, and every tile and row stands apart. */
+.join.tiles .t { outline-width: 3px; outline-offset: 3px; }
+body.pad-nav .join.tiles .t-join:focus-within { outline-offset: 3px; }
+.join.tiles .tiles { gap: 20px; }
+.join.tiles .links { gap: 12px; }
+@media (orientation: landscape) and (min-width: 701px) {
+  .join.tiles .me-card { margin: 0; padding: 14px 22px 14px 18px; }
+  .join.tiles button.name-btn { font-size: 34px; }
+  .join.tiles button.color-btn.costume { font-size: 20px; }
+}
+/* A phone on its side: logo above, character and name below it in the left column. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.front.tiles { grid-template-columns: minmax(250px, 34%) 1fr; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'logo links' 'hero tiles'; }
+  .join.tiles .stage.hero { grid-row: 2; grid-column: 1; margin: 0 0 0 -4%; --anchor: 0.42; }
+  .join.tiles .me-card { grid-row: 2; grid-column: 1; margin: 0; padding: 6px 12px 6px 10px; max-width: 58%; }
+  .join.tiles button.name-btn { font-size: 20px !important; }
+  .join.tiles button.color-btn.costume { font-size: 14px; gap: 5px; }
+  .join.tiles button.color-btn.costume .px.chev { --px: 1.5px; }
+  .join.tiles .me-card .who { gap: 4px; }
+  .join.tiles .tiles { gap: 12px; }
+  .join.tiles .links { gap: 8px; }
+}
+/* Portrait: logo, then the character with your name beside it, then the tiles and links with gaps between every row. */
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.front.tiles { grid-template-columns: 1fr; grid-template-rows: auto auto minmax(0, 1fr) auto auto; grid-template-areas: 'logo' 'tag' 'hero' 'tiles' 'links'; gap: 14px; }
+  .join.tiles .stage.hero { margin: 0 44% 0 -16px; --anchor: 0.5; }
+  .join.tiles .me-card { grid-area: hero; justify-self: end; align-self: center; margin: 0; padding: 8px 14px 8px 12px; max-width: 54%; }
+  .join.tiles button.name-btn { font-size: 24px !important; }
+  .join.tiles button.color-btn.costume { font-size: 15px; gap: 6px; }
+  .join.tiles .me-card .who { gap: 6px; }
+  .join.tiles .tiles { gap: 16px; }
+  .join.tiles .links { margin: 0; gap: 10px; }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  .join.front.tiles { gap: 10px; }
+  .join.tiles .tiles { gap: 12px; }
+  .join.tiles button.name-btn { font-size: 20px !important; }
+}
+/* The Locker can reach the top of a phone screen: the volume button steps aside so it never covers Done. */
+body:has(.color-panel:not([hidden])) .vol-widget { display: none !important; }
+
+/* ---- Tiles menu, round 7 (yusef 2026-12-13: "Add an explicit Skin field that's set as whatever and an option to
+   select"): the costume reads as a field, a small SKIN caption, the skin's name and a red chevron in a dark box. */
+.join.tiles button.color-btn.costume { gap: 10px; padding: 6px 10px 6px 12px; border-radius: 3px; text-transform: none; letter-spacing: 0;
+  background: rgba(0,0,0,0.45); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.16); color: #fff; font-size: 20px; }
+.join.tiles button.color-btn.costume:hover { background: rgba(255,255,255,0.08); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.4); }
+.join.tiles button.color-btn.costume .cap { font-size: 0.7em; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255,255,255,0.55); }
+.join.tiles button.color-btn.costume .val { min-width: 4.5em; text-align: left; }
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.tiles button.color-btn.costume { gap: 6px; padding: 3px 7px 3px 8px; font-size: 15px; }
+  .join.tiles button.color-btn.costume .val { min-width: 0; }
+}
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.tiles button.color-btn.costume { gap: 7px; padding: 4px 8px 4px 9px; font-size: 17px; }
+  .join.tiles button.color-btn.costume .val { min-width: 0; }
+}
+
+/* ---- Tiles menu, round 8 (yusef 2026-12-13: "Give more breathing room to the name and skin box... text is way too
+   close to border"; UI review pass). One spacing scale (4/8/12/16/24): roomier plate with extra room on the slanted
+   sides, a clear gap between name and Skin, a roomier Skin field, 44 px touch targets, the plate drawn on every phone. */
+.join.tiles .me-card { background: rgba(10,10,12,0.86); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.12), 0 6px 0 rgba(0,0,0,0.45); transform: skewX(-8deg); }
+.join.tiles .me-card > * { transform: skewX(8deg); }
+.join.tiles button.color-btn.costume .cap { font-size: 0.75em; color: rgba(255,255,255,0.65); margin-right: 2px; }
+.join.tiles button.color-btn.costume .px.chev { margin-left: auto; padding-left: 4px; box-sizing: content-box; }
+body.touchscreen .join.tiles button.name-btn { min-height: 40px; padding: 4px 0 6px; }
+body.touchscreen .join.tiles button.color-btn.costume { min-height: 44px; }
+@media (orientation: landscape) and (min-width: 701px) {
+  .join.tiles .me-card { padding: 16px 28px 18px 26px; }
+  .join.tiles .me-card .who { gap: 12px; align-items: stretch; }
+  .join.tiles button.name-btn { align-self: flex-start; }
+  .join.tiles button.color-btn.costume { padding: 10px 14px 10px 16px; gap: 12px; }
+}
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.tiles .me-card { padding: 12px 20px 14px 20px; max-width: 58%; }
+  .join.tiles .me-card .who { gap: 10px; align-items: stretch; }
+  .join.tiles button.name-btn { align-self: flex-start; }
+  .join.tiles button.color-btn.costume { padding: 0 12px 0 14px; gap: 10px; min-height: 40px; }
+  .join.tiles .t-join input.code { padding: 0 10px; letter-spacing: 0.04em; max-width: none; }
+  body.touchscreen .join.tiles .t-join input.code, body.touchscreen .join.tiles .t-join button[data-id='joincode'] { height: 44px; }
+  .join.tiles .links > * { min-height: 44px; padding: 0 14px; }
+  .join.tiles .tiles { gap: 16px; }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  body.touchscreen .join.tiles button.name-btn { font-size: 24px !important; }
+  .join.tiles button.color-btn.costume { font-size: 15px; }
+  .join.tiles .tiles { gap: 12px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.tiles .me-card { padding: 10px 16px 12px 16px; }
+  .join.tiles .me-card .who { gap: 8px; align-items: stretch; }
+  .join.tiles button.name-btn { align-self: flex-start; }
+  .join.tiles .me-card .px.edit { display: block; --px: 1.5px; }
+  .join.tiles button.color-btn.costume { padding: 0 10px 0 12px; gap: 8px; }
+  body.touchscreen .join.tiles button.color-btn.costume { min-height: 40px; }
+  body.touchscreen .join.tiles button.name-btn { min-height: 32px; padding: 2px 0 4px; }
+}
+@media (max-height: 520px) and (orientation: landscape) and (max-width: 700px) {
+  .join.tiles .me-card { max-width: 64%; padding: 8px 12px 10px 12px; }
+  .join.tiles .stage.hero { --anchor: 0.3; }
+  .join.tiles button.name-btn { font-size: 18px !important; }
+}

@@ -242,13 +242,14 @@ const HIGHWAY: MapDef = {
  * into each round (the 3 s countdown and 20 s of play). The wreck skids to a stop on the pad and
  * stays there as round cover for the rest of the round. Landing on you kills you; the pad flashes
  * red for HELI.warn ticks before (render/maps/highrise.ts). What it kills on the way in is
- * HELI.danger times the wreck (1.3x, yusef 2026-12-03; 50% bigger again = 1.95x, 8.2 m, yusef 2026-12-12), inside the 7.6 m pad. A keyed mover that plays once a round
+ * the whole helipad, HELI.pad round its middle (yusef 2026-12-13: "Heli crash should take the entire heli pad"; was
+ * 1.3x then 1.95x the wreck's box), the red ring drawn on its rim. A keyed mover that plays once a round
  * (MoverDef.once): off the map until the crash, then a short skid, then at rest (plain cover).
  */
-export const HELI = { crash: 180 + 20 * 60, fall: 6 * 60, skid: 24, warn: 3 * 60, size: 4.2, danger: 1.95, from: { x: -1.2, z: 0 }, period: 6 * 60 * 60 * 60 };
+export const HELI = { crash: 180 + 20 * 60, fall: 6 * 60, skid: 24, warn: 3 * 60, size: 4.2, pad: 7.6, from: { x: -1.2, z: 0 }, period: 6 * 60 * 60 * 60 };
 const HELI_OFF = { x: 0, z: -80 }; // out past the far side, off the roof: where its box waits
 export const HELI_WRECK: MoverDef = {
-  kind: 'heli', len: HELI.size, wid: HELI.size, h: 2.4, closed: false, path: [], variant: 0, bump: 1.3, once: true, danger: HELI.danger,
+  kind: 'heli', len: HELI.size, wid: HELI.size, h: 2.4, closed: false, path: [], variant: 0, bump: 1.3, once: true, zone: { x: 0, z: 0, r: HELI.pad },
   period: HELI.period, offset: 0,
   // Heard: the stricken rotor as it starts spiralling in (HELI.fall before), then the crash.
   sounds: [{ t: HELI.crash - HELI.fall, what: 'heliFall' }, { t: HELI.crash, what: 'heliCrash' }],
@@ -267,12 +268,14 @@ export const HELI_WRECK: MoverDef = {
  * 180 degrees from its partner so both sides get the same cover, land on the helipad outside the
  * wreck `at` ticks after it hits and stay as round cover (1.6 m tall: blocks you and shots). They
  * never shove or kill (the red ring is the whole kill zone), and they keep clear of the power-up
- * pads and spots and the respawns. Variant 0: a torn-off fuselage panel; 1: the engine and gearbox.
+ * pads and spots and the respawns. Variant 0/2: a torn-off fuselage panel / the tail; 1/3: the engine.
+ * They break off the moment it hits and fall out of it onto the pad (yusef 2026-12-13: "Barriers should
+ * fall out of the heli as soon as it hits the ground... even if engulfed in the flame"), landing 0.3-0.5 s later.
  */
 export const HELI_RUBBLE = [
-  { x: 3.8, z: 4.2, len: 2.4, wid: 0.8, at: 10, variant: 0 },
-  { x: -4.7, z: 1.9, len: 1.2, wid: 1.4, at: 16, variant: 1 },
-].flatMap((p) => [p, { ...p, ...rot(p), at: p.at + 3 }]);
+  { x: 3.8, z: 4.2, len: 2.4, wid: 0.8, at: 20, variant: 0 },
+  { x: -4.7, z: 1.9, len: 1.2, wid: 1.4, at: 26, variant: 1 },
+].flatMap((p) => [p, { ...p, ...rot(p), at: p.at + 4, variant: p.variant + 2 }]);
 const HELI_RUBBLE_MOVERS: MoverDef[] = HELI_RUBBLE.map((p, i) => {
   const t = HELI.crash + p.at, off = { x: 80 + i * 4, z: -80 }; // waits off the roof like the wreck
   return {
@@ -298,9 +301,9 @@ const HIGHRISE: MapDef = {
   movers: [HELI_WRECK, ...HELI_RUBBLE_MOVERS],
   duel: duelAt(16.8),
   corners: [{ x: -18.5, z: -11.5 }, { x: 18.5, z: 11.5 }, { x: -8.5, z: 10.5 }, { x: 8.5, z: -10.5 }], // hidden from each other at the start (2026-12-01)
-  respawns: symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -1, z: 8.2 }, { x: -6.4, z: -1.8 }, { x: -12.8, z: 10.6 }]),
+  respawns: symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -2.4, z: 8.8 }, { x: -8.8, z: -3.2 }, { x: -12.8, z: 10.6 }]), // none on the helipad (the crash kills all of it)
   powerSpots: symPts([{ x: 0, z: 4.6 }, { x: -12.2, z: -1.4 }, { x: -9, z: 9.8 }]), // (0, 0) is under the wreck
-  powerPads: symPts([{ x: 0, z: -6.5 }]), // the two power-up pads, far apart: one player can't run both, and no cover between them and the camera (yusef 2026-12-05)
+  powerPads: symPts([{ x: 8.4, z: -4.6 }]), // off the helipad (2026-12-13; were at its rim, 0 +-6.5) // the two power-up pads, far apart: one player can't run both, and no cover between them and the camera (yusef 2026-12-05)
   practice: { x: -14, z: 0 },
 };
 

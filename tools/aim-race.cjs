@@ -18,6 +18,9 @@
  * thumb (a slow 10 Hz wobble) by up to that much around where it means to be (the mouse by MOUSE_JITTER of that, 0.5).
  */
 const { chromium } = require('playwright');
+
+/** The front screen's name: the plate's name button opens a dialog (the invite and room screens still have input.name). */
+const setMenuName = async (p, name) => { await p.click('.name-btn'); await p.fill('.name-field', name); await p.click('.name-dialog [data-ok]'); };
 const BASE = process.env.URL || 'http://localhost:5179/';
 const OPTS = { mousePxS: +(process.env.MOUSE_PX_S || 2500), thumbPxS: +(process.env.THUMB_PX_S || 700), reach: +(process.env.REACH || 170), k: +(process.env.K || 12), jitter: +(process.env.JITTER || 0), mouseJitter: +(process.env.MOUSE_JITTER || 0.5) };
 const TOGGLES = JSON.parse(process.env.TOGGLES || '{}');
@@ -174,7 +177,7 @@ function raceLib(opts) {
   });
   const a = await desk.newPage(), b = await phoneCtx.newPage();
   await a.goto(BASE + '?relay=ws://localhost:7777&debug');
-  await a.fill('input.name', 'Desk');
+  await setMenuName(a, 'Desk');
   await a.click('button[data-id=create]');
   await a.waitForFunction(() => location.hash.length > 2, null, { timeout: 15000 });
   const roomId = await a.evaluate(() => location.hash.slice(1));

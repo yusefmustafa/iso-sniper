@@ -849,12 +849,20 @@ function bumpPlayers(state: GameState, cfg: Config) {
     if (m.keys && !moverMoving(m, state.tick, cfg.tickRate)) continue; // a pool ball at rest is just cover
     const at = moverAt(m, state.tick);
     const b = m.ghost ? at : state.arena.boxes[base + i]; // a ghost's box waits off the map (MoverDef.ghost)
+    const zn = m.zone;
+    if (zn && (at.x - zn.x) * (at.x - zn.x) + (at.z - zn.z) * (at.z - zn.z) > zn.r * zn.r) continue; // not down in its zone yet
     for (const p of state.players) {
       if (p.hp <= 0 || (p.knockTicks > 0 && m.harmless)) continue;
-      const r = hitRadius(p, cfg) + 0.12, hw = (b.w / 2) * (m.danger ?? 1), hd = (b.d / 2) * (m.danger ?? 1);
-      const cx = Math.max(b.x - hw, Math.min(p.x, b.x + hw));
-      const cz = Math.max(b.z - hd, Math.min(p.z, b.z + hd));
-      if ((p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz) > r * r) continue;
+      const r = hitRadius(p, cfg) + 0.12;
+      if (zn) {
+        const rz = zn.r + r;
+        if ((p.x - zn.x) * (p.x - zn.x) + (p.z - zn.z) * (p.z - zn.z) > rz * rz) continue;
+      } else {
+        const hw = (b.w / 2) * (m.danger ?? 1), hd = (b.d / 2) * (m.danger ?? 1);
+        const cx = Math.max(b.x - hw, Math.min(p.x, b.x + hw));
+        const cz = Math.max(b.z - hd, Math.min(p.z, b.z + hd));
+        if ((p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz) > r * r) continue;
+      }
       // Out to the side of the vehicle the player is on (across its heading), and a little forward.
       const side = (p.x - b.x) * -at.hz + (p.z - b.z) * at.hx >= 0 ? 1 : -1;
       const ox = -at.hz * side + at.hx * 0.35, oz = at.hx * side + at.hz * 0.35;

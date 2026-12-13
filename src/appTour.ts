@@ -88,7 +88,7 @@ const WALK: Step[] = [
   ['controls kbm', 'Mouse & keyboard', 3], ['controls pad', 'Controller', 3], ['controls touch', 'Touch', 3], // (touch last: the tab also picks the scheme shown)
   ['close controls', '.sheet-close', 2],
   ['join with code', 'Join with code', 2],
-  ['join code', 'type:input[placeholder="ABCD EFGH"]=QZXW7K2P', 1],
+  ['join code', 'type:input[placeholder="1234 5678"]=40271936', 1],
   ['join', 'Join', 7],
   ['back', 'Back', 3],
   ['tutorial', 'Tutorial', 14],

@@ -28,8 +28,6 @@ import { decodeCommand } from './net/codec';
 import { hashState } from './net/snapshot';
 import { connectMesh } from './net/webrtc';
 import { getTurnServers } from './net/turn';
-import { PhotoShare } from './net/photos';
-import { loadPhoto, photosAllowed, savePhoto } from './profile';
 import { placement, Sfx, type AudioView } from './render/audio';
 import { setIntroAudio } from './render/introAudio';
 import { Vector3 } from 'three';
@@ -197,7 +195,7 @@ const saveName = (n: string) => {
   if (BOT) return;
   try {
     const stored = localStorage.getItem(NAME_KEY) ?? '';
-    if (stored !== myName) track('name_set', { first: !stored, has_photo: !!myPhoto });
+    if (stored !== myName) track('name_set', { first: !stored });
     localStorage.setItem(NAME_KEY, myName);
   } catch { /* not saved */ }
 };
@@ -210,11 +208,9 @@ let myRules: MatchRules = BOT
   ? hostRules({ ...DEFAULT_RULES, mode: params.get('mode'), minutes: Number(params.get('minutes')) || DEFAULT_RULES.minutes, map: params.get('map') ?? undefined, teams: Number(params.get('teams')) || undefined, wins: Number(params.get('wins')) || undefined })
   : (() => { try { return hostRules({ ...(JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') ?? DEFAULT_RULES), teams: 0 }); } catch { return { ...DEFAULT_RULES }; } })();
 const saveRules = (r: MatchRules) => { myRules = hostRules(r); if (BOT) return; try { localStorage.setItem(RULES_KEY, JSON.stringify(myRules)); } catch { /* not saved */ } };
-// The bot tab shares the player's storage too: it plays without a photo.
-let myPhoto = BOT || !photosAllowed() ? null : loadPhoto();
-let photos: PhotoShare | null = null; // other players' photos while online
-let slotPhotos: (string | null)[] = []; // per player slot in the current match
-let lobby: LobbyView = { kind: 'menu', name: myName, color: myColor, skin: mySkin, photo: myPhoto, on: onLobby };
+// Profile photos were removed (yusef 2026-12-13: "Profile picture is not needed anymore"): drop any saved one.
+if (!BOT) try { localStorage.removeItem('snipefight:photo'); } catch { /* nothing saved */ }
+let lobby: LobbyView = { kind: 'menu', name: myName, color: myColor, skin: mySkin, on: onLobby };
 let room: MatchLobby | null = null;
 let roomId: string | null = null;
 let roomMessage: string | undefined; // shown in the room, e.g. "Ann left"
@@ -278,7 +274,6 @@ if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { 
     brains = new Map();
     sandboxChanged();
     prev = state.players.map((p) => ({ x: p.x, z: p.z }));
-    slotPhotos = [myPhoto];
     mode = 'practice';
     setPlaying(true);
     hud.hideJoin();
@@ -306,7 +301,6 @@ if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { 
     devSelfBot = true;
     sandboxChanged();
     prev = state.players.map((p) => ({ x: p.x, z: p.z }));
-    slotPhotos = [myPhoto];
     mode = 'practice';
     setPlaying(true);
     hud.hideJoin();
@@ -340,7 +334,7 @@ const offsets = Array.from({ length: MAX_PLAYERS }, () => ({ x: 0, z: 0 }));
 
 // ---------------------------------------------------------------- lobby
 
-// A code in the link in any case or with dashes (as people read it out: ABCD-EFGH) is the same room.
+// A code in the link with spaces or dashes (as people read it out: 1234-5678), or an older letter code in any case, is the same room.
 const roomFromHash = () => { const h = location.hash.slice(1); return parseCode(h) ?? (/^[a-z0-9]{4,32}$/.test(h) ? h : null); };
 const HOST_WAIT_MS = 20000;
 /** The room this tab created (kept for a reload), or null; storage can be blocked (privacy settings), so never throw. */
@@ -358,7 +352,7 @@ function createRoom() {
   track('room_created', { mode: myRules.mode, map: myRules.map ?? 'random', teams: myRules.teams ?? 0, minutes: myRules.minutes });
 }
 
-const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, color: myColor, skin: mySkin, photo: myPhoto, message, on: onLobby });
+const menu = (message?: string): LobbyView => ({ kind: 'menu', name: myName, color: myColor, skin: mySkin, message, on: onLobby });
 
 function onLobby(id: string, value?: string) {
   if (id === 'name') {
@@ -411,7 +405,7 @@ function onLobby(id: string, value?: string) {
   } else if (id === 'settings') {
     settingsUi.show();
   } else if (id === 'stats' && CAREER_STATS) {
-    careerScreen?.show(() => ({ name: myName || 'Player', color: PALETTE[myColor]?.hex ?? PALETTE[0].hex, photo: myPhoto }));
+    careerScreen?.show(() => ({ name: myName || 'Player', color: PALETTE[myColor]?.hex ?? PALETTE[0].hex }));
   } else if (id === 'practice') {
     if (value !== undefined && !nameError(value)) saveName(value);
     if (!BOT && !tutorialSeen()) startTutorial(); // the first time: the tutorial, then the Firing Range goes on
@@ -436,14 +430,6 @@ function onLobby(id: string, value?: string) {
     track('skin_picked', { skin: mySkin });
     if (room) room.setSkin(mySkin);
     else if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, skin: mySkin };
-  } else if (id === 'photo' || id === 'removephoto') {
-    myPhoto = id === 'photo' ? value ?? null : null;
-    savePhoto(myPhoto);
-    photos?.set(myPhoto);
-    if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, photo: myPhoto, message: undefined };
-  } else if (id === 'photoerror') {
-    if (lobby.kind === 'menu' || lobby.kind === 'invite') lobby = { ...lobby, name: myName, message: value };
-    else if (room) { roomMessage = value; lobby = roomView(room.state); }
   } else if (id === 'addbot' && room) {
     // The host's browser plays the bot; it needs no window or connection of its own.
     room.addBot(quickBots ? quickLevel : settings.botLevel); // Play vs bots seats its own pick
@@ -490,8 +476,7 @@ function roomView(s: LobbyState): LobbyView {
   const copied = lobby.kind === 'room' ? lobby.copied : false;
   return {
     kind: 'room', link: roomId ? shareLinkFor(roomId) : null, code: roomId, local: s.local, slots: s.slots, hostFound: s.hostFound,
-    isHost: !!room?.isHost, canStart: !!room?.canStart, nameTaken: s.nameTaken, name: myName, copied, message: roomMessage, on: onLobby,
-    photos: s.slots.map((x) => (x && !x.bot ? photos?.get(x.peer) ?? null : null)), rules: s.rules,
+    isHost: !!room?.isHost, canStart: !!room?.canStart, nameTaken: s.nameTaken, name: myName, copied, message: roomMessage, on: onLobby, rules: s.rules,
   };
 }
 
@@ -526,10 +511,6 @@ function goOnline(r: string, isCreator: boolean, message?: string) {
     }
   }, RELAYS, FORCE_RELAY);
   mesh = m;
-  photos = new PhotoShare(m, myPhoto, () => {
-    if (mode === 'lobby' && room && lobby.kind === 'room') lobby = roomView(room.state);
-    if (mode === 'online' && setup) slotPhotos = photosFor(setup);
-  });
   m.onPeerLeave((id) => peerLeft(id));
   // 'bye' arrives at once when someone leaves or closes the tab; the transport can take a while to notice a dead tab.
   m.onMessage((from, msg) => {
@@ -646,7 +627,7 @@ function leaveOnline() {
   quickBots = 0;
   alone = null;
   room?.close(); room = null;
-  photos?.close(); photos = null;
+
   if (mesh) for (const p of mesh.peers()) mesh.sendReliable(p, { t: 'bye' });
   session?.stop();
   mesh?.close(); mesh = null;
@@ -998,8 +979,6 @@ function endOnline(message?: string) {
 
 // ---------------------------------------------------------------- matches
 
-/** Each seat's photo: a person's own, none for a bot. */
-const photosFor = (s: MatchSetup) => s.slots.map((x) => (x.bot ? null : photos?.get(x.owner) ?? null));
 
 /** `resume`: rejoining a running match from the host's state (see acceptRejoin). */
 function startOnline(s: MatchSetup, resume?: { state: GameState; takeovers: Takeover[] }) {
@@ -1033,7 +1012,6 @@ function startOnline(s: MatchSetup, resume?: { state: GameState; takeovers: Take
   desyncReported = false;
   matchLive = false;
   labels = names.map((n, i) => (seatBot[i] && !s.slots[i].bot ? `${n} (bot)` : n));
-  slotPhotos = photosFor(s);
   prev = state.players.map((p) => ({ x: p.x, z: p.z }));
   offsets.forEach((o) => { o.x = 0; o.z = 0; });
   mode = 'online';
@@ -1107,7 +1085,6 @@ function startPractice(tutorialMap = false) {
   brains = new Map();
   sandboxChanged();
   prev = state.players.map((p) => ({ x: p.x, z: p.z }));
-  slotPhotos = [myPhoto];
   mode = 'practice';
   setPlaying(true);
   hud.hideJoin();
@@ -1198,7 +1175,6 @@ function startPoolPractice() {
   brains = new Map([[1, new BotBrain(sb.botLevel)]]);
   sandboxChanged();
   prev = state.players.map((p) => ({ x: p.x, z: p.z }));
-  slotPhotos = [myPhoto];
   mode = 'practice';
   setPlaying(true);
   hud.hideJoin();
@@ -1215,7 +1191,6 @@ function startEightPractice() {
   brains = new Map([[1, new BotBrain(sb.botLevel)]]);
   sandboxChanged();
   prev = state.players.map((p) => ({ x: p.x, z: p.z }));
-  slotPhotos = [myPhoto];
   mode = 'practice';
   setPlaying(true);
   hud.hideJoin();
@@ -1530,7 +1505,7 @@ function startPostMatch(rec: MatchRecording) {
   const bots = setup.slots.map((x) => !!x.bot);
   const summary = summarizeMatch(state, me, names, bots, rec.kills);
   const career = CAREER_STATS ? recordMatch(summary) : null; // career stats are dev only for now
-  postMatch.start({ rec, me, names: [...names], light: TOUCH, summary, career, who: { name: names[me] ?? myName, color: PLAYER_COLORS[me], photo: myPhoto } });
+  postMatch.start({ rec, me, names: [...names], light: TOUCH, summary, career, who: { name: names[me] ?? myName, color: PLAYER_COLORS[me] } });
 }
 
 /** Watch for players the host replaced with a bot, and for being replaced ourselves. */
@@ -1960,7 +1935,7 @@ function frameBody(now: number) {
   else if (!final && postMatchFor) { postMatchFor = null; postMatch.reset(); }
   hud.resultsExtra = final ? postMatch : null;
   hud.setResults(over ? {
-    names, photos: slotPhotos, state, on: onResults, me: mode === 'online' && session ? session.local : 0,
+    names, state, on: onResults, me: mode === 'online' && session ? session.local : 0,
     rematch: input.active === touch ? '' : mode === 'online' ? 'Or anyone presses Enter or Start.' : 'Or press Enter or Start.',
   } : null);
   const paused = mode !== 'lobby' && menuOpen && !kbm.locked && !settingsUi.open;
@@ -2137,7 +2112,7 @@ startHiddenTicker();
 analytics.init({ bot: BOT, touch: TOUCH, input: scheme });
 
 // Opening a match link asks for a name first, then joins.
-const showInvite = () => { lobby = { kind: 'invite', name: myName, color: myColor, skin: mySkin, photo: myPhoto, on: onLobby }; };
+const showInvite = () => { lobby = { kind: 'invite', name: myName, color: myColor, skin: mySkin, on: onLobby }; };
 if (roomFromHash() && BOT_HOST) goOnline(roomFromHash()!, true);
 else if (roomFromHash()) {
   // The creator reloading their own tab goes straight back to waiting.
