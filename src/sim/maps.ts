@@ -261,6 +261,27 @@ export const HELI_WRECK: MoverDef = {
   ],
 };
 
+/**
+ * Rubble thrown clear by the crash (yusef 2026-12-13: "make the helicopter rubble also scatter to
+ * introduce more barriers... on the heli pad specifically"): two pairs of big pieces, each turned
+ * 180 degrees from its partner so both sides get the same cover, land on the helipad outside the
+ * wreck `at` ticks after it hits and stay as round cover (1.6 m tall: blocks you and shots). They
+ * never shove or kill (the red ring is the whole kill zone), and they keep clear of the power-up
+ * pads and spots and the respawns. Variant 0: a torn-off fuselage panel; 1: the engine and gearbox.
+ */
+export const HELI_RUBBLE = [
+  { x: 3.8, z: 4.2, len: 2.4, wid: 0.8, at: 10, variant: 0 },
+  { x: -4.7, z: 1.9, len: 1.2, wid: 1.4, at: 16, variant: 1 },
+].flatMap((p) => [p, { ...p, ...rot(p), at: p.at + 3 }]);
+const HELI_RUBBLE_MOVERS: MoverDef[] = HELI_RUBBLE.map((p, i) => {
+  const t = HELI.crash + p.at, off = { x: 80 + i * 4, z: -80 }; // waits off the roof like the wreck
+  return {
+    kind: 'heliBit', len: p.len, wid: p.wid, h: 1.6, closed: false, path: [], variant: p.variant, bump: 0, harmless: true, once: true,
+    period: HELI.period, offset: 0,
+    keys: [{ t: 0, ...off }, { t: t - 1, ...off }, { t, x: p.x, z: p.z }, { t: HELI.period - 1, x: p.x, z: p.z }],
+  };
+});
+
 const HIGHRISE: MapDef = {
   id: 'highrise', name: 'Highrise', width: 40, depth: 26,
   boxes: sym([
@@ -274,7 +295,7 @@ const HIGHRISE: MapDef = {
     { x: -9.2, z: 0.8, w: 0.9, d: 3.2, h: 1.7, kind: 'ductv' },
     { x: -5.8, z: 10.6, w: 2.4, d: 1.4, h: 1.8, kind: 'ac' },
   ]),
-  movers: [HELI_WRECK],
+  movers: [HELI_WRECK, ...HELI_RUBBLE_MOVERS],
   duel: duelAt(16.8),
   corners: [{ x: -18.5, z: -11.5 }, { x: 18.5, z: 11.5 }, { x: -8.5, z: 10.5 }, { x: 8.5, z: -10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -1, z: 8.2 }, { x: -6.4, z: -1.8 }, { x: -12.8, z: 10.6 }]),

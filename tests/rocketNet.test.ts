@@ -19,7 +19,7 @@ beforeAll(() => { for (const k of MATCH_SPAWN_KINDS) SPAWN_WEIGHTS[k] = k === 'r
 afterAll(() => { for (const k of MATCH_SPAWN_KINDS) delete SPAWN_WEIGHTS[k]; Object.assign(SPAWN_WEIGHTS, saved); vi.restoreAllMocks(); });
 
 function play(n: number, rules: MatchRules, frames: number, map = 'range') {
-  const cfg = { ...config, pickupFirstDelay: 1, pickupInterval: 2.5, padMax: 2 };
+  const cfg = { ...config, pickupFirstDelay: 1, pickupInterval: 2.5, padMax: 2, padRestock: 2.5 };
   const net = loopbackMesh(n, { latencyMs: 45, jitterMs: 15, loss: 0.04, random: lcg(n * 31 + (rules.teams ? 7 : 0)) });
   const clock = () => net.now;
   const sessions = net.meshes.map((m, i) => new RollbackSession(createGame({ seed: 11 + n, players: n, rules: { ...rules, map } }), { self: m.selfId, host: net.ids[0], owners: net.ids, local: i }, m, cfg, { clock }));

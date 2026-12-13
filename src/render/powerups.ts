@@ -478,17 +478,20 @@ export class PowerupFx {
       const warn = Math.max(1, Math.round(config.padWarnTime * config.tickRate));
       // The next pad is known for its whole wait (state.padNext, state.padWait); the countdown looks
       // only show its last padWarnTime, the grey circle (default) fills over all of it.
-      const nextUp = state.padNext === i && playing;
-      const counting = nextUp && state.pickupClock <= warn;
-      const wait = Math.max(1, state.padWait || warn);
-      const whole = nextUp ? Math.min(1, Math.max(0, 1 - state.pickupClock / wait)) : 0;
+      // With own timers (Config.padTimers 1) every empty pad runs its own meter (state.padClocks).
+      const own = config.padTimers >= 0.5 && state.padClocks?.length === pads!.length;
+      const clock = own ? state.padClocks![i] : state.pickupClock;
+      const nextUp = (own ? clock > 0 : state.padNext === i) && playing;
+      const counting = nextUp && clock <= warn;
+      const wait = Math.max(1, (own ? state.padWaits?.[i] : state.padWait) || warn);
+      const whole = nextUp ? Math.min(1, Math.max(0, 1 - clock / wait)) : 0;
       const held = state.pickups.some((k) => (k.x - at.x) ** 2 + (k.z - at.z) ** 2 < 0.36);
-      const t = counting ? Math.min(1, Math.max(0, 1 - state.pickupClock / warn)) : 0;
+      const t = counting ? Math.min(1, Math.max(0, 1 - clock / warn)) : 0;
       // The arc fills clockwise over the countdown; each second the pad gives a beat.
       const n = Math.round(t * ARC_SEGS);
       v.arc.visible = v.arcBack.visible = counting;
       v.arc.geometry.setDrawRange(0, n * 6); // RingGeometry: 6 indices a segment, in order round the ring
-      const sec = (state.pickupClock / config.tickRate) % 1;
+      const sec = (clock / config.tickRate) % 1;
       const beat = counting ? Math.max(0, 1 - (1 - sec) * 4) : 0; // a pulse as each second turns over
       (v.fill.material as THREE.MeshBasicMaterial).opacity = counting ? 0.06 + 0.22 * t * t + beat * 0.18 : 0;
       (v.rim.material as THREE.MeshBasicMaterial).color.setHex(counting ? PAD_LIT : 0xffffff);
@@ -501,7 +504,7 @@ export class PowerupFx {
       if (!scope) v.arc.visible = v.arcBack.visible = false;
       v.plate.visible = !scope;
       if (!scope) {
-        const secsLeft = Math.ceil(state.pickupClock / config.tickRate);
+        const secsLeft = Math.ceil(clock / config.tickRate);
         const key = look === 'clock' ? `${look}|${nextUp ? Math.round(whole * 240) : -1}|${+held}` : `${look}|${counting ? Math.round(t * 120) : -1}|${Math.round(beat * 10)}|${+held}|${counting ? 0 : Math.round(this.time * 8)}`;
         if (key !== v.drawn) {
           v.drawn = key;

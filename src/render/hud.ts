@@ -19,7 +19,7 @@ const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path
 import { GUNS, LAUNCH_SKINS, SKINS, skinName } from '../skins';
 import { photoFromFile, photosAllowed } from '../profile';
 import { isDesktopApp } from '../native';
-import { logoSvg } from './logo';
+import { logoSvg, LOGO_PATHS } from './logo';
 import { playLogoIntro } from './logoIntro';
 import { sideOf, sides, sideTotal, TEAM_COLOR, TEAM_NAMES, TEAM_PICKS, teamsOn } from '../sim/teams';
 
@@ -212,6 +212,31 @@ const avatar = (photo: string | null, name: string, cls = '', attrs = '') => pho
   ? `<span class="avatar ${cls}" ${attrs}><img src="${escapeHtml(photo)}" alt="" draggable="false" /></span>`
   : `<span class="avatar empty ${cls}" ${attrs}>${escapeHtml([...name.trim()][0]?.toUpperCase() ?? '?')}</span>`;
 
+/**
+ * Small pixel icons for the front screen's tiles and links (menu redesign "Tiles", yusef 2026-12-13), drawn square to
+ * sit with Jersey 10. Each is a bitmap: '#' = a filled pixel.
+ */
+const PX_ICONS: Record<string, string[]> = {
+  gear: ['....###....', '.#..###..#.', '..#######..', '..##...##..', '####...####', '####...####', '####...####', '..##...##..', '..#######..', '.#..###..#.', '....###....'],
+  pad: ['.###########.', '##.######.###', '#...####.#.##', '##.######.###', '#############', '####.....####', '.##.......##.'],
+  help: ['.#####.', '##...##', '.....##', '....##.', '...##..', '...##..', '.......', '...##..'],
+  bot: ['....#....', '....#....', '#########', '#.......#', '#.##.##.#', '#.......#', '#..###..#', '#########'],
+  hash: ['..#..#..', '..#..#..', '########', '..#..#..', '..#..#..', '########', '..#..#..', '..#..#..'],
+  link: ['.####...', '##..##..', '##..##..', '.##.....', '.....##.', '..##..##', '..##..##', '...####.'],
+  edit: ['.....##', '....###', '...###.', '..###..', '.###...', '##.....', '###....'],
+  stats: ['......##', '......##', '...##.##', '...##.##', '##.##.##', '##.##.##', '##.##.##', '##.##.##'],
+  quit: ['#####...', '#.......', '#....#..', '#.######', '#....#..', '#.......', '#####...'],
+};
+const pxIcon = (name: string, cls = 'px') => {
+  const g = PX_ICONS[name];
+  let rects = '';
+  g.forEach((row, y) => [...row].forEach((c, x) => { if (c === '#') rects += `<rect x="${x}" y="${y}" width="1.02" height="1.02"/>`; }));
+  return `<svg class="${cls}" viewBox="0 0 ${g[0].length} ${g.length}" style="--w:${g[0].length};--h:${g.length}" aria-hidden="true" shape-rendering="crispEdges">${rects}</svg>`;
+};
+
+/** The logo's red reticle on its own (the Firing Range tile's icon). */
+const reticleIcon = () => `<svg class="ret-ic" viewBox="164 6 72 72" aria-hidden="true"><path d="${LOGO_PATHS().at(-1)}"/></svg>`;
+
 /** DOM overlay: score, banners, join screen, names and HP pips over heads. */
 export class Hud {
   private root: HTMLElement;
@@ -372,13 +397,29 @@ export class Hud {
     const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button>${CAREER_STATS ? '<button data-id="stats" class="linkish">Stats</button>' : ''}${isDesktopApp() ? '<button data-id="quit" class="linkish">Quit</button>' : ''}<button data-id="settings" class="linkish gear" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button></div>`;
     let body = '';
     if (view.kind === 'menu') {
+      // The "Tiles" front screen (yusef picked mockup B, 2026-12-13): your character big on one side with your name, photo
+      // and look under it; big slanted tiles with map art for Create match (tall, red), Play vs bots and Firing Range,
+      // and a Join with code strip with its code box built in; Tutorial / Controls / Settings as small chips.
+      const photo = photosAllowed() ? `<div class="me">${avatar(view.photo, view.name || '?', 'big pick', `data-id="pickphoto" role="button" tabindex="0" title="${view.photo ? 'Change your photo' : 'Add a photo (optional)'}" aria-label="${view.photo ? 'Change your photo' : 'Add a photo (optional)'}"`)}
+        ${view.photo ? '<button class="unphoto" data-id="removephoto" title="Remove photo" aria-label="Remove photo">✕</button>' : ''}</div>` : '';
+      const chip = (id: string, icon: string, label: string) => `<button data-id="${id}" class="chip" title="${label}" aria-label="${label}">${icon}<span>${label}</span></button>`;
+      const tile = (id: string, cls: string, icon: string, label: string, sub = '', nav = '') =>
+        `<button data-id="${id}" class="t ${cls}" ${nav}><span class="t-art" aria-hidden="true"></span><span class="t-ic">${icon}</span><span class="t-lbl">${label}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
       body = `<p class="tag">Fast-paced arena sniping game.</p>
-        ${profileBox(view.name, 'create', view.color, view.skin, view.photo)}
-        <div class="acts"><div class="row1">${btn('create', 'Create match', true)}${btn('bots', 'Play vs bots', false)}</div><div class="row2">${btn('showcode', 'Join with code')}${btn('practice', 'Firing Range')}</div></div>
-        ${modeAllowed('pool') ? `<button data-id="poolpractice" class="linkish pool-practice">New: practice Pool Brawl vs a bot</button>` : ''}
-        ${modeAllowed('eight') ? `<button data-id="eightpractice" class="linkish pool-practice">New: practice 8-Ball vs a bot</button>` : ''}
-        <div class="link code-entry"${this.codeOpen ? '' : ' hidden'}><input class="code" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" />${btn('joincode', 'Join', true)}</div>
-        ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
+        <div class="stage hero" style="--c:${hex(PALETTE[view.color]?.hex ?? 0xffffff)}"></div>
+        <div class="me-card">${photo}<div class="who">
+          <label class="name-wrap" title="Change your name"><input id="name" class="name" maxlength="${NAME_MAX + 4}" autocomplete="nickname" spellcheck="false" placeholder="Type a name" aria-label="Your name" value="${escapeHtml(view.name)}" data-action="create" />${pxIcon('edit', 'px edit')}</label>
+          ${lookButton(view.color, view.skin)}<p class="name-error"></p></div></div>
+        <div class="tiles">
+          ${tile('create', 'primary t-create', pxIcon('link'), 'Create match', 'Send a link, play anyone', `data-nav-right="[data-id=bots]" data-nav-down="#join-code"`)}
+          ${tile('bots', 't-bots', pxIcon('bot'), 'Play vs bots', '', `data-nav-left="[data-id=create]" data-nav-down="[data-id=practice]"`)}
+          ${tile('practice', 't-range', reticleIcon(), 'Firing Range', '', `data-nav-left="[data-id=create]" data-nav-up="[data-id=bots]" data-nav-down="[data-id=joincode]"`)}
+          <div class="t t-join code-entry"><label class="t-lbl" for="join-code">${pxIcon('hash')}<span>Join with code</span></label>
+            <input id="join-code" class="code" data-nav-up="[data-id=create]" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD EFGH" aria-label="Join code" /><button data-id="joincode" class="primary" data-nav-up="[data-id=practice]">Join</button></div>
+        </div>
+        ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}
+        <div class="links">${chip('tutorial', pxIcon('help'), 'Tutorial')}${chip('controls', pxIcon('pad'), 'Controls')}${CAREER_STATS ? chip('stats', pxIcon('stats'), 'Stats') : ''}${chip('settings', pxIcon('gear'), 'Settings')}${isDesktopApp() ? chip('quit', pxIcon('quit'), 'Quit') : ''}
+          ${modeAllowed('pool') ? `<button data-id="poolpractice" class="chip dev">Pool Brawl vs bot</button>` : ''}${modeAllowed('eight') ? `<button data-id="eightpractice" class="chip dev">8-Ball vs bot</button>` : ''}</div>`;
     } else if (view.kind === 'invite') {
       body = `<p class="tag invite">You've been invited to a match.</p>${profileBox(view.name, 'join', view.color, view.skin, view.photo)}<div class="acts">${btn('join', 'Join match', true)}${btn('cancel', 'Back')}</div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${footer}`;
@@ -454,6 +495,8 @@ export class Hud {
     const logo = this.join.querySelector('h1');
     const intro = !logo && !logoIntroPlayed;
     this.join.classList.toggle('front', view.kind === 'menu' || view.kind === 'invite');
+    this.join.classList.toggle('tiles', view.kind === 'menu');
+    this.lobbyWrap.classList.toggle('tiles-menu', view.kind === 'menu');
     this.join.innerHTML = `<h1>${logo ? '' : logoHtml(intro)}</h1>${body}`;
     if (logo) this.join.querySelector('h1')!.replaceWith(logo);
     if (intro) startLogoIntro(this.join.querySelector<HTMLElement>('h1 .sf-logo-wrap'), this.lobbyWrap);
@@ -494,7 +537,10 @@ export class Hud {
         action.disabled = !!e;
         err.textContent = showError && e && input.value.trim() ? e : '';
       };
-      input.addEventListener('input', () => { check(true); view.on('name', input.value); });
+      // The Tiles front screen shows the name as big plain text: the box is as wide as the name, the pencil right after it.
+      const fit = () => { if (input.closest('.tiles-menu')) input.style.width = `${Math.max(5, [...input.value].length + 1)}ch`; };
+      fit();
+      input.addEventListener('input', () => { fit(); check(true); view.on('name', input.value); });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !action.disabled) action.click(); });
       check(false);
       if (!input.value) input.focus();
