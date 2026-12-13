@@ -31,6 +31,8 @@ export interface Settings {
   hipHitbox: 'same' | '0.40' | '0.35';
   /** Dev: hip shots fizzle out past this range. */
   hipRange: 'off' | '16' | '12' | '10';
+  /** Dev: hip spread never narrower than this many meters at the nearest enemy (2026-12-13). */
+  hipFloor: 'off' | '1.5' | '2' | '2.5';
   killHitstop: '4' | '8' | '12';
   killSound: 'punch' | 'old';
   /** What a body does when it dies (render only). */
@@ -188,7 +190,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', hipHitbox: 'same', hipRange: 'off', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPopLook: 'skull', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '10', hipHitbox: 'same', hipRange: 'off', hipFloor: 'off', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', killPopLook: 'skull', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'on', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -340,6 +342,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'hipRange', label: 'Hip range', dev: true,
     hint: 'Game rule (the host\'s pick applies online). Hip shots fizzle out past this distance (Aim shots fly the whole map). The crosshair greys out past it, like behind cover. Typical duel distance is about 12 m. Off (default) = no limit.',
     options: [{ value: 'off', label: 'Off' }, { value: '16', label: '16 m' }, { value: '12', label: '12 m' }, { value: '10', label: '10 m' }],
+  },
+  {
+    key: 'hipFloor', label: 'Hip close-up floor', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). The hip spread is an angle, so it covers less and less as an enemy gets closer. With a floor it never covers less than this width at the nearest enemy in front of you: up close the angle opens up (the crosshair shows it). Off (default) = the angle alone. Duel test with 18° (pad/touch lock, one hip shot at 3 m / 5 m): Off 72% / 55%, 1.5 m 60% / 55%, 2 m 49% / 46%, 2.5 m 41% / 38%. 8 m and farther stay the same.',
+    options: [{ value: 'off', label: 'Off' }, { value: '1.5', label: '1.5 m' }, { value: '2', label: '2 m' }, { value: '2.5', label: '2.5 m' }],
   },
   {
     key: 'killHitstop', label: 'Kill freeze', dev: true,
