@@ -218,7 +218,7 @@ describe('maps', () => {
     const park = () => { g.players[0].x = -14; g.players[0].z = 0; g.players[1].x = p0.x; g.players[1].z = p0.z; g.players[1].invulnTicks = 600; }; // (the crash's own kill zone reaches here)
     while (g.tick < HELI.crash) { park(); step(g, idle()); }
     expect(ray()).toBe(8);
-    while (g.tick < HELI.crash + 160) step(g, idle());
+    while (g.tick < HELI.crash + 40) step(g, idle());
     // Now it's cover (shots stop on it), and the player it landed on is shoved clear. It never shoves or kills.
     for (const m of g.arena.movers!.filter((k) => k.kind === 'heliBit')) { expect(m.bump).toBe(0); expect(m.harmless).toBe(true); }
     expect(ray()).toBeCloseTo(4 - p0.len / 2);

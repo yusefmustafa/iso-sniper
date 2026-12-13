@@ -269,13 +269,13 @@ export const HELI_WRECK: MoverDef = {
  * wreck `at` ticks after it hits and stay as round cover (1.6 m tall: blocks you and shots). They
  * never shove or kill (the red ring is the whole kill zone), and they keep clear of the power-up
  * pads and spots and the respawns. Variant 0/2: a torn-off fuselage panel / the tail; 1/3: the engine.
- * They land 2.2-2.6 s after the crash (yusef 2026-12-13: "they look inorganically created"): as the
- * fireball burns out, each is blown off the wreck by a secondary blast and seen flying to where it lands.
+ * They break off the moment it hits and fall out of it onto the pad (yusef 2026-12-13: "Barriers should
+ * fall out of the heli as soon as it hits the ground... even if engulfed in the flame"), landing 0.3-0.5 s later.
  */
 export const HELI_RUBBLE = [
-  { x: 3.8, z: 4.2, len: 2.4, wid: 0.8, at: 132, variant: 0 },
-  { x: -4.7, z: 1.9, len: 1.2, wid: 1.4, at: 144, variant: 1 },
-].flatMap((p) => [p, { ...p, ...rot(p), at: p.at + 7, variant: p.variant + 2 }]);
+  { x: 3.8, z: 4.2, len: 2.4, wid: 0.8, at: 20, variant: 0 },
+  { x: -4.7, z: 1.9, len: 1.2, wid: 1.4, at: 26, variant: 1 },
+].flatMap((p) => [p, { ...p, ...rot(p), at: p.at + 4, variant: p.variant + 2 }]);
 const HELI_RUBBLE_MOVERS: MoverDef[] = HELI_RUBBLE.map((p, i) => {
   const t = HELI.crash + p.at, off = { x: 80 + i * 4, z: -80 }; // waits off the roof like the wreck
   return {
