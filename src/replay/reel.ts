@@ -27,6 +27,8 @@ export interface ReelOptions {
   light: boolean;
   onProgress?: (fraction: number) => void;
   signal?: AbortSignal;
+  /** Video codecs ('avc', 'vp9') not to use: one that stalled here before. */
+  skipCodecs?: string[];
 }
 
 /** Frames per second: 60 on computers, 30 on phones (lighter to make). Slow motion is drawn at the full rate, in between sim ticks. */
@@ -41,13 +43,26 @@ export const reelSupported = () => typeof VideoEncoder !== 'undefined' && typeof
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function pickVideoCodec(w: number, h: number, fps: number, bitrate: number): Promise<{ config: VideoEncoderConfig; muxer: 'avc' | 'vp9' } | null> {
+/** Where the reel being made is (for ?applog lines in the app test runs). */
+export let reelStage = 'idle';
+(globalThis as unknown as { __reelStage?: () => string }).__reelStage = () => reelStage;
+
+/** The video encoder took nothing out of its queue for a while: this codec doesn't work here (the iOS
+ * simulator's H.264 encoder accepts frames and never returns any). The caller tries the next codec. */
+export class EncoderStalled extends Error {
+  constructor(readonly codec: string) { super(`video encoder (${codec}) stopped answering`); this.name = 'EncoderStalled'; }
+}
+/** How long an encoder may hold its queue full without giving back a single frame. */
+const STALL_MS = 6000;
+
+async function pickVideoCodec(w: number, h: number, fps: number, bitrate: number, skip: string[] = []): Promise<{ config: VideoEncoderConfig; muxer: 'avc' | 'vp9' } | null> {
   const base = { width: w, height: h, framerate: fps, bitrate };
   // H.264 level 4.0 for 720p at 60 fps (3.1 tops out at 30), then VP9.
   const tries: [string, 'avc' | 'vp9'][] = fps > 30
     ? [['avc1.4d4028', 'avc'], ['avc1.42e028', 'avc'], ['vp09.00.40.08', 'vp9']]
     : [['avc1.4d401f', 'avc'], ['avc1.42001f', 'avc'], ['vp09.00.31.08', 'vp9']];
   for (const [codec, muxer] of tries) {
+    if (skip.includes(muxer)) continue;
     const config: VideoEncoderConfig = { ...base, codec, ...(muxer === 'avc' ? { avc: { format: 'avc' } } : {}) } as VideoEncoderConfig;
     try { if ((await VideoEncoder.isConfigSupported(config)).supported) return { config, muxer }; } catch { /* next */ }
   }
@@ -77,11 +92,16 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
   const total = clips.reduce((t, c) => t + clipSeconds(c, tickRate), 0) + END_CARD;
   // As sharp as the size limit allows for this length (and no more than looks good).
   const bitrate = Math.max(800_000, Math.min(opts.light ? 2_500_000 : 4_500_000, Math.floor((MAX_BYTES * 8) / total) - 160_000));
-  const video = await pickVideoCodec(w, h, FPS, bitrate);
+  reelStage = 'codec';
+  const video = await pickVideoCodec(w, h, FPS, bitrate, opts.skipCodecs);
   if (!video) throw new Error('This browser can\'t make videos.');
+  reelStage = `audio codec (video ${video.config.codec})`;
   const audio = await pickAudioCodec();
+  reelStage = 'font';
   await uiFontReady;
+  reelStage = 'logo';
   const logo = await logoImage('#ffffff');
+  reelStage = 'start';
   const totalFrames = Math.ceil(total * FPS);
 
   const muxer = new Muxer({
@@ -92,7 +112,8 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
     firstTimestampBehavior: 'offset',
   });
   let failed: unknown = null;
-  const encoder = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: (e) => { failed = e; } });
+  let outputs = 0;
+  const encoder = new VideoEncoder({ output: (chunk, meta) => { outputs++; muxer.addVideoChunk(chunk, meta); }, error: (e) => { failed = e; } });
   encoder.configure(video.config);
 
   const glCanvas = document.createElement('canvas');
@@ -119,7 +140,12 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
     vf.close();
     frameNo++;
     opts.onProgress?.(Math.min(0.97, frameNo / totalFrames));
-    while (encoder.encodeQueueSize > 4) { await sleep(4); check(); }
+    reelStage = `frame ${frameNo}/${totalFrames} out ${outputs} queue ${encoder.encodeQueueSize}`;
+    const waitFrom = performance.now(), outBefore = outputs;
+    while (encoder.encodeQueueSize > 4) {
+      await sleep(4); check();
+      if (outputs === outBefore && performance.now() - waitFrom > STALL_MS) throw new EncoderStalled(video.muxer);
+    }
     // Give the page room to breathe after every frame (phones most of all): the results screen stays smooth,
     // and the match keeps talking to the others (a long block looks like a lost connection to them).
     await sleep(opts.light ? 12 : 0);
@@ -128,7 +154,8 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
 
   try {
     let last: GameState | null = null;
-    for (const clip of clips) {
+    for (const [ci, clip] of clips.entries()) {
+      reelStage = `clip ${ci + 1}/${clips.length} prepare`;
       check();
       await sleep(0);
       const s = rec.stateAt(clip.start - PREROLL);
@@ -187,14 +214,20 @@ export async function makeReel(rec: MatchRecording, clips: Clip[], opts: ReelOpt
       drawEndCard(ctx, still, logo, rec, opts.names, last, i / FPS, w, h, u);
       await emit();
     }
-    await encoder.flush();
+    reelStage = 'flush';
+    const flushed = encoder.flush();
+    flushed.catch(() => { /* closed below after a stall */ });
+    if (await Promise.race([flushed.then(() => true), sleep(20000).then(() => false)]) === false) throw new EncoderStalled(video.muxer);
     check();
+    reelStage = 'sound';
     if (audio) {
       try { await encodeAudio(muxer, audio.config, sounds, frameNo / FPS, opts.signal); } catch (e) { if ((e as Error)?.name === 'AbortError') throw e; /* the video still works without sound */ }
     }
+    reelStage = 'finish';
     muxer.finalize();
     const blob = new Blob([(muxer.target as ArrayBufferTarget).buffer], { type: 'video/mp4' });
     opts.onProgress?.(1);
+    reelStage = 'done';
     return { blob, type: 'video/mp4', ext: 'mp4', seconds: frameNo / FPS, poster };
   } finally {
     if (encoder.state !== 'closed') encoder.close();

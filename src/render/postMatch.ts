@@ -6,7 +6,7 @@ import { escapeHtml } from '../net/names';
 import { canShareFile, careerCard, copyImage, download, matchCard, shareFile, type CardWho } from '../replay/card';
 import { siteUrl } from '../replay/brand';
 import { pickHighlights } from '../replay/highlights';
-import { makeReel, reelSupported, type Reel } from '../replay/reel';
+import { EncoderStalled, makeReel, reelSupported, type Reel } from '../replay/reel';
 import type { MatchRecording } from '../replay/recorder';
 
 export interface PostMatchJob {
@@ -62,10 +62,22 @@ export class PostMatchPanel {
       for (let waited = 0; job.rec.recordedTo < need && waited < 8000; waited += 100) await new Promise((r) => setTimeout(r, 100));
       if (abort.signal.aborted) return;
       try {
-        const reel = await makeReel(job.rec, clips, {
-          names: job.names, me: job.me, light: job.light, signal: abort.signal,
+        const make = (skipCodecs: string[]) => makeReel(job.rec, clips, {
+          names: job.names, me: job.me, light: job.light, signal: abort.signal, skipCodecs,
           onProgress: (p) => { this.progress = p; this.drawProgress(); },
         });
+        // A codec whose encoder takes frames and never gives any back (the iOS simulator's H.264) is skipped
+        // and the reel starts over with the next one, instead of "Cutting your highlights…" forever.
+        const skip: string[] = [];
+        let reel: Reel | null = null;
+        while (!reel) {
+          try { reel = await make(skip); } catch (e) {
+            if (!(e instanceof EncoderStalled) || skip.includes(e.codec) || abort.signal.aborted) throw e;
+            console.warn('highlight reel: encoder stalled, trying the next codec', e.codec);
+            skip.push(e.codec);
+            this.progress = 0; this.drawProgress();
+          }
+        }
         if (abort.signal.aborted) return;
         this.reel = reel;
         this.reelUrl = URL.createObjectURL(reel.blob);

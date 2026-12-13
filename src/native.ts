@@ -221,6 +221,8 @@ function startAppLog() {
       parts.push(`phase=${st.phase}`, `map=${st.arena?.map ?? '?'}`, `kills=${st.stats?.kills.join(',') ?? '?'}`);
       if (sr) parts.push(`game=${sr.game + 1}`, `wins=${sr.wins.join(',')}`, `seriesDone=${sr.done}`);
     }
+    const reel = (window as unknown as { __reelStage?: () => string }).__reelStage?.();
+    if (reel && reel !== 'idle') parts.push(`reel=${reel.replace(/ /g, '_')}`);
     console.log(parts.join(' '));
     // The cross-platform stress test (tools/crossplay) reads this one: the same numbers its browser
     // players read from the page, plus the state hashes computed since the last line.
