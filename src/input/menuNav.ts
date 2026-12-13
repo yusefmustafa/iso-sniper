@@ -183,6 +183,11 @@ export class MenuNav {
       cur.dispatchEvent(new Event('change', { bubbles: true }));
       return;
     }
+    // A fixed next stop where the layout fools the geometry (the front screen's slanted tiles, where the tall Create
+    // match tile's bounding box reaches over its neighbours): data-nav-up / -down / -left / -right="<selector>".
+    const fixed = cur.getAttribute(`data-nav-${dir}`);
+    const target = fixed ? layer.root.querySelector<HTMLElement>(fixed) : null;
+    if (target && navigable(target)) { this.ring(target); return; }
     const others = this.candidates(layer).filter((e) => e !== cur).map((el) => ({ el, r: el.getBoundingClientRect() }));
     const next = pickNext(cur.getBoundingClientRect(), dir, others);
     if (next) this.ring(next);
