@@ -103,7 +103,8 @@ const WALK: Step[] = [
   ['close customize', 'Done', 2],
   ['add a bot', '+ Add a bot', 4],
   ['leave room', 'Leave', 5],
-  ['play vs bots', 'Play vs bots', 75],
+  ['play vs bots', 'Play vs bots', 3],
+  ['start vs bots', '[data-id=botsgo]', 75],
   ['pause menu', () => leave(''), 4],
   ['leave match', () => leave('Leave match'), 6],
 ];
@@ -111,7 +112,7 @@ const WALK: Step[] = [
 export async function runTour(kind: string) {
   const log = (s: string) => console.log(`SNIPEFIGHT_APPLOG tour ${s}`);
   await sleep(16); // logo intro, then the menu
-  const steps: Step[] = kind === 'play' ? [['play vs bots', 'Play vs bots', 0]] : WALK;
+  const steps: Step[] = kind === 'play' ? [['play vs bots', 'Play vs bots', 3], ['start vs bots', '[data-id=botsgo]', 0]] : WALK;
   for (const [label, target, wait] of steps) {
     let ok: boolean;
     if (typeof target === 'function') { await target(); ok = true; }

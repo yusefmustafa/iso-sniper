@@ -79,11 +79,15 @@ function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
 import { formatCode } from '../net/roomCode';
 import { CAREER_STATS, modeAllowed, UNLOCKS } from '../devTools';
 import { isTouchDevice } from '../input/touch';
+import type { BotLevel } from '../bot/brain';
 import { LobbyStage } from './lobbyStage';
 import { ballCss } from './eightball';
 import { GROUP_NAMES, groupOf, eightPower, eightTeam } from '../sim/eightball';
 
 type On = (id: string, value?: string) => void;
+/** The Play vs bots setup's pick: how many bots, all at one level. */
+export interface BotSetupPick { count: number; level: BotLevel }
+
 export type LobbyView =
   | { kind: 'menu'; name: string; color: number; skin: string; photo: string | null; message?: string; on: On }
   | { kind: 'invite'; name: string; color: number; skin: string; photo: string | null; message?: string; on: On } // opened someone's link
@@ -286,6 +290,8 @@ export class Hud {
   private colorCtx: { current: number; skin: string; taken: number[]; stageIndex: number; on: On } | null = null;
   /** The map picker: a modal of map thumbnails for the room's (first) map (yusef 2026-12-04). */
   private mapPicker: HTMLElement;
+  /** Play vs bots setup (yusef 2026-12-13): how many bots and how hard, then Start. Shares the map picker's modal look. */
+  private botSetup: HTMLElement;
   readonly boss: BossHud; // the Experiment's banner and health bar
 
   constructor(parent: HTMLElement) {
@@ -330,6 +336,13 @@ export class Hud {
     this.mapPicker.hidden = true;
     this.mapPicker.addEventListener('click', (e) => { if (e.target === this.mapPicker) this.closeMapPicker(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.mapPicker.hidden) { e.preventDefault(); this.closeMapPicker(); } });
+    this.botSetup = el('div', 'map-picker bot-setup', this.lobbyWrap);
+    this.botSetup.setAttribute('role', 'dialog');
+    this.botSetup.setAttribute('aria-modal', 'true');
+    this.botSetup.setAttribute('aria-label', 'Play vs bots');
+    this.botSetup.hidden = true;
+    this.botSetup.addEventListener('click', (e) => { if (e.target === this.botSetup) this.closeBotSetup(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !this.botSetup.hidden) { e.preventDefault(); this.closeBotSetup(); } });
     this.net = el('div', 'net', this.root);
     this.pause = el('div', 'pause', this.root);
     this.results = el('div', 'results', this.root);
@@ -638,6 +651,51 @@ export class Hud {
     const cur = this.mapPicker.querySelector<HTMLButtonElement>('[aria-checked="true"]');
     cur?.focus({ preventScroll: true });
     cur?.scrollIntoView({ block: 'nearest' });
+  }
+
+  /**
+   * Play vs bots setup: a row for how many bots (1 to 5: the match holds 6) and one for how hard every bot is,
+   * each a strip of big buttons that scrolls sideways when it doesn't fit, then Start. Opens on the last pick.
+   */
+  openBotSetup(pick: BotSetupPick, go: (pick: BotSetupPick) => void) {
+    const cur = { ...pick };
+    const counts = Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => String(i + 1));
+    const levels: [BotLevel, string][] = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']];
+    const row = (id: string, label: string, options: [string, string][], on: string) =>
+      `<div class="bs-row"><p class="bs-label">${label}</p><div class="bs-strip" role="radiogroup" aria-label="${label}">${options.map(([v, text]) =>
+        `<button data-${id}="${v}" role="radio" aria-checked="${v === on}">${text}</button>`).join('')}</div></div>`;
+    const draw = () => {
+      const n = cur.count;
+      this.botSetup.innerHTML = `<div class="sheet"><div class="map-picker-head"><p class="title">Play vs bots</p>
+        <button class="map-picker-x" data-close aria-label="Close">✕</button></div>
+        <div class="bs-body">${row('count', 'Bots', counts.map((c) => [c, c]), String(n))}
+        ${row('level', 'Difficulty', levels, cur.level)}
+        <p class="bs-note">${n === 1 ? 'A 1v1 duel.' : `Free-for-all, ${n + 1} players.`}</p>
+        <button data-id="botsgo" class="primary bs-go">Start</button></div></div>`;
+      this.botSetup.querySelector('[data-close]')!.addEventListener('click', () => this.closeBotSetup());
+      this.botSetup.querySelector('[data-id=botsgo]')!.addEventListener('click', () => { this.closeBotSetup(false); go({ ...cur }); });
+      this.botSetup.querySelectorAll<HTMLButtonElement>('button[data-count], button[data-level]').forEach((b) => b.addEventListener('click', () => {
+        if (b.dataset.count) cur.count = Number(b.dataset.count);
+        if (b.dataset.level) cur.level = b.dataset.level as BotLevel;
+        const which = b.dataset.count ? `[data-count="${cur.count}"]` : `[data-level="${cur.level}"]`;
+        draw();
+        const again = this.botSetup.querySelector<HTMLButtonElement>(which);
+        again?.focus({ preventScroll: true });
+        again?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }));
+    };
+    draw();
+    this.botSetup.hidden = false;
+    // Start has the focus, so a controller's A (or Enter) starts the usual pick straight away.
+    this.botSetup.querySelector<HTMLButtonElement>('[data-id=botsgo]')?.focus({ preventScroll: true });
+    this.botSetup.querySelectorAll<HTMLElement>('.bs-strip [aria-checked="true"]').forEach((b) => b.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  }
+
+  private closeBotSetup(refocus = true) {
+    if (this.botSetup.hidden) return;
+    this.botSetup.hidden = true;
+    this.botSetup.innerHTML = '';
+    if (refocus) this.join.querySelector<HTMLElement>('[data-id="bots"]')?.focus({ preventScroll: true });
   }
 
   private closeMapPicker() {
