@@ -123,7 +123,6 @@ function bankSpot(w: TutorialWorld, me: PlayerState) {
 
 const myShot = (t: Tick, aimed?: boolean) => t.events.some((e) => e.type === 'shot' && e.player === t.me.id && e.hit !== null && e.hit !== t.me.id && (aimed === undefined || e.aimed === aimed));
 const killsOf = (w: TutorialWorld) => w.state.stats.kills[0] ?? 0;
-const all = (s: string): Record<ControlScheme, string> => ({ kbm: s, pad: s, touch: s });
 
 function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): Step[] {
   const steps: Step[] = [];
@@ -250,14 +249,14 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
     grenade: 'Shoot grenades that explode on impact.',
     rocket: 'One rocket. The blast kills everything near it.',
     ricochet: 'Your shots bounce off walls.',
-    tripwire: 'Your shot leaves a wire that kills whoever touches it.',
+    tripwire: 'An aimed shot leaves a wire that kills whoever touches it.',
   };
   const HOW: Record<string, Record<ControlScheme, string>> = {
     railshot: { kbm: 'Hold right click to charge, then left click.', pad: 'Hold LT to charge, then pull RT.', touch: 'Hold AIM to charge, then let go.' },
     grenade: { kbm: 'Left click lobs one where you point.', pad: 'Pull RT to lob one at your target.', touch: 'Tap SHOOT to lob one at your target.' },
     rocket: { kbm: 'Hold right click to kneel, then left click.', pad: 'Hold LT to kneel, then pull RT.', touch: 'Hold AIM to kneel, then let go.' },
     ricochet: { kbm: 'Hold right click to see the path.', pad: 'Hold LT to see the path.', touch: 'Hold AIM to see the path.' },
-    tripwire: all('Shoot across the dummy\'s path.'),
+    tripwire: { kbm: 'Hold right click, then left click across its path.', pad: 'Hold LT, then pull RT across its path.', touch: 'Hold AIM across its path, then let go.' },
   };
   const named = (k: PowerupKind) => POWERUP_NAMES[k].charAt(0) + POWERUP_NAMES[k].slice(1).toLowerCase().replace(/ (\w)/g, (_, c: string) => ` ${c.toUpperCase()}`);
   DAMAGE_KINDS.forEach((kind) => {
@@ -277,7 +276,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
         check: (t) => usesLeft(t.me, kind) > 0 },
       { section: 2, card: true, title: named(kind), text: { kbm: `${WHAT[kind]} ${how.kbm}`, pad: `${WHAT[kind]} ${how.pad}`, touch: `${WHAT[kind]} ${how.touch}` } },
       { section: 2, title: kind === 'ricochet' ? 'Kill the dummy with a bounce' : 'Kill the dummy', text: how, assist: kind === 'ricochet',
-        hint: (mem) => (kind === 'ricochet' && mem.direct ? 'Direct hits don\'t count. Bounce it off a wall.' : undefined),
+        hint: (mem) => (kind === 'ricochet' && mem.direct ? 'Direct hits don\'t count. Bounce it off a wall.' : kind === 'tripwire' && mem.hip ? { kbm: `Only an aimed shot sets it. ${how.kbm}`, pad: `Only an aimed shot sets it. ${how.pad}`, touch: `Only an aimed shot sets it. ${how.touch}` } : undefined),
         enter: (w, mem) => {
           // Ricochet: set the dummy up again from where you are now (you walked to the power-up), so the bank is open.
           if (kind === 'ricochet') { w.clearTargets(); w.addDummy(bankSpot(w, w.state.players[0]), 'still'); }
@@ -304,6 +303,8 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
             if (got) t.mem.direct = 1;
             return false;
           }
+          // Tripwire: a hip kill doesn't string the wire (aimed shots only since 2026-12-13), so say how.
+          if (kind === 'tripwire' && got && !t.mem.used) t.mem.hip = 1;
           return got && !!t.mem.used;
         } },
     );

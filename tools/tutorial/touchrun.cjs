@@ -86,7 +86,8 @@ const { open, bank, bankSpot } = require('./lib.cjs');
         await snap('ricochet-dots'); await T.up(4); await wait(2600);
       } else if (name === 'Tripwire') { // stand off to the side of its line and shoot straight ahead: across its path, not at it
         await tp(() => { const s = window.__snipe.state, me = s.players[0], h = s.arena.spawns[1]; me.x = h.x - 7; me.z = h.z; });
-        await wait(300); await tapEl('.tbtn.fire', 3); await wait(4000);
+        // Aimed shots only (2026-12-13): hold AIM, then lift.
+        await wait(300); await T.down(4, a.x, a.y); await wait(900); await T.up(4); await wait(4000);
       } else { await closeTo(6); await wait(150); await tapEl('.tbtn.fire', 3); await wait(3000); }
     }
     await leave('Kill the dummy', 15000);

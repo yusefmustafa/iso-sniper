@@ -1151,16 +1151,31 @@ export class GameRenderer {
   private drawBounce(state: GameState, p: PlayerState, ox: number, oz: number, dx: number, dz: number, beamR: number, pierces: boolean, superShot: boolean) {
     const path = shotPath(state, p.id, ox, oz, dx, dz, beamR, config, pierces, superShot, true);
     if (!path.bounces.length) return;
+    this.drawDots(pathLegs(ox, oz, path).slice(1), 0x2dff5a);
+  }
+
+  /**
+   * Tripwire while Aiming, for you only: dots, in your colour, along the rest of the wire the shot
+   * would string: from you back to the wall behind (the laser already shows the part in front).
+   */
+  private drawWire(state: GameState, ox: number, oz: number, dx: number, dz: number, color: number) {
+    const back = rayToWorld(state.arena, ox, oz, -dx, -dz, config.shotRange);
+    this.drawDots([[ox, oz, ox - dx * back, oz - dz * back]], color);
+  }
+
+  /** Marching dots along some legs (Ricochet bounces, the Tripwire's rear half). */
+  private drawDots(legs: Array<readonly [number, number, number, number] | number[]>, color: number) {
     if (!this.bounceDots) {
       this.bounceDots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6),
         new THREE.MeshBasicMaterial({ color: 0x2dff5a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), BOUNCE_DOTS_MAX);
       this.bounceDots.frustumCulled = false;
       this.scene.add(this.bounceDots);
     }
+    (this.bounceDots.material as THREE.MeshBasicMaterial).color.setHex(color);
     const drift = (this.time * 1.5) % BOUNCE_DOT_STEP; // the dots march outward slowly, so the line reads as live
     const m = this.bounceMatrix;
     let k = 0;
-    for (const [ax, az, bx, bz] of pathLegs(ox, oz, path).slice(1)) {
+    for (const [ax, az, bx, bz] of legs) {
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 1e-3) continue;
       const ux = (bx - ax) / len, uz = (bz - az) / len;
@@ -1321,11 +1336,14 @@ export class GameRenderer {
         m.rotation.y = -p.aim;
       }
       (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = wide ? (outerW > 0.25 ? 0.5 : 0.85) : (0.4 + progress * 0.3) * (settle < 1 ? 0.35 + 0.4 * settle : 1);
-      // Gold while a charged Rail Shot is super, green while shots ricochet, violet while the next one strings a tripwire.
+      // Gold while a charged Rail Shot is super, green while shots ricochet; otherwise (Tripwire too, since
+      // 2026-12-13) the player's own colour, like the Launcher's path.
       if (winding) (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.4 * wind;
-      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : v.color); // plain Aim: the player's own colour, never the hazard red (yusef 2026-12-06)
+      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : v.color); // plain Aim: the player's own colour, never the hazard red (yusef 2026-12-06)
       // Ricochet, for you only: where the shot goes after each wall (the sim's own bounces, so it's exact).
       if (p.id === this.viewer && mods.ricochet && !state.eight && !state.pool) this.drawBounce(state, p, o0.x, o0.z, fwdX, fwdZ, beamR, pierces, superShot);
+      // Tripwire, for you only: the wire runs back past you to the wall behind; dot that half in.
+      if (p.id === this.viewer && mods.tripwire && !state.eight && !state.pool) this.drawWire(state, o0.x, o0.z, fwdX, fwdZ, v.color);
     }
 
     // Ground ring: charge progress in ADS (reload shows only on your own crosshair, render/cursor.ts).

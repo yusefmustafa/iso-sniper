@@ -23,7 +23,7 @@ export function powerupTagline(kind: PowerupKind): string {
   if (kind === 'ricochet') return 'Bullets that bounce off the wall';
   if (kind === 'rocket') return 'Fire a rocket that blows up everything near it';
   if (kind === 'shield') return n === 1 ? 'Blocks the next hit' : `Blocks the next ${n} hits`;
-  return 'A deadly wire trap between walls';
+  return 'Aim and shoot to string a deadly wire';
 }
 
 const css = (hex: number) => `#${hex.toString(16).padStart(6, '0')}`;
