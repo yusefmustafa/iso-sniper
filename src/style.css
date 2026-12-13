@@ -1932,7 +1932,7 @@ body.vote-up .hud > .score { visibility: hidden; } /* the vote card has the seri
 /* Five or six players: the final card gets wider so the charts sit three across instead of running long. */
 @media (min-height: 521px) and (min-width: 980px) { .results .card.series.six.final-card { width: min(940px, 100%); } .results .card.six .stat-bars .sb.main { grid-column: auto; } }
 @keyframes sb-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@media (prefers-reduced-motion: reduce) { .results .sb-track i, .results .vote-stats td.cb i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .results .sb-track i { animation: none; } }
 .results .stats-scroll:has(> .stat-bars) { overflow: visible; }
 @media (max-height: 520px) {
   .results .stat-bars { gap: 8px 16px; margin-top: 2px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
@@ -1945,14 +1945,9 @@ body.vote-up .hud > .score { visibility: hidden; } /* the vote card has the seri
   .results .stat-bars .sb.main b { font-size: 15px; }
   .results .stat-bars .sb.main .sb-who { font-size: 12px; }
 }
-/* Between games: each number sits on a bar in the player's colour, scaled to the column's best. */
-.results .vote-stats th { text-align: left; }
-.results .vote-stats td.cb { width: 22%; text-align: left; padding-left: 3px; padding-right: 3px; }
-.results .vote-stats td.cb span { position: relative; display: block; min-width: 36px; height: 20px; border-radius: 2px; background: rgba(255,255,255,0.05); overflow: hidden; }
-.results .vote-stats td.cb i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: color-mix(in srgb, var(--c) 62%, transparent);
-  transform-origin: left; animation: sb-grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.results .vote-stats td.cb b { position: relative; padding: 0 6px; line-height: 20px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.7); }
-@media (max-height: 500px) { .results .vote-stats td.cb span { height: 17px; min-width: 28px; } .results .vote-stats td.cb b { line-height: 17px; padding: 0 4px; } }
+/* Between games: just each player's kills (yusef 2026-12-13). */
+.results .vote-stats th:last-child, .results .vote-stats td.k { text-align: right; }
+.results .vote-stats td.k { font-size: 18px; font-weight: 700; color: var(--c); }
 
 /* ---------------------------------------------------------------- front screen "Tiles" (yusef picked mockup B, 2026-12-13)
    The menu fills the screen over the gameplay clip: logo and your character on one side, with your photo, name and look
