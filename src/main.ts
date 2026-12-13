@@ -53,7 +53,7 @@ import { blockIfSoftwareRendering } from './render/hwaccel';
 import { MatchRecorder, type MatchRecording } from './replay/recorder';
 import { CareerScreen, PostMatchPanel } from './render/postMatch';
 import { recordMatch, summarizeMatch } from './career';
-import { DUMMY_HP_DEFAULT, aimThrough, createGame, fpsScoped, hipSpreadDeg, killPlayer, secToTicks, shotOrigin, step, traceShot } from './sim/sim';
+import { DUMMY_HP_DEFAULT, aimThrough, createGame, fpsScoped, hipSpreadDeg, killPlayer, secToTicks, shotOrigin, shotPath, step, traceShot } from './sim/sim';
 import { addPlayer, createSandbox, removePlayer, resetSandbox } from './sim/sandbox';
 import { DEFAULT_CAM, setCamTune, type CamTune } from './render/camTune';
 import { DUMMY_MODES, SandboxPanel, SPEEDS, type DummyMode, type SandboxView } from './render/sandbox';
@@ -257,7 +257,7 @@ const devTargetCmds: Record<number, Partial<Command> | undefined> = {};
 const devFireAims: number[] = [];
 /** Dev builds: every practice shot of yours (tick, aimed, aim) for the stress tools (tools/touch-sprint-aim-stress.cjs). */
 const devShots: { tick: number; aimed: boolean; aim: number; t: number; lockErr: number | null }[] = [];
-if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, shots: devShots, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), tutorialNext: () => tutorial?.skipStep(), touch, kbm, get tutorial() { return tutorial; }, get tw() { return tutorialWorld; }, get input() { return input; }, settings, config, setSens: (v: number) => { settings.aimSensitivity = aimSens.value = v; },
+if (import.meta.env.DEV) (window as unknown as { __snipe: object }).__snipe = { get state() { return state; }, cursor, aimThrough, lock: lockHook.lock, targetCmds: devTargetCmds, fireAims: devFireAims, shots: devShots, renderer, hud, practiceMap: (id: string) => { sb.map = id; startPractice(); }, tutorialJump: (n: number) => tutorial?.jumpTo(n), tutorialNext: () => tutorial?.skipStep(), touch, kbm, get tutorial() { return tutorial; }, get tw() { return tutorialWorld; }, shotPath, shotOrigin, get input() { return input; }, settings, config, setSens: (v: number) => { settings.aimSensitivity = aimSens.value = v; },
   /** tools/render-perf.cjs: add practice bots (spread round the arena) for render measurements. */
   spawnBots: (n: number) => { for (let i = 0; i < n; i++) { const sp = state.arena.spawns[(i + 1) % state.arena.spawns.length]; aimPoint = { x: sp.x, z: sp.z }; spawnTarget(true); } },
   /** tools/map-thumbs.cjs: the map with nobody on it, the camera on its middle. */
@@ -1126,7 +1126,6 @@ let afterTutorial: (() => void) | null = null;
 let tutorialCarded = false; // a tutorial card was up last frame
 
 const RICOCHET_RULES: Record<string, number> = { mirror: 0, screen: 1, right: 2, straight: 3, snap45: 4, bend: 5 };
-const ricochetBendDefault = config.ricochetBendDeg;
 /** What the tutorial can do on the Firing Range (src/tutorial.ts). */
 const tutorialWorld: TutorialWorld = {
   get state() { return state; },
@@ -1140,11 +1139,6 @@ const tutorialWorld: TutorialWorld = {
     if (state.players.length === before) return null;
     sbSlots[before].mode = m;
     return before;
-  },
-  assistRicochet: (on) => {
-    // Bend a roughly right bounce onto the dummy (Config rule 5, 55 deg); off: back to the Settings pick.
-    config.ricochetRule = on ? 5 : RICOCHET_RULES[settings.ricochetRule] ?? 0;
-    config.ricochetBendDeg = on ? 55 : ricochetBendDefault;
   },
   setDummyMode: (slot, m) => { const t = sbSlots[slot]; if (t && !t.bot) t.mode = m; },
   addBots: (spots) => {
