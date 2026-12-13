@@ -1,0 +1,29 @@
+# Real taps and drags on the iPhone simulator for CI (tools/mobile-ci/ios-lib.sh "touch" helpers).
+# xcodegen generate && xcodebuild build-for-testing ... ; see README.md.
+name: TouchDriver
+options:
+  bundleIdPrefix: com.snipefight.ci
+  deploymentTarget: { iOS: "16.0" }
+settings:
+  base:
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+targets:
+  Host:
+    type: application
+    platform: iOS
+    sources: [Host]
+    info:
+      path: Host/Info.plist
+      properties: { UILaunchScreen: {} }
+  DriverUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [DriverUITests]
+    dependencies: [{ target: Host }]
+    settings: { base: { TEST_TARGET_NAME: Host, GENERATE_INFOPLIST_FILE: YES } }
+schemes:
+  Driver:
+    build: { targets: { Host: all, DriverUITests: [test] } }
+    test: { targets: [DriverUITests] }

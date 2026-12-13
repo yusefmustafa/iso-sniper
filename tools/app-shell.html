@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<title>Snipefight</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0d0e; color: #f2f2f2; font-family: system-ui, sans-serif; }
+  body { display: flex; align-items: center; justify-content: center; text-align: center; -webkit-user-select: none; user-select: none; }
+  h1 { font-size: 34px; letter-spacing: 1px; margin: 0 0 6px; font-weight: 800; }
+  h1 i { color: #e0262b; font-style: normal; }
+  p { margin: 0 0 22px; opacity: .75; font-size: 16px; }
+  button { font: inherit; font-weight: 700; font-size: 18px; color: #fff; background: #e0262b; border: 0; border-radius: 10px; padding: 12px 34px; }
+  button:active { transform: scale(.97); }
+  .wait p, .wait button { display: none; }
+</style>
+</head>
+<body class="wait">
+<main>
+  <h1>snipef<i>i</i>ght</h1>
+  <p>Snipefight needs an internet connection.</p>
+  <button type="button">Try again</button>
+</main>
+<script>
+  // The app shows the live game at SERVER_URL (capacitor.config.ts server.url). This page is only seen when that
+  // can't load (offline, site down): it retries by itself when the connection comes back, or on a tap.
+  var SERVER_URL = '__SERVER_URL__';
+  var go = function () { location.replace(SERVER_URL); };
+  document.querySelector('button').onclick = go;
+  window.addEventListener('online', go);
+  if (/index\.html$|\/$/.test(location.pathname) && navigator.onLine) go(); // the shell's own start page
+  else document.body.className = '';
+  setTimeout(function () { document.body.className = ''; }, 3000);
+</script>
+</body>
+</html>

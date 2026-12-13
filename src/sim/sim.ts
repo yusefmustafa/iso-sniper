@@ -10,6 +10,7 @@ import { blastZombies, hurtZombie, newHorde, rayToZombies, tickHorde, ZOMBIE, ty
 import { BEAST, beastLoose, bossFight, deathFrozen, newBeast, rayToBeast, staggerBeast, tickBeast, type BeastHooks } from './beast';
 import { hazardClock, hazardCue, laserDist, laserNow, roundTick } from './hazards';
 import { HEIST_LASER } from './maps';
+import { BAG_MAP, bagsRolled, rollBags, unrollBags } from './bags';
 import { inTornadoPath, riftDist, riftLine, riftSide, riftStage, TORNADO, TORNADO_MAP, tornadoAt, tornadoStart, tornArena, untorn, warnTicks } from './tornado';
 import { countKill, hotDashes, hotReload, hotRoll, hotRun, tickStorms, tickSurgers } from './hot';
 import { breakCover, coverInBlast, restoreCover } from './cover';
@@ -100,7 +101,7 @@ export function createGame(opts: { seed?: number; dummyP2?: boolean; players?: n
     rules, blitz: rules.mode === 'blitz' || rules.mode === 'pool' ? newBlitz(n, rules, cfg) : undefined, // Pool Brawl runs on Blitz's clock and respawns
     pool: rules.mode === 'pool' ? newPool(n, cfg) : undefined,
     series,
-    pickups: [], pickupClock: 0, padNext: -1, padLast: -1, padWait: 0, nextPickupId: 1, wires: [], rails: [], grenades: [], rockets: [], waiting: 0,
+    pickups: [], pickupClock: 0, padNext: -1, padLast: -1, padWait: 0, padClocks: [], padWaits: [], nextPickupId: 1, wires: [], rails: [], grenades: [], rockets: [], waiting: 0,
   };
   resetPickups(state, cfg);
   for (let i = 0; i < n; i++) state.players.push(newPlayer(i, state, i > 0 && !!opts.dummyP2, cfg));
@@ -129,6 +130,7 @@ export function resetRound(state: GameState, cfg: Config = defaultConfig) {
   // The Old West tornado: the ground is whole again and a new one comes (set on the first tick played).
   state.tornado = undefined;
   if (state.arena.rift) state.arena = untorn(state.arena);
+  state.arena = unrollBags(state.arena); // the Airport's suitcases: new lanes next round
   // Movers that play once a round (the Highrise crash) start over. A new arena object, not an
   // edit, so a snapshot from before the reset keeps the old timing (rollback).
   const ms = state.arena.movers;
@@ -243,9 +245,10 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
         const after = Math.ceil(state.phaseTicks / cfg.tickRate);
         if (after !== before && after > 0) state.events.push({ type: 'countdown', secondsLeft: after });
       }
-      // Players can aim during the countdown but not move or shoot. Blitz with Config.countdownMove:
-      // they can walk, sprint and roll too once it is counting (not while a phone holds it). Aim and shooting
-      // wait for GO, so nobody has a settled laser parked on a spawn when it ends (design review 2026-12-05).
+      // Everyone is frozen in the countdown (yusef 2026-12-13): no moving, Aim, shooting or even turning;
+      // they keep facing the way they spawned until SNIPE!. Blitz with Config.countdownMove (F2, off by default):
+      // they can walk, sprint, roll and turn once it is counting (not while a phone holds it). Aim and shooting
+      // still wait for GO, so nobody has a settled laser parked on a spawn when it ends (design review 2026-12-05).
       const roam = !!cfg.countdownMove && !!state.blitz && !state.pool && !state.eight && !hold;
       state.players.forEach((p, i) => {
         const c = commands[i];
@@ -255,8 +258,6 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
           p.fireBuffer = 0;
           return;
         }
-        if (!p.dummy && c && c.aimActive) p.aim = c.aim;
-        if (!p.dummy && c) p.aimDist = c.aimDist;
         if (c) { p.prevFire = c.fire; p.prevRoll = c.roll; }
       });
       if (roam) separatePlayers(state, cfg);
@@ -341,6 +342,8 @@ export function step(state: GameState, commands: Command[], cfg: Config = defaul
     if (tickHorde(state, cfg, hordeHooks(state, cfg))) return;
   }
   if (state.coverBack && --state.coverBack <= 0) { restoreCover(state); state.events.push({ type: 'coverBroken', boxes: [], x: 0, z: 0 }); } // Practice: the blown-up cover is back
+  // The Airport's thrown suitcases: every throw's lane picked by the RNG on the first tick played (sim/bags.ts).
+  if (state.phase === 'playing' && state.arena.map === BAG_MAP && !bagsRolled(state.arena)) { rollBags(state); updateMovers(state.arena, state.tick); }
   if (state.phase === 'playing' && state.arena.map === TORNADO_MAP && !state.pool && !state.eight) {
     state.tornado ??= { at: tornadoStart(state) };
     if (tickTornado(state, cfg)) return;
@@ -953,7 +956,8 @@ export function traceShot(state: GameState, shooter: number, ox: number, oz: num
   const found: { id: number; t: number }[] = [];
   for (const o of state.players) {
     if (o.id === shooter || o.hp <= 0 || allies(state, shooter, o.id) || dodging(o)) continue; // shots pass through teammates and rollers' i-frames
-    const r = shotRadius(o, cfg);
+    // A negative beam trims the body a bullet can hit (hip shots with Config.hipHitTrim).
+    const r = shotRadius(o, cfg) + Math.min(0, beam);
     let t = rayToCircle(ox, oz, dx, dz, o.x, o.z, r);
     if (t === Infinity && beam > 0) {
       // Only the beam's edge reaches them: it counts if the line from the muzzle to their body is clear.
@@ -1018,9 +1022,34 @@ export function hipSpreadDeg(p: Pick<PlayerState, 'vx' | 'vz'> & { bloom?: numbe
   return typeof p.bloom === 'number' ? p.bloom : bloomTarget(p, cfg);
 }
 
+/**
+ * The hip spread a shot actually uses: hipSpreadDeg, widened up close so it never covers less than
+ * Config.hipMinWidth meters at the nearest enemy in front (within 60 deg of the aim). Off (0) = the
+ * plain angle, which shrinks to nothing as players close in (yusef 2026-12-13: at 18 deg it "closes
+ * in very fast as the players run towards each other"). The crosshair draws exactly this.
+ */
+export function hipSpreadAt(state: GameState, p: PlayerState, cfg: Config = defaultConfig): number {
+  const base = hipSpreadDeg(p, cfg);
+  if (!(cfg.hipMinWidth > 0)) return base;
+  const ax = dcos(p.aim), az = dsin(p.aim);
+  let near = Infinity;
+  for (const o of state.players) {
+    if (o.id === p.id || o.hp <= 0 || allies(state, p.id, o.id)) continue;
+    const dx = o.x - p.x, dz = o.z - p.z, d = dhypot(dx, dz);
+    if (d < 1e-6 || (dx * ax + dz * az) < 0.5 * d) continue; // behind or off to the side
+    near = Math.min(near, d);
+  }
+  if (near === Infinity) return base;
+  const floor = (2 * datan2(cfg.hipMinWidth / 2, Math.max(0.5, near)) * 180) / Math.PI;
+  return Math.max(base, floor);
+}
+
 function fire(state: GameState, p: PlayerState, cfg: Config) {
   if (state.eight) { eightFire(state, p, cfg); return; }
-  const { railshot: superLoaded, grenade, ricochet, tripwire } = shotMods(p);
+  const { railshot: superLoaded, grenade, ricochet, tripwire: wireLoaded } = shotMods(p);
+  // Tripwire works like the Rail Gun and Launcher (yusef 2026-12-13): only an aimed shot strings the
+  // wire. A hip shot while holding it is a normal bullet and keeps the wire for later.
+  const tripwire = wireLoaded && p.ads;
   if (p.rocketShots > 0 && !state.pool && isCharged(p, cfg)) { fireRocket(state, p, cfg); return; } // Launcher: only from its kneel; hip fire stays a bullet
   if (grenade && !state.pool) { fireGrenade(state, p, cfg); return; }
   if (state.pool) { firePool(state, p, cfg); return; }
@@ -1032,7 +1061,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   const railshot = superLoaded && charged;
   if (railshot) { if (p.fpsrailShots > 0) p.fpsrailShots--; else p.railshotShots--; }
   // Hip-fire lands at a random angle within the spread; an aimed shot goes exactly down the laser.
-  const spread = aimed ? 0 : (nextRandom(state) - 0.5) * hipSpreadDeg(p, cfg) * DEG;
+  const spread = aimed ? 0 : (nextRandom(state) - 0.5) * hipSpreadAt(state, p, cfg) * DEG;
   const ang = p.aim + spread;
   const dx = dcos(ang), dz = dsin(ang);
   const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);
@@ -1040,8 +1069,12 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   // The empowered shot is a thick beam, and (with chargedPierce) it runs through everyone on its line.
   // Rail Gun: a huge beam through every player and all cover, lethal, that leaves a burning trail.
   const pierce = railshot || (charged && cfg.chargedPierce >= 0.5);
-  const beam = railshot ? cfg.railshotBeamRadius : charged ? cfg.chargedBeamRadius : aimed ? cfg.aimShotRadius : 0;
-  const path = shotPath(state, p.id, ox, oz, dx, dz, beam, cfg, pierce, railshot, ricochet);
+  // Hip shots: Config.hipHitTrim narrows the body they can hit, Config.hipRange makes them fizzle out
+  // past that many meters (both off by default; F2 'Hip hitbox' / 'Hip range', 2026-12-12).
+  const hip = !aimed && !charged;
+  const beam = railshot ? cfg.railshotBeamRadius : charged ? cfg.chargedBeamRadius : aimed ? cfg.aimShotRadius : -cfg.hipHitTrim;
+  const range = hip && cfg.hipRange > 0 ? Math.min(cfg.shotRange, cfg.hipRange) : cfg.shotRange;
+  const path = shotPath(state, p.id, ox, oz, dx, dz, beam, cfg, pierce, railshot, ricochet, range);
   // Practice Range: a pop-up target on the line (before whatever stopped the shot) goes down.
   const target = state.sandbox?.targets ? shotTarget(state, p, path, ox, oz, dx, dz, beam, pierce, cfg) : null;
   const { hits, end } = path;
@@ -1174,7 +1207,7 @@ function firePool(state: GameState, p: PlayerState, cfg: Config) {
  * `end` is where it stopped and the direction it was going.
  */
 export function shotPath(state: GameState, shooter: number, ox: number, oz: number, dx: number, dz: number, beam: number, cfg: Config,
-  pierce: boolean, railshot: boolean, ricochet: boolean) {
+  pierce: boolean, railshot: boolean, ricochet: boolean, maxRange = cfg.shotRange) {
   // Ricochet: up to cfg.ricochetBounces bounces (2 since 2026-12-02, yusef: "can bounce one more time").
   const maxBounces = ricochet ? Math.max(0, Math.round(cfg.ricochetBounces)) : 0;
   const hits: { id: number; t: number; dx: number; dz: number }[] = [];
@@ -1182,7 +1215,7 @@ export function shotPath(state: GameState, shooter: number, ox: number, oz: numb
   let x = ox, z = oz, ddx = dx, ddz = dz, start = 0;
   let end = { x: ox, z: oz, dx, dz };
   for (;;) {
-    const range = cfg.shotRange - start;
+    const range = maxRange - start;
     const leg = traceShot(state, shooter, x, z, ddx, ddz, beam, cfg, pierce, { throughCover: railshot, range });
     leg.hits.forEach((id, i) => { if (!hits.some((h) => h.id === id)) hits.push({ id, t: start + leg.hitDists[i], dx: ddx, dz: ddz }); });
     end = { x: x + ddx * leg.dist, z: z + ddz * leg.dist, dx: ddx, dz: ddz };

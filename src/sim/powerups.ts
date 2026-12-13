@@ -23,7 +23,7 @@ import { POWERUP_CATEGORY, POWERUP_FIELD, POWERUP_KINDS, powerupsOn, type Arena,
  *            enemy inside rocketRadius. Never its shooter.
  *   Ricochet the next ricochetShots rifle shots bounce once off the first wall they hit, like a
  *            ball off a cushion (angle in = angle out), and fly on.
- *   Tripwire the next rifle shot strings a deadly wire: it anchors where the shot lands, then
+ *   Tripwire the next AIMED rifle shot strings a deadly wire (hip fire stays a plain bullet): it anchors where the shot lands, then
  *            grows back along the shot's line, past the shooter, to the wall behind them.
  *   Shield   a bubble around you that takes the next hit for you, then breaks.
  *
@@ -147,6 +147,8 @@ export function resetPickups(state: GameState, cfg: Config) {
   state.padNext = -1;
   state.padLast = -1;
   state.padWait = 0;
+  state.padClocks = [];
+  state.padWaits = [];
 }
 
 /**
@@ -180,7 +182,38 @@ export function padInterval(players: number, cfg: Config): number {
   return cfg.pickupInterval * scale;
 }
 
+/** Seconds a pad takes to refill after its power-up is taken, with its own timer (Config.padTimers 1). */
+export function padRestock(players: number, cfg: Config): number {
+  return cfg.padRestock * (padInterval(players, cfg) / Math.max(0.001, cfg.pickupInterval));
+}
+
+/**
+ * Each pad on its own timer (yusef 2026-12-13: "power ups should always be on a timer"). A pad's meter
+ * starts the moment its power-up is taken and fills on that same pad; when it runs out the power-up
+ * appears there. So a pad is always either holding a power-up or counting down. At the start of a
+ * game the first pad fills after pickupFirstDelay and the other half a restock later, so they don't
+ * pop together.
+ */
+function tickPadTimers(state: GameState, cfg: Config, pads: { x: number; z: number }[]) {
+  const restock = Math.max(1, secToTicks(padRestock(state.players.length, cfg), cfg));
+  if (state.padClocks?.length !== pads.length || state.padWaits?.length !== pads.length) {
+    const first = Math.max(1, secToTicks(cfg.pickupFirstDelay, cfg));
+    const lead = ((state.seed >>> 0) + state.round) % pads.length; // no RNG draw
+    state.padClocks = pads.map((_, i) => first + Math.round((((i - lead + pads.length) % pads.length) * restock) / pads.length));
+    state.padWaits = [...state.padClocks];
+  }
+  const clocks = state.padClocks!, waits = state.padWaits!;
+  const q = (v: number) => Math.round(v * 20) / 20 || 0;
+  pads.forEach((pad, i) => {
+    if (!padFree(state, pad)) { clocks[i] = 0; return; } // holding one: no meter
+    if (clocks[i] <= 0) clocks[i] = waits[i] = restock; // just taken: the meter starts now, on this pad
+    if (--clocks[i] > 0) return;
+    state.pickups.push({ id: state.nextPickupId++, kind: pickSpawnKind(nextRandom(state)), x: q(pad.x), z: q(pad.z), life: 0, pad: false, cooldown: 0 });
+  });
+}
+
 function tickPads(state: GameState, cfg: Config, pads: { x: number; z: number }[]) {
+  if (cfg.padTimers >= 0.5) return tickPadTimers(state, cfg, pads);
   const free = pads.map((_, i) => i).filter((i) => padFree(state, pads[i]));
   // One out at a time by default (yusef 2026-12-05: with two out, one player could grab both).
   const room = state.pickups.filter((k) => !k.pad).length < Math.min(pads.length, Math.max(1, cfg.pickupMax), Math.max(1, cfg.padMax));
@@ -226,6 +259,24 @@ export function grant(p: PlayerState, kind: PowerupKind, cfg: Config): PowerupKi
   return dropped;
 }
 
+/**
+ * Whether a player this far (dx, dz) from a power-up is touching it. yusef 2026-12-07: "the player
+ * should still have to run into the physical sphere", not overlap it on screen. The power-up is a
+ * sphere the size of its badge (Config.pickupReach, 0.75 m) floating at badge height (1.05 m); the
+ * body is an upright capsule (Config.playerRadius) from the floor to head height, which spans that
+ * height, so they touch when the flat distance is under body + sphere radius (1.15 m).
+ * Config.pickupScreen: 1 sphere (default), 2 the screen-overlap oval tried first, 0 the old 0.95 m.
+ */
+export function touchesPickup(dx: number, dz: number, cfg: Config): boolean {
+  if (cfg.pickupScreen > 1.5) {
+    const across = (dx - dz) * Math.SQRT1_2, along = (dx + dz) * Math.SQRT1_2;
+    const a = cfg.playerRadius + cfg.pickupReach, b = cfg.pickupDepth;
+    return (across * across) / (a * a) + (along * along) / (b * b) <= 1;
+  }
+  const r = cfg.playerRadius + (cfg.pickupScreen > 0.5 ? cfg.pickupReach : cfg.pickupRadius);
+  return dx * dx + dz * dz <= r * r;
+}
+
 /** One tick of power-ups during play: timers, random spawns, and players running into bubbles. */
 export function tickPickups(state: GameState, cfg: Config) {
   if (state.sandbox) {
@@ -248,9 +299,7 @@ export function tickPickups(state: GameState, cfg: Config) {
     if (k.cooldown > 0) continue;
     for (const p of state.players) {
       if (p.hp <= 0 || p.dummy) continue;
-      const r = cfg.playerRadius + cfg.pickupRadius;
-      const dx = p.x - k.x, dz = p.z - k.z;
-      if (dx * dx + dz * dz > r * r) continue;
+      if (!touchesPickup(p.x - k.x, p.z - k.z, cfg)) continue;
       const dropped = grant(p, k.kind, cfg);
       state.events.push({ type: 'pickup', player: p.id, kind: k.kind, x: k.x, z: k.z });
       state.stats.pickups[p.id]++;

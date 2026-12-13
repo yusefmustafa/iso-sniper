@@ -14,4 +14,11 @@ public struct CapacitorView: UIViewControllerRepresentable {
 /// Capacitor's SystemBars, see capacitor.config.ts.)
 class GameViewController: CAPBridgeViewController {
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        // The app is full screen already. The web view's element full screen (a page calling
+        // requestFullscreen) crashed the app inside this SwiftUI host, so it is off.
+        if #available(iOS 16.4, *) { webView?.configuration.preferences.isElementFullscreenEnabled = false }
+    }
 }

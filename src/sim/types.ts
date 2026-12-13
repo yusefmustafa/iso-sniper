@@ -253,6 +253,8 @@ export interface MoverDef {
   once?: boolean;
   /** Ticks of the period something about it should be heard (the Highrise helicopter falling, then crashing). */
   sounds?: { t: number; what: MoverSound }[];
+  /** The Airport's thrown suitcases (sim/bags.ts): every throw this mover makes in its period, picked by the sim's RNG. */
+  lanes?: { from: { x: number; z: number }; to: { x: number; z: number }; dir: { x: number; z: number }; len: number; at: number; ticks: number }[];
   /** Keyed movers: ticks of the period it's struck (a clack) or comes off a cushion, for the sound. */
   hits?: { t: number; speed: number; cue: boolean }[];
 }
@@ -487,9 +489,9 @@ export function cleanRules(r: unknown): MatchRules {
  */
 export const PRACTICE_MAP = 'yard';
 /** Parked maps: built but in no build's rotation until yusef okays them (PARKED in devTools.ts; the same list on every peer of a build). */
-export const DEV_ONLY_MAPS: readonly string[] = ['heist', 'highway']; // Heist (2026-12-04) until yusef okays it; Garden Maze and Venice went live 2026-12-05; Highway back to dev only (yusef 2026-12-04: the pile-up traffic is too crazy); Haunted Manor went live 2026-12-02
+export const DEV_ONLY_MAPS: readonly string[] = ['heist', 'highway', 'lab']; // Experiment (id 'lab', with its boss) parked 2026-12-12 (yusef: "Experiment map entirely can be moved to dev"; the boss pauses the clock until killed); Heist (2026-12-04) until yusef okays it; Garden Maze and Venice went live 2026-12-05; Highway back to dev only (yusef 2026-12-04: the pile-up traffic is too crazy); Haunted Manor went live 2026-12-02
 /** Slums, Forest, the Wrestling Ring, Barn, Concert and Diner were removed from play (yusef 2026-12-04): their layouts stay in sim/maps.ts but no room, rotation or menu reel offers them. */
-export const MAP_IDS: readonly string[] = ['range', 'highrise', 'airport', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', 'garden', 'venice', ...(PARKED ? DEV_ONLY_MAPS : [])];
+export const MAP_IDS: readonly string[] = ['range', 'highrise', 'airport', 'train', 'temple', 'west', 'pool', 'mansion', 'garden', 'venice', ...(PARKED ? DEV_ONLY_MAPS : [])];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {
@@ -589,6 +591,10 @@ export interface GameState {
   padLast: number;
   /** Power-up pads: how many ticks the running wait for padNext lasts in all (the grey circle's fill). */
   padWait: number;
+  /** Power-up pads, own timers (Config.padTimers 1): ticks left on each pad's meter (0 = holding a power-up); empty until the first tick. */
+  padClocks?: number[];
+  /** ...and how long each pad's running wait lasts in all (the meter's fill). */
+  padWaits?: number[];
   nextPickupId: number;
   wires: Tripwire[]; // tripwires strung across the map
   rails: RailTrail[]; // Rail Gun trails still burning

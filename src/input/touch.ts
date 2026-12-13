@@ -18,8 +18,8 @@ import { screenToWorldDir, type InputDevice } from './devices';
  * - ROLL: roll, in the middle of the cluster (the corner) since it's used most. (Holding a Rail Gun,
  *   ADS kneels and charges it; lift ADS once charged to fire.)
  * The rest of the right half does nothing: HIPFIRE and AIM are the aim sticks.
- * On screen (2026-12-01, yusef): HIPFIRE is labelled SHOOT, with "drag to switch targets" above it
- * (it's always locked on). The code keeps the old name.
+ * On screen (2026-12-01, yusef): HIPFIRE is labelled SHOOT (it's always locked on; the
+ * "drag to switch targets" line above it was removed 2026-12-13, yusef). The code keeps the old name.
  */
 
 const STICK_R = 64; // px from the stick's center to its edge
@@ -82,6 +82,9 @@ export class TouchControls implements InputDevice {
   aimGain = 1;
   /** Fast swipes move the laser up to this many times farther per px (F2 "Touch Aim acceleration"), 1 = off. */
   aimAccel = 1;
+  /** F2 "Touch move stick": true (Follow, the default) drags the move stick's base along behind a thumb that
+   *  goes past its edge; false (Planted) keeps the base where the thumb first landed. Set by the game. */
+  moveFollow: () => boolean = () => true;
   /**
    * The aim through the point `dx, dy` screen px from where the aim `aim` points (at the range of
    * the player it points at, or a few meters out), set by the game. Null when off screen.
@@ -130,7 +133,7 @@ export class TouchControls implements InputDevice {
       <div class="tstick move"><i></i></div>
       <button class="tbtn tjoy ads" aria-label="Aim: hold, drag to aim, lift to shoot"><b>AIM</b><i></i></button>
       <button class="tbtn roll" aria-label="Roll">ROLL</button>
-      <button class="tbtn tjoy fire" aria-label="Shoot: locks onto the nearest enemy, drag toward another to switch, lift to shoot"><b>SHOOT</b><s>drag to switch targets</s><i></i></button>
+      <button class="tbtn tjoy fire" aria-label="Shoot: locks onto the nearest enemy, drag toward another to switch, lift to shoot"><b>SHOOT</b><i></i></button>
       <button class="tbtn menu" aria-label="Menu"><span></span><span></span></button>`;
     parent.appendChild(this.el);
     this.moveEl = this.el.querySelector('.tstick.move')!;
@@ -270,9 +273,10 @@ export class TouchControls implements InputDevice {
       }
       e.preventDefault();
       s.x = e.clientX; s.y = e.clientY;
-      // A thumb that wanders far drags the stick's base along, so it never runs out of travel.
+      // A thumb that wanders far drags the stick's base along, so it never runs out of travel (F2 "Touch move
+      // stick: Planted" keeps the base still instead; past the edge still reads as a full push).
       const dx = s.x - s.ox, dy = s.y - s.oy, d = Math.hypot(dx, dy);
-      if (d > STICK_R * 1.4) { s.ox = s.x - (dx / d) * STICK_R * 1.4; s.oy = s.y - (dy / d) * STICK_R * 1.4; }
+      if (d > STICK_R * 1.4 && (s !== this.move || this.moveFollow())) { s.ox = s.x - (dx / d) * STICK_R * 1.4; s.oy = s.y - (dy / d) * STICK_R * 1.4; }
       this.placeFloating(s, v);
     });
     const up = (e: PointerEvent) => {

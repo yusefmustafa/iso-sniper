@@ -1,4 +1,4 @@
-import { isPhoto } from '../profile';
+import { isPhoto, photosAllowed } from '../profile';
 import type { Mesh } from './mesh';
 
 /**
@@ -27,6 +27,7 @@ export class PhotoShare {
   get(peer: string | null | undefined): string | null {
     if (!peer) return null;
     if (peer === this.mesh.selfId) return this.mine;
+    if (!photosAllowed()) return null; // the apps never show other players' photos
     return this.byPeer.get(peer) ?? null;
   }
 

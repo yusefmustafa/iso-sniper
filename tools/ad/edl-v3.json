@@ -1,0 +1,53 @@
+{
+ "segments": [
+  {
+   "clip": "I",
+   "start": 170,
+   "speed": 1,
+   "dur": 7.5,
+   "punch": false
+  },
+  {
+   "clip": "G",
+   "start": 590,
+   "speed": 1,
+   "dur": 5.333333333333333,
+   "punch": false
+  },
+  {
+   "clip": "H",
+   "start": 820,
+   "speed": 1,
+   "dur": 5.333333333333333,
+   "punch": false
+  },
+  {
+   "clip": "J",
+   "start": 1090,
+   "speed": 1,
+   "dur": 2.5,
+   "punch": false
+  },
+  {
+   "clip": "J",
+   "start": 1340,
+   "speed": 1,
+   "dur": 2.6666666666666665,
+   "punch": false
+  },
+  {
+   "clip": "I",
+   "start": 1090,
+   "speed": 1,
+   "dur": 4.5,
+   "punch": false
+  }
+ ],
+ "captions": [],
+ "endcard": {
+  "dur": 2.2,
+  "bg": 0.12,
+  "ly": 830,
+  "lines": []
+ }
+}

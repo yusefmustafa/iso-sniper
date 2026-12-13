@@ -136,3 +136,21 @@ describe('bot hazards', () => {
     expect(runOver).toBeLessThanOrEqual(2);
   });
 });
+
+describe('bots with a Tripwire (aimed shots only since 2026-12-13)', () => {
+  it('still strings a wire at a player it can see', () => {
+    const g = duel([], { x: -8, z: 0 }, { x: 8, z: 0 });
+    g.players[0].tripwireShots = 1;
+    const bot = new BotBrain('hard');
+    const ev = play(g, bot, T(8), idle, (e) => e.some((x) => x.type === 'tripwire'));
+    expect(ev.some((e) => e.type === 'tripwire' && e.player === 0)).toBe(true);
+  });
+
+  it('still fences off a player hiding behind cover', () => {
+    const g = duel([{ x: 0, z: 0, w: 2, d: 6, h: 2 }], { x: -8, z: 0 }, { x: 4, z: 0 });
+    g.players[0].tripwireShots = 1;
+    const bot = new BotBrain('hard');
+    const ev = play(g, bot, T(10), idle, (e) => e.some((x) => x.type === 'tripwire'));
+    expect(ev.some((e) => e.type === 'tripwire' && e.player === 0)).toBe(true);
+  });
+});

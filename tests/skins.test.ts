@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { buildSkin, SKIN_VARIANTS } from '../src/render/skins';
 import { buildSpartan } from '../src/render/spartan';
 import { buildTrooper, TROOPER_VARIANTS } from '../src/render/troopers';
 import { buildRogue, ROGUE_VARIANTS } from '../src/render/rogues';
 import { withDetail } from '../src/render/detail';
-import { cleanSkin, SKINS } from '../src/skins';
+import { ALL_SKINS, cleanSkin, LAUNCH_SKINS, loadSkin, SKINS } from '../src/skins';
 
 const G = () => new THREE.Group();
 function bones() {
@@ -22,8 +22,19 @@ const tris = (parts: THREE.Object3D[]) => {
 };
 
 describe('skins', () => {
+  test('the launch lineup is the six free characters; held-back picks fall back to Recon only where they are hidden', () => {
+    expect(LAUNCH_SKINS.map((id) => ALL_SKINS.find((s) => s.id === id)?.name)).toEqual(['Recon', 'Highlander', 'Ghost', 'Trench', 'Santa', 'Fishbot']);
+    expect(cleanSkin('static')).toBe('static'); // another player's Cyber still renders
+    const saved = new Map([['snipefight:skin', 'static']]);
+    vi.stubGlobal('localStorage', { getItem: (k: string) => saved.get(k) ?? null });
+    expect(loadSkin()).toBe(SKINS.some((s) => s.id === 'static') ? 'static' : 'raptor');
+    saved.set('snipefight:skin', 'santa');
+    expect(loadSkin()).toBe('santa');
+    vi.unstubAllGlobals();
+  });
+
   test('every Locker skin has a body, and an unknown skin falls back to the default', () => {
-    expect(SKINS.map((s) => s.id).filter((id) => id !== 'raptor').sort()).toEqual([...SKIN_VARIANTS, ...ROGUE_VARIANTS].sort());
+    expect(ALL_SKINS.map((s) => s.id).filter((id) => id !== 'raptor').sort()).toEqual([...SKIN_VARIANTS, ...ROGUE_VARIANTS].sort());
     expect(cleanSkin('wizard')).toBe('wizard');
     expect(cleanSkin('../../x')).toBe('raptor');
     expect(cleanSkin(undefined)).toBe('raptor');

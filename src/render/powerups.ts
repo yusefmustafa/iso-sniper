@@ -5,6 +5,7 @@ import { padSpots } from '../sim/powerups';
 import { drawFloatRing, drawPad, FLOAT_PX, PAD_CANVAS_M, PAD_PX, type PadLook } from './padLooks';
 import { buildLauncher, buildRpg } from './character';
 import { settings } from '../settings';
+import { CAMERA_YAW } from '../input/devices';
 import { badgeCanvas, bubbleIconCanvas, nameCanvas, POWERUP_COLORS, sparkleCanvas } from './powerIcons';
 import { uiFontReady } from './uiFont';
 
@@ -21,6 +22,7 @@ const BADGE_Y = 1.05; // the badge floats a little higher than the old bubble so
 const BADGE_SIZE = 1.5; // meters across: bigger than the pickup radius so the picture reads from across the map
 
 const SPARKLES = 3;
+const SPARKLE_ORBIT = BADGE_SIZE / 2 + 0.12; // just outside the badge's rim
 /**
  * One power-up on the floor. Two looks (F2 "Power-up look"): badge = a big sticker that bobs, wobbles,
  * hops and twinkles over a glow on the floor, with its name under it; bubble = the first look.
@@ -478,17 +480,20 @@ export class PowerupFx {
       const warn = Math.max(1, Math.round(config.padWarnTime * config.tickRate));
       // The next pad is known for its whole wait (state.padNext, state.padWait); the countdown looks
       // only show its last padWarnTime, the grey circle (default) fills over all of it.
-      const nextUp = state.padNext === i && playing;
-      const counting = nextUp && state.pickupClock <= warn;
-      const wait = Math.max(1, state.padWait || warn);
-      const whole = nextUp ? Math.min(1, Math.max(0, 1 - state.pickupClock / wait)) : 0;
+      // With own timers (Config.padTimers 1) every empty pad runs its own meter (state.padClocks).
+      const own = config.padTimers >= 0.5 && state.padClocks?.length === pads!.length;
+      const clock = own ? state.padClocks![i] : state.pickupClock;
+      const nextUp = (own ? clock > 0 : state.padNext === i) && playing;
+      const counting = nextUp && clock <= warn;
+      const wait = Math.max(1, (own ? state.padWaits?.[i] : state.padWait) || warn);
+      const whole = nextUp ? Math.min(1, Math.max(0, 1 - clock / wait)) : 0;
       const held = state.pickups.some((k) => (k.x - at.x) ** 2 + (k.z - at.z) ** 2 < 0.36);
-      const t = counting ? Math.min(1, Math.max(0, 1 - state.pickupClock / warn)) : 0;
+      const t = counting ? Math.min(1, Math.max(0, 1 - clock / warn)) : 0;
       // The arc fills clockwise over the countdown; each second the pad gives a beat.
       const n = Math.round(t * ARC_SEGS);
       v.arc.visible = v.arcBack.visible = counting;
       v.arc.geometry.setDrawRange(0, n * 6); // RingGeometry: 6 indices a segment, in order round the ring
-      const sec = (state.pickupClock / config.tickRate) % 1;
+      const sec = (clock / config.tickRate) % 1;
       const beat = counting ? Math.max(0, 1 - (1 - sec) * 4) : 0; // a pulse as each second turns over
       (v.fill.material as THREE.MeshBasicMaterial).opacity = counting ? 0.06 + 0.22 * t * t + beat * 0.18 : 0;
       (v.rim.material as THREE.MeshBasicMaterial).color.setHex(counting ? PAD_LIT : 0xffffff);
@@ -501,7 +506,7 @@ export class PowerupFx {
       if (!scope) v.arc.visible = v.arcBack.visible = false;
       v.plate.visible = !scope;
       if (!scope) {
-        const secsLeft = Math.ceil(state.pickupClock / config.tickRate);
+        const secsLeft = Math.ceil(clock / config.tickRate);
         const key = look === 'clock' ? `${look}|${nextUp ? Math.round(whole * 240) : -1}|${+held}` : `${look}|${counting ? Math.round(t * 120) : -1}|${Math.round(beat * 10)}|${+held}|${counting ? 0 : Math.round(this.time * 8)}`;
         if (key !== v.drawn) {
           v.drawn = key;
@@ -620,7 +625,11 @@ export class PowerupFx {
         const a = this.time * 1.3 + phase + (i / SPARKLES) * Math.PI * 2;
         const tw = Math.max(0, Math.sin(this.time * 4.5 + i * 2.1 + phase));
         sp.visible = true;
-        sp.position.set(Math.cos(a) * 0.62, 0.15 + Math.sin(a * 1.7) * 0.3, Math.sin(a) * 0.62);
+        // Round the rim, outside the badge (1.5 m across), so a twinkle never lands on the icon (yusef 2026-12-13).
+        // The circle faces the camera like the badge: across = screen right, up = world up (which the
+        // 35 deg camera shortens to ~0.82, so it's stretched back).
+        const rx = Math.cos(a) * SPARKLE_ORBIT, ry = (Math.sin(a) * SPARKLE_ORBIT) / 0.82;
+        sp.position.set(Math.cos(CAMERA_YAW) * rx, ry, -Math.sin(CAMERA_YAW) * rx);
         sp.scale.setScalar(0.08 + tw * tw * 0.3);
       });
       // Floor: a pulsing ring and a soft glow that shrinks while the badge is up in a hop.
@@ -632,7 +641,8 @@ export class PowerupFx {
       b.glow.scale.setScalar(ease * (2.1 - hop * 1.5));
       // Its name on the floor just in front of it (toward the camera, so under it on screen).
       b.label.visible = blinkOn && settings.powerupNames === 'on';
-      b.label.position.set(k.x + 0.62, 0.12, k.z + 0.62);
+      // Toward the camera whichever way it's turned (Practice can turn it; 8-Ball faces square).
+      b.label.position.set(k.x + Math.sin(CAMERA_YAW) * 0.88, 0.12, k.z + Math.cos(CAMERA_YAW) * 0.88);
       b.label.scale.set(1.5 * ease, 0.375 * ease, 1);
     }
     for (const b of this.bubbles) if (!used.has(b)) { b.group.visible = b.ring.visible = b.glow.visible = b.label.visible = false; b.id = -1; }

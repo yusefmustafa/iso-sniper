@@ -14,7 +14,7 @@
  */
 import { DEV_TOOLS } from './devTools';
 import { PROTOCOL_VERSION } from './net/channel';
-import { SITE_ORIGIN, isNativeApp, nativePlatform } from './native';
+import { SITE_ORIGIN, isDesktopApp, isNativeApp, nativePlatform } from './native';
 
 export type Props = Record<string, string | number | boolean | null | undefined>;
 interface Queued { e: string; t: number; i: string; p: Props }
@@ -99,7 +99,7 @@ class Analytics {
     try { aid = localStorage.getItem(AID_KEY) ?? ''; if (!/^[0-9a-f]{16}$/.test(aid)) { aid = rid(8); first = true; localStorage.setItem(AID_KEY, aid); } } catch { aid = rid(8); first = true; }
     this.ctx = {
       aid, sid: rid(8), build: DEV_TOOLS ? 'dev' : 'prod', proto: PROTOCOL_VERSION,
-      device: deviceClass(navigator.userAgent, opts.touch, Math.min(screen.width, screen.height)), browser: isNativeApp() ? `app-${nativePlatform()}` : browserFamily(navigator.userAgent),
+      device: deviceClass(navigator.userAgent, opts.touch, Math.min(screen.width, screen.height)), browser: isNativeApp() || isDesktopApp() ? `app-${nativePlatform()}` : browserFamily(navigator.userAgent),
     };
     this.off = false;
     addEventListener('pagehide', () => this.flush(true));

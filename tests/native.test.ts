@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNativeApp, roomFromAppLink, SITE_URL } from '../src/native';
+import { isDesktopApp, isNativeApp, nativePlatform, roomFromAppLink, SITE_URL } from '../src/native';
 import { turnEndpoint } from '../src/net/turn';
 
 describe('app links', () => {
@@ -26,5 +26,15 @@ describe('app links', () => {
       expect(turnEndpoint({ hostname: 'localhost', search: '', origin: 'capacitor://localhost' })).toBe('https://snipefight.com/api/turn');
     } finally { delete g.Capacitor; }
     expect(turnEndpoint({ hostname: 'localhost', search: '', origin: 'http://localhost:5173' })).toBeNull();
+  });
+  it('knows the desktop (Steam) app by its bridge, and keeps the website paths there', () => {
+    expect(isDesktopApp()).toBe(false);
+    const g = globalThis as { snipefightDesktop?: unknown };
+    g.snipefightDesktop = { quit() {}, setFullscreen() {}, setRoom() {}, onJoin() {} };
+    try {
+      expect(isDesktopApp()).toBe(true);
+      expect(nativePlatform()).toBe('desktop');
+      expect(isNativeApp()).toBe(false); // served as https://snipefight.com itself: no localhost rewrites
+    } finally { delete g.snipefightDesktop; }
   });
 });

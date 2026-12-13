@@ -6,9 +6,10 @@ const SOFTWARE = /swiftshader|llvmpipe|softpipe|software rasterizer|basic render
 
 export const isSoftwareRenderer = (name: string) => SOFTWARE.test(name);
 
-export type Browser = 'edge' | 'chrome' | 'firefox' | 'opera' | 'other';
+export type Browser = 'edge' | 'chrome' | 'firefox' | 'opera' | 'desktop' | 'other';
 
 export function browserOf(ua: string): Browser {
+  if (/Electron\//.test(ua)) return 'desktop'; // the Windows/Mac/Linux (Steam) app: no browser settings to change
   if (/Edg\//.test(ua)) return 'edge';
   if (/OPR\//.test(ua)) return 'opera';
   if (/Firefox\//.test(ua)) return 'firefox';
@@ -23,6 +24,7 @@ export function stepsFor(b: Browser): { address?: string; steps: string } {
     case 'edge': return { address: 'edge://settings/system', steps: 'turn on “Use graphics acceleration when available”, then Restart.' };
     case 'opera': return { address: 'opera://settings/system', steps: 'turn on “Use hardware acceleration when available”, then restart Opera.' };
     case 'firefox': return { address: 'about:preferences', steps: 'under Performance, untick “Use recommended performance settings”, tick “Use hardware acceleration when available”, then restart Firefox.' };
+    case 'desktop': return { steps: 'Update your graphics card drivers, then restart Snipefight. On a laptop, set Snipefight to use the high-performance GPU.' };
     default: return { steps: 'Turn on hardware (graphics) acceleration in your browser settings and restart the browser.' };
   }
 }

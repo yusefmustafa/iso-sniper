@@ -6,6 +6,7 @@ import { cleanName, nameError, sameName } from './names';
 import { freeColor, isColor } from '../colors';
 import { cleanSkin, isSkin } from '../skins';
 import { balanceTeams, TEAM_DEAL } from '../sim/teams';
+import { isNativeApp } from '../native';
 
 export interface MatchSetup {
   seed: number;
@@ -300,7 +301,7 @@ export class MatchLobby {
       case 'hello': {
         if (m.v !== PROTOCOL_VERSION) {
           // The host stays put; a guest on another version is told by the host's hello.
-          if (!this.isHost && m.host) { this.close(); this.cb.onError('The host is on a different version of the game. Both of you reload the page.'); }
+          if (!this.isHost && m.host) { this.close(); this.cb.onError(versionMismatchText(m.v > PROTOCOL_VERSION, isNativeApp())); }
           return;
         }
         if (!this.isHost) {
@@ -383,4 +384,12 @@ export class MatchLobby {
         return;
     }
   }
+}
+
+/** Joining a host on another version of the game: say who has to update, in words that fit a web page or an installed app. */
+export function versionMismatchText(hostNewer: boolean, inApp: boolean): string {
+  if (hostNewer) return inApp
+    ? 'This match is on a newer version of Snipefight. Update the app, then join again.'
+    : 'This match is on a newer version of Snipefight. Reload the page, then join again.';
+  return 'The host is on an older version of Snipefight. They need to update the app or reload the page, then you can join.';
 }

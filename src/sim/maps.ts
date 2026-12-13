@@ -242,10 +242,10 @@ const HIGHWAY: MapDef = {
  * into each round (the 3 s countdown and 20 s of play). The wreck skids to a stop on the pad and
  * stays there as round cover for the rest of the round. Landing on you kills you; the pad flashes
  * red for HELI.warn ticks before (render/maps/highrise.ts). What it kills on the way in is
- * HELI.danger times the wreck (1.3x, yusef 2026-12-03), still well inside the 6.2 m pad. A keyed mover that plays once a round
+ * HELI.danger times the wreck (1.3x, yusef 2026-12-03; 50% bigger again = 1.95x, 8.2 m, yusef 2026-12-12), inside the 7.6 m pad. A keyed mover that plays once a round
  * (MoverDef.once): off the map until the crash, then a short skid, then at rest (plain cover).
  */
-export const HELI = { crash: 180 + 20 * 60, fall: 6 * 60, skid: 24, warn: 3 * 60, size: 4.2, danger: 1.3, from: { x: -1.2, z: 0 }, period: 6 * 60 * 60 * 60 };
+export const HELI = { crash: 180 + 20 * 60, fall: 6 * 60, skid: 24, warn: 3 * 60, size: 4.2, danger: 1.95, from: { x: -1.2, z: 0 }, period: 6 * 60 * 60 * 60 };
 const HELI_OFF = { x: 0, z: -80 }; // out past the far side, off the roof: where its box waits
 export const HELI_WRECK: MoverDef = {
   kind: 'heli', len: HELI.size, wid: HELI.size, h: 2.4, closed: false, path: [], variant: 0, bump: 1.3, once: true, danger: HELI.danger,
@@ -261,6 +261,29 @@ export const HELI_WRECK: MoverDef = {
   ],
 };
 
+/**
+ * Rubble thrown clear by the crash (yusef 2026-12-13: "make the helicopter rubble also scatter to
+ * introduce more barriers... on the heli pad specifically"): two pairs of big pieces, each turned
+ * 180 degrees from its partner so both sides get the same cover, land on the helipad outside the
+ * wreck `at` ticks after it hits and stay as round cover (1.6 m tall: blocks you and shots). They
+ * never shove or kill (the red ring is the whole kill zone), and they keep clear of the power-up
+ * pads and spots and the respawns. Variant 0/2: a torn-off fuselage panel / the tail; 1/3: the engine.
+ * They land 2.2-2.6 s after the crash (yusef 2026-12-13: "they look inorganically created"): as the
+ * fireball burns out, each is blown off the wreck by a secondary blast and seen flying to where it lands.
+ */
+export const HELI_RUBBLE = [
+  { x: 3.8, z: 4.2, len: 2.4, wid: 0.8, at: 132, variant: 0 },
+  { x: -4.7, z: 1.9, len: 1.2, wid: 1.4, at: 144, variant: 1 },
+].flatMap((p) => [p, { ...p, ...rot(p), at: p.at + 7, variant: p.variant + 2 }]);
+const HELI_RUBBLE_MOVERS: MoverDef[] = HELI_RUBBLE.map((p, i) => {
+  const t = HELI.crash + p.at, off = { x: 80 + i * 4, z: -80 }; // waits off the roof like the wreck
+  return {
+    kind: 'heliBit', len: p.len, wid: p.wid, h: 1.6, closed: false, path: [], variant: p.variant, bump: 0, harmless: true, once: true,
+    period: HELI.period, offset: 0,
+    keys: [{ t: 0, ...off }, { t: t - 1, ...off }, { t, x: p.x, z: p.z }, { t: HELI.period - 1, x: p.x, z: p.z }],
+  };
+});
+
 const HIGHRISE: MapDef = {
   id: 'highrise', name: 'Highrise', width: 40, depth: 26,
   boxes: sym([
@@ -274,7 +297,7 @@ const HIGHRISE: MapDef = {
     { x: -9.2, z: 0.8, w: 0.9, d: 3.2, h: 1.7, kind: 'ductv' },
     { x: -5.8, z: 10.6, w: 2.4, d: 1.4, h: 1.8, kind: 'ac' },
   ]),
-  movers: [HELI_WRECK],
+  movers: [HELI_WRECK, ...HELI_RUBBLE_MOVERS],
   duel: duelAt(16.8),
   corners: [{ x: -18.5, z: -11.5 }, { x: 18.5, z: 11.5 }, { x: -8.5, z: 10.5 }, { x: 8.5, z: -10.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -16.8, z: 0 }, { x: -16.6, z: -5.4 }, { x: -16.6, z: 5.4 }, { x: -11.5, z: -11.2 }, { x: -1, z: 8.2 }, { x: -6.4, z: -1.8 }, { x: -12.8, z: 10.6 }]),
@@ -481,10 +504,34 @@ const RING: MapDef = {
  * island is the only cover in the middle and you fight round it.
  *
  * yusef 2026-12-04: no more thrown suitcases; the carousel is a grand one instead, like the big
- * international-arrivals belts (long, with a tall feed tower in the island sending bags down a
- * chute). Render only: the belt is still a drop, the island the cover.
+ * international-arrivals belts. yusef 2026-12-13: the thrown suitcases are back, each throw down a
+ * random lane (sim/bags.ts). The belt is still a drop, the island the cover.
  */
 export const CAROUSEL = { hw: 6.4, hd: 2.3, island: { w: 8.4, d: 1.2, h: 1.6 } };
+
+/**
+ * The carousel's thrown suitcases (sim/bags.ts; yusef 2026-12-13: back, with random directions).
+ */
+export const BAGS = {
+  every: 8 * 60, // ticks between throws
+  warn: 2 * 60, // the lane lights up, the beacons spin and the horn goes this long before
+  first: 4 * 60, // the first throw: 4 s after GO
+  throws: 30, // throws rolled at a time (4 minutes); then they come round again
+  v0: 16, v1: 8, // m/s off the belt, and when it hits what stops it
+  size: 1.0, // its box (square: it tumbles)
+  danger: 1.3, // what it runs into: 1.3x its box, like the helicopter
+  clear: 2, // lanes keep this far (m) from spawns, respawns and power-up pads
+  minLen: 4, // and run at least this far
+} as const;
+
+/** Where a ghost bag waits between throws (off any map). */
+export const bagPark = (side: number) => ({ x: (side ? 1 : -1) * 40, z: 90 });
+
+/** The two suitcases before sim/bags.ts rolls their throws: parked, never moving. */
+export const PARKED_BAGS: MoverDef[] = [0, 1].map((side) => ({
+  kind: 'bag', len: BAGS.size, wid: BAGS.size, h: 0.9, closed: false, path: [], variant: side, bump: 1.3,
+  ghost: true, danger: BAGS.danger, period: 1, offset: 0, keys: [{ t: 0, ...bagPark(side) }],
+}));
 
 const AIRPORT_BOXES: Box[] = sym([
   { x: -14.2, z: 0.2, w: 1.2, d: 1.2, h: 5, kind: 'pillar' },
@@ -504,6 +551,7 @@ const AIRPORT: MapDef = {
   // The claim island in the middle of the carousel (kept once: it sits on the middle).
   boxes: [{ x: 0, z: 0, ...CAROUSEL.island, kind: 'claim' }, ...AIRPORT_BOXES],
   holes: [{ x: 0, z: 0, w: 2 * CAROUSEL.hw, d: 2 * CAROUSEL.hd, h: 0, kind: 'carousel' }],
+  movers: PARKED_BAGS, // the thrown suitcases (sim/bags.ts picks their lanes on the first tick played)
   duel: duelAt(19.2),
   corners: [{ x: -21.5, z: -8.5 }, { x: 21.5, z: 8.5 }, { x: -6.5, z: 12.5 }, { x: 6.5, z: -12.5 }], // hidden from each other at the start (2026-12-01)
   respawns: symPts([{ x: -19.2, z: 0 }, { x: -19.2, z: -11 }, { x: -19.2, z: 11 }, { x: -11.8, z: -2.6 }, { x: 1.4, z: -11.6 }, { x: -7.6, z: -3.2 }, { x: -13.8, z: 12 }]),

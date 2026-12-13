@@ -19,6 +19,7 @@ import { MAX_PLAYERS, POWERUP_KINDS, type Arena, type GameState, type PlayerStat
 import { Character, makeGlintTexture, SHOULDER_HEIGHT } from './character';
 import { characterEnv } from './cyber';
 import { DeathFx } from './death';
+import { KillerFx } from './killerFx';
 import { EightFx } from './eightball';
 import { firstBall, eightCanShoot, eightPower } from '../sim/eightball';
 import { setCameraYaw } from '../input/devices';
@@ -114,6 +115,8 @@ export class GameRenderer {
   private camVel = new THREE.Vector3();
   /** Dev clip tools only: frame the Experiment up close at this zoom. */
   devCam: { zoom: number; dx?: number; dz?: number } | null = null;
+  /** Dev clip tools only (tools/ad-clip.cjs): hold the camera on this spot at this zoom, set every frame by the script. */
+  adCam: { x: number; z: number; zoom: number } | null = null;
   private zoom = 14;
   private zoomVel = 0;
   private trauma = 0;
@@ -123,6 +126,7 @@ export class GameRenderer {
   private time = 0;
   private glintTexture: THREE.Texture | null = null;
   private deaths = new DeathFx(this.scene);
+  private killerFx = new KillerFx(this.scene); // the kill, shown on the killer (F2 'Killer flair')
   private powerups = new PowerupFx(this.scene, PLAYER_COLORS);
   private rangeTargets = new RangeTargetsFx(this.scene);
   private grenades = new GrenadeFx(this.scene);
@@ -549,6 +553,13 @@ export class GameRenderer {
 
   /** React to sim events with one-off effects. */
   onEvents(events: SimEvent[], state: GameState) {
+    // Who got a kill this batch: a hit that left the target down (the Firing Range sends no 'eliminated') or a kill.
+    const killers = new Set<number>();
+    for (const e of events) {
+      if (e.type === 'hit' && e.by !== e.player && (state.players[e.player]?.hp ?? 1) <= 0) killers.add(e.by);
+      if (e.type === 'eliminated' && e.by !== e.player) killers.add(e.by);
+    }
+    for (const id of killers) if (this.views[id]) this.killerFx.spawn(id, PLAYER_COLORS[id]);
     for (const e of events) {
       // A player with no view yet (rejoining a running match: the sim runs while the map and bodies load) has
       // nothing to show it on.
@@ -580,6 +591,11 @@ export class GameRenderer {
         const o = state.players[e.player];
         if (o) { this.spawnSparks(o.x, o.z, 0xd8d0c4, 10); const v = this.views[e.player]; v.hitDir = { x: e.dirX, z: e.dirZ }; v.hitAt = this.time; v.hitPower = 1.8; }
         this.addTrauma(0.2);
+      } else if (e.type === 'mover' && e.what === 'heliCrash') {
+        // The Highrise helicopter hits the pad: the Launcher's fire, as big as the red warning ring.
+        const heli = state.arena.movers?.find((m) => m.kind === 'heli');
+        const at = heli?.keys?.[2];
+        if (at) this.rockets.fireball(at.x / 2, at.z / 2, 2.7 * (heli.danger ?? 1));
       } else if (e.type === 'rocketBlast') {
         this.rockets.blast(e.x, e.z, e.dirX, e.dirZ, state.arena);
         this.spawnSparks(e.x, e.z, 0xffffff, 26);
@@ -706,7 +722,7 @@ export class GameRenderer {
         this.addTrauma(0.08);
       } else if (e.type === 'roundStart') {
         this.camVel.set(0, 0, 0);
-        this.deaths.clear();
+        this.deaths.clear(); this.killerFx.clear();
         for (const v of this.views) v.char.endRagdoll();
         this.powerups.clear();
         this.rail.clear();
@@ -767,7 +783,7 @@ export class GameRenderer {
     for (const t of this.tracers) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); (t.mesh.material as THREE.Material).dispose(); }
     for (const sp of this.sparks) { this.scene.remove(sp.mesh); sp.mesh.geometry.dispose(); (sp.mesh.material as THREE.Material).dispose(); }
     this.tracers = []; this.sparks = [];
-    this.deaths.clear();
+    this.deaths.clear(); this.killerFx.clear();
     this.muzzleLight.intensity = 0;
     this.trauma = 0;
   }
@@ -833,14 +849,16 @@ export class GameRenderer {
     void player;
   }
 
-  private spawnSparks(x: number, z: number, color: number, n: number) {
+  /** A burst of sparks; with a direction, most fly along it (a kill sprays out the far side). */
+  private spawnSparks(x: number, z: number, color: number, n: number, dirX = 0, dirZ = 0) {
     const mat = new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     for (let i = 0; i < n; i++) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), mat.clone());
       mesh.position.set(x, AIM_HEIGHT, z);
       const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 5;
       this.scene.add(mesh);
-      this.sparks.push({ mesh, vel: new THREE.Vector3(Math.cos(a) * s, 1 + Math.random() * 4, Math.sin(a) * s), life: 0.25 + Math.random() * 0.25 });
+      const d = dirX || dirZ ? 4 + Math.random() * 6 : 0;
+      this.sparks.push({ mesh, vel: new THREE.Vector3(Math.cos(a) * s + dirX * d, 1 + Math.random() * 4, Math.sin(a) * s + dirZ * d), life: 0.25 + Math.random() * 0.25 });
     }
   }
 
@@ -1133,16 +1151,31 @@ export class GameRenderer {
   private drawBounce(state: GameState, p: PlayerState, ox: number, oz: number, dx: number, dz: number, beamR: number, pierces: boolean, superShot: boolean) {
     const path = shotPath(state, p.id, ox, oz, dx, dz, beamR, config, pierces, superShot, true);
     if (!path.bounces.length) return;
+    this.drawDots(pathLegs(ox, oz, path).slice(1), 0x2dff5a);
+  }
+
+  /**
+   * Tripwire while Aiming, for you only: dots, in your colour, along the rest of the wire the shot
+   * would string: from you back to the wall behind (the laser already shows the part in front).
+   */
+  private drawWire(state: GameState, ox: number, oz: number, dx: number, dz: number, color: number) {
+    const back = rayToWorld(state.arena, ox, oz, -dx, -dz, config.shotRange);
+    this.drawDots([[ox, oz, ox - dx * back, oz - dz * back]], color);
+  }
+
+  /** Marching dots along some legs (Ricochet bounces, the Tripwire's rear half). */
+  private drawDots(legs: Array<readonly [number, number, number, number] | number[]>, color: number) {
     if (!this.bounceDots) {
       this.bounceDots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6),
         new THREE.MeshBasicMaterial({ color: 0x2dff5a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }), BOUNCE_DOTS_MAX);
       this.bounceDots.frustumCulled = false;
       this.scene.add(this.bounceDots);
     }
+    (this.bounceDots.material as THREE.MeshBasicMaterial).color.setHex(color);
     const drift = (this.time * 1.5) % BOUNCE_DOT_STEP; // the dots march outward slowly, so the line reads as live
     const m = this.bounceMatrix;
     let k = 0;
-    for (const [ax, az, bx, bz] of pathLegs(ox, oz, path).slice(1)) {
+    for (const [ax, az, bx, bz] of legs) {
       const len = Math.hypot(bx - ax, bz - az);
       if (len < 1e-3) continue;
       const ux = (bx - ax) / len, uz = (bz - az) / len;
@@ -1172,6 +1205,7 @@ export class GameRenderer {
     // A shot (or blast) that landed just now throws the body along it; any other death (the map,
     // the boss) just drops it where it was going.
     const shot = this.time - v.hitAt < 0.6;
+    if (shot && settings.killPunch === 'on') this.killPunch(p, v, pos);
     const force = RAGDOLL_FORCE[settings.ragdollForce] ?? 1;
     const n = Math.hypot(v.hitDir.x, v.hitDir.z) || 1;
     const push = shot ? 5.2 * v.hitPower * force : 0;
@@ -1179,6 +1213,21 @@ export class GameRenderer {
     const carry = 0.7; // most of the run carries into the fall
     v.char.root.visible = true;
     v.char.startRagdoll({ x: v.vel.x * carry, z: v.vel.z * carry }, hit, shot ? (1.2 + 0.9 * (v.hitPower - 1)) * force : 0.3);
+  }
+
+  /**
+   * The instant a shot kills, before the ragdoll lands (yusef 2026-12-10: the ragdoll is good, the old
+   * explosion felt more impactful): a flash, floor shockwave, sparks in their colour sprayed along the
+   * shot, a camera jolt and a zoom punch. Render only.
+   */
+  private killPunch(p: PlayerState, v: PlayerView, pos: { x: number; z: number }) {
+    const color = PLAYER_COLORS[p.id];
+    this.deaths.impact(pos.x, pos.z, color);
+    const n = Math.hypot(v.hitDir.x, v.hitDir.z) || 1;
+    this.spawnSparks(pos.x, pos.z, color, 18, v.hitDir.x / n, v.hitDir.z / n);
+    this.spawnSparks(pos.x, pos.z, 0xffffff, 12, v.hitDir.x / n, v.hitDir.z / n);
+    this.addTrauma(0.6);
+    if (shakeScale() > 0) this.zoomVel -= 7 * shakeScale();
   }
 
   private updateRagdoll(state: GameState, p: PlayerState, v: PlayerView, dt: number, frozen: boolean) {
@@ -1287,11 +1336,14 @@ export class GameRenderer {
         m.rotation.y = -p.aim;
       }
       (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = wide ? (outerW > 0.25 ? 0.5 : 0.85) : (0.4 + progress * 0.3) * (settle < 1 ? 0.35 + 0.4 * settle : 1);
-      // Gold while a charged Rail Shot is super, green while shots ricochet, violet while the next one strings a tripwire.
+      // Gold while a charged Rail Shot is super, green while shots ricochet; otherwise (Tripwire too, since
+      // 2026-12-13) the player's own colour, like the Launcher's path.
       if (winding) (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.4 * wind;
-      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : mods.tripwire ? 0xc060ff : v.color); // plain Aim: the player's own colour, never the hazard red (yusef 2026-12-06)
+      (v.laserOuter.material as THREE.MeshBasicMaterial).color.setHex(winding && Math.sin(this.time * 70) > 0 ? 0xffffff : superShot ? 0xffc21a : mods.ricochet ? 0x2dff5a : v.color); // plain Aim: the player's own colour, never the hazard red (yusef 2026-12-06)
       // Ricochet, for you only: where the shot goes after each wall (the sim's own bounces, so it's exact).
       if (p.id === this.viewer && mods.ricochet && !state.eight && !state.pool) this.drawBounce(state, p, o0.x, o0.z, fwdX, fwdZ, beamR, pierces, superShot);
+      // Tripwire, for you only: the wire runs back past you to the wall behind; dot that half in.
+      if (p.id === this.viewer && mods.tripwire && !state.eight && !state.pool) this.drawWire(state, o0.x, o0.z, fwdX, fwdZ, v.color);
     }
 
     // Ground ring: charge progress in ADS (reload shows only on your own crosshair, render/cursor.ts).
@@ -1386,6 +1438,8 @@ export class GameRenderer {
     if (deathCam) { cx = boss.x; cz = boss.z; }
     const dc = import.meta.env.DEV ? this.devCam : null; // dev clip tools: hold a close-up on the Experiment
     if (dc && boss) { cx = boss.x + (dc.dx ?? 0); cz = boss.z + (dc.dz ?? 0); }
+    const ad = import.meta.env.DEV ? this.adCam : null;
+    if (ad) { cx = ad.x; cz = ad.z; }
 
     // Critically damped spring toward the target: smooth, never overshoots.
     // The attract reel's camera eases along much more slowly, like a broadcast camera.
@@ -1408,7 +1462,7 @@ export class GameRenderer {
     const want = table
       ? Math.max(state.arena.depth * 0.65 + 2.5, (state.arena.width + 0.5) / aspect)
       : viewHeight(sw, sh, aspect, maxZoom, settings.cameraView, CAMERA_ZOOM[settings.cameraZoom]);
-    const zoomTo = dc && boss ? dc.zoom : deathCam ? 11 : this.attract ? Math.max(want, 19) + Math.sin(this.time * 0.11) : want; // never a close-up behind the menu, breathing slowly
+    const zoomTo = ad ? ad.zoom : dc && boss ? dc.zoom : deathCam ? 11 : this.attract ? Math.max(want, 19) + Math.sin(this.time * 0.11) : want; // never a close-up behind the menu, breathing slowly
     if ((this.attract || this.cutNext) && this.camSnap) {
       this.cutNext = false;
       // A new map in the reel: start framed, not gliding in from the last one.
@@ -1430,6 +1484,7 @@ export class GameRenderer {
 
   private updateEffects(dt: number) {
     this.deaths.update(dt);
+    this.killerFx.update(dt, (id) => this.views[id]?.char.root.position ?? null);
     this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 300);
     this.tracers = this.tracers.filter((t) => {
       t.life -= dt;

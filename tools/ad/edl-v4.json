@@ -1,0 +1,39 @@
+{
+ "segments": [
+  {
+   "clip": "H",
+   "start": 215,
+   "speed": 1,
+   "dur": 5.75,
+   "punch": false
+  },
+  {
+   "clip": "J",
+   "start": 200,
+   "speed": 1,
+   "dur": 6.666666666666667,
+   "punch": false
+  },
+  {
+   "clip": "G",
+   "start": 205,
+   "speed": 1,
+   "dur": 6.416666666666667,
+   "punch": false
+  },
+  {
+   "clip": "I",
+   "start": 200,
+   "speed": 1,
+   "dur": 8.333333333333334,
+   "punch": false
+  }
+ ],
+ "captions": [],
+ "endcard": {
+  "dur": 2.8,
+  "bg": 0.12,
+  "ly": 830,
+  "lines": []
+ }
+}

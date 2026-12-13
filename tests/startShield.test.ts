@@ -32,20 +32,23 @@ describe('Blitz game start', () => {
     expect(g.players[1].invulnTicks).toBeGreaterThan(0);
   });
 
-  it('frozen in the 3-2-1 with countdownMove 0; with 1 you walk but Aim and shots wait for GO', () => {
-    const walk = { ...emptyCommand(), moveX: 1, aimActive: true, ads: true, fire: true };
+  it('frozen in the 3-2-1 (no move, turn, Aim or shot) with countdownMove 0; with 1 you walk but Aim and shots wait for GO', () => {
     for (const move of [0, 1]) {
       const cfg = { ...config, countdownMove: move };
       const g = createGame({ seed: 3, players: 2, rules: blitz() }, cfg);
-      const x0 = g.players[0].x;
+      const x0 = g.players[0].x, aim0 = g.players[0].aim;
+      const walk = { ...emptyCommand(), moveX: 1, aimActive: true, aim: aim0 + 1.5, ads: true, fire: true };
       run(g, [walk], cfg.tickRate * 2, cfg);
       expect(g.phase).toBe('countdown');
       if (move) expect(g.players[0].x).toBeGreaterThan(x0 + 3); else expect(g.players[0].x).toBe(x0);
+      if (!move) expect(g.players[0].aim).toBe(aim0); // no turning either (yusef 2026-12-13)
       expect(g.events.some((e) => e.type === 'shot')).toBe(false);
       expect(g.stats.shots[0]).toBe(0);
       expect(g.players[0].ads).toBe(false);
     }
   });
+
+  it('the 3-2-1 is frozen by default', () => expect(config.countdownMove).toBe(0));
 
   it('countdownMove waits while a phone holds the countdown', () => {
     const cfg = { ...config, countdownMove: 1 };

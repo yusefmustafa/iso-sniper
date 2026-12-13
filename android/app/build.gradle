@@ -13,8 +13,9 @@ android {
     defaultConfig {
         applicationId "com.snipefight.app"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Store builds pass these (mobile.yml): every upload to Play needs a higher versionCode.
+        versionCode((System.getenv('SNIPEFIGHT_VERSION_CODE') ?: '1') as int)
+        versionName(System.getenv('SNIPEFIGHT_VERSION_NAME') ?: '1.0.0')
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,8 +23,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Release signing (Play "upload key"): a keystore file + passwords from the environment, see
+    // docs/mobile-apps.md. Without them the release build is signed with the debug key (fine for testing
+    // on an emulator or your own phone, refused by Play).
+    def ksPath = System.getenv('SNIPEFIGHT_KEYSTORE')
+    signingConfigs {
+        if (ksPath) {
+            upload {
+                storeFile file(ksPath)
+                storePassword System.getenv('SNIPEFIGHT_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('SNIPEFIGHT_KEY_ALIAS') ?: 'upload'
+                keyPassword System.getenv('SNIPEFIGHT_KEY_PASSWORD') ?: System.getenv('SNIPEFIGHT_KEYSTORE_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            signingConfig ksPath ? signingConfigs.upload : signingConfigs.debug
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }

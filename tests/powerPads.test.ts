@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { config } from '../src/config';
 import { createGame, secToTicks, step } from '../src/sim/sim';
 import { defaultArena } from '../src/sim/arena';
-import { clearSpot, padInterval, padSpots } from '../src/sim/powerups';
+import { clearSpot, padInterval, padRestock, padSpots, touchesPickup } from '../src/sim/powerups';
 import { cloneState, hashState } from '../src/net/snapshot';
 import { emptyCommand, MAP_IDS, type GameState } from '../src/sim/types';
 
@@ -16,7 +16,16 @@ function game(map: string, seed = 5): GameState {
   return g;
 }
 
-describe('power-up pads (2026-12-05)', () => {
+
+/** The old shared timer (F2 'Power-up pad timers' Shared): one out at a time, the pads take turns. */
+function sharedTimer() {
+  let was = 1;
+  beforeAll(() => { was = config.padTimers; config.padTimers = 0; });
+  afterAll(() => { config.padTimers = was; });
+}
+
+describe('power-up pads (2026-12-05), shared timer', () => {
+  sharedTimer();
   it('every live map but the Haunted Manor has two pads, clear of cover at 2 and 6 players', () => {
     for (const id of MAP_IDS) {
       for (const n of [2, 6]) {
@@ -143,7 +152,8 @@ function bothPads() {
   }
 }
 
-describe('power-up pads, more', () => {
+describe('power-up pads, more (shared timer)', () => {
+  sharedTimer();
   it('Venice: the pads are the two ends of the ferry deck, and the power-up rides it', () => {
     const g = game('venice');
     g.pickups = [];
@@ -183,5 +193,96 @@ describe('power-up pads, more', () => {
     const was = config.powerPads;
     config.powerPads = 0;
     try { expect(padSpots(defaultArena(2, 'range'), config)).toBeUndefined(); } finally { config.powerPads = was; }
+  });
+});
+
+describe('power-up pads, each on its own timer (yusef 2026-12-13: "power ups should always be on a timer")', () => {
+  const pads0 = (g: GameState) => padSpots(g.arena, config)!;
+  it('both pads count down from the start, staggered so they do not fill together', () => {
+    const g = game('range');
+    expect(config.padTimers).toBe(1);
+    step(g, idle(g));
+    expect(g.padClocks!.length).toBe(2);
+    expect(g.padClocks!.every((c) => c > 0)).toBe(true);
+    expect(Math.abs(Math.abs(g.padClocks![0] - g.padClocks![1]) - T(padRestock(2, config)) / 2)).toBeLessThanOrEqual(1); // half a restock apart
+  });
+
+  it('taking a power-up restarts the meter on THAT pad the next tick; the other pad keeps its own', () => {
+    const g = game('range');
+    const pads = pads0(g);
+    g.players.forEach((p) => { p.x = 0; p.z = 0; });
+    while (!g.pickups.length) step(g, idle(g));
+    const k = g.pickups[0];
+    const at = pads.findIndex((p) => Math.abs(p.x - k.x) < 0.1 && Math.abs(p.z - k.z) < 0.1);
+    const other = 1 - at;
+    expect(g.padClocks![at]).toBe(0); // holding: no meter
+    for (let i = 0; i < T(2); i++) step(g, idle(g));
+    const otherLeft = g.padClocks![other];
+    expect(otherLeft).toBeGreaterThan(0); // the other pad counts down while this one holds a power-up
+    g.players[0].x = k.x; g.players[0].z = k.z;
+    step(g, idle(g));
+    expect(g.pickups.length).toBe(0);
+    g.players[0].x = 0; g.players[0].z = 0;
+    step(g, idle(g));
+    expect(g.padClocks![at]).toBe(T(padRestock(2, config)) - 1); // its own meter, started at once
+    expect(g.padWaits![at]).toBe(T(padRestock(2, config)));
+    expect(g.padClocks![other]).toBe(otherLeft - 2); // untouched
+  });
+
+  it('a pad refills a whole restock after its power-up is taken, on the same pad', () => {
+    const g = game('highrise');
+    g.players.forEach((p) => { p.x = -15; p.z = 0; });
+    while (g.pickups.length < 2) step(g, idle(g));
+    const k = g.pickups[0];
+    g.players[0].x = k.x; g.players[0].z = k.z;
+    step(g, idle(g));
+    g.players[0].x = -15; g.players[0].z = 0;
+    let t = 0;
+    while (g.pickups.length < 2 && t < T(60)) { step(g, idle(g)); t++; }
+    expect(Math.abs(t - T(padRestock(2, config)))).toBeLessThanOrEqual(2);
+    expect([g.pickups[1].x, g.pickups[1].z]).toEqual([k.x, k.z]);
+  });
+
+  it('bigger lobbies restock faster', () => {
+    expect(padRestock(2, config)).toBe(config.padRestock);
+    expect(padRestock(6, config)).toBeLessThan(padRestock(4, config));
+  });
+
+  it('the meters are in the rollback hash and a snapshot copy runs the same', () => {
+    const g = game('airport', 9);
+    for (let i = 0; i < 4; i++) step(g, idle(g));
+    const c = cloneState(g);
+    expect(hashState(c)).toBe(hashState(g));
+    c.padClocks![0]++;
+    expect(hashState(c)).not.toBe(hashState(g));
+    expect(g.padClocks![0]).not.toBe(c.padClocks![0]); // the copy has its own array
+    const d = cloneState(g);
+    for (let i = 0; i < T(30); i++) { step(g, idle(g)); step(d, idle(d)); }
+    expect(hashState(d)).toBe(hashState(g));
+  });
+
+  it('Venice: both ferry ends fill and the power-ups ride it', () => {
+    const g = game('venice');
+    g.players.forEach((p) => { p.x = -18; p.z = 0; });
+    for (let i = 0; i < T(config.pickupFirstDelay + config.padRestock); i++) step(g, idle(g));
+    expect(g.pickups.length).toBe(2);
+  });
+
+  it('the Haunted Manor keeps zombie drops only', () => {
+    const g = game('mansion');
+    for (let i = 0; i < T(20); i++) step(g, idle(g));
+    expect(g.padClocks ?? []).toEqual([]);
+  });
+});
+
+describe('power-up reach (yusef 2026-12-07: run into the physical sphere)', () => {
+  it('the body must touch the badge-sized sphere: 1.15 m any way round', () => {
+    for (const ang of [0, 0.7, 1.6, 2.4, 3.9]) {
+      expect(touchesPickup(Math.cos(ang) * 1.1, Math.sin(ang) * 1.1, config)).toBe(true);
+      expect(touchesPickup(Math.cos(ang) * 1.2, Math.sin(ang) * 1.2, config)).toBe(false);
+    }
+    expect(touchesPickup(0.96, 0, { ...config, pickupScreen: 0 })).toBe(false); // the old round 0.95 m
+    expect(touchesPickup(1.2, 1.2, { ...config, pickupScreen: 2 })).toBe(false); // the screen oval
+    expect(touchesPickup(1.05, 1.05, { ...config, pickupScreen: 2 })).toBe(true);
   });
 });

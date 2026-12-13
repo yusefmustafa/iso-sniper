@@ -4,7 +4,7 @@ import { cloneStats, MAP_IDS, POWERUP_KINDS, type GameState, type Phase, type St
 /** Copy everything the sim mutates. The arena is static during a match, so it is shared. */
 export function cloneState(s: GameState): GameState {
   return {
-    ...s, score: [...s.score], players: s.players.map((p) => ({ ...p })), events: [], pickups: s.pickups.map((k) => ({ ...k })), wires: s.wires.map((w) => ({ ...w })), rails: s.rails.map((w) => ({ ...w })), grenades: s.grenades.map((g) => ({ ...g })), rockets: s.rockets.map((r) => ({ ...r })), strikes: s.strikes?.map((k) => ({ ...k })), beast: s.beast ? { ...s.beast } : undefined, horde: s.horde ? { ...s.horde, z: s.horde.z.map((z) => ({ ...z })) } : undefined,
+    ...s, score: [...s.score], players: s.players.map((p) => ({ ...p })), events: [], pickups: s.pickups.map((k) => ({ ...k })), padClocks: s.padClocks ? [...s.padClocks] : undefined, padWaits: s.padWaits ? [...s.padWaits] : undefined, wires: s.wires.map((w) => ({ ...w })), rails: s.rails.map((w) => ({ ...w })), grenades: s.grenades.map((g) => ({ ...g })), rockets: s.rockets.map((r) => ({ ...r })), strikes: s.strikes?.map((k) => ({ ...k })), beast: s.beast ? { ...s.beast } : undefined, horde: s.horde ? { ...s.horde, z: s.horde.z.map((z) => ({ ...z })) } : undefined,
     blitz: s.blitz ? { ...s.blitz, respawnTicks: [...s.blitz.respawnTicks] } : undefined,
     pool: s.pool ? clonePool(s.pool) : undefined,
     eight: s.eight ? {
@@ -37,7 +37,7 @@ export function hashState(s: GameState): number {
     nums.push(pl.turn, +pl.rolling, pl.clock, pl.visits, ...pl.groups, ...pl.rot, pl.first, pl.sunk.length, ...pl.sunk, pl.foul, +pl.breakShot, pl.shooter, ...pl.potted, ...pl.fouls);
     for (const b of pl.balls) nums.push(b.x, b.z, b.vx, b.vz, +b.down);
   }
-  nums.push(s.pickupClock, s.padNext ?? -1, s.padLast ?? -1, s.padWait ?? 0, s.nextPickupId, s.pickups.length);
+  nums.push(s.pickupClock, s.padNext ?? -1, s.padLast ?? -1, s.padWait ?? 0, s.padClocks?.length ?? 0, ...(s.padClocks ?? []), ...(s.padWaits ?? []), s.nextPickupId, s.pickups.length);
   for (const k of s.pickups) nums.push(k.id, POWERUP_KINDS.indexOf(k.kind), k.x, k.z, k.life, +k.pad, k.cooldown);
   nums.push(s.wires.length);
   for (const w of s.wires) nums.push(w.id, w.owner, w.ax, w.az, w.bx, w.bz, w.len, w.grown, w.life, w.caught);
@@ -52,6 +52,7 @@ export function hashState(s: GameState): number {
   for (const r of s.rockets) nums.push(r.id, r.owner, r.ox, r.oz, r.x, r.z, r.dx, r.dz, r.left);
   const b = s.beast;
   if (b) nums.push(b.phase, b.t, b.x, b.z, b.facing, b.target, b.retarget, b.act, b.actTicks, b.dirX, b.dirZ, b.aimX, b.aimZ, b.chargeCd, b.spitCd, b.volley, b.hp, b.hpMax, b.wx, b.wz, b.nav, b.owed);
+  for (const m of s.arena.movers ?? []) if (m.lanes) { nums.push(m.offset, m.lanes.length); for (const l of m.lanes) nums.push(l.from.x, l.from.z, l.dir.x, l.dir.z); }
   if (s.tornado) nums.push(s.tornado.at, s.arena.rift?.stage ?? 0);
   const hd = s.horde;
   if (hd) { nums.push(hd.next, hd.n, hd.dry); for (const z of hd.z) nums.push(z.on, z.phase, z.t, z.x, z.z, z.facing, z.win, z.target, z.retarget, z.act, z.actTicks, z.hp, z.wx, z.wz, z.nav); }
