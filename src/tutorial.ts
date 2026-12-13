@@ -135,7 +135,7 @@ function buildSteps(mobile: boolean, tiers: readonly [number, number, number]): 
     { section: 0, title: 'Move', text: perScheme((c, s) => (s === 'touch' ? 'Drag your left thumb.' : `Use ${c('move')}.`)), hold: 1,
       enter: (w) => { w.clearTargets(); w.setPickups([]); },
       check: (t) => Math.hypot(t.cmd.moveX, t.cmd.moveZ) > 0.3 && t.me.stunTicks <= 0 },
-    { section: 0, title: 'Sprint', text: perScheme((c, s) => (s === 'touch' ? 'Push your thumb to the edge.' : `${s === 'pad' ? 'Click' : 'Hold'} ${c('sprint')} while you move.`)), hold: 0.8,
+    { section: 0, title: 'Sprint', text: perScheme((c, s) => (s === 'touch' ? 'Push your thumb to the edge.' : (s === 'pad' ? `Push the left stick all the way, or click ${c('sprint')}.` : `Hold ${c('sprint')} while you move.`))), hold: 0.8,
       check: (t) => t.me.stance === 'sprint' },
     { section: 0, title: 'Roll', text: perScheme((c, s) => `${press(s)} ${c('roll')}. Rolls dodge shots.`),
       check: (t) => t.events.some((e) => e.type === 'roll' && e.player === t.me.id) },

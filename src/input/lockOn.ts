@@ -42,6 +42,9 @@ export const PAD_MARGIN = (1.5 * Math.PI) / 180;
  * row (a wiggle passing over someone doesn't grab them). Pushes under PAD_PUSH (gamepad.ts) don't count.
  */
 export const PAD_HOLD = 8;
+/** A flick (stick pushed past PAD_FLICK_PUSH, yusef 2026-12-13: a flick toward someone must swap) needs only PAD_FLICK_HOLD ticks. */
+export const PAD_FLICK_PUSH = 0.8;
+export const PAD_FLICK_HOLD = 2;
 export const PAD_PUSH = 0.4;
 
 /** `minor`: something worth shooting but not a player (a Practice Range target): the always-on lock
@@ -70,6 +73,8 @@ export class LockOn {
   private pad = false;
   private pending: number | null = null;
   private pendingTicks = 0;
+  /** How far the controller's aim stick is pushed this tick (0..1, after its deadzone); gamepad.ts sets it. */
+  padPush = 0;
 
   /**
    * Call once per tick. `stickAim` is where the stick points (world angle), or null while it is
@@ -109,7 +114,7 @@ export class LockOn {
         else if (!up) { this.target = best; this.pending = null; }
         else if (bestOff <= PAD_ACQUIRE && bestOff < cur * PAD_RATIO - PAD_MARGIN) {
           if (this.pending === best) this.pendingTicks++; else { this.pending = best; this.pendingTicks = 1; }
-          if (this.pendingTicks >= PAD_HOLD) { this.target = best; this.pending = null; }
+          if (this.pendingTicks >= (this.padPush >= PAD_FLICK_PUSH ? PAD_FLICK_HOLD : PAD_HOLD)) { this.target = best; this.pending = null; }
         } else this.pending = null;
       } else this.pending = null;
     } else if (!up) {

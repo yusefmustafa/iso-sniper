@@ -151,7 +151,7 @@ const CONTROLS: [string, string, string, string][] = [
   ['Aim', 'Hold right click', 'Hold LT or LB', 'Hold AIM'],
   ['Shoot', 'Left click', 'RT or RB', 'Lift SHOOT or AIM (SHOOT tap: at the lock)'],
   ['Cancel shot', '', '', 'Drag SHOOT back to center, then lift'],
-  ['Sprint', 'Hold Shift', 'Click L3 (left stick)', 'Left thumb to the edge'],
+  ['Sprint', 'Hold Shift', 'Left stick to the edge, or click L3', 'Left thumb to the edge'],
   ['Roll', 'Space', 'A', 'ROLL'],
 ];
 
