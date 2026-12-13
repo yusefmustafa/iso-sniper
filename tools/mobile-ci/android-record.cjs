@@ -212,138 +212,15 @@ async function walkthrough() {
   await connect();
   await waitMenu(180000);
   await sleep(4000);
-  await refreshGeo();
-  rec.mark('Menu');
-  await sleep(15000); // the menu with its gameplay clips behind it
-
-  rec.mark('Name');
-  await tapEl('#name');
-  await sleep(2500);
-  sh('input text Yusef');
-  await sleep(2000);
-  back(); // closes the keyboard
-  await sleep(2500);
-
-  rec.mark('Character picker');
-  await tapEl('[data-id="colorpanel"]');
-  await sleep(4000);
-  for (const who of ['Highlander', 'Ghost', 'Trench', 'Santa', 'Fishbot', 'Recon']) { await tapEl('button', who); await sleep(3500); }
-  await tapEl('.locker-done');
-  await sleep(3000);
-
-  rec.mark('Settings');
-  await tapEl('[data-id="settings"]');
-  await sleep(3500);
-  for (const tab of ['Audio', 'Controls', 'Video', 'Gameplay', 'Accessibility']) { await tapEl('.settings-tabs button', tab); await sleep(4000); }
-  await tapEl('.settings-tabs button', 'Audio');
-  await sleep(2000);
-  rec.mark('Privacy policy');
-  await tapEl('.settings-foot a', 'Privacy policy');
-  await sleep(9000);
-  let i = await ev(info);
-  note(`Privacy policy link opened: ${i?.error ? `another app or page (${sh('dumpsys activity activities').match(/topResumedActivity[^\n]*/)?.[0] ?? '?'})` : i.url}`);
-  swipe(0.5, 0.8, 0.5, 0.3, 800);
-  await sleep(4000);
-  back();
-  await sleep(5000);
-  await ensureFront();
-  await connect(30000);
-  i = await ev(info);
-  if (!i || i.error || i.mode !== 'lobby') { note(`After back from the privacy policy: ${JSON.stringify(i)}; reopening the app`); launch(); await connect(); await waitMenu(120000); }
-  await refreshGeo();
-  if (!(await ev(() => !!document.querySelector('.settings-panel') && document.querySelector('.settings-panel').getBoundingClientRect().width > 0))) { await tapEl('[data-id="settings"]'); await sleep(3000); }
-  // (Contact us is a mailto: link. Not tapped here: on the emulator it opens Gmail's welcome tour inside the app's task.)
-  note(`Contact us link: ${JSON.stringify(await ev(() => [...document.querySelectorAll('.settings-foot a')].map((a) => a.getAttribute('href'))))}`);
-  await ensureFront();
-  await tapEl('.settings-foot .done');
-  await sleep(2500);
-  await ev(() => document.querySelector('.settings-x')?.click());
-
-  await ensureFront();
-  rec.mark('Controls');
-  await tapEl('[data-id="controls"]');
-  await sleep(14000);
-  back();
-  await sleep(3000);
-
-  await ensureFront();
-  rec.mark('Join with code');
-  await tapEl('[data-id="showcode"]');
-  await sleep(2500);
-  await tapEl('.code-entry input');
-  await sleep(2000);
-  sh('input text ABCD2345');
-  await sleep(2500);
-  back(); // keyboard
-  await sleep(1500);
-  await tapEl('[data-id="joincode"]');
-  await sleep(6000);
-  back();
-  await sleep(3000);
-  if ((await ev(info))?.lobby !== 'menu') { back(); await sleep(3000); }
-
-  await ensureFront();
-  rec.mark('Tutorial');
-  await tapEl('[data-id="tutorial"]');
-  await waitInGame();
-  await refreshGeo();
-  for (let k = 0; k < 4; k++) { await sleep(3000); tap(0.5, 0.5); }
-  await play(60000);
-  rec.mark('Pause menu (back button)');
-  back();
-  await sleep(6000);
-  await tapEl('.hud > .pause [data-id="resume"]');
-  await sleep(3000);
-  await pauseThen('skiptutorial');
-  await waitMenu(60000);
-  if ((await ev(info))?.mode !== 'lobby') await pauseThen('leave');
-  await waitMenu(60000);
-  await sleep(4000);
-
-  await ensureFront();
-  rec.mark('Create match');
-  await tapEl('[data-id="create"]');
+  // The scripted tour (src/appTour.ts, shared with the iPhone recordings): it taps every screen's real buttons in
+  // order and shows a ring where each tap lands; matches are played by the bot AI (?selfplay).
+  rec.mark('Walkthrough');
+  await ev(() => { location.href = `${location.origin}/?selfplay=hard&tour&applog`; });
   await sleep(8000);
-  await tapEl('[data-id="addbot"]');
-  await sleep(5000);
-  await tapEl('[data-id="customize"]');
-  await sleep(3000);
-  swipe(0.5, 0.8, 0.5, 0.25, 900);
-  await sleep(3000);
-  await tapEl('[data-id="rule-wins"]', '2');
-  await sleep(2500);
-  await tapEl('[data-id="rule-wins"]', '3');
-  await sleep(2500);
-  await tapEl('[data-id="rule-power"]', 'Off');
-  await sleep(2500);
-  await tapEl('[data-id="rule-power"]', 'On');
-  await sleep(2500);
-  await tapEl('[data-id="customize"]', 'Done');
-  await sleep(3000);
-  // (Back does nothing in a room on purpose: leaving takes the Leave button.)
-  rec.mark('Leave the room');
-  await tapEl('[data-id="cancel"]');
+  await connect();
+  const done = await waitFor(() => (window.__tourDone ? true : null), null, 60 * 60000, 5000);
+  if (!done) note('Walkthrough: the tour did not finish within an hour');
   await sleep(4000);
-
-  await ensureFront();
-  rec.mark('Firing Range');
-  await tapEl('[data-id="practice"]');
-  await waitInGame();
-  await sleep(4000);
-  await play(75000);
-  await pauseThen('leave');
-  await waitMenu(60000);
-  await sleep(4000);
-
-  await ensureFront();
-  rec.mark('Play vs bots');
-  await tapEl('[data-id="bots"]');
-  await waitInGame();
-  await play(90000);
-  await pauseThen('leave');
-  await waitMenu(60000);
-  await sleep(5000);
-
   rec.mark('Back on the menu closes the app');
   back();
   await sleep(5000);

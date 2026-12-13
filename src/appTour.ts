@@ -119,7 +119,10 @@ export async function runTour(kind: string) {
     else if (target.startsWith('type:')) { const k = target.lastIndexOf('='); const t = target.slice(5, k), text = target.slice(k + 1); ok = await typeInto(t, text); }
     else ok = await tap(target);
     log(`${label} ${ok ? 'ok' : 'missing'}`);
+    // A slow device (the Android CI emulator draws in software) can still be loading the map: wait that out first.
+    for (let t = 0; t < 600 && document.querySelector('.loading-screen.on'); t++) await sleep(0.5);
     if (ok || wait > 2) await sleep(wait);
   }
   log('done');
+  (window as unknown as { __tourDone?: boolean }).__tourDone = true;
 }
