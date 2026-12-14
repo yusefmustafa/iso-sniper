@@ -2549,7 +2549,7 @@ body.touchscreen .kb-stamp { --size: 20px; }
 }
 /* Kill banner Beside you (F2 'Kill banner spot', yusef 2026-12-13 evening: "to the right of the player and follow them"):
    render/killBanner.ts follow() moves the wrap to your chest each frame; the line hangs off it, flipped left near the right edge. */
-.kb-wrap.kb-side { left: 0; right: auto; top: 0; display: block; }
+.kb-wrap.kb-side { left: 0; right: auto; top: 0; display: block; will-change: transform; }
 .kb-side .kb { position: absolute; left: 0; top: 0; translate: 0 -50%; --size: calc(22px * var(--hs)); }
 .kb-side.kb-flip .kb { translate: -100% -50%; }
 .kb-side .kb-stamp { --size: calc(22px * var(--hs)); } /* yusef 2026-12-13: "make the text slightly smaller" (was 26) */

@@ -94,7 +94,7 @@ export class KillBanner {
     const h = this.row.el.offsetHeight / 2;
     const y = Math.min(Math.max(at.y, this.topLimit + h), window.innerHeight - h - 8); // never over the score bar
     const x = this.flip ? Math.max(at.x - gap, w + 8) : at.x + gap;
-    this.wrap.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    this.wrap.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`; // sub-pixel: whole-pixel snapping stuttered while moving
   }
   private flip = false;
   private topLimit = 30; // the bottom of the score bar (and boss bar), measured per kill

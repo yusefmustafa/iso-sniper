@@ -1910,6 +1910,7 @@ function frameBody(now: number) {
     if (s.horde && !BOT) sfx.moans(s.horde.z, s.phase === 'playing' ? dt : 0, audioView()); // the Manor's zombies groan as they shamble
     const toScreen = (x: number, y: number, z: number) => renderer.worldToScreen(x, y, z);
     const me = mode === 'online' && session ? session.local : 0;
+    hud.drawnAt = (i) => renderer.drawnAt(i);
     hud.update(s, toScreen, labels, BOT ? null : me, renderer.hiddenInBrush);
     const frozen = !BOT && countdownFrozen(s);
     kbm.frozen = frozen;

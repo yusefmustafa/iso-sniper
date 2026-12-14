@@ -275,6 +275,8 @@ export class Hud {
   private streaks: StreakHud[] = [];
   /** "KILLED <name>" at the top for the killer (F2 'Kill banner'). */
   readonly kills: KillBanner;
+  /** Where a player's body is drawn this frame (set by main from the renderer). */
+  drawnAt?: (i: number) => { x: number; z: number } | null;
   private markers: { el: HTMLElement; x: number; z: number; victim: number; kill: boolean; born: number }[] = []; // hit/kill confirms at the target
   private killPops: HTMLElement[] = []; // "+1" per name tag on a Blitz kill
   private lastKills: number[] = []; // per player, to spot a kill (render only: read off the state)
@@ -1480,7 +1482,9 @@ export class Hud {
     this.updateKillPops(state, n);
     this.updateMarkers(toScreen); // after the streak tags, so a kill that levels you up puts the +1 above the new tag
     this.updateYou(state, toScreen, me);
-    { const mp = me !== null ? state.players[me] : undefined; this.kills.follow(mp ? toScreen(mp.x, 1.3, mp.z) : null); } // F2 'Kill banner spot' Beside you
+    // F2 'Kill banner spot' Beside you: follows your body where it is DRAWN (interpolated), not the sim position, which
+    // steps once a tick and made the line judder and hard to read while sprinting (yusef 2026-12-14).
+    { const mp = me !== null ? state.players[me] : undefined; const at = mp ? (this.drawnAt?.(mp.id) ?? mp) : null; this.kills.follow(at ? toScreen(at.x, 1.3, at.z) : null); }
     this.updateHeld(me !== null ? state.players[me] : undefined);
   }
 
