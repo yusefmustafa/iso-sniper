@@ -2589,3 +2589,73 @@ body.touchscreen .kb-side .kb-stamp { --size: 15px; }
 .kb-side .kb-reticle.kb-out .kb-ret { animation-name: kb-spin-out; }
 @keyframes kb-stamp-near { 0% { transform: scale(1.35); } 70% { transform: scale(0.96); } 100% { transform: none; } }
 @keyframes kb-spin-near { from { transform: rotate(-200deg) scale(1.25); } to { transform: none; } }
+
+/* Name-only kill looks (render/killBanner.ts NAME_LOOKS; yusef 2026-12-13 late: "KILLED is maybe too harsh... the players name with a
+   brutal / quick / fast kill feedback animation"). The name is up on the kill frame; the hit lands in ~0.07 s; it rises and fades out. */
+.kb-nm { --size: calc(30px * var(--hs)); }
+body.touchscreen .kb-nm { --size: 20px; }
+.kb-side .kb-nm { --size: calc(24px * var(--hs)); }
+body.touchscreen .kb-side .kb-nm { --size: 17px; }
+.kb-nm .kb-text { overflow: visible; position: relative; padding: 0.1em 0.12em 0.04em;
+  text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 3px 6px rgba(0,0,0,0.8); }
+.kb-nm.kb-out { animation: kb-rise-out 0.36s cubic-bezier(0.4, 0, 0.8, 0.6) both; }
+.kb-cut > i { position: absolute; display: block; pointer-events: none; }
+@keyframes kb-knock { 0% { transform: none; } 30% { transform: translate(0.1em, 0.04em); } 60% { transform: translate(-0.04em, -0.02em); } 100% { transform: none; } }
+@keyframes kb-scale-in-x { from { transform: var(--rot, none) scaleX(0); } to { transform: var(--rot, none) scaleX(1); } }
+
+/* Strike: a red bar slams through the name left to right, the name jolts. */
+.kb-strike .kb-names { animation: kb-knock 0.14s ease-out 0.05s; }
+.kb-strike .kb-bar { left: -0.15em; right: -0.15em; top: 50%; height: 0.15em; margin-top: -0.04em; background: var(--red); box-shadow: 0 0 0 2px #000;
+  transform-origin: 0 50%; animation: kb-scale-in-x 0.07s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+
+/* Slash (default): a tapered red blade cuts corner to corner through the name and knocks it back. The blade is an SVG stretched
+   over the name box, wiped on along its length. */
+.kb-slash .kb-names, .kb-cross .kb-names { animation: kb-knock 0.16s ease-out 0.05s; }
+.kb-cut .kb-blade { position: absolute; left: -0.2em; right: -0.2em; top: -0.05em; bottom: -0.05em; width: calc(100% + 0.4em); height: calc(100% + 0.1em);
+  overflow: visible; pointer-events: none; fill: var(--red); filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1px #000);
+  animation: kb-wipe-on 0.07s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes kb-wipe-on { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -5% -20% 0); } }
+@keyframes kb-wipe-on-l { from { clip-path: inset(-20% 0 -20% 100%); } to { clip-path: inset(-20% 0 -20% -5%); } }
+/* Cross: two blades cross the name out in an X, one after the other. */
+.kb-cross .kb-blade.b2 { animation-name: kb-wipe-on-l; animation-delay: 0.06s; }
+
+/* Split: a blade cuts the name and the two halves slide apart along the cut. */
+.kb-split .kb-half { display: block; }
+.kb-split .kb-top { clip-path: polygon(-10% -20%, 110% -20%, 110% 40%, -10% 62%); animation: kb-top-off 0.14s cubic-bezier(0.2, 0.8, 0.3, 1) 0.06s both; }
+.kb-split .kb-bot { position: absolute; left: 0.12em; top: 0.1em; clip-path: polygon(-10% 62%, 110% 40%, 110% 120%, -10% 120%); animation: kb-bot-off 0.14s cubic-bezier(0.2, 0.8, 0.3, 1) 0.06s both; }
+.kb-split .kb-blade { animation: kb-wipe-on 0.06s cubic-bezier(0.2, 0.9, 0.3, 1) both, kb-blade-gone 0.2s steps(1, end) 0.26s both; }
+@keyframes kb-top-off { to { transform: translate(-0.16em, -0.13em) rotate(-2deg); } }
+@keyframes kb-bot-off { to { transform: translate(0.18em, 0.1em) rotate(1.5deg); } }
+@keyframes kb-blade-gone { to { visibility: hidden; } }
+
+/* Scope: the red sight snaps onto the middle of the name, ticks close, the name turns red. */
+.kb-scopemark { position: absolute; left: 50%; top: 52%; width: 1.5em; height: 1.5em; translate: -50% -50%; pointer-events: none; }
+.kb-scopemark .kb-ret { width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--red); stroke-width: 2.6; stroke-linecap: square;
+  filter: drop-shadow(0 0 1.5px #000); animation: kb-scope-in 0.09s cubic-bezier(0.3, 0, 0.5, 1) both; }
+.kb-scopemark .kb-ticks { transform-origin: 0 0; animation: kb-ticks 0.08s cubic-bezier(0.5, 0, 0.9, 0.5) 0.06s both; }
+.kb-scopemark .kb-dot { fill: var(--red); stroke: none; }
+.kb-scopemark .kb-ring { stroke-dasharray: none; }
+.kb.kb-scope .kb-name, .kb.kb-scope .kb-plus { animation: kb-go-red 0.01s linear 0.08s both; }
+.kb.kb-scope .kb-names { animation: kb-knock 0.14s ease-out 0.08s; }
+@keyframes kb-scope-in { from { transform: scale(2.4) rotate(-60deg); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@keyframes kb-go-red { to { color: var(--red-hi); } }
+
+/* Impact: a bullet hole with cracks punches into the name, the name shakes. */
+.kb-hole { position: absolute; left: 34%; top: 50%; width: 1.75em; height: 1.75em; translate: -50% -50%; overflow: visible; pointer-events: none;
+  filter: drop-shadow(0 0 1.5px #000); animation: kb-hole-in 0.08s cubic-bezier(0.2, 1.8, 0.4, 1) both; }
+.kb-hole .kb-star { fill: var(--red); }
+.kb-hole .kb-core { fill: #0a0a0b; }
+.kb-hole .kb-crack { fill: none; stroke: var(--red); stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 20; animation: kb-crack 0.1s ease-out 0.04s both; }
+.kb-impact .kb-names { animation: kb-shake 0.18s steps(6) 0.02s; }
+@keyframes kb-hole-in { from { transform: scale(0); } to { transform: none; } }
+@keyframes kb-crack { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
+@keyframes kb-shake { 0%, 100% { transform: none; } 17% { transform: translate(0.06em, -0.03em); } 33% { transform: translate(-0.06em, 0.03em); }
+  50% { transform: translate(0.04em, 0.02em); } 67% { transform: translate(-0.03em, -0.02em); } 83% { transform: translate(0.02em, 0); } }
+
+/* Drop: the name slams down from above onto a red line that bursts out under it. */
+.kb-drop .kb-names { animation: kb-slam 0.08s cubic-bezier(0.6, 0, 1, 0.6) both, kb-squash 0.12s ease-out 0.08s; transform-origin: 50% 100%; }
+.kb-drop .kb-ground { left: -0.1em; right: -0.1em; bottom: -0.02em; height: 0.12em; background: var(--red); box-shadow: 0 0 0 2px #000;
+  animation: kb-ground 0.12s cubic-bezier(0.2, 0.9, 0.3, 1) 0.07s both; }
+@keyframes kb-slam { from { transform: translateY(-0.9em) scale(1.15); } to { transform: none; } }
+@keyframes kb-squash { 0% { transform: scale(1.12, 0.84); } 100% { transform: none; } }
+@keyframes kb-ground { from { transform: scaleX(0); } to { transform: none; } }
