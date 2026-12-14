@@ -1449,6 +1449,7 @@ export class Hud {
     this.updateKillPops(state, n);
     this.updateMarkers(toScreen); // after the streak tags, so a kill that levels you up puts the +1 above the new tag
     this.updateYou(state, toScreen, me);
+    { const mp = me !== null ? state.players[me] : undefined; this.kills.follow(mp ? toScreen(mp.x, 1.3, mp.z) : null); } // F2 'Kill banner spot' Beside you
     this.updateHeld(me !== null ? state.players[me] : undefined);
   }
 
