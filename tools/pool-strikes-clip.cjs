@@ -12,6 +12,7 @@ const OUT = process.argv[2] || path.join(__dirname, '..', 'raw-clips', 'pool-str
 const STILLS = process.argv[3] || path.join(__dirname, '..', 'raw-clips', 'pool-strikes-stills');
 const TMP = path.join(__dirname, '..', 'raw-clips', 'pool-strikes-frames');
 const SHIFT = +(process.env.SHIFT ?? 9000);
+const PARTS = (process.env.PARTS || '1,2,3').split(',').map(Number); // 1, 2: the first two shots, 3: the break
 const W_ = +(process.env.W || 1280), H_ = +(process.env.H || 720);
 
 (async () => {
@@ -39,12 +40,9 @@ const W_ = +(process.env.W || 1280), H_ = +(process.env.H || 720);
   const phase = () => page.evaluate(() => { const s = window.__snipe.state, m = s.arena.movers[0]; return s.tick + m.offset; });
   const until = async (t, rec) => { for (;;) { const p = await phase(); if (p >= t) return; await W(Math.min(1000, ((t - p) / 60) * 1000 + 17), rec); } };
   const marks = [];
-  await until(4.5 * 60);
-  await W(7000, true); marks.push(n - 1); // up to 11.5 s: the first shot (7 s) plays out
-  await until(15 * 60);
-  await W(6500, true); marks.push(n - 1); // the second shot (17 s)
-  await until(34 * 60);
-  await W(9000, true); marks.push(n - 1); // the break (37 s)
+  if (PARTS.includes(1)) { await until(4.5 * 60); await W(7000, true); marks.push(n - 1); } // up to 11.5 s: the first shot (7 s) plays out
+  if (PARTS.includes(2)) { await until(15 * 60); await W(6500, true); marks.push(n - 1); } // the second shot (17 s)
+  if (PARTS.includes(3)) { await until(34 * 60); await W(9000, true); marks.push(n - 1); } // the break (37 s)
   console.log('frames', n, 'marks', marks);
   const pick = [Math.round(n * 0.12), Math.round(n * 0.18), Math.round(n * 0.72), Math.round(n * 0.78)];
   pick.forEach((k, i) => fs.copyFileSync(path.join(TMP, `${String(k).padStart(4, '0')}.png`), path.join(STILLS, `${i + 1}.png`)));
