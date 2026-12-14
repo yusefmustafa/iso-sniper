@@ -2659,3 +2659,10 @@ body.touchscreen .kb-side .kb-nm { --size: 17px; }
 @keyframes kb-slam { from { transform: translateY(-0.9em) scale(1.15); } to { transform: none; } }
 @keyframes kb-squash { 0% { transform: scale(1.12, 0.84); } 100% { transform: none; } }
 @keyframes kb-ground { from { transform: scaleX(0); } to { transform: none; } }
+
+/* Stamp +1 (default; yusef 2026-12-13 11:45 PM: "the stamp one, small text and a +1 in red text. Same line"). */
+.kb-sp { --size: calc(26px * var(--hs)); }
+body.touchscreen .kb-sp { --size: 17px; }
+.kb-side .kb-sp { --size: calc(19px * var(--hs)); }
+body.touchscreen .kb-side .kb-sp { --size: 13px; }
+.kb-sp .kb-plus1 { color: var(--red-hi); }
