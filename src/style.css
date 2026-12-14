@@ -2659,3 +2659,264 @@ body.touchscreen .kb-side .kb-nm { --size: 17px; }
 @keyframes kb-slam { from { transform: translateY(-0.9em) scale(1.15); } to { transform: none; } }
 @keyframes kb-squash { 0% { transform: scale(1.12, 0.84); } 100% { transform: none; } }
 @keyframes kb-ground { from { transform: scaleX(0); } to { transform: none; } }
+
+/* ---------------------------------------------------------------- room "Tiles" (yusef 2026-12-14: "revamp the setup game
+   screen to be similar to the main menu design")
+   Full screen over the gameplay clip like the front screen: Leave and the chips along the top, everyone's character big on
+   the left with their names under them, slanted dark panels on the right (invite, players, rules) and a big red slanted
+   Start match tile under them. Jersey 10 everywhere, white text (no small grey labels). */
+.join.room-tiles { --tiles-max: 1480px; position: fixed; inset: 0; width: auto; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none;
+  background: none; text-align: left; display: grid; gap: 14px 34px; min-height: 0;
+  padding: calc(env(safe-area-inset-top) + 22px) max(calc(env(safe-area-inset-right) + 28px), calc((100vw - var(--tiles-max)) / 2))
+    calc(env(safe-area-inset-bottom) + 22px) max(calc(env(safe-area-inset-left) + 28px), calc((100vw - var(--tiles-max)) / 2));
+  grid-template-columns: minmax(280px, 40%) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'top top' 'left right' 'left go'; }
+.join.room-tiles::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(100deg, rgba(0,0,0,0.2), rgba(0,0,0,0.45) 40%, rgba(0,0,0,0.8)); }
+.join.room-tiles > h1 { display: none; }
+.join.room-tiles > .hint.warn { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 14px); transform: translateX(-50%); margin: 0; z-index: 3;
+  padding: 8px 14px; background: rgba(0,0,0,0.85); border-radius: 4px; font-size: 18px; color: #fff; }
+.join.room-tiles .px { display: block; width: calc(var(--w) * var(--px, 2px)); height: calc(var(--h) * var(--px, 2px)); fill: currentColor; flex: none; }
+
+/* Top row: Leave on the left, Controls and Settings on the right (the volume control sits right of them). */
+.join.room-tiles .r-top { grid-area: top; display: flex; align-items: center; gap: 10px; margin-right: 170px; min-width: 0; }
+.join.room-tiles .r-top .links { margin-left: auto; display: flex; gap: 10px; }
+.join.room-tiles button.chip { display: inline-flex; align-items: center; gap: 8px; width: auto; height: 40px; min-height: 0; margin: 0; padding: 0 14px; border: 0;
+  border-radius: 2px; transform: skewX(-10deg); background: rgba(10,10,12,0.82); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14);
+  color: rgba(255,255,255,0.9); font-size: 19px; font-weight: 400; }
+.join.room-tiles button.chip > * { transform: skewX(10deg); }
+.join.room-tiles button.chip:hover { background: rgba(34,34,40,0.92); color: #fff; }
+.join.room-tiles button.chip.back { padding: 0 16px 0 12px; font-size: 22px; }
+.join.room-tiles button.chip.back .px { --px: 2.4px; color: var(--red); }
+
+/* Left: the lineup, as big as the column allows without characters running into each other (--n = how many). */
+.join.room-tiles .r-left { grid-area: left; position: relative; min-height: 0; min-width: 0; container-type: size; }
+.join.room-tiles .lineup { position: absolute; inset: 0; margin: 0; border-radius: 0; background: none; display: flex; flex-direction: column; justify-content: flex-end; }
+.join.room-tiles .lineup .stage { flex: none; height: min(calc(100cqh - 60px), calc(100cqw / var(--n, 1) * 1.8), 640px); border: 0; background: none; }
+.join.room-tiles .lineup .cols { flex: none; padding: 0; }
+.join.room-tiles .lineup .col { min-height: 48px; }
+.join.room-tiles .lineup .col::before { display: none; }
+.join.room-tiles .lineup .col b { font-size: 24px; line-height: 1; color: var(--c); text-shadow: 0 2px 0 #000; }
+.join.room-tiles .lineup .col .color-btn { height: 40px; margin: 0; padding: 0 12px 0 8px; border: 0; border-radius: 2px; transform: skewX(-8deg);
+  background: rgba(10,10,12,0.86); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14); font-size: 22px; font-weight: 400; color: #fff; }
+.join.room-tiles .lineup .col .color-btn > * { transform: skewX(8deg); }
+.join.room-tiles .lineup .col .color-btn:hover { background: rgba(34,34,40,0.92); }
+.join.room-tiles .lineup .cols.crowded .col b { font-size: 19px; }
+.join.room-tiles .lineup .cols.crowded .col .color-btn { font-size: 18px; padding: 0 8px 0 6px; }
+
+/* Right: slanted panels. The panel's box leans; its contents stay upright. */
+.join.room-tiles .r-right { grid-area: right; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 16px;
+  padding: 6px 22px 10px 26px; scrollbar-width: thin; }
+.join.room-tiles .rp { position: relative; flex: none; padding: 14px 24px 16px; isolation: isolate; }
+.join.room-tiles .rp::before { content: ''; position: absolute; inset: 0; z-index: -1; transform: skewX(-8deg); border-radius: 3px;
+  background: rgba(10,10,12,0.86); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.12), 0 6px 0 rgba(0,0,0,0.5); }
+.join.room-tiles .rp-h { display: flex; align-items: baseline; gap: 12px; margin: 0 0 10px; font-size: 32px; line-height: 0.9; color: #fff; text-shadow: 0 3px 0 #000; }
+.join.room-tiles .player-count { margin-left: auto; font-size: 22px; letter-spacing: 0; color: rgba(255,255,255,0.8); text-shadow: none; }
+
+/* Invite: the code big, then the link with Copy beside it. */
+.join.room-tiles .invite-box { margin: 0; padding: 0; gap: 12px; border: 0; background: none; }
+.join.room-tiles .invite-box .code-row { align-items: baseline; gap: 14px; }
+.join.room-tiles .invite-box .eyebrow { font-size: 20px; font-weight: 400; letter-spacing: 0; text-transform: none; color: rgba(255,255,255,0.8); }
+.join.room-tiles .invite-box .join-code { font: inherit; font-size: 50px; line-height: 0.85; letter-spacing: 0.05em; color: #fff; text-shadow: 0 3px 0 #000; }
+.join.room-tiles .invite-box .link-row { gap: 10px; }
+.join.room-tiles .invite-box input.link-url { height: 46px; padding: 0 12px; border: 0; border-radius: 2px; background: #1c1c21; box-shadow: inset 0 -3px 0 rgba(255,255,255,0.35);
+  color: #fff; font: inherit; font-size: 20px; }
+.join.room-tiles .invite-box input.link-url:focus { box-shadow: inset 0 -3px 0 var(--red); }
+.join.room-tiles .invite-box button { height: 46px; margin: 0; padding: 0 20px; border: 0; border-radius: 2px; transform: skewX(-10deg); font-size: 22px; font-weight: 400; }
+
+/* Players: one slanted strip per seat, a bar in their colour at the front. */
+.join.room-tiles .slot { gap: 10px; margin: 0 0 8px; padding: 0 10px 0 16px; min-height: 48px; border: 0; border-radius: 2px; background: rgba(255,255,255,0.05);
+  box-shadow: inset 5px 0 0 var(--c); font-size: 24px; }
+.join.room-tiles .slot.mine { background: rgba(255,255,255,0.09); box-shadow: inset 5px 0 0 var(--c), inset 0 0 0 2px rgba(255,255,255,0.18); }
+.join.room-tiles .slot .avatar { display: none; }
+.join.room-tiles .slot b { color: var(--c); font-weight: 400; max-width: 55%; }
+.join.room-tiles .slot em { font-size: 18px; color: rgba(255,255,255,0.75); }
+.join.room-tiles .slot .role { font-size: 17px; letter-spacing: 0.06em; }
+.join.room-tiles .slot .wait { font-size: 18px; font-weight: 400; color: #fff; }
+.join.room-tiles .slot .x { width: 40px; height: 40px; margin-left: auto; padding: 0; border: 0; border-radius: 2px; transform: skewX(-10deg);
+  background: rgba(255,255,255,0.07); color: #fff; font-size: 18px; line-height: 40px; text-align: center; }
+.join.room-tiles .slot .x:hover { background: rgba(255,255,255,0.16); }
+.join.room-tiles .slot .team-chip { font-size: 17px; font-weight: 400; }
+.join.room-tiles .addbot-row { margin: 4px 0 0; padding: 0; }
+.join.room-tiles .addbot-row .addbot { height: 42px; margin: 0; padding: 0 18px; border: 0; border-radius: 2px; transform: skewX(-10deg); background: rgba(255,255,255,0.08);
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,0.16); color: #fff; font-size: 21px; font-weight: 400; }
+.join.room-tiles .addbot-row .addbot:hover { background: rgba(255,255,255,0.16); }
+.join.room-tiles .count-row { display: none; }
+
+/* Rules: the title is the panel's heading; Customize is a slanted chip; the editor's rows are big and readable. */
+.join.room-tiles .rules { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.join.room-tiles .rules.open { background: none; }
+.join.room-tiles .rules .eyebrow { display: none; }
+.join.room-tiles .rules-title { margin: 0; font-size: 32px; font-weight: 400; line-height: 0.9; color: #fff; text-shadow: 0 3px 0 #000; }
+.join.room-tiles .rules-title .ffa { vertical-align: 4px; margin-left: 12px; padding: 4px 10px; border-radius: 2px; transform: skewX(-10deg); font-size: 17px; font-weight: 400;
+  letter-spacing: 0.06em; text-shadow: none; }
+.join.room-tiles .rules-head button { height: 42px; margin: 0; padding: 0 18px; border: 0; border-radius: 2px; transform: skewX(-10deg); font-size: 21px; font-weight: 400;
+  background: rgba(255,255,255,0.08); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.16); color: #fff; }
+.join.room-tiles .rules-head button.primary { background: var(--red); box-shadow: none; }
+.join.room-tiles .rules-facts { gap: 10px; margin-top: 12px; }
+.join.room-tiles .rules-facts > div { padding: 8px 12px; border-radius: 2px; background: rgba(255,255,255,0.06); }
+.join.room-tiles .rules-facts dt { font-size: 17px; font-weight: 400; letter-spacing: 0; text-transform: none; color: rgba(255,255,255,0.75); }
+.join.room-tiles .rules-facts dd { font-size: 24px; font-weight: 400; color: #fff; }
+.join.room-tiles .rules-detail { margin-top: 10px; font-size: 18px; line-height: 1.15; color: rgba(255,255,255,0.85); }
+.join.room-tiles .rules .field { gap: 14px; margin-top: 12px; }
+.join.room-tiles .rules .field > span { font-size: 21px; font-weight: 400; letter-spacing: 0; color: #fff; white-space: nowrap; }
+.join.room-tiles .rules .seg, .join.room-tiles .rules .stepper { flex: 0 1 auto; min-width: 0; border: 0; border-radius: 2px; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.16); }
+.join.room-tiles .rules .seg button, .join.room-tiles .rules .stepper button { height: 44px; min-width: 48px; padding: 0 12px; font-size: 22px; font-weight: 400; }
+.join.room-tiles .rules .stepper .value { min-width: 78px; }
+
+/* Start match: the room's big red slanted tile, with the white "selected" outline. Off (not enough players): dark, no outline. */
+.join.room-tiles .r-go { grid-area: go; display: flex; flex-direction: column; gap: 10px; padding: 0 22px 4px 26px; min-width: 0; }
+.join.room-tiles button.start { position: static; height: 86px; margin: 0; padding: 0; border: 0; border-radius: 3px; transform: skewX(-8deg); background: var(--red);
+  color: #fff; font-size: 60px; font-weight: 400; line-height: 1; text-shadow: 0 3px 0 rgba(0,0,0,0.35); outline: 4px solid #fff; outline-offset: 4px;
+  box-shadow: 0 6px 0 rgba(0,0,0,0.5); }
+.join.room-tiles button.start > span { display: block; transform: skewX(8deg); }
+.join.room-tiles button.start:hover { background: var(--red-hi); }
+.join.room-tiles button.start:active { transform: skewX(-8deg) scale(0.98); }
+.join.room-tiles button.start:disabled { opacity: 1; background: rgba(10,10,12,0.86); color: rgba(255,255,255,0.4); outline-color: transparent; text-shadow: none;
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14), 0 6px 0 rgba(0,0,0,0.5); cursor: default; }
+.join.room-tiles .r-go .hint, .join.room-tiles .r-go .status { order: -1; margin: 0; text-align: center; font-size: 21px; line-height: 1.1; color: #fff; text-shadow: 0 2px 0 #000; }
+.join.room-tiles .r-go .hint.warn { color: var(--red-hi); }
+.join.room-tiles .r-go input.name { height: 46px; margin: 0; border: 0; border-radius: 2px; background: #1c1c21; box-shadow: inset 0 -3px 0 rgba(255,255,255,0.35); font: inherit; font-size: 22px; }
+.join.room-tiles .r-go .name-label { display: none; }
+.join.room-tiles .r-go button[data-id='rename'] { height: 54px; margin: 0; border-radius: 3px; transform: skewX(-8deg); font-size: 28px; font-weight: 400; }
+
+/* Pad navigation: the focused control gets the white outline, like the front screen's tiles. */
+body.pad-nav .join.room-tiles button:focus { outline: 3px solid #fff; outline-offset: 3px; }
+body.pad-nav .join.room-tiles button.start:not(:focus) { outline-color: transparent; }
+
+/* Volume: top right, lined up with the group's right edge. */
+@media (orientation: landscape) and (min-height: 521px) {
+  body:has(.lobby-wrap.tiles-room[style*='flex']) .vol-widget { right: max(calc(env(safe-area-inset-right) + 24px), calc((100vw - 1480px) / 2)); }
+}
+
+/* Mid-size windows: icon-only chips, smaller type. */
+@media (orientation: landscape) and (min-height: 521px) and (max-width: 1180px) {
+  .join.room-tiles { gap: 12px 22px; grid-template-columns: minmax(240px, 36%) minmax(0, 1fr); }
+  .join.room-tiles .r-top .links button.chip span { display: none; }
+  .join.room-tiles .invite-box .join-code { font-size: 42px; }
+}
+@media (orientation: landscape) and (min-height: 521px) and (max-height: 760px) {
+  .join.room-tiles .rp { padding: 12px 22px 14px; }
+  .join.room-tiles .r-right { gap: 12px; }
+  .join.room-tiles .rp-h, .join.room-tiles .rules-title { font-size: 28px; }
+  .join.room-tiles .invite-box .join-code { font-size: 42px; }
+  .join.room-tiles .slot { min-height: 42px; margin-bottom: 6px; font-size: 22px; }
+  .join.room-tiles .rules-facts dd { font-size: 21px; }
+  .join.room-tiles button.start { height: 72px; font-size: 50px; }
+}
+
+/* Phone on its side: lineup on the left, the panels scroll on the right, Start pinned under them. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.room-tiles { gap: 8px 14px; grid-template-columns: minmax(170px, 30%) minmax(0, 1fr);
+    padding: calc(env(safe-area-inset-top) + 10px) max(14px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 10px) max(14px, env(safe-area-inset-left)); }
+  .join.room-tiles .r-top { margin-right: 56px; gap: 8px; }
+  .join.room-tiles .r-top .links { gap: 8px; }
+  .join.room-tiles button.chip { height: 44px; padding: 0 12px; font-size: 18px; }
+  .join.room-tiles .r-top .links button.chip span { display: none; }
+  .join.room-tiles .r-right { gap: 10px; padding: 4px 14px 6px 16px; }
+  .join.room-tiles .rp { padding: 10px 16px 12px; }
+  .join.room-tiles .rp-h, .join.room-tiles .rules-title { font-size: 24px; margin-bottom: 8px; }
+  .join.room-tiles .player-count { font-size: 18px; }
+  .join.room-tiles .invite-box { gap: 8px; }
+  .join.room-tiles .invite-box .eyebrow { font-size: 17px; }
+  .join.room-tiles .invite-box .join-code { font-size: 34px; }
+  .join.room-tiles .invite-box input.link-url { height: 44px; font-size: 17px; }
+  .join.room-tiles .invite-box button { height: 44px; padding: 0 14px; font-size: 19px; }
+  .join.room-tiles .slot { min-height: 44px; margin-bottom: 6px; padding: 0 6px 0 12px; font-size: 20px; }
+  .join.room-tiles .slot em { font-size: 16px; }
+  .join.room-tiles .slot .x { width: 44px; height: 40px; }
+  .join.room-tiles .addbot-row .addbot { height: 44px; font-size: 19px; }
+  .join.room-tiles .rules-head button { height: 44px; font-size: 19px; }
+  .join.room-tiles .rules-facts dt { font-size: 15px; }
+  .join.room-tiles .rules-facts dd { font-size: 19px; }
+  .join.room-tiles .rules-detail { font-size: 16px; }
+  .join.room-tiles .rules .field > span { font-size: 18px; }
+  .join.room-tiles .rules .seg button, .join.room-tiles .rules .stepper button { min-width: 44px; padding: 0 8px; font-size: 19px; }
+  .join.room-tiles .r-go { padding: 0 14px 2px 16px; gap: 6px; }
+  .join.room-tiles .r-go .hint, .join.room-tiles .r-go .status { font-size: 17px; }
+  .join.room-tiles button.start { height: 52px; font-size: 38px; outline-width: 3px; outline-offset: 3px; }
+  .join.room-tiles .lineup .stage { height: min(calc(100cqh - 46px), calc(100cqw / var(--n, 1) * 1.8)); }
+  .join.room-tiles .lineup .col { min-height: 44px; }
+  .join.room-tiles .lineup .col b { font-size: 18px; }
+  .join.room-tiles .lineup .col .color-btn { height: 40px; font-size: 18px; }
+  body:has(.lobby-wrap.tiles-room[style*='flex']) .vol-widget { height: 44px; }
+}
+
+/* Portrait phone: Leave and chips on top, the lineup under them, then the panels (scrolling) and Start at the bottom. */
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.room-tiles { gap: 10px; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto clamp(150px, 27vh, 280px) minmax(0, 1fr) auto;
+    grid-template-areas: 'top' 'left' 'right' 'go';
+    padding: calc(env(safe-area-inset-top) + 14px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 14px); }
+  .join.room-tiles .r-top { margin-right: 56px; gap: 8px; }
+  .join.room-tiles .r-top .links { gap: 8px; }
+  .join.room-tiles button.chip { height: 44px; padding: 0 12px; font-size: 18px; }
+  .join.room-tiles .r-top .links button.chip span { display: none; }
+  .join.room-tiles .lineup .stage { height: min(calc(100cqh - 46px), calc(100cqw / var(--n, 1) * 1.8)); }
+  .join.room-tiles .lineup .col { min-height: 44px; }
+  .join.room-tiles .lineup .col b { font-size: 18px; }
+  .join.room-tiles .lineup .col .color-btn { height: 40px; font-size: 18px; }
+  .join.room-tiles .r-right { gap: 10px; padding: 4px 10px 6px 12px; }
+  .join.room-tiles .rp { padding: 10px 14px 12px; }
+  .join.room-tiles .rp::before { transform: skewX(-4deg); }
+  .join.room-tiles .rp-h, .join.room-tiles .rules-title { font-size: 26px; margin-bottom: 8px; }
+  .join.room-tiles .invite-box .join-code { font-size: 36px; }
+  .join.room-tiles .invite-box input.link-url { height: 44px; font-size: 16px; }
+  .join.room-tiles .invite-box button { height: 44px; padding: 0 12px; font-size: 19px; }
+  .join.room-tiles .slot { min-height: 44px; margin-bottom: 6px; padding: 0 6px 0 12px; font-size: 20px; }
+  .join.room-tiles .slot em { font-size: 16px; }
+  .join.room-tiles .slot .x { width: 44px; height: 40px; }
+  .join.room-tiles .addbot-row .addbot, .join.room-tiles .rules-head button { height: 44px; font-size: 19px; }
+  .join.room-tiles .rules-facts dd { font-size: 20px; }
+  .join.room-tiles .rules-detail { font-size: 16px; }
+  /* The editor's rows: label over the buttons, so "First to 1 2 3 4 5" always fits. */
+  .join.room-tiles .rules .field { flex-direction: column; align-items: stretch; gap: 6px; }
+  .join.room-tiles .rules .field > span { font-size: 18px; }
+  .join.room-tiles .rules .seg, .join.room-tiles .rules .stepper { display: flex; }
+  .join.room-tiles .rules .seg button, .join.room-tiles .rules .stepper button { flex: 1 1 0; min-width: 0; padding: 0 4px; font-size: 20px; }
+  .join.room-tiles .r-go { padding: 0 10px 2px 12px; gap: 6px; }
+  .join.room-tiles .r-go .hint, .join.room-tiles .r-go .status { font-size: 17px; }
+  .join.room-tiles button.start { height: 60px; font-size: 42px; outline-width: 3px; outline-offset: 3px; }
+  .join.room-tiles button.start, .join.room-tiles button.start:active { transform: skewX(-5deg); }
+  .join.room-tiles button.start > span { transform: skewX(5deg); }
+  body:has(.lobby-wrap.tiles-room[style*='flex']) .vol-widget { height: 44px; }
+}
+/* Room, round 2: upright labels in the slanted buttons; names right under the characters' feet; a fade where the panels scroll. */
+.join.room-tiles .invite-box button > span, .join.room-tiles .addbot > span, .join.room-tiles .rules-head button > span { display: inline-block; transform: skewX(10deg); }
+.join.room-tiles .rules-title .ffa { transform: none; }
+.join.room-tiles .r-left { --sh: min(calc(100cqh - 60px), calc(100cqw / var(--n, 1) * 1.8), 640px); }
+.join.room-tiles .r-left:has(.cols.crowded) { --sh: min(calc(100cqh - 60px), calc(100cqw / var(--n, 1) * 2.5), 640px); }
+.join.room-tiles .lineup .stage { height: var(--sh); }
+.join.room-tiles .lineup .cols { margin-top: calc(var(--sh) * -0.1); position: relative; z-index: 1; }
+.join.room-tiles .r-right { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent); padding-bottom: 20px; }
+@media (max-height: 520px) and (orientation: landscape), (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.room-tiles .r-left { --sh: min(calc(100cqh - 46px), calc(100cqw / var(--n, 1) * 1.8)); }
+  .join.room-tiles .r-left:has(.cols.crowded) { --sh: min(calc(100cqh - 46px), calc(100cqw / var(--n, 1) * 2.5)); }
+  .join.room-tiles .lineup .stage { height: var(--sh); }
+  .join.room-tiles .lineup .cols.crowded .col b { font-size: 15px; }
+  .join.room-tiles .lineup .cols.crowded .col .color-btn { font-size: 15px; padding: 0 6px 0 4px; }
+  /* The code alone says what it is; the count stays on its row. */
+  .join.room-tiles .invite-box .eyebrow { display: none; }
+}
+/* Phone on its side: compact invite (heading off, code and Share on one row, no link box), the "send the code" hint off
+   (the invite panel says it), so the players show above the fold. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.room-tiles .r-invite .rp-h { display: none; }
+  .join.room-tiles .invite-box { flex-direction: row; align-items: center; gap: 12px; }
+  .join.room-tiles .invite-box .code-row { flex: 1 1 auto; min-width: 0; }
+  .join.room-tiles .invite-box .link-row { flex: none; }
+  .join.room-tiles .invite-box input.link-url { display: none; }
+  .join.room-tiles .r-go .invite-hint { display: none; }
+  .join.room-tiles button.start { height: 48px; font-size: 36px; }
+}
+/* Portrait: the code on its own line under the heading, with the count; a shorter lineup on short phones. */
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.room-tiles .invite-box .code-row { flex-wrap: wrap; gap: 4px 12px; }
+  .join.room-tiles .invite-box .join-code { font-size: 34px; }
+  .join.room-tiles .player-count { font-size: 18px; }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  .join.room-tiles { grid-template-rows: auto 120px minmax(0, 1fr) auto; }
+  .join.room-tiles .r-invite .rp-h { display: none; }
+  .join.room-tiles .r-go .invite-hint { display: none; }
+}
+@media (pointer: coarse) { .join.room-tiles .slot .x { height: 44px; } .join.room-tiles .slot { min-height: 48px; } }
