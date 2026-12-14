@@ -52,7 +52,7 @@ export class KillBanner {
   }
 
   /** You killed `victim` (a seat), shown as `name` in `color` (#rrggbb). */
-  killed(victim: number, name: string, color: string, look: KillBannerLook = settings.killStampLook) {
+  killed(victim: number, name: string, color: string, look: KillBannerLook = settings.killBannerPick) {
     if (look === 'off') return;
     const now = performance.now();
     const all = this.row ? [this.row.kill, ...this.waiting] : this.waiting;
@@ -174,7 +174,8 @@ function rowHtml(look: KillBannerLook, names: string[], colors: string[]): strin
     case 'drop': return `<span class="kb-text kb-cut">${who}<i class="kb-ground"></i></span>`;
     // Stamp +1 (yusef 2026-12-13 11:45 PM: "do the stamp one, small text and a +1 in red text. Same line").
     case 'stampplus': return `<span class="kb-text"><span class="kb-word">KILLED</span> ${who} <span class="kb-plus1">+${names.length}</span></span>`;
-    case 'stampname': return `<span class="kb-text">${who} <span class="kb-plus1">+${names.length}</span></span>`;
+    // "+1 NAME" (default; yusef 2026-12-13 11:57 PM: "just the name and +1 / actually: +1 <NAME>").
+    case 'stampname': return `<span class="kb-text"><span class="kb-plus1">+${names.length}</span> ${who}</span>`;
     default: return `<span class="kb-text"><span class="kb-word">KILLED</span> ${who}</span>`; // stamp
   }
 }
