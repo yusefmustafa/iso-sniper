@@ -169,8 +169,8 @@ describe('input delay and presses', () => {
       if (s.phase === 'playing') {
         if (start < 0) start = b.frame;
         const t = b.frame - start;
-        c.ads = t >= 40 && t < 140; // Aim to kneel and charge the Rail Gun (1.125 s),
-        c.fire = t >= 130 && t < 133; // then fire it
+        c.ads = t >= 40 && t < 110; // Aim to kneel and charge the Rail Gun,
+        c.fire = t >= 100 && t < 103; // then fire it
       }
       const before = a.frame;
       for (const e of a.tick(emptyCommand())) if (e.type === 'hit' && e.by === 1) hits++;
