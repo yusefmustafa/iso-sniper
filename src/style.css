@@ -2835,6 +2835,7 @@ body.pad-nav .join.room-tiles button.start:not(:focus) { outline-color: transpar
   .join.room-tiles .rules-facts dd, .join.room-tiles .rules-facts > div + div::before { font-size: 19px; }
   .join.room-tiles button.start { font-size: 52px; }
 }
+@media (orientation: landscape) and (min-height: 521px) and (max-width: 900px) { .join.room-tiles .r-invite input.link-url { display: none; } }
 @media (orientation: landscape) and (min-height: 521px) and (max-height: 760px) {
   .join.room-tiles .r-bottom { height: 92px; }
   .join.room-tiles button.start { font-size: 52px; }
