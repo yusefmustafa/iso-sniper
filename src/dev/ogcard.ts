@@ -1,9 +1,9 @@
 // Dev only (not shipped): the link-preview card (public/og*.jpg), 1200x630, the image iMessage, Discord,
 // WhatsApp, X etc. show under a snipefight.com link. Real character models over a dark arena, the Jersey 10
-// logo, the tagline and a pill. tools/og-card.cjs screenshots it.
-//   /ogcard.html?v=lineup   the free launch lineup (Recon in front) [default]
+// logo and the tagline (no strip under it: yusef 2026-12-14). tools/og-card.cjs screenshots it.
+//   /ogcard.html?v=lineup   the free launch lineup (Recon in front)
 //   /ogcard.html?v=duel     two snipers facing off across a red Aim laser
-//   /ogcard.html?v=arena    a real Sakura gameplay frame behind a big Recon
+//   /ogcard.html?v=arena    a real Sakura gameplay frame behind a big Recon [default, yusef 2026-12-14]
 //   &n=1..5                 "You've been challenged" + "N/6 players joined" (old /N/ match links only)
 import * as THREE from 'three';
 import { Character, makeGlintTexture } from '../render/character';
@@ -16,7 +16,7 @@ import arenaBg from './og/arena.jpg';
 const W = 1200, H = 630;
 const q = new URLSearchParams(location.search);
 const joined = Number(q.get('n') ?? 0);
-const v = q.get('v') ?? 'lineup';
+const v = q.get('v') ?? 'arena';
 
 const RED = 0xe8202a, WHITE = 0xd8dce4;
 
@@ -33,7 +33,7 @@ card.innerHTML = `
     ${joined > 0
       ? `<div class="lobby"><span class="pips">${Array.from({ length: MAX_PLAYERS }, (_, i) => `<i class="${i < joined ? 'on' : ''}"></i>`).join('')}</span>
       <span class="count"><b>${joined}/${MAX_PLAYERS}</b> players joined</span></div>`
-      : `<div class="facts"><span>Free</span><i></i><span>Up to 6 players</span><i></i><span>Play in your browser</span></div>`}
+      : ''}
   </div>`;
 
 const canvas = document.getElementById('gl') as HTMLCanvasElement;
