@@ -511,6 +511,7 @@ export class Hud {
           <div class="links">${chip('controls', pxIcon('pad'), 'Controls')}${chip('settings', pxIcon('gear'), 'Settings')}</div></div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}
         <div class="r-stage">${lineup}</div>
+        ${addSlot ? '<div class="r-add"><button class="addbot" data-id="addbot"><span>+ Add a bot</span></button></div>' : ''}
         <div class="r-bottom">${this.rulesCard(view)}<div class="r-go">${actions}</div></div>`;
     }
     const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
