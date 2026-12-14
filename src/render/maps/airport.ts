@@ -15,7 +15,8 @@ import type { ThemeFn } from './theme';
  * belt round a long steel island with rubber flaps, a plain claim sign hung over it (a ceiling
  * bulkhead with feed belts looked too futuristic).
  * yusef 2026-12-13: the thrown suitcases are back, each throw a random way (sim/bags.ts): the
- * beacons on the island spin, the sign says STAND CLEAR, a suitcase rattles in the flaps and its
+ * beacons on the island spin, the sign says STAND CLEAR, a suitcase jams on the belt behind its
+ * lane (yusef's friend 2026-12-14: they used to come out of a far flap and fly sideways) and its
  * lane lights up red; then it's flung across the floor, tumbling, and bursts open against whatever
  * stops it, clothes everywhere.
  * Round it: gate seating, check-in desks, a duty free shop, big columns. A wall of glass on the far
@@ -197,9 +198,6 @@ function claimIsland(k: Kit, b: Box) {
   });
 }
 
-/** The island's flaps (claimIsland): where each comes out, and which way. */
-const flapSpots = (b: Box) => [-1, 1].flatMap((s) => [-b.w * 0.22, b.w * 0.22].map((fx) => ({ x: b.x + fx * s, z: b.z + s * (b.d / 2), out: { x: 0, z: s } })));
-
 /** The carousel round the island: a stainless skirt, a dark belt of overlapping plates (built separately: it turns). */
 function carousel(k: Kit, hole: Box) {
   const hw = hole.w / 2, hd = hole.d / 2, x = hole.x, z = hole.z;
@@ -370,6 +368,12 @@ export const airport: ThemeFn = (ctx) => {
   // The belt: overlapping plates going round, tilted in toward the island, bags riding it.
   const bhw = (island.w / 2 + hole.w / 2 - 0.16) / 2 + 0.03, bhd = (island.d / 2 + hole.d / 2 - 0.16) / 2 + 0.03;
   const belt = beltPath(bhw, bhd, Math.min(bhd, 0.9 * S));
+  /** The point on the belt's middle line right behind a lane's start, and the belt's heading there. */
+  const beltSpot = (from: { x: number; z: number }) => {
+    const r = Math.min(bhd, 0.9 * S);
+    if (Math.abs(from.z - hole.z) > hole.d / 2) return { x: hole.x + Math.max(-(bhw - r), Math.min(bhw - r, from.x - hole.x)), z: hole.z + Math.sign(from.z - hole.z) * bhd, yaw: 0 };
+    return { x: hole.x + Math.sign(from.x - hole.x) * bhw, z: hole.z + Math.max(-(bhd - r), Math.min(bhd - r, from.z - hole.z)), yaw: Math.PI / 2 };
+  };
   const slatN = Math.floor(belt.total / 0.3);
   const slats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.03, Math.min(bhd - island.d / 2, bhw - island.w / 2) * 2 + 0.1), new THREE.MeshStandardMaterial({ color: 0x8a929c, roughness: 0.35, metalness: 0.6 }), slatN);
   slats.receiveShadow = true;
@@ -421,7 +425,6 @@ export const airport: ThemeFn = (ctx) => {
   });
   const claimGlow = lightPool(hole.x, hole.z, hole.w * 0.75, AMBER, 0);
   group.add(claimGlow);
-  const flaps = flapSpots(island);
   const laneW = BAGS.size * BAGS.danger * S;
   // Bursts: the shell splits in two and the clothes go everywhere, settle and fade.
   const CLOTH_N = low ? 14 : 26, BURSTS = 4;
@@ -527,7 +530,7 @@ export const airport: ThemeFn = (ctx) => {
   // The two thrown suitcases (one per half): a model each, re-coloured per throw; their lit lanes, rebuilt per throw.
   interface BagView { idx: number; obj: THREE.Group; inner: THREE.Group; shells: THREE.Group[]; lane: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>; throwI: number; lastD: number; spin: number }
   const views: BagView[] = [];
-  const HOP = 12; // ticks: the hop from the flaps, over the belt, to the start of its lane
+  const HOP = 12; // ticks: the hop off the belt, over the rim, to the start of its lane
   const mover = (m: MoverDef, index: number) => {
     const obj = new THREE.Group();
     const inner = new THREE.Group();
@@ -573,31 +576,32 @@ export const airport: ThemeFn = (ctx) => {
         v.shells.forEach((g, j) => { g.visible = SHELLS[j] === color; });
         v.lastD = d;
       }
-      // The flap it comes out of: the one nearest the start of its lane.
-      let fl = flaps[0], best = Infinity;
-      for (const c of flaps) { const e = (c.x - t.from.x) ** 2 + (c.z - t.from.z) ** 2; if (e < best) { best = e; fl = c; } }
-      const heading = Math.atan2(-t.dir.z, t.dir.x);
-      // Its lane: chevrons pulse while it rattles in the flaps, then fill behind it as it goes.
+      // Where it jams: on the belt right behind the start of its lane (yusef's friend 2026-12-14: bags
+      // used to come up out of the nearest flap, up to 5 m away, and fly sideways across the belt).
+      const bp = beltSpot(t.from), heading = Math.atan2(-t.dir.z, t.dir.x);
+      // Its lane: chevrons pulse while it rattles on the belt, then fill behind it as it goes.
       let on = 0, passed = -10;
       if (d >= -BAGS.warn && d < 0) { on = Math.min(1, (d + BAGS.warn) / 18) * (0.72 + 0.28 * Math.sin(f.time * 14)); jam = Math.max(jam, Math.min(1, (d + BAGS.warn) / 12)); }
       else if (d >= 0 && d <= t.ticks + 20) on = d <= t.ticks ? 1 : 1 - (d - t.ticks) / 20;
-      if (d >= -BAGS.warn && d < -HOP) { // rattling in the flaps, working its way out
-        const out = 0.12 + 0.3 * Math.min(1, (d + BAGS.warn) / (BAGS.warn - HOP));
-        obj.position.set(fl.x + fl.out.x * out * S, 0.45, fl.z + fl.out.z * out * S);
+      if (d >= t.ticks) passed = t.len + 2; // landed: the lane is all behind it (no flash of the whole lane)
+      if (d >= -BAGS.warn && d < -HOP) { // stuck on the belt, rattling, the belt grinding under it
+        obj.position.set(bp.x, 0.43, bp.z);
         obj.rotation.y = 0;
-        inner.position.set(0, Math.abs(Math.sin(f.time * 38)) * 0.04, 0);
-        inner.rotation.set(Math.sin(f.time * 29) * 0.05, heading + Math.sin(f.time * 23) * 0.08, 0);
+        inner.position.set(0, Math.abs(Math.sin(f.time * 38)) * 0.05, 0);
+        inner.rotation.set(Math.sin(f.time * 29) * 0.06, bp.yaw + Math.sin(f.time * 23) * 0.1, 0);
         obj.visible = true;
-      } else if (d >= -HOP && d < 0) { // flung over the belt
-        const k = (d + HOP) / HOP, sx = fl.x + fl.out.x * 0.42 * S, sz = fl.z + fl.out.z * 0.42 * S;
-        obj.position.set(sx + (t.from.x - sx) * k, 0.45 * (1 - k) + 0.6 * Math.sin(k * Math.PI), sz + (t.from.z - sz) * k);
+      } else if (d >= -HOP && d < 0) { // flung off the belt, over the rim, to the start of its lane
+        const k = (d + HOP) / HOP, e = k * k * (3 - 2 * k);
+        obj.position.set(bp.x + (t.from.x - bp.x) * k, 0.43 * (1 - k) + 0.5 * Math.sin(k * Math.PI), bp.z + (t.from.z - bp.z) * k);
         obj.rotation.y = 0;
         inner.position.set(0, 0, 0);
-        inner.rotation.set(0, heading + v.spin * k * 0.6, -0.4 * Math.sin(k * Math.PI));
+        let turn = heading + v.spin * 0.6 - bp.yaw;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn)); // the short way round
+        inner.rotation.set(0, bp.yaw + turn * e, -0.4 * Math.sin(k * Math.PI));
         obj.visible = true;
       } else if (d >= 0 && d < t.ticks) { // sliding and tumbling down the lane (where the sim has it)
         const along = Math.hypot(obj.position.x - t.from.x, obj.position.z - t.from.z);
-        passed = along / S;
+        passed = along; // the lane's uv runs in arena meters
         const left = Math.max(0, 1 - along / t.len);
         obj.position.y = 0;
         inner.position.set(0, 0.22 * Math.abs(Math.sin(along * 1.3)) * (0.4 + 0.6 * left), 0);

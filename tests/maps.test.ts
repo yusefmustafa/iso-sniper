@@ -555,7 +555,7 @@ describe('maps', () => {
           }
         }
       }
-    });
+    }, 20000); // ~1.5 s locally, 3.5-5.1 s on a busy CI runner (timed out at the 5 s default on PR #660)
 
     it('a white runs over a player standing on its route (-1 in Blitz); a ball at rest is only cover', () => {
       const g = createGame({ seed: 3, players: 2, rules: { mode: 'blitz', hp: 3, minutes: 2, map: 'pool' } });
