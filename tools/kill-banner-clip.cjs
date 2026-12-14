@@ -12,7 +12,7 @@ const FPS = 60, FRAME = 1000 / FPS;
 const OUT = process.argv[2] || path.join(__dirname, '..', 'raw-clips', 'kill-banner.mp4');
 const TMP = path.join(__dirname, '..', 'raw-clips', 'kill-banner');
 const SPOT = process.env.SPOT || 'side';
-const LABEL = Object.fromEntries(Object.entries({ reticle: 'Reticle', slab: 'Slab', stamp: 'Stamp', tape: 'Tape', bracket: 'Bracket', callout: 'Callout', mark: 'Reticle + name', strike: 'Strike', slash: 'Slash (default)', cross: 'Cross', split: 'Split', scope: 'Scope', impact: 'Impact', drop: 'Drop' }).map(([k, v]) => [k, SPOT === 'side' ? `Beside you - ${v}` : v]));
+const LABEL = Object.fromEntries(Object.entries({ reticle: 'Reticle', slab: 'Slab', stamp: 'Stamp', tape: 'Tape', bracket: 'Bracket', callout: 'Callout', mark: 'Reticle + name', strike: 'Strike', slash: 'Slash', cross: 'Cross', split: 'Split', scope: 'Scope', impact: 'Impact', drop: 'Drop', stampplus: 'Stamp +1 (default)', stampname: 'Stamp +1, no KILLED' }).map(([k, v]) => [k, SPOT === 'side' ? `Beside you - ${v}` : v]));
 
 async function record(b, take) {
   const kept = path.join(TMP, take);
@@ -22,7 +22,7 @@ async function record(b, take) {
     Element.prototype.requestPointerLock = function () { return Promise.resolve(); };
     localStorage.setItem('snipefight:tutorial', 'done'); localStorage.setItem('snipefight:name', 'Tester');
     localStorage.setItem('snipefight:settings:v16', JSON.stringify(s));
-  }, { killNameLook: take, killBannerSpot: process.env.SPOT || 'side', hipV: 2 });
+  }, { killStampLook: take, killBannerSpot: process.env.SPOT || 'side', hipV: 2 });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   await page.clock.install(); await page.clock.pauseAt(Date.now() + 1000);
@@ -61,8 +61,8 @@ async function record(b, take) {
 }
 
 (async () => {
-  const takes = (process.env.TAKES || 'slash,strike,cross,split,scope,impact,drop').split(',');
-  const slowTake = process.env.SLOW ?? 'slash';
+  const takes = (process.env.TAKES || 'stampplus,stampname').split(',');
+  const slowTake = process.env.SLOW ?? 'stampplus';
   const b = await chromium.launch();
   const recs = [];
   for (const t of takes) recs.push(await record(b, t));
