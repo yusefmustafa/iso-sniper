@@ -1,5 +1,5 @@
 // Records the F2 'Kill banner' looks ("KILLED <name>" at the top for the killer, yusef 2026-12-13): a real Blitz kill
-// on a bot that stands still, then two more kills 0.5 s apart that wait their turn (fed straight to the banner), per look.
+// on a bot that stands still, then two more kills 0.5 s apart (each replaces the line at once) (fed straight to the banner), per look.
 // Run `npm run dev -- --port 5179` first, then: node tools/kill-banner-clip.cjs [out.mp4]
 // Env TAKES=mark,stamp,callout,slab,reticle (default; also tape, bracket), SPOT=side|top (default side), SLOW=stamp (a quarter-speed replay of that take; SLOW= for none),
 // REUSE=reticle,slab (use those takes' frames from the last run; each take takes ~2 min to record).
@@ -51,7 +51,7 @@ async function record(b, take) {
   await page.mouse.down(); await W(33, true); await page.mouse.up(); await page.mouse.up({ button: 'right' });
   // Walk off right then down after the kill, so Beside you shows it following.
   await page.keyboard.down('d');
-  // Two more kills close behind (as in a 4-player game), straight to the banner, to show the queue.
+  // Two more kills close behind (as in a 4-player game), straight to the banner, to show the swap.
   for (const [nm, c] of [['Mara', '#3d8bff'], ['Dex', '#2fbf71']]) { await W(500, true); await page.evaluate(([nm, c]) => window.__snipe.hud.kills.killed(nm === 'Mara' ? 7 : 8, nm, c), [nm, c]); }
   await W(1000, true); await page.keyboard.up('d'); await page.keyboard.down('s'); await W(1300, true); await page.keyboard.up('s'); await W(1800, true);
   const k1 = await page.evaluate(() => window.__snipe.state.stats.kills[0]);

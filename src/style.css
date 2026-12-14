@@ -2471,11 +2471,11 @@ body.touchscreen .kb { --size: 21px; }
 @keyframes kb-roll-up { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 100% 0); transform: translateY(-40%); } }
 
 /* Stamp (default): no bar; the line stamps down big with a jolt, holds, then rises and fades away (yusef: no blinking). */
-.kb-stamp { --size: calc(31px * var(--hs)); animation: kb-stamp 0.22s cubic-bezier(0.3, 0, 0.6, 1) both, kb-jolt 0.16s steps(4) 0.22s; }
+.kb-stamp { --size: calc(31px * var(--hs)); animation: kb-stamp 0.12s cubic-bezier(0.3, 0, 0.6, 1) both, kb-jolt 0.14s steps(4) 0.12s; }
 body.touchscreen .kb-stamp { --size: 20px; }
 .kb-stamp.kb-out { animation: kb-rise-out 0.36s cubic-bezier(0.4, 0, 0.8, 0.6) both; }
 @keyframes kb-rise-out { from { transform: none; opacity: 1; } to { transform: translateY(-30%) scale(0.9); opacity: 0; } }
-@keyframes kb-stamp { 0% { transform: scale(2.6); visibility: hidden; } 1% { visibility: visible; } 80% { transform: scale(0.94); } 100% { transform: none; } }
+@keyframes kb-stamp { 0% { transform: scale(1.6); } 70% { transform: scale(0.95); } 100% { transform: none; } } /* visible from the first frame (INSTANT) */
 @keyframes kb-jolt { 25% { transform: translate(3px, 2px); } 50% { transform: translate(-3px, -1px); } 75% { transform: translate(2px, -2px); } }
 
 /* Tape: a slanted red strip tears across left to right, KILLED in black, the name in white underlined in their colour. */
@@ -2587,5 +2587,5 @@ body.touchscreen .kb-side .kb-stamp { --size: 15px; }
 .kb-side .kb-stamp.kb-out { animation-name: kb-rise-out; }
 .kb-side .kb-ret { animation-name: kb-spin-near; }
 .kb-side .kb-reticle.kb-out .kb-ret { animation-name: kb-spin-out; }
-@keyframes kb-stamp-near { 0% { transform: scale(1.7); visibility: hidden; } 1% { visibility: visible; } 80% { transform: scale(0.95); } 100% { transform: none; } }
+@keyframes kb-stamp-near { 0% { transform: scale(1.35); } 70% { transform: scale(0.96); } 100% { transform: none; } }
 @keyframes kb-spin-near { from { transform: rotate(-200deg) scale(1.25); } to { transform: none; } }
