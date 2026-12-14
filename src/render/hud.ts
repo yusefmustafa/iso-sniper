@@ -494,11 +494,13 @@ export class Hud {
           <div class="pl-name">${i === view.local ? colorButton(s.color, name) : `<b>${name}</b>`}${remove}</div>
           ${role || state ? `<p class="pl-tag">${state ? `<span class="wait">${state}</span>` : role}</p>` : ''}${team}</div>`;
       };
+      // An open slot beside the players, like Smash's character select (yusef 2026-12-14: never one player filling the
+      // whole stage; alone you see yourself and an empty slot to add a bot in). It stays until the room is full.
       const addSlot = open > 0 && view.isHost && view.hostFound
-        ? `<div class="col add"><button class="addbot" data-id="addbot"><span class="plus" aria-hidden="true">+</span><span>Add a bot</span></button></div>` : '';
+        ? `<div class="col add"><button class="addbot" data-id="addbot"><span class="plus" aria-hidden="true">+</span><span class="al">Add a bot</span><span class="sub">or invite a friend</span></button></div>` : '';
       const n = Math.max(1, seated.length);
       const lineup = `<div class="lineup${teamsOn ? ' teamed' : ''}" style="--n:${n};--a:${addSlot ? 1 : 0}"><div class="stage"></div>
-          <div class="cols${seated.length >= 5 ? ' crowded' : ''}">${seated.map(plate).join('')}${addSlot}</div></div>`;
+          <div class="cols${seated.length + (addSlot ? 1 : 0) >= 5 ? ' crowded' : ''}">${seated.map(plate).join('')}${addSlot}</div></div>`;
       const strip = view.code && open > 0
         ? `<div class="r-invite"><span class="code-wrap"><span class="eyebrow">Join code</span><b class="join-code">${escapeHtml(formatCode(view.code))}</b></span>
             ${view.link ? `<input class="link-url" readonly value="${escapeHtml(shown)}" aria-label="Invite link" spellcheck="false" />
