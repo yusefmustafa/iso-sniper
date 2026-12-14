@@ -23,7 +23,8 @@ export const POOL_HALL = {
   width: 40, depth: 22,
   ball: 0.8, // radius
   speed: 15, // m/s a struck ball leaves at; it slows evenly to a stop where the roll ends
-  cueSpeed: 13, // m/s a white rolls at, steady, until it stops dead on the ball it hits
+  cueSpeed: 18, // m/s a white rolls at, steady, until it stops dead on the ball it hits (faster than
+  // the ball it sends off: it reads as a hit; 13 looked like the struck ball set off on its own)
   breakSpeed: 20, // the whites on the break
   every: 10 * 60, // ticks between shots (7 s was too chaotic with two whites a shot: yusef 2026-12-13)
   warn: 2 * 60, // the routes light up this long before a shot
@@ -42,12 +43,11 @@ const symPts = (ps: P[]) => ps.flatMap((p) => [p, rot(p)]);
 
 // ---------------------------------------------------------------- the table's fixed layout
 
-/** Giant bar clutter left on the felt: a chalk cube, a stack of quarters and a cue lying on each side. */
+/** Giant bar clutter left on the felt: a chalk cube and a stack of quarters on each side. (Two cues
+ * lay on the felt as walls until 2026-12-14; yusef asked for them gone.) */
 export const POOL_COVER: Box[] = symBoxes([
   { x: -11, z: -1.5, w: 1.6, d: 1.6, h: 1.6, kind: 'chalk' },
   { x: -15.5, z: -4.5, w: 1.8, d: 1.8, h: 2.0, kind: 'coins' },
-  // A cue someone left lying on the table: a long wall to fight along (tip toward the middle).
-  { x: -10, z: 7.55, w: 11, d: 1.5, h: 1.5, kind: 'cue' },
 ]);
 /** Pockets: you can't step in (they're drops); the four corners and the middle of each long rail. */
 export const POCKET_C = 1.7, POCKET_S = { w: 2.6, d: 1.1 };
@@ -58,7 +58,7 @@ export const POOL_POCKETS: Box[] = symBoxes([
 ]);
 export const POOL_SPOTS = {
   duel: [{ x: -16, z: 0 }, { x: 16, z: 0 }],
-  corners: [{ x: -18, z: -5 }, { x: 18, z: 5 }, { x: 5.2, z: -5.4 }, { x: -5.2, z: 5.4 }], // the inner two behind the cues (the rack holds the middle)
+  corners: [{ x: -18, z: -5 }, { x: 18, z: 5 }, { x: 5.2, z: -5.4 }, { x: -5.2, z: 5.4 }], // the inner two off the rack (the rack holds the middle)
   respawns: symPts([{ x: -12.6, z: -1.5 }, { x: -18, z: -5 }, { x: -13, z: 2.5 }, { x: -9, z: -5 }, { x: -5.6, z: -6.4 }, { x: 5.2, z: -5.4 }]),
   powerSpots: symPts([{ x: 0, z: -8 }]), // the pads (power-ups only go elsewhere with the pads off)
   powerPads: symPts([{ x: 0, z: -8 }]),

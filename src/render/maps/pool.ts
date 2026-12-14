@@ -253,30 +253,6 @@ export const pool: ThemeFn = (ctx) => {
     ctx.occluder(s2.obj, b, b.h);
   }
 
-  // A cue someone left lying on the felt (2026-12-13): a long wall. Its box is the shaft and butt
-  // (round, as thick as the box is wide and tall); the tip end points at the middle of the table.
-  for (const b of ctx.boxes('cue')) {
-    const s2 = ctx.sub();
-    const rad = b.d / 2, dir = b.x < 0 ? 1 : -1; // +1: the tip is at +x
-    const x0 = b.x - dir * (b.w / 2), len = b.w; // x0: the butt end
-    const seg = (from: number, to: number, r0: number, r1: number, color: number, mat: 'glossy' | 'satin' | 'matte' | 'rough' | 'metal') => {
-      const a = x0 + dir * from * len, c = x0 + dir * to * len;
-      const g = new THREE.CylinderGeometry(dir > 0 ? r1 : r0, dir > 0 ? r0 : r1, Math.abs(c - a), 28);
-      s2.kit.part(g, color, (a + c) / 2, rad, b.z, { rz: Math.PI / 2, mat });
-    };
-    seg(0, 0.03, rad * 1.02, rad * 1.02, 0x0c0c0c, 'matte'); // rubber bumper
-    seg(0.03, 0.2, rad * 1.03, rad * 1.02, 0x151515, 'matte'); // the wrap
-    seg(0.2, 0.42, rad * 1.02, rad * 1.01, 0x3a1a10, 'glossy'); // the butt's dark wood
-    seg(0.42, 0.44, rad * 1.02, rad * 1.02, 0xd0d0d0, 'metal'); // the joint
-    seg(0.44, 1, rad * 1.005, rad, 0xe0b877, 'satin'); // the maple shaft
-    // Past the end of its box: the white ferrule and the chalked blue tip.
-    const tipX = x0 + dir * len;
-    s2.kit.part(new THREE.CylinderGeometry(rad * 0.97, rad * 0.97, 0.5, 28), 0xf2efe6, tipX + dir * 0.25, rad, b.z, { rz: Math.PI / 2, mat: 'glossy' });
-    s2.kit.part(new THREE.CylinderGeometry(rad * 0.9, rad * 0.9, 0.18, 28), 0x2f7bd0, tipX + dir * 0.59, rad, b.z, { rz: Math.PI / 2, mat: 'rough' });
-    s2.kit.flush();
-    ctx.occluder(s2.obj, b, b.h);
-  }
-
   // ------------------------------------------------ the pool hall round the table (2026-12-13)
   // Other tables at the same height in the dark, each under its own lamp, so the table sits in a
   // room instead of a black void. Far outside the play area: nothing here is cover.
@@ -302,9 +278,10 @@ export const pool: ThemeFn = (ctx) => {
 
   // ------------------------------------------------ the balls, their lit routes and their cues
   interface BallView {
-    m: MoverDef; obj: THREE.Group; ball: THREE.Mesh; rad: number; q: THREE.Quaternion; last: Pt | null;
+    m: MoverDef; obj: THREE.Group; wrap: THREE.Group; ball: THREE.Mesh; rad: number; q: THREE.Quaternion; last: Pt | null;
     strikes: Strike[]; lanes: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; ring: THREE.Mesh }[];
     cue: ReturnType<typeof cue>; flash: THREE.Sprite; flashT: number; lastPhase: number; i: number; lastTick: number;
+    squashT: number; squashDir: Pt;
   }
   const views: BallView[] = [];
   const ringMat = (o = 0) => new THREE.MeshBasicMaterial({ color: LANE, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
@@ -313,8 +290,10 @@ export const pool: ThemeFn = (ctx) => {
     const obj = new THREE.Group();
     const ball = new THREE.Mesh(new THREE.SphereGeometry(rad, 36, 24), new THREE.MeshStandardMaterial({ map: ballTexture(m.variant ?? 8), roughness: 0.16, metalness: 0.05 }));
     ball.castShadow = true;
-    ball.position.y = rad;
-    obj.add(ball);
+    const wrap = new THREE.Group(); // turned back to the table's axes: the squash goes on this
+    wrap.position.y = rad;
+    wrap.add(ball);
+    obj.add(wrap);
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * 6, r() * 6, r() * 6));
     const strikes = strikesOf(m);
     const lanes = strikes.map((st, i) => {
@@ -339,7 +318,7 @@ export const pool: ThemeFn = (ctx) => {
     group.add(c.obj);
     const flash = glowSprite(0, rad, 0, 4 * s, 0xfff2d8, 0);
     group.add(flash);
-    views.push({ m, obj, ball, rad, q, last: null, strikes, lanes, cue: c, flash, flashT: 0, lastPhase: -1, i, lastTick: -1 });
+    views.push({ m, obj, wrap, ball, rad, q, last: null, strikes, lanes, cue: c, flash, flashT: 0, lastPhase: -1, i, lastTick: -1, squashT: 0, squashDir: { x: 1, z: 0 } });
     return obj;
   };
 
@@ -352,6 +331,26 @@ export const pool: ThemeFn = (ctx) => {
     return { sp, t: -1 };
   });
   let puffI = 0;
+  // Rings knocked out across the felt where a white meets a ball.
+  const SQUASH = 0.12;
+  const shocks = Array.from({ length: 4 }, () => {
+    const mesh = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 48), new THREE.MeshBasicMaterial({ color: 0xf4efe2, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.renderOrder = 6;
+    mesh.visible = false;
+    group.add(mesh);
+    return { mesh, t: -1 };
+  });
+  let shockI = 0;
+  const shock = (x: number, z: number) => {
+    const k = shocks[shockI++ % shocks.length];
+    k.t = 0; k.mesh.position.set(x, 0.05, z); k.mesh.visible = true;
+  };
+  // Squash a ball along a direction on the felt (its wrap is square to the table, x and z).
+  const squashAlong = (v: { wrap: THREE.Group; squashDir: Pt }, along: number, across: number) => {
+    const ax = Math.abs(v.squashDir.x), az = Math.abs(v.squashDir.z), t = ax + az || 1;
+    v.wrap.scale.set(along * (ax / t) + across * (az / t), across, along * (az / t) + across * (ax / t));
+  };
   const puff = (x: number, z: number, y: number) => {
     const p = puffs[puffI++ % puffs.length];
     p.t = 0; p.sp.position.set(x, y, z);
@@ -384,7 +383,8 @@ export const pool: ThemeFn = (ctx) => {
         v.last = { x: at.x, z: at.z };
         v.lastTick = f.tick;
         inv.copy(v.obj.quaternion).invert(); // the framework turns the group to its heading; the ball keeps its own spin
-        v.ball.quaternion.copy(inv).multiply(v.q);
+        v.wrap.quaternion.copy(inv);
+        v.ball.quaternion.copy(v.q);
 
         // Its lit routes and the cue.
         let cueOn = false;
@@ -421,7 +421,18 @@ export const pool: ThemeFn = (ctx) => {
           // The clack: a flash where the cue meets the ball, and a jolt.
           if (v.lastPhase >= 0 && v.lastPhase < st.at && phase >= st.at && phase - v.lastPhase < 30) {
             v.flashT = 0.22;
-            v.flash.position.set(st.route[0].x - st.dir.x * v.rad, v.rad, st.route[0].z - st.dir.z * v.rad);
+            const cx = st.route[0].x - st.dir.x * v.rad, cz = st.route[0].z - st.dir.z * v.rad;
+            v.flash.position.set(cx, v.rad, cz);
+            // A white meeting a ball (2026-12-14, yusef: "nothing is like hitting the balls"): the
+            // contact shows on the felt, a ring knocked out from where they touch, a puff of cloth
+            // dust, and the struck ball gives a quick squash along the hit.
+            if (m.kind !== 'cueball') {
+              shock(cx, cz);
+              puff(cx, cz, v.rad * 0.5);
+              v.squashT = SQUASH;
+              v.squashDir = st.dir;
+              rumbleNow = Math.max(rumbleNow, 0.35);
+            }
             rumbleNow = Math.max(rumbleNow, 0.25);
           }
         });
@@ -434,8 +445,22 @@ export const pool: ThemeFn = (ctx) => {
           rumbleNow = Math.max(rumbleNow, 0.12);
         }
         v.lastPhase = phase;
+        // The squash: flattened along the hit, then back, over a tenth of a second or so.
+        v.squashT = Math.max(0, v.squashT - f.dt);
+        if (v.squashT > 0) {
+          const k = Math.sin((1 - v.squashT / SQUASH) * Math.PI) * 0.16;
+          squashAlong(v, 1 - k, 1 + k * 0.5);
+        } else squashAlong(v, 1, 1);
         v.flashT = Math.max(0, v.flashT - f.dt);
         (v.flash.material as THREE.SpriteMaterial).opacity = v.flashT / 0.22;
+      }
+      for (const k of shocks) {
+        if (k.t < 0) continue;
+        k.t += f.dt;
+        const u = k.t / 0.4;
+        if (u >= 1) { k.t = -1; k.mesh.visible = false; continue; }
+        k.mesh.scale.setScalar((0.9 + u * 3.2) * s);
+        (k.mesh.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - u) * (1 - u);
       }
       for (const p of puffs) {
         if (p.t < 0) continue;
