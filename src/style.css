@@ -2471,8 +2471,8 @@ body.touchscreen .kb { --size: 21px; }
 @keyframes kb-roll-up { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 100% 0); transform: translateY(-40%); } }
 
 /* Stamp (default): no bar; the line stamps down big with a jolt, holds, then rises and fades away (yusef: no blinking). */
-.kb-stamp { --size: calc(36px * var(--hs)); animation: kb-stamp 0.22s cubic-bezier(0.3, 0, 0.6, 1) both, kb-jolt 0.16s steps(4) 0.22s; }
-body.touchscreen .kb-stamp { --size: 24px; }
+.kb-stamp { --size: calc(31px * var(--hs)); animation: kb-stamp 0.22s cubic-bezier(0.3, 0, 0.6, 1) both, kb-jolt 0.16s steps(4) 0.22s; }
+body.touchscreen .kb-stamp { --size: 20px; }
 .kb-stamp.kb-out { animation: kb-rise-out 0.36s cubic-bezier(0.4, 0, 0.8, 0.6) both; }
 @keyframes kb-rise-out { from { transform: none; opacity: 1; } to { transform: translateY(-30%) scale(0.9); opacity: 0; } }
 @keyframes kb-stamp { 0% { transform: scale(2.6); visibility: hidden; } 1% { visibility: visible; } 80% { transform: scale(0.94); } 100% { transform: none; } }
@@ -2552,9 +2552,9 @@ body.touchscreen .kb-stamp { --size: 24px; }
 .kb-wrap.kb-side { left: 0; right: auto; top: 0; display: block; }
 .kb-side .kb { position: absolute; left: 0; top: 0; translate: 0 -50%; --size: calc(22px * var(--hs)); }
 .kb-side.kb-flip .kb { translate: -100% -50%; }
-.kb-side .kb-stamp { --size: calc(26px * var(--hs)); }
+.kb-side .kb-stamp { --size: calc(22px * var(--hs)); } /* yusef 2026-12-13: "make the text slightly smaller" (was 26) */
 body.touchscreen .kb-side .kb { --size: 16px; }
-body.touchscreen .kb-side .kb-stamp { --size: 18px; }
+body.touchscreen .kb-side .kb-stamp { --size: 15px; }
 .kb-side .kb-stamp, .kb-side .kb-callout { transform-origin: 0 50%; }
 .kb-side.kb-flip .kb-stamp, .kb-side.kb-flip .kb-callout { transform-origin: 100% 50%; }
 
