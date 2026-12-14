@@ -13,7 +13,7 @@ import { escapeHtml } from '../net/names';
  * be INSTANT"): a new kill replaces the line on screen at once, no queue; a shot that kills two makes one line ("KILLED ANA + BO").
  */
 export type KillBannerLook = 'off' | 'reticle' | 'slab' | 'stamp' | 'tape' | 'bracket' | 'callout' | 'mark'
-  | 'strike' | 'slash' | 'cross' | 'split' | 'scope' | 'impact' | 'drop';
+  | 'strike' | 'slash' | 'cross' | 'split' | 'scope' | 'impact' | 'drop' | 'stampplus' | 'stampname';
 /**
  * Name only, no "KILLED" (yusef 2026-12-13 late: "KILLED is maybe too harsh... focus on the players name with a brutal /
  * quick / fast kill feedback animation. Explore variants" + "Strike through is just one variant. Reticle is another...
@@ -52,7 +52,7 @@ export class KillBanner {
   }
 
   /** You killed `victim` (a seat), shown as `name` in `color` (#rrggbb). */
-  killed(victim: number, name: string, color: string, look: KillBannerLook = settings.killNameLook) {
+  killed(victim: number, name: string, color: string, look: KillBannerLook = settings.killStampLook) {
     if (look === 'off') return;
     const now = performance.now();
     const all = this.row ? [this.row.kill, ...this.waiting] : this.waiting;
@@ -61,7 +61,11 @@ export class KillBanner {
     const last = all[all.length - 1];
     if (last && now - last.born < MERGE_MS && last.look === look) { // one shot, two kills: one line
       last.victims.push(victim); last.names.push(clean); last.colors.push(color);
-      if (this.row?.kill === last) this.row.el.querySelector('.kb-names')!.innerHTML = namesHtml(last.names, last.colors);
+      if (this.row?.kill === last) {
+        this.row.el.querySelector('.kb-names')!.innerHTML = namesHtml(last.names, last.colors);
+        const plus = this.row.el.querySelector('.kb-plus1');
+        if (plus) plus.textContent = `+${last.victims.length}`;
+      }
       return;
     }
     // INSTANT (yusef 2026-12-13 8:01 PM: "kill feedback should be INSTANT"): a new kill never waits. The line on
@@ -107,7 +111,8 @@ export class KillBanner {
     if (!kill) return;
     this.place();
     const el = document.createElement('div');
-    el.className = `kb kb-${kill.look}${NAME_LOOKS.includes(kill.look) ? ' kb-nm' : ''}`;
+    // Stamp +1 looks ride on the Stamp animation (kb-stamp) with their own smaller size (kb-sp).
+    el.className = kill.look === 'stampplus' || kill.look === 'stampname' ? 'kb kb-stamp kb-sp' : `kb kb-${kill.look}${NAME_LOOKS.includes(kill.look) ? ' kb-nm' : ''}`;
     el.innerHTML = rowHtml(kill.look, kill.names, kill.colors);
     this.wrap.appendChild(el);
     const row: Row = { el, kill, shown: performance.now(), timer: 0, leaving: false };
@@ -167,6 +172,9 @@ function rowHtml(look: KillBannerLook, names: string[], colors: string[]): strin
     case 'scope': return `<span class="kb-text kb-cut">${who}<span class="kb-scopemark">${RETICLE}</span></span>`;
     case 'impact': return `<span class="kb-text kb-cut">${who}${HOLE}</span>`;
     case 'drop': return `<span class="kb-text kb-cut">${who}<i class="kb-ground"></i></span>`;
+    // Stamp +1 (yusef 2026-12-13 11:45 PM: "do the stamp one, small text and a +1 in red text. Same line").
+    case 'stampplus': return `<span class="kb-text"><span class="kb-word">KILLED</span> ${who} <span class="kb-plus1">+${names.length}</span></span>`;
+    case 'stampname': return `<span class="kb-text">${who} <span class="kb-plus1">+${names.length}</span></span>`;
     default: return `<span class="kb-text"><span class="kb-word">KILLED</span> ${who}</span>`; // stamp
   }
 }
