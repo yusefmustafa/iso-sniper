@@ -2927,3 +2927,84 @@ body.pad-nav .join.room-tiles button.start:not(:focus) { outline-color: transpar
   .join.room-tiles .r-go .invite-hint { display: none; }
 }
 @media (pointer: coarse) { .join.room-tiles .slot .x { height: 44px; } .join.room-tiles .slot { min-height: 48px; } }
+
+/* ---- Scoreboard (yusef 2026-12-14: "upgrade the scoreboard UI"), in the Tiles menu's look ----
+   .score.sb: [players] [red clock tile] [players]; looks .sb-bar / .sb-tiles / .sb-numbers (F2 'Scoreboard look').
+   Slants are skewed ::before layers so the text stays upright. fitScore() (hud.ts) adds fit1..fit3 until it fits. */
+.score.sb { z-index: 3; background: none; border-radius: 0; padding: calc(4px * var(--hs)) calc(14px * var(--hs)); gap: calc(8px * var(--hs));
+  align-items: stretch; letter-spacing: 0.03em; font-size: calc(15px * var(--hs)); font-weight: 400; color: var(--ink);
+  max-width: calc(100vw - 24px); isolation: isolate; white-space: nowrap; }
+.score.sb .sb-side { display: flex; gap: calc(6px * var(--hs)); align-items: stretch; flex-shrink: 0; }
+.score.sb .sb-side:empty { display: none; }
+.score.sb .sb-c { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; flex-shrink: 0;
+  padding: calc(4px * var(--hs)) calc(12px * var(--hs)); gap: calc(2px * var(--hs)); }
+.score.sb .sb-c::before, .score.sb .sb-clock::before { content: ''; position: absolute; inset: 0; transform: skewX(-12deg); z-index: -1; }
+.score.sb .sb-in { display: flex; align-items: baseline; gap: calc(8px * var(--hs)); line-height: 1; }
+.score.sb .sb-side.l .sb-in .k { order: 2; }
+.score.sb .nm { color: var(--c); max-width: 8em; overflow: hidden; text-overflow: ellipsis; }
+.score.sb .k { font-weight: 400; font-variant-numeric: tabular-nums; min-width: 0.7em; text-align: center; padding: 0; border-radius: 0; background: none; color: var(--ink); font-size: 1.35em; }
+.score.sb .sb-c.hp .k { display: none; }
+.score.sb .sb-x { display: flex; gap: calc(6px * var(--hs)); align-items: center; line-height: 1; }
+.score.sb .sb-c.out { opacity: 0.4; }
+.score.sb .series-wins { margin: 0; gap: calc(4px * var(--hs)); }
+.score.sb .series-wins i { width: calc(7px * var(--hs)); height: calc(7px * var(--hs)); border-width: calc(1.5px * var(--hs)); opacity: 0.85; box-shadow: none; }
+.score.sb .series-wins i.on { box-shadow: none; }
+.score.sb .sb-dots { display: inline-flex; gap: calc(4px * var(--hs)); }
+.score.sb .sb-dots .dot { width: calc(8px * var(--hs)); height: calc(8px * var(--hs)); border-width: calc(1.5px * var(--hs)); }
+.score.sb .sb-alive { display: inline-flex; gap: calc(3px * var(--hs)); }
+.score.sb .sb-alive i { width: calc(6px * var(--hs)); height: calc(6px * var(--hs)); border-radius: 50%; border: calc(1.5px * var(--hs)) solid var(--c); box-sizing: border-box; opacity: 0.6; }
+.score.sb .sb-alive i.up { background: var(--c); opacity: 1; }
+.score.sb .sb-alive i.me { outline: calc(1.5px * var(--hs)) solid #fff; outline-offset: 1px; }
+/* The clock: a black slanted tile with a red edge, white digits (a red fill merged with the red player / Red team);
+   the last 10 s and overtime turn the digits red (no flashing). */
+.score.sb .sb-clock { position: relative; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  padding: calc(4px * var(--hs)) calc(18px * var(--hs)); min-width: calc(86px * var(--hs)); margin: calc(-4px * var(--hs)) 0; color: #fff; animation: none; }
+.score.sb .sb-clock::before { background: #0c0c0d; box-shadow: inset 0 calc(-4px * var(--hs)) 0 var(--red), inset 0 0 0 calc(2px * var(--hs)) var(--red); }
+.score.sb .sb-clock .sb-in { flex-direction: column; align-items: center; gap: calc(2px * var(--hs)); }
+.score.sb .sb-clock b { font-weight: 400; font-size: calc(30px * var(--hs)); font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.score.sb .sb-clock small { font-size: calc(12px * var(--hs)); letter-spacing: 0.1em; color: #fff; }
+.score.sb .sb-clock.low b, .score.sb .sb-clock.overtime b { color: var(--red-hi); }
+.score.sb .sb-clock.overtime b { font-size: calc(22px * var(--hs)); }
+
+/* Bar: one slanted black bar behind everything, a colour stripe on each player. */
+.score.sb-bar::before { content: ''; position: absolute; inset: calc(4px * var(--hs)) calc(6px * var(--hs)); background: rgba(12, 12, 13, 0.82); transform: skewX(-12deg); z-index: -2; }
+.score.sb-bar .sb-c::before { border-left: calc(4px * var(--hs)) solid var(--c); }
+.score.sb-bar .sb-side.r .sb-c::before { border-left: 0; border-right: calc(4px * var(--hs)) solid var(--c); }
+.score.sb-bar .sb-c.me::before { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 calc(-2px * var(--hs)) 0 #fff; }
+
+/* Tiles: a small slanted tile per player, big kills over the name, a colour edge along the bottom. */
+.score.sb-tiles .sb-c { padding: calc(4px * var(--hs)) calc(14px * var(--hs)) calc(6px * var(--hs)); }
+.score.sb-tiles .sb-c::before { background: rgba(12, 12, 13, 0.85); box-shadow: inset 0 calc(-3px * var(--hs)) 0 var(--c); }
+.score.sb-tiles .sb-c.me::before { box-shadow: inset 0 calc(-3px * var(--hs)) 0 var(--c), 0 0 0 calc(2px * var(--hs)) #fff; }
+.score.sb-tiles .sb-in { flex-direction: column; align-items: center; gap: calc(1px * var(--hs)); }
+.score.sb-tiles .k { font-size: 1.6em; }
+.score.sb-tiles .nm { font-size: 0.85em; }
+
+/* Numbers: just a slanted block in the player's colour with the kills (names stay over heads). */
+.score.sb-numbers .sb-c { padding: calc(3px * var(--hs)) calc(10px * var(--hs)) calc(4px * var(--hs)); min-width: calc(44px * var(--hs)); }
+.score.sb-numbers .sb-c::before { background: var(--c); }
+.score.sb-numbers .sb-c.me::before { box-shadow: 0 0 0 calc(2px * var(--hs)) #fff; }
+.score.sb-numbers .nm { display: none; }
+.score.sb-numbers .k { color: #0c0c0d; font-size: 1.7em; }
+.score.sb-numbers .series-wins i, .score.sb-numbers .sb-alive i, .score.sb-numbers .sb-dots .dot { border-color: #0c0c0d; }
+.score.sb-numbers .series-wins i.on, .score.sb-numbers .sb-alive i.up, .score.sb-numbers .sb-dots .dot[data-on='true'] { background: #0c0c0d; }
+.score.sb-numbers.duel .nm, .score.sb-numbers.teams .nm { display: block; color: #0c0c0d; font-size: 0.8em; }
+
+/* Too wide for the screen: shorter names, then no names, then smaller. */
+.score.sb.fit1 .nm { max-width: 4.2em; }
+.score.sb.fit2 .nm { display: none; }
+.score.sb.fit3 { font-size: calc(12px * var(--hs)); gap: calc(4px * var(--hs)); padding-left: calc(8px * var(--hs)); padding-right: calc(8px * var(--hs)); }
+.score.sb.fit3 .sb-side { gap: calc(4px * var(--hs)); }
+.score.sb.fit3 .sb-c { padding-left: calc(7px * var(--hs)); padding-right: calc(7px * var(--hs)); }
+.score.sb.fit3 .sb-clock { min-width: calc(64px * var(--hs)); padding-left: calc(10px * var(--hs)); padding-right: calc(10px * var(--hs)); }
+.score.sb.fit3 .sb-clock b { font-size: calc(24px * var(--hs)); }
+
+/* Phones: the bar stays clear of the Menu button (top left) on both sides, so it stays centred. */
+body.touchscreen .score.sb { top: calc(6px + env(safe-area-inset-top)); max-width: calc(100vw - 2 * (64px + env(safe-area-inset-left))); }
+body.touchscreen .score.sb .sb-clock b { font-size: 24px; }
+body.touchscreen .score.sb .sb-clock small { font-size: 10px; }
+/* Ping on phones: under the Menu button, so it never sits on the scoreboard. */
+body.touchscreen .net:not(.stats) { top: calc(60px + env(safe-area-inset-top)); right: auto; left: calc(12px + env(safe-area-inset-left)); }
+/* Desktop: when the bar reaches a top corner, the kill feed / power-up cards drop below it instead of printing over it. */
+body.sb-crowd-l:not(.touchscreen) .feed { top: calc(var(--sb-bottom) + 10px); }
+body.sb-crowd-r .held { top: calc(var(--sb-bottom) + 10px); }
