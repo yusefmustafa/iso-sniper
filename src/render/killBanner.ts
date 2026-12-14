@@ -9,16 +9,14 @@ import { escapeHtml } from '../net/names';
  * One bold line per kill (no grey sub line), red/black/white with the victim's name in their colour, Jersey 10.
  * Nothing flashes white. Stamp (default) leaves by rising and fading (yusef: "without blinking. Fade it out or move it out"). It sits under the
  * score bar (and under the Experiment's health bar while that is up), never over them. Always ONE line in one place
- * (yusef 2026-12-13: "Don't over clutter the screen... Just keep it in one place"): kills close together wait their
- * turn and play one after another, each cut to 0.9 s while others wait; a shot that kills two makes one line ("KILLED ANA + BO").
+ * (yusef 2026-12-13: "Don't over clutter the screen... Just keep it in one place"), and INSTANT ("kill feedback should
+ * be INSTANT"): a new kill replaces the line on screen at once, no queue; a shot that kills two makes one line ("KILLED ANA + BO").
  */
 export type KillBannerLook = 'off' | 'reticle' | 'slab' | 'stamp' | 'tape' | 'bracket' | 'callout' | 'mark';
 
 const HOLD_MS = 1900; // how long a line stays up when nothing is waiting behind it
-const MIN_MS = 900; // with kills waiting, each still gets this long before the next takes its place
 const OUT_MS = 380; // its exit animation
 const MERGE_MS = 150; // kills this close together are one shot: one line
-const MAX_WAITING = 5; // a longer backlog drops its oldest waiting kills
 
 interface Kill { born: number; look: KillBannerLook; victims: number[]; names: string[]; colors: string[]; }
 interface Row { el: HTMLElement; kill: Kill; shown: number; timer: number; leaving: boolean; }
@@ -32,7 +30,7 @@ const RETICLE = `<svg class="kb-ret" viewBox="-20 -20 40 40" aria-hidden="true">
 export class KillBanner {
   private wrap: HTMLElement;
   private row: Row | null = null; // the one line on screen
-  private waiting: Kill[] = []; // kills still to show, oldest first (yusef: "It's fine if it takes some time to catch up like cod does")
+  private waiting: Kill[] = []; // the kill about to show (at most one: kills never wait, see killed())
 
   constructor(parent: HTMLElement) {
     this.wrap = document.createElement('div');
@@ -53,14 +51,12 @@ export class KillBanner {
       if (this.row?.kill === last) this.row.el.querySelector('.kb-names')!.innerHTML = namesHtml(last.names, last.colors);
       return;
     }
-    this.waiting.push({ born: now, look, victims: [victim], names: [clean], colors: [color] });
-    while (this.waiting.length > MAX_WAITING) this.waiting.shift();
-    if (!this.row) this.next();
-    else if (!this.row.leaving) { // cut the line on screen short, but not before it has had its moment
-      clearTimeout(this.row.timer);
-      const row = this.row;
-      row.timer = window.setTimeout(() => this.leave(row), Math.max(0, row.shown + MIN_MS - now));
-    }
+    // INSTANT (yusef 2026-12-13 8:01 PM: "kill feedback should be INSTANT"): a new kill never waits. The line on
+    // screen is swapped for the new one on the spot, still one line in one place.
+    this.waiting = [{ born: now, look, victims: [victim], names: [clean], colors: [color] }];
+    if (this.row) { clearTimeout(this.row.timer); this.row.el.remove(); this.row = null; }
+    this.next();
+    this.follow(this.lastAt); // placed this frame, not the next
   }
 
   /**
@@ -69,6 +65,7 @@ export class KillBanner {
    * the right edge (with a margin, so it doesn't flip back and forth).
    */
   follow(at: { x: number; y: number } | null) {
+    if (at) this.lastAt = at;
     const side = settings.killBannerSpot === 'side';
     this.wrap.classList.toggle('kb-side', side);
     if (!side || !at || !this.row) return;
@@ -82,6 +79,7 @@ export class KillBanner {
     this.wrap.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   }
   private flip = false;
+  private lastAt: { x: number; y: number } | null = null;
 
   /** Off the screen at once (a new match, back to the menu). */
   clear() {
@@ -98,7 +96,7 @@ export class KillBanner {
     el.innerHTML = rowHtml(kill.look, kill.names, kill.colors);
     this.wrap.appendChild(el);
     const row: Row = { el, kill, shown: performance.now(), timer: 0, leaving: false };
-    row.timer = window.setTimeout(() => this.leave(row), this.waiting.length ? MIN_MS : HOLD_MS);
+    row.timer = window.setTimeout(() => this.leave(row), HOLD_MS);
     this.row = row;
   }
 
