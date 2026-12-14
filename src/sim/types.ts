@@ -496,9 +496,9 @@ export function cleanRules(r: unknown): MatchRules {
  */
 export const PRACTICE_MAP = 'yard';
 /** Parked maps: built but in no build's rotation until yusef okays them (PARKED in devTools.ts; the same list on every peer of a build). */
-export const DEV_ONLY_MAPS: readonly string[] = ['heist', 'highway', 'lab']; // Experiment (id 'lab', with its boss) parked 2026-12-12 (yusef: "Experiment map entirely can be moved to dev"; the boss pauses the clock until killed); Heist (2026-12-04) until yusef okays it; Garden Maze and Venice went live 2026-12-05; Highway back to dev only (yusef 2026-12-04: the pile-up traffic is too crazy); Haunted Manor went live 2026-12-02
+export const DEV_ONLY_MAPS: readonly string[] = ['pool', 'highway', 'lab']; // 8 Ball (id 'pool') parked 2026-12-14 and Heist went live in its place (yusef: "let's swap 8 ball for heist"); Experiment (id 'lab', with its boss) parked 2026-12-12 (yusef: "Experiment map entirely can be moved to dev"; the boss pauses the clock until killed); Garden Maze and Venice went live 2026-12-05; Highway back to dev only (yusef 2026-12-04: the pile-up traffic is too crazy); Haunted Manor went live 2026-12-02
 /** Slums, Forest, the Wrestling Ring, Barn, Concert and Diner were removed from play (yusef 2026-12-04): their layouts stay in sim/maps.ts but no room, rotation or menu reel offers them. */
-export const MAP_IDS: readonly string[] = ['range', 'highrise', 'airport', 'train', 'temple', 'west', 'pool', 'mansion', 'garden', 'venice', ...(PARKED ? DEV_ONLY_MAPS : [])];
+export const MAP_IDS: readonly string[] = ['range', 'highrise', 'airport', 'train', 'temple', 'west', 'heist', 'mansion', 'garden', 'venice', ...(PARKED ? DEV_ONLY_MAPS : [])];
 
 /** Blitz bookkeeping, part of the simulated state (rolled back with it). */
 export interface BlitzState {

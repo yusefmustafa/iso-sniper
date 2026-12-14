@@ -55,7 +55,7 @@ describe('Rocket Launcher online (bots, rollback)', () => {
     }, 120000);
   }
 
-  for (const map of ['highrise', 'airport', 'train', 'temple', 'west', 'lab', 'pool', 'mansion', 'garden', 'venice']) {
+  for (const map of ['highrise', 'airport', 'train', 'temple', 'west', 'lab', 'pool', 'heist', 'mansion', 'garden', 'venice']) {
     it(`4 players on ${map}: in sync`, () => {
       const r = play(4, { mode: 'blitz', hp: 3, minutes: 1 }, 2400, map);
       for (const s of r.sessions) expect(s.stats.desyncFrame, 'desync').toBeNull();
