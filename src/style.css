@@ -2770,7 +2770,7 @@ body:has(.lobby-wrap.tiles-room[style*='flex']) {
 
 .join.room-tiles { zoom: 1 !important; position: fixed; inset: 0; width: auto; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: none;
   text-align: left; display: grid; min-height: 0; row-gap: var(--g); column-gap: 0; padding: var(--rt) var(--edge-r) var(--rb) var(--edge);
-  grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: 'top' 'stage' 'add' 'bottom'; }
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: 'top' 'stage' 'bottom'; }
 .join.room-tiles::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(to bottom, rgba(0,0,0,0.6), rgba(0,0,0,0.15) 25%, rgba(0,0,0,0.15) 60%, rgba(0,0,0,0.75)); }
 .join.room-tiles > h1 { display: none; }
@@ -2844,14 +2844,15 @@ body:has(.lobby-wrap.tiles-room[style*='flex']) .vol-widget input { width: calc(
   color: #fff; font-size: calc(18px * var(--k)); line-height: calc(34px * var(--k)); text-shadow: 0 2px 0 rgba(0,0,0,0.4); }
 .join.room-tiles span.team-chip { display: inline-block; }
 /* The open slot after the players: a dashed button as tall as half a character, its bottom on the name plates' bottom. */
-.join.room-tiles .col.add { --ah: calc(var(--sh) * 0.5); }
-.join.room-tiles .col.add .addbot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: min(calc(100% - var(--g)), calc(190px * var(--k)));
+.join.room-tiles .col.add { --ah: calc(var(--sh) * 0.8); }
+.join.room-tiles .col.add .addbot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: min(calc(100% - var(--ah) * 0.176), calc(220px * var(--k)));
   height: var(--ah); margin: calc(var(--bh) - var(--ah)) 0 0; padding: 0; border: 2px dashed rgba(255,255,255,0.5); border-radius: 2px; background: rgba(10,10,12,0.55);
   color: #fff; font-size: calc(20px * var(--k)); }
-.join.room-tiles .col.add .addbot .plus { font-size: calc(56px * var(--k)); line-height: 0.8; }
+.join.room-tiles .col.add .addbot .plus { font-size: calc(72px * var(--k)); line-height: 0.8; }
+.join.room-tiles .col.add .addbot .sub { font-size: calc(15px * var(--k)); color: rgba(255,255,255,0.85); }
+.join.room-tiles .col.add .addbot > span { display: block; }
 .join.room-tiles .addbot:hover { background: rgba(10,10,12,0.85); border-color: #fff; }
 /* Portrait phones get a full-width Add a bot row instead (see below). */
-.join.room-tiles .r-add { grid-area: add; display: none; }
 
 /* ---- Bottom row: the rules box and Start match. The box is square (info); Start is a button (slanted). */
 .join.room-tiles .r-bottom { grid-area: bottom; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: minmax(0, 1fr);
@@ -2952,7 +2953,9 @@ body.pad-nav .join.room-tiles button.start:not(:focus) { outline-color: transpar
   .join.room-tiles .pl-tag .lvl { display: none; }
   .join.room-tiles .team-chip { height: 30px; font-size: 15px; line-height: 30px; padding: 0 10px; }
   .join.room-tiles .col.add .addbot { font-size: 15px; gap: 2px; }
-  .join.room-tiles .col.add .addbot .plus { font-size: 34px; }
+  .join.room-tiles .col.add .addbot .plus { font-size: 40px; }
+  .join.room-tiles .col.add .addbot .sub { font-size: 11px; }
+  .join.room-tiles .cols.crowded .col.add .addbot .sub { display: none; }
   .join.room-tiles .rules { padding: 0 var(--tp); gap: 4px; }
   .join.room-tiles .rules-title { font-size: 22px; }
   .join.room-tiles .rules-title .ffa { font-size: 12px; padding: 2px 6px; margin-left: 8px; vertical-align: 3px; }
@@ -2992,14 +2995,17 @@ body.pad-nav .join.room-tiles button.start:not(:focus) { outline-color: transpar
   .join.room-tiles .r-invite button { order: 5; height: var(--bh); font-size: 18px; padding: 0 14px; margin-right: calc(var(--bh) * 0.088); }
   .join.room-tiles .r-invite.full { justify-content: center; padding: 12px var(--tp); }
   /* No dashed column in a narrow row: the Add a bot row under the stage takes its place. */
-  .join.room-tiles .lineup { --ae: 0; --cw: min(calc(100cqw / var(--m)), 190px); --ph: 66px; --sh: min(calc((100cqh - var(--ph)) / 0.89), calc(var(--cw) * 2.4)); }
+  .join.room-tiles .lineup { --cw: min(calc(100cqw / var(--m)), 190px); --ph: 66px; --sh: min(calc((100cqh - var(--ph)) / 0.89), calc(var(--cw) * 2.4)); }
   .join.room-tiles .lineup.teamed { --ph: 104px; }
   .join.room-tiles .lineup:has(.cols.crowded) { --ph: 100px; }
   .join.room-tiles .lineup.teamed:has(.cols.crowded) { --ph: 140px; }
-  .join.room-tiles .col.add { display: none; }
-  .join.room-tiles .r-add { display: block; }
-  .join.room-tiles .r-add .addbot { display: flex; align-items: center; justify-content: center; width: calc(100% - var(--bh) * 0.176); height: var(--bh);
-    margin: 0 calc(var(--bh) * 0.088); padding: 0; border: 2px dashed rgba(255,255,255,0.5); border-radius: 2px; background: rgba(10,10,12,0.55); color: #fff; font-size: 18px; }
+  .join.room-tiles .col.add .addbot { font-size: 15px; gap: 4px; }
+  .join.room-tiles .col.add .addbot .plus { font-size: 44px; }
+  .join.room-tiles .col.add .addbot .sub { font-size: 12px; }
+  .join.room-tiles .col.add .addbot .al { white-space: nowrap; }
+  .join.room-tiles .lineup:not([style*='--n:1;']) .col.add .addbot { font-size: 13px; }
+  .join.room-tiles .lineup:not([style*='--n:1;']) .col.add .addbot .sub { display: none; }
+  .join.room-tiles .cols.crowded .col.add .addbot .sub { display: none; }
   .join.room-tiles .pl-name :is(b, .color-btn) { font-size: 18px; padding: 0 10px; }
   .join.room-tiles .pl-tag { font-size: 13px; }
   .join.room-tiles .team-chip { height: 32px; font-size: 15px; line-height: 32px; padding: 0 10px; }
