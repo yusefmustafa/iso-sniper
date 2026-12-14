@@ -375,6 +375,12 @@ export class GameRenderer {
   }
 
   /** World position to screen pixels, used to place HUD elements over heads. */
+  /** Where player `i`'s body is drawn this frame (interpolated between sim ticks, rollback offsets in), for HUD bits that follow it. */
+  drawnAt(i: number): { x: number; z: number } | null {
+    const v = this.views[i];
+    return v ? { x: v.char.root.position.x, z: v.char.root.position.z } : null;
+  }
+
   worldToScreen(x: number, y: number, z: number) {
     if (this.firstPerson) {
       // Behind the eye (or your own head, right at it): off screen.

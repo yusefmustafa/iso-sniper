@@ -2549,7 +2549,7 @@ body.touchscreen .kb-stamp { --size: 20px; }
 }
 /* Kill banner Beside you (F2 'Kill banner spot', yusef 2026-12-13 evening: "to the right of the player and follow them"):
    render/killBanner.ts follow() moves the wrap to your chest each frame; the line hangs off it, flipped left near the right edge. */
-.kb-wrap.kb-side { left: 0; right: auto; top: 0; display: block; }
+.kb-wrap.kb-side { left: 0; right: auto; top: 0; display: block; will-change: transform; }
 .kb-side .kb { position: absolute; left: 0; top: 0; translate: 0 -50%; --size: calc(22px * var(--hs)); }
 .kb-side.kb-flip .kb { translate: -100% -50%; }
 .kb-side .kb-stamp { --size: calc(22px * var(--hs)); } /* yusef 2026-12-13: "make the text slightly smaller" (was 26) */
@@ -3008,3 +3008,5 @@ body.touchscreen .net:not(.stats) { top: calc(60px + env(safe-area-inset-top)); 
 /* Desktop: when the bar reaches a top corner, the kill feed / power-up cards drop below it instead of printing over it. */
 body.sb-crowd-l:not(.touchscreen) .feed { top: calc(var(--sb-bottom) + 10px); }
 body.sb-crowd-r .held { top: calc(var(--sb-bottom) + 10px); }
+/* Plain +1 in your own colour (default; yusef 2026-12-14: "just do the +1 in the player's current color. No name, just +1"). */
+.kb-sp .kb-plusonly { color: var(--c); font-size: 1.25em; }
