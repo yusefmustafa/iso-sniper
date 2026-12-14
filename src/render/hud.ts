@@ -230,6 +230,7 @@ const PX_ICONS: Record<string, string[]> = {
   edit: ['.....##', '....###', '...###.', '..###..', '.###...', '##.....', '###....'],
   stats: ['......##', '......##', '...##.##', '...##.##', '##.##.##', '##.##.##', '##.##.##', '##.##.##'],
   chev: ['##...', '.##..', '..##.', '...##', '..##.', '.##..', '##...'],
+  back: ['...##', '..##.', '.##..', '##...', '.##..', '..##.', '...##'],
   quit: ['#####...', '#.......', '#....#..', '#.######', '#....#..', '#.......', '#####...'],
 };
 const pxIcon = (name: string, cls = 'px') => {
@@ -414,6 +415,7 @@ export class Hud {
       <p class="name-error"></p>`;
     // Settings is just a gear at the end of the link row.
     const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button>${CAREER_STATS ? '<button data-id="stats" class="linkish">Stats</button>' : ''}${isDesktopApp() ? '<button data-id="quit" class="linkish">Quit</button>' : ''}<button data-id="settings" class="linkish gear" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button></div>`;
+    const chip = (id: string, icon: string, label: string) => `<button data-id="${id}" class="chip" title="${label}" aria-label="${label}">${icon}<span>${label}</span></button>`;
     let body = '';
     if (view.kind === 'menu') {
       // The "Tiles" front screen (yusef picked mockup B, 2026-12-13): your character big on one side with your name, photo
@@ -422,7 +424,6 @@ export class Hud {
       // yusef 2026-12-13: your name over the character's head (text + pencil, opens a small name dialog) and the Skin
       // picker under its feet (opens the Locker); no box around them. Tapping the character opens the Locker too.
       this.menuName = view.name;
-      const chip = (id: string, icon: string, label: string) => `<button data-id="${id}" class="chip" title="${label}" aria-label="${label}">${icon}<span>${label}</span></button>`;
       const tile = (id: string, cls: string, label: string, nav = '') => // just the title over the art (yusef 2026-12-13: no corner icons, no subtitles)
         `<button data-id="${id}" class="t ${cls}" ${nav}><span class="t-art" aria-hidden="true"></span><span class="t-lbl">${label}</span></button>`;
       // The tagline and the "alpha" tag share one line right under the wordmark, so logo, tagline and tag read as one
@@ -479,12 +480,13 @@ export class Hud {
       } else if (view.isHost) {
         // No ready-up: the host starts whenever they like. Start only waits for anyone still joining or connecting.
         const coming = view.slots.filter((s, i) => s && i > 0 && !s.bot && (!s.name || !s.linked)).length;
-        actions = `<button data-id="start" class="primary start" ${view.canStart ? '' : 'disabled'}>Start match</button>`;
+        actions = `<button data-id="start" class="primary start" ${view.canStart ? '' : 'disabled'}><span>Start match</span></button>`;
+        const invited = filled < 2;
         const hint = filled < 2 ? 'Send the code or link to up to five friends.'
           : coming ? `Waiting for ${coming === 1 ? 'a player' : `${coming} players`} to connect…`
           // (Teams on with everyone on one team: Start stays off, so say why.)
           : !view.canStart && view.rules.teams ? 'Put someone on another team to start.' : '';
-        if (hint) actions += `<p class="hint">${hint}</p>`;
+        if (hint) actions += `<p class="hint${invited ? ' invite-hint' : ''}">${hint}</p>`;
       } else if (me) {
         actions = '<p class="hint">Waiting for the host to start…</p>';
       }
@@ -497,18 +499,28 @@ export class Hud {
       const invite = view.code && open > 0 ? `<div class="invite-box"><div class="code-row"><p class="eyebrow">Join code</p>
           <p class="join-code">${escapeHtml(formatCode(view.code))}</p>${count}</div>
           ${view.link ? `<div class="link-row"><input class="link-url" readonly value="${escapeHtml(shown)}" aria-label="Invite link" spellcheck="false" />
-          ${btn('copy', view.copied ? 'Copied ✓' : this.shareLabel, true)}</div>` : ''}</div>` : `<p class="count-row">${count}</p>`;
+          <button data-id="copy" class="primary"><span>${view.copied ? 'Copied ✓' : this.shareLabel}</span></button></div>` : ''}</div>` : `<p class="count-row">${count}</p>`;
       // Under the seats: just the host's Add a bot button while there's room (no row around it).
-      const openRow = open > 0 && view.isHost && view.hostFound ? '<div class="addbot-row"><button class="addbot" data-id="addbot">+ Add a bot</button></div>' : '';
+      const openRow = open > 0 && view.isHost && view.hostFound ? '<div class="addbot-row"><button class="addbot" data-id="addbot"><span>+ Add a bot</span></button></div>' : '';
       // The lineup: everyone's character, with their name under it. Yours is your name on the color button
       // (yusef 2026-12-13: not "You"; the dropdown already says which one is you).
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
       const cols = seated.map(({ s, i }) => `<div class="col" style="--c:${view.rules.teams ? teamHex(s.team ?? 0) : hex(PALETTE[s.color]?.hex ?? 0xffffff)}">
           ${i === view.local ? colorButton(s.color, s.name ? escapeHtml(s.name) : '…') : `<b>${s.name ? escapeHtml(s.name) : '…'}</b>`}</div>`).join('');
       const lineup = seated.length ? `<div class="lineup"><div class="stage"></div><div class="cols${seated.length >= 5 ? ' crowded' : ''}">${cols}</div></div>` : '';
-      body = `${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${invite}${lineup}
-        ${seatOrder(view).map((i) => slot(i)).join('')}${openRow}${this.rulesCard(view)}${actions}
-        <div class="foot"><button data-id="cancel" class="linkish">Leave</button></div>`;
+      // The room in the Tiles menu's look (yusef 2026-12-14: "revamp the setup game screen to be similar to the main menu
+      // design"): Leave and the chips along the top, everyone's character big on the left, slanted panels on the right
+      // (invite, players, rules) and a big red slanted Start match tile under them. No logo here.
+      const players = `<p class="rp-h">Players${open > 0 && view.code ? '' : ` ${count}`}</p>${seatOrder(view).map((i) => slot(i)).join('')}${openRow}`;
+      const rules = this.rulesCard(view);
+      body = `<div class="r-top"><button data-id="cancel" class="chip back" title="Leave the room" aria-label="Leave the room">${pxIcon('back')}<span>Leave</span></button>
+          <div class="links">${chip('controls', pxIcon('pad'), 'Controls')}${chip('settings', pxIcon('gear'), 'Settings')}</div></div>
+        ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}
+        <div class="r-left" style="--n:${Math.max(1, seated.length)}">${lineup}</div>
+        <div class="r-right">${view.code && open > 0 ? `<section class="rp r-invite"><p class="rp-h">Invite friends</p>${invite}</section>` : ''}
+          <section class="rp r-players">${players}</section>
+          ${rules ? `<section class="rp r-rules">${rules}</section>` : ''}</div>
+        <div class="r-go">${actions}</div>`;
     }
     const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
     // Keep the logo node across re-renders, so its one-time intro isn't restarted or cut off.
@@ -516,7 +528,10 @@ export class Hud {
     const intro = !logo && !logoIntroPlayed;
     this.join.classList.toggle('front', view.kind === 'menu' || view.kind === 'invite');
     this.join.classList.toggle('tiles', view.kind === 'menu');
-    this.lobbyWrap.classList.toggle('tiles-menu', view.kind === 'menu');
+    this.join.classList.toggle('room-tiles', view.kind === 'room');
+    // The room shares the menu's full-screen frame: Controls as a sheet, the volume control top right.
+    this.lobbyWrap.classList.toggle('tiles-menu', view.kind === 'menu' || view.kind === 'room');
+    this.lobbyWrap.classList.toggle('tiles-room', view.kind === 'room');
     this.join.innerHTML = `<h1>${logo ? '' : logoHtml(intro)}</h1>${body}`;
     if (logo) this.join.querySelector('h1')!.replaceWith(logo);
     if (intro) startLogoIntro(this.join.querySelector<HTMLElement>('h1 .sf-logo-wrap'), this.lobbyWrap);
@@ -600,7 +615,7 @@ export class Hud {
         err.textContent = showError && e && input.value.trim() ? e : '';
       };
       // The Tiles front screen shows the name as big plain text: the box is as wide as the name, the pencil right after it.
-      const fit = () => { if (input.closest('.tiles-menu')) input.style.width = `${Math.max(5, [...input.value].length + 1)}ch`; };
+      const fit = () => { if (input.closest('.join.tiles')) input.style.width = `${Math.max(5, [...input.value].length + 1)}ch`; };
       fit();
       input.addEventListener('input', () => { fit(); check(true); view.on('name', input.value); });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !action.disabled) action.click(); });
@@ -651,7 +666,7 @@ export class Hud {
     }
     return `<div class="rules${editing ? ' open' : ''}">
       <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}${ffa ? '<span class="ffa">Free-for-all</span>' : teams ? '<span class="ffa teams">Teams</span>' : ''}</p></div>
-        ${view.isHost ? `<button data-id="customize" class="${editing ? 'primary' : ''}">${editing ? 'Done' : 'Customize'}</button>` : ''}</div>
+        ${view.isHost ? `<button data-id="customize" class="${editing ? 'primary' : ''}"><span>${editing ? 'Done' : 'Customize'}</span></button>` : ''}</div>
       ${editing || !facts.length ? '' : `<dl class="rules-facts">${facts.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl>`}
       ${editor}<p class="rules-detail">${escapeHtml(detail)}</p></div>`;
   }
