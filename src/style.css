@@ -2927,3 +2927,6 @@ body.pad-nav .join.room-tiles button.start:not(:focus) { outline-color: transpar
   .join.room-tiles .r-go .invite-hint { display: none; }
 }
 @media (pointer: coarse) { .join.room-tiles .slot .x { height: 44px; } .join.room-tiles .slot { min-height: 48px; } }
+
+/* Plain +1 in your own colour (default; yusef 2026-12-14: "just do the +1 in the player's current color. No name, just +1"). */
+.kb-sp .kb-plusonly { color: var(--c); font-size: 1.25em; }

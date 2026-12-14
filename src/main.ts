@@ -1396,7 +1396,7 @@ function handleEvents(events: SimEvent[]) {
     // "KILLED <name>" at the top of the killer's screen (F2 'Kill banner', yusef 2026-12-13). Teammates never count.
     const killedBy = e.type === 'eliminated' ? e.by : e.type === 'hit' && state.sandbox && state.players[e.player]?.hp <= 0 ? e.by : -1;
     if (killedBy === mine && mine >= 0 && e.type !== 'roundStart' && 'player' in e && e.player !== mine && !allies(state, e.player, mine)) {
-      hud.kills.killed(e.player, labels[e.player] ?? names[e.player] ?? '', `#${PLAYER_COLORS[e.player].toString(16).padStart(6, '0')}`);
+      hud.kills.killed(e.player, labels[e.player] ?? names[e.player] ?? '', `#${PLAYER_COLORS[e.player].toString(16).padStart(6, '0')}`, `#${PLAYER_COLORS[mine].toString(16).padStart(6, '0')}`);
     }
     if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', '', 2.2);
     else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', '', 2);
