@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCode, newRoomId, parseCode } from '../src/net/roomCode';
+import { CODE_ENTRY_MAX, formatCode, newRoomId, parseCode, tidyCodeEntry } from '../src/net/roomCode';
 
 describe('join codes', () => {
   it('reads a code however it is typed', () => {
@@ -33,5 +33,22 @@ describe('join codes', () => {
       seen.add(c);
     }
     expect(seen.size).toBe(2000);
+  });
+});
+
+describe('the Join with code box', () => {
+  it('keeps one code, grouped, and drops the rest', () => {
+    expect(tidyCodeEntry('12345')).toBe('1234 5');
+    expect(tidyCodeEntry('123456789012')).toBe('1234 5678');
+    expect(tidyCodeEntry('1234 5678 9')).toBe('1234 5678');
+    expect(tidyCodeEntry('12-34.56!78')).toBe('1234 5678');
+    expect(tidyCodeEntry('abcd efgh')).toBe('ABCD EFGH'); // older letter codes still type in
+    expect(tidyCodeEntry('')).toBe('');
+    expect(tidyCodeEntry('Join: https://snipefight.com/#ABCDEFGH')).toBe('ABCD EFGH');
+    expect(tidyCodeEntry('https://snipefight.com/dev/#12345678')).toBe('1234 5678');
+    expect(tidyCodeEntry('https://snipefight.com/#123')).toBe('123');
+  });
+  it('never holds more than the box allows', () => {
+    expect(tidyCodeEntry('x'.repeat(50) + '9'.repeat(50)).length).toBeLessThanOrEqual(CODE_ENTRY_MAX);
   });
 });

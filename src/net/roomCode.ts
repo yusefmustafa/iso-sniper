@@ -34,3 +34,16 @@ export const parseCode = (typed: string): string | null => {
 
 /** For people to read: "12345678" shows as "1234 5678" (an older "abcdefgh" as "ABCD EFGH"). */
 export const formatCode = (code: string) => code.toUpperCase().replace(/(.{4})(?=.)/g, '$1 ');
+
+/**
+ * What the Join with code box keeps of what was typed or pasted: one code's worth, grouped "1234 5678"
+ * (yusef 2026-12-14: the box mustn't take more than a code can have). A pasted invite link or message
+ * becomes its code. Letters stay allowed (older letter codes typed on a keyboard), anything else is dropped.
+ */
+export const tidyCodeEntry = (raw: string): string => {
+  const whole = raw.includes('#') ? parseCode(raw) : null;
+  const c = (whole ?? raw.slice(raw.lastIndexOf('#') + 1)).toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, CODE_LENGTH);
+  return c.length > 4 ? `${c.slice(0, 4)} ${c.slice(4)}` : c;
+};
+/** The longest the box ever holds: 8 code characters and the space between the groups. */
+export const CODE_ENTRY_MAX = CODE_LENGTH + 1;
