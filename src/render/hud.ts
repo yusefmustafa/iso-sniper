@@ -472,7 +472,7 @@ export class Hud {
       // The link is a read-only box (scrolls sideways when long; a tap selects all of it so it can be copied by hand).
       const shown = view.link ? view.link.replace(/^https?:\/\//, '') : '';
       // The player count sits at the top: on the join code's row, or on its own when the room is full (no invite box).
-      const count = `<span class="player-count">${filled}/${MAX_PLAYERS} players</span>`;
+      const count = `<span class="player-count">${filled}/${MAX_PLAYERS}<span class="pc-w"> players</span></span>`;
       // The room in the Tiles menu's look, v2 (yusef 2026-12-14: three boxes "terrible", players in the bottom left
       // "what the hell"): one screen, no cards. Everyone's character stands big across the middle with a plate under
       // their feet (name, host/bot, team, remove), the invite is one slanted strip along the top, and the bottom row
@@ -500,7 +500,7 @@ export class Hud {
       const lineup = `<div class="lineup${teamsOn ? ' teamed' : ''}" style="--n:${n};--a:${addSlot ? 1 : 0}"><div class="stage"></div>
           <div class="cols${seated.length >= 5 ? ' crowded' : ''}">${seated.map(plate).join('')}${addSlot}</div></div>`;
       const strip = view.code && open > 0
-        ? `<div class="r-invite"><span class="eyebrow">Join code</span><b class="join-code">${escapeHtml(formatCode(view.code))}</b>
+        ? `<div class="r-invite"><span class="code-wrap"><span class="eyebrow">Join code</span><b class="join-code">${escapeHtml(formatCode(view.code))}</b></span>
             ${view.link ? `<input class="link-url" readonly value="${escapeHtml(shown)}" aria-label="Invite link" spellcheck="false" />
             <button data-id="copy" class="primary"><span>${view.copied ? 'Copied ✓' : this.shareLabel}</span></button>` : ''}${count}</div>`
         : `<div class="r-invite full">${count}</div>`;
