@@ -2502,3 +2502,46 @@ body.touchscreen .kb-stamp { --size: 24px; }
 @keyframes kb-squeeze-l { 40% { transform: translateX(0.18em); } }
 @keyframes kb-squeeze-r { 40% { transform: translateX(-0.18em); } }
 @keyframes kb-open { from { clip-path: inset(-20% 50% -20% 50%); } to { clip-path: inset(-20% -5% -20% -5%); } }
+
+/* Kill banner Beside you (F2 'Kill banner spot', yusef 2026-12-13 evening: "to the right of the player and follow them"):
+   render/killBanner.ts follow() moves the wrap to your chest each frame; the line hangs off it, flipped left near the right edge. */
+.kb-wrap.kb-side { left: 0; right: auto; top: 0; display: block; }
+.kb-side .kb { position: absolute; left: 0; top: 0; translate: 0 -50%; --size: calc(22px * var(--hs)); }
+.kb-side.kb-flip .kb { translate: -100% -50%; }
+.kb-side .kb-stamp { --size: calc(26px * var(--hs)); }
+body.touchscreen .kb-side .kb { --size: 16px; }
+body.touchscreen .kb-side .kb-stamp { --size: 18px; }
+.kb-side .kb-stamp, .kb-side .kb-callout { transform-origin: 0 50%; }
+.kb-side.kb-flip .kb-stamp, .kb-side.kb-flip .kb-callout { transform-origin: 100% 50%; }
+
+/* Callout: a red leader line flicks out from you, the line runs along it underlined in red; it rises and fades away. */
+.kb-callout { align-items: flex-end; }
+.kb-side.kb-flip .kb-callout { flex-direction: row-reverse; }
+.kb-callout .kb-lead { width: 0.9em; height: 0.12em; margin-bottom: 0.02em; background: var(--red); transform-origin: 0 50%; box-shadow: 0 1px 2px #000;
+  animation: kb-lead 0.12s ease-out both; }
+.kb-side.kb-flip .kb-callout .kb-lead { transform-origin: 100% 50%; }
+.kb-callout .kb-text { padding: 0.12em 0.2em 0.04em; border-bottom: 0.12em solid var(--red); animation: kb-wipe-r 0.2s cubic-bezier(0.2, 0.8, 0.3, 1) 0.1s both;
+  text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 0 3px 6px rgba(0,0,0,0.8); }
+.kb-callout.kb-out { animation: kb-rise-out 0.36s cubic-bezier(0.4, 0, 0.8, 0.6) both; }
+@keyframes kb-lead { from { transform: scaleX(0); } to { transform: none; } }
+
+/* Reticle + name (yusef 2026-12-13: "just have a reticle and player name in red to indicate you killed them"): the Reticle look's
+   animation, no KILLED, the name in red whatever their colour. */
+.kb-mark { gap: 0.2em; }
+.kb-mark .kb-ret { width: 1.2em; height: 1.2em; overflow: visible; fill: none; stroke: var(--red); stroke-width: 3.2; stroke-linecap: square;
+  filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 1px 2px rgba(0,0,0,0.9)); animation: kb-spin 0.34s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.kb-mark .kb-ring { stroke-dasharray: 100; animation: kb-draw 0.3s ease-out both; }
+.kb-mark .kb-ticks { transform-origin: 0 0; animation: kb-ticks 0.14s cubic-bezier(0.5, 0, 0.9, 0.5) 0.26s both; }
+.kb-mark .kb-dot { fill: var(--red); stroke: none; transform-origin: 0 0; animation: kb-dot 0.22s cubic-bezier(0.2, 1.8, 0.4, 1) 0.38s both; }
+.kb-mark .kb-text { padding: 0.12em 0.14em 0.06em; animation: kb-wipe-r 0.24s cubic-bezier(0.2, 0.8, 0.3, 1) 0.3s both;
+  text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 3px 6px rgba(0,0,0,0.8); }
+.kb-mark .kb-name, .kb-mark .kb-plus { color: var(--red-hi); }
+.kb-side.kb-flip .kb-mark { flex-direction: row-reverse; }
+.kb-mark.kb-out { animation: kb-rise-out 0.36s cubic-bezier(0.4, 0, 0.8, 0.6) both; }
+/* Beside you: the entrances are smaller, so the stamp and the sight don't swamp the fight round you. */
+.kb-side .kb-stamp { animation-name: kb-stamp-near, kb-jolt; }
+.kb-side .kb-stamp.kb-out { animation-name: kb-rise-out; }
+.kb-side .kb-ret { animation-name: kb-spin-near; }
+.kb-side .kb-reticle.kb-out .kb-ret { animation-name: kb-spin-out; }
+@keyframes kb-stamp-near { 0% { transform: scale(1.7); visibility: hidden; } 1% { visibility: visible; } 80% { transform: scale(0.95); } 100% { transform: none; } }
+@keyframes kb-spin-near { from { transform: rotate(-200deg) scale(1.25); } to { transform: none; } }

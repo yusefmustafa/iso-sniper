@@ -12,7 +12,7 @@ import { escapeHtml } from '../net/names';
  * (yusef 2026-12-13: "Don't over clutter the screen... Just keep it in one place"): kills close together wait their
  * turn and play one after another, each cut to 0.9 s while others wait; a shot that kills two makes one line ("KILLED ANA + BO").
  */
-export type KillBannerLook = 'off' | 'reticle' | 'slab' | 'stamp' | 'tape' | 'bracket';
+export type KillBannerLook = 'off' | 'reticle' | 'slab' | 'stamp' | 'tape' | 'bracket' | 'callout' | 'mark';
 
 const HOLD_MS = 1900; // how long a line stays up when nothing is waiting behind it
 const MIN_MS = 900; // with kills waiting, each still gets this long before the next takes its place
@@ -63,6 +63,26 @@ export class KillBanner {
     }
   }
 
+  /**
+   * F2 'Kill banner spot' Beside you (yusef 2026-12-13 evening: "perhaps it should be to the right of the player and
+   * follow them"): each frame, your chest on screen. The line sits just right of you, or just left when you are near
+   * the right edge (with a margin, so it doesn't flip back and forth).
+   */
+  follow(at: { x: number; y: number } | null) {
+    const side = settings.killBannerSpot === 'side';
+    this.wrap.classList.toggle('kb-side', side);
+    if (!side || !at || !this.row) return;
+    const w = this.row.el.offsetWidth, vw = window.innerWidth;
+    const gap = 26 * (parseFloat(getComputedStyle(this.wrap).getPropertyValue('--hs')) || 1);
+    if (!this.flip && at.x + gap + w > vw - 8) this.flip = true;
+    else if (this.flip && at.x + gap + w < vw - 60) this.flip = false;
+    this.wrap.classList.toggle('kb-flip', this.flip);
+    const y = Math.min(Math.max(at.y, 30), window.innerHeight - 30);
+    const x = this.flip ? Math.max(at.x - gap, w + 8) : at.x + gap;
+    this.wrap.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+  private flip = false;
+
   /** Off the screen at once (a new match, back to the menu). */
   clear() {
     this.waiting = [];
@@ -93,6 +113,8 @@ export class KillBanner {
 
   /** Just under the score bar, and under the boss health bar while it is showing. */
   private place() {
+    if (settings.killBannerSpot === 'side') return; // follow() places it
+    this.wrap.style.transform = '';
     const hud = this.wrap.parentElement;
     if (!hud) return;
     let bottom = 8;
@@ -116,6 +138,8 @@ function rowHtml(look: KillBannerLook, names: string[], colors: string[]): strin
     case 'reticle': return `<span class="kb-sight">${RETICLE}</span><span class="kb-text"><span class="kb-word">KILLED</span> ${who}</span>`;
     case 'slab': return `<span class="kb-word">KILLED</span><span class="kb-text">${who}</span>`;
     case 'tape': return `<span class="kb-text"><span class="kb-word">KILLED</span> ${who}</span>`;
+    case 'mark': return `<span class="kb-sight">${RETICLE}</span><span class="kb-text">${who}</span>`; // no KILLED: the sight + the name in red
+    case 'callout': return `<span class="kb-lead"></span><span class="kb-text"><span class="kb-word">KILLED</span> ${who}</span>`;
     case 'bracket': return `<span class="kb-br kb-br-l"></span><span class="kb-text"><span class="kb-word">KILLED</span> ${who}</span><span class="kb-br kb-br-r"></span>`;
     default: return `<span class="kb-text"><span class="kb-word">KILLED</span> ${who}</span>`; // stamp
   }
