@@ -304,11 +304,11 @@ export const pool: ThemeFn = (ctx) => {
   interface BallView {
     m: MoverDef; obj: THREE.Group; ball: THREE.Mesh; rad: number; q: THREE.Quaternion; last: Pt | null;
     strikes: Strike[]; lanes: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; ring: THREE.Mesh }[];
-    cue: ReturnType<typeof cue>; flash: THREE.Sprite; flashT: number; lastPhase: number;
+    cue: ReturnType<typeof cue>; flash: THREE.Sprite; flashT: number; lastPhase: number; i: number; lastTick: number;
   }
   const views: BallView[] = [];
   const ringMat = (o = 0) => new THREE.MeshBasicMaterial({ color: LANE, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
-  const mover = (m: MoverDef) => {
+  const mover = (m: MoverDef, i: number) => {
     const rad = m.len / 2;
     const obj = new THREE.Group();
     const ball = new THREE.Mesh(new THREE.SphereGeometry(rad, 36, 24), new THREE.MeshStandardMaterial({ map: ballTexture(m.variant ?? 8), roughness: 0.16, metalness: 0.05 }));
@@ -339,7 +339,7 @@ export const pool: ThemeFn = (ctx) => {
     group.add(c.obj);
     const flash = glowSprite(0, rad, 0, 4 * s, 0xfff2d8, 0);
     group.add(flash);
-    views.push({ m, obj, ball, rad, q, last: null, strikes, lanes, cue: c, flash, flashT: 0, lastPhase: -1 });
+    views.push({ m, obj, ball, rad, q, last: null, strikes, lanes, cue: c, flash, flashT: 0, lastPhase: -1, i, lastTick: -1 });
     return obj;
   };
 
@@ -364,15 +364,25 @@ export const pool: ThemeFn = (ctx) => {
     update: (f) => {
       rumbleNow = Math.max(0, rumbleNow - f.dt * 3);
       for (const v of views) {
+        // The balls are timed afresh every round (a once-a-round mover's offset), so always read the
+        // sim's live copy. Reading the copy from when the map was built put the lit routes, the cue
+        // and the spin out of step with where the balls really are (by however far into the match
+        // the round began).
+        const now = f.movers?.[v.i];
+        if (now && now.kind === v.m.kind) v.m = now;
         const m = v.m;
         const phase = moverPhase(m, f.tick);
-        // Roll: turn about the axis across the way it moved, by the distance covered.
+        // Roll: turn about the axis across the way it moved, by the distance covered. Only while it
+        // really rolls, and only from one frame to the next: a jump in time (a new round, a catch up)
+        // just moves it, it doesn't spin it.
         const at = moverAt(m, f.tick);
-        if (v.last) {
+        const step = f.tick - v.lastTick;
+        if (v.last && step > 0 && step < 6) {
           const dx = at.x - v.last.x, dz = at.z - v.last.z, d = Math.hypot(dx, dz);
-          if (d > 1e-5 && d < 4) v.q.premultiply(new THREE.Quaternion().setFromAxisAngle(axis.set(dz / d, 0, -dx / d), d / v.rad));
+          if (d > 1e-4 && d < step * 0.5) v.q.premultiply(new THREE.Quaternion().setFromAxisAngle(axis.set(dz / d, 0, -dx / d), d / v.rad));
         }
         v.last = { x: at.x, z: at.z };
+        v.lastTick = f.tick;
         inv.copy(v.obj.quaternion).invert(); // the framework turns the group to its heading; the ball keeps its own spin
         v.ball.quaternion.copy(inv).multiply(v.q);
 
