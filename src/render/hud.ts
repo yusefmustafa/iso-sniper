@@ -215,9 +215,6 @@ const costumeButton = (skin: string) => {
 /** A Locker card's picture: the skin in your color (public/skins, made by tools/skin-thumbs.cjs). */
 const skinSrc = (id: string, color: number) => `skins/${id}-${PALETTE[color] ? color : 0}.webp`;
 
-/** A round badge with the first letter of the name (profile photos were removed, yusef 2026-12-13). */
-const avatar = (name: string, cls = '') => `<span class="avatar empty ${cls}">${escapeHtml([...name.trim()][0]?.toUpperCase() ?? '?')}</span>`;
-
 /**
  * Small pixel icons for the front screen's tiles and links (menu redesign "Tiles", yusef 2026-12-13), drawn square to
  * sit with Jersey 10. Each is a bitmap: '#' = a filled pixel.
@@ -452,28 +449,6 @@ export class Hud {
       body = `<p class="status"><span class="wait">${escapeHtml(view.status)}</span></p>${btn('cancel', 'Back')}`;
     } else {
       const filled = view.slots.filter(Boolean).length;
-      const slot = (i: number) => {
-        const s = view.slots[i];
-        if (!s) return '';
-        const you = i === view.local ? ' <em>(you)</em>' : '';
-        const level = s.bot ? ` <em>${s.bot}</em>` : '';
-        // No ready-up (yusef 2026-12-05): a seat only says when someone is still on the way in.
-        const role = i === 0 ? '<em class="role">host</em>' : s.bot ? '<em class="role">bot</em>' : '';
-        const state = !s.name ? '<span class="wait">joining…</span>' : !s.linked ? '<span class="wait">connecting…</span>' : '';
-        const remove = view.isHost && s.bot ? `<button class="x" data-id="removebot" data-slot="${i}" title="Remove bot" aria-label="Remove bot">✕</button>` : '';
-        // Teams on: a team column on every seat (yusef 2026-12-02). Scroll through Red, Blue and Green
-        // with the arrows (or a tap on the name). The host can move anyone, everyone else themselves.
-        const teams = view.rules.teams ?? 0;
-        const t = s.team ?? 0;
-        const movable = teams > 0 && (view.isHost || i === view.local);
-        const step = (by: number) => `${i}:${(t + by + teams) % teams}`;
-        const chip = teams ? (movable
-          ? `<span class="team-pick" style="--t:${teamHex(t)}"><button class="tp-arrow" data-id="team" data-slot="${step(-1)}" aria-label="Previous team">‹</button><button class="team-chip" data-id="team" data-slot="${step(1)}" title="Next team">${escapeHtml(TEAM_NAMES[t])}</button><button class="tp-arrow" data-id="team" data-slot="${step(1)}" aria-label="Next team">›</button></span>`
-          : `<span class="team-pick" style="--t:${teamHex(t)}"><span class="team-chip">${escapeHtml(TEAM_NAMES[t])}</span></span>`) : '';
-        const face = avatar(i === view.local ? s.name || view.name : s.bot ? 'Bot' : s.name || '?');
-        // A team row is tight: the bot's level makes way for the team chip.
-        return `<div class="slot${i === view.local ? ' mine' : ''}${teams ? ' teamed' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${face}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${teams ? '' : level}${chip}${state}${remove}</div>`;
-      };
       const me = view.local !== null ? view.slots[view.local] : null;
       let actions = '';
       if (!view.hostFound) {
@@ -494,36 +469,47 @@ export class Hud {
         actions = '<p class="hint">Waiting for the host to start…</p>';
       }
       const open = MAX_PLAYERS - filled;
-      // Inviting, in one block at the top: the code to read out, then the link itself with its Copy button in one row.
       // The link is a read-only box (scrolls sideways when long; a tap selects all of it so it can be copied by hand).
       const shown = view.link ? view.link.replace(/^https?:\/\//, '') : '';
       // The player count sits at the top: on the join code's row, or on its own when the room is full (no invite box).
       const count = `<span class="player-count">${filled}/${MAX_PLAYERS} players</span>`;
-      const invite = view.code && open > 0 ? `<div class="invite-box"><div class="code-row"><p class="eyebrow">Join code</p>
-          <p class="join-code">${escapeHtml(formatCode(view.code))}</p>${count}</div>
-          ${view.link ? `<div class="link-row"><input class="link-url" readonly value="${escapeHtml(shown)}" aria-label="Invite link" spellcheck="false" />
-          <button data-id="copy" class="primary"><span>${view.copied ? 'Copied ✓' : this.shareLabel}</span></button></div>` : ''}</div>` : `<p class="count-row">${count}</p>`;
-      // Under the seats: just the host's Add a bot button while there's room (no row around it).
-      const openRow = open > 0 && view.isHost && view.hostFound ? '<div class="addbot-row"><button class="addbot" data-id="addbot"><span>+ Add a bot</span></button></div>' : '';
-      // The lineup: everyone's character, with their name under it. Yours is your name on the color button
-      // (yusef 2026-12-13: not "You"; the dropdown already says which one is you).
+      // The room in the Tiles menu's look, v2 (yusef 2026-12-14: three boxes "terrible", players in the bottom left
+      // "what the hell"): one screen, no cards. Everyone's character stands big across the middle with a plate under
+      // their feet (name, host/bot, team, remove), the invite is one slanted strip along the top, and the bottom row
+      // is two tiles like the menu's: the rules (Customize opens them over the stage) and a big red Start match.
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
-      const cols = seated.map(({ s, i }) => `<div class="col" style="--c:${view.rules.teams ? teamHex(s.team ?? 0) : hex(PALETTE[s.color]?.hex ?? 0xffffff)}">
-          ${i === view.local ? colorButton(s.color, s.name ? escapeHtml(s.name) : '…') : `<b>${s.name ? escapeHtml(s.name) : '…'}</b>`}</div>`).join('');
-      const lineup = seated.length ? `<div class="lineup"><div class="stage"></div><div class="cols${seated.length >= 5 ? ' crowded' : ''}">${cols}</div></div>` : '';
-      // The room in the Tiles menu's look (yusef 2026-12-14: "revamp the setup game screen to be similar to the main menu
-      // design"): Leave and the chips along the top, everyone's character big on the left, slanted panels on the right
-      // (invite, players, rules) and a big red slanted Start match tile under them. No logo here.
-      const players = `<p class="rp-h">Players${open > 0 && view.code ? '' : ` ${count}`}</p>${seatOrder(view).map((i) => slot(i)).join('')}${openRow}`;
-      const rules = this.rulesCard(view);
+      const teamsOn = view.rules.teams ?? 0;
+      const plate = ({ s, i }: { s: NonNullable<typeof view.slots[number]>; i: number }) => {
+        const name = s.name ? escapeHtml(s.name) : '…';
+        const role = i === 0 ? 'Host' : s.bot ? `Bot<span class="lvl"> · ${escapeHtml(s.bot)}</span>` : '';
+        const state = !s.name ? 'joining…' : !s.linked ? 'connecting…' : '';
+        const t = s.team ?? 0;
+        const movable = teamsOn > 0 && (view.isHost || i === view.local);
+        const team = teamsOn ? (movable
+          ? `<button class="team-chip" data-id="team" data-slot="${i}:${(t + 1) % teamsOn}" style="--t:${teamHex(t)}" title="Switch team">${escapeHtml(TEAM_NAMES[t])} ›</button>`
+          : `<span class="team-chip" style="--t:${teamHex(t)}">${escapeHtml(TEAM_NAMES[t])}</span>`) : '';
+        const remove = view.isHost && s.bot ? `<button class="x" data-id="removebot" data-slot="${i}" title="Remove bot" aria-label="Remove ${name}">✕</button>` : '';
+        const c = teamsOn ? teamHex(t) : hex(PALETTE[s.color]?.hex ?? 0xffffff);
+        return `<div class="col${i === view.local ? ' mine' : ''}" style="--c:${c}">
+          <div class="pl-name">${i === view.local ? colorButton(s.color, name) : `<b>${name}</b>`}${remove}</div>
+          ${role || state ? `<p class="pl-tag">${state ? `<span class="wait">${state}</span>` : role}</p>` : ''}${team}</div>`;
+      };
+      const addSlot = open > 0 && view.isHost && view.hostFound
+        ? `<div class="col add"><button class="addbot" data-id="addbot"><span class="plus" aria-hidden="true">+</span><span>Add a bot</span></button></div>` : '';
+      const n = Math.max(1, seated.length);
+      const lineup = `<div class="lineup${teamsOn ? ' teamed' : ''}" style="--n:${n};--a:${addSlot ? 1 : 0}"><div class="stage"></div>
+          <div class="cols${seated.length >= 5 ? ' crowded' : ''}">${seated.map(plate).join('')}${addSlot}</div></div>`;
+      const strip = view.code && open > 0
+        ? `<div class="r-invite"><span class="eyebrow">Join code</span><b class="join-code">${escapeHtml(formatCode(view.code))}</b>
+            ${view.link ? `<input class="link-url" readonly value="${escapeHtml(shown)}" aria-label="Invite link" spellcheck="false" />
+            <button data-id="copy" class="primary"><span>${view.copied ? 'Copied ✓' : this.shareLabel}</span></button>` : ''}${count}</div>`
+        : `<div class="r-invite full">${count}</div>`;
       body = `<div class="r-top"><button data-id="cancel" class="chip back" title="Leave the room" aria-label="Leave the room">${pxIcon('back')}<span>Leave</span></button>
+          ${strip}
           <div class="links">${chip('controls', pxIcon('pad'), 'Controls')}${chip('settings', pxIcon('gear'), 'Settings')}</div></div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}
-        <div class="r-left" style="--n:${Math.max(1, seated.length)}">${lineup}</div>
-        <div class="r-right">${view.code && open > 0 ? `<section class="rp r-invite"><p class="rp-h">Invite friends</p>${invite}</section>` : ''}
-          <section class="rp r-players">${players}</section>
-          ${rules ? `<section class="rp r-rules">${rules}</section>` : ''}</div>
-        <div class="r-go">${actions}</div>`;
+        <div class="r-stage">${lineup}</div>
+        <div class="r-bottom">${this.rulesCard(view)}<div class="r-go">${actions}</div></div>`;
     }
     const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
     // Keep the logo node across re-renders, so its one-time intro isn't restarted or cut off.
@@ -1773,13 +1759,6 @@ function eightBar(state: GameState, labels: string[], me: number | null): string
     ? `<small class="${clock <= 10 ? 'low' : ''}">${clock}s${eight.visits > 1 ? ' · 2 SHOTS' : ''}${eight.breakShot ? ' · BREAK' : ''}</small>` : '<small>&nbsp;</small>';
   void n;
   return `${side(0)}<div class="eight-mid" style="--c:${hex(PLAYER_COLORS[shooter])}"><b>${mid}</b>${sub}</div>${side(1)}`;
-}
-
-/** The room's seats in the order the list shows them: by team in a team match, else by seat. */
-function seatOrder(view: Extract<LobbyView, { kind: 'room' }>): number[] {
-  const seats = view.slots.map((_, i) => i);
-  if (!view.rules.teams) return seats;
-  return seats.sort((a, b) => (view.slots[a]?.team ?? 9) - (view.slots[b]?.team ?? 9) || a - b);
 }
 
 /** Is this slot the first one on its team? (HP: every teammate holds the team's round count, so count it once.) */
