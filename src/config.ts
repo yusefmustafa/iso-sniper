@@ -35,7 +35,7 @@ export const config = {
 
   // Roll
   rollDistance: 4.5, // 2026-12-05 (yusef, design review): was 5.25, so roll spam is no longer faster than sprinting
-  rollInvulnTime: 0.12, // 2026-12-05 (yusef): the first this-many seconds of a roll (or hot Phase dash) dodge player attacks: bullets and Rail Gun beams pass through, grenades/acid, lightning strikes, tripwires and Rail trails miss. Map hazards still hit. 0 = no i-frames, as before
+  rollInvulnTime: 0.12, // 2026-12-05 (yusef): the first this-many seconds of a roll (or hot Phase dash) dodge player attacks: bullets and Rail Gun beams pass through, grenades/acid, lightning strikes and Rail trails miss (tripwires still trip a roller, 2026-12-13). Map hazards still hit. 0 = no i-frames, as before
   rollTime: 0.38, // 2026-12-01: was 0.45, same distance so the roll is ~18% faster
   rollCooldown: 0.7, // 2026-12-01: was 1.0
   rollEarlyBuffer: 0.3, // a roll pressed up to this long before the cooldown ends goes off the moment it does
@@ -62,7 +62,7 @@ export const config = {
   hipSpreadSprintDeg: 20, // hipBloom: spread at full sprint speed, while sprinting and while rolling
   hipBloomRecover: 20, // hipBloom: degrees per second the spread shrinks back after you slow down (it grows instantly)
   boltTime: 0.9, // reload between shots (2026-12-01: was 1.2)
-  kneelChargeTime: 0.75, // Rail Gun: Aim kneels and charges this long before it can fire
+  kneelChargeTime: 0.5, // Rail Gun: Aim kneels and charges this long before it can fire (1.5x faster than the old 0.75 s, yusef 2026-12-14)
   railWindupTime: 0.25, // Rail Gun: the shot goes off this long after the press (a wind-up; 0 = instant). Added 2026-12-01
   railWindupLockAim: 1, // 1 = the aim freezes during the Rail Gun wind-up (the beam goes where the laser froze)
   aimShotRadius: 0.02, // an aimed (Aim) shot hits anyone within this many meters of its line: bodies are 0.4 m, so 5% wider (2026-12-02)

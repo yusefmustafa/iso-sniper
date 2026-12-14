@@ -59,3 +59,45 @@ describe('roll i-frames and distance', () => {
     expect(shotAtRoll({ ...base, rollInvulnTime: 0 }, 2).hit).toBe(true);
   });
 });
+
+// yusef 2026-12-13: "Tripwire ... should always kill you", rolling across it included.
+describe('a roll across a Tripwire', () => {
+  /** A wire owned by player 0 along the x axis at z = 0; player 1 rolls +z across it from `from` m short. */
+  function rollAcross(cfg: Config, from: number, setUp?: (g: GameState) => void) {
+    const g = setup({ ...cfg, tripwireLifetime: 0 });
+    g.players[0].x = -30; g.players[0].z = 5;
+    g.wires = [{ id: 99, owner: 0, ax: 20, az: 0, bx: -20, bz: 0, len: 40, grown: 40, caught: 0, life: 0 }];
+    const t = g.players[1];
+    t.x = 0; t.z = -from;
+    setUp?.(g);
+    const roll = { ...emptyCommand(), moveZ: 1, roll: true };
+    let tripped = false;
+    step(g, [emptyCommand(), roll], cfg);
+    for (let i = 0; i < cfg.rollTime * T + 4; i++) {
+      tripped ||= g.events.some((e) => e.type === 'tripped');
+      step(g, [emptyCommand(), { ...roll, roll: false }], cfg);
+    }
+    tripped ||= g.events.some((e) => e.type === 'tripped');
+    return { tripped, hp: t.hp };
+  }
+
+  it('trips the roller wherever the wire falls in the roll, i-frames included', () => {
+    for (const from of [0.6, 0.9, 1.2, 1.6, 2.4, 3.5]) {
+      const r = rollAcross(base, from);
+      expect(r.tripped, `wire ${from} m ahead`).toBe(true);
+      expect(r.hp, `wire ${from} m ahead`).toBe(0);
+    }
+  });
+
+  it('a hot (faster) roll trips it too', () => {
+    for (const from of [0.6, 1.2, 2.4]) expect(rollAcross(base, from, (g) => { g.players[1].streak = 3; }).tripped).toBe(true);
+  });
+
+  it('the blinking invulnerability after a hit still passes it', () => {
+    expect(rollAcross(base, 1.2, (g) => { g.players[1].invulnTicks = 999; }).tripped).toBe(false);
+  });
+
+  it('bullets still miss in the opening i-frames (unchanged)', () => {
+    expect(shotAtRoll(base, 2).hit).toBe(false);
+  });
+});

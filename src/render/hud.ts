@@ -10,6 +10,7 @@ import { playerStartHp, REVEAL_TIME, voters } from '../sim/sim';
 import { landTime, litAt } from './mapVote';
 import { HOT_TAG_COLORS, hotTier } from '../sim/hot';
 import { StreakHud } from './streakHud';
+import { KillBanner } from './killBanner';
 import { cleanName, escapeHtml, nameError, NAME_MAX } from '../net/names';
 import { PLAYER_COLORS } from './scene';
 import { PALETTE, swatchHex } from '../colors';
@@ -75,7 +76,7 @@ function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
     setTimeout(() => lobbyWrap.classList.remove('intro-reveal'), 1000);
   });
 }
-import { formatCode } from '../net/roomCode';
+import { CODE_ENTRY_MAX, formatCode, parseCode, tidyCodeEntry } from '../net/roomCode';
 import { CAREER_STATS, modeAllowed, UNLOCKS } from '../devTools';
 import { isTouchDevice } from '../input/touch';
 import type { BotLevel } from '../bot/brain';
@@ -271,6 +272,8 @@ export class Hud {
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
   private streaks: StreakHud[] = [];
+  /** "KILLED <name>" at the top for the killer (F2 'Kill banner'). */
+  readonly kills: KillBanner;
   private markers: { el: HTMLElement; x: number; z: number; victim: number; kill: boolean; born: number }[] = []; // hit/kill confirms at the target
   private killPops: HTMLElement[] = []; // "+1" per name tag on a Blitz kill
   private lastKills: number[] = []; // per player, to spot a kill (render only: read off the state)
@@ -305,6 +308,7 @@ export class Hud {
     this.banner = el('div', 'banner', this.root);
     this.sub = el('div', 'banner-sub', this.root);
     this.boss = new BossHud(this.root);
+    this.kills = new KillBanner(this.root);
     this.waitNote = el('div', 'wait-note', this.root);
     this.lobbyWrap = el('div', 'lobby-wrap', this.root);
     this.join = el('div', 'join', this.lobbyWrap);
@@ -421,7 +425,9 @@ export class Hud {
       const chip = (id: string, icon: string, label: string) => `<button data-id="${id}" class="chip" title="${label}" aria-label="${label}">${icon}<span>${label}</span></button>`;
       const tile = (id: string, cls: string, label: string, nav = '') => // just the title over the art (yusef 2026-12-13: no corner icons, no subtitles)
         `<button data-id="${id}" class="t ${cls}" ${nav}><span class="t-art" aria-hidden="true"></span><span class="t-lbl">${label}</span></button>`;
-      body = `<p class="tag">Fast-paced arena sniping game.</p>
+      // The tagline and the "alpha" tag share one line right under the wordmark, so logo, tagline and tag read as one
+      // lockup (yusef 2026-12-14: the tagline under the alpha tag looked detached). The logo's own alpha hides here.
+      body = `<p class="tag"><span class="tl">Fast-paced arena sniping game.</span><b class="alpha-tag" aria-hidden="true">alpha</b></p>
         <div class="stage hero" data-locker title="Change your look" style="--c:${hex(PALETTE[view.color]?.hex ?? 0xffffff)}"></div>
         <div class="me-name"><button class="name-btn${view.name ? '' : ' empty'}" data-id="editname" title="Change your name" aria-label="${view.name ? `Your name: ${escapeHtml(view.name)}. Change it` : 'Pick a name'}"><span class="nm">${escapeHtml(view.name || 'Pick a name')}</span>${pxIcon('edit', 'px edit')}</button></div>
         <div class="me-skin">${costumeButton(view.skin)}</div>
@@ -430,7 +436,7 @@ export class Hud {
           ${tile('bots', 't-bots', 'Play vs bots', `data-nav-left="[data-id=create]" data-nav-down="[data-id=practice]"`)}
           ${tile('practice', 't-range', 'Firing Range', `data-nav-left="[data-id=create]" data-nav-up="[data-id=bots]" data-nav-down="[data-id=joincode]"`)}
           <div class="t t-join code-entry"><label class="t-lbl" for="join-code"><span>Join with code</span></label>
-            <input id="join-code" class="code" data-nav-up="[data-id=create]" maxlength="200" autocomplete="off" inputmode="numeric" enterkeyhint="go" autocapitalize="off" spellcheck="false" placeholder="1234 5678" aria-label="Join code" /><button data-id="joincode" class="primary" data-nav-up="[data-id=practice]">Join</button></div>
+            <input id="join-code" class="code" data-nav-up="[data-id=create]" maxlength="${CODE_ENTRY_MAX}" autocomplete="off" inputmode="numeric" enterkeyhint="go" autocapitalize="off" spellcheck="false" placeholder="1234 5678" aria-label="Join code" /><button data-id="joincode" class="primary" data-nav-up="[data-id=practice]">Join</button></div>
         </div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}
         <div class="links">${chip('tutorial', pxIcon('help'), 'Tutorial')}${chip('controls', pxIcon('pad'), 'Controls')}${CAREER_STATS ? chip('stats', pxIcon('stats'), 'Stats') : ''}${chip('settings', pxIcon('gear'), 'Settings')}${isDesktopApp() ? chip('quit', pxIcon('quit'), 'Quit') : ''}
@@ -543,14 +549,28 @@ export class Hud {
       view.on(b.dataset.id!, b.dataset.slot ?? name);
     }));
     codeInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.join.querySelector<HTMLButtonElement>('button[data-id="joincode"]')?.click(); });
-    // Number codes group as they're typed ("1234 5678") so they're easy to check against the host's screen.
-    // Only while typing at the end of a short all-digit entry: a pasted link or an older letter code is left alone.
+    // The box holds one code and no more (yusef 2026-12-14), grouped as it's typed ("1234 5678") so it's easy to
+    // check against the host's screen. maxlength stops extra typing; this tidies anything else that gets in
+    // (letters other than a code's, autofill) and keeps the cursor where it was among the code's characters.
     codeInput?.addEventListener('input', () => {
       const v = codeInput.value;
-      if (codeInput.selectionStart !== v.length || !/^[0-9 ]{1,9}$/.test(v)) return;
-      const d = v.replace(/ /g, '');
-      const g = d.length > 4 ? `${d.slice(0, 4)} ${d.slice(4)}` : d;
-      if (g !== v) codeInput.value = g;
+      const g = tidyCodeEntry(v);
+      if (g === v) return;
+      const at = tidyCodeEntry(v.slice(0, codeInput.selectionStart ?? v.length)).replace(/ /g, '').length;
+      codeInput.value = g;
+      let pos = 0;
+      for (let n = 0; pos < g.length && n < at; pos++) if (g[pos] !== ' ') n++;
+      codeInput.setSelectionRange(pos, pos);
+    });
+    // A pasted invite link or message ("…join: snipefight.com/#12345678") would be cut short by maxlength
+    // before the code: read the code out of the whole paste instead.
+    codeInput?.addEventListener('paste', (e) => {
+      const text = e.clipboardData?.getData('text') ?? '';
+      if (!text) return;
+      e.preventDefault();
+      const code = parseCode(text);
+      codeInput.value = code ? formatCode(code) : tidyCodeEntry(codeInput.value.slice(0, codeInput.selectionStart ?? 0) + text + codeInput.value.slice(codeInput.selectionEnd ?? codeInput.value.length));
+      codeInput.setSelectionRange(codeInput.value.length, codeInput.value.length);
     });
     // A tap anywhere on the Join with code strip (not just the box) puts the cursor in the box (yusef 2026-12-13).
     this.join.querySelector<HTMLElement>('.t-join')?.addEventListener('click', (e) => {
@@ -1308,6 +1328,7 @@ export class Hud {
     this.markers = [];
     for (const k of this.killPops) k.classList.remove('go');
     this.feedEl.replaceChildren();
+    this.kills.clear();
     this.youRing.classList.remove('go');
     this.youAlive = false;
     this.youPhase = null;
@@ -1444,6 +1465,7 @@ export class Hud {
     this.updateKillPops(state, n);
     this.updateMarkers(toScreen); // after the streak tags, so a kill that levels you up puts the +1 above the new tag
     this.updateYou(state, toScreen, me);
+    { const mp = me !== null ? state.players[me] : undefined; this.kills.follow(mp ? toScreen(mp.x, 1.3, mp.z) : null); } // F2 'Kill banner spot' Beside you
     this.updateHeld(me !== null ? state.players[me] : undefined);
   }
 

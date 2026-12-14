@@ -7,10 +7,10 @@ import { canvasTex, css, glowSprite, lightPool, rng, speckle } from './kit';
 import type { ThemeFn } from './theme';
 
 /**
- * Pool Hall: you're tiny, on the felt of a pool table under a hanging lamp. The balls are
- * boulders. Before each strike its whole route lights up on the felt, red chevrons running the
- * way the ball will go off every cushion to a ring where it stops. There's no wind-up: the cue
- * only shows for the hit itself, a quick jab, and the ball rolls the lit route.
+ * 8 Ball (was Pool Hall): you're tiny, on the felt of a pool table under a hanging lamp, in a dark
+ * pool hall. The balls are boulders. Before each shot the routes light up on the felt, red chevrons
+ * running the way the white and the ball it hits will go, off every cushion to a ring where each
+ * stops. There's no wind-up: the cue only shows for the hit itself, a quick jab into a white.
  */
 
 const FELT = 0x1c8a52;
@@ -253,21 +253,47 @@ export const pool: ThemeFn = (ctx) => {
     ctx.occluder(s2.obj, b, b.h);
   }
 
+  // ------------------------------------------------ the pool hall round the table (2026-12-13)
+  // Other tables at the same height in the dark, each under its own lamp, so the table sits in a
+  // room instead of a black void. Far outside the play area: nothing here is cover.
+  {
+    const s3 = ctx.sub();
+    const TW = W + 2 * (CUSH + RAIL), TD = D + 2 * (CUSH + RAIL);
+    const GAP_X = TW + 12 * s, GAP_Z = TD + 12 * s;
+    const rr = rng(23);
+    const COLORS = [0xd8b02a, 0x2a4cb0, 0xc0302a, 0x5a2a8a, 0xd86a1a, 0x1a7a42, 0x7a1a1a];
+    for (const [ix, iz] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) {
+      const cx = ix * GAP_X, cz = iz * GAP_Z;
+      s3.kit.box(cx, -0.4, cz, TW, 0.4 + RAIL_H, TD, 0x2a160c, { mat: 'satin', shadow: false }); // darker than ours: background, not floor
+      s3.kit.flat(cx, RAIL_H + 0.01, cz, W + 2 * CUSH * 0.3, D + 2 * CUSH * 0.3, 0x0d3a22, { mat: 'matte' });
+      s3.kit.box(cx, -DROP, cz, TW * 0.82, DROP - 0.4, TD * 0.82, 0x24120a, { mat: 'satin', shadow: false });
+      // A few balls left where the last game stopped.
+      for (let i = 0; i < 5; i++) {
+        s3.kit.sphere(cx + (rr() - 0.5) * W * 0.8, RAIL_H + 0.8 * s, cz + (rr() - 0.5) * D * 0.8, 0.8 * s, COLORS[Math.floor(rr() * COLORS.length)], { mat: 'glossy', seg: 16, shadow: false });
+      }
+      group.add(lightPool(cx, cz, Math.max(W, D) * 0.45, 0xffd890, 0.1, RAIL_H + 0.03));
+    }
+    s3.kit.flush();
+  }
+
   // ------------------------------------------------ the balls, their lit routes and their cues
   interface BallView {
-    m: MoverDef; obj: THREE.Group; ball: THREE.Mesh; rad: number; q: THREE.Quaternion; last: Pt | null;
+    m: MoverDef; obj: THREE.Group; wrap: THREE.Group; ball: THREE.Mesh; rad: number; q: THREE.Quaternion; last: Pt | null;
     strikes: Strike[]; lanes: { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; ring: THREE.Mesh }[];
-    cue: ReturnType<typeof cue>; flash: THREE.Sprite; flashT: number; lastPhase: number;
+    cue: ReturnType<typeof cue>; flash: THREE.Sprite; flashT: number; lastPhase: number; i: number; lastTick: number;
+    squashT: number; squashDir: Pt;
   }
   const views: BallView[] = [];
   const ringMat = (o = 0) => new THREE.MeshBasicMaterial({ color: LANE, transparent: true, opacity: o, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
-  const mover = (m: MoverDef) => {
+  const mover = (m: MoverDef, i: number) => {
     const rad = m.len / 2;
     const obj = new THREE.Group();
     const ball = new THREE.Mesh(new THREE.SphereGeometry(rad, 36, 24), new THREE.MeshStandardMaterial({ map: ballTexture(m.variant ?? 8), roughness: 0.16, metalness: 0.05 }));
     ball.castShadow = true;
-    ball.position.y = rad;
-    obj.add(ball);
+    const wrap = new THREE.Group(); // turned back to the table's axes: the squash goes on this
+    wrap.position.y = rad;
+    wrap.add(ball);
+    obj.add(wrap);
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(r() * 6, r() * 6, r() * 6));
     const strikes = strikesOf(m);
     const lanes = strikes.map((st, i) => {
@@ -292,12 +318,11 @@ export const pool: ThemeFn = (ctx) => {
     group.add(c.obj);
     const flash = glowSprite(0, rad, 0, 4 * s, 0xfff2d8, 0);
     group.add(flash);
-    views.push({ m, obj, ball, rad, q, last: null, strikes, lanes, cue: c, flash, flashT: 0, lastPhase: -1 });
+    views.push({ m, obj, wrap, ball, rad, q, last: null, strikes, lanes, cue: c, flash, flashT: 0, lastPhase: -1, i, lastTick: -1, squashT: 0, squashDir: { x: 1, z: 0 } });
     return obj;
   };
 
   const inv = new THREE.Quaternion(), axis = new THREE.Vector3();
-  const { warn } = POOL_HALL;
   let rumbleNow = 0;
   // Dust kicked up off the cushions.
   const puffs = Array.from({ length: low ? 8 : 16 }, () => {
@@ -306,6 +331,26 @@ export const pool: ThemeFn = (ctx) => {
     return { sp, t: -1 };
   });
   let puffI = 0;
+  // Rings knocked out across the felt where a white meets a ball.
+  const SQUASH = 0.12;
+  const shocks = Array.from({ length: 4 }, () => {
+    const mesh = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 48), new THREE.MeshBasicMaterial({ color: 0xf4efe2, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.renderOrder = 6;
+    mesh.visible = false;
+    group.add(mesh);
+    return { mesh, t: -1 };
+  });
+  let shockI = 0;
+  const shock = (x: number, z: number) => {
+    const k = shocks[shockI++ % shocks.length];
+    k.t = 0; k.mesh.position.set(x, 0.05, z); k.mesh.visible = true;
+  };
+  // Squash a ball along a direction on the felt (its wrap is square to the table, x and z).
+  const squashAlong = (v: { wrap: THREE.Group; squashDir: Pt }, along: number, across: number) => {
+    const ax = Math.abs(v.squashDir.x), az = Math.abs(v.squashDir.z), t = ax + az || 1;
+    v.wrap.scale.set(along * (ax / t) + across * (az / t), across, along * (az / t) + across * (ax / t));
+  };
   const puff = (x: number, z: number, y: number) => {
     const p = puffs[puffI++ % puffs.length];
     p.t = 0; p.sp.position.set(x, y, z);
@@ -318,22 +363,34 @@ export const pool: ThemeFn = (ctx) => {
     update: (f) => {
       rumbleNow = Math.max(0, rumbleNow - f.dt * 3);
       for (const v of views) {
+        // The balls are timed afresh every round (a once-a-round mover's offset), so always read the
+        // sim's live copy. Reading the copy from when the map was built put the lit routes, the cue
+        // and the spin out of step with where the balls really are (by however far into the match
+        // the round began).
+        const now = f.movers?.[v.i];
+        if (now && now.kind === v.m.kind) v.m = now;
         const m = v.m;
         const phase = moverPhase(m, f.tick);
-        // Roll: turn about the axis across the way it moved, by the distance covered.
+        // Roll: turn about the axis across the way it moved, by the distance covered. Only while it
+        // really rolls, and only from one frame to the next: a jump in time (a new round, a catch up)
+        // just moves it, it doesn't spin it.
         const at = moverAt(m, f.tick);
-        if (v.last) {
+        const step = f.tick - v.lastTick;
+        if (v.last && step > 0 && step < 6) {
           const dx = at.x - v.last.x, dz = at.z - v.last.z, d = Math.hypot(dx, dz);
-          if (d > 1e-5 && d < 4) v.q.premultiply(new THREE.Quaternion().setFromAxisAngle(axis.set(dz / d, 0, -dx / d), d / v.rad));
+          if (d > 1e-4 && d < step * 0.5) v.q.premultiply(new THREE.Quaternion().setFromAxisAngle(axis.set(dz / d, 0, -dx / d), d / v.rad));
         }
         v.last = { x: at.x, z: at.z };
+        v.lastTick = f.tick;
         inv.copy(v.obj.quaternion).invert(); // the framework turns the group to its heading; the ball keeps its own spin
-        v.ball.quaternion.copy(inv).multiply(v.q);
+        v.wrap.quaternion.copy(inv);
+        v.ball.quaternion.copy(v.q);
 
         // Its lit routes and the cue.
         let cueOn = false;
         v.strikes.forEach((st, i) => {
           const lane = v.lanes[i];
+          const warn = m.warns?.find((w) => w.t === st.at)?.warn ?? POOL_HALL.warn; // the break's routes light up sooner
           let dt = st.at - phase; // ticks until the strike (negative: rolling, or done)
           if (dt > m.period / 2) dt -= m.period;
           if (dt < -m.period / 2) dt += m.period;
@@ -346,10 +403,10 @@ export const pool: ThemeFn = (ctx) => {
           lane.mat.uniforms.uPassed.value = passed;
           lane.mesh.visible = lane.ring.visible = on > 0.001;
           (lane.ring.material as THREE.MeshBasicMaterial).opacity = Math.min(1, on * 1.2);
-          // The cue: no wind-up. It only shows the hit: a quick jab into the ball, a follow through,
-          // then it fades. The lit route is the warning.
+          // The cue (only on a white: a white hits the other balls): no wind-up. It only shows the
+          // hit, a quick jab into the ball, a follow through, then it fades. The lit route is the warning.
           const JAB = 5, FOLLOW = 30;
-          if ((dt > 0 && dt <= JAB) || (dt <= 0 && -dt < FOLLOW)) {
+          if (m.kind === 'cueball' && ((dt > 0 && dt <= JAB) || (dt <= 0 && -dt < FOLLOW))) {
             cueOn = true;
             let gap: number, fade = 1;
             if (dt <= 0) { const k = -dt / FOLLOW; gap = -1.6 * Math.min(1, k * 3) + k * 6; fade = 1 - k; }
@@ -364,7 +421,18 @@ export const pool: ThemeFn = (ctx) => {
           // The clack: a flash where the cue meets the ball, and a jolt.
           if (v.lastPhase >= 0 && v.lastPhase < st.at && phase >= st.at && phase - v.lastPhase < 30) {
             v.flashT = 0.22;
-            v.flash.position.set(st.route[0].x - st.dir.x * v.rad, v.rad, st.route[0].z - st.dir.z * v.rad);
+            const cx = st.route[0].x - st.dir.x * v.rad, cz = st.route[0].z - st.dir.z * v.rad;
+            v.flash.position.set(cx, v.rad, cz);
+            // A white meeting a ball (2026-12-14, yusef: "nothing is like hitting the balls"): the
+            // contact shows on the felt, a ring knocked out from where they touch, a puff of cloth
+            // dust, and the struck ball gives a quick squash along the hit.
+            if (m.kind !== 'cueball') {
+              shock(cx, cz);
+              puff(cx, cz, v.rad * 0.5);
+              v.squashT = SQUASH;
+              v.squashDir = st.dir;
+              rumbleNow = Math.max(rumbleNow, 0.35);
+            }
             rumbleNow = Math.max(rumbleNow, 0.25);
           }
         });
@@ -377,8 +445,22 @@ export const pool: ThemeFn = (ctx) => {
           rumbleNow = Math.max(rumbleNow, 0.12);
         }
         v.lastPhase = phase;
+        // The squash: flattened along the hit, then back, over a tenth of a second or so.
+        v.squashT = Math.max(0, v.squashT - f.dt);
+        if (v.squashT > 0) {
+          const k = Math.sin((1 - v.squashT / SQUASH) * Math.PI) * 0.16;
+          squashAlong(v, 1 - k, 1 + k * 0.5);
+        } else squashAlong(v, 1, 1);
         v.flashT = Math.max(0, v.flashT - f.dt);
         (v.flash.material as THREE.SpriteMaterial).opacity = v.flashT / 0.22;
+      }
+      for (const k of shocks) {
+        if (k.t < 0) continue;
+        k.t += f.dt;
+        const u = k.t / 0.4;
+        if (u >= 1) { k.t = -1; k.mesh.visible = false; continue; }
+        k.mesh.scale.setScalar((0.9 + u * 3.2) * s);
+        (k.mesh.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - u) * (1 - u);
       }
       for (const p of puffs) {
         if (p.t < 0) continue;

@@ -91,9 +91,7 @@ if (TOUCH) {
   turn.className = 'rotate';
   // The rotation lock icon (a padlock inside a circling arrow) as phones show it in their quick settings.
   const lockIcon = '<svg class="rot-lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 9.5A8 8 0 1 0 20 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M21.8 7.2 19.9 10.4 16.8 8.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="8.6" y="11" width="6.8" height="5.2" rx="1" fill="currentColor"/><path d="M10 11V9.6a2 2 0 0 1 4 0V11" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-  turn.innerHTML = `<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn't turn, switch off rotation lock ${lockIcon}.</span><button type="button" class="rot-leave">Leave</button>`;
-  // A way out without turning the phone (rotation lock on and no idea where to switch it off).
-  turn.querySelector('.rot-leave')!.addEventListener('click', () => leaveMatch());
+  turn.innerHTML = `<i></i><b>Turn your phone sideways</b><span>Snipefight plays in landscape. If the screen doesn't turn, switch off rotation lock ${lockIcon}.</span>`; // no Leave here (yusef 2026-12-13): turn the phone, then leave from the pause menu
   document.body.append(turn);
 }
 /** A phone still in portrait holds the match's first countdown for everyone until it turns (the sim keeps it in sync). */
@@ -1395,6 +1393,11 @@ function handleEvents(events: SimEvent[]) {
     // Hit and kill confirms at the target, for the shooter only (yusef 2026-12-13: Titanfall 2 / CoD hitmarkers).
     if (e.type === 'hit' && e.by === mine && e.player !== mine) { const o = state.players[e.player]; if (o) hud.hitMarker(o.x, o.z, e.player, o.hp <= 0); } // (the Firing Range sends no 'eliminated')
     if (e.type === 'eliminated' && e.by === mine && e.player !== mine) { const o = state.players[e.player]; if (o) hud.hitMarker(o.x, o.z, e.player, true); }
+    // "KILLED <name>" at the top of the killer's screen (F2 'Kill banner', yusef 2026-12-13). Teammates never count.
+    const killedBy = e.type === 'eliminated' ? e.by : e.type === 'hit' && state.sandbox && state.players[e.player]?.hp <= 0 ? e.by : -1;
+    if (killedBy === mine && mine >= 0 && e.type !== 'roundStart' && 'player' in e && e.player !== mine && !allies(state, e.player, mine)) {
+      hud.kills.killed(e.player, labels[e.player] ?? names[e.player] ?? '', `#${PLAYER_COLORS[e.player].toString(16).padStart(6, '0')}`);
+    }
     if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', '', 2.2);
     else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', '', 2);
     else if (e.type === 'roundStart' && state.series) hud.flash(`GAME ${state.series.game + 1}`, '', 1.8); // no grey sub line: it flashed by too fast to read (yusef 2026-12-12)
