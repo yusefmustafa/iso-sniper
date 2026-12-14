@@ -425,7 +425,9 @@ export class Hud {
       const chip = (id: string, icon: string, label: string) => `<button data-id="${id}" class="chip" title="${label}" aria-label="${label}">${icon}<span>${label}</span></button>`;
       const tile = (id: string, cls: string, label: string, nav = '') => // just the title over the art (yusef 2026-12-13: no corner icons, no subtitles)
         `<button data-id="${id}" class="t ${cls}" ${nav}><span class="t-art" aria-hidden="true"></span><span class="t-lbl">${label}</span></button>`;
-      body = `<p class="tag">Fast-paced arena sniping game.</p>
+      // The tagline and the "alpha" tag share one line right under the wordmark, so logo, tagline and tag read as one
+      // lockup (yusef 2026-12-14: the tagline under the alpha tag looked detached). The logo's own alpha hides here.
+      body = `<p class="tag"><span class="tl">Fast-paced arena sniping game.</span><b class="alpha-tag" aria-hidden="true">alpha</b></p>
         <div class="stage hero" data-locker title="Change your look" style="--c:${hex(PALETTE[view.color]?.hex ?? 0xffffff)}"></div>
         <div class="me-name"><button class="name-btn${view.name ? '' : ' empty'}" data-id="editname" title="Change your name" aria-label="${view.name ? `Your name: ${escapeHtml(view.name)}. Change it` : 'Pick a name'}"><span class="nm">${escapeHtml(view.name || 'Pick a name')}</span>${pxIcon('edit', 'px edit')}</button></div>
         <div class="me-skin">${costumeButton(view.skin)}</div>

@@ -2414,7 +2414,7 @@ body.touchscreen .join.tiles button.color-btn.costume { min-height: 44px; }
   .join.tiles .tiles { height: 180px; gap: 10px; grid-template-rows: 1.15fr 1fr 46px; }
 }
 /* Round 9 UI review: the name keeps clear of the tagline on desktop, and of "alpha" on landscape phones; the join code
-   box shows its whole placeholder on narrow portrait phones. */
+   box gets a bit more room on narrow portrait phones. */
 @media (orientation: landscape) and (min-width: 701px) and (min-height: 521px) {
   .join.tiles .stage.hero { --name-h: 64px; }
   .join.tiles .me-name { margin-top: 18px; }
@@ -2423,8 +2423,9 @@ body.touchscreen .join.tiles button.color-btn.costume { min-height: 44px; }
   .join.tiles .me-name { margin-top: 6px; }
   .join.tiles .stage.hero { --name-h: 32px; }
 }
-@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
-  .join.tiles .t-join input.code { min-width: 104px; }
+/* (A min-width on the code box pushed Join off the strip on 375-393 px phones: the label gives up room instead.) */
+@media (orientation: portrait) and (max-width: 440px) {
+  .join.tiles .t-join { padding: 0 8px 0 12px; gap: 6px; }
 }
 
 /* "KILLED <name>" at the top of the killer's screen (render/killBanner.ts, F2 'Kill banner', yusef 2026-12-13).
@@ -2502,3 +2503,47 @@ body.touchscreen .kb-stamp { --size: 24px; }
 @keyframes kb-squeeze-l { 40% { transform: translateX(0.18em); } }
 @keyframes kb-squeeze-r { 40% { transform: translateX(-0.18em); } }
 @keyframes kb-open { from { clip-path: inset(-20% 50% -20% 50%); } to { clip-path: inset(-20% -5% -20% -5%); } }
+
+/* ---- Tiles menu, round 10 (yusef 2026-12-14: "this subtitle positioning is weird"). Wordmark, tagline and "alpha" lock
+   up as one unit: one line tucked right under the wordmark's descenders, the tagline from the wordmark's left edge and a
+   red "alpha" ending at its right edge. The logo's own alpha (under "ght") hides on this screen only. The tagline row
+   cancels the grid's row gap (--rg) and the logo's empty band under the descenders (34 of 224 viewBox units). */
+.join.front.tiles { --rg: 10px; row-gap: var(--rg); }
+.join.tiles .sf-logo .alpha { visibility: hidden; }
+.join.tiles .tag { display: flex; align-items: baseline; justify-content: space-between; gap: 0.6em; box-sizing: border-box;
+  width: var(--logo-w); max-width: 100%; margin: calc(-1 * var(--rg) - var(--logo-w) * 0.043 + var(--logo-w) * 0.012) 0 0;
+  padding: 0 calc(var(--logo-w) * 0.025) 0 calc(var(--logo-w) * 0.01); font-size: calc(var(--logo-w) * 0.05); line-height: 1;
+  letter-spacing: 0.03em; color: rgba(255,255,255,0.8); white-space: nowrap; overflow: visible; }
+.join.tiles .tag .tl { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.join.tiles .tag .alpha-tag { flex: none; font-weight: inherit; font-size: 1.32em; letter-spacing: 0.02em; color: var(--red, #e8202a); }
+@media (max-height: 520px) and (orientation: landscape) {
+  .join.front.tiles { --rg: 8px; }
+  /* No tagline on landscape phones (no room): the logo keeps its own alpha. */
+  .join.tiles .sf-logo .alpha { visibility: visible; }
+  .join.tiles .tag { display: none; }
+}
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.front.tiles { --rg: 14px; }
+  .join.tiles .tag { display: flex; margin-top: calc(-1 * var(--rg) - var(--logo-w) * 0.043 + var(--logo-w) * 0.014); }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  .join.front.tiles { --rg: 8px; }
+}
+/* Narrow phones (320 px wide): the column may shrink below its content (it was 339 px, wider than the screen), the
+   link chips tighten up instead. */
+@media (orientation: portrait), (max-width: 700px) and (min-height: 521px) {
+  .join.front.tiles { grid-template-columns: minmax(0, 1fr); }
+  .join.tiles .tiles, .join.tiles .links { min-width: 0; max-width: 100%; box-sizing: border-box; }
+}
+@media (orientation: portrait) and (max-width: 359px) {
+  .join.tiles .links { gap: 6px; }
+  .join.tiles .links .chip { padding-left: 8px; padding-right: 8px; font-size: 14px; }
+  .join.tiles .links .chip .px { display: none; }
+  .join.tiles .t-join .t-lbl > span { display: none; }
+  .join.tiles .t-join .t-lbl::after { content: 'Code'; }
+  .join.tiles .t-create .t-lbl { font-size: 27px; white-space: nowrap; }
+  .join.tiles .t-bots .t-lbl, .join.tiles .t-range .t-lbl { font-size: 17px; }
+}
+@media (orientation: portrait) and (min-width: 360px) and (max-width: 400px) {
+  .join.tiles .t-join .t-lbl { font-size: 17px; }
+}
