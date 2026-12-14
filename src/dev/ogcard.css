@@ -27,9 +27,6 @@ html, body { margin: 0; background: #0d0d0e; }
 .logo .sf-logo .l { fill: currentColor; }
 .logo .sf-logo .ret path, .logo .sf-logo .alpha { fill: #e8202a; }
 .tag { margin-top: 18px; font-size: 44px; line-height: 1; color: #e4e4e8; }
-.facts { margin-top: 34px; display: inline-flex; align-items: center; gap: 16px; align-self: flex-start;
-  padding: 14px 24px; background: #e8202a; color: #fff; font-size: 34px; line-height: 1; clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
-.facts i { width: 7px; height: 7px; background: #fff; display: block; }
 .lobby { margin-top: 34px; display: inline-flex; align-items: center; gap: 18px; align-self: flex-start;
   padding: 12px 26px 12px 22px; background: rgba(18, 18, 20, 0.9); border: 3px solid #e8202a; }
 .pips { display: inline-flex; gap: 8px; }
