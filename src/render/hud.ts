@@ -497,7 +497,7 @@ export class Hud {
       // An open slot beside the players, like Smash's character select (yusef 2026-12-14: never one player filling the
       // whole stage; alone you see yourself and an empty slot to add a bot in). It stays until the room is full.
       const addSlot = open > 0 && view.isHost && view.hostFound
-        ? `<div class="col add"><button class="addbot" data-id="addbot"><span class="plus" aria-hidden="true">+</span><span class="al">Add a bot</span><span class="sub">or invite a friend</span></button></div>` : '';
+        ? `<div class="col add"><button class="addbot" data-id="addbot"><span class="plus" aria-hidden="true">+</span><span class="al">Add a bot</span></button></div>` : '';
       const n = Math.max(1, seated.length);
       const lineup = `<div class="lineup${teamsOn ? ' teamed' : ''}" style="--n:${n};--a:${addSlot ? 1 : 0}"><div class="stage"></div>
           <div class="cols${seated.length + (addSlot ? 1 : 0) >= 5 ? ' crowded' : ''}">${seated.map(plate).join('')}${addSlot}</div></div>`;
@@ -511,7 +511,6 @@ export class Hud {
           <div class="links">${chip('controls', pxIcon('pad'), 'Controls')}${chip('settings', pxIcon('gear'), 'Settings')}</div></div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}
         <div class="r-stage">${lineup}</div>
-        ${addSlot ? '<div class="r-add"><button class="addbot" data-id="addbot"><span>+ Add a bot</span></button></div>' : ''}
         <div class="r-bottom">${this.rulesCard(view)}<div class="r-go">${actions}</div></div>`;
     }
     const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
