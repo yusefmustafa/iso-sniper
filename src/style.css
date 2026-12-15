@@ -57,7 +57,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .streak-hud[data-tier='2'] span { text-shadow: 1px 0 0 #001233, -1px 0 0 #001233, 0 1px 0 #001233, 0 -1px 0 #001233, 0 1px 3px rgba(0,0,0,0.95), 0 0 6px var(--c), 0 0 12px rgba(31,116,255,0.6); }
 /* White hot: pure white letters in a white glow with a faint warm edge so it still reads on bright floors. */
 .streak-hud[data-tier='3'] span { text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 6px #fff, 0 0 14px #fff, 0 0 24px rgba(255,236,200,0.8); }
-.streak-hud canvas { position: absolute; left: -16px; top: -16px; }
+.streak-hud canvas { position: absolute; left: -24px; top: -24px; }
 .touchscreen .streak-hud span { font-size: 15px; }
 .touchscreen .streak-hud[data-tier='3'] span { font-size: 17px; }
 /* Readability (yusef 2026-12-06 "hot streak is still hard to see", picked by tier in streakHud.ts): C heavy black outline for AMPED UP! / STORM SURGING!, D white letters with a blue edge for IN THE STATIC!. */
@@ -113,6 +113,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
   34% { opacity: 1; transform: translateX(var(--t3)); } 36% { opacity: 1; transform: translateX(calc(var(--t1) * -1.2)); } 38% { opacity: 1; transform: translateX(var(--t2)); } 40% { opacity: 0; transform: none; }
   58% { opacity: 1; transform: translateX(calc(var(--t2) * -1)); } 60% { opacity: 1; transform: translateX(var(--t3)); } 63% { opacity: 0; transform: none; }
   80% { opacity: 1; transform: translateX(var(--t1)); } 82% { opacity: 1; transform: translateX(calc(var(--t3) * -0.6)); } 84% { opacity: 0; transform: none; } }
+/* Aggressive level up (yusef 2026-12-15 "make hot animations more aggressive", F2 Hot level-up punch): the tag slams down from huge and
+   tilted with a bright flash, then the whole tag shakes hard for half a second; arrows are bigger and fly higher. */
+.streak-hud[data-amp='1'][data-static='hard'] .st-win.slam { animation: st-slam-amp 0.5s cubic-bezier(0.2, 1.5, 0.35, 1) both; }
+@keyframes st-slam-amp { 0% { transform: scale(3.2) rotate(-6deg); filter: brightness(4.5); opacity: 0.2; } 22% { transform: scale(0.82) rotate(2deg); filter: brightness(2.4); opacity: 1; } 45% { transform: scale(1.14) rotate(-1deg); filter: brightness(1.5); } 70% { transform: scale(0.97); } 100% { transform: none; filter: none; } }
+.streak-hud.amp-shake > canvas, .streak-hud.amp-shake > .st-win { animation: st-amp-shake 0.6s steps(1, end) 0.12s both; }
+.streak-hud.amp-shake[data-static='hard'] > .st-win.slam { animation: st-slam-amp 0.5s cubic-bezier(0.2, 1.5, 0.35, 1) both, st-amp-shake 0.6s steps(1, end) 0.5s both; }
+@keyframes st-amp-shake { 0% { translate: 5px -2px; } 8% { translate: -6px 2px; } 16% { translate: 4px 3px; } 24% { translate: -5px -3px; } 32% { translate: 6px 1px; } 40% { translate: -3px 2px; } 50% { translate: 3px -2px; } 60% { translate: -2px 1px; } 72% { translate: 2px 0; } 85% { translate: -1px 0; } 100% { translate: 0 0; } }
+.streak-hud[data-amp='1'] .st-arrow-shot { width: calc(14px * 1.45 * var(--hs, 1)); height: calc(19px * 1.45 * var(--hs, 1)); animation: st-shoot-amp 0.6s cubic-bezier(0.1, 0.8, 0.3, 1) both; }
+@keyframes st-shoot-amp { 0% { transform: translateY(20px) scaleY(2.2); opacity: 0; filter: brightness(3); } 12% { opacity: 1; } 55% { opacity: 1; } 100% { transform: translateY(-62px) scaleY(1); opacity: 0; } }
 /* Rising arrows: chevrons keep floating up out of the tag. */
 .streak-hud .st-chev-rise { bottom: 70%; width: calc(14px * var(--hs, 1)); height: calc(9px * var(--hs, 1)); margin-left: -7px; animation: st-rise 0.9s ease-out both; }
 @keyframes st-rise { 0% { transform: translateY(6px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-30px); opacity: 0; } }

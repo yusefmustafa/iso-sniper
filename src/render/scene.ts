@@ -707,8 +707,11 @@ export class GameRenderer {
         // A kill streak reached a new tier: the flames flare up around them.
         this.hot.flareUp(e.player);
         const o = state.players[e.player];
-        if (o) this.spawnSparks(o.x, o.z, 0xffffff, 10 + 6 * e.tier);
-        this.addTrauma(0.12 + 0.06 * e.tier);
+        const amp = settings.hotLevelUp !== 'normal'; // yusef 2026-12-15: more aggressive
+        if (o) this.spawnSparks(o.x, o.z, 0xffffff, (10 + 6 * e.tier) * (amp ? 2 : 1));
+        if (o && amp) this.spawnSparks(o.x, o.z, PLAYER_COLORS[e.player], 12 + 6 * e.tier);
+        this.addTrauma(amp ? 0.28 + 0.1 * e.tier : 0.12 + 0.06 * e.tier);
+        if (amp && shakeScale() > 0) this.zoomVel -= (3 + 1.5 * e.tier) * shakeScale(); // a small zoom punch
       } else if (e.type === 'stormMark' || e.type === 'stormStrike') {
         if (this.storm.onEvent(e) && e.type === 'stormStrike') {
           // Lightning strikes: a white flash, sparks where it lands, a jolt on everyone it caught.
