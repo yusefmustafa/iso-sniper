@@ -164,6 +164,7 @@ export interface Settings {
   hotLook: 'surge' | 'energy' | 'color' | 'fire' | 'off';
   /** Dev (look only): how the Amped Up! / In the Static! / Storm Surging! tag over a hot player's head levels up. */
   streakTagAnim: 'reel' | 'arrows' | 'rocket' | 'rank' | 'off';
+  hotLevelUp: 'aggressive' | 'normal';
   tripwireSnap: 'snap' | 'stay';
   /** Game rule (dev test 2026-12-06): which way a Ricochet shot leaves a wall (Config.ricochetRule). */
   ricochetRule: 'mirror' | 'screen' | 'right' | 'straight' | 'snap45' | 'bend';
@@ -207,7 +208,7 @@ const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
 const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
-  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'off', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel',
+  rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'off', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel', hotLevelUp: 'aggressive',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
 function load(): Settings {
@@ -687,6 +688,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'streakTagAnim', label: 'Streak tag level-up', dev: true,
     hint: 'Look only. How the tag over a hot player\'s head (Amped Up! / In the Static! / Storm Surging!) shows a level up. Reel (default): the words roll upward like a slot reel to the new tier, an arrow shoots up beside them. Rising arrows: chevrons keep floating up out of the tag, more per tier. Rocket: the tag launches up off the head, stretches, flashes and settles, three chevrons fire upward. Rank chevrons: 1/2/3 stacked chevrons beside the words like a rank badge, the new one slides in. Off: no animation.',
     options: [{ value: 'reel', label: 'Reel' }, { value: 'arrows', label: 'Rising arrows' }, { value: 'rocket', label: 'Rocket' }, { value: 'rank', label: 'Rank chevrons' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'hotLevelUp', label: 'Hot level-up punch', dev: true,
+    hint: 'Look only (yusef 2026-12-15 "make hot animations more aggressive"). Aggressive (default): the tag slams down huge and shakes, its glitch tears twice as wide, three bigger arrows rocket up, the crackle round it bursts longer and wider, and in the world a bigger shockwave, a burst of 22 bolts, more sparks and a harder camera punch. Normal: the look before.',
+    options: [{ value: 'aggressive', label: 'Aggressive' }, { value: 'normal', label: 'Normal (old)' }],
   },
   {
     key: 'powerupLook', label: 'Power-up look', dev: true,
