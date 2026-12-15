@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { moverAt } from '../../sim/arena';
 import type { Box, MoverDef } from '../../sim/types';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { VENICE, VENICE_BRIDGES, VENICE_PIERS, VENICE_WATER } from '../../sim/maps';
+import { VENICE, VENICE_BRIDGES, VENICE_FERRY, VENICE_PIERS, VENICE_WATER } from '../../sim/maps';
 import { canvasTex, css, glowSprite, Kit, rng, speckle } from './kit';
 import { shade } from './props';
 import type { ThemeFn } from './theme';
@@ -612,10 +612,10 @@ export const venice: ThemeFn = (ctx) => {
         // sweeping up into the steel ferro at one end and the curl at the other, a flat deck between. No gondoliers (yusef 2026-12-05: they looked like barriers). You board it from the fixed docks at each landing.
         const L = m.len, beam = m.wid, top = -0.04, BLACK = 0x141418, GOLD = 0xc8a040, STEEL = 0xdcdcdc, len = L + 1.3;
         k.part(hullGeo(len, beam, 0.55, 1), BLACK, 0, WATER_Y - 0.12, 0, { mat: 'glossy' });
-        k.part(hullGeo(len - 0.3, beam - 0.2, 0.06, 1), 0x1c1c22, 0, top - 0.06, 0, { mat: 'glossy' }); // the gunwale band
+        k.part(hullGeo(len - 0.3, beam - 0.2, 0.06, 1), 0x1c1c22, 0, top - 0.16, 0, { mat: 'glossy' }); // the gunwale band, under the boards
         // The boards passengers stand on.
         const planks = 8;
-        for (let i = 0; i < planks; i++) k.box(0, top - 0.08, -beam / 2 + 0.25 + (i + 0.5) * ((beam - 0.5) / planks), L, 0.08, (beam - 0.5) / planks - 0.03, shade(0x26262c, 0.94 + (i % 2) * 0.08), { mat: 'satin' });
+        for (let i = 0; i < planks; i++) k.box(0, top - 0.08, -beam / 2 + 0.25 + (i + 0.5) * ((beam - 0.5) / planks), L, 0.08, (beam - 0.5) / planks - 0.03, shade(0x5a3a22, 0.94 + (i % 2) * 0.08), { mat: 'satin' });
         // The ends rise in a long sweep (beyond the boards: you can't walk there).
         for (const e of [-1, 1]) for (let i = 0; i < 9; i++) {
           const u = i / 8, x = e * (L / 2 + u * 0.65), y = top - 0.1 + u * u * 0.7, w = (beam - 0.4) * (1 - u * 0.85);
@@ -627,9 +627,26 @@ export const venice: ThemeFn = (ctx) => {
         k.sphere(fx + 0.05, top + 1.8, 0, 0.16, STEEL, { seg: 8, sy: 1.3, mat: 'metal' });
         for (let i = 0; i < 6; i++) k.box(fx + 0.12, top + 0.95 + i * 0.12, 0, 0.26, 0.05, 0.06, STEEL, { mat: 'metal', shadow: false });
         k.part(new THREE.TorusGeometry(0.16, 0.05, 6, 10, Math.PI * 1.4), BLACK, -fx, top + 1.2, 0, { mat: 'glossy' });
-        // A thin gold line along each side; nothing raised on the deck (2026-12-05: rails and
-        // benches read as walls you could hide behind, and you couldn't).
-        for (const sz of [-1, 1]) k.box(0, top - 0.02, sz * (beam / 2 - 0.05), L, 0.03, 0.1, GOLD, { mat: 'metal', shadow: false });
+        // The gunwales (yusef 2026-12-15: "misleading that you can enter on the right and left side of
+        // the boat... make those actual entryways"): a low black gunwale with a gold cap runs down each
+        // side, broken in the middle by an opening as wide as the docks, the only place you step on or
+        // off (the water holds you everywhere else). Knee high, so it reads as the boat's edge, not
+        // cover (2026-12-05: rails and benches read as walls you could hide behind).
+        const gap = VENICE_FERRY.pier / 2 + 0.1, runL = L / 2 - gap, rimH = 0.2, rimW = 0.16;
+        for (const sz of [-1, 1]) {
+          const zr = sz * (beam / 2 - rimW / 2);
+          for (const ex of [-1, 1]) {
+            const xc = ex * (gap + runL / 2);
+            k.box(xc, top - 0.08, zr, runL, rimH + 0.08, rimW, BLACK, { mat: 'glossy' });
+            k.box(xc, top + rimH, zr, runL, 0.03, rimW + 0.04, GOLD, { mat: 'metal', shadow: false });
+            // A gilt end post either side of the opening.
+            k.box(ex * (gap + 0.06), top - 0.08, zr, 0.14, rimH + 0.2, rimW + 0.06, BLACK, { mat: 'glossy' });
+            k.sphere(ex * (gap + 0.06), top + rimH + 0.17, zr, 0.07, GOLD, { seg: 8, mat: 'metal', shadow: false });
+          }
+          // The opening: a teak boarding step with the docks' yellow edge.
+          k.box(0, top - 0.06, sz * (beam / 2 - 0.3), 2 * gap, 0.04, 0.6, 0x8a5e36, { mat: 'satin', shadow: false });
+          k.box(0, top - 0.015, sz * (beam / 2 - 0.04), 2 * gap, 0.012, 0.08, 0xf4c020, { shadow: false });
+        }
         k.flush();
         const wakes = [-1, 1].map((e) => {
           const w = new THREE.Mesh(new THREE.PlaneGeometry(4, beam + 0.4), new THREE.MeshBasicMaterial({ map: foam, transparent: true, depthWrite: false, opacity: 0 }));
