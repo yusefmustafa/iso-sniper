@@ -1,7 +1,7 @@
 import { config } from '../config';
 import { BossHud } from './bossHud';
 import { bossFight } from '../sim/beast';
-import { settings, SCORE_LOOKS } from '../settings';
+import { settings } from '../settings';
 import type { LobbySlot } from '../net/lobby';
 import { MAPS } from '../sim/arena';
 import { HP_CHOICES, MAP_IDS, MAX_PLAYERS, MINUTES_MAX, MINUTES_MIN, MINUTES_STEP, minutesText, POWERUP_KINDS, powerupsOn, seriesWins, WINS_CHOICES, type SeriesState, type GameState, type MatchRules, type PlayerState, type PowerupKind } from '../sim/types';
@@ -266,7 +266,6 @@ export class Hud {
   private codeOpen = false; // the front screen's "Join with code" box is open
   private rulesOpen = false; // the host opened Customize in the room
   private scoreKey = '';
-  private fitKey = '';
   private heldEl: HTMLElement; // your power-ups, bottom center
   private heldCards = new Map<PowerupKind, { el: HTMLElement; key: string }>();
   private lastHeld: (Record<PowerupKind, number> | null)[] = []; // per player, to spot a pickup
@@ -1371,65 +1370,58 @@ export class Hud {
     if (wait !== this.waitKey) { this.waitKey = wait; this.waitNote.textContent = wait; }
     this.waitNote.style.opacity = wait ? '1' : '0';
 
-    // The scoreboard (yusef 2026-12-14, "upgrade the scoreboard UI"): one piece in the Tiles menu's look, the
-    // clock in a black, red-edged slanted tile in the middle and the players (or teams) split either side of it, so the clock
-    // sits dead centre for any count. F2 'Scoreboard look' picks the style (settings.scoreLook); fitScore() then
-    // trims names until it fits the screen, so nothing ever runs off an edge or under the Menu button.
+    const dots = (n: number, c: number) => Array.from({ length: config.roundsToWin }, (_, i) =>
+      `<span class="dot" style="--c:${hex(c)}" data-on="${i < n}"></span>`).join('');
     const n = state.players.length;
+    const name = (i: number) => `<span class="name">${escapeHtml(labels[i] ?? '')}</span>`;
     const bz = state.blitz;
-    const dots = (k: number, c: number) => `<span class="sb-dots">${Array.from({ length: config.roundsToWin }, (_, i) =>
-      `<span class="dot" style="--c:${hex(c)}" data-on="${i < k}"></span>`).join('')}</span>`;
-    // Pool Brawl: a ball per ball still to sink (the 8 once they're all down).
+    // Blitz counts kills under a match clock; HP mode fills a dot per round won.
+    // Pool Brawl adds a ball per ball still to sink (the 8 once they're all down).
     const balls = (i: number) => {
       const pl = state.pool;
       if (!pl) return '';
       const left = pl.owned[i] - pl.sunk[i];
       return `<span class="pool-left" title="Balls left">${left > 0 ? Array.from({ length: left }, () => '<i></i>').join('') : '<i class="eight">8</i>'}</span>`;
     };
-    // Blitz series: games won so far, a diamond per game it takes (filled = won) (yusef 2026-12-06).
+    // Blitz series: games won so far, a pip per game it takes (filled = won), beside the kills (yusef 2026-12-06).
     const sr = state.series && state.series.game >= 0 ? state.series : undefined;
     const need = seriesWins(state.rules);
     const winPips = (won: number) => (sr ? `<span class="series-wins" title="Games won">${Array.from({ length: need }, (_, k) => `<i${k < won ? ' class="on"' : ''}></i>`).join('')}</span>` : '');
-    const cell = (c: string, label: string, kills: string, extra: string, cls: string) =>
-      `<div class="sb-c${cls}" style="--c:${c}"><span class="sb-in"><b class="k">${kills}</b><span class="nm">${escapeHtml(label)}</span></span>${extra ? `<span class="sb-x">${extra}</span>` : ''}</div>`;
-    let cells: string[];
-    if (teamsOn(state.rules)) {
-      // Teams: each team's name, its kills, a pip per member (filled while they're up, yours outlined white).
-      cells = sides(state).map((t) => {
-        const members = state.players.filter((p) => sideOf(state, p.id) === t);
-        const lead = members[0]?.id ?? 0;
-        const alive = `<span class="sb-alive">${members.map((p) => `<i class="${p.hp > 0 ? 'up' : ''}${p.id === me ? ' me' : ''}"></i>`).join('')}</span>`;
-        const mine = members.some((p) => p.id === me);
-        return bz
-          ? cell(teamHex(t), TEAM_NAMES[t], String(sideTotal(state, t, state.score)), `${winPips(sr?.wins[lead] ?? 0)}${alive}`, mine ? ' me' : '')
-          : cell(teamHex(t), TEAM_NAMES[t], '', `${dots(state.score[lead] ?? 0, PALETTE[TEAM_COLOR[t]].hex)}${alive}`, ` hp${mine ? ' me' : ''}`);
-      });
+    const tally = (i: number) => (bz ? `<span class="kills">${state.score[i]}</span>${balls(i)}${winPips(sr?.wins[i] ?? 0)}` : dots(state.score[i], PLAYER_COLORS[i]));
+    const middle = bz
+      ? `<div class="round clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}">${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}<small>${bz.overtime ? 'BREAK THE TIE' : bossFight(state) ? 'CLOCK PAUSED' : state.pool ? 'MOST POINTS' : state.series ? (state.phase === 'vote' ? 'MAP VOTE' : `GAME ${state.series.game + 1} · FIRST TO ${seriesWins(state.rules)}`) : 'MOST KILLS'}</small></div>`
+      : '';
+    let html: string;
+    if (n === 2) {
+      // A duel: one player each side of the round, facing each other.
+      const side = (i: number, right: boolean) => `<div class="side" style="--c:${hex(PLAYER_COLORS[i])}">${right
+        ? `${tally(i)} ${name(i)}` : `${name(i)} ${tally(i)}`}</div>`;
+      html = `${side(0, false)}${bz ? middle : `<div class="round">ROUND ${state.round}</div>`}${side(1, true)}`;
     } else {
-      cells = state.players.map((p) => {
-        const i = p.id;
-        const cls = `${i === me ? ' me' : ''}${p.hp > 0 || n === 2 ? '' : ' out'}`;
-        return bz
-          ? cell(hex(PLAYER_COLORS[i]), labels[i] ?? '', String(state.score[i]), `${balls(i)}${winPips(sr?.wins[i] ?? 0)}`, cls)
-          : cell(hex(PLAYER_COLORS[i]), labels[i] ?? '', '', dots(state.score[i], PLAYER_COLORS[i]), `${cls} hp`);
-      });
+      // Free-for-all: the round first, then every player the same way, so nobody looks paired up.
+      html = `${bz ? middle : `<div class="round">ROUND ${state.round}<small>FIRST TO ${config.roundsToWin}</small></div>`}${state.players.map((p) =>
+        `<div class="side${p.hp > 0 ? '' : ' out'}" style="--c:${hex(PLAYER_COLORS[p.id])}">${name(p.id)} ${tally(p.id)}</div>`).join('')}`;
     }
-    const clockSub = bz ? (bz.overtime ? 'SUDDEN DEATH' : bossFight(state) ? 'PAUSED' : state.pool ? 'MOST POINTS' : sr ? `GAME ${sr.game + 1}` : '') : `FIRST TO ${config.roundsToWin}`;
-    const clock = bz
-      ? `<div class="sb-clock${bz.overtime ? ' overtime' : bz.clock <= 10 * config.tickRate ? ' low' : ''}"><span class="sb-in"><b>${bz.overtime ? 'OVERTIME' : clockText(bz.clock)}</b>${clockSub ? `<small>${clockSub}</small>` : ''}</span></div>`
-      : `<div class="sb-clock"><span class="sb-in"><b>ROUND ${state.round}</b><small>${clockSub}</small></span></div>`;
-    const half = Math.ceil(cells.length / 2);
-    let html = `<div class="sb-side l">${cells.slice(0, half).join('')}</div>${clock}<div class="sb-side r">${cells.slice(half).join('')}</div>`;
+    if (teamsOn(state.rules)) {
+      // Teams: the clock (or round), then each team: its name, its score, and who's on it (struck through while down).
+      const teamSide = (t: number) => {
+        const members = state.players.filter((p) => sideOf(state, p.id) === t);
+        const score = bz ? `<span class="kills">${sideTotal(state, t, state.score)}</span>${winPips(sr?.wins[members[0]?.id ?? 0] ?? 0)}` : dots(state.score[members[0]?.id ?? 0] ?? 0, PALETTE[TEAM_COLOR[t]].hex);
+        const who = members.map((p) => `<i class="${p.hp > 0 ? '' : 'down'}${p.id === me ? ' me' : ''}">${escapeHtml(labels[p.id] ?? '')}</i>`).join('');
+        return `<div class="side team" style="--c:${teamHex(t)}"><span class="name">${escapeHtml(TEAM_NAMES[t].toUpperCase())}</span> ${score}<span class="members">${who}</span></div>`;
+      };
+      const all = sides(state);
+      html = all.length === 2
+        ? `${teamSide(all[0])}${bz ? middle : `<div class="round">ROUND ${state.round}</div>`}${teamSide(all[1])}`
+        : `${bz ? middle : `<div class="round">ROUND ${state.round}<small>FIRST TO ${config.roundsToWin}</small></div>`}${all.map(teamSide).join('')}`;
+    }
     if (state.eight) html = eightBar(state, labels, me);
-    const look = state.eight ? '' : settings.scoreLook;
-    if (this.scoreKey !== html + look) { this.scoreKey = html + look; this.score.innerHTML = html; this.fitKey = ''; }
+    if (this.scoreKey !== html) { this.scoreKey = html; this.score.innerHTML = html; }
     this.score.classList.toggle('eight', !!state.eight);
     this.updateEightPower(state, me);
     this.score.style.display = state.sandbox ? 'none' : 'flex'; // the practice sandbox has no rounds
-    this.score.classList.toggle('sb', !state.eight);
-    for (const l of SCORE_LOOKS) this.score.classList.toggle(`sb-${l}`, look === l);
+    this.score.classList.toggle('many', n > 2 && !state.eight && !(teamsOn(state.rules) && sides(state).length === 2));
     this.score.classList.toggle('teams', teamsOn(state.rules));
-    this.score.classList.toggle('duel', cells.length === 2);
-    this.fitScore(!state.sandbox);
 
     this.tags.forEach((el, i) => { if (i >= n) el.style.display = 'none'; });
     state.players.forEach((p, i) => {
@@ -1483,30 +1475,6 @@ export class Hud {
     // steps once a tick and made the line judder and hard to read while sprinting (yusef 2026-12-14).
     { const mp = me !== null ? state.players[me] : undefined; const at = mp ? (this.drawnAt?.(mp.id) ?? mp) : null; this.kills.follow(at ? toScreen(at.x, 1.3, at.z) : null); }
     this.updateHeld(me !== null ? state.players[me] : undefined);
-  }
-
-  /**
-   * Keeps the scoreboard on screen and out of the way: steps names down (shorter, then gone) until the bar fits
-   * inside its max width, and pushes the kill feed and power-up cards below the bar when it reaches their corner.
-   * Only re-measures when the bar's content or the window size changed.
-   */
-  private fitScore(shown: boolean) {
-    const key = `${this.scoreKey.length}:${innerWidth}x${innerHeight}:${shown}`;
-    if (key === this.fitKey) return;
-    this.fitKey = key;
-    const sc = this.score, body = document.body;
-    if (!shown) { body.classList.remove('sb-crowd-l', 'sb-crowd-r'); return; }
-    const steps = ['fit1', 'fit2', 'fit3'];
-    sc.classList.remove(...steps);
-    for (const st of steps) {
-      if (sc.scrollWidth <= sc.clientWidth + 1) break;
-      sc.classList.add(st);
-    }
-    const r = sc.getBoundingClientRect();
-    const hs = parseFloat(getComputedStyle(body).getPropertyValue('--hs')) || 1;
-    body.style.setProperty('--sb-bottom', `${Math.round(r.bottom)}px`);
-    body.classList.toggle('sb-crowd-l', r.left < 340 * hs);
-    body.classList.toggle('sb-crowd-r', r.right > innerWidth - 300 * hs);
   }
 
   /**
