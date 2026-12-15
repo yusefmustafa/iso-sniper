@@ -293,6 +293,8 @@ export class HotAuraFx {
   }
 
   /** The current look's pick, for the character (its afterimages and glow only show with Surge). */
+  /** Aggressive tier-up burst (yusef 2026-12-15), F2 Hot level-up punch. */
+  static amp() { return settings.hotLevelUp !== 'normal'; }
   static surgeOn() { const v = settings.hotLook as string; return v !== 'off' && v !== 'fire' && v !== 'energy' && v !== 'color'; }
 
   private palette(look: Look, id: number): Palette {
@@ -355,7 +357,7 @@ export class HotAuraFx {
       const surge = look === 'surge';
       if (surge && p && pos && tier > 0) {
         // Surge: no aura around the body (it read as burning). Only a burst of light on a new tier.
-        if (f.flare > 0.9) { for (let k = 0; k < 40; k++) this.spawn(f, 'color', pos.x, pos.z, p.vx, p.vz, tier, true); f.flare = 0.89; }
+        if (f.flare > 0.9) { for (let k = 0, n = HotAuraFx.amp() ? 90 : 40; k < n; k++) this.spawn(f, 'color', pos.x, pos.z, p.vx, p.vz, tier, true); f.flare = 0.89; }
         f.carry = 0;
       } else if (p && pos && tier > 0) {
         const rate = ([0, 55, 85, 125][tier] ?? 125) * (look === 'fire' ? 0.85 : 1);
@@ -384,6 +386,7 @@ export class HotAuraFx {
       f.ring.visible = f.ringT < 1 && !!pos && on && !hidden[id];
       if (f.ring.visible && pos) {
         f.ring.position.set(pos.x, 0.04, pos.z);
+        f.ring.scale.setScalar(HotAuraFx.amp() ? 1.8 : 1);
         const rm = f.ring.material as THREE.ShaderMaterial;
         rm.uniforms.uT.value = f.ringT;
         (rm.uniforms.uColor.value as THREE.Color).copy(pal.mid);
@@ -394,7 +397,7 @@ export class HotAuraFx {
       f.buff.visible = surgeOn;
       if (surgeOn && pos) {
         f.buff.position.set(pos.x, 0.035, pos.z);
-        f.buff.scale.setScalar(1 + 0.35 * f.flare * f.flare);
+        f.buff.scale.setScalar(1 + (HotAuraFx.amp() ? 0.9 : 0.35) * f.flare * f.flare);
         const bm = f.buff.material as THREE.ShaderMaterial;
         bm.uniforms.uAmt.value = f.amt * (1 + f.flare);
         bm.uniforms.uTime.value = this.time + id * 1.3;
@@ -402,7 +405,7 @@ export class HotAuraFx {
         (bm.uniforms.uColor.value as THREE.Color).copy(pal.edge);
         // Keep this tier's number of bolts alive; a new tier sets off a big burst of them at once.
         f.boltClock -= dt;
-        if (f.flare > 0.85) { for (let k = 0; k < 10; k++) this.strikeBolt(f, tier, pos.x, pos.z, true); f.flare = 0.84; }
+        if (f.flare > 0.85) { for (let k = 0, n = HotAuraFx.amp() ? 22 : 10; k < n; k++) this.strikeBolt(f, tier, pos.x, pos.z, true); f.flare = 0.84; }
         const want = BOLTS_PER_TIER[tier] ?? 9;
         while (tier > 0 && f.bolts.count < want && f.boltClock <= 0) { this.strikeBolt(f, tier, pos.x, pos.z); f.boltClock = 0.015 + 0.03 * this.rnd(); }
       }

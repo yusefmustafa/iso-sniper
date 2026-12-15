@@ -215,9 +215,6 @@ const costumeButton = (skin: string) => {
 /** A Locker card's picture: the skin in your color (public/skins, made by tools/skin-thumbs.cjs). */
 const skinSrc = (id: string, color: number) => `skins/${id}-${PALETTE[color] ? color : 0}.webp`;
 
-/** A round badge with the first letter of the name (profile photos were removed, yusef 2026-12-13). */
-const avatar = (name: string, cls = '') => `<span class="avatar empty ${cls}">${escapeHtml([...name.trim()][0]?.toUpperCase() ?? '?')}</span>`;
-
 /**
  * Small pixel icons for the front screen's tiles and links (menu redesign "Tiles", yusef 2026-12-13), drawn square to
  * sit with Jersey 10. Each is a bitmap: '#' = a filled pixel.
@@ -230,6 +227,7 @@ const PX_ICONS: Record<string, string[]> = {
   edit: ['.....##', '....###', '...###.', '..###..', '.###...', '##.....', '###....'],
   stats: ['......##', '......##', '...##.##', '...##.##', '##.##.##', '##.##.##', '##.##.##', '##.##.##'],
   chev: ['##...', '.##..', '..##.', '...##', '..##.', '.##..', '##...'],
+  back: ['...##', '..##.', '.##..', '##...', '.##..', '..##.', '...##'],
   quit: ['#####...', '#.......', '#....#..', '#.######', '#....#..', '#.......', '#####...'],
 };
 const pxIcon = (name: string, cls = 'px') => {
@@ -274,6 +272,8 @@ export class Hud {
   private streaks: StreakHud[] = [];
   /** "KILLED <name>" at the top for the killer (F2 'Kill banner'). */
   readonly kills: KillBanner;
+  /** Where a player's body is drawn this frame (set by main from the renderer). */
+  drawnAt?: (i: number) => { x: number; z: number } | null;
   private markers: { el: HTMLElement; x: number; z: number; victim: number; kill: boolean; born: number }[] = []; // hit/kill confirms at the target
   private killPops: HTMLElement[] = []; // "+1" per name tag on a Blitz kill
   private lastKills: number[] = []; // per player, to spot a kill (render only: read off the state)
@@ -414,6 +414,7 @@ export class Hud {
       <p class="name-error"></p>`;
     // Settings is just a gear at the end of the link row.
     const footer = `<div class="foot"><button data-id="tutorial" class="linkish">Tutorial</button><button data-id="controls" class="linkish">Controls</button>${CAREER_STATS ? '<button data-id="stats" class="linkish">Stats</button>' : ''}${isDesktopApp() ? '<button data-id="quit" class="linkish">Quit</button>' : ''}<button data-id="settings" class="linkish gear" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg></button></div>`;
+    const chip = (id: string, icon: string, label: string) => `<button data-id="${id}" class="chip" title="${label}" aria-label="${label}">${icon}<span>${label}</span></button>`;
     let body = '';
     if (view.kind === 'menu') {
       // The "Tiles" front screen (yusef picked mockup B, 2026-12-13): your character big on one side with your name, photo
@@ -422,7 +423,6 @@ export class Hud {
       // yusef 2026-12-13: your name over the character's head (text + pencil, opens a small name dialog) and the Skin
       // picker under its feet (opens the Locker); no box around them. Tapping the character opens the Locker too.
       this.menuName = view.name;
-      const chip = (id: string, icon: string, label: string) => `<button data-id="${id}" class="chip" title="${label}" aria-label="${label}">${icon}<span>${label}</span></button>`;
       const tile = (id: string, cls: string, label: string, nav = '') => // just the title over the art (yusef 2026-12-13: no corner icons, no subtitles)
         `<button data-id="${id}" class="t ${cls}" ${nav}><span class="t-art" aria-hidden="true"></span><span class="t-lbl">${label}</span></button>`;
       // The tagline and the "alpha" tag share one line right under the wordmark, so logo, tagline and tag read as one
@@ -436,7 +436,7 @@ export class Hud {
           ${tile('bots', 't-bots', 'Play vs bots', `data-nav-left="[data-id=create]" data-nav-down="[data-id=practice]"`)}
           ${tile('practice', 't-range', 'Firing Range', `data-nav-left="[data-id=create]" data-nav-up="[data-id=bots]" data-nav-down="[data-id=joincode]"`)}
           <div class="t t-join code-entry"><label class="t-lbl" for="join-code"><span>Join with code</span></label>
-            <input id="join-code" class="code" data-nav-up="[data-id=create]" maxlength="${CODE_ENTRY_MAX}" autocomplete="off" inputmode="numeric" enterkeyhint="go" autocapitalize="off" spellcheck="false" placeholder="1234 5678" aria-label="Join code" /><button data-id="joincode" class="primary" data-nav-up="[data-id=practice]">Join</button></div>
+            <input id="join-code" class="code" data-nav-up="[data-id=create]" maxlength="${CODE_ENTRY_MAX}" autocomplete="off" inputmode="numeric" enterkeyhint="go" autocapitalize="off" spellcheck="false" placeholder="1234 5678" aria-label="Join code" /><button data-id="joincode" class="primary" data-nav-up="[data-id=practice]"><span>Join</span></button></div>
         </div>
         ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}
         <div class="links">${chip('tutorial', pxIcon('help'), 'Tutorial')}${chip('controls', pxIcon('pad'), 'Controls')}${CAREER_STATS ? chip('stats', pxIcon('stats'), 'Stats') : ''}${chip('settings', pxIcon('gear'), 'Settings')}${isDesktopApp() ? chip('quit', pxIcon('quit'), 'Quit') : ''}
@@ -448,28 +448,6 @@ export class Hud {
       body = `<p class="status"><span class="wait">${escapeHtml(view.status)}</span></p>${btn('cancel', 'Back')}`;
     } else {
       const filled = view.slots.filter(Boolean).length;
-      const slot = (i: number) => {
-        const s = view.slots[i];
-        if (!s) return '';
-        const you = i === view.local ? ' <em>(you)</em>' : '';
-        const level = s.bot ? ` <em>${s.bot}</em>` : '';
-        // No ready-up (yusef 2026-12-05): a seat only says when someone is still on the way in.
-        const role = i === 0 ? '<em class="role">host</em>' : s.bot ? '<em class="role">bot</em>' : '';
-        const state = !s.name ? '<span class="wait">joining…</span>' : !s.linked ? '<span class="wait">connecting…</span>' : '';
-        const remove = view.isHost && s.bot ? `<button class="x" data-id="removebot" data-slot="${i}" title="Remove bot" aria-label="Remove bot">✕</button>` : '';
-        // Teams on: a team column on every seat (yusef 2026-12-02). Scroll through Red, Blue and Green
-        // with the arrows (or a tap on the name). The host can move anyone, everyone else themselves.
-        const teams = view.rules.teams ?? 0;
-        const t = s.team ?? 0;
-        const movable = teams > 0 && (view.isHost || i === view.local);
-        const step = (by: number) => `${i}:${(t + by + teams) % teams}`;
-        const chip = teams ? (movable
-          ? `<span class="team-pick" style="--t:${teamHex(t)}"><button class="tp-arrow" data-id="team" data-slot="${step(-1)}" aria-label="Previous team">‹</button><button class="team-chip" data-id="team" data-slot="${step(1)}" title="Next team">${escapeHtml(TEAM_NAMES[t])}</button><button class="tp-arrow" data-id="team" data-slot="${step(1)}" aria-label="Next team">›</button></span>`
-          : `<span class="team-pick" style="--t:${teamHex(t)}"><span class="team-chip">${escapeHtml(TEAM_NAMES[t])}</span></span>`) : '';
-        const face = avatar(i === view.local ? s.name || view.name : s.bot ? 'Bot' : s.name || '?');
-        // A team row is tight: the bot's level makes way for the team chip.
-        return `<div class="slot${i === view.local ? ' mine' : ''}${teams ? ' teamed' : ''}" style="--c:${hex(PALETTE[s.color]?.hex ?? 0xffffff)}">${face}<b>${s.name ? escapeHtml(s.name) : '…'}</b>${you}${role}${teams ? '' : level}${chip}${state}${remove}</div>`;
-      };
       const me = view.local !== null ? view.slots[view.local] : null;
       let actions = '';
       if (!view.hostFound) {
@@ -479,36 +457,60 @@ export class Hud {
       } else if (view.isHost) {
         // No ready-up: the host starts whenever they like. Start only waits for anyone still joining or connecting.
         const coming = view.slots.filter((s, i) => s && i > 0 && !s.bot && (!s.name || !s.linked)).length;
-        actions = `<button data-id="start" class="primary start" ${view.canStart ? '' : 'disabled'}>Start match</button>`;
+        actions = `<button data-id="start" class="primary start" ${view.canStart ? '' : 'disabled'}><span>Start match</span></button>`;
+        const invited = filled < 2;
         const hint = filled < 2 ? 'Send the code or link to up to five friends.'
           : coming ? `Waiting for ${coming === 1 ? 'a player' : `${coming} players`} to connect…`
           // (Teams on with everyone on one team: Start stays off, so say why.)
           : !view.canStart && view.rules.teams ? 'Put someone on another team to start.' : '';
-        if (hint) actions += `<p class="hint">${hint}</p>`;
+        if (hint) actions += `<p class="hint${invited ? ' invite-hint' : ''}">${hint}</p>`;
       } else if (me) {
         actions = '<p class="hint">Waiting for the host to start…</p>';
       }
       const open = MAX_PLAYERS - filled;
-      // Inviting, in one block at the top: the code to read out, then the link itself with its Copy button in one row.
       // The link is a read-only box (scrolls sideways when long; a tap selects all of it so it can be copied by hand).
       const shown = view.link ? view.link.replace(/^https?:\/\//, '') : '';
       // The player count sits at the top: on the join code's row, or on its own when the room is full (no invite box).
-      const count = `<span class="player-count">${filled}/${MAX_PLAYERS} players</span>`;
-      const invite = view.code && open > 0 ? `<div class="invite-box"><div class="code-row"><p class="eyebrow">Join code</p>
-          <p class="join-code">${escapeHtml(formatCode(view.code))}</p>${count}</div>
-          ${view.link ? `<div class="link-row"><input class="link-url" readonly value="${escapeHtml(shown)}" aria-label="Invite link" spellcheck="false" />
-          ${btn('copy', view.copied ? 'Copied ✓' : this.shareLabel, true)}</div>` : ''}</div>` : `<p class="count-row">${count}</p>`;
-      // Under the seats: just the host's Add a bot button while there's room (no row around it).
-      const openRow = open > 0 && view.isHost && view.hostFound ? '<div class="addbot-row"><button class="addbot" data-id="addbot">+ Add a bot</button></div>' : '';
-      // The lineup: everyone's character, with their name under it. Yours is your name on the color button
-      // (yusef 2026-12-13: not "You"; the dropdown already says which one is you).
+      const count = `<span class="player-count">${filled}/${MAX_PLAYERS}<span class="pc-w"> players</span></span>`;
+      // The room in the Tiles menu's look, v2 (yusef 2026-12-14: three boxes "terrible", players in the bottom left
+      // "what the hell"): one screen, no cards. Everyone's character stands big across the middle with a plate under
+      // their feet (name, host/bot, team, remove), the invite is one slanted strip along the top, and the bottom row
+      // is two tiles like the menu's: the rules (Customize opens them over the stage) and a big red Start match.
       const seated = view.slots.flatMap((s, i) => (s ? [{ s, i }] : []));
-      const cols = seated.map(({ s, i }) => `<div class="col" style="--c:${view.rules.teams ? teamHex(s.team ?? 0) : hex(PALETTE[s.color]?.hex ?? 0xffffff)}">
-          ${i === view.local ? colorButton(s.color, s.name ? escapeHtml(s.name) : '…') : `<b>${s.name ? escapeHtml(s.name) : '…'}</b>`}</div>`).join('');
-      const lineup = seated.length ? `<div class="lineup"><div class="stage"></div><div class="cols${seated.length >= 5 ? ' crowded' : ''}">${cols}</div></div>` : '';
-      body = `${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}${invite}${lineup}
-        ${seatOrder(view).map((i) => slot(i)).join('')}${openRow}${this.rulesCard(view)}${actions}
-        <div class="foot"><button data-id="cancel" class="linkish">Leave</button></div>`;
+      const teamsOn = view.rules.teams ?? 0;
+      const plate = ({ s, i }: { s: NonNullable<typeof view.slots[number]>; i: number }) => {
+        const name = s.name ? escapeHtml(s.name) : '…';
+        const role = i === 0 ? 'Host' : s.bot ? `Bot<span class="lvl"> · ${escapeHtml(s.bot)}</span>` : '';
+        const state = !s.name ? 'joining…' : !s.linked ? 'connecting…' : '';
+        const t = s.team ?? 0;
+        const movable = teamsOn > 0 && (view.isHost || i === view.local);
+        const team = teamsOn ? (movable
+          ? `<button class="team-chip" data-id="team" data-slot="${i}:${(t + 1) % teamsOn}" style="--t:${teamHex(t)}" title="Switch team">${escapeHtml(TEAM_NAMES[t])} ›</button>`
+          : `<span class="team-chip" style="--t:${teamHex(t)}">${escapeHtml(TEAM_NAMES[t])}</span>`) : '';
+        const remove = view.isHost && s.bot ? `<button class="x" data-id="removebot" data-slot="${i}" title="Remove bot" aria-label="Remove ${name}">✕</button>` : '';
+        const c = teamsOn ? teamHex(t) : hex(PALETTE[s.color]?.hex ?? 0xffffff);
+        return `<div class="col${i === view.local ? ' mine' : ''}" style="--c:${c}">
+          <div class="pl-name">${i === view.local ? colorButton(s.color, name) : `<b>${name}</b>`}${remove}</div>
+          ${role || state ? `<p class="pl-tag">${state ? `<span class="wait">${state}</span>` : role}</p>` : ''}${team}</div>`;
+      };
+      // An open slot beside the players, like Smash's character select (yusef 2026-12-14: never one player filling the
+      // whole stage; alone you see yourself and an empty slot to add a bot in). It stays until the room is full.
+      const addSlot = open > 0 && view.isHost && view.hostFound
+        ? `<div class="col add"><button class="addbot" data-id="addbot"><span class="plus" aria-hidden="true">+</span><span class="al">Add a bot</span></button></div>` : '';
+      const n = Math.max(1, seated.length);
+      const lineup = `<div class="lineup${teamsOn ? ' teamed' : ''}" style="--n:${n};--a:${addSlot ? 1 : 0}"><div class="stage"></div>
+          <div class="cols${seated.length + (addSlot ? 1 : 0) >= 5 ? ' crowded' : ''}">${seated.map(plate).join('')}${addSlot}</div></div>`;
+      const strip = view.code && open > 0
+        ? `<div class="r-invite"><span class="code-wrap"><span class="eyebrow">Join code</span><b class="join-code">${escapeHtml(formatCode(view.code))}</b></span>
+            ${view.link ? `<input class="link-url" readonly value="${escapeHtml(shown)}" aria-label="Invite link" spellcheck="false" />
+            <button data-id="copy" class="primary"><span>${view.copied ? 'Copied ✓' : this.shareLabel}</span></button>` : ''}${count}</div>`
+        : `<div class="r-invite full">${count}</div>`;
+      body = `<div class="r-top"><button data-id="cancel" class="chip back" title="Leave the room" aria-label="Leave the room">${pxIcon('back')}<span>Leave</span></button>
+          ${strip}
+          <div class="links">${chip('controls', pxIcon('pad'), 'Controls')}${chip('settings', pxIcon('gear'), 'Settings')}</div></div>
+        ${view.message ? `<p class="hint warn">${escapeHtml(view.message)}</p>` : ''}
+        <div class="r-stage">${lineup}</div>
+        <div class="r-bottom">${this.rulesCard(view)}<div class="r-go">${actions}</div></div>`;
     }
     const typedCode = this.join.querySelector<HTMLInputElement>('input.code')?.value; // keep a half-typed code across re-renders
     // Keep the logo node across re-renders, so its one-time intro isn't restarted or cut off.
@@ -516,7 +518,10 @@ export class Hud {
     const intro = !logo && !logoIntroPlayed;
     this.join.classList.toggle('front', view.kind === 'menu' || view.kind === 'invite');
     this.join.classList.toggle('tiles', view.kind === 'menu');
-    this.lobbyWrap.classList.toggle('tiles-menu', view.kind === 'menu');
+    this.join.classList.toggle('room-tiles', view.kind === 'room');
+    // The room shares the menu's full-screen frame: Controls as a sheet, the volume control top right.
+    this.lobbyWrap.classList.toggle('tiles-menu', view.kind === 'menu' || view.kind === 'room');
+    this.lobbyWrap.classList.toggle('tiles-room', view.kind === 'room');
     this.join.innerHTML = `<h1>${logo ? '' : logoHtml(intro)}</h1>${body}`;
     if (logo) this.join.querySelector('h1')!.replaceWith(logo);
     if (intro) startLogoIntro(this.join.querySelector<HTMLElement>('h1 .sf-logo-wrap'), this.lobbyWrap);
@@ -600,7 +605,7 @@ export class Hud {
         err.textContent = showError && e && input.value.trim() ? e : '';
       };
       // The Tiles front screen shows the name as big plain text: the box is as wide as the name, the pencil right after it.
-      const fit = () => { if (input.closest('.tiles-menu')) input.style.width = `${Math.max(5, [...input.value].length + 1)}ch`; };
+      const fit = () => { if (input.closest('.join.tiles')) input.style.width = `${Math.max(5, [...input.value].length + 1)}ch`; };
       fit();
       input.addEventListener('input', () => { fit(); check(true); view.on('name', input.value); });
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !action.disabled) action.click(); });
@@ -651,7 +656,7 @@ export class Hud {
     }
     return `<div class="rules${editing ? ' open' : ''}">
       <div class="rules-head"><div><p class="eyebrow">Rules</p><p class="rules-title">${escapeHtml(title)}${ffa ? '<span class="ffa">Free-for-all</span>' : teams ? '<span class="ffa teams">Teams</span>' : ''}</p></div>
-        ${view.isHost ? `<button data-id="customize" class="${editing ? 'primary' : ''}">${editing ? 'Done' : 'Customize'}</button>` : ''}</div>
+        ${view.isHost ? `<button data-id="customize" class="${editing ? 'primary' : ''}"><span>${editing ? 'Done' : 'Customize'}</span></button>` : ''}</div>
       ${editing || !facts.length ? '' : `<dl class="rules-facts">${facts.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join('')}</dl>`}
       ${editor}<p class="rules-detail">${escapeHtml(detail)}</p></div>`;
   }
@@ -1465,7 +1470,9 @@ export class Hud {
     this.updateKillPops(state, n);
     this.updateMarkers(toScreen); // after the streak tags, so a kill that levels you up puts the +1 above the new tag
     this.updateYou(state, toScreen, me);
-    { const mp = me !== null ? state.players[me] : undefined; this.kills.follow(mp ? toScreen(mp.x, 1.3, mp.z) : null); } // F2 'Kill banner spot' Beside you
+    // F2 'Kill banner spot' Beside you: follows your body where it is DRAWN (interpolated), not the sim position, which
+    // steps once a tick and made the line judder and hard to read while sprinting (yusef 2026-12-14).
+    { const mp = me !== null ? state.players[me] : undefined; const at = mp ? (this.drawnAt?.(mp.id) ?? mp) : null; this.kills.follow(at ? toScreen(at.x, 1.3, at.z) : null); }
     this.updateHeld(me !== null ? state.players[me] : undefined);
   }
 
@@ -1722,13 +1729,6 @@ function eightBar(state: GameState, labels: string[], me: number | null): string
     ? `<small class="${clock <= 10 ? 'low' : ''}">${clock}s${eight.visits > 1 ? ' · 2 SHOTS' : ''}${eight.breakShot ? ' · BREAK' : ''}</small>` : '<small>&nbsp;</small>';
   void n;
   return `${side(0)}<div class="eight-mid" style="--c:${hex(PLAYER_COLORS[shooter])}"><b>${mid}</b>${sub}</div>${side(1)}`;
-}
-
-/** The room's seats in the order the list shows them: by team in a team match, else by seat. */
-function seatOrder(view: Extract<LobbyView, { kind: 'room' }>): number[] {
-  const seats = view.slots.map((_, i) => i);
-  if (!view.rules.teams) return seats;
-  return seats.sort((a, b) => (view.slots[a]?.team ?? 9) - (view.slots[b]?.team ?? 9) || a - b);
 }
 
 /** Is this slot the first one on its team? (HP: every teammate holds the team's round count, so count it once.) */

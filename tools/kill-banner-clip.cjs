@@ -12,7 +12,7 @@ const FPS = 60, FRAME = 1000 / FPS;
 const OUT = process.argv[2] || path.join(__dirname, '..', 'raw-clips', 'kill-banner.mp4');
 const TMP = path.join(__dirname, '..', 'raw-clips', 'kill-banner');
 const SPOT = process.env.SPOT || 'side';
-const LABEL = Object.fromEntries(Object.entries({ reticle: 'Reticle', slab: 'Slab', stamp: 'Stamp (default)', tape: 'Tape', bracket: 'Bracket', callout: 'Callout', mark: 'Reticle + name' }).map(([k, v]) => [k, SPOT === 'side' ? `Beside you - ${v}` : v]));
+const LABEL = Object.fromEntries(Object.entries({ reticle: 'Reticle', slab: 'Slab', stamp: 'Stamp', tape: 'Tape', bracket: 'Bracket', callout: 'Callout', mark: 'Reticle + name', strike: 'Strike', slash: 'Slash', cross: 'Cross', split: 'Split', scope: 'Scope', impact: 'Impact', drop: 'Drop', stampplus: 'KILLED NAME +1', stampname: '+1 NAME', plus: '+1 (default)' }).map(([k, v]) => [k, SPOT === 'side' ? `Beside you - ${v}` : v]));
 
 async function record(b, take) {
   const kept = path.join(TMP, take);
@@ -22,7 +22,7 @@ async function record(b, take) {
     Element.prototype.requestPointerLock = function () { return Promise.resolve(); };
     localStorage.setItem('snipefight:tutorial', 'done'); localStorage.setItem('snipefight:name', 'Tester');
     localStorage.setItem('snipefight:settings:v16', JSON.stringify(s));
-  }, { killBannerLook: take, killBannerSpot: process.env.SPOT || 'side', hipV: 2 });
+  }, { killFeedLook: take, killBannerSpot: process.env.SPOT || 'side', hipV: 2 });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   await page.clock.install(); await page.clock.pauseAt(Date.now() + 1000);
@@ -52,7 +52,7 @@ async function record(b, take) {
   // Walk off right then down after the kill, so Beside you shows it following.
   await page.keyboard.down('d');
   // Two more kills close behind (as in a 4-player game), straight to the banner, to show the swap.
-  for (const [nm, c] of [['Mara', '#3d8bff'], ['Dex', '#2fbf71']]) { await W(500, true); await page.evaluate(([nm, c]) => window.__snipe.hud.kills.killed(nm === 'Mara' ? 7 : 8, nm, c), [nm, c]); }
+  for (const [nm, c] of [['Mara', '#3d8bff'], ['Dex', '#2fbf71']]) { await W(500, true); await page.evaluate(([nm, c]) => window.__snipe.hud.kills.killed(nm === 'Mara' ? 7 : 8, nm, c, '#e8202a'), [nm, c]); }
   await W(1000, true); await page.keyboard.up('d'); await page.keyboard.down('s'); await W(1300, true); await page.keyboard.up('s'); await W(1800, true);
   const k1 = await page.evaluate(() => window.__snipe.state.stats.kills[0]);
   await ctx.close();
@@ -61,8 +61,8 @@ async function record(b, take) {
 }
 
 (async () => {
-  const takes = (process.env.TAKES || 'mark,stamp,callout,slab,reticle').split(',');
-  const slowTake = process.env.SLOW ?? 'stamp';
+  const takes = (process.env.TAKES || 'plus').split(',');
+  const slowTake = process.env.SLOW ?? 'plus';
   const b = await chromium.launch();
   const recs = [];
   for (const t of takes) recs.push(await record(b, t));

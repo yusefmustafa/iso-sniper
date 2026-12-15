@@ -57,7 +57,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .streak-hud[data-tier='2'] span { text-shadow: 1px 0 0 #001233, -1px 0 0 #001233, 0 1px 0 #001233, 0 -1px 0 #001233, 0 1px 3px rgba(0,0,0,0.95), 0 0 6px var(--c), 0 0 12px rgba(31,116,255,0.6); }
 /* White hot: pure white letters in a white glow with a faint warm edge so it still reads on bright floors. */
 .streak-hud[data-tier='3'] span { text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 6px #fff, 0 0 14px #fff, 0 0 24px rgba(255,236,200,0.8); }
-.streak-hud canvas { position: absolute; left: -16px; top: -16px; }
+.streak-hud canvas { position: absolute; left: -24px; top: -24px; }
 .touchscreen .streak-hud span { font-size: 15px; }
 .touchscreen .streak-hud[data-tier='3'] span { font-size: 17px; }
 /* Readability (yusef 2026-12-06 "hot streak is still hard to see", picked by tier in streakHud.ts): C heavy black outline for AMPED UP! / STORM SURGING!, D white letters with a blue edge for IN THE STATIC!. */
@@ -113,6 +113,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
   34% { opacity: 1; transform: translateX(var(--t3)); } 36% { opacity: 1; transform: translateX(calc(var(--t1) * -1.2)); } 38% { opacity: 1; transform: translateX(var(--t2)); } 40% { opacity: 0; transform: none; }
   58% { opacity: 1; transform: translateX(calc(var(--t2) * -1)); } 60% { opacity: 1; transform: translateX(var(--t3)); } 63% { opacity: 0; transform: none; }
   80% { opacity: 1; transform: translateX(var(--t1)); } 82% { opacity: 1; transform: translateX(calc(var(--t3) * -0.6)); } 84% { opacity: 0; transform: none; } }
+/* Aggressive level up (yusef 2026-12-15 "make hot animations more aggressive", F2 Hot level-up punch): the tag slams down from huge and
+   tilted with a bright flash, then the whole tag shakes hard for half a second; arrows are bigger and fly higher. */
+.streak-hud[data-amp='1'][data-static='hard'] .st-win.slam { animation: st-slam-amp 0.5s cubic-bezier(0.2, 1.5, 0.35, 1) both; }
+@keyframes st-slam-amp { 0% { transform: scale(3.2) rotate(-6deg); filter: brightness(4.5); opacity: 0.2; } 22% { transform: scale(0.82) rotate(2deg); filter: brightness(2.4); opacity: 1; } 45% { transform: scale(1.14) rotate(-1deg); filter: brightness(1.5); } 70% { transform: scale(0.97); } 100% { transform: none; filter: none; } }
+.streak-hud.amp-shake > canvas, .streak-hud.amp-shake > .st-win { animation: st-amp-shake 0.6s steps(1, end) 0.12s both; }
+.streak-hud.amp-shake[data-static='hard'] > .st-win.slam { animation: st-slam-amp 0.5s cubic-bezier(0.2, 1.5, 0.35, 1) both, st-amp-shake 0.6s steps(1, end) 0.5s both; }
+@keyframes st-amp-shake { 0% { translate: 5px -2px; } 8% { translate: -6px 2px; } 16% { translate: 4px 3px; } 24% { translate: -5px -3px; } 32% { translate: 6px 1px; } 40% { translate: -3px 2px; } 50% { translate: 3px -2px; } 60% { translate: -2px 1px; } 72% { translate: 2px 0; } 85% { translate: -1px 0; } 100% { translate: 0 0; } }
+.streak-hud[data-amp='1'] .st-arrow-shot { width: calc(14px * 1.45 * var(--hs, 1)); height: calc(19px * 1.45 * var(--hs, 1)); animation: st-shoot-amp 0.6s cubic-bezier(0.1, 0.8, 0.3, 1) both; }
+@keyframes st-shoot-amp { 0% { transform: translateY(20px) scaleY(2.2); opacity: 0; filter: brightness(3); } 12% { opacity: 1; } 55% { opacity: 1; } 100% { transform: translateY(-62px) scaleY(1); opacity: 0; } }
 /* Rising arrows: chevrons keep floating up out of the tag. */
 .streak-hud .st-chev-rise { bottom: 70%; width: calc(14px * var(--hs, 1)); height: calc(9px * var(--hs, 1)); margin-left: -7px; animation: st-rise 0.9s ease-out both; }
 @keyframes st-rise { 0% { transform: translateY(6px); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-30px); opacity: 0; } }
@@ -2549,7 +2558,7 @@ body.touchscreen .kb-stamp { --size: 20px; }
 }
 /* Kill banner Beside you (F2 'Kill banner spot', yusef 2026-12-13 evening: "to the right of the player and follow them"):
    render/killBanner.ts follow() moves the wrap to your chest each frame; the line hangs off it, flipped left near the right edge. */
-.kb-wrap.kb-side { left: 0; right: auto; top: 0; display: block; }
+.kb-wrap.kb-side { left: 0; right: auto; top: 0; display: block; will-change: transform; }
 .kb-side .kb { position: absolute; left: 0; top: 0; translate: 0 -50%; --size: calc(22px * var(--hs)); }
 .kb-side.kb-flip .kb { translate: -100% -50%; }
 .kb-side .kb-stamp { --size: calc(22px * var(--hs)); } /* yusef 2026-12-13: "make the text slightly smaller" (was 26) */
@@ -2589,3 +2598,420 @@ body.touchscreen .kb-side .kb-stamp { --size: 15px; }
 .kb-side .kb-reticle.kb-out .kb-ret { animation-name: kb-spin-out; }
 @keyframes kb-stamp-near { 0% { transform: scale(1.35); } 70% { transform: scale(0.96); } 100% { transform: none; } }
 @keyframes kb-spin-near { from { transform: rotate(-200deg) scale(1.25); } to { transform: none; } }
+
+/* Name-only kill looks (render/killBanner.ts NAME_LOOKS; yusef 2026-12-13 late: "KILLED is maybe too harsh... the players name with a
+   brutal / quick / fast kill feedback animation"). The name is up on the kill frame; the hit lands in ~0.07 s; it rises and fades out. */
+.kb-nm { --size: calc(30px * var(--hs)); }
+body.touchscreen .kb-nm { --size: 20px; }
+.kb-side .kb-nm { --size: calc(24px * var(--hs)); }
+body.touchscreen .kb-side .kb-nm { --size: 17px; }
+.kb-nm .kb-text { overflow: visible; position: relative; padding: 0.1em 0.12em 0.04em;
+  text-shadow: 2px 0 0 #000, -2px 0 0 #000, 0 2px 0 #000, 0 -2px 0 #000, 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 3px 6px rgba(0,0,0,0.8); }
+.kb-nm.kb-out { animation: kb-rise-out 0.36s cubic-bezier(0.4, 0, 0.8, 0.6) both; }
+.kb-cut > i { position: absolute; display: block; pointer-events: none; }
+@keyframes kb-knock { 0% { transform: none; } 30% { transform: translate(0.1em, 0.04em); } 60% { transform: translate(-0.04em, -0.02em); } 100% { transform: none; } }
+@keyframes kb-scale-in-x { from { transform: var(--rot, none) scaleX(0); } to { transform: var(--rot, none) scaleX(1); } }
+
+/* Strike: a red bar slams through the name left to right, the name jolts. */
+.kb-strike .kb-names { animation: kb-knock 0.14s ease-out 0.05s; }
+.kb-strike .kb-bar { left: -0.15em; right: -0.15em; top: 50%; height: 0.15em; margin-top: -0.04em; background: var(--red); box-shadow: 0 0 0 2px #000;
+  transform-origin: 0 50%; animation: kb-scale-in-x 0.07s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+
+/* Slash (default): a tapered red blade cuts corner to corner through the name and knocks it back. The blade is an SVG stretched
+   over the name box, wiped on along its length. */
+.kb-slash .kb-names, .kb-cross .kb-names { animation: kb-knock 0.16s ease-out 0.05s; }
+.kb-cut .kb-blade { position: absolute; left: -0.2em; right: -0.2em; top: -0.05em; bottom: -0.05em; width: calc(100% + 0.4em); height: calc(100% + 0.1em);
+  overflow: visible; pointer-events: none; fill: var(--red); filter: drop-shadow(0 0 1.5px #000) drop-shadow(0 0 1px #000);
+  animation: kb-wipe-on 0.07s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+@keyframes kb-wipe-on { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -5% -20% 0); } }
+@keyframes kb-wipe-on-l { from { clip-path: inset(-20% 0 -20% 100%); } to { clip-path: inset(-20% 0 -20% -5%); } }
+/* Cross: two blades cross the name out in an X, one after the other. */
+.kb-cross .kb-blade.b2 { animation-name: kb-wipe-on-l; animation-delay: 0.06s; }
+
+/* Split: a blade cuts the name and the two halves slide apart along the cut. */
+.kb-split .kb-half { display: block; }
+.kb-split .kb-top { clip-path: polygon(-10% -20%, 110% -20%, 110% 40%, -10% 62%); animation: kb-top-off 0.14s cubic-bezier(0.2, 0.8, 0.3, 1) 0.06s both; }
+.kb-split .kb-bot { position: absolute; left: 0.12em; top: 0.1em; clip-path: polygon(-10% 62%, 110% 40%, 110% 120%, -10% 120%); animation: kb-bot-off 0.14s cubic-bezier(0.2, 0.8, 0.3, 1) 0.06s both; }
+.kb-split .kb-blade { animation: kb-wipe-on 0.06s cubic-bezier(0.2, 0.9, 0.3, 1) both, kb-blade-gone 0.2s steps(1, end) 0.26s both; }
+@keyframes kb-top-off { to { transform: translate(-0.16em, -0.13em) rotate(-2deg); } }
+@keyframes kb-bot-off { to { transform: translate(0.18em, 0.1em) rotate(1.5deg); } }
+@keyframes kb-blade-gone { to { visibility: hidden; } }
+
+/* Scope: the red sight snaps onto the middle of the name, ticks close, the name turns red. */
+.kb-scopemark { position: absolute; left: 50%; top: 52%; width: 1.5em; height: 1.5em; translate: -50% -50%; pointer-events: none; }
+.kb-scopemark .kb-ret { width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--red); stroke-width: 2.6; stroke-linecap: square;
+  filter: drop-shadow(0 0 1.5px #000); animation: kb-scope-in 0.09s cubic-bezier(0.3, 0, 0.5, 1) both; }
+.kb-scopemark .kb-ticks { transform-origin: 0 0; animation: kb-ticks 0.08s cubic-bezier(0.5, 0, 0.9, 0.5) 0.06s both; }
+.kb-scopemark .kb-dot { fill: var(--red); stroke: none; }
+.kb-scopemark .kb-ring { stroke-dasharray: none; }
+.kb.kb-scope .kb-name, .kb.kb-scope .kb-plus { animation: kb-go-red 0.01s linear 0.08s both; }
+.kb.kb-scope .kb-names { animation: kb-knock 0.14s ease-out 0.08s; }
+@keyframes kb-scope-in { from { transform: scale(2.4) rotate(-60deg); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@keyframes kb-go-red { to { color: var(--red-hi); } }
+
+/* Impact: a bullet hole with cracks punches into the name, the name shakes. */
+.kb-hole { position: absolute; left: 34%; top: 50%; width: 1.75em; height: 1.75em; translate: -50% -50%; overflow: visible; pointer-events: none;
+  filter: drop-shadow(0 0 1.5px #000); animation: kb-hole-in 0.08s cubic-bezier(0.2, 1.8, 0.4, 1) both; }
+.kb-hole .kb-star { fill: var(--red); }
+.kb-hole .kb-core { fill: #0a0a0b; }
+.kb-hole .kb-crack { fill: none; stroke: var(--red); stroke-width: 1.8; stroke-linecap: round; stroke-dasharray: 20; animation: kb-crack 0.1s ease-out 0.04s both; }
+.kb-impact .kb-names { animation: kb-shake 0.18s steps(6) 0.02s; }
+@keyframes kb-hole-in { from { transform: scale(0); } to { transform: none; } }
+@keyframes kb-crack { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
+@keyframes kb-shake { 0%, 100% { transform: none; } 17% { transform: translate(0.06em, -0.03em); } 33% { transform: translate(-0.06em, 0.03em); }
+  50% { transform: translate(0.04em, 0.02em); } 67% { transform: translate(-0.03em, -0.02em); } 83% { transform: translate(0.02em, 0); } }
+
+/* Drop: the name slams down from above onto a red line that bursts out under it. */
+.kb-drop .kb-names { animation: kb-slam 0.08s cubic-bezier(0.6, 0, 1, 0.6) both, kb-squash 0.12s ease-out 0.08s; transform-origin: 50% 100%; }
+.kb-drop .kb-ground { left: -0.1em; right: -0.1em; bottom: -0.02em; height: 0.12em; background: var(--red); box-shadow: 0 0 0 2px #000;
+  animation: kb-ground 0.12s cubic-bezier(0.2, 0.9, 0.3, 1) 0.07s both; }
+@keyframes kb-slam { from { transform: translateY(-0.9em) scale(1.15); } to { transform: none; } }
+@keyframes kb-squash { 0% { transform: scale(1.12, 0.84); } 100% { transform: none; } }
+@keyframes kb-ground { from { transform: scaleX(0); } to { transform: none; } }
+
+/* Stamp +1 (default; yusef 2026-12-13 11:45 PM: "the stamp one, small text and a +1 in red text. Same line"). */
+.kb-sp { --size: calc(26px * var(--hs)); }
+body.touchscreen .kb-sp { --size: 17px; }
+.kb-side .kb-sp { --size: calc(19px * var(--hs)); }
+body.touchscreen .kb-side .kb-sp { --size: 13px; }
+.kb-sp .kb-plus1 { color: var(--red-hi); }
+
+/* Plain +1 in your own colour (default; yusef 2026-12-14: "just do the +1 in the player's current color. No name, just +1"). */
+.kb-sp .kb-plusonly { color: var(--c); font-size: 1.25em; }
+
+/* ================================================================ Room screen ("Tiles", v3 spacing + alignment pass)
+   yusef 2026-12-14: "revamp the setup game screen to be similar to the main menu design"; then no stacked boxes, players
+   centre stage; slanted shape ONLY on buttons (standing rule); "every button should have breathing room" + alignment.
+   One spacing scale for the whole screen, set once below:
+     --edge  left/right content edge (every row starts and ends on it)     --g   gap between neighbours
+     --th    top row height (Leave, invite strip, chips, volume share it)  --bh  button height (44 px touch minimum)
+     --tp    padding inside a box                                          --bot bottom row height (rules tile + Start)
+   A slanted button's corners stick out by height x tan(10deg) / 2 = 0.088 x height, so buttons on an edge step in by that
+   much (--ov) and their visible corner lands on the edge. Big windows scale it all with --k instead of the menus' zoom. */
+body:has(.lobby-wrap.tiles-room[style*='flex']) {
+  --k: 1; --tiles-max: calc(1480px * var(--k)); --rm: calc(28px * var(--k)); --edge: max(calc(env(safe-area-inset-left) + var(--rm)), calc((100vw - var(--tiles-max)) / 2));
+  --edge-r: max(calc(env(safe-area-inset-right) + var(--rm)), calc((100vw - var(--tiles-max)) / 2));
+  --rt: calc(env(safe-area-inset-top) + 20px * var(--k)); --rb: calc(env(safe-area-inset-bottom) + 20px * var(--k));
+  --g: calc(16px * var(--k)); --th: calc(52px * var(--k)); --bh: calc(44px * var(--k)); --tp: calc(20px * var(--k)); --bot: calc(112px * var(--k));
+  --volw: calc(170px * var(--k)); --sk: -10deg; }
+@media (min-height: 1100px) and (min-width: 1700px) { body:has(.lobby-wrap.tiles-room[style*='flex']) { --k: 1.25; } }
+@media (min-height: 1500px) and (min-width: 2300px) { body:has(.lobby-wrap.tiles-room[style*='flex']) { --k: 1.6; } }
+
+.join.room-tiles { zoom: 1 !important; position: fixed; inset: 0; width: auto; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: none;
+  text-align: left; display: grid; min-height: 0; row-gap: var(--g); column-gap: 0; padding: var(--rt) var(--edge-r) var(--rb) var(--edge);
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: 'top' 'stage' 'bottom'; }
+.join.room-tiles::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(0,0,0,0.6), rgba(0,0,0,0.15) 25%, rgba(0,0,0,0.15) 60%, rgba(0,0,0,0.75)); }
+.join.room-tiles > h1 { display: none; }
+.join.room-tiles > .hint.warn { position: fixed; left: 50%; top: calc(var(--rt) + var(--th) + var(--g)); transform: translateX(-50%); margin: 0; z-index: 3;
+  padding: 8px var(--tp); background: rgba(0,0,0,0.88); border-radius: 2px; font-size: calc(18px * var(--k)); color: #fff; }
+.join.room-tiles .px { display: block; width: calc(var(--w) * var(--px, 2px)); height: calc(var(--h) * var(--px, 2px)); fill: currentColor; flex: none; }
+.join.room-tiles button { font-family: inherit; font-weight: 400; }
+/* Buttons slant; their labels stay upright. */
+.join.room-tiles :is(button.chip, .addbot, .rules-head button, .r-invite button, button.start, .x, button.team-chip, .pl-name .color-btn) { transform: skewX(var(--sk)); }
+.join.room-tiles :is(button.chip, .addbot, .rules-head button, .r-invite button, button.start, .x, button.team-chip, .pl-name .color-btn) > * { display: inline-block; transform: skewX(10deg); }
+
+/* ---- Top row: Leave | invite strip | Controls, Settings | (volume, fixed, same height and edge) */
+.join.room-tiles .r-top { grid-area: top; display: flex; align-items: center; gap: var(--g); min-width: 0; height: var(--th);
+  margin-right: calc(var(--volw) + var(--g)); }
+.join.room-tiles .r-top .links { display: flex; gap: var(--g); flex: none; }
+.join.room-tiles button.chip { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: auto; height: var(--th); min-height: 0; margin: 0;
+  padding: 0 calc(var(--tp) * 0.9); border: 0; border-radius: 2px; background: rgba(10,10,12,0.84); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14);
+  color: rgba(255,255,255,0.92); font-size: calc(20px * var(--k)); flex: none; }
+.join.room-tiles button.chip:hover { background: rgba(34,34,40,0.92); color: #fff; }
+.join.room-tiles button.chip .px { --px: calc(2px * var(--k)); }
+.join.room-tiles button.chip.back { margin-left: calc(var(--th) * 0.088); font-size: calc(22px * var(--k)); }
+.join.room-tiles button.chip.back .px { --px: calc(2.4px * var(--k)); color: var(--red); }
+/* The invite: a plain (square) strip, label over nothing, "Join code" beside the code, the link, Copy, the count. */
+.join.room-tiles .r-invite { flex: 1 1 auto; min-width: 0; max-width: calc(860px * var(--k)); height: var(--th); margin: 0 auto; display: flex; align-items: center;
+  gap: var(--g); padding: 0 calc(var(--tp) * 0.5) 0 var(--tp); border-radius: 2px; background: rgba(10,10,12,0.86); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14); }
+.join.room-tiles .r-invite.full { flex: 0 0 auto; padding: 0 var(--tp); }
+.join.room-tiles .r-invite .code-wrap { display: flex; align-items: baseline; gap: calc(var(--g) * 0.75); flex: none; }
+.join.room-tiles .r-invite .eyebrow { margin: 0; flex: none; font-size: calc(18px * var(--k)); line-height: 1; color: rgba(255,255,255,0.8); letter-spacing: 0; text-transform: none; font-weight: 400; }
+.join.room-tiles .r-invite .join-code { flex: none; margin: 0; font-family: inherit; font-size: calc(36px * var(--k)); line-height: 1; letter-spacing: 0.05em; color: #fff; font-weight: 400;
+  text-shadow: 0 3px 0 #000; }
+.join.room-tiles .r-invite input.link-url { flex: 1 1 0; min-width: calc(60px * var(--k)); width: auto; height: calc(var(--th) - 16px * var(--k)); margin: 0; padding: 0 10px; border: 0;
+  border-radius: 2px; background: #1c1c21; box-shadow: inset 0 -3px 0 rgba(255,255,255,0.3); color: #fff; font: inherit; font-size: calc(17px * var(--k)); }
+.join.room-tiles .r-invite input.link-url:focus { box-shadow: inset 0 -3px 0 var(--red); }
+.join.room-tiles .r-invite button { flex: none; width: auto; height: calc(var(--th) - 16px * var(--k)); margin: 0; padding: 0 calc(var(--tp) * 0.8); border: 0; border-radius: 2px;
+  font-size: calc(20px * var(--k)); }
+.join.room-tiles .player-count { flex: none; font-size: calc(19px * var(--k)); line-height: 1; color: rgba(255,255,255,0.85); white-space: nowrap; padding-right: calc(var(--tp) * 0.5); }
+/* Volume: the same height as the row, its right corner on the right edge, slanted like the other buttons. */
+body:has(.lobby-wrap.tiles-room[style*='flex']) .vol-widget { left: auto; bottom: auto; top: var(--rt); right: calc(var(--edge-r) + var(--th) * 0.088);
+  width: var(--volw); height: var(--th); box-sizing: border-box; justify-content: center; gap: 8px; padding: 0 12px; border: 0; border-radius: 2px;
+  transform: skewX(-10deg); background: rgba(10,10,12,0.84); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14); backdrop-filter: none; -webkit-backdrop-filter: none; }
+body:has(.lobby-wrap.tiles-room[style*='flex']) .vol-widget > * { transform: skewX(10deg); }
+body:has(.lobby-wrap.tiles-room[style*='flex']) .vol-widget input { width: calc(var(--volw) - 70px); }
+
+/* ---- Stage: everyone centred; columns no wider than --cw; characters as tall as fits (--sh); plates under the feet. */
+.join.room-tiles .r-stage { grid-area: stage; position: relative; min-height: 0; min-width: 0; container-type: size; }
+.join.room-tiles .lineup { --m: calc(var(--n) + var(--ae, var(--a))); --cw: min(calc(100cqw / var(--m)), calc(330px * var(--k)));
+  --ph: calc(var(--bh) + 30px * var(--k)); --sh: min(calc((100cqh - var(--ph)) / 0.89), calc(var(--cw) * 2.3), calc(720px * var(--k)));
+  position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: calc(var(--cw) * var(--m)); margin: 0; border-radius: 0; background: none; }
+.join.room-tiles .lineup.teamed { --ph: calc(var(--bh) + 74px * var(--k)); }
+.join.room-tiles .lineup .stage { width: calc(100% * var(--n) / var(--m)); height: var(--sh); border: 0; background: none; }
+/* The feet stand 11% above the canvas bottom: the plates start right there. */
+.join.room-tiles .lineup .cols { display: flex; align-items: flex-start; padding: 0; margin-top: calc(var(--sh) * -0.11); position: relative; z-index: 1; }
+.join.room-tiles .lineup .col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  gap: calc(8px * var(--k)); min-height: 0; padding: 0 calc(var(--g) * 0.5); }
+.join.room-tiles .lineup .col::before { display: none; }
+.join.room-tiles .pl-name { display: flex; align-items: center; gap: calc(8px * var(--k)); max-width: 100%; min-width: 0; }
+.join.room-tiles .pl-name b, .join.room-tiles .pl-name .color-btn { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: var(--bh);
+  margin: 0; padding: 0 calc(var(--tp) * 0.7); border: 0; border-radius: 2px; background: rgba(10,10,12,0.86); box-shadow: inset 0 -4px 0 var(--c);
+  color: #fff; font-size: calc(22px * var(--k)); line-height: 1; white-space: nowrap; overflow: hidden; }
+.join.room-tiles .pl-name b { display: block; color: var(--c); font-weight: 400; text-overflow: ellipsis; line-height: var(--bh); }
+.join.room-tiles .pl-name .color-btn { box-shadow: inset 0 -4px 0 var(--c), inset 0 0 0 2px rgba(255,255,255,0.4); margin: 0 calc(var(--bh) * 0.088); }
+.join.room-tiles .pl-name .color-btn span { color: var(--c); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.join.room-tiles .pl-name .color-btn:hover { background: rgba(34,34,40,0.92); }
+.join.room-tiles .pl-tag { margin: 0; font-size: calc(16px * var(--k)); line-height: 1; color: rgba(255,255,255,0.85); text-transform: uppercase; letter-spacing: 0.06em;
+  text-shadow: 0 2px 0 #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.join.room-tiles .pl-tag .wait { color: #fff; font-weight: 400; }
+.join.room-tiles .x { flex: none; width: var(--bh); height: var(--bh); margin: 0; padding: 0; border: 0; border-radius: 2px; background: rgba(10,10,12,0.86);
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,0.16); color: #fff; font-size: calc(18px * var(--k)); line-height: 1; }
+.join.room-tiles .x:hover { background: var(--red); }
+.join.room-tiles .team-chip { width: auto; height: calc(34px * var(--k)); margin: 0; padding: 0 calc(var(--tp) * 0.6); border: 0; border-radius: 2px; background: var(--t);
+  color: #fff; font-size: calc(18px * var(--k)); line-height: calc(34px * var(--k)); text-shadow: 0 2px 0 rgba(0,0,0,0.4); }
+.join.room-tiles span.team-chip { display: inline-block; }
+/* The open slot after the players: a dashed button as tall as half a character, its bottom on the name plates' bottom. */
+.join.room-tiles .col.add { --ah: calc(var(--sh) * 0.8); }
+.join.room-tiles .col.add .addbot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: min(calc(100% - var(--ah) * 0.176), calc(220px * var(--k)));
+  height: var(--ah); margin: calc(var(--bh) - var(--ah)) 0 0; padding: 0; border: 2px dashed rgba(255,255,255,0.5); border-radius: 2px; background: rgba(10,10,12,0.55);
+  color: #fff; font-size: calc(20px * var(--k)); }
+.join.room-tiles .col.add .addbot .plus { font-size: calc(72px * var(--k)); line-height: 0.8; }
+.join.room-tiles .col.add .addbot > span { display: block; }
+.join.room-tiles .addbot:hover { background: rgba(10,10,12,0.85); border-color: #fff; }
+/* Portrait phones get a full-width Add a bot row instead (see below). */
+
+/* ---- Bottom row: the rules box and Start match. The box is square (info); Start is a button (slanted). */
+.join.room-tiles .r-bottom { grid-area: bottom; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-rows: minmax(0, 1fr);
+  column-gap: var(--g); height: var(--bot); }
+.join.room-tiles .rules { display: flex; flex-direction: column; justify-content: center; gap: calc(10px * var(--k)); min-width: 0; margin: 0; padding: 0 var(--tp);
+  border: 0; border-radius: 2px; background: rgba(10,10,12,0.88); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14); }
+.join.room-tiles .rules .eyebrow { display: none; }
+.join.room-tiles .rules-head { gap: var(--g); }
+.join.room-tiles .rules-title { margin: 0; font-size: calc(36px * var(--k)); font-weight: 400; line-height: 0.9; color: #fff; text-shadow: 0 3px 0 #000; white-space: nowrap; }
+.join.room-tiles .rules-title .ffa { display: inline-block; vertical-align: calc(6px * var(--k)); margin-left: calc(var(--g) * 0.75); padding: 4px 10px; border-radius: 2px;
+  font-size: calc(16px * var(--k)); font-weight: 400; letter-spacing: 0.06em; text-shadow: none; }
+.join.room-tiles .rules-head button { height: var(--bh); margin: 0 calc(var(--bh) * 0.088) 0 0; padding: 0 calc(var(--tp) * 0.9); border: 0; border-radius: 2px;
+  font-size: calc(20px * var(--k)); background: rgba(255,255,255,0.1); box-shadow: inset 0 0 0 2px rgba(255,255,255,0.22); color: #fff; }
+.join.room-tiles .rules-head button:hover { background: rgba(255,255,255,0.2); }
+.join.room-tiles .rules-head button.primary { background: var(--red); box-shadow: none; }
+.join.room-tiles .rules-facts { display: flex; flex-wrap: nowrap; gap: 0; margin: 0; overflow: hidden; white-space: nowrap; }
+.join.room-tiles .rules-facts > div { display: flex; flex: none; padding: 0; background: none; border-radius: 0; min-width: 0; }
+.join.room-tiles .rules-facts > div + div::before { content: '·'; padding: 0 10px; color: rgba(255,255,255,0.6); font-size: calc(20px * var(--k)); }
+.join.room-tiles .rules-facts dt { display: none; }
+.join.room-tiles .rules-facts dd { margin: 0; font-size: calc(20px * var(--k)); line-height: 1; font-weight: 400; color: #fff; overflow: hidden; text-overflow: ellipsis; }
+.join.room-tiles .rules-detail { display: none; }
+/* Customize: the box grows upwards over the stage, same left edge and width, solid. */
+.join.room-tiles .rules.open { position: absolute; left: 0; bottom: 0; z-index: 5; width: calc((100% - var(--g)) / 2.25); min-width: min(100%, calc(460px * var(--k)));
+  max-height: calc(100vh - var(--rt) - var(--th) - var(--g) * 2 - var(--rb)); overflow-y: auto; justify-content: flex-start; gap: calc(12px * var(--k)); padding: var(--tp);
+  background: #0d0d10; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.18), 0 10px 30px rgba(0,0,0,0.6); }
+.join.room-tiles .rules.open .rules-detail { display: block; margin: 0; font-size: calc(17px * var(--k)); line-height: 1.2; color: rgba(255,255,255,0.85); }
+.join.room-tiles .rules .field { display: flex; align-items: center; justify-content: space-between; gap: var(--g); margin: 0; }
+.join.room-tiles .rules .field > span { font-size: calc(20px * var(--k)); font-weight: 400; letter-spacing: 0; text-transform: none; color: #fff; white-space: nowrap; }
+.join.room-tiles .rules .seg, .join.room-tiles .rules .stepper { flex: 0 1 auto; min-width: 0; border: 0; border-radius: 2px; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.16); }
+.join.room-tiles .rules .seg button, .join.room-tiles .rules .stepper button { height: var(--bh); min-width: calc(48px * var(--k)); padding: 0 12px; font-size: calc(21px * var(--k)); }
+.join.room-tiles .rules .stepper .value { min-width: calc(78px * var(--k)); }
+.join.room-tiles .r-bottom:has(.rules.open) .r-go .hint { visibility: hidden; }
+
+/* Start match: the big red button; off = dark. Stepped in by its overhang so its corners sit on the edge and the gap. */
+.join.room-tiles .r-go { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.join.room-tiles button.start { position: static; flex: 1 1 auto; width: auto; height: auto; margin: 0 calc(var(--bot) * 0.088); padding: 0; border: 0; border-radius: 2px;
+  background: var(--red); color: #fff; font-size: calc(60px * var(--k)); line-height: 1; text-shadow: 0 3px 0 rgba(0,0,0,0.35); outline: 3px solid #fff; outline-offset: 4px;
+  box-shadow: 0 6px 0 rgba(0,0,0,0.5); }
+.join.room-tiles button.start:hover { background: var(--red-hi); }
+.join.room-tiles button.start:active { transform: skewX(var(--sk)) scale(0.98); }
+.join.room-tiles button.start:disabled { opacity: 1; background: rgba(10,10,12,0.86); color: rgba(255,255,255,0.4); outline-color: transparent; text-shadow: none;
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14), 0 6px 0 rgba(0,0,0,0.5); cursor: default; }
+.join.room-tiles .r-go .hint, .join.room-tiles .r-go .status { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--g)); margin: 0; text-align: center;
+  font-size: calc(19px * var(--k)); line-height: 1.1; color: #fff; text-shadow: 0 2px 0 #000; }
+.join.room-tiles .r-go > .hint:only-child, .join.room-tiles .r-go > .status:only-child { position: static; flex: 1; display: flex; align-items: center; justify-content: center;
+  background: rgba(10,10,12,0.86); border-radius: 2px; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.14); font-size: calc(24px * var(--k)); }
+.join.room-tiles .r-go .hint.warn { color: var(--red-hi); }
+.join.room-tiles .r-go .invite-hint { display: none; } /* the invite strip already says it */
+.join.room-tiles .r-go input.name { height: var(--bh); margin: 0; border: 0; border-radius: 2px; background: #1c1c21; box-shadow: inset 0 -3px 0 rgba(255,255,255,0.35); font: inherit; font-size: 22px; }
+.join.room-tiles .r-go .name-label { display: none; }
+.join.room-tiles .r-go button[data-id='rename'] { height: 54px; margin: 0; border-radius: 2px; transform: skewX(var(--sk)); font-size: 28px; }
+
+body.pad-nav .join.room-tiles button:focus { outline: 3px solid #fff; outline-offset: 3px; }
+body.pad-nav .join.room-tiles button.start:not(:focus) { outline-color: transparent; }
+
+/* Crowded rooms (5-6): smaller plates. */
+.join.room-tiles .cols.crowded .pl-name :is(b, .color-btn) { font-size: calc(18px * var(--k)); padding: 0 8px; }
+.join.room-tiles .cols.crowded .pl-name .color-btn i { display: none; }
+.join.room-tiles .cols.crowded .pl-tag { font-size: calc(14px * var(--k)); }
+
+/* ---- Mid-size windows: icon-only chips, "Join code" over the code. */
+@media (orientation: landscape) and (min-height: 521px) and (max-width: 1180px) {
+  body:has(.lobby-wrap.tiles-room[style*='flex']) { --volw: var(--th); }
+  body:has(.lobby-wrap.tiles-room[style*='flex']) .vol-widget { padding: 0; }
+  body:has(.lobby-wrap.tiles-room[style*='flex']) .vol-widget input { display: none; }
+  .join.room-tiles .r-top .links button.chip span { display: none; }
+  .join.room-tiles .r-invite .code-wrap { flex-direction: column; align-items: flex-start; gap: 3px; }
+  .join.room-tiles .r-invite .eyebrow { font-size: 13px; }
+  .join.room-tiles .r-invite .join-code { font-size: 28px; }
+  .join.room-tiles .rules-title { font-size: 30px; }
+  .join.room-tiles button.start { font-size: 50px; }
+}
+@media (orientation: landscape) and (min-height: 521px) and (max-height: 760px) {
+  body:has(.lobby-wrap.tiles-room[style*='flex']) { --bot: 92px; --rt: calc(env(safe-area-inset-top) + 16px); --rb: calc(env(safe-area-inset-bottom) + 16px); }
+  .join.room-tiles button.start { font-size: 50px; }
+  .join.room-tiles .rules-title { font-size: 30px; }
+}
+
+/* ---- Phone on its side: 12 px edges, 8 px gaps, 44 px rows, label over the code, short count on narrow phones. */
+@media (max-height: 520px) and (orientation: landscape) {
+  body:has(.lobby-wrap.tiles-room[style*='flex']) { --rm: 12px; --rt: calc(env(safe-area-inset-top) + 8px); --rb: calc(env(safe-area-inset-bottom) + 8px);
+    --g: 8px; --th: 44px; --bh: 44px; --tp: 12px; --bot: 64px; --volw: 44px; }
+  body:has(.lobby-wrap.tiles-room[style*='flex']) .vol-widget { padding: 0; }
+  .join.room-tiles .r-top .links button.chip span { display: none; }
+  .join.room-tiles button.chip { font-size: 18px; padding: 0 12px; }
+  .join.room-tiles .r-invite { padding: 0 6px 0 var(--tp); gap: 10px; }
+  .join.room-tiles .r-invite .code-wrap { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .join.room-tiles .r-invite .eyebrow { font-size: 12px; }
+  .join.room-tiles .r-invite .join-code { font-size: 22px; }
+  .join.room-tiles .r-invite input.link-url { height: 32px; font-size: 14px; min-width: 64px; padding: 0 8px; }
+  .join.room-tiles .r-invite button { height: 32px; font-size: 17px; padding: 0 12px; }
+  .join.room-tiles .player-count { font-size: 15px; padding-right: 6px; }
+  .join.room-tiles .lineup { --cw: min(calc(100cqw / var(--m)), 200px); --ph: 62px; }
+  .join.room-tiles .lineup.teamed { --ph: 96px; }
+  .join.room-tiles .lineup .col { gap: 4px; }
+  .join.room-tiles .pl-name :is(b, .color-btn) { font-size: 17px; padding: 0 10px; }
+  .join.room-tiles .pl-tag { font-size: 12px; }
+  .join.room-tiles .pl-tag .lvl { display: none; }
+  .join.room-tiles .team-chip { height: 30px; font-size: 15px; line-height: 30px; padding: 0 10px; }
+  .join.room-tiles .col.add .addbot { font-size: 15px; gap: 2px; }
+  .join.room-tiles .col.add .addbot .plus { font-size: 40px; }
+  .join.room-tiles .rules { padding: 0 var(--tp); gap: 4px; }
+  .join.room-tiles .rules-title { font-size: 22px; }
+  .join.room-tiles .rules-title .ffa { font-size: 12px; padding: 2px 6px; margin-left: 8px; vertical-align: 3px; }
+  .join.room-tiles .rules-head button { font-size: 17px; padding: 0 12px; }
+  .join.room-tiles .rules-facts dd, .join.room-tiles .rules-facts > div + div::before { font-size: 14px; }
+  .join.room-tiles .rules-facts > div + div::before { padding: 0 6px; }
+  .join.room-tiles .rules.open { min-width: min(100%, 380px); }
+  .join.room-tiles .rules .field > span { font-size: 17px; }
+  .join.room-tiles .rules .seg button, .join.room-tiles .rules .stepper button { min-width: 44px; font-size: 18px; }
+  .join.room-tiles .rules.open .rules-detail { font-size: 14px; }
+  .join.room-tiles button.start { font-size: 34px; outline-offset: 3px; }
+  .join.room-tiles .r-go .hint, .join.room-tiles .r-go .status { font-size: 14px; }
+  .join.room-tiles .r-go > .hint:only-child, .join.room-tiles .r-go > .status:only-child { font-size: 17px; }
+  .join.room-tiles > .hint.warn { font-size: 15px; }
+  .join.room-tiles .cols.crowded .pl-name :is(b, .color-btn) { font-size: 15px; padding: 0 7px; }
+  .join.room-tiles .cols.crowded .pl-tag { font-size: 11px; }
+}
+@media (max-height: 520px) and (orientation: landscape) and (max-width: 760px) { .join.room-tiles .pc-w { display: none; } }
+
+/* ---- Portrait phone. Rows, all on the same 14 px edges with 10 px gaps:
+   Leave ... chips + volume | invite box (code + count, then link + Share) | stage | + Add a bot | rules box | Start. */
+@media (orientation: portrait) and (max-width: 820px) {
+  body:has(.lobby-wrap.tiles-room[style*='flex']) { --rm: 14px; --rt: calc(env(safe-area-inset-top) + 12px); --rb: calc(env(safe-area-inset-bottom) + 12px);
+    --g: 10px; --th: 44px; --bh: 44px; --tp: 14px; --volw: 44px; }
+  body:has(.lobby-wrap.tiles-room[style*='flex']) .vol-widget { padding: 0; }
+  .join.room-tiles .r-top { flex-wrap: wrap; height: auto; row-gap: var(--g); margin-right: 0; }
+  .join.room-tiles .r-top .links { margin-left: auto; margin-right: calc(var(--volw) + var(--g)); }
+  .join.room-tiles .r-top .links button.chip span { display: none; }
+  .join.room-tiles button.chip { font-size: 18px; padding: 0 14px; }
+  .join.room-tiles .r-invite { order: 3; flex: 1 1 100%; max-width: none; height: auto; flex-wrap: wrap; gap: var(--g); padding: var(--tp); }
+  .join.room-tiles .r-invite::after { content: ''; order: 3; flex-basis: 100%; height: 0; margin-top: calc(var(--g) * -1); }
+  .join.room-tiles .r-invite .code-wrap { order: 1; flex-direction: column; align-items: flex-start; gap: 4px; }
+  .join.room-tiles .r-invite .eyebrow { font-size: 14px; }
+  .join.room-tiles .r-invite .join-code { font-size: 30px; }
+  .join.room-tiles .player-count { order: 2; margin-left: auto; align-self: flex-end; font-size: 16px; padding: 0 0 4px; }
+  .join.room-tiles .r-invite input.link-url { order: 4; flex: 1 1 0; height: var(--bh); font-size: 15px; }
+  .join.room-tiles .r-invite button { order: 5; height: var(--bh); font-size: 18px; padding: 0 14px; margin-right: calc(var(--bh) * 0.088); }
+  .join.room-tiles .r-invite.full { justify-content: center; padding: 12px var(--tp); }
+  /* No dashed column in a narrow row: the Add a bot row under the stage takes its place. */
+  .join.room-tiles .lineup { --cw: min(calc(100cqw / var(--m)), 190px); --ph: 66px; --sh: min(calc((100cqh - var(--ph)) / 0.89), calc(var(--cw) * 2.4)); }
+  .join.room-tiles .lineup.teamed { --ph: 104px; }
+  .join.room-tiles .lineup:has(.cols.crowded) { --ph: 100px; }
+  .join.room-tiles .lineup.teamed:has(.cols.crowded) { --ph: 140px; }
+  .join.room-tiles .col.add .addbot { font-size: 15px; gap: 4px; }
+  .join.room-tiles .col.add .addbot .plus { font-size: 44px; }
+  .join.room-tiles .col.add .addbot .al { white-space: nowrap; }
+  .join.room-tiles .lineup:not([style*='--n:1;']) .col.add .addbot { font-size: 13px; }
+  .join.room-tiles .pl-name :is(b, .color-btn) { font-size: 18px; padding: 0 10px; }
+  .join.room-tiles .pl-tag { font-size: 13px; }
+  .join.room-tiles .team-chip { height: 32px; font-size: 15px; line-height: 32px; padding: 0 10px; }
+  .join.room-tiles .lineup .col { padding: 0 3px; gap: 6px; }
+  .join.room-tiles .cols.crowded .pl-name { flex-direction: column; gap: 6px; }
+  .join.room-tiles .cols.crowded .pl-name :is(b, .color-btn) { font-size: 14px; padding: 0 5px; max-width: 100%; }
+  .join.room-tiles .cols.crowded .pl-name .color-btn { margin: 0; }
+  .join.room-tiles .cols.crowded .pl-tag { font-size: 11px; letter-spacing: 0.04em; }
+  .join.room-tiles .cols.crowded .pl-tag .lvl { display: none; }
+  .join.room-tiles .cols.crowded .team-chip { padding: 0 6px; font-size: 13px; }
+  .join.room-tiles .r-bottom { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 60px; height: auto; row-gap: var(--g); }
+  .join.room-tiles .rules { padding: var(--tp); gap: 8px; }
+  .join.room-tiles .rules-title { font-size: 28px; }
+  .join.room-tiles .rules-title .ffa { font-size: 13px; }
+  .join.room-tiles .rules-head button { font-size: 18px; padding: 0 14px; }
+  .join.room-tiles .rules-facts dd, .join.room-tiles .rules-facts > div + div::before { font-size: 16px; }
+  .join.room-tiles .rules-facts > div + div::before { padding: 0 6px; }
+  .join.room-tiles .rules.open { left: 0; right: 0; width: auto; min-width: 0; }
+  .join.room-tiles .rules .field { flex-wrap: wrap; gap: 6px; }
+  .join.room-tiles .rules .field > span { font-size: 18px; flex: 1 1 100%; }
+  .join.room-tiles .rules .seg, .join.room-tiles .rules .stepper { flex: 1 1 100%; }
+  .join.room-tiles .rules .seg button { flex: 1 1 0; }
+  .join.room-tiles button.start { font-size: 38px; margin: 0 calc(60px * 0.088); }
+  .join.room-tiles .r-go .hint, .join.room-tiles .r-go .status { font-size: 15px; }
+  .join.room-tiles .r-go > .hint:only-child, .join.room-tiles .r-go > .status:only-child { font-size: 19px; }
+  .join.room-tiles > .hint.warn { top: auto; bottom: calc(var(--rb) + 160px); font-size: 15px; }
+}
+@media (orientation: portrait) and (max-width: 820px) and (max-height: 640px) {
+  .join.room-tiles .r-bottom { grid-template-rows: auto 56px; }
+  .join.room-tiles .rules-facts { display: none; }
+}
+
+/* ================================================================ SLANT RULE, site-wide (yusef 2026-12-14: "Slant is for
+   CTAs / buttons only. Stick to that UI design constraint.") Everything that can't be pressed is square: panels, strips,
+   dialogs, the scoreboard, banners. Buttons and the menu's big tiles (buttons) keep the 10 deg slant. */
+/* Menu: the Join with code strip is a field, not a button: square it inside the slanted tile group; its Join button slants. */
+.join.tiles .t-join { transform: skewX(8deg); }
+.join.tiles .t-join .t-lbl, .join.tiles .t-join input.code { transform: none; }
+.join.tiles .t-join button[data-id='joincode'] { transform: skewX(-10deg); }
+.join.tiles .t-join button[data-id='joincode'] > span { display: inline-block; transform: skewX(10deg); }
+/* Profile card and name dialog. */
+.join.tiles .me-card, .join.tiles .me-card > *, .name-dialog .sheet, .name-dialog .sheet > * { transform: none; }
+.name-dialog .sheet { border-radius: 2px; }
+/* Play vs bots setup: the panel is square (its chips and Start stay slanted). */
+.bot-setup .bs-panel::before { transform: none; border-radius: 2px; }
+@media (orientation: portrait) and (max-width: 560px) { .bot-setup .bs-panel::before { transform: none; } }
+.bot-setup .bs-panel { width: min(600px, calc(100% - 48px)); }
+/* In-match: the kill banner tape. */
+.kb-tape, .kb-tape .kb-text { transform: none; }
+.kb-tape .kb-text { animation-name: kb-slide-sq; }
+@keyframes kb-slide-sq { from { transform: translateX(-1.2em); } to { transform: none; } }
+
+/* ================================================================ One overlay style (UI pass 2026-12-14): Settings, Controls,
+   Locker, name dialog, map picker and the bots panel share it. Square (not buttons), solid near-black, a thin light edge,
+   24 px inside (16 on phones), a big Jersey 10 title (no small spaced capitals), a 44 px slanted close/Done button. */
+:is(.settings-panel, .lobby-wrap .controls, .color-panel, .name-dialog .sheet, .map-picker .sheet) {
+  border-radius: 2px !important; background: #0d0d10 !important; border: 0 !important; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.16), 0 12px 32px rgba(0,0,0,0.6) !important; }
+.bot-setup .bs-panel::before { outline: 0; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.16), 0 12px 32px rgba(0,0,0,0.6); }
+:is(.settings-head h2, .controls-head h2, .color-panel .locker-title, .name-dialog .title, .map-picker-head .title) {
+  font-size: 30px !important; font-weight: 400 !important; letter-spacing: 0 !important; text-transform: none !important; line-height: 1 !important; color: #fff !important; }
+.settings-head { padding: 20px 20px 12px 24px; }
+.settings-body { padding: 4px 24px 12px; }
+.settings-tabs { padding: 0 20px; gap: 6px; }
+.lobby-wrap .controls { padding: 24px !important; }
+.name-dialog .sheet { padding: 24px; gap: 16px; }
+.name-dialog input.name-field { height: 48px; border-radius: 2px; }
+.name-dialog .row { gap: 16px; }
+.name-dialog .row button { height: 44px; border-radius: 2px !important; transform: skewX(-10deg); }
+/* Close and Done: slanted 44 px buttons. */
+:is(.settings-x, .lobby-wrap.show-controls .controls .sheet-close, .bot-setup .bs-x) { width: 44px !important; height: 44px !important; border-radius: 2px !important; transform: skewX(-10deg);
+  background: rgba(255,255,255,0.08) !important; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.18) !important; border: 0 !important; }
+.color-panel .locker-done { height: 44px; padding: 0 20px; border-radius: 2px; transform: skewX(-10deg); font-size: 20px; font-weight: 400; }
+.color-panel .locker-head { padding: 16px 16px 12px 24px; }
+.color-panel .locker-body { padding: 16px 24px 24px; }
+/* Segmented choices and key caps: square corners like everything else. */
+.controls .tabs, .controls .tabs button, .controls kbd, .settings-tabs button, .settings-panel .row button, .settings-panel input[type=range] { border-radius: 2px !important; }
+@media (max-height: 520px), (max-width: 560px) {
+  .settings-head { padding: 12px 12px 8px 16px; } .settings-body { padding: 4px 16px 8px; } .settings-tabs { padding: 0 12px; }
+  .lobby-wrap .controls { padding: 16px !important; }
+  .name-dialog .sheet { padding: 16px; gap: 12px; }
+  .color-panel .locker-head { padding: 12px 12px 8px 16px; } .color-panel .locker-body { padding: 12px 16px 16px; }
+  :is(.settings-head h2, .controls-head h2, .color-panel .locker-title, .name-dialog .title, .map-picker-head .title) { font-size: 24px !important; }
+}
+/* Section labels in overlays: readable Jersey 10, not small grey spaced capitals. */
+.color-panel .eyebrow, .settings-panel .label { font-size: 18px !important; font-weight: 400 !important; letter-spacing: 0 !important; text-transform: none !important; color: #fff !important; }
+.color-panel .eyebrow { margin: 0 0 10px; }
