@@ -85,6 +85,7 @@ export interface PlayerState {
   rocketQueued: number; // Rocket Launcher: 1 while a press waits for the tube to be shouldered (then it fires)
   shovedBy: number; // who last blew this player back with a rocket (-1: nobody); a map death soon after is their kill
   shovedTicks: number; // ticks left that a map death still counts as shovedBy's kill
+  payoffCount: number; // rifle bullets fired toward the next payoff shot (Config.payoffEvery); back to 0 after it and on death
   bloom: number; // hip spread right now in degrees (hipBloom): jumps up with speed, recovers over time
   streak: number; // kills in a row since this player last died (sim/hot.ts: 'hot' tiers)
   stormTicks: number; // tier 3: ticks until the next lightning strike around them (0 = not started)
@@ -327,6 +328,8 @@ export type MoverSound = 'bagWarn' | 'bagThrow' | 'bagBurst' | 'heliFall' | 'hel
 export type SimEvent =
   | { type: 'shot'; player: number; fromX: number; fromZ: number; toX: number; toZ: number; charged: boolean; aimed: boolean; hit: number | null; hits: number[]; blocked: boolean;
       railshot?: boolean; // a Rail Gun: a huge lethal beam that went through cover
+      payoff?: boolean; // the payoff shot: every Config.payoffEvery-th rifle bullet (fat, true, heavy)
+      steady?: boolean; // an aimed shot after Aim was held steady for Config.steadyTime past the settle
       bounce?: { x: number; z: number }; // a ricochet: the first wall it bounced off
       bounces?: { x: number; z: number }[]; // ...and every bounce in order: from -> bounces... -> to
     }
@@ -359,6 +362,7 @@ export type SimEvent =
   | { type: 'kneel'; player: number }
   | { type: 'roundStart'; round: number }
   | { type: 'countdown'; secondsLeft: number }
+  | { type: 'bigKill'; player: number; by: number; dist: number; why: 'long' | 'clutch' | 'final' } // a kill shot worth a moment: from far (dist m), a late go-ahead, or the one that won the game/round (player = who died)
   | { type: 'eliminated'; player: number; by: number; left: number; cause?: string } // left = players still standing; cause = what on the map did it (by === player), for the kill feed
   | { type: 'roundWon'; player: number; score: number[] }
   | { type: 'matchWon'; player: number; timeUp?: boolean }

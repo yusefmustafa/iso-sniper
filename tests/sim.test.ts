@@ -375,6 +375,35 @@ describe('blitz', () => {
   }
   const shoot = (g: GameState) => run(g, 1, (g) => cmd({ ads: true, fire: true, aim: aimAt(g, 0, 1) }), () => cmd({ aim: Math.PI }));
 
+  it('every 4th rifle bullet is the payoff shot, and the count starts over on death', () => {
+    const g = blitz();
+    const away = (g: GameState) => aimAt(g, 0, 1) + Math.PI; // shooting at the wall behind
+    const flags: boolean[] = [];
+    for (let k = 0; k < 8; k++) {
+      const ev = run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
+      const shot = ev.find((e) => e.type === 'shot' && e.player === 0);
+      flags.push(!!(shot && shot.type === 'shot' && shot.payoff));
+      run(g, T(config.boltTime) + 2, (g) => cmd({ aim: away(g) }));
+    }
+    expect(flags).toEqual([false, false, false, true, false, false, false, true]);
+    run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
+    expect(g.players[0].payoffCount).toBe(1);
+    run(g, T(config.boltTime) + 2, (g) => cmd({ aim: aimAt(g, 1, 0) }), (g) => cmd({ ads: true, aim: aimAt(g, 1, 0) }));
+    run(g, 1, (g) => cmd({ aim: aimAt(g, 1, 0) }), (g) => cmd({ ads: true, fire: true, aim: aimAt(g, 1, 0) }));
+    expect(g.players[0].hp).toBe(0);
+    expect(g.players[0].payoffCount).toBe(0);
+  });
+
+  it('a kill from far away is a longshot: a bigKill event and a longer freeze', () => {
+    const g = blitz();
+    g.players[0].x = -10; g.players[0].z = 0; g.players[1].x = 10; g.players[1].z = 0;
+    run(g, 20, (g) => cmd({ ads: true, aim: aimAt(g, 0, 1) }));
+    const ev = shoot(g);
+    const big = ev.find((e) => e.type === 'bigKill');
+    expect(big && big.type === 'bigKill' && big.why).toBe('long');
+    expect(g.hitstop).toBeGreaterThanOrEqual(config.longshotHitstopFrames - 1);
+  });
+
   it('every shot kills, scores a kill, and the player respawns shielded at a map respawn point', () => {
     const g = blitz();
     expect(g.players.map((p) => p.hp)).toEqual([1, 1]);
@@ -384,7 +413,7 @@ describe('blitz', () => {
     expect(g.score).toEqual([1, 0]);
     expect(ev.some((e) => e.type === 'eliminated')).toBe(true);
     expect(g.phase).toBe('playing'); // no rounds: play goes on
-    const back = run(g, T(config.respawnTime) + config.killHitstopFrames + 2, () => cmd({ aim: 0 }));
+    const back = run(g, T(config.respawnTime) + Math.max(config.killHitstopFrames, config.longshotHitstopFrames) + 2, () => cmd({ aim: 0 }));
     expect(back.some((e) => e.type === 'respawn' && e.player === 1)).toBe(true);
     const p = g.players[1];
     expect(p.hp).toBe(1);

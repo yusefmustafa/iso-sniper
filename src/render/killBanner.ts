@@ -101,6 +101,24 @@ export class KillBanner {
   private topLimit = 30; // the bottom of the score bar (and boss bar), measured per kill
   private lastAt: { x: number; y: number } | null = null;
 
+  /**
+   * A word after the +1 on the line now showing ("LONGSHOT 24 M", "CLUTCH"; 2026-12-17), same line, same place. The line
+   * stays up a little longer for it.
+   */
+  tag(text: string) {
+    const row = this.row;
+    if (!row || row.leaving) return;
+    const host = row.el.querySelector('.kb-text') ?? row.el;
+    host.querySelector('.kb-tag')?.remove();
+    const t = document.createElement('span');
+    t.className = 'kb-tag';
+    t.textContent = text;
+    host.appendChild(t);
+    clearTimeout(row.timer);
+    row.timer = window.setTimeout(() => this.leave(row), HOLD_MS + 500);
+    this.follow(this.lastAt);
+  }
+
   /** Off the screen at once (a new match, back to the menu). */
   clear() {
     this.waiting = [];

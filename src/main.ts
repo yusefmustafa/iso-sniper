@@ -1381,6 +1381,17 @@ function audioView(): AudioView {
   };
 }
 
+/** Steady Aim (2026-12-17): a soft click the moment your own laser locks in steady. */
+let steadyWas = false;
+function steadyCue(s: GameState) {
+  const me = BOT ? -1 : mode === 'online' && session ? session.local : 0;
+  const p = me >= 0 ? s.players[me] : undefined;
+  const on = !!p && p.hp > 0 && p.ads && p.stance !== 'kneel' && settings.steadyAim !== 'off' && !s.eight && !s.pool
+    && p.adsTicks >= secToTicks(config.aimInTime + config.steadyTime, config);
+  if (on && !steadyWas) sfx.steadyClick();
+  steadyWas = on;
+}
+
 function handleEvents(events: SimEvent[]) {
   if (BOT && !WATCH) return; // the bot tab draws and plays nothing
   renderer.onEvents(events, state);
@@ -1397,6 +1408,11 @@ function handleEvents(events: SimEvent[]) {
     const killedBy = e.type === 'eliminated' ? e.by : e.type === 'hit' && state.sandbox && state.players[e.player]?.hp <= 0 ? e.by : -1;
     if (killedBy === mine && mine >= 0 && e.type !== 'roundStart' && 'player' in e && e.player !== mine && !allies(state, e.player, mine)) {
       hud.kills.killed(e.player, labels[e.player] ?? names[e.player] ?? '', `#${PLAYER_COLORS[e.player].toString(16).padStart(6, '0')}`, `#${PLAYER_COLORS[mine].toString(16).padStart(6, '0')}`);
+    }
+    // Kill cam callout beside the +1 (2026-12-17), for the killer only.
+    if (e.type === 'bigKill' && e.by === mine && mine >= 0 && settings.killCam !== 'off') {
+      if (e.why === 'long') hud.kills.tag(`LONGSHOT ${e.dist} M`);
+      else if (e.why === 'clutch') hud.kills.tag('CLUTCH');
     }
     if (e.type === 'roundStart' && state.eight) hud.flash('8-BALL', '', 2.2);
     else if (e.type === 'roundStart' && pool) hud.flash('POOL BRAWL', '', 2);
@@ -1907,6 +1923,7 @@ function frameBody(now: number) {
     renderer.fpsPlayer = mode === 'practice' && !BOT ? 0 : null; // FPS Railgun: practice only
     renderer.viewer = BOT ? null : mode === 'online' && session ? session.local : 0; // brush hides others from this player
     renderer.render(s, p, Math.min(1, acc / TICK), dt, state.hitstop > 0);
+    steadyCue(s);
     if (s.horde && !BOT) sfx.moans(s.horde.z, s.phase === 'playing' ? dt : 0, audioView()); // the Manor's zombies groan as they shamble
     const toScreen = (x: number, y: number, z: number) => renderer.worldToScreen(x, y, z);
     const me = mode === 'online' && session ? session.local : 0;
@@ -1991,7 +2008,7 @@ const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.hipHitbox}|${settings.hipRange}|${settings.hipFloor}|${settings.killHitstop}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.powerPads}|${settings.padMax}|${settings.padTimer}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.ricochetRule}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}|${settings.respawnShieldMin}|${settings.respawnMiddle}`;
+  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.hipHitbox}|${settings.hipRange}|${settings.hipFloor}|${settings.killHitstop}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.powerPads}|${settings.padMax}|${settings.padTimer}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.ricochetRule}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}|${settings.respawnShieldMin}|${settings.respawnMiddle}|${settings.payoffShot}|${settings.longshot}|${settings.killCam}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
@@ -2007,6 +2024,13 @@ function applyPowerupSettings() {
   config.adsSpeed = { '70': 3.3075, '55': 2.6, '50': 2.3625, '40': 1.89 }[settings.aimMoveSpeed] ?? 2.6; // Aim nerf 2026-12-05
   config.aimInTime = Number(settings.aimSettle) || 0;
   config.killHitstopFrames = Number(settings.killHitstop) || 8; // kill freeze frames (2026-12-05)
+  // Gunplay juice (yusef 2026-12-17): the payoff shot, longshots and clutch kills.
+  config.payoffEvery = settings.payoffShot === 'off' ? 0 : 4;
+  config.payoffTrue = settings.payoffShot === 'on' ? 1 : 0;
+  config.payoffHitPad = settings.payoffShot === 'on' ? 0.1 : 0;
+  config.payoffKnockback = settings.payoffShot === 'on' ? 3 : config.knockback;
+  config.longshotDist = settings.longshot === 'off' ? 0 : Number(settings.longshot) || 18;
+  config.clutchTime = settings.killCam === 'off' ? 0 : 3;
   config.sprintHipfire = settings.sprintHipfire === 'on' ? 1 : 0;
   config.powerups = settings.powerups === 'on' ? 1 : 0;
   // Power-ups ~30% rarer since 2026-12-02 (yusef); 'old' keeps the earlier rate to compare.

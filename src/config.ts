@@ -225,6 +225,16 @@ export const config = {
   roundEndTime: 2.2,
   finalShotSlowmo: 0.3, // time scale right after a round-winning shot
   finalShotSlowmoTime: 0.9,
+
+  // Gunplay juice (yusef 2026-12-17: "the gun play is a bit... tame", Jhin's 4th shot as the reference)
+  payoffEvery: 4, // every Nth rifle bullet is the payoff shot (0 = off); PlayerState.payoffCount counts toward it
+  payoffTrue: 1, // the payoff shot flies dead true: no hip spread (0 = it rolls the spread like any hip shot)
+  payoffHitPad: 0.1, // the payoff shot hits bodies this many meters wider (a fat bullet)
+  payoffKnockback: 3, // meters the payoff shot throws whoever it hits (a plain hit: knockback)
+  steadyTime: 0.9, // Aim held this long past the settle (aimInTime) = a steady shot (render and sound only)
+  longshotDist: 18, // a kill from at least this far is a LONGSHOT (0 = off): a longer freeze and the kill cam
+  longshotHitstopFrames: 16, // the world freezes this many ticks on a longshot (or clutch) kill
+  clutchTime: 3, // a kill in the last this many seconds of a Blitz clock that puts you alone in the lead is a clutch (0 = off)
 };
 
 export type Config = typeof config;
