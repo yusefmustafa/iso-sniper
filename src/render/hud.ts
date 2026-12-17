@@ -51,13 +51,19 @@ function centreIntroLogo(lobbyWrap: HTMLElement) {
   // its centre on the screen's centre, 80% of the screen wide (the Ronin's run-in and exit go past the edges).
   const holding = lobbyWrap.classList.contains('intro-hold');
   lobbyWrap.classList.remove('intro-hold');
-  const r = h1.getBoundingClientRect();
+  // Measure the logo itself, not the h1: the tiles menu left-aligns the logo inside a wider h1, so the h1's centre
+  // is not the logo's (that put the intro left of centre).
+  const logo = h1.querySelector<HTMLElement>('.sf-logo-wrap') ?? h1;
+  const hr = h1.getBoundingClientRect(), r = logo.getBoundingClientRect();
   if (holding) lobbyWrap.classList.add('intro-hold');
   if (!r.width) return;
   const k = Math.min(innerWidth * 0.8, 1800) / r.width;
   // Big screens zoom the menu card (style.css): a translate inside it is zoomed too, so divide it back out.
   const z = (h1 as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom || 1;
-  const dx = (innerWidth / 2 - (r.left + r.width / 2)) / z, dy = (innerHeight / 2 - (r.top + r.height / 2)) / z;
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  const dx = (innerWidth / 2 - cx) / z, dy = (innerHeight / 2 - cy) / z;
+  // Scale about the logo's centre so it stays where the translate puts it (kept for the glide back too).
+  h1.style.transformOrigin = `${((cx - hr.left) / z).toFixed(1)}px ${((cy - hr.top) / z).toFixed(1)}px`;
   h1.style.setProperty('--intro-tf', `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${k.toFixed(3)})`);
 }
 function startLogoIntro(wrap: HTMLElement | null, lobbyWrap: HTMLElement) {
