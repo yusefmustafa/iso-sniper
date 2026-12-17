@@ -796,6 +796,15 @@ export class Sfx {
     o.stop(t + dur + 0.05);
   }
 
+  /** Steady Aim locked in (yours only): a soft, tight click, no tone you could hum. */
+  steadyClick() {
+    if (!this.ctx || settings.steadyAim === 'off') return;
+    this.centred(() => {
+      this.burst({ dur: 0.018, gain: 0.22, freq: 4200, q: 3 });
+      this.burst({ dur: 0.022, gain: 0.16, freq: 2600, q: 3, delay: 0.05 });
+    });
+  }
+
   /** Centred and steady, for sounds about you (hit confirms, hurt, stings) layered on a placed one. */
   private centred(fn: () => void) {
     const placed = this.out, rate = this.rate;
@@ -815,13 +824,45 @@ export class Sfx {
             this.tone({ freq: 70, to: 25, dur: 0.7, gain: 0.9, type: 'sine', delay: 0.02 });
             this.burst({ dur: 0.9, gain: 0.45, freq: 500, q: 0.4, type: 'lowpass', delay: 0.02 });
           }
-          // Crack + body + echo tail
-          // (Less crack, more body than before: it was all transient and clipped.)
-          this.burst({ dur: 0.08, gain: 0.6, freq: 3200, q: 0.7, type: 'highpass' });
-          this.tone({ freq: e.charged ? 120 : 180, to: 40, dur: e.charged ? 0.35 : 0.22, gain: 0.85, type: 'triangle' });
-          this.burst({ dur: 0.12, gain: 0.35, freq: 700, q: 0.8, type: 'lowpass' });
-          this.burst({ dur: 0.6, gain: 0.12, freq: 900, q: 0.5, delay: 0.06 });
+          if (settings.shotFeel === 'old' && !e.payoff) {
+            // Crack + body + echo tail
+            // (Less crack, more body than before: it was all transient and clipped.)
+            this.burst({ dur: 0.08, gain: 0.6, freq: 3200, q: 0.7, type: 'highpass' });
+            this.tone({ freq: e.charged ? 120 : 180, to: 40, dur: e.charged ? 0.35 : 0.22, gain: 0.85, type: 'triangle' });
+            this.burst({ dur: 0.12, gain: 0.35, freq: 700, q: 0.8, type: 'lowpass' });
+            this.burst({ dur: 0.6, gain: 0.12, freq: 900, q: 0.5, delay: 0.06 });
+          } else {
+            // Heavy (2026-12-17, "the gun play is a bit... tame"): a sharp supersonic crack, a chesty body, a slapback
+            // off the walls and a long rolling tail that sinks. A steady shot cracks harder; the payoff shot (every
+            // 4th) adds a deep boom, a sub drop and a ringing metal tail.
+            const steady = !!e.steady && settings.steadyAim !== 'off';
+            const big = e.payoff ? 1.25 : steady ? 1.12 : 1;
+            this.burst({ dur: 0.025, gain: 0.75 * big, freq: 5200, q: 0.7, type: 'highpass' }); // the crack
+            this.burst({ dur: 0.07, gain: 0.5, freq: 2600, q: 0.8, type: 'highpass', delay: 0.004 });
+            this.tone({ freq: e.charged ? 120 : 160, to: 38, dur: e.charged ? 0.38 : 0.26, gain: 0.9 * big, type: 'triangle' }); // body
+            this.burst({ dur: 0.14, gain: 0.42 * big, freq: 620, q: 0.8, type: 'lowpass' });
+            this.burst({ dur: 0.04, gain: 0.22 * big, freq: 3000, q: 1.2, type: 'bandpass', delay: 0.11 }); // slapback
+            this.slide(e.payoff ? 1.5 : 1.0, 0.11 * big, 1400, 220, 0.07); // the tail rolling away
+            if (steady) this.tone({ freq: 2400, to: 1800, dur: 0.05, gain: 0.07, type: 'triangle' }); // a clean ring on the crack
+            if (e.payoff) {
+              this.tone({ freq: 90, to: 26, dur: 0.75, gain: 1, type: 'sine', delay: 0.01 }); // sub drop
+              this.burst({ dur: 0.5, gain: 0.5, freq: 380, q: 0.5, type: 'lowpass', delay: 0.02 }); // boom
+              this.tone({ freq: 1320, to: 1250, dur: 0.6, gain: 0.05, type: 'triangle', delay: 0.03 }); // metal ring
+              this.tone({ freq: 1975, to: 1900, dur: 0.45, gain: 0.03, type: 'sine', delay: 0.03 });
+            }
+          }
           if (e.hit === null) this.burst({ dur: 0.05, gain: 0.25, freq: 2500, q: 4, delay: 0.03 }); // wall impact
+          break;
+        case 'bigKill':
+          // The kill cam's sound: a thunderclap echo rolling off across the map, and the low end dropping out.
+          if (settings.killCam === 'off') break;
+          this.centred(() => {
+            this.tone({ freq: 70, to: 22, dur: 1.2, gain: 0.8, type: 'sine', delay: 0.02 });
+            this.burst({ dur: 1.3, gain: 0.3, freq: 300, q: 0.4, type: 'lowpass', delay: 0.05 });
+            this.slide(1.6, 0.12, 2200, 160, 0.08);
+            this.burst({ dur: 0.05, gain: 0.2, freq: 2800, q: 1, type: 'bandpass', delay: 0.24 }); // echo of the crack
+            this.burst({ dur: 0.05, gain: 0.12, freq: 2400, q: 1, type: 'bandpass', delay: 0.48 });
+          });
           break;
         case 'targetHit':
           // Practice Range: a steel ping as the target slaps down.

@@ -34,6 +34,16 @@ export interface Settings {
   /** Dev: hip spread never narrower than this many meters at the nearest enemy (2026-12-13). */
   hipFloor: 'off' | '1.5' | '2' | '2.5';
   killHitstop: '4' | '8' | '12';
+  /** Gunplay juice (yusef 2026-12-17, "the gun play is a bit... tame"): the rifle shot's look, sound and kick (render only). */
+  shotFeel: 'heavy' | 'old';
+  /** Game rule: every 4th rifle bullet is the payoff shot (Config.payoffEvery). 'look' = it only looks and sounds big. */
+  payoffShot: 'on' | 'look' | 'off';
+  /** Look/sound only: Aim held steady tightens the laser and the shot cracks louder. */
+  steadyAim: 'on' | 'off';
+  /** Game rule: a kill from this far is a LONGSHOT (Config.longshotDist). */
+  longshot: '14' | '18' | '22' | 'off';
+  /** Longshot, clutch and game-winning kills get the kill cam (slow motion, camera push). 'off' also drops the clutch rule. */
+  killCam: 'on' | 'off';
   killSound: 'punch' | 'old';
   /** What a body does when it dies (render only). */
   deathStyle: 'pop' | 'ragdoll' | 'explode';
@@ -207,7 +217,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', payoffShot: 'on', steadyAim: 'on', longshot: '18', killCam: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'off', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel', hotLevelUp: 'aggressive',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -378,6 +388,31 @@ const choices: Choice<keyof Settings>[] = [
     key: 'killHitstop', label: 'Kill freeze', dev: true,
     hint: 'Game rule (the host\'s pick applies online). How long the whole game freezes on a kill, in 60 Hz frames. A hit that doesn\'t kill stays at 4. 4 = the old kill (same as a hit), 8 (default since 2026-12-05) = 0.13 s, 12 = 0.2 s.',
     options: [{ value: '4', label: '4 (old)' }, { value: '8', label: '8' }, { value: '12', label: '12' }],
+  },
+  {
+    key: 'shotFeel', label: 'Shot feel', dev: true,
+    hint: 'Look and sound only (2026-12-17). Heavy (default): a sharper crack with a slapback echo and a long tail, a thicker tracer that lingers with a glow, a brighter muzzle flash, more kick and shake, and bodies thrown harder. Old: the shot before.',
+    options: [{ value: 'heavy', label: 'Heavy' }, { value: 'old', label: 'Old' }],
+  },
+  {
+    key: 'payoffShot', label: 'Payoff shot (every 4th)', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). Every 4th rifle bullet is the payoff shot, like Jhin\'s 4th: four pips by your crosshair count up and the last one glows. On (default): it flies dead true (no hip spread), hits 0.1 m wider and throws whoever it hits 3 m, with a big boom, a fat glowing tracer, a shockwave at the muzzle and a camera punch. Look only: the same boom and tracer, but a normal bullet. Off: no count. The count starts over when you die; Rail Gun beams, Grenades and the Launcher don\'t count.',
+    options: [{ value: 'on', label: 'On' }, { value: 'look', label: 'Look only' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'steadyAim', label: 'Steady Aim', dev: true,
+    hint: 'Look and sound only. Hold Aim about a second (0.9 s past when the laser firms up) and the laser tightens to a bright line with a soft click; that shot cracks louder and leaves a heavier tracer. On (default) / Off.',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'longshot', label: 'Longshot distance', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). A kill from at least this far is a LONGSHOT: the world freezes a little longer (16 frames), the kill cam slows the moment down, and the killer sees "LONGSHOT 24 M" beside their +1. A typical fight is about 12 m. Default 18 m.',
+    options: [{ value: '14', label: '14 m' }, { value: '18', label: '18 m' }, { value: '22', label: '22 m' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'killCam', label: 'Kill cam', dev: true,
+    hint: 'On (default): longshots, CLUTCH kills (a kill in the last 3 s of the clock that puts you alone in the lead) and the kill that wins a game or round play in slow motion (the bodies, sparks and tracers) with a camera punch; the winning kill also pushes the camera in on it. Off: no kill cam and no clutch kills (game rule, the host\'s pick applies online).',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'killSound', label: 'Kill sound', dev: true,

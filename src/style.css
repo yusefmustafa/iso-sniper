@@ -2678,6 +2678,11 @@ body.touchscreen .kb-side .kb-sp { --size: 13px; }
 
 /* Plain +1 in your own colour (default; yusef 2026-12-14: "just do the +1 in the player's current color. No name, just +1"). */
 .kb-sp .kb-plusonly { color: var(--c); font-size: 1.25em; }
+/* LONGSHOT 24 M / CLUTCH after the +1 (2026-12-17): small white caps with a red edge, punched in. */
+.kb-tag { display: inline-block; margin-left: 0.45em; font-size: 0.78em; color: #fff; letter-spacing: 0.04em; white-space: nowrap;
+  text-shadow: 0.06em 0.06em 0 var(--red), -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
+  animation: kb-tag-in 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.4) both; }
+@keyframes kb-tag-in { from { transform: scale(1.8) translateX(0.3em); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* ================================================================ Room screen ("Tiles", v3 spacing + alignment pass)
    yusef 2026-12-14: "revamp the setup game screen to be similar to the main menu design"; then no stacked boxes, players

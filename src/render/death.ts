@@ -102,6 +102,16 @@ export class DeathFx {
     ring(0xffffff, 1.7, 0.28);
   }
 
+  /** A floor shockwave ring alone (the payoff shot's muzzle blast, 2026-12-17): no flash, no light. */
+  shock(x: number, z: number, color: number, size = 1.6, life = 0.32) {
+    const mesh = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, 0.04, z);
+    mesh.scale.setScalar(0.3);
+    this.scene.add(mesh);
+    this.waves.push({ mesh, life, max: life, size });
+  }
+
   /** New round: clear what is left of the last one. */
   clear() {
     for (const c of this.chunks) this.scene.remove(c.mesh);
