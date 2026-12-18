@@ -855,8 +855,8 @@ export class Sfx {
             this.tone({ freq: 70, to: 25, dur: 0.7, gain: 0.9, type: 'sine', delay: 0.02 });
             this.burst({ dur: 0.9, gain: 0.45, freq: 500, q: 0.4, type: 'lowpass', delay: 0.02 });
           }
-          const gun = settings.gunSound in this.rifle ? settings.gunSound : 'power';
-          if (settings.gunSound !== 'synth' && !e.railshot && this.rifle[gun]?.length) {
+          const gun = settings.shotPick in this.rifle ? settings.shotPick : 'pulse';
+          if (settings.shotPick !== 'synth' && !e.railshot && this.rifle[gun]?.length) {
             // Recorded (yusef 2026-12-18: "a crisp sniper shot", not "old school"): a real bolt-action rifle shot from
             // the Free Firearm Sound Library (CC0), cut short and bright, dry like a top-down shooter's. Nothing
             // synthesized on top (the sub thump and noise tail made the first take sound dated).
@@ -869,7 +869,7 @@ export class Sfx {
               this.tone({ freq: 5650 * f, dur: 0.045, gain: gn * 0.6, type: 'sine', delay: d });
             }
           }
-          if (settings.gunSound !== 'synth' && !e.railshot && this.rifle[gun]?.length) {
+          if (settings.shotPick !== 'synth' && !e.railshot && this.rifle[gun]?.length) {
             // (played above)
           } else if (settings.shotFeel === 'old') {
             // Crack + body + echo tail
@@ -892,7 +892,7 @@ export class Sfx {
         case 'roundIn':
           // A round clicks into the magazine (yusef 2026-12-18: "a click confirm"): a short dry click, a touch
           // brighter on the last round.
-          if (SCI_GUNS.has(settings.gunSound)) {
+          if (SCI_GUNS.has(settings.shotPick)) {
             // Sci-fi shots: a rising blip (higher on the last round).
             this.tone({ freq: e.full ? 1500 : 1300, to: e.full ? 2600 : 2100, dur: 0.04, gain: 0.22, type: 'sine' });
           } else {
@@ -902,7 +902,7 @@ export class Sfx {
           break;
         case 'reload':
           // The magazine reload (yusef 2026-12-18): a recorded mag out / in / rack (CC0), where it happens.
-          if (SCI_GUNS.has(settings.gunSound) && this.reloadSciBuf) this.sample([this.reloadSciBuf], 0.5, 1);
+          if (SCI_GUNS.has(settings.shotPick) && this.reloadSciBuf) this.sample([this.reloadSciBuf], 0.5, 1);
           else if (this.reloadBuf) this.sample([this.reloadBuf], 0.55, 1);
           else { this.burst({ dur: 0.04, gain: 0.3, freq: 2200, q: 3 }); this.burst({ dur: 0.05, gain: 0.35, freq: 1800, q: 3, delay: 0.9 }); }
           break;

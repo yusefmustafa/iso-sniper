@@ -16,3 +16,4 @@ Most of the game's sound effects are synthesized in code (src/render/audio.ts). 
   https://opengameart.org/content/gun-reload-sounds. Mono, high-passed at 60 Hz, -18 LUFS.
 
 - `rifle/power-*`, `wave-*`, `plasma-*`, `charge-*`, `reloadsci.mp3`: sci-fi shots and reload made for Snipefight with `tools/sfx/metroid.py` (synthesized, no samples).
+- `rifle/pulse-*`, `heavy-*`, `snap-*`, `double-*`: the recorded Free Firearm Sound Library cracks above layered with synthesized pulses by `tools/sfx/punch.py`.
