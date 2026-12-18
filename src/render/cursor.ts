@@ -107,12 +107,14 @@ export class AimCursor {
   private drawAmmo(i: number, p: GameState['players'][number], pos: { x: number; z: number }, toScreen: ToScreen, dt: number) {
     const look = settings.ammoLook;
     const size = config.magSize;
-    if (look === 'off' || size <= 0) return;
+    if (size <= 0) return;
     const m = this.mag[i] ??= { a: 0, last: p.ammo, was: false, spent: [], clicks: [], done: 9, idle: 9 };
     const reloading = !!p.reloading;
     // Rounds load one at a time (yusef 2026-12-18: "make the bullets themselves the progress bar... When one fills
     // up, do like a click confirm animation"): the round going in fills its own segment, then clicks in.
-    const part = reloading ? Math.max(0, Math.min(1, 1 - p.boltTicks / Math.max(1, p.boltTotalTicks))) : 0;
+    // (Only the round's own time fills it: the bolt and the action opening before the first round show nothing.)
+    const roundT = Math.max(1, Math.min(p.boltTotalTicks, Math.round((config.magReloadTime / size) * config.tickRate)));
+    const part = reloading ? Math.max(0, Math.min(1, 1 - p.boltTicks / roundT)) : 0;
     const held = reloading && p.stance === 'roll';
     // A round spent (ammo dropped): animate that round out. Reload finished: a little pop.
     if (p.ammo < m.last) for (let k = p.ammo; k < m.last; k++) m.spent.push({ k, t: 0 });
@@ -128,7 +130,8 @@ export class AimCursor {
     m.idle = full ? m.idle + dt : 0;
     const want = full && m.idle > 1 && m.spent.length === 0 ? 0 : 1;
     m.a = Math.max(0, Math.min(1, m.a + (want ? dt / 0.12 : -dt / 0.3)));
-    if (m.a <= 0) return;
+    if (settings.ammoHud !== 'off' && !this.hudDrawn) { this.hudDrawn = true; this.ammoHud(m, p.ammo, size, reloading, held, part); }
+    if (look === 'off' || m.a <= 0) return;
     const left = p.ammo;
     const g = this.g;
     const WHITE = '#e8ebf0', RED = '#ff3b3b', DARK = 'rgba(10,12,16,0.85)', EMPTY = 'rgba(232,235,240,0.16)';
@@ -214,6 +217,53 @@ export class AimCursor {
         g.fillStyle = sp.t < 0.08 ? RED : WHITE;
         g.fillRect(x0 + sp.k * (sw + gap), y + ease(t) * 12, sw, sh);
       }
+    }
+    g.restore();
+  }
+
+  private hudDrawn = false;
+
+  /**
+   * Your rounds fixed at the bottom middle of the screen (yusef 2026-12-18: "Bullets are important and they should
+   * appear in the UI somewhere so you don't have to keep following and looking at your player"). Big upright rounds:
+   * full ones brass-white, spent ones hollow, the last one red; while reloading, the round going in fills from the
+   * bottom and clicks in (pops); a fired round kicks up and fades. Always shown in a match (first local player).
+   */
+  private ammoHud(m: { spent: { k: number; t: number }[]; clicks: { k: number; t: number }[] }, left: number, size: number, reloading: boolean, held: boolean, part: number) {
+    const g = this.g;
+    const W = this.canvas.width / this.dpr, H = this.canvas.height / this.dpr;
+    const touch = document.body.classList.contains('touchscreen');
+    const s = touch ? 0.8 : Math.max(0.9, Math.min(1.4, H / 800));
+    const w = 9 * s, h = 26 * s, gap = 7 * s, tot = size * w + (size - 1) * gap;
+    const x0 = W / 2 - tot / 2, yb = H - (touch ? 16 : 26) * s;
+    const round = (x: number, y: number, sc: number, fill: string | null, alpha = 1) => {
+      g.save();
+      g.globalAlpha = alpha;
+      g.translate(x + w / 2, y - h / 2); g.scale(sc, sc);
+      g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, [w / 2, w / 2, 1.5, 1.5]);
+      g.fillStyle = 'rgba(10,12,16,0.55)'; g.fill();
+      g.lineWidth = 1.5; g.strokeStyle = fill ? 'rgba(10,12,16,0.9)' : 'rgba(232,235,240,0.35)'; g.stroke();
+      if (fill) { g.fillStyle = fill; g.fill(); }
+      g.restore();
+    };
+    const WHITE = held ? 'rgba(232,235,240,0.45)' : '#e8ebf0', RED = '#ff3b3b';
+    g.save();
+    // A dark plate so the rounds read over any floor.
+    g.beginPath(); g.roundRect(x0 - 10 * s, yb - h - 8 * s, tot + 20 * s, h + 16 * s, 8 * s);
+    g.fillStyle = 'rgba(10,10,11,0.55)'; g.fill();
+    for (let k = 0; k < size; k++) {
+      const x = x0 + k * (w + gap);
+      const ck = m.clicks.find((c) => c.k === k);
+      const sc = ck ? 1 + 0.35 * (1 - ck.t / 0.22) : 1;
+      round(x, yb, sc, k < left ? (!reloading && left === 1 ? RED : WHITE) : null);
+      if (reloading && k === left && part > 0) {
+        // The round going in fills from the bottom.
+        g.save(); g.beginPath(); g.rect(x - 2, yb - h * part, w + 4, h * part + 2); g.clip(); round(x, yb, 1, WHITE); g.restore();
+      }
+    }
+    for (const sp of m.spent) {
+      const t = sp.t / 0.45, x = x0 + sp.k * (w + gap);
+      round(x + 6 * s * t, yb - 22 * s * t, 1 - 0.2 * t, sp.t < 0.08 ? RED : '#e8ebf0', 1 - t);
     }
     g.restore();
   }
@@ -447,6 +497,7 @@ export class AimCursor {
 
   draw(state: GameState, positions: { x: number; z: number }[], sources: (AimSource | null)[], toScreen: ToScreen, toWorld: ToWorld, dt: number) {
     this.clear();
+    this.hudDrawn = false;
     const g = this.g;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const k = 1 - Math.exp(-18 * dt);

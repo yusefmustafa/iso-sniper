@@ -400,7 +400,7 @@ describe('blitz', () => {
     const cancel = run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
     expect(cancel.some((e) => e.type === 'shot' && e.player === 0)).toBe(true);
     expect(p.ammo).toBe(0);
-    run(g, T(config.boltTime) + T(config.magReloadTime) + 5, (g) => cmd({ aim: away(g) }));
+    run(g, T(config.boltTime) + T(config.magReloadStart) + T(config.magReloadTime) + 5, (g) => cmd({ aim: away(g) }));
     expect(p.reloading).toBe(0);
     expect(p.ammo).toBe(config.magSize);
     // A roll mid-reload starts the round being loaded over; rounds already in stay in.
