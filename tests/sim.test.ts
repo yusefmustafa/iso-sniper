@@ -378,10 +378,10 @@ describe('blitz', () => {
   it('the rifle holds 5 rounds: the 5th shot goes into a reload with no sprinting, and death refills it', () => {
     const g = blitz();
     const away = (g: GameState) => aimAt(g, 0, 1) + Math.PI; // shooting at the wall behind
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < config.magSize; k++) {
       const ev = run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
       expect(ev.some((e) => e.type === 'shot' && e.player === 0)).toBe(true);
-      if (k < 4) run(g, T(config.boltTime) + 2, (g) => cmd({ aim: away(g) }));
+      if (k < config.magSize - 1) run(g, T(config.boltTime) + 2, (g) => cmd({ aim: away(g) }));
     }
     const p = g.players[0];
     expect(p.ammo).toBe(0);

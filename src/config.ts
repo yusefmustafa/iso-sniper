@@ -227,7 +227,7 @@ export const config = {
   finalShotSlowmoTime: 0.9,
 
   // Gunplay juice (yusef 2026-12-17: "the gun play is a bit... tame", Jhin's 4th shot as the reference)
-  magSize: 5, // rifle rounds in a magazine (0 = no magazine, the old endless bolt). yusef 2026-12-18: "5 shots requires reload"
+  magSize: 4, // rifle rounds in a magazine (0 = no magazine, the old endless bolt). yusef 2026-12-18: "5 shots requires reload", then "Reduce bullets to 4"
   magReloadStart: 0.6, // seconds to open the action before the first round goes in (yusef 2026-12-18: reload "hardly punishing" when you shoot each round as it loads)
   magReloadTime: 2.5, // seconds to reload the magazine (no sprinting while it runs); hot streaks shorten it like the bolt
   longshotDist: 18, // a kill from at least this far is a LONGSHOT (0 = off): a longer freeze and the kill cam
