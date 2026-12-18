@@ -42,6 +42,8 @@ export interface Settings {
   magRounds: '4' | '5' | '6' | '3' | 'off';
   reloadTime: '2' | '2.5' | '3';
   reloadStart: '0' | '0.3' | '0.6' | '0.9';
+  reloadSpeed: '1.25' | '1' | '1.5';
+  reloadSprint: '0.75' | '0.5' | '0.6' | '1';
   ammoHud: 'bottom' | 'off';
   /** Game rule: a kill from this far is a LONGSHOT (Config.longshotDist). */
   longshot: '14' | '18' | '22' | 'off';
@@ -223,7 +225,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', shotPick: 'pulse', magRounds: '4', reloadTime: '2.5', reloadStart: '0.6', ammoHud: 'bottom', longshot: '18', killCam: 'on', ammoTag: 'strip', casings: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'planted', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', shotPick: 'pulse', magRounds: '4', reloadTime: '2.5', reloadStart: '0.6', reloadSpeed: '1.25', reloadSprint: '0.75', ammoHud: 'bottom', longshot: '18', killCam: 'on', ammoTag: 'strip', casings: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'planted', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'off', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel', hotLevelUp: 'aggressive',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -410,13 +412,23 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'magRounds', label: 'Magazine', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18: "5 shots requires reload and you can\'t run during it". Then "Reduce bullets to 4" (default 4). Rifle rounds per magazine; the last round goes straight into the reload, or press R / X (controller) to reload early. No sprinting while it reloads. All or nothing (yusef 2026-12-18 evening: \"you must do a full reload\"): no shooting during it, the whole magazine goes in when it ends, and a roll starts it over. Rail Gun beams, Grenades and the Launcher don\'t use rounds. You respawn with a full magazine. Off = the old endless bolt.',
+    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18: "5 shots requires reload and you can\'t run during it". Then "Reduce bullets to 4" (default 4). Rifle rounds per magazine; the last round goes straight into the reload, or press R / X (controller) to reload early. Sprinting while it reloads is slowed (Reload sprint speed). All or nothing (yusef 2026-12-18 evening: \"you must do a full reload\"): no shooting during it, the whole magazine goes in when it ends, and a roll halts it (it carries on after the roll). Rail Gun beams, Grenades and the Launcher don\'t use rounds. You respawn with a full magazine. Off = the old endless bolt.',
     options: [{ value: '4', label: '4' }, { value: '5', label: '5' }, { value: '3', label: '3' }, { value: '6', label: '6' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'reloadTime', label: 'Magazine reload time', dev: true,
     hint: 'Game rule (the host\'s pick applies online). How long loading all the rounds takes (after the Reload start). Default 2.5 s, 0.5 s a round (yusef 2026-12-18: "a tad bit slower"; was 2 s). A shot\'s bolt is 0.9 s. Hot streaks shorten it like the bolt.',
     options: [{ value: '2.5', label: '2.5 s' }, { value: '2', label: '2 s' }, { value: '3', label: '3 s' }],
+  },
+  {
+    key: 'reloadSpeed', label: 'Reload speed', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18 evening: "Reload speed should be 1.25x faster". Divides the Reload start + Magazine reload time: 1.25x (default) makes 0.6 + 2.5 s take 2.48 s (plus the shot\'s 0.9 s bolt first).',
+    options: [{ value: '1.25', label: '1.25x' }, { value: '1', label: '1x' }, { value: '1.5', label: '1.5x' }],
+  },
+  {
+    key: 'reloadSprint', label: 'Reload sprint speed', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18 evening: "sprint while reloading but only at half speed (this is still faster than walking... right?)". Half of the 9.5 m/s sprint is 4.75 m/s, the same as the 4.725 m/s walk, so the default is 75% (7.1 m/s, 1.5x a walk). It never drops below a walk. Rolls still halt the reload.',
+    options: [{ value: '0.75', label: '75%' }, { value: '0.6', label: '60%' }, { value: '0.5', label: '50% (= walk)' }, { value: '1', label: 'Full' }],
   },
   {
     key: 'reloadStart', label: 'Reload start', dev: true,

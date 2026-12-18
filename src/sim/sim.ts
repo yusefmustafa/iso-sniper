@@ -591,11 +591,10 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (p.rollGuardTicks > 0) p.rollGuardTicks--;
   if (p.gunRaiseTicks > 0) p.gunRaiseTicks--;
   if (p.sprintBlockTicks > 0) p.sprintBlockTicks--;
-  // No reloading mid-roll (yusef 2026-12-18): a roll starts the whole reload over, and it only runs once the roll ends.
-  if (p.reloading && p.stance === 'roll') p.boltTicks = p.boltTotalTicks = reloadTicks(p, cfg) + 1;
-  if (p.boltTicks > 0) {
+  // A roll halts the reload (yusef 2026-12-18 evening: "Roll should halt reload progress but not reset it"): the
+  // timer stands still while rolling and carries on after.
+  if (p.boltTicks > 0 && !(p.reloading && p.stance === 'roll')) {
     p.boltTicks--;
-    // The magazine loads one round at a time (yusef 2026-12-18: "Canceling a reload leaves you with that many bullets!").
     // All or nothing (yusef 2026-12-18 evening: "you must do a full reload. You cannot reload part of the clip"):
     // the whole magazine goes in when the timer runs out.
     if (p.boltTicks === 0 && p.reloading) {
@@ -723,9 +722,9 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
 
   // Reload button: a magazine that isn't full (and isn't already reloading).
   if (c?.reload && usesMag(state, cfg) && !p.reloading && p.ammo < cfg.magSize) startReload(state, p, cfg);
-  // Sprint: needs movement, and ADS overrides it. No sprinting while reloading the magazine.
-  if (p.stance === 'normal' && c?.sprint && moving && !wantsAds && p.sprintBlockTicks === 0 && !p.reloading) p.stance = 'sprint';
-  else if (p.stance === 'sprint' && (!c?.sprint || !moving || wantsAds || p.reloading)) {
+  // Sprint: needs movement, and ADS overrides it. While reloading it's slowed (Config.reloadSprint, below).
+  if (p.stance === 'normal' && c?.sprint && moving && !wantsAds && p.sprintBlockTicks === 0) p.stance = 'sprint';
+  else if (p.stance === 'sprint' && (!c?.sprint || !moving || wantsAds)) {
     p.stance = 'normal';
     p.gunRaiseTicks = secToTicks(cfg.gunRaiseTime, cfg);
   }
@@ -779,6 +778,8 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   const run = hotRun(p, cfg); // a hot streak runs faster (walk and sprint, not Aim)
   let speed = cfg.walkSpeed * run;
   if (p.stance === 'sprint') speed = (cfg.walkSpeed + (cfg.sprintSpeed - cfg.walkSpeed) * p.sprintRamp) * run;
+  // Sprinting while reloading (yusef 2026-12-18 evening): capped at a share of the sprint, never below a walk.
+  if (p.stance === 'sprint' && p.reloading) speed = Math.min(speed, Math.max(cfg.walkSpeed, cfg.sprintSpeed * cfg.reloadSprint) * run);
   if (p.ads) speed = cfg.adsSpeed;
   if (p.stance === 'kneel') speed = 0;
 
@@ -1174,19 +1175,18 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
 
 /** The rifle has a magazine here (not in the pool modes, and not with Config.magSize 0). */
 /** A full reload: opening the action (magReloadStart) + loading the magazine (magReloadTime). */
-const reloadTicks = (p: PlayerState, cfg: Config) => Math.max(1, secToTicks((cfg.magReloadStart + cfg.magReloadTime) / hotReload(p, cfg), cfg));
+const reloadTicks = (p: PlayerState, cfg: Config) => Math.max(1, secToTicks((cfg.magReloadStart + cfg.magReloadTime) / cfg.reloadSpeed / hotReload(p, cfg), cfg));
 const usesMag = (state: GameState, cfg: Config) => cfg.magSize > 0 && !state.pool && !state.eight;
 
 /**
  * Reload the magazine (yusef 2026-12-18: "5 shots requires reload and you can't run during it"). The reload runs
  * on the bolt timer, so everything that waits for the bolt (shooting, the crosshair's reload ring, bots) waits for
- * it too; `reloading` marks it as a reload (no sprinting, no shooting; the full magazine goes in when it ends).
+ * it too; `reloading` marks it as a reload (no shooting, a slowed sprint; the full magazine goes in when it ends).
  */
 function startReload(state: GameState, p: PlayerState, cfg: Config) {
   p.reloading = 1;
   // Starts once the bolt has cycled; then the action opens (magReloadStart) and the magazine loads (magReloadTime).
   p.boltTicks = p.boltTotalTicks = p.boltTicks + reloadTicks(p, cfg);
-  if (p.stance === 'sprint') { p.stance = 'normal'; p.gunRaiseTicks = 0; }
   state.events.push({ type: 'reload', player: p.id });
 }
 
