@@ -886,6 +886,12 @@ export class Sfx {
           }
           if (e.hit === null) this.burst({ dur: 0.05, gain: 0.25, freq: 2500, q: 4, delay: 0.03 }); // wall impact
           break;
+        case 'roundIn':
+          // A round clicks into the magazine (yusef 2026-12-18: "a click confirm"): a short dry click, a touch
+          // brighter on the last round.
+          this.burst({ dur: 0.025, gain: e.full ? 0.32 : 0.24, freq: e.full ? 3400 : 2800, q: 4 });
+          this.tone({ freq: e.full ? 1500 : 1200, to: 700, dur: 0.035, gain: 0.08, type: 'square' });
+          break;
         case 'reload':
           // The magazine reload (yusef 2026-12-18): a recorded mag out / in / rack (CC0), where it happens.
           if (this.reloadBuf) this.sample([this.reloadBuf], 0.55, 1);

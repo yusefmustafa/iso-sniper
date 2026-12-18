@@ -94,7 +94,7 @@ export class AimCursor {
    */
   /** How shown each player's reload wheel is (0..1), and its last fill, so it can fade out full. */
   /** Per-player animation state of the ammo widget beside the player (render only). */
-  private mag: { a: number; last: number; was: boolean; spent: { k: number; t: number }[]; done: number; idle: number }[] = [];
+  private mag: { a: number; last: number; was: boolean; spent: { k: number; t: number }[]; clicks: { k: number; t: number }[]; done: number; idle: number }[] = [];
 
   /**
    * Ammo + reload as ONE widget on the player (yusef 2026-12-18: "Keep ammo and reload on the user instead of
@@ -108,18 +108,22 @@ export class AimCursor {
     const look = settings.ammoLook;
     const size = config.magSize;
     if (look === 'off' || size <= 0) return;
-    const m = this.mag[i] ??= { a: 0, last: p.ammo, was: false, spent: [], done: 9, idle: 9 };
+    const m = this.mag[i] ??= { a: 0, last: p.ammo, was: false, spent: [], clicks: [], done: 9, idle: 9 };
     const reloading = !!p.reloading;
-    // Rounds load one at a time: the sweep shows the whole magazine (rounds in + the one going in).
-    const frac = reloading ? Math.min(1, (p.ammo + 1 - p.boltTicks / Math.max(1, p.boltTotalTicks)) / size) : 1;
+    // Rounds load one at a time (yusef 2026-12-18: "make the bullets themselves the progress bar... When one fills
+    // up, do like a click confirm animation"): the round going in fills its own segment, then clicks in.
+    const part = reloading ? Math.max(0, Math.min(1, 1 - p.boltTicks / Math.max(1, p.boltTotalTicks))) : 0;
     const held = reloading && p.stance === 'roll';
     // A round spent (ammo dropped): animate that round out. Reload finished: a little pop.
     if (p.ammo < m.last) for (let k = p.ammo; k < m.last; k++) m.spent.push({ k, t: 0 });
+    if (p.ammo > m.last && (m.was || reloading)) for (let k = m.last; k < p.ammo; k++) m.clicks.push({ k, t: 0 });
     if (m.was && !reloading && p.ammo >= size) m.done = 0;
     m.last = p.ammo; m.was = reloading;
     m.done += dt;
     for (const sp of m.spent) sp.t += dt;
     m.spent = m.spent.filter((sp) => sp.t < 0.45);
+    for (const ck of m.clicks) ck.t += dt;
+    m.clicks = m.clicks.filter((ck) => ck.t < 0.22);
     const full = !reloading && p.ammo >= size;
     m.idle = full ? m.idle + dt : 0;
     const want = full && m.idle > 1 && m.spent.length === 0 ? 0 : 1;
@@ -144,15 +148,23 @@ export class AimCursor {
       const gap = ring ? 0.32 : 0.16, seg = (Math.PI * 2) / size;
       const arc = (a0: number, a1: number, rr: number) => { g.beginPath(); g.ellipse(x, y, rr, rr * sy, 0, a0, a1); };
       const start = -Math.PI / 2;
-      // Reload: a thin continuous sweep inside the segments, like the stamina wheel filling.
       for (let k = 0; k < size; k++) {
         const a0 = start + k * seg + gap / 2, a1 = start + (k + 1) * seg - gap / 2;
         g.lineWidth = ring ? 7.5 : 7; g.strokeStyle = DARK; arc(a0, a1, r); g.stroke();
         g.lineWidth = ring ? 4.5 : 4; g.strokeStyle = roundCol(k); arc(a0, a1, r); g.stroke();
       }
-      if (reloading) {
-        g.lineWidth = 2; g.strokeStyle = held ? 'rgba(232,235,240,0.3)' : 'rgba(232,235,240,0.85)';
-        arc(start, start + frac * Math.PI * 2, r - (ring ? 7 : 7)); g.stroke();
+      // The round going in fills its own segment clockwise.
+      if (reloading && left < size && part > 0) {
+        const a0 = start + left * seg + gap / 2, a1 = start + (left + 1) * seg - gap / 2;
+        g.lineWidth = ring ? 4.5 : 4; g.strokeStyle = held ? 'rgba(232,235,240,0.35)' : WHITE; arc(a0, a0 + (a1 - a0) * part, r); g.stroke();
+      }
+      // Click: a round that just went in snaps in thick and bright, with a small tick kicked outward.
+      for (const ck of m.clicks) {
+        const t = ck.t / 0.22, a0 = start + ck.k * seg + gap / 2, a1 = start + (ck.k + 1) * seg - gap / 2;
+        g.lineWidth = (ring ? 4.5 : 4) * (1 + 0.9 * (1 - t)); g.strokeStyle = WHITE; arc(a0 - 0.05 * (1 - t), a1 + 0.05 * (1 - t), r); g.stroke();
+        g.globalAlpha = m.a * (1 - t);
+        g.lineWidth = 2; arc(a0, a1, r + 5 + ease(t) * 6); g.stroke();
+        g.globalAlpha = m.a;
       }
       for (const sp of m.spent) {
         const t = sp.t / 0.45, a0 = start + sp.k * seg + gap / 2, a1 = start + (sp.k + 1) * seg - gap / 2;
@@ -170,10 +182,13 @@ export class AimCursor {
         g.lineWidth = 2; g.strokeStyle = DARK; g.stroke(); g.fillStyle = fill; g.fill(); g.restore();
       };
       for (let k = 0; k < size; k++) shell(x, yb - k * (h + gap) - h / 2, 0, roundCol(k));
-      if (reloading) {
-        const tot = size * (h + gap) - gap;
-        g.lineWidth = 2; g.strokeStyle = held ? 'rgba(232,235,240,0.3)' : 'rgba(232,235,240,0.85)';
-        g.beginPath(); g.moveTo(x - 7, yb); g.lineTo(x - 7, yb - tot * frac); g.stroke();
+      if (reloading && left < size && part > 0) {
+        const cy = yb - left * (h + gap) - h / 2;
+        g.save(); g.beginPath(); g.rect(x - w, cy + h / 2 - h * part, w * 2, h * part); g.clip(); shell(x, cy, 0, held ? 'rgba(232,235,240,0.35)' : WHITE); g.restore();
+      }
+      for (const ck of m.clicks) {
+        const t = ck.t / 0.22, cy = yb - ck.k * (h + gap) - h / 2;
+        g.save(); g.translate(x, cy); g.scale(1 + 0.5 * (1 - t), 1 + 0.5 * (1 - t)); shell(0, 0, 0, WHITE); g.restore();
       }
       for (const sp of m.spent) {
         const t = sp.t / 0.45;
@@ -181,16 +196,17 @@ export class AimCursor {
         shell(x - 14 * t, yb - sp.k * (h + gap) - h / 2 - 22 * t + 30 * t * t, -t * 5, sp.t < 0.08 ? RED : WHITE);
       }
     } else {
-      // Bar: segments under the feet; a fired round drops out, the reload fills left to right.
+      // Bar: segments under the feet; a fired round drops out, each round going in fills its segment.
       const b = toScreen(pos.x, 0, pos.z);
       const sw = 8 * pop, sh = 4 * pop, gap = 2.5, tot = size * sw + (size - 1) * gap, x0 = b.x - tot / 2, y = b.y + 16;
       for (let k = 0; k < size; k++) {
         g.beginPath(); g.rect(x0 + k * (sw + gap), y, sw, sh);
         g.lineWidth = 2.5; g.strokeStyle = DARK; g.stroke(); g.fillStyle = roundCol(k); g.fill();
       }
-      if (reloading) {
-        g.fillStyle = held ? 'rgba(232,235,240,0.3)' : 'rgba(232,235,240,0.85)';
-        g.fillRect(x0, y + sh + 3, tot * frac, 1.5);
+      if (reloading && left < size && part > 0) { g.fillStyle = held ? 'rgba(232,235,240,0.35)' : WHITE; g.fillRect(x0 + left * (sw + gap), y, sw * part, sh); }
+      for (const ck of m.clicks) {
+        const t = ck.t / 0.22, k2 = 1 + 0.6 * (1 - t), cx = x0 + ck.k * (sw + gap) + sw / 2;
+        g.fillStyle = WHITE; g.fillRect(cx - (sw * k2) / 2, y + sh / 2 - (sh * k2) / 2, sw * k2, sh * k2);
       }
       for (const sp of m.spent) {
         const t = sp.t / 0.45;

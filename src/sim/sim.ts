@@ -599,6 +599,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     // The magazine loads one round at a time (yusef 2026-12-18: "Canceling a reload leaves you with that many bullets!").
     if (p.boltTicks === 0 && p.reloading) {
       p.ammo = Math.min(cfg.magSize, p.ammo + 1);
+      state.events.push({ type: 'roundIn', player: p.id, full: p.ammo >= cfg.magSize });
       if (p.ammo >= cfg.magSize) p.reloading = 0;
       else p.boltTicks = p.boltTotalTicks = roundTicks(p, cfg);
     }

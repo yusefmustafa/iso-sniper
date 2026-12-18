@@ -364,6 +364,7 @@ export type SimEvent =
   | { type: 'countdown'; secondsLeft: number }
   | { type: 'bigKill'; player: number; by: number; dist: number; why: 'long' } // a LONGSHOT kill from dist m (player = who died)
   | { type: 'reload'; player: number } // a magazine reload starts (empty, or the reload button)
+  | { type: 'roundIn'; player: number; full: boolean } // one round loaded into the magazine (full: the last one)
   | { type: 'eliminated'; player: number; by: number; left: number; cause?: string } // left = players still standing; cause = what on the map did it (by === player), for the kill feed
   | { type: 'roundWon'; player: number; score: number[] }
   | { type: 'matchWon'; player: number; timeUp?: boolean }
