@@ -93,45 +93,111 @@ export class AimCursor {
    * 'crosshairLine' adds a dotted line to where the shot stops.
    */
   /** How shown each player's reload wheel is (0..1), and its last fill, so it can fade out full. */
-  private wheelA: number[] = [];
-  private wheelF: number[] = [];
+  /** Per-player animation state of the ammo widget beside the player (render only). */
+  private mag: { a: number; last: number; was: boolean; spent: { k: number; t: number }[]; done: number; idle: number }[] = [];
 
   /**
-   * The reload wheel: a thick ring up and to the right of the player that fills clockwise while the magazine
-   * reloads, pops in, and fades out once full (BotW stamina wheel). Greyed while a roll holds the reload back.
+   * Ammo + reload as ONE widget on the player (yusef 2026-12-18: "Keep ammo and reload on the user instead of
+   * cursor. Perhaps combine the UI into one. Show me a few animations"). F2 'Ammo look' (settings.ammoLook):
+   * Ring (BotW stamina wheel cut into one segment per round), Shells (a stack of rounds that eject when fired),
+   * Bar (segments under the feet), Halo (segments on the floor around the feet). Each round spent animates out;
+   * during the reload the whole widget fills with the timer and the rounds light up as it passes them; a roll
+   * holds it grey. It shows when the magazine isn't full and fades out ~1 s after it is full again.
    */
-  private reloadWheel(i: number, frac: number, held: boolean, pos: { x: number; z: number }, toScreen: ToScreen, dt: number) {
-    const on = frac >= 0;
-    if (on) this.wheelF[i] = frac;
-    const a = this.wheelA[i] = Math.max(0, Math.min(1, (this.wheelA[i] ?? 0) + (on ? dt / 0.1 : -dt / 0.25)));
-    if (a <= 0) return;
-    const f = on ? frac : 1;
+  private drawAmmo(i: number, p: GameState['players'][number], pos: { x: number; z: number }, toScreen: ToScreen, dt: number) {
+    const look = settings.ammoLook;
+    const size = config.magSize;
+    if (look === 'off' || size <= 0) return;
+    const m = this.mag[i] ??= { a: 0, last: p.ammo, was: false, spent: [], done: 9, idle: 9 };
+    const reloading = !!p.reloading;
+    const frac = reloading ? 1 - p.boltTicks / Math.max(1, p.boltTotalTicks) : 1;
+    const held = reloading && p.stance === 'roll';
+    // A round spent (ammo dropped): animate that round out. Reload finished: a little pop.
+    if (!reloading && p.ammo < m.last) for (let k = p.ammo; k < m.last; k++) m.spent.push({ k, t: 0 });
+    if (reloading && !m.was && m.last > 0 && p.ammo <= 0) m.spent.push({ k: 0, t: 0 });
+    if (m.was && !reloading && p.ammo >= size) m.done = 0;
+    m.last = p.ammo; m.was = reloading;
+    m.done += dt;
+    for (const sp of m.spent) sp.t += dt;
+    m.spent = m.spent.filter((sp) => sp.t < 0.45);
+    const full = !reloading && p.ammo >= size;
+    m.idle = full ? m.idle + dt : 0;
+    const want = full && m.idle > 1 && m.spent.length === 0 ? 0 : 1;
+    m.a = Math.max(0, Math.min(1, m.a + (want ? dt / 0.12 : -dt / 0.3)));
+    if (m.a <= 0) return;
+    const left = reloading ? Math.floor(frac * size + 1e-6) : p.ammo;
     const g = this.g;
-    const b = toScreen(pos.x, 1.6, pos.z);
-    const pop = on ? 1 + 0.25 * Math.max(0, 1 - a) : 1;
-    const x = b.x + 34, y = b.y - 6, r = 11 * pop;
+    const WHITE = '#e8ebf0', RED = '#ff3b3b', DARK = 'rgba(10,12,16,0.85)', EMPTY = 'rgba(232,235,240,0.16)';
+    const roundCol = (k: number) => held ? 'rgba(232,235,240,0.35)' : k < left ? (!reloading && left === 1 ? RED : WHITE) : EMPTY;
+    const pop = m.done < 0.25 ? 1 + 0.22 * Math.sin((m.done / 0.25) * Math.PI) : 1;
+    const ease = (t: number) => 1 - (1 - t) * (1 - t);
     g.save();
-    g.globalAlpha = a;
+    g.globalAlpha = m.a;
     g.lineCap = 'butt';
-    g.lineWidth = 7; g.strokeStyle = 'rgba(10,12,16,0.8)';
-    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
-    g.lineWidth = 4.5; g.strokeStyle = held ? 'rgba(232,235,240,0.35)' : '#e8ebf0';
-    g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); g.stroke();
-    g.restore();
-  }
-
-  private ammoPips(c: { x: number; y: number }, left: number, size: number, reloading: boolean, alpha: number) {
-    const g = this.g;
-    const gap = 7, w = 4, h = 9, y = c.y + 20, x0 = c.x - ((size - 1) * gap) / 2;
-    g.save();
-    g.globalAlpha = alpha * (reloading ? 0.75 : 1);
-    for (let k = 0; k < size; k++) {
-      const x = x0 + k * gap - w / 2;
-      g.beginPath(); g.roundRect(x, y, w, h, [2, 2, 0.5, 0.5]);
-      g.lineWidth = 2; g.strokeStyle = 'rgba(10,12,16,0.85)'; g.stroke();
-      // Full rounds white, spent ones faint; the last round left goes red.
-      g.fillStyle = k < left ? (left === 1 && !reloading ? '#ff3b3b' : '#e8ebf0') : 'rgba(232,235,240,0.18)';
-      g.fill();
+    if (look === 'ring' || look === 'halo') {
+      // Segments around a circle (Ring: beside the body, upright; Halo: flat on the floor round the feet).
+      const ring = look === 'ring';
+      const b = ring ? toScreen(pos.x, 1.6, pos.z) : toScreen(pos.x, 0.02, pos.z);
+      const x = ring ? b.x - 36 : b.x, y = ring ? b.y - 4 : b.y;
+      const r = (ring ? 14 : 30) * pop * (ring && m.a < 1 && want ? 1 + 0.3 * (1 - m.a) : 1);
+      const sy = ring ? 1 : 0.5; // floor ellipse
+      const gap = ring ? 0.32 : 0.16, seg = (Math.PI * 2) / size;
+      const arc = (a0: number, a1: number, rr: number) => { g.beginPath(); g.ellipse(x, y, rr, rr * sy, 0, a0, a1); };
+      const start = -Math.PI / 2;
+      // Reload: a thin continuous sweep inside the segments, like the stamina wheel filling.
+      for (let k = 0; k < size; k++) {
+        const a0 = start + k * seg + gap / 2, a1 = start + (k + 1) * seg - gap / 2;
+        g.lineWidth = ring ? 7.5 : 7; g.strokeStyle = DARK; arc(a0, a1, r); g.stroke();
+        g.lineWidth = ring ? 4.5 : 4; g.strokeStyle = roundCol(k); arc(a0, a1, r); g.stroke();
+      }
+      if (reloading) {
+        g.lineWidth = 2; g.strokeStyle = held ? 'rgba(232,235,240,0.3)' : 'rgba(232,235,240,0.85)';
+        arc(start, start + frac * Math.PI * 2, r - (ring ? 7 : 7)); g.stroke();
+      }
+      for (const sp of m.spent) {
+        const t = sp.t / 0.45, a0 = start + sp.k * seg + gap / 2, a1 = start + (sp.k + 1) * seg - gap / 2;
+        g.globalAlpha = m.a * (1 - t);
+        g.lineWidth = 4.5 * (1 - t * 0.5); g.strokeStyle = sp.t < 0.08 ? RED : WHITE;
+        arc(a0, a1, r + ease(t) * (ring ? 8 : 12)); g.stroke();
+      }
+    } else if (look === 'shells') {
+      // A column of rounds beside the body, bottom up; a fired round pops off the top and tumbles away.
+      const b = toScreen(pos.x, 1.2, pos.z);
+      const w = 5 * pop, h = 10 * pop, gap = 3, x = b.x - 30, yb = b.y + ((size * (h + gap)) / 2);
+      const shell = (cx: number, cy: number, rot: number, fill: string) => {
+        g.save(); g.translate(cx, cy); g.rotate(rot);
+        g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, [w / 2, w / 2, 1, 1]);
+        g.lineWidth = 2; g.strokeStyle = DARK; g.stroke(); g.fillStyle = fill; g.fill(); g.restore();
+      };
+      for (let k = 0; k < size; k++) shell(x, yb - k * (h + gap) - h / 2, 0, roundCol(k));
+      if (reloading) {
+        const tot = size * (h + gap) - gap;
+        g.lineWidth = 2; g.strokeStyle = held ? 'rgba(232,235,240,0.3)' : 'rgba(232,235,240,0.85)';
+        g.beginPath(); g.moveTo(x - 7, yb); g.lineTo(x - 7, yb - tot * frac); g.stroke();
+      }
+      for (const sp of m.spent) {
+        const t = sp.t / 0.45;
+        g.globalAlpha = m.a * (1 - t);
+        shell(x - 14 * t, yb - sp.k * (h + gap) - h / 2 - 22 * t + 30 * t * t, -t * 5, sp.t < 0.08 ? RED : WHITE);
+      }
+    } else {
+      // Bar: segments under the feet; a fired round drops out, the reload fills left to right.
+      const b = toScreen(pos.x, 0, pos.z);
+      const sw = 8 * pop, sh = 4 * pop, gap = 2.5, tot = size * sw + (size - 1) * gap, x0 = b.x - tot / 2, y = b.y + 16;
+      for (let k = 0; k < size; k++) {
+        g.beginPath(); g.rect(x0 + k * (sw + gap), y, sw, sh);
+        g.lineWidth = 2.5; g.strokeStyle = DARK; g.stroke(); g.fillStyle = roundCol(k); g.fill();
+      }
+      if (reloading) {
+        g.fillStyle = held ? 'rgba(232,235,240,0.3)' : 'rgba(232,235,240,0.85)';
+        g.fillRect(x0, y + sh + 3, tot * frac, 1.5);
+      }
+      for (const sp of m.spent) {
+        const t = sp.t / 0.45;
+        g.globalAlpha = m.a * (1 - t);
+        g.fillStyle = sp.t < 0.08 ? RED : WHITE;
+        g.fillRect(x0 + sp.k * (sw + gap), y + ease(t) * 12, sw, sh);
+      }
     }
     g.restore();
   }
@@ -372,8 +438,8 @@ export class AimCursor {
     state.players.forEach((p, i) => {
       const src = sources[i];
       if (!src || p.dummy || p.hp <= 0) return;
-      // Magazine reload: a stamina-style wheel beside you (yusef 2026-12-18, "like a Zelda stamina circle from BOTW").
-      this.reloadWheel(i, p.reloading ? 1 - p.boltTicks / Math.max(1, p.boltTotalTicks) : -1, p.stance === 'roll', positions[i], toScreen, dt);
+      // Magazine + reload: one widget on the player, not the crosshair (yusef 2026-12-18).
+      if (!state.pool && !state.eight) this.drawAmmo(i, p, positions[i], toScreen, dt);
       // Grenade Launcher: no crosshair, a landing marker on the floor instead.
       // Launcher: kneeling with Aim shows the rocket's path; standing, hip fire is a normal shot (normal crosshair).
       // (the crosshair still draws on top: it shows exactly where the mouse is aiming)
@@ -605,7 +671,7 @@ export class AimCursor {
       }
 
       // Reload (bolt cycle): a ring around the crosshair fills clockwise until the next round is chambered.
-      if (p.boltTicks > 0) {
+      if (p.boltTicks > 0 && !(p.reloading && settings.ammoLook !== 'off')) {
         const total = Math.max(1, p.boltTotalTicks);
         const frac = 1 - p.boltTicks / total;
         const r = 12;
@@ -618,12 +684,6 @@ export class AimCursor {
         g.beginPath(); g.arc(c.x, c.y, r, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); g.stroke();
       }
 
-      // Magazine (yusef 2026-12-18): a small round per bullet left, under the crosshair; while it reloads they fill
-      // back in one by one with the reload ring.
-      if (config.magSize > 0 && !state.pool && !state.eight) {
-        const fill = p.reloading ? Math.floor((1 - p.boltTicks / Math.max(1, p.boltTotalTicks)) * config.magSize) : p.ammo;
-        this.ammoPips(c, fill, config.magSize, !!p.reloading, alpha);
-      }
       g.globalAlpha = 1;
     });
   }
