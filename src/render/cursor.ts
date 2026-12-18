@@ -110,11 +110,11 @@ export class AimCursor {
     if (look === 'off' || size <= 0) return;
     const m = this.mag[i] ??= { a: 0, last: p.ammo, was: false, spent: [], done: 9, idle: 9 };
     const reloading = !!p.reloading;
-    const frac = reloading ? 1 - p.boltTicks / Math.max(1, p.boltTotalTicks) : 1;
+    // Rounds load one at a time: the sweep shows the whole magazine (rounds in + the one going in).
+    const frac = reloading ? Math.min(1, (p.ammo + 1 - p.boltTicks / Math.max(1, p.boltTotalTicks)) / size) : 1;
     const held = reloading && p.stance === 'roll';
     // A round spent (ammo dropped): animate that round out. Reload finished: a little pop.
-    if (!reloading && p.ammo < m.last) for (let k = p.ammo; k < m.last; k++) m.spent.push({ k, t: 0 });
-    if (reloading && !m.was && m.last > 0 && p.ammo <= 0) m.spent.push({ k: 0, t: 0 });
+    if (p.ammo < m.last) for (let k = p.ammo; k < m.last; k++) m.spent.push({ k, t: 0 });
     if (m.was && !reloading && p.ammo >= size) m.done = 0;
     m.last = p.ammo; m.was = reloading;
     m.done += dt;
@@ -125,7 +125,7 @@ export class AimCursor {
     const want = full && m.idle > 1 && m.spent.length === 0 ? 0 : 1;
     m.a = Math.max(0, Math.min(1, m.a + (want ? dt / 0.12 : -dt / 0.3)));
     if (m.a <= 0) return;
-    const left = reloading ? Math.floor(frac * size + 1e-6) : p.ammo;
+    const left = p.ammo;
     const g = this.g;
     const WHITE = '#e8ebf0', RED = '#ff3b3b', DARK = 'rgba(10,12,16,0.85)', EMPTY = 'rgba(232,235,240,0.16)';
     const roundCol = (k: number) => held ? 'rgba(232,235,240,0.35)' : k < left ? (!reloading && left === 1 ? RED : WHITE) : EMPTY;

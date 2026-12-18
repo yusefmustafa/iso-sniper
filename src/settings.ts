@@ -45,6 +45,7 @@ export interface Settings {
   longshot: '14' | '18' | '22' | 'off';
   /** Longshot kills get the kill cam (slow motion, camera punch). Look only. */
   killCam: 'on' | 'off';
+  casings: 'on' | 'off';
   ammoLook: 'ring' | 'shells' | 'bar' | 'halo' | 'off';
   killSound: 'punch' | 'old';
   /** What a body does when it dies (render only). */
@@ -220,7 +221,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', rifleSound: 'arisaka', magazine: '5', magReload: '2', longshot: '18', killCam: 'on', ammoLook: 'ring', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'planted', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', rifleSound: 'arisaka', magazine: '5', magReload: '2', longshot: '18', killCam: 'on', ammoLook: 'ring', casings: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'planted', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'off', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel', hotLevelUp: 'aggressive',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -407,7 +408,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'magazine', label: 'Magazine', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18: "5 shots requires reload and you can\'t run during it". Rifle rounds per magazine; the last round goes straight into the reload, or press R / X (controller) to reload early. No sprinting while it reloads, and a roll starts the reload over (it runs again once the roll ends). Rail Gun beams, Grenades and the Launcher don\'t use rounds. You respawn with a full magazine. Off = the old endless bolt.',
+    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18: "5 shots requires reload and you can\'t run during it". Rifle rounds per magazine; the last round goes straight into the reload, or press R / X (controller) to reload early. No sprinting while it reloads. Rounds go in one at a time: shooting mid-reload cancels it and keeps the rounds loaded so far (yusef: \"Canceling a reload leaves you with that many bullets!\"); a roll starts only the round going in over. Rail Gun beams, Grenades and the Launcher don\'t use rounds. You respawn with a full magazine. Off = the old endless bolt.',
     options: [{ value: '5', label: '5' }, { value: '4', label: '4' }, { value: '6', label: '6' }, { value: 'off', label: 'Off' }],
   },
   {
@@ -419,6 +420,11 @@ const choices: Choice<keyof Settings>[] = [
     key: 'longshot', label: 'Longshot distance', dev: true,
     hint: 'Game rule (the host\'s pick applies online). A kill from at least this far is a LONGSHOT: the world freezes a little longer (16 frames), the kill cam slows the moment down, and the killer sees "LONGSHOT 24 M" beside their +1. A typical fight is about 12 m. Default 18 m.',
     options: [{ value: '14', label: '14 m' }, { value: '18', label: '18 m' }, { value: '22', label: '22 m' }, { value: 'off', label: 'Off' }],
+  },
+  {
+    key: 'casings', label: 'Casings', dev: true,
+    hint: 'Look and sound only (yusef 2026-12-18: "Maybe some bullet casing animation?"). After each rifle shot, as the bolt is worked, a brass casing flips out of the right side of the rifle, spins, bounces with two small tinks, and sinks away after a few seconds.',
+    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {
     key: 'ammoLook', label: 'Ammo look', dev: true,

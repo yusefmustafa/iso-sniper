@@ -1,4 +1,4 @@
-// Records each F2 'Ammo look' (2026-12-18): two hip shots, then three more empty the magazine, a roll holds the
+// Records each F2 'Ammo look' (2026-12-18; CANCEL=1 also shoots mid-reload): two hip shots, then three more empty the magazine, a roll holds the
 // reload back, the reload finishes and the widget fades. Cropped 2x around the player, one take per look, joined.
 // Run `npm run dev -- --port 5179` first, then: node tools/ammo-clip.cjs [out.mp4]   (LOOKS=ring,shells,bar,halo)
 const { chromium } = require('playwright');
@@ -35,6 +35,8 @@ async function take(look, dir) {
   const shot = async () => { await page.mouse.down(); await W(33); await page.mouse.up(); await W(870); };
   await shot(); await shot(); await W(700);
   await shot(); await shot(); await shot();
+  // Rounds load one at a time: wait for two, then shoot (cancels the reload, keeps the rounds).
+  if (process.env.CANCEL) { await W(500); await shot(); await shot(); await W(700); }
   await page.keyboard.down('Space'); await W(60); await page.keyboard.up('Space'); await W(900);
   await W(2600);
   await ctx.close(); await b.close();
