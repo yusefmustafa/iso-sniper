@@ -591,11 +591,17 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (p.rollGuardTicks > 0) p.rollGuardTicks--;
   if (p.gunRaiseTicks > 0) p.gunRaiseTicks--;
   if (p.sprintBlockTicks > 0) p.sprintBlockTicks--;
-  // No reloading mid-roll (yusef 2026-12-18): a roll starts the magazine reload over, and it only runs once the roll ends.
-  if (p.reloading && p.stance === 'roll') p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(cfg.magReloadTime / hotReload(p, cfg), cfg)) + 1;
+  // No reloading mid-roll (yusef 2026-12-18): a roll starts the round being loaded over (rounds already in stay in),
+  // and it only runs once the roll ends.
+  if (p.reloading && p.stance === 'roll') p.boltTicks = p.boltTotalTicks = roundTicks(p, cfg) + 1;
   if (p.boltTicks > 0) {
     p.boltTicks--;
-    if (p.boltTicks === 0 && p.reloading) { p.reloading = 0; p.ammo = cfg.magSize; }
+    // The magazine loads one round at a time (yusef 2026-12-18: "Canceling a reload leaves you with that many bullets!").
+    if (p.boltTicks === 0 && p.reloading) {
+      p.ammo = Math.min(cfg.magSize, p.ammo + 1);
+      if (p.ammo >= cfg.magSize) p.reloading = 0;
+      else p.boltTicks = p.boltTotalTicks = roundTicks(p, cfg);
+    }
     if (p.boltTicks === 0 && p.boltTotalTicks > 1) state.events.push({ type: 'boltReady', player: p.id }); // no reload click after a 1-tick bolt (the launcher)
   }
   if (p.stance !== 'roll') p.sinceRollTicks++;
@@ -717,6 +723,8 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
 
   // Reload button: a magazine that isn't full (and isn't already reloading).
   if (c?.reload && usesMag(state, cfg) && !p.reloading && p.ammo < cfg.magSize) startReload(state, p, cfg);
+  // Shooting mid-reload cancels it and fires with the rounds loaded so far (yusef 2026-12-18).
+  if (p.reloading && p.ammo > 0 && p.fireBuffer > 0 && p.stance !== 'roll') { p.reloading = 0; p.boltTicks = 0; p.boltTotalTicks = 1; }
   // Sprint: needs movement, and ADS overrides it. No sprinting while reloading the magazine.
   if (p.stance === 'normal' && c?.sprint && moving && !wantsAds && p.sprintBlockTicks === 0 && !p.reloading) p.stance = 'sprint';
   else if (p.stance === 'sprint' && (!c?.sprint || !moving || wantsAds || p.reloading)) {
@@ -1167,16 +1175,19 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
 }
 
 /** The rifle has a magazine here (not in the pool modes, and not with Config.magSize 0). */
+const roundTicks = (p: PlayerState, cfg: Config) => Math.max(1, secToTicks(cfg.magReloadTime / cfg.magSize / hotReload(p, cfg), cfg));
 const usesMag = (state: GameState, cfg: Config) => cfg.magSize > 0 && !state.pool && !state.eight;
 
 /**
  * Reload the magazine (yusef 2026-12-18: "5 shots requires reload and you can't run during it"). The reload runs
  * on the bolt timer, so everything that waits for the bolt (shooting, the crosshair's reload ring, bots) waits for
- * it too; `reloading` marks it as a reload (no sprinting, a full magazine when it ends).
+ * it too; `reloading` marks it as a reload (no sprinting; a round goes in each time the timer runs out until the magazine is full).
  */
 function startReload(state: GameState, p: PlayerState, cfg: Config) {
   p.reloading = 1;
-  p.boltTicks = p.boltTotalTicks = Math.max(p.boltTicks, secToTicks(cfg.magReloadTime / hotReload(p, cfg), cfg));
+  // The first round goes in once the bolt has cycled; each round takes magReloadTime / magSize, so emptying the
+  // magazine one shot at a time is no faster than a full reload.
+  p.boltTicks = p.boltTotalTicks = p.boltTicks + roundTicks(p, cfg);
   if (p.stance === 'sprint') { p.stance = 'normal'; p.gunRaiseTicks = 0; }
   state.events.push({ type: 'reload', player: p.id });
 }

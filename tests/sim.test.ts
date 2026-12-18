@@ -391,29 +391,36 @@ describe('blitz', () => {
     expect(p.stance).not.toBe('sprint');
     const early = run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
     expect(early.some((e) => e.type === 'shot' && e.player === 0)).toBe(false);
-    run(g, T(config.magReloadTime), (g) => cmd({ aim: away(g) }));
+    // Rounds go in one at a time, the first once the bolt has cycled.
+    const round = T(config.magReloadTime / config.magSize);
+    run(g, p.boltTicks + 1, (g) => cmd({ aim: away(g) }));
+    expect(p.ammo).toBe(1);
+    expect(p.reloading).toBe(1);
+    // Shooting mid-reload cancels it and fires a loaded round (yusef: "Canceling a reload leaves you with that many bullets").
+    const cancel = run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
+    expect(cancel.some((e) => e.type === 'shot' && e.player === 0)).toBe(true);
+    expect(p.ammo).toBe(0);
+    run(g, T(config.boltTime) + T(config.magReloadTime) + 5, (g) => cmd({ aim: away(g) }));
     expect(p.reloading).toBe(0);
     expect(p.ammo).toBe(config.magSize);
-    run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
-    expect(p.ammo).toBe(config.magSize - 1);
-    // A roll mid-reload starts it over: it only finishes a full reload time after the roll ends.
+    // A roll mid-reload starts the round being loaded over; rounds already in stay in.
+    for (let k = 0; k < 2; k++) { run(g, 1, (g) => cmd({ fire: true, aim: away(g) })); run(g, T(config.boltTime) + 2, (g) => cmd({ aim: away(g) })); }
+    expect(p.ammo).toBe(config.magSize - 2);
     run(g, 1, (g) => cmd({ reload: true, aim: away(g) }));
     expect(p.reloading).toBe(1);
-    run(g, T(config.magReloadTime) - 20, (g) => cmd({ aim: away(g) }));
+    run(g, p.boltTicks + 1, (g) => cmd({ aim: away(g) }));
+    expect(p.ammo).toBe(config.magSize - 1);
+    run(g, round - 3, (g) => cmd({ aim: away(g) }));
     run(g, 1, (g) => cmd({ roll: true, moveX: 1, aim: away(g) }));
     expect(p.stance).toBe('roll');
     run(g, T(config.rollTime) + 2, (g) => cmd({ aim: away(g) }));
     expect(p.stance).not.toBe('roll');
     expect(p.reloading).toBe(1);
-    expect(p.boltTicks).toBeGreaterThan(T(config.magReloadTime) - 5);
-    run(g, T(config.magReloadTime) + 2, (g) => cmd({ aim: away(g) }));
+    expect(p.ammo).toBe(config.magSize - 1);
+    expect(p.boltTicks).toBeGreaterThan(round - 5);
+    run(g, round + 2, (g) => cmd({ aim: away(g) }));
     expect(p.ammo).toBe(config.magSize);
-    run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
-    // The reload button tops up a part-used magazine.
-    run(g, T(config.boltTime) + 2, (g) => cmd({ reload: true, aim: away(g) }));
-    expect(p.reloading).toBe(1);
-    run(g, T(config.magReloadTime) + 2, (g) => cmd({ aim: away(g) }));
-    expect(p.ammo).toBe(config.magSize);
+    expect(p.reloading).toBe(0);
   });
 
   it('a kill from far away is a longshot: a bigKill event and a longer freeze', () => {

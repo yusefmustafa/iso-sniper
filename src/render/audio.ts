@@ -858,6 +858,16 @@ export class Sfx {
             // the Free Firearm Sound Library (CC0), cut short and bright, dry like a top-down shooter's. Nothing
             // synthesized on top (the sub thump and noise tail made the first take sound dated).
             this.sample(this.rifle[gun], 1, e.charged ? 0.94 : 1);
+          }
+          if (!e.railshot && settings.casings !== 'off') {
+            // The spent casing landing (render/casings.ts): two small brass tinks as it bounces.
+            for (const [d, f, gn] of [[0.9, 1, 0.07], [1.06, 1.12, 0.035]] as const) {
+              this.tone({ freq: 3150 * f, dur: 0.07, gain: gn, type: 'sine', delay: d });
+              this.tone({ freq: 5650 * f, dur: 0.045, gain: gn * 0.6, type: 'sine', delay: d });
+            }
+          }
+          if (settings.rifleSound !== 'synth' && !e.railshot && this.rifle[gun]?.length) {
+            // (played above)
           } else if (settings.shotFeel === 'old') {
             // Crack + body + echo tail
             // (Less crack, more body than before: it was all transient and clipped.)

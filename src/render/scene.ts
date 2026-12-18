@@ -1,3 +1,4 @@
+import { Casings } from './casings';
 import * as THREE from 'three';
 import { isTouchDevice } from '../input/touch';
 import { CAMERA_ZOOM, fitsInView, screenSpread, viewHeight } from './framing';
@@ -140,6 +141,7 @@ export class GameRenderer {
   private readonly ownerColor = (owner: number) => PLAYER_COLORS[owner] ?? 0xffffff;
   private cover = new CoverBreaker();
   private rail: RailFx;
+  private casings: Casings;
   private eight = new EightFx(this.scene);
   private hot = new HotAuraFx(this.scene, PLAYER_COLORS);
   private storm = new StormFx(this.scene);
@@ -198,6 +200,7 @@ export class GameRenderer {
   constructor(private canvas: HTMLCanvasElement, private fixed: { w: number; h: number } | null = null) {
     this.grenades.colorOf = this.rockets.colorOf = this.ownerColor; // a player's markers in their own colour
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: fixed ? 'default' : 'high-performance' });
+    this.casings = new Casings(this.scene);
     this.rail = new RailFx(this.scene, !fixed && typeof document !== 'undefined' ? document.body : null);
     // Phones and tablets start lighter (fewer pixels, smaller shadow map); see also adaptQuality.
     this.light = isTouchDevice();
@@ -635,6 +638,7 @@ export class GameRenderer {
           if (i < pts.length - 1) { this.spawnSparks(pts[i].x, pts[i].z, POWERUP_COLORS.ricochet, 12); this.powerups.bounce(pts[i].x, pts[i].z); }
         }
         this.shotKick(e.player, e.fromX, e.fromZ, e.charged, !!e.railshot);
+        if (!e.railshot && settings.casings !== 'off') { const sp = state.players[e.player]; if (sp) this.casings.eject(sp.x, sp.z, sp.aim, AIM_HEIGHT - 0.1); }
         for (const id of e.hits) this.spawnSparks(state.players[id].x, state.players[id].z, e.blocked ? 0xffffff : PLAYER_COLORS[id], 14);
         if (e.hit === null || e.hits.length > 1) this.spawnSparks(e.toX, e.toZ, 0xffe2b0, 8);
       } else if (e.type === 'tripwire') {
@@ -651,6 +655,7 @@ export class GameRenderer {
         this.spawnTracer(e.fromX, e.fromZ, e.toX, e.toZ, e.charged, e.player, e.railshot ? 'railshot' : 'normal');
         if (e.railshot) this.coverBurn(e.fromX, e.fromZ, e.toX, e.toZ, state);
         this.shotKick(e.player, e.fromX, e.fromZ, e.charged, !!e.railshot);
+        if (!e.railshot && settings.casings !== 'off') { const sp = state.players[e.player]; if (sp) this.casings.eject(sp.x, sp.z, sp.aim, AIM_HEIGHT - 0.1); }
         // A shot into an invulnerable player stops in a burst of white: no damage.
         const pierced = e.hits.length > 0 && Math.hypot(e.toX - state.players[e.hits[0]].x, e.toZ - state.players[e.hits[0]].z) > 1.5;
         if (pierced) {
@@ -1535,6 +1540,7 @@ export class GameRenderer {
 
   private updateEffects(dt: number) {
     this.deaths.update(dt);
+    this.casings.update(dt);
     this.killerFx.update(dt, (id) => this.views[id]?.char.root.position ?? null);
     this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 300);
     this.tracers = this.tracers.filter((t) => {
