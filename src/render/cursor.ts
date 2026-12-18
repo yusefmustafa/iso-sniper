@@ -113,8 +113,7 @@ export class AimCursor {
     // Rounds load one at a time (yusef 2026-12-18: "make the bullets themselves the progress bar... When one fills
     // up, do like a click confirm animation"): the round going in fills its own segment, then clicks in.
     // (Only the round's own time fills it: the bolt and the action opening before the first round show nothing.)
-    const roundT = Math.max(1, Math.min(p.boltTotalTicks, Math.round((config.magReloadTime / size) * config.tickRate)));
-    const part = reloading ? Math.max(0, Math.min(1, 1 - p.boltTicks / roundT)) : 0;
+    const part = 0; // a reload is all or nothing now (yusef 2026-12-18 evening): no round fills on its own
     const held = reloading && p.stance === 'roll';
     // A round spent (ammo dropped): animate that round out. Reload finished: a little pop.
     if (p.ammo < m.last) for (let k = p.ammo; k < m.last; k++) m.spent.push({ k, t: 0 });
@@ -130,6 +129,8 @@ export class AimCursor {
     m.idle = full ? m.idle + dt : 0;
     const want = full && m.idle > 1 && m.spent.length === 0 && look !== 'strip' ? 0 : 1; // the strip always shows, like a health bar
     m.a = Math.max(0, Math.min(1, m.a + (want ? dt / 0.12 : -dt / 0.3)));
+    // The reload's progress wheel beside you (yusef 2026-12-18 evening: "Bring back the progress wheel while reloading").
+    this.reloadWheel(i, reloading ? 1 - p.boltTicks / Math.max(1, p.boltTotalTicks) : -1, held, pos, toScreen, dt);
     if (settings.ammoHud !== 'off' && !this.hudDrawn) { this.hudDrawn = true; this.ammoHud(m, p.ammo, size, reloading, held, part); }
     if (look === 'off' || m.a <= 0) return;
     const left = p.ammo;
@@ -211,6 +212,30 @@ export class AimCursor {
   }
 
   private hudDrawn = false;
+  private wheelA: number[] = [];
+
+  /**
+   * The reload wheel: a thick ring to the right of the player that fills clockwise while the magazine reloads, pops
+   * in, and fades out once full (BotW stamina wheel). Greyed while a roll holds the reload back.
+   */
+  private reloadWheel(i: number, frac: number, held: boolean, pos: { x: number; z: number }, toScreen: ToScreen, dt: number) {
+    const on = frac >= 0;
+    const a = this.wheelA[i] = Math.max(0, Math.min(1, (this.wheelA[i] ?? 0) + (on ? dt / 0.1 : -dt / 0.25)));
+    if (a <= 0) return;
+    const f = on ? frac : 1;
+    const g = this.g;
+    const b = toScreen(pos.x, 1.6, pos.z);
+    const pop = on ? 1 + 0.25 * Math.max(0, 1 - a) : 1;
+    const x = b.x + 34, y = b.y - 6, r = 11 * pop;
+    g.save();
+    g.globalAlpha = a;
+    g.lineCap = 'butt';
+    g.lineWidth = 7; g.strokeStyle = 'rgba(10,12,16,0.8)';
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 4.5; g.strokeStyle = held ? '#9aa0a8' : '#e8ebf0';
+    g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); g.stroke();
+    g.restore();
+  }
 
   /**
    * Your rounds fixed at the bottom middle of the screen (yusef 2026-12-18: "Bullets are important and they should
