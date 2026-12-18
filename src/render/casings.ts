@@ -10,8 +10,8 @@ type Casing = { m: THREE.Mesh; vx: number; vy: number; vz: number; sx: number; s
 
 export class Casings {
   private list: Casing[] = [];
-  private geo = new THREE.CylinderGeometry(0.03, 0.03, 0.13, 8);
-  private mat = new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.85, roughness: 0.3, emissive: 0x3a2508 });
+  private geo = new THREE.CylinderGeometry(0.05, 0.05, 0.22, 8);
+  private mat = new THREE.MeshStandardMaterial({ color: 0xf0b84a, metalness: 0.6, roughness: 0.3, emissive: 0x7a4a10 });
   onBounce: ((x: number, z: number, first: boolean) => void) | null = null;
 
   constructor(private scene: THREE.Scene) {}
@@ -47,8 +47,8 @@ export class Casings {
         c.vy -= 14 * dt;
         p.x += c.vx * dt; p.y += c.vy * dt; p.z += c.vz * dt;
         c.m.rotation.x += c.sx * dt; c.m.rotation.y += c.sy * dt; c.m.rotation.z += c.sz * dt;
-        if (p.y < 0.03 && c.vy < 0) {
-          p.y = 0.03;
+        if (p.y < 0.05 && c.vy < 0) {
+          p.y = 0.05;
           this.onBounce?.(p.x, p.z, c.bounces === 0);
           c.bounces++;
           c.vy = -c.vy * 0.35; c.vx *= 0.45; c.vz *= 0.45; c.sx *= 0.4; c.sz *= 0.4;
