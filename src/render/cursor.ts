@@ -99,13 +99,13 @@ export class AimCursor {
   /**
    * Ammo + reload as ONE widget on the player (yusef 2026-12-18: "Keep ammo and reload on the user instead of
    * cursor. Perhaps combine the UI into one. Show me a few animations"). F2 'Ammo look' (settings.ammoLook):
-   * Ring (BotW stamina wheel cut into one segment per round), Shells (a stack of rounds that eject when fired),
-   * Bar (segments under the feet), Halo (segments on the floor around the feet). Each round spent animates out;
+   * Strip (Jhin-style row of rounds under the name and health; the ring and halo were dropped: "get away from the
+   * circle completely"), Shells (a stack of rounds that eject when fired), Bar (segments under the feet). Each round spent animates out;
    * during the reload the whole widget fills with the timer and the rounds light up as it passes them; a roll
    * holds it grey. It shows when the magazine isn't full and fades out ~1 s after it is full again.
    */
   private drawAmmo(i: number, p: GameState['players'][number], pos: { x: number; z: number }, toScreen: ToScreen, dt: number) {
-    const look = settings.ammoLook;
+    const look = settings.ammoTag;
     const size = config.magSize;
     if (size <= 0) return;
     const m = this.mag[i] ??= { a: 0, last: p.ammo, was: false, spent: [], clicks: [], done: 9, idle: 9 };
@@ -128,52 +128,41 @@ export class AimCursor {
     m.clicks = m.clicks.filter((ck) => ck.t < 0.22);
     const full = !reloading && p.ammo >= size;
     m.idle = full ? m.idle + dt : 0;
-    const want = full && m.idle > 1 && m.spent.length === 0 ? 0 : 1;
+    const want = full && m.idle > 1 && m.spent.length === 0 && look !== 'strip' ? 0 : 1; // the strip always shows, like a health bar
     m.a = Math.max(0, Math.min(1, m.a + (want ? dt / 0.12 : -dt / 0.3)));
     if (settings.ammoHud !== 'off' && !this.hudDrawn) { this.hudDrawn = true; this.ammoHud(m, p.ammo, size, reloading, held, part); }
     if (look === 'off' || m.a <= 0) return;
     const left = p.ammo;
     const g = this.g;
     const WHITE = '#e8ebf0', RED = '#ff3b3b', DARK = 'rgba(10,12,16,0.85)', EMPTY = 'rgba(232,235,240,0.16)';
-    const roundCol = (k: number) => held ? 'rgba(232,235,240,0.35)' : k < left ? (!reloading && left === 1 ? RED : WHITE) : EMPTY;
+    // Halted by a roll (yusef 2026-12-18): the rounds already in turn grey (still there), empty ones stay empty.
+    const roundCol = (k: number) => k < left ? (held ? '#9aa0a8' : !reloading && left === 1 ? RED : WHITE) : EMPTY;
     const pop = m.done < 0.25 ? 1 + 0.22 * Math.sin((m.done / 0.25) * Math.PI) : 1;
     const ease = (t: number) => 1 - (1 - t) * (1 - t);
     g.save();
     g.globalAlpha = m.a;
     g.lineCap = 'butt';
-    if (look === 'ring' || look === 'halo') {
-      // Segments around a circle (Ring: beside the body, upright; Halo: flat on the floor round the feet).
-      const ring = look === 'ring';
-      const b = ring ? toScreen(pos.x, 1.6, pos.z) : toScreen(pos.x, 0.02, pos.z);
-      const x = ring ? b.x - 36 : b.x, y = ring ? b.y - 4 : b.y;
-      const r = (ring ? 14 : 30) * pop * (ring && m.a < 1 && want ? 1 + 0.3 * (1 - m.a) : 1);
-      const sy = ring ? 1 : 0.5; // floor ellipse
-      const gap = ring ? 0.32 : 0.16, seg = (Math.PI * 2) / size;
-      const arc = (a0: number, a1: number, rr: number) => { g.beginPath(); g.ellipse(x, y, rr, rr * sy, 0, a0, a1); };
-      const start = -Math.PI / 2;
+    if (look === 'strip') {
+      // Under your name and health (where the nametag ends, 2.2 m up), Jhin-style: small rounds on their side,
+      // tips right, in a row.
+      const b = toScreen(p.x, 2.2, p.z);
+      const L = 11 * pop, T = 5 * pop, gap = 2.5, tot = size * L + (size - 1) * gap, x0 = b.x - tot / 2, yc = b.y + 7;
+      const bullet = (x: number, y: number, sc: number, fill: string, alpha = 1, rot = 0) => {
+        g.save(); g.globalAlpha = m.a * alpha; g.translate(x + L / 2, y); g.rotate(rot); g.scale(sc, sc);
+        g.beginPath(); g.roundRect(-L / 2, -T / 2, L, T, [1, T / 2, T / 2, 1]);
+        g.lineWidth = 2; g.strokeStyle = DARK; g.stroke(); g.fillStyle = fill; g.fill(); g.restore();
+      };
       for (let k = 0; k < size; k++) {
-        const a0 = start + k * seg + gap / 2, a1 = start + (k + 1) * seg - gap / 2;
-        g.lineWidth = ring ? 7.5 : 7; g.strokeStyle = DARK; arc(a0, a1, r); g.stroke();
-        g.lineWidth = ring ? 4.5 : 4; g.strokeStyle = roundCol(k); arc(a0, a1, r); g.stroke();
-      }
-      // The round going in fills its own segment clockwise.
-      if (reloading && left < size && part > 0) {
-        const a0 = start + left * seg + gap / 2, a1 = start + (left + 1) * seg - gap / 2;
-        g.lineWidth = ring ? 4.5 : 4; g.strokeStyle = held ? 'rgba(232,235,240,0.35)' : WHITE; arc(a0, a0 + (a1 - a0) * part, r); g.stroke();
-      }
-      // Click: a round that just went in snaps in thick and bright, with a small tick kicked outward.
-      for (const ck of m.clicks) {
-        const t = ck.t / 0.22, a0 = start + ck.k * seg + gap / 2, a1 = start + (ck.k + 1) * seg - gap / 2;
-        g.lineWidth = (ring ? 4.5 : 4) * (1 + 0.9 * (1 - t)); g.strokeStyle = WHITE; arc(a0 - 0.05 * (1 - t), a1 + 0.05 * (1 - t), r); g.stroke();
-        g.globalAlpha = m.a * (1 - t);
-        g.lineWidth = 2; arc(a0, a1, r + 5 + ease(t) * 6); g.stroke();
-        g.globalAlpha = m.a;
+        const x = x0 + k * (L + gap);
+        const ck = m.clicks.find((c) => c.k === k);
+        bullet(x, yc, ck ? 1 + 0.45 * (1 - ck.t / 0.22) : 1, roundCol(k));
+        if (reloading && !held && k === left && part > 0) {
+          g.save(); g.beginPath(); g.rect(x - 2, yc - T, L * part + 2, T * 2); g.clip(); bullet(x, yc, 1, WHITE); g.restore();
+        }
       }
       for (const sp of m.spent) {
-        const t = sp.t / 0.45, a0 = start + sp.k * seg + gap / 2, a1 = start + (sp.k + 1) * seg - gap / 2;
-        g.globalAlpha = m.a * (1 - t);
-        g.lineWidth = 4.5 * (1 - t * 0.5); g.strokeStyle = sp.t < 0.08 ? RED : WHITE;
-        arc(a0, a1, r + ease(t) * (ring ? 8 : 12)); g.stroke();
+        const t = sp.t / 0.45;
+        bullet(x0 + sp.k * (L + gap) + 6 * t, yc - 14 * t, 1, sp.t < 0.08 ? RED : WHITE, 1 - t, -0.8 * t);
       }
     } else if (look === 'shells') {
       // A column of rounds beside the body, bottom up; a fired round pops off the top and tumbles away.
@@ -234,36 +223,42 @@ export class AimCursor {
     const W = this.canvas.width / this.dpr, H = this.canvas.height / this.dpr;
     const touch = document.body.classList.contains('touchscreen');
     const s = touch ? 0.8 : Math.max(0.9, Math.min(1.4, H / 800));
-    const w = 9 * s, h = 26 * s, gap = 7 * s, tot = size * w + (size - 1) * gap;
-    const x0 = W / 2 - tot / 2, yb = H - (touch ? 16 : 26) * s;
-    const round = (x: number, y: number, sc: number, fill: string | null, alpha = 1) => {
+    // Rounds lie on their side (yusef 2026-12-18: "make the bullets in the bottom UI actually horizontal"), tips
+    // pointing right, in a row.
+    const L = 26 * s, T = 9 * s, gap = 6 * s, tot = size * L + (size - 1) * gap;
+    const x0 = W / 2 - tot / 2, yc = H - (touch ? 16 : 26) * s - T / 2;
+    const round = (x: number, y: number, sc: number, fill: string | null, alpha = 1, rot = 0) => {
       g.save();
       g.globalAlpha = alpha;
-      g.translate(x + w / 2, y - h / 2); g.scale(sc, sc);
-      g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, [w / 2, w / 2, 1.5, 1.5]);
+      g.translate(x + L / 2, y); g.rotate(rot); g.scale(sc, sc);
+      g.beginPath(); g.roundRect(-L / 2, -T / 2, L, T, [1.5, T / 2, T / 2, 1.5]);
       g.fillStyle = 'rgba(10,12,16,0.55)'; g.fill();
       g.lineWidth = 1.5; g.strokeStyle = fill ? 'rgba(10,12,16,0.9)' : 'rgba(232,235,240,0.35)'; g.stroke();
-      if (fill) { g.fillStyle = fill; g.fill(); }
+      if (fill) {
+        g.fillStyle = fill; g.fill();
+        // The case rim: a thin dark line near the base.
+        g.fillStyle = 'rgba(10,12,16,0.35)'; g.fillRect(-L / 2 + 4 * s, -T / 2 + 1, 1.5 * s, T - 2);
+      }
       g.restore();
     };
-    const WHITE = held ? 'rgba(232,235,240,0.45)' : '#e8ebf0', RED = '#ff3b3b';
+    const WHITE = held ? '#9aa0a8' : '#e8ebf0', RED = '#ff3b3b';
     g.save();
     // A dark plate so the rounds read over any floor.
-    g.beginPath(); g.roundRect(x0 - 10 * s, yb - h - 8 * s, tot + 20 * s, h + 16 * s, 8 * s);
+    g.beginPath(); g.roundRect(x0 - 10 * s, yc - T / 2 - 8 * s, tot + 20 * s, T + 16 * s, 8 * s);
     g.fillStyle = 'rgba(10,10,11,0.55)'; g.fill();
     for (let k = 0; k < size; k++) {
-      const x = x0 + k * (w + gap);
+      const x = x0 + k * (L + gap);
       const ck = m.clicks.find((c) => c.k === k);
-      const sc = ck ? 1 + 0.35 * (1 - ck.t / 0.22) : 1;
-      round(x, yb, sc, k < left ? (!reloading && left === 1 ? RED : WHITE) : null);
+      const sc = ck ? 1 + 0.3 * (1 - ck.t / 0.22) : 1;
+      round(x, yc, sc, k < left ? (!reloading && left === 1 ? RED : WHITE) : null);
       if (reloading && k === left && part > 0) {
-        // The round going in fills from the bottom.
-        g.save(); g.beginPath(); g.rect(x - 2, yb - h * part, w + 4, h * part + 2); g.clip(); round(x, yb, 1, WHITE); g.restore();
+        // The round going in fills from its base to its tip.
+        g.save(); g.beginPath(); g.rect(x - 2, yc - T, L * part + 2, T * 2); g.clip(); round(x, yc, 1, WHITE); g.restore();
       }
     }
     for (const sp of m.spent) {
-      const t = sp.t / 0.45, x = x0 + sp.k * (w + gap);
-      round(x + 6 * s * t, yb - 22 * s * t, 1 - 0.2 * t, sp.t < 0.08 ? RED : '#e8ebf0', 1 - t);
+      const t = sp.t / 0.45, x = x0 + sp.k * (L + gap);
+      round(x + 4 * s * t, yc - 18 * s * t, 1 - 0.2 * t, sp.t < 0.08 ? RED : '#e8ebf0', 1 - t, -0.6 * t);
     }
     g.restore();
   }
@@ -738,7 +733,7 @@ export class AimCursor {
       }
 
       // Reload (bolt cycle): a ring around the crosshair fills clockwise until the next round is chambered.
-      if (p.boltTicks > 0 && !(p.reloading && settings.ammoLook !== 'off')) {
+      if (p.boltTicks > 0 && !(p.reloading && settings.ammoTag !== 'off')) {
         const total = Math.max(1, p.boltTotalTicks);
         const frac = 1 - p.boltTicks / total;
         const r = 12;

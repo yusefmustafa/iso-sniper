@@ -1995,7 +1995,7 @@ const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.hipHitbox}|${settings.hipRange}|${settings.hipFloor}|${settings.killHitstop}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.powerPads}|${settings.padMax}|${settings.padTimer}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.ricochetRule}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}|${settings.respawnShieldMin}|${settings.respawnMiddle}|${settings.magazine}|${settings.magReload}|${settings.reloadStart}|${settings.ammoHud}|${settings.longshot}`;
+  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.hipHitbox}|${settings.hipRange}|${settings.hipFloor}|${settings.killHitstop}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.powerPads}|${settings.padMax}|${settings.padTimer}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.ricochetRule}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}|${settings.respawnShieldMin}|${settings.respawnMiddle}|${settings.magazine}|${settings.reloadTime}|${settings.reloadStart}|${settings.ammoHud}|${settings.longshot}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
@@ -2013,7 +2013,7 @@ function applyPowerupSettings() {
   config.killHitstopFrames = Number(settings.killHitstop) || 8; // kill freeze frames (2026-12-05)
   // Magazine + reload (yusef 2026-12-18) and longshots (2026-12-17).
   config.magSize = settings.magazine === 'off' ? 0 : Number(settings.magazine) || 5;
-  config.magReloadTime = Number(settings.magReload) || 2;
+  config.magReloadTime = Number(settings.reloadTime) || 2.5;
   config.magReloadStart = Number(settings.reloadStart);
   config.longshotDist = settings.longshot === 'off' ? 0 : Number(settings.longshot) || 18;
   config.sprintHipfire = settings.sprintHipfire === 'on' ? 1 : 0;
