@@ -42,7 +42,7 @@ export interface Settings {
   magRounds: '4' | '5' | '6' | '3' | 'off';
   reloadTime: '2' | '2.5' | '3';
   reloadStart: '0' | '0.3' | '0.6' | '0.9';
-  reloadSpeed: '1.25' | '1' | '1.5';
+  reloadPace: '1.5625' | '1.25' | '1' | '2';
   reloadSprint: '0.75' | '0.5' | '0.6' | '1';
   ammoHud: 'bottom' | 'off';
   /** Game rule: a kill from this far is a LONGSHOT (Config.longshotDist). */
@@ -50,7 +50,7 @@ export interface Settings {
   /** Longshot kills get the kill cam (slow motion, camera punch). Look only. */
   killCam: 'on' | 'off';
   casings: 'on' | 'off';
-  ammoTag: 'strip' | 'shells' | 'bar' | 'off';
+  ammoBody: 'off' | 'strip' | 'shells' | 'bar';
   killSound: 'punch' | 'old';
   /** What a body does when it dies (render only). */
   deathStyle: 'pop' | 'ragdoll' | 'explode';
@@ -225,7 +225,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', shotPick: 'pulse', magRounds: '4', reloadTime: '2.5', reloadStart: '0.6', reloadSpeed: '1.25', reloadSprint: '0.75', ammoHud: 'bottom', longshot: '18', killCam: 'on', ammoTag: 'strip', casings: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'planted', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', shotPick: 'pulse', magRounds: '4', reloadTime: '2.5', reloadStart: '0.6', reloadPace: '1.5625', reloadSprint: '0.75', ammoHud: 'bottom', longshot: '18', killCam: 'on', ammoBody: 'off', casings: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'planted', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'off', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel', hotLevelUp: 'aggressive',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -421,9 +421,9 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: '2.5', label: '2.5 s' }, { value: '2', label: '2 s' }, { value: '3', label: '3 s' }],
   },
   {
-    key: 'reloadSpeed', label: 'Reload speed', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18 evening: "Reload speed should be 1.25x faster". Divides the Reload start + Magazine reload time: 1.25x (default) makes 0.6 + 2.5 s take 2.48 s (plus the shot\'s 0.9 s bolt first).',
-    options: [{ value: '1.25', label: '1.25x' }, { value: '1', label: '1x' }, { value: '1.5', label: '1.5x' }],
+    key: 'reloadPace', label: 'Reload speed', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18 evening asked twice for "1.25x faster": 1.56x (default) = 1.25 x 1.25, so the Reload start + Magazine reload time (0.6 + 2.5 s) take 1.98 s, after the shot\'s 0.9 s bolt.',
+    options: [{ value: '1.5625', label: '1.56x' }, { value: '1.25', label: '1.25x' }, { value: '1', label: '1x' }, { value: '2', label: '2x' }],
   },
   {
     key: 'reloadSprint', label: 'Reload sprint speed', dev: true,
@@ -451,9 +451,9 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {
-    key: 'ammoTag', label: 'Ammo look', dev: true,
-    hint: 'Look only. Your rounds on your player (yusef 2026-12-18: "get away from the circle completely... think about how Jhin\'s bullets are shown on the player"). Strip (default): a row of small bullets lying on their side right under your name and health; the round going in fills base to tip and clicks in, a roll greys them, a fired round kicks out. Shells: a stack beside you. Bar: segments under your feet. Off: only the Ammo HUD.',
-    options: [{ value: 'strip', label: 'Strip' }, { value: 'shells', label: 'Shells' }, { value: 'bar', label: 'Bar' }, { value: 'off', label: 'Off' }],
+    key: 'ammoBody', label: 'Ammo on player', dev: true,
+    hint: 'Look only. Off by default since yusef 2026-12-18 evening ("too distracting to follow around the character"; the Ammo HUD carries it). Your rounds on your player (yusef 2026-12-18: "get away from the circle completely... think about how Jhin\'s bullets are shown on the player"). Strip (default): a row of small bullets lying on their side right under your name and health; the round going in fills base to tip and clicks in, a roll greys them, a fired round kicks out. Shells: a stack beside you. Bar: segments under your feet. Off: only the Ammo HUD.',
+    options: [{ value: 'off', label: 'Off' }, { value: 'strip', label: 'Strip' }, { value: 'shells', label: 'Shells' }, { value: 'bar', label: 'Bar' }],
   },
   {
     key: 'killCam', label: 'Longshot kill cam', dev: true,

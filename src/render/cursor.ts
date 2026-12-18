@@ -105,7 +105,7 @@ export class AimCursor {
    * holds it grey. It shows when the magazine isn't full and fades out ~1 s after it is full again.
    */
   private drawAmmo(i: number, p: GameState['players'][number], pos: { x: number; z: number }, toScreen: ToScreen, dt: number) {
-    const look = settings.ammoTag;
+    const look = settings.ammoBody;
     const size = config.magSize;
     if (size <= 0) return;
     const m = this.mag[i] ??= { a: 0, last: p.ammo, was: false, spent: [], clicks: [], done: 9, idle: 9 };
@@ -131,7 +131,7 @@ export class AimCursor {
     m.a = Math.max(0, Math.min(1, m.a + (want ? dt / 0.12 : -dt / 0.3)));
     // The reload's progress wheel beside you (yusef 2026-12-18 evening: "Bring back the progress wheel while reloading").
     this.reloadWheel(i, reloading ? 1 - p.boltTicks / Math.max(1, p.boltTotalTicks) : -1, held, pos, toScreen, dt);
-    if (settings.ammoHud !== 'off' && !this.hudDrawn) { this.hudDrawn = true; this.ammoHud(m, p.ammo, size, reloading, held, part); }
+    if (settings.ammoHud !== 'off' && !this.hudDrawn) { this.hudDrawn = true; this.ammoHud(m, p.ammo, size, reloading, held, reloading ? 1 - p.boltTicks / Math.max(1, p.boltTotalTicks) : 0); }
     if (look === 'off' || m.a <= 0) return;
     const left = p.ammo;
     const g = this.g;
@@ -238,52 +238,73 @@ export class AimCursor {
   }
 
   /**
-   * Your rounds fixed at the bottom middle of the screen (yusef 2026-12-18: "Bullets are important and they should
-   * appear in the UI somewhere so you don't have to keep following and looking at your player"). Big upright rounds:
-   * full ones brass-white, spent ones hollow, the last one red; while reloading, the round going in fills from the
-   * bottom and clicks in (pops); a fired round kicks up and fades. Always shown in a match (first local player).
+   * The ammo HUD, bottom middle of the screen (yusef 2026-12-18: "Make ammunition and reloading a core part of the
+   * game UI. It's too distracting to follow around the character... bullets should be very visible"). Big rounds lying
+   * on their side on a dark plate with the count beside them: full rounds white, the last one red (count red too),
+   * spent ones hollow. A fired round kicks up and fades. While reloading the rounds stay hollow, RELOADING shows above
+   * and a bar under them fills with the reload (grey while a roll halts it); when it's done every round clicks in.
+   * Empty and not reloading (shouldn't last): the plate pulses red.
    */
-  private ammoHud(m: { spent: { k: number; t: number }[]; clicks: { k: number; t: number }[] }, left: number, size: number, reloading: boolean, held: boolean, part: number) {
+  private ammoHud(m: { spent: { k: number; t: number }[]; clicks: { k: number; t: number }[] }, left: number, size: number, reloading: boolean, held: boolean, frac: number) {
     const g = this.g;
     const W = this.canvas.width / this.dpr, H = this.canvas.height / this.dpr;
     const touch = document.body.classList.contains('touchscreen');
-    const s = touch ? 0.8 : Math.max(0.9, Math.min(1.4, H / 800));
-    // Rounds lie on their side (yusef 2026-12-18: "make the bullets in the bottom UI actually horizontal"), tips
-    // pointing right, in a row.
-    const L = 26 * s, T = 9 * s, gap = 6 * s, tot = size * L + (size - 1) * gap;
-    const x0 = W / 2 - tot / 2, yc = H - (touch ? 16 : 26) * s - T / 2;
+    const s = touch ? 0.7 : Math.max(0.9, Math.min(1.5, H / 760));
+    const L = 40 * s, T = 14 * s, gap = 8 * s, row = size * L + (size - 1) * gap;
+    const numW = 30 * s, pad = 14 * s;
+    const plateW = row + numW + pad * 3, plateH = T + 30 * s;
+    const px = W / 2 - plateW / 2, py = H - plateH - (touch ? 10 : 22) * s;
+    const x0 = px + pad, yc = py + pad * 0.9 + T / 2 + 2 * s;
+    const WHITE = '#f2f3f5', RED = '#ff3b3b', GREY = '#9aa0a8';
+    const low = !reloading && left === 1;
     const round = (x: number, y: number, sc: number, fill: string | null, alpha = 1, rot = 0) => {
       g.save();
       g.globalAlpha = alpha;
       g.translate(x + L / 2, y); g.rotate(rot); g.scale(sc, sc);
-      g.beginPath(); g.roundRect(-L / 2, -T / 2, L, T, [1.5, T / 2, T / 2, 1.5]);
-      g.fillStyle = 'rgba(10,12,16,0.55)'; g.fill();
-      g.lineWidth = 1.5; g.strokeStyle = fill ? 'rgba(10,12,16,0.9)' : 'rgba(232,235,240,0.35)'; g.stroke();
+      g.beginPath(); g.roundRect(-L / 2, -T / 2, L, T, [2, T / 2, T / 2, 2]);
       if (fill) {
         g.fillStyle = fill; g.fill();
-        // The case rim: a thin dark line near the base.
-        g.fillStyle = 'rgba(10,12,16,0.35)'; g.fillRect(-L / 2 + 4 * s, -T / 2 + 1, 1.5 * s, T - 2);
+        // Case and bullet: a dark band where the bullet seats, and a rim at the base.
+        g.fillStyle = 'rgba(10,12,16,0.32)';
+        g.fillRect(L / 2 - 15 * s, -T / 2, 2 * s, T);
+        g.fillRect(-L / 2 + 4 * s, -T / 2, 1.5 * s, T);
+      } else {
+        g.fillStyle = 'rgba(255,255,255,0.06)'; g.fill();
+        g.lineWidth = 1.5 * s; g.strokeStyle = 'rgba(242,243,245,0.3)'; g.stroke();
       }
       g.restore();
     };
-    const WHITE = held ? '#9aa0a8' : '#e8ebf0', RED = '#ff3b3b';
     g.save();
-    // A dark plate so the rounds read over any floor.
-    g.beginPath(); g.roundRect(x0 - 10 * s, yc - T / 2 - 8 * s, tot + 20 * s, T + 16 * s, 8 * s);
-    g.fillStyle = 'rgba(10,10,11,0.55)'; g.fill();
+    // The plate (pulses red when empty and not reloading).
+    const t = performance.now() / 1000;
+    const empty = left === 0 && !reloading;
+    g.beginPath(); g.roundRect(px, py, plateW, plateH, 10 * s);
+    g.fillStyle = empty ? `rgba(${Math.round(60 + 50 * (0.5 + 0.5 * Math.sin(t * 10)))},10,12,0.78)` : 'rgba(10,10,11,0.72)';
+    g.fill();
+    g.lineWidth = 1.5; g.strokeStyle = low || empty ? 'rgba(255,59,59,0.7)' : 'rgba(255,255,255,0.12)'; g.stroke();
     for (let k = 0; k < size; k++) {
       const x = x0 + k * (L + gap);
       const ck = m.clicks.find((c) => c.k === k);
       const sc = ck ? 1 + 0.3 * (1 - ck.t / 0.22) : 1;
-      round(x, yc, sc, k < left ? (!reloading && left === 1 ? RED : WHITE) : null);
-      if (reloading && k === left && part > 0) {
-        // The round going in fills from its base to its tip.
-        g.save(); g.beginPath(); g.rect(x - 2, yc - T, L * part + 2, T * 2); g.clip(); round(x, yc, 1, WHITE); g.restore();
-      }
+      round(x, yc, sc, k < left ? (low ? RED : WHITE) : null);
     }
     for (const sp of m.spent) {
-      const t = sp.t / 0.45, x = x0 + sp.k * (L + gap);
-      round(x + 4 * s * t, yc - 18 * s * t, 1 - 0.2 * t, sp.t < 0.08 ? RED : '#e8ebf0', 1 - t, -0.6 * t);
+      const u = sp.t / 0.45, x = x0 + sp.k * (L + gap);
+      round(x + 6 * s * u, yc - 26 * s * u, 1 - 0.15 * u, sp.t < 0.08 ? RED : WHITE, 1 - u, -0.7 * u);
+    }
+    // The count, big, to the right.
+    g.font = `${Math.round(34 * s)}px 'Jersey 10', sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = reloading ? GREY : low || empty ? RED : WHITE;
+    g.fillText(String(left), x0 + row + pad + numW / 2, yc + 1 * s);
+    // Reload: a bar under the rounds and a label over the plate.
+    const by = yc + T / 2 + 7 * s, bh = 4 * s;
+    if (reloading) {
+      g.fillStyle = 'rgba(255,255,255,0.12)'; g.fillRect(x0, by, row, bh);
+      g.fillStyle = held ? GREY : WHITE; g.fillRect(x0, by, row * Math.max(0, Math.min(1, frac)), bh);
+      g.font = `${Math.round(18 * s)}px 'Jersey 10', sans-serif`;
+      g.fillStyle = held ? GREY : WHITE;
+      g.fillText(held ? 'RELOAD PAUSED' : 'RELOADING', W / 2, py - 11 * s);
     }
     g.restore();
   }
@@ -758,7 +779,7 @@ export class AimCursor {
       }
 
       // Reload (bolt cycle): a ring around the crosshair fills clockwise until the next round is chambered.
-      if (p.boltTicks > 0 && !(p.reloading && settings.ammoTag !== 'off')) {
+      if (p.boltTicks > 0 && !p.reloading) {
         const total = Math.max(1, p.boltTotalTicks);
         const frac = 1 - p.boltTicks / total;
         const r = 12;
