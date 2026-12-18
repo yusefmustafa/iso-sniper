@@ -131,7 +131,7 @@ export const config = {
   rocketSpeed: 32, // m/s in flight (12 m in 0.38 s): fast, but you can see it coming and roll
   rocketRadius: 3, // blast radius: anyone whose body touches it dies, whatever their HP (grenade: 1.8)
   rocketRange: 40, // farthest it flies before going off on its own (aimed spot, if nearer, wins)
-  rocketShoulderTime: 0.6, // the kneel and shoulder before a rocket can leave (any press waits for it); 0.6 s (yusef 2026-12-12 "2x rocket charge time", was 0.3)
+  rocketShoulderTime: 0.2, // the kneel and shoulder before a rocket can leave (any press waits for it); same as a normal Aim settle (aimInTime 0.2 s, yusef 2026-12-18 "same wind up time as regular ADS"; was 0.6, 0.3 before that)
   rocketBoltTime: 0.7, // reload between the two rockets
   rocketKnockback: 3.2, // meters a survivor (Shield, respawn protection) is thrown
   rocketBreaks: 0, // off (yusef 2026-12-06: "don't destroy assets anymore"). 1 = a blast destroys every piece of cover it reaches for the rest of the game (not walls or set pieces, sim/cover.ts)
