@@ -200,6 +200,7 @@ export interface Settings {
   reduceMotion: 'on' | 'off';
   /** 2: the phone default moved from 85% to 100% (a saved 85%, the old default, is moved up once). */
   sensV?: number;
+  moveStickV?: number; // 1 = the touch move stick moved to Planted (2026-12-18) once
   countdownV?: number; // 1 = the 3-2-1 freeze (Move during 3-2-1 Off, 2026-12-13) applied once
   hipV?: number; // 2 = the 12.9° -> 10° hip spread move (2026-12-05) applied, 3 = 18° + 2 m floor (2026-12-13)
 }
@@ -218,7 +219,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', rifleSound: 'arisaka', magazine: '5', magReload: '2', longshot: '18', killCam: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', rifleSound: 'arisaka', magazine: '5', magReload: '2', longshot: '18', killCam: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'planted', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'off', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel', hotLevelUp: 'aggressive',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -277,6 +278,9 @@ if ((settings.hipV ?? 0) < 2) {
 }
 // 2026-12-13 (yusef: "ship 18 and 2m to dev as default"): hip spread 18° + close-up floor 2 m. Moves everyone once.
 if ((settings.hipV ?? 0) < 3) { settings.hipSpread = '18'; settings.hipFloor = '2'; settings.hipV = 3; }
+// 2026-12-18 (yusef, iPhone: "the left stick is back to moving"): the touch move stick stays where the thumb
+// landed. Saved settings all hold the old Follow default, so this moves everyone once (F2 can still pick Follow).
+if ((settings.moveStickV ?? 0) < 1) { settings.touchMoveStick = 'planted'; settings.moveStickV = 1; }
 // 2026-12-13 (yusef: "don't allow movement while countdown is going"): the 3-2-1 is frozen. Moves everyone once.
 if ((settings.countdownV ?? 0) < 1) { settings.countdownPlay = 'off'; settings.countdownV = 1; }
 if (settings.sensV !== 2) {
@@ -584,7 +588,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'touchMoveStick', label: 'Touch move stick', dev: true,
-    hint: 'Phones and tablets: what the move stick does when your thumb goes past its edge. Follow (default): the ring slides along behind your thumb, so it never runs out of room and a direction change starts from close by. Planted: the ring stays where your thumb first landed; past the edge still counts as a full push, but turning around means sliding your thumb all the way back across.',
+    hint: 'Phones and tablets: what the move stick does when your thumb goes past its edge. Follow: the ring slides along behind your thumb, so it never runs out of room and a direction change starts from close by. Planted (default since 2026-12-18): the ring stays where your thumb first landed; past the edge still counts as a full push, but turning around means sliding your thumb all the way back across.',
     options: [{ value: 'follow', label: 'Follow' }, { value: 'planted', label: 'Planted' }],
   },
   {
