@@ -92,26 +92,18 @@ export class AimCursor {
    * locked-on player: an impact mark where the shot would stop and a greyed crosshair.
    * 'crosshairLine' adds a dotted line to where the shot stops.
    */
-  private payoffPips(c: { x: number; y: number }, count: number, every: number, color: string, alpha: number) {
+  private ammoPips(c: { x: number; y: number }, left: number, size: number, reloading: boolean, alpha: number) {
     const g = this.g;
-    const loaded = count >= every - 1;
-    const gap = 10, y = c.y + 25, x0 = c.x - ((every - 1) * gap) / 2;
-    const beat = loaded ? 0.5 + 0.5 * Math.sin(performance.now() / 95) : 0;
+    const gap = 7, w = 4, h = 9, y = c.y + 20, x0 = c.x - ((size - 1) * gap) / 2;
     g.save();
-    g.globalAlpha = alpha;
-    for (let k = 0; k < every; k++) {
-      const x = x0 + k * gap, last = k === every - 1;
-      const r = last ? 5 + (loaded ? 1.5 * beat : 0) : 2.8;
-      g.beginPath();
-      if (last) { g.moveTo(x, y - r); g.lineTo(x + r, y); g.lineTo(x, y + r); g.lineTo(x - r, y); g.closePath(); }
-      else g.arc(x, y, r, 0, Math.PI * 2);
-      g.lineWidth = 2;
-      g.strokeStyle = 'rgba(10,12,16,0.85)';
-      g.stroke();
-      g.fillStyle = last ? (loaded ? color : 'rgba(232,235,240,0.25)') : k < count ? '#e8ebf0' : 'rgba(232,235,240,0.22)';
-      if (last && loaded) { g.shadowColor = color; g.shadowBlur = 8 + 8 * beat; }
+    g.globalAlpha = alpha * (reloading ? 0.75 : 1);
+    for (let k = 0; k < size; k++) {
+      const x = x0 + k * gap - w / 2;
+      g.beginPath(); g.roundRect(x, y, w, h, [2, 2, 0.5, 0.5]);
+      g.lineWidth = 2; g.strokeStyle = 'rgba(10,12,16,0.85)'; g.stroke();
+      // Full rounds white, spent ones faint; the last round left goes red.
+      g.fillStyle = k < left ? (left === 1 && !reloading ? '#ff3b3b' : '#e8ebf0') : 'rgba(232,235,240,0.18)';
       g.fill();
-      g.shadowBlur = 0;
     }
     g.restore();
   }
@@ -596,10 +588,12 @@ export class AimCursor {
         g.beginPath(); g.arc(c.x, c.y, r, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2); g.stroke();
       }
 
-      // Payoff shot count (2026-12-17, Jhin's 4 bullets): a pip per rifle bullet under the crosshair, the last one a
-      // diamond. Spent pips fill white; when the next bullet is the payoff, the diamond glows in your colour and beats.
-      const every = Math.round(config.payoffEvery);
-      if (every > 1 && !state.pool && !state.eight) this.payoffPips(c, p.payoffCount, every, color, alpha);
+      // Magazine (yusef 2026-12-18): a small round per bullet left, under the crosshair; while it reloads they fill
+      // back in one by one with the reload ring.
+      if (config.magSize > 0 && !state.pool && !state.eight) {
+        const fill = p.reloading ? Math.floor((1 - p.boltTicks / Math.max(1, p.boltTotalTicks)) * config.magSize) : p.ammo;
+        this.ammoPips(c, fill, config.magSize, !!p.reloading, alpha);
+      }
       g.globalAlpha = 1;
     });
   }

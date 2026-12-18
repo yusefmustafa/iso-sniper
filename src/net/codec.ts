@@ -18,7 +18,7 @@ export function encodeCommand(c: Command): WireCmd {
   const aim = Math.round((a / TAU) * AIM_STEPS) % AIM_STEPS;
   // Bits 12-21: how far out the player points (grenade range), in 0.1 m steps up to 102.3 m (wire.ts sends 24 flag bits).
   const dist = Math.max(0, Math.min(1023, Math.round((Number.isFinite(c.aimDist) ? c.aimDist : 0) * 10)));
-  const flags = (c.aimActive ? 1 : 0) | (c.sprint ? 2 : 0) | (c.ads ? 4 : 0) | (c.fire ? 8 : 0) | (c.roll ? 16 : 0) | (c.start ? 32 : 0) | (c.wait ? 64 : 0) | ((c.next & 31) << 7) | (dist << 12);
+  const flags = (c.aimActive ? 1 : 0) | (c.sprint ? 2 : 0) | (c.ads ? 4 : 0) | (c.fire ? 8 : 0) | (c.roll ? 16 : 0) | (c.start ? 32 : 0) | (c.wait ? 64 : 0) | ((c.next & 31) << 7) | (dist << 12) | (c.reload ? 1 << 22 : 0);
   // `| 0` also turns -0 into 0. JSON sends -0 as 0, so without it the local
   // peer would simulate with -0 and the remote with 0, and they drift apart.
   return [mx | 0, mz | 0, aim | 0, flags];
@@ -34,6 +34,7 @@ export function decodeCommand(w: WireCmd): Command {
   c.ads = (w[3] & 4) !== 0;
   c.fire = (w[3] & 8) !== 0;
   c.roll = (w[3] & 16) !== 0;
+  c.reload = (w[3] & (1 << 22)) !== 0;
   c.start = (w[3] & 32) !== 0;
   c.wait = (w[3] & 64) !== 0;
   c.next = (w[3] >> 7) & 31;

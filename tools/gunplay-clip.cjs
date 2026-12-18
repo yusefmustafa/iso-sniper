@@ -1,5 +1,5 @@
-// Records the gunplay juice (2026-12-17): three hip shots counting up the payoff pips, then a held (steady) Aim shot
-// that is the 4th (payoff) bullet and a 20 m longshot kill on the Firing Range dummy, with the kill cam.
+// Records the gunplay (2026-12-18): five hip shots empty the magazine (ammo pips), the reload, then an Aim shot
+// for a 20 m longshot kill on the Firing Range dummy, with the kill cam.
 // Run `npm run dev -- --port 5179` first, then: node tools/gunplay-clip.cjs [out.mp4]   (SETTINGS='{"shotFeel":"old"}' to compare)
 // The page clock is faked and stepped one 60 fps frame at a time with a screenshot after each (true speed in the clip).
 const { chromium } = require('playwright');
@@ -33,12 +33,13 @@ const EXTRA = JSON.parse(process.env.SETTINGS || '{}');
   await place(); await W(900);
   const body = (i) => page.evaluate((i) => { const r = document.querySelectorAll('.nametag')[i].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height + 55 }; }, i);
   const me = await body(0);
-  // Three hip shots at the floor/wall off to the side (pips count up).
-  for (let k = 0; k < 3; k++) {
-    await page.mouse.move(me.x - 120, me.y + 160 - k * 60); await W(120, true);
+  // Five hip shots at the floor/wall off to the side (the magazine empties), then the reload.
+  for (let k = 0; k < 5; k++) {
+    await page.mouse.move(me.x - 120, me.y + 160 - k * 40); await W(120, true);
     await page.mouse.down(); await W(33, true); await page.mouse.up();
-    await W(900, true);
+    await W(850, true);
   }
+  await W(1300, true);
   await place();
   const d = await body(1);
   await page.mouse.move(d.x, d.y); await W(150, true);
@@ -49,7 +50,7 @@ const EXTRA = JSON.parse(process.env.SETTINGS || '{}');
     d.x = me.x + vx * Math.cos(r) - vy * Math.sin(r); d.y = me.y + vx * Math.sin(r) + vy * Math.cos(r);
     await page.mouse.move(d.x, d.y); await W(50, true);
   }
-  await page.mouse.down({ button: 'right' }); await W(1350, true); // hold Aim until it is steady
+  await page.mouse.down({ button: 'right' }); await W(500, true);
   const k0 = await page.evaluate(() => window.__snipe.state.stats.kills[0]);
   await page.mouse.down(); await W(33, true); await page.mouse.up();
   await W(1800, true);

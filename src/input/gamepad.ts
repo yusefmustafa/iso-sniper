@@ -226,6 +226,7 @@ export class Gamepad implements InputDevice {
     if (!c.ads) this.rollLatched = false;
     this.prevAds = c.ads;
     c.roll = b(K.A) || this.rollLatched;
+    c.reload = b(K.X); // reload the magazine early (2026-12-18)
     return c;
   }
 

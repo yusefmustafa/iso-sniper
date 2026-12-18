@@ -76,7 +76,7 @@ export function newPlayer(id: number, state: GameState, dummy: boolean, cfg: Con
     rollTicks: 0, rollTotalTicks: 1, rollDirX: 0, rollDirZ: 0, rollCooldownTicks: 0, sinceRollTicks: 9999, rollStale: 0, rollLevel: 0, rollRestTicks: 0, rollGuardTicks: 0,
     fireBuffer: 0, rollBuffer: 0, knockX: 0, knockZ: 0, knockTicks: 0, stunTicks: 0, invulnTicks: 0, adsLock: false, sprintRamp: 0, sprintBlockTicks: 0,
     prevFire: false, prevRoll: false, dummy,
-    phaseCharges: 0, rollPhased: false, railshotShots: 0, grenadeShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0, rocketShots: 0, rocketQueued: 0, shovedBy: -1, shovedTicks: 0, payoffCount: 0,
+    phaseCharges: 0, rollPhased: false, railshotShots: 0, grenadeShots: 0, ricochetShots: 0, tripwireShots: 0, shield: 0, fpsrailShots: 0, rocketShots: 0, rocketQueued: 0, shovedBy: -1, shovedTicks: 0, ammo: cfg.magSize, reloading: 0,
     railWindTicks: 0, aimDist: 8, streak: 0, stormTicks: 0, bloom: cfg.hipSpreadStillDeg,
   };
 }
@@ -593,6 +593,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (p.sprintBlockTicks > 0) p.sprintBlockTicks--;
   if (p.boltTicks > 0) {
     p.boltTicks--;
+    if (p.boltTicks === 0 && p.reloading) { p.reloading = 0; p.ammo = cfg.magSize; }
     if (p.boltTicks === 0 && p.boltTotalTicks > 1) state.events.push({ type: 'boltReady', player: p.id }); // no reload click after a 1-tick bolt (the launcher)
   }
   if (p.stance !== 'roll') p.sinceRollTicks++;
@@ -712,9 +713,11 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
     p.sprintBlockTicks = secToTicks(cfg.sprintShotPause, cfg);
   }
 
-  // Sprint: needs movement, and ADS overrides it.
-  if (p.stance === 'normal' && c?.sprint && moving && !wantsAds && p.sprintBlockTicks === 0) p.stance = 'sprint';
-  else if (p.stance === 'sprint' && (!c?.sprint || !moving || wantsAds)) {
+  // Reload button: a magazine that isn't full (and isn't already reloading).
+  if (c?.reload && usesMag(state, cfg) && !p.reloading && p.ammo < cfg.magSize) startReload(state, p, cfg);
+  // Sprint: needs movement, and ADS overrides it. No sprinting while reloading the magazine.
+  if (p.stance === 'normal' && c?.sprint && moving && !wantsAds && p.sprintBlockTicks === 0 && !p.reloading) p.stance = 'sprint';
+  else if (p.stance === 'sprint' && (!c?.sprint || !moving || wantsAds || p.reloading)) {
     p.stance = 'normal';
     p.gunRaiseTicks = secToTicks(cfg.gunRaiseTime, cfg);
   }
@@ -1094,16 +1097,8 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   // Rail Gun (power-up): the charged shot from its kneel. Hip fire with one held stays normal.
   const railshot = superLoaded && charged;
   if (railshot) { if (p.fpsrailShots > 0) p.fpsrailShots--; else p.railshotShots--; }
-  // Payoff shot (yusef 2026-12-17, Jhin's 4th shot): every payoffEvery-th rifle bullet is fat, flies true and
-  // throws whoever it hits. Rail Gun beams don't count toward it (Grenades and the Launcher never get here).
-  const every = Math.round(cfg.payoffEvery);
-  const payoff = every > 0 && !railshot && !state.pool && p.payoffCount >= every - 1;
-  if (every > 0 && !railshot && !state.pool) p.payoffCount = payoff ? 0 : p.payoffCount + 1;
-  // Steady: Aim held well past its settle. Only the look and sound change.
-  const steady = aimed && !charged && p.adsTicks >= secToTicks(cfg.aimInTime + cfg.steadyTime, cfg);
   // Hip-fire lands at a random angle within the spread; an aimed shot goes exactly down the laser.
-  const roll = aimed ? 0 : nextRandom(state) - 0.5; // (the payoff shot still rolls, so the RNG stream doesn't depend on it)
-  const spread = payoff && cfg.payoffTrue >= 0.5 ? 0 : roll * hipSpreadAt(state, p, cfg) * DEG;
+  const spread = aimed ? 0 : (nextRandom(state) - 0.5) * hipSpreadAt(state, p, cfg) * DEG;
   const ang = p.aim + spread;
   const dx = dcos(ang), dz = dsin(ang);
   const { x: ox, z: oz } = shotOrigin(p.x, p.z, p.aim);
@@ -1114,7 +1109,7 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
   // Hip shots: Config.hipHitTrim narrows the body they can hit, Config.hipRange makes them fizzle out
   // past that many meters (both off by default; F2 'Hip hitbox' / 'Hip range', 2026-12-12).
   const hip = !aimed && !charged;
-  const beam = (railshot ? cfg.railshotBeamRadius : charged ? cfg.chargedBeamRadius : aimed ? cfg.aimShotRadius : -cfg.hipHitTrim) + (payoff ? cfg.payoffHitPad : 0);
+  const beam = (railshot ? cfg.railshotBeamRadius : charged ? cfg.chargedBeamRadius : aimed ? cfg.aimShotRadius : -cfg.hipHitTrim);
   const range = hip && cfg.hipRange > 0 ? Math.min(cfg.shotRange, cfg.hipRange) : cfg.shotRange;
   const path = shotPath(state, p.id, ox, oz, dx, dz, beam, cfg, pierce, railshot, ricochet, range);
   // Practice Range: a pop-up target on the line (before whatever stopped the shot) goes down.
@@ -1126,7 +1121,6 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
     type: 'shot', player: p.id, fromX: ox, fromZ: oz,
     toX: end.x, toZ: end.z, charged, aimed, hit, hits: hits.map((h) => h.id),
     blocked: !pierce && hit !== null && state.players[hit].invulnTicks > 0, railshot,
-    ...(payoff ? { payoff } : {}), ...(steady ? { steady } : {}),
     ...(path.bounce ? { bounce: path.bounce, bounces: path.bounces } : {}),
   });
   if (tripwire) stringWire(state, p, end.x, end.z, end.dx, end.dz, false, cfg);
@@ -1136,6 +1130,9 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
 
   p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks((charged ? cfg.chargedBoltTime : cfg.boltTime) / hotReload(p, cfg), cfg));
   p.adsTicks = 0; // the next charge starts over
+  // Magazine (yusef 2026-12-18): every rifle bullet takes a round; the last one goes straight into the reload.
+  // Rail Gun beams don't (nor Grenades or the Launcher, which never get here).
+  if (usesMag(state, cfg) && !railshot && --p.ammo <= 0) startReload(state, p, cfg);
 
   // The Rail Gun shot kicks the shooter back out of the kneel (Graves-style, short).
   if (charged) {
@@ -1161,32 +1158,35 @@ function fire(state: GameState, p: PlayerState, cfg: Config) {
       if (charged) state.stats.charged[p.id]++;
     }
     state.stats.longest[p.id] = Math.max(state.stats.longest[p.id], h.t);
-    const lead = clutchWindow(state, cfg);
-    const ended = applyHit(state, p, o, charged, h.dx, h.dz, cfg, payoff ? cfg.payoffKnockback : cfg.knockback, railshot ? o.hp : undefined);
-    if (o.hp <= 0) bigKill(state, p, o, h.t, ended, lead, cfg);
+    const ended = applyHit(state, p, o, charged, h.dx, h.dz, cfg, cfg.knockback, railshot ? o.hp : undefined);
+    if (o.hp <= 0) longshot(state, p, o, h.t, cfg);
     if (ended) return; // the round or match just ended
   }
 }
 
-/** Blitz: the clock is in its last clutchTime seconds (not overtime: that kill wins the game anyway). */
-const clutchWindow = (state: GameState, cfg: Config) =>
-  !!state.blitz && !state.blitz.overtime && cfg.clutchTime > 0 && state.blitz.clock > 0 && state.blitz.clock <= secToTicks(cfg.clutchTime, cfg);
+/** The rifle has a magazine here (not in the pool modes, and not with Config.magSize 0). */
+const usesMag = (state: GameState, cfg: Config) => cfg.magSize > 0 && !state.pool && !state.eight;
 
 /**
- * A shot kill worth a moment (yusef 2026-12-17): the one that won the game or round ('final'), one from
- * longshotDist or farther ('long'), or a late go-ahead in the last seconds of a Blitz clock ('clutch'). Long and
- * clutch kills freeze the world a little longer (sim state, so every peer freezes the same ticks); the
- * renderer adds the kill cam and the callout.
+ * Reload the magazine (yusef 2026-12-18: "5 shots requires reload and you can't run during it"). The reload runs
+ * on the bolt timer, so everything that waits for the bolt (shooting, the crosshair's reload ring, bots) waits for
+ * it too; `reloading` marks it as a reload (no sprinting, a full magazine when it ends).
  */
-function bigKill(state: GameState, p: PlayerState, o: PlayerState, dist: number, ended: boolean, late: boolean, cfg: Config) {
-  if (p.id === o.id || allies(state, p.id, o.id)) return;
-  const long = cfg.longshotDist > 0 && dist >= cfg.longshotDist;
-  const lead = late && !ended ? soleLeader(state) : null;
-  const clutch = lead !== null && sideOf(state, lead) === sideOf(state, p.id);
-  const why = ended ? 'final' : long ? 'long' : clutch ? 'clutch' : null;
-  if (!why) return;
-  if (why !== 'final') state.hitstop = Math.max(state.hitstop, Math.round(cfg.longshotHitstopFrames));
-  state.events.push({ type: 'bigKill', player: o.id, by: p.id, dist: Math.round(dist), why });
+function startReload(state: GameState, p: PlayerState, cfg: Config) {
+  p.reloading = 1;
+  p.boltTicks = p.boltTotalTicks = Math.max(p.boltTicks, secToTicks(cfg.magReloadTime / hotReload(p, cfg), cfg));
+  if (p.stance === 'sprint') { p.stance = 'normal'; p.gunRaiseTicks = 0; }
+  state.events.push({ type: 'reload', player: p.id });
+}
+
+/**
+ * A LONGSHOT (yusef 2026-12-17, "love it"): a kill from longshotDist or farther freezes the world a little longer
+ * (sim state, so every peer freezes the same ticks); the renderer adds the kill cam and the callout.
+ */
+function longshot(state: GameState, p: PlayerState, o: PlayerState, dist: number, cfg: Config) {
+  if (p.id === o.id || allies(state, p.id, o.id) || cfg.longshotDist <= 0 || dist < cfg.longshotDist) return;
+  state.hitstop = Math.max(state.hitstop, Math.round(cfg.longshotHitstopFrames));
+  state.events.push({ type: 'bigKill', player: o.id, by: p.id, dist: Math.round(dist), why: 'long' });
 }
 
 /**
@@ -1751,9 +1751,9 @@ function applyHit(state: GameState, p: PlayerState, o: PlayerState, charged: boo
   // A kill freezes the world longer than a plain hit (killHitstopFrames, 2026-12-05). It's sim state,
   // so every peer freezes on the same ticks and rollback replays it exactly. A map death keeps the short one.
   if (p.id !== o.id) state.hitstop = Math.max(state.hitstop, charged ? Math.max(cfg.chargedHitstopFrames, cfg.killHitstopFrames) : cfg.killHitstopFrames);
-  // Dying drops every power-up you held, and the count toward the payoff shot.
+  // Dying drops every power-up you held; you come back with a full magazine.
   clearPowerups(o);
-  o.payoffCount = 0;
+  o.ammo = cfg.magSize; o.reloading = 0;
   // Last one standing wins the round. In a duel that is the first kill.
   // Killed by the map (p is o): no kill, and in Blitz a point off (it can go negative).
   const self = p.id === o.id;

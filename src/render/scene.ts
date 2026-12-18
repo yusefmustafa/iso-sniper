@@ -125,8 +125,6 @@ export class GameRenderer {
   private cinePush = 0;
   private cineAt = { x: 0, z: 0 };
   private fxDt = 0;
-  /** Steady Aim reached (per player), for the laser's tighten pulse. */
-  private steadyAt: number[] = [];
   private trauma = 0;
   private ringGeoms: THREE.RingGeometry[] = [];
   private raycaster = new THREE.Raycaster();
@@ -574,9 +572,6 @@ export class GameRenderer {
       if (e.type === 'eliminated' && e.by !== e.player) killers.add(e.by);
     }
     for (const id of killers) if (this.views[id]) this.killerFx.spawn(id, PLAYER_COLORS[id]);
-    // Who fired a payoff shot this batch: whoever it hits is thrown harder.
-    const payoffBy = new Set<number>();
-    for (const e of events) if (e.type === 'shot' && e.payoff) payoffBy.add(e.player);
     for (const e of events) {
       // A player with no view yet (rejoining a running match: the sim runs while the map and bodies load) has
       // nothing to show it on.
@@ -653,10 +648,9 @@ export class GameRenderer {
         this.spawnSparks(e.x, e.z, POWERUP_COLORS.tripwire, 18);
         this.addTrauma(0.4);
       } else if (e.type === 'shot') {
-        const steady = !!e.steady && settings.steadyAim !== 'off';
-        this.spawnTracer(e.fromX, e.fromZ, e.toX, e.toZ, e.charged, e.player, e.railshot ? 'railshot' : e.payoff ? 'payoff' : steady ? 'steady' : 'normal');
+        this.spawnTracer(e.fromX, e.fromZ, e.toX, e.toZ, e.charged, e.player, e.railshot ? 'railshot' : 'normal');
         if (e.railshot) this.coverBurn(e.fromX, e.fromZ, e.toX, e.toZ, state);
-        this.shotKick(e.player, e.fromX, e.fromZ, e.charged, !!e.railshot, !!e.payoff, steady);
+        this.shotKick(e.player, e.fromX, e.fromZ, e.charged, !!e.railshot);
         // A shot into an invulnerable player stops in a burst of white: no damage.
         const pierced = e.hits.length > 0 && Math.hypot(e.toX - state.players[e.hits[0]].x, e.toZ - state.players[e.hits[0]].z) > 1.5;
         if (pierced) {
@@ -690,10 +684,10 @@ export class GameRenderer {
         this.views[e.player].char.flash = 0.12;
         this.views[e.player].hitDir = { x: e.dirX, z: e.dirZ };
         this.views[e.player].hitAt = this.time;
-        // Heavier shot (2026-12-17): bodies are thrown harder, and much harder by the payoff shot.
+        // Heavier shot (2026-12-17): bodies are thrown harder.
         const heavy = settings.shotFeel !== 'old';
-        this.views[e.player].hitPower = (e.damage > 1 ? 1.5 : heavy ? 1.3 : 1) * (payoffBy.has(e.by) ? 1.6 : 1);
-        this.addTrauma(e.damage > 1 ? 0.8 : payoffBy.has(e.by) ? 0.7 : heavy ? 0.6 : 0.5);
+        this.views[e.player].hitPower = e.damage > 1 ? 1.5 : heavy ? 1.3 : 1;
+        this.addTrauma(e.damage > 1 ? 0.8 : heavy ? 0.6 : 0.5);
       } else if (e.type === 'bigKill') {
         this.bigKill(e, state);
       } else if (e.type === 'shieldBreak') {
@@ -835,48 +829,35 @@ export class GameRenderer {
     for (const q of this.rail.throughCover(fx, fz, tx, tz, state.arena)) this.spawnSparks(q.x, q.z, 0xff9a3a, 10);
   }
 
-  /** Recoil, muzzle flash and shake for a rifle shot. The Rail Gun hits much harder, and so does the payoff shot. */
-  private shotKick(player: number, fx: number, fz: number, charged: boolean, railshot: boolean, payoff = false, steady = false) {
+  /** Recoil, muzzle flash and shake for a rifle shot. The Rail Gun hits much harder. */
+  private shotKick(player: number, fx: number, fz: number, charged: boolean, railshot: boolean) {
     if (!this.views[player]) return;
     const heavy = settings.shotFeel !== 'old' && !railshot && !charged;
-    this.views[player].char.recoil = railshot ? 2.2 : payoff ? 2 : charged ? 1.6 : steady ? 1.5 : heavy ? 1.35 : 1;
+    this.views[player].char.recoil = railshot ? 2.2 : charged ? 1.6 : heavy ? 1.35 : 1;
     this.muzzleLight.position.set(fx, AIM_HEIGHT + 0.2, fz);
-    this.muzzleLight.intensity = railshot ? 110 : payoff ? 90 : charged ? 40 : steady ? 55 : heavy ? 40 : 25;
-    this.addTrauma(railshot ? 0.75 : payoff ? 0.55 : charged ? 0.35 : steady ? 0.38 : heavy ? 0.28 : 0.2);
+    this.muzzleLight.intensity = railshot ? 110 : charged ? 40 : heavy ? 40 : 25;
+    this.addTrauma(railshot ? 0.75 : charged ? 0.35 : heavy ? 0.28 : 0.2);
     if (railshot) this.zoomVel -= 2; // a small flinch with the blast (the camera then pulls out to show the beam)
-    if (payoff) {
-      // The payoff shot (every 4th): a shockwave off the muzzle and a zoom punch.
-      this.deaths.shock(fx, fz, PLAYER_COLORS[player], 1.9, 0.36);
-      this.deaths.shock(fx, fz, 0xffffff, 1.1, 0.22);
-      if (shakeScale() > 0) this.zoomVel -= 6 * shakeScale();
-    } else if (steady && shakeScale() > 0) this.zoomVel -= 2.5 * shakeScale();
   }
 
   /**
-   * A kill worth a moment (sim 'bigKill', 2026-12-17). Longshot and clutch: the bodies, sparks and tracers run in slow
-   * motion for a second (the sim's freeze covers the start of it) with a hard camera punch. The kill that wins the
-   * game or round: the sim is already in slow motion; the camera pushes in on the body until it ends.
+   * A LONGSHOT kill (sim 'bigKill', 2026-12-17): the bodies, sparks and tracers run in slow motion for a second (the
+   * sim's freeze covers the start of it) with a hard camera punch and a lean toward the body.
    */
   private bigKill(e: Extract<SimEvent, { type: 'bigKill' }>, state: GameState) {
     if (settings.killCam === 'off') return;
     const o = state.players[e.player];
     if (!o) return;
     this.cineAt = { x: o.x, z: o.z };
-    if (e.why === 'final') {
-      this.cineUntil = this.time + (config.finalShotSlowmoTime / config.finalShotSlowmo);
-      this.cineSlow = config.finalShotSlowmo;
-      this.cinePush = 1;
-    } else {
-      this.cineUntil = this.time + 1.05;
-      this.cineSlow = 0.3;
-      this.cinePush = e.why === 'long' ? 0.35 : 0.2;
-    }
+    this.cineUntil = this.time + 1.05;
+    this.cineSlow = 0.3;
+    this.cinePush = 0.35;
     this.addTrauma(0.7);
     if (shakeScale() > 0) this.zoomVel -= 12 * shakeScale();
     this.spawnSparks(o.x, o.z, 0xffffff, 16);
   }
 
-  private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number, kind: 'normal' | 'railshot' | 'ricochet' | 'payoff' | 'steady' = 'normal', muzzle = true) {
+  private spawnTracer(fx: number, fz: number, tx: number, tz: number, charged: boolean, player: number, kind: 'normal' | 'railshot' | 'ricochet' = 'normal', muzzle = true) {
     const len = Math.hypot(tx - fx, tz - fz);
     const add = (color: number, w: number, h: number, life: number, opacity: number) => {
       const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -898,18 +879,6 @@ export class GameRenderer {
     } else if (kind === 'ricochet') {
       add(0x8dff5a, 0.16, 0.16, 0.3, 0.5); // green glow: this one bounced
       add(0xeaffd8, 0.07, 0.07, 0.22, 1);
-    } else if (kind === 'payoff') {
-      // The payoff shot: a fat glowing streak in the shooter's colour round a white-hot core that hangs in the air,
-      // and sparks shed all along it.
-      const c = PLAYER_COLORS[player] ?? 0xffffff;
-      add(c, 0.6, 0.3, 0.75, 0.55);
-      add(0xfff1d8, 0.22, 0.18, 0.55, 1);
-      add(0xffffff, 0.08, 0.08, 0.4, 1);
-      for (let d = 1; d < len; d += 1.6) this.spawnSparks(fx + ((tx - fx) * d) / len, fz + ((tz - fz) * d) / len, d % 3.2 < 1.6 ? c : 0xfff1d8, 2);
-    } else if (kind === 'steady') {
-      // A steady aimed shot: heavier than a plain one, with a glow in the shooter's colour.
-      add(PLAYER_COLORS[player] ?? 0xffffff, 0.34, 0.16, 0.5, 0.4);
-      add(0xfff1d8, 0.12, 0.12, 0.4, 1);
     } else if (settings.shotFeel !== 'old') {
       // Heavy (2026-12-17): a thicker tracer that lingers, with a warm glow round it.
       add(0xffc98a, 0.3, 0.12, 0.42, 0.3);
@@ -917,6 +886,7 @@ export class GameRenderer {
     } else {
       add(0xffe7b8, 0.07, 0.07, 0.18, 1);
     }
+    void player;
   }
 
   /** A burst of sparks; with a direction, most fly along it (a kill sprays out the far side). */
@@ -1406,23 +1376,14 @@ export class GameRenderer {
       const progress = chargeProgress(p);
       // Aim settle (aimInTime): the laser comes up thin and faint and firms up once a shot can go.
       const settle = aimSettle(p);
-      // Steady Aim (2026-12-17): held well past the settle, the laser draws in tight and bright, with a quick flare as it locks.
-      const steadyFrom = secToTicks(config.aimInTime, config), steadyNeed = secToTicks(config.aimInTime + config.steadyTime, config);
-      const steadyLook = settings.steadyAim !== 'off' && !wide && !winding && p.stance !== 'kneel' && settle >= 1;
-      const steadyGo = steadyLook ? Math.max(0, Math.min(1, (p.adsTicks - steadyFrom) / Math.max(1, steadyNeed - steadyFrom))) : 0;
-      const steadyOn = steadyGo >= 1;
-      if (steadyOn && !(this.steadyAt[p.id] > 0)) this.steadyAt[p.id] = this.time;
-      else if (!steadyOn) this.steadyAt[p.id] = 0;
-      const flare = steadyOn ? Math.max(0, 1 - (this.time - this.steadyAt[p.id]) / 0.2) : 0;
-      const tight = steadyOn ? 0.5 + 1.4 * flare : 1 - 0.2 * steadyGo;
-      const outerW = (wide ? Math.max(0.16, beamR * 2) : 0.07 + progress * 0.04) * pulse * (settle < 1 ? 0.45 + 0.35 * settle : 1) * tight;
-      const coreW = (winding ? 0.05 + 0.06 * wind : wide ? 0.05 : 0.025 * (settle < 1 ? 0.5 + 0.3 * settle : 1)) * (steadyOn ? 1.5 : 1);
+      const outerW = (wide ? Math.max(0.16, beamR * 2) : 0.07 + progress * 0.04) * pulse * (settle < 1 ? 0.45 + 0.35 * settle : 1);
+      const coreW = winding ? 0.05 + 0.06 * wind : wide ? 0.05 : 0.025 * (settle < 1 ? 0.5 + 0.3 * settle : 1);
       for (const [m, w] of [[v.laserOuter, outerW], [v.laserCore, coreW]] as const) {
         m.scale.set(dist, w, w);
         m.position.set(ox + fwdX * dist / 2, AIM_HEIGHT, oz + fwdZ * dist / 2);
         m.rotation.y = -p.aim;
       }
-      (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = wide ? (outerW > 0.25 ? 0.5 : 0.85) : steadyOn ? 0.95 : (0.4 + progress * 0.3 + 0.2 * steadyGo) * (settle < 1 ? 0.35 + 0.4 * settle : 1);
+      (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = wide ? (outerW > 0.25 ? 0.5 : 0.85) : (0.4 + progress * 0.3) * (settle < 1 ? 0.35 + 0.4 * settle : 1);
       // Gold while a charged Rail Shot is super, green while shots ricochet; otherwise (Tripwire too, since
       // 2026-12-13) the player's own colour, like the Launcher's path.
       if (winding) (v.laserOuter.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.4 * wind;
@@ -1538,7 +1499,7 @@ export class GameRenderer {
       const nv = (v + hoo * (target - x)) * detInv;
       return [nx, nv];
     };
-    // Kill cam: lean in on the body (all the way for the winning kill).
+    // Kill cam: lean in on the body.
     if (this.cinePush > 0 && !table) { cx += (this.cineAt.x - cx) * this.cinePush; cz += (this.cineAt.z - cz) * this.cinePush; }
     if (this.shotZoom) { this.camTarget.set(0, this.camTarget.y, 0); this.camVel.set(0, 0, 0); this.zoom = this.shotZoom; this.zoomVel = 0; this.applyZoom(); this.camera.position.copy(this.camTarget).add(CAM_OFFSET); this.camera.lookAt(0, 0, 0); return; }
     [this.camTarget.x, this.camVel.x] = spring(this.camTarget.x, this.camVel.x, cx);
@@ -1559,7 +1520,7 @@ export class GameRenderer {
       this.camTarget.x = cx; this.camTarget.z = cz; this.camVel.set(0, 0, 0);
       this.zoom = zoomTo; this.zoomVel = 0;
     }
-    const cineZoom = this.cinePush >= 1 ? Math.min(zoomTo, 12) : this.cinePush > 0 ? zoomTo * (1 - 0.25 * this.cinePush) : zoomTo;
+    const cineZoom = this.cinePush > 0 ? zoomTo * (1 - 0.25 * this.cinePush) : zoomTo;
     [this.zoom, this.zoomVel] = spring(this.zoom, this.zoomVel, cineZoom);
     this.applyZoom();
 

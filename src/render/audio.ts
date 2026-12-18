@@ -73,6 +73,8 @@ export function softClip(n = 2049, knee = 0.8, ceil = 0.98): Float32Array<ArrayB
  * small mono MP3s: see src/assets/sfx/CREDITS.md. groan = shambling and climbing in, snarl = it raises
  * its arms to swipe, death = it goes down.
  */
+/** The rifle (yusef 2026-12-18): recorded shots and the magazine reload, CC0 (src/assets/sfx/CREDITS.md). */
+const RIFLE_URLS = import.meta.glob('../assets/sfx/rifle/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const ZOMBIE_VOICE_URLS = import.meta.glob('../assets/sfx/zombie/*.mp3', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 type VoiceKind = 'groan' | 'snarl' | 'death';
 /** Under the gunfire: a shot peaks near 1, these sit about 9-14 dB below it before distance falloff. */
@@ -118,6 +120,9 @@ export class Sfx {
   private voices: Record<VoiceKind, AudioBuffer[]> = { groan: [], snarl: [], death: [] };
   private lastVoice: Record<VoiceKind, number> = { groan: -1, snarl: -1, death: -1 };
   private voicesPlaying = 0;
+  private rifle: AudioBuffer[] = [];
+  private reloadBuf: AudioBuffer | null = null;
+  private lastRifle = -1;
   private groansPlaying = 0;
   /** Seconds until each zombie slot's next idle groan. */
   private moanIn: number[] = [];
@@ -163,6 +168,37 @@ export class Sfx {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     void this.loadVoices(ctx);
+    void this.loadRifle(ctx);
+  }
+
+  /** Fetch and decode the rifle's recorded shots and reload (about 80 KB); until they're in, the synth shot plays. */
+  private async loadRifle(ctx: BaseAudioContext) {
+    if (typeof fetch === 'undefined') return;
+    const shots: AudioBuffer[] = [];
+    for (const [path, url] of Object.entries(RIFLE_URLS).sort(([a], [b]) => a.localeCompare(b))) {
+      try {
+        const buf = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+        if (/reload\.mp3$/.test(path)) this.reloadBuf = buf; else shots.push(buf);
+      } catch { /* offline tools, a blocked fetch: the synth stands in */ }
+    }
+    if (this.ctx === ctx) this.rifle = shots;
+  }
+
+  /** A recorded take into the current bus: a random one (never the same twice running), pitch nudged by `rate`. */
+  private sample(takes: AudioBuffer[], gain: number, pitch: number) {
+    const { ctx } = this;
+    const out = this.out ?? this.master;
+    if (!ctx || !out || !takes.length) return;
+    let i = Math.floor(Math.random() * takes.length);
+    if (takes.length > 1 && i === this.lastRifle) i = (i + 1) % takes.length;
+    if (takes === this.rifle) this.lastRifle = i;
+    const src = ctx.createBufferSource();
+    src.buffer = takes[i];
+    src.playbackRate.value = pitch * this.rate;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g).connect(out);
+    src.start(ctx.currentTime);
   }
 
   /** Fetch and decode the zombie voices (about 115 KB in all), quietly: a sound that isn't in yet just isn't played. */
@@ -796,15 +832,6 @@ export class Sfx {
     o.stop(t + dur + 0.05);
   }
 
-  /** Steady Aim locked in (yours only): a soft, tight click, no tone you could hum. */
-  steadyClick() {
-    if (!this.ctx || settings.steadyAim === 'off') return;
-    this.centred(() => {
-      this.burst({ dur: 0.018, gain: 0.22, freq: 4200, q: 3 });
-      this.burst({ dur: 0.022, gain: 0.16, freq: 2600, q: 3, delay: 0.05 });
-    });
-  }
-
   /** Centred and steady, for sounds about you (hit confirms, hurt, stings) layered on a placed one. */
   private centred(fn: () => void) {
     const placed = this.out, rate = this.rate;
@@ -824,7 +851,14 @@ export class Sfx {
             this.tone({ freq: 70, to: 25, dur: 0.7, gain: 0.9, type: 'sine', delay: 0.02 });
             this.burst({ dur: 0.9, gain: 0.45, freq: 500, q: 0.4, type: 'lowpass', delay: 0.02 });
           }
-          if (settings.shotFeel === 'old' && !e.payoff) {
+          if (settings.shotSound !== 'synth' && !e.railshot && this.rifle.length) {
+            // Recorded (yusef 2026-12-18: "actual bullet sounds... barret sniper from MW2"): a real bolt-action rifle
+            // shot (Mosin Nagant, CC0) with the low end pushed up, a synthesized sub thump under it for the .50 cal
+            // weight, and a long tail rolling off the walls.
+            this.sample(this.rifle, 0.95, e.charged ? 0.92 : 1);
+            this.tone({ freq: 95, to: 30, dur: 0.5, gain: 0.75, type: 'sine' }); // sub thump
+            this.slide(1.3, 0.07, 1100, 180, 0.12); // the tail rolling away
+          } else if (settings.shotFeel === 'old') {
             // Crack + body + echo tail
             // (Less crack, more body than before: it was all transient and clipped.)
             this.burst({ dur: 0.08, gain: 0.6, freq: 3200, q: 0.7, type: 'highpass' });
@@ -832,26 +866,20 @@ export class Sfx {
             this.burst({ dur: 0.12, gain: 0.35, freq: 700, q: 0.8, type: 'lowpass' });
             this.burst({ dur: 0.6, gain: 0.12, freq: 900, q: 0.5, delay: 0.06 });
           } else {
-            // Heavy (2026-12-17, "the gun play is a bit... tame"): a sharp supersonic crack, a chesty body, a slapback
-            // off the walls and a long rolling tail that sinks. A steady shot cracks harder; the payoff shot (every
-            // 4th) adds a deep boom, a sub drop and a ringing metal tail.
-            const steady = !!e.steady && settings.steadyAim !== 'off';
-            const big = e.payoff ? 1.25 : steady ? 1.12 : 1;
-            this.burst({ dur: 0.025, gain: 0.75 * big, freq: 5200, q: 0.7, type: 'highpass' }); // the crack
+            // Heavy synth (2026-12-17): a sharp crack, a chesty body, a slapback and a long rolling tail.
+            this.burst({ dur: 0.025, gain: 0.75, freq: 5200, q: 0.7, type: 'highpass' }); // the crack
             this.burst({ dur: 0.07, gain: 0.5, freq: 2600, q: 0.8, type: 'highpass', delay: 0.004 });
-            this.tone({ freq: e.charged ? 120 : 160, to: 38, dur: e.charged ? 0.38 : 0.26, gain: 0.9 * big, type: 'triangle' }); // body
-            this.burst({ dur: 0.14, gain: 0.42 * big, freq: 620, q: 0.8, type: 'lowpass' });
-            this.burst({ dur: 0.04, gain: 0.22 * big, freq: 3000, q: 1.2, type: 'bandpass', delay: 0.11 }); // slapback
-            this.slide(e.payoff ? 1.5 : 1.0, 0.11 * big, 1400, 220, 0.07); // the tail rolling away
-            if (steady) this.tone({ freq: 2400, to: 1800, dur: 0.05, gain: 0.07, type: 'triangle' }); // a clean ring on the crack
-            if (e.payoff) {
-              this.tone({ freq: 90, to: 26, dur: 0.75, gain: 1, type: 'sine', delay: 0.01 }); // sub drop
-              this.burst({ dur: 0.5, gain: 0.5, freq: 380, q: 0.5, type: 'lowpass', delay: 0.02 }); // boom
-              this.tone({ freq: 1320, to: 1250, dur: 0.6, gain: 0.05, type: 'triangle', delay: 0.03 }); // metal ring
-              this.tone({ freq: 1975, to: 1900, dur: 0.45, gain: 0.03, type: 'sine', delay: 0.03 });
-            }
+            this.tone({ freq: e.charged ? 120 : 160, to: 38, dur: e.charged ? 0.38 : 0.26, gain: 0.9, type: 'triangle' }); // body
+            this.burst({ dur: 0.14, gain: 0.42, freq: 620, q: 0.8, type: 'lowpass' });
+            this.burst({ dur: 0.04, gain: 0.22, freq: 3000, q: 1.2, type: 'bandpass', delay: 0.11 }); // slapback
+            this.slide(1.0, 0.11, 1400, 220, 0.07); // the tail rolling away
           }
           if (e.hit === null) this.burst({ dur: 0.05, gain: 0.25, freq: 2500, q: 4, delay: 0.03 }); // wall impact
+          break;
+        case 'reload':
+          // The magazine reload (yusef 2026-12-18): a recorded mag out / in / rack (CC0), where it happens.
+          if (this.reloadBuf) this.sample([this.reloadBuf], 0.55, 1);
+          else { this.burst({ dur: 0.04, gain: 0.3, freq: 2200, q: 3 }); this.burst({ dur: 0.05, gain: 0.35, freq: 1800, q: 3, delay: 0.9 }); }
           break;
         case 'bigKill':
           // The kill cam's sound: a thunderclap echo rolling off across the map, and the low end dropping out.

@@ -121,6 +121,7 @@ export class KeyboardMouse implements InputDevice {
     c.moveX = d.x; c.moveZ = d.z;
     c.sprint = k('ShiftLeft') || k('ShiftRight');
     c.roll = k('Space') || this.tappedKeys.has('Space');
+    c.reload = k('KeyR'); // reload the magazine early (2026-12-18)
     c.fire = this.buttons.has(0) || this.tappedButtons.has(0);
     c.ads = this.buttons.has(2) || this.tappedButtons.has(2);
     if (this.hasMouse) {
