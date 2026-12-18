@@ -375,7 +375,7 @@ describe('blitz', () => {
   }
   const shoot = (g: GameState) => run(g, 1, (g) => cmd({ ads: true, fire: true, aim: aimAt(g, 0, 1) }), () => cmd({ aim: Math.PI }));
 
-  it('the rifle holds a magazine: the last shot goes into a reload with no sprinting, and death refills it', () => {
+  it('the rifle holds a magazine: the last shot goes into a reload with a slowed sprint, and death refills it', () => {
     const g = blitz();
     const away = (g: GameState) => aimAt(g, 0, 1) + Math.PI; // shooting at the wall behind
     for (let k = 0; k < config.magSize; k++) {
@@ -387,12 +387,17 @@ describe('blitz', () => {
     expect(p.ammo).toBe(0);
     expect(p.reloading).toBe(1);
     expect(p.boltTicks).toBeGreaterThan(T(config.boltTime));
-    run(g, 20, (g) => cmd({ sprint: true, moveX: 1, aim: away(g) }));
-    expect(p.stance).not.toBe('sprint');
+    // Sprinting while reloading is allowed but capped (75% of a sprint, never below a walk).
+    run(g, 60, (g) => cmd({ sprint: true, moveX: 1, aim: away(g) }));
+    expect(p.stance).toBe('sprint');
+    const sp = Math.hypot(p.vx, p.vz);
+    expect(sp).toBeGreaterThan(config.walkSpeed * 1.2);
+    expect(sp).toBeLessThanOrEqual(config.sprintSpeed * config.reloadSprint + 1e-6);
+    run(g, 20, (g) => cmd({ aim: away(g) }));
     const early = run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
     expect(early.some((e) => e.type === 'shot' && e.player === 0)).toBe(false);
     // All or nothing: no rounds until the whole reload is done, and no shooting during it.
-    const full = T(config.magReloadStart) + T(config.magReloadTime);
+    const full = T((config.magReloadStart + config.magReloadTime) / config.reloadSpeed);
     run(g, p.boltTicks - 40, (g) => cmd({ aim: away(g) }));
     expect(p.ammo).toBe(0);
     const mid = run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
@@ -402,20 +407,24 @@ describe('blitz', () => {
     run(g, 8, (g) => cmd({ aim: away(g) }));
     expect(p.reloading).toBe(0);
     expect(p.ammo).toBe(config.magSize);
-    // A roll mid-reload starts the whole reload over.
+    // A roll mid-reload halts it: the timer stands still through the roll, then carries on.
     run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
     run(g, T(config.boltTime) + 2, (g) => cmd({ aim: away(g) }));
     run(g, 1, (g) => cmd({ reload: true, aim: away(g) }));
     expect(p.reloading).toBe(1);
-    run(g, full - 20, (g) => cmd({ aim: away(g) }));
+    run(g, full - 40, (g) => cmd({ aim: away(g) }));
+    const before = p.boltTicks;
     run(g, 1, (g) => cmd({ roll: true, moveX: 1, aim: away(g) }));
     expect(p.stance).toBe('roll');
-    run(g, T(config.rollTime) + 2, (g) => cmd({ aim: away(g) }));
-    expect(p.stance).not.toBe('roll');
+    const held = p.boltTicks;
+    run(g, T(config.rollTime) - 2, (g) => cmd({ aim: away(g) }));
+    expect(p.stance).toBe('roll');
+    expect(p.boltTicks).toBe(held);
+    expect(held).toBeGreaterThanOrEqual(before - 1);
+    run(g, 10, (g) => cmd({ aim: away(g) }));
     expect(p.reloading).toBe(1);
     expect(p.ammo).toBe(config.magSize - 1);
-    expect(p.boltTicks).toBeGreaterThan(full - 5);
-    run(g, full + 2, (g) => cmd({ aim: away(g) }));
+    run(g, before + 2, (g) => cmd({ aim: away(g) }));
     expect(p.ammo).toBe(config.magSize);
     expect(p.reloading).toBe(0);
   });
