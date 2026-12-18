@@ -7,7 +7,8 @@ describe('bot', () => {
     const g = createGame({ seed: 7 });
     const bots = [new BotBrain('normal'), new BotBrain('hard')];
     let rolls = 0, kneels = 0;
-    for (let t = 0; t < 60 * 180 && g.phase !== 'matchEnd'; t++) {
+    // (300 s cap: with a 4-round magazine and the 2.5 s + 0.6 s reload, the random bots' matches run 85-150+ s; 180 s was too tight)
+    for (let t = 0; t < 60 * 300 && g.phase !== 'matchEnd'; t++) {
       step(g, [bots[0].think(g, 0), bots[1].think(g, 1)]);
       for (const e of g.events) { if (e.type === 'roll') rolls++; if (e.type === 'kneel') kneels++; }
     }
