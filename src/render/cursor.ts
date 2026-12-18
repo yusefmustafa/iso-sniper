@@ -135,7 +135,8 @@ export class AimCursor {
     const left = p.ammo;
     const g = this.g;
     const WHITE = '#e8ebf0', RED = '#ff3b3b', DARK = 'rgba(10,12,16,0.85)', EMPTY = 'rgba(232,235,240,0.16)';
-    const roundCol = (k: number) => held ? 'rgba(232,235,240,0.35)' : k < left ? (!reloading && left === 1 ? RED : WHITE) : EMPTY;
+    // Halted by a roll (yusef 2026-12-18): the rounds already in turn grey (still there), empty ones stay empty.
+    const roundCol = (k: number) => k < left ? (held ? '#9aa0a8' : !reloading && left === 1 ? RED : WHITE) : EMPTY;
     const pop = m.done < 0.25 ? 1 + 0.22 * Math.sin((m.done / 0.25) * Math.PI) : 1;
     const ease = (t: number) => 1 - (1 - t) * (1 - t);
     g.save();
@@ -246,7 +247,7 @@ export class AimCursor {
       if (fill) { g.fillStyle = fill; g.fill(); }
       g.restore();
     };
-    const WHITE = held ? 'rgba(232,235,240,0.45)' : '#e8ebf0', RED = '#ff3b3b';
+    const WHITE = held ? '#9aa0a8' : '#e8ebf0', RED = '#ff3b3b';
     g.save();
     // A dark plate so the rounds read over any floor.
     g.beginPath(); g.roundRect(x0 - 10 * s, yb - h - 8 * s, tot + 20 * s, h + 16 * s, 8 * s);
