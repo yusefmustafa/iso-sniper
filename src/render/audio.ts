@@ -852,8 +852,8 @@ export class Sfx {
             this.tone({ freq: 70, to: 25, dur: 0.7, gain: 0.9, type: 'sine', delay: 0.02 });
             this.burst({ dur: 0.9, gain: 0.45, freq: 500, q: 0.4, type: 'lowpass', delay: 0.02 });
           }
-          const gun = settings.shotSound in this.rifle ? settings.shotSound : 'tikka';
-          if (settings.shotSound !== 'synth' && !e.railshot && this.rifle[gun]?.length) {
+          const gun = settings.rifleSound in this.rifle ? settings.rifleSound : 'arisaka';
+          if (settings.rifleSound !== 'synth' && !e.railshot && this.rifle[gun]?.length) {
             // Recorded (yusef 2026-12-18: "a crisp sniper shot", not "old school"): a real bolt-action rifle shot from
             // the Free Firearm Sound Library (CC0), cut short and bright, dry like a top-down shooter's. Nothing
             // synthesized on top (the sub thump and noise tail made the first take sound dated).
