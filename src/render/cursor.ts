@@ -92,6 +92,34 @@ export class AimCursor {
    * locked-on player: an impact mark where the shot would stop and a greyed crosshair.
    * 'crosshairLine' adds a dotted line to where the shot stops.
    */
+  /** How shown each player's reload wheel is (0..1), and its last fill, so it can fade out full. */
+  private wheelA: number[] = [];
+  private wheelF: number[] = [];
+
+  /**
+   * The reload wheel: a thick ring up and to the right of the player that fills clockwise while the magazine
+   * reloads, pops in, and fades out once full (BotW stamina wheel). Greyed while a roll holds the reload back.
+   */
+  private reloadWheel(i: number, frac: number, held: boolean, pos: { x: number; z: number }, toScreen: ToScreen, dt: number) {
+    const on = frac >= 0;
+    if (on) this.wheelF[i] = frac;
+    const a = this.wheelA[i] = Math.max(0, Math.min(1, (this.wheelA[i] ?? 0) + (on ? dt / 0.1 : -dt / 0.25)));
+    if (a <= 0) return;
+    const f = on ? frac : 1;
+    const g = this.g;
+    const b = toScreen(pos.x, 1.6, pos.z);
+    const pop = on ? 1 + 0.25 * Math.max(0, 1 - a) : 1;
+    const x = b.x + 34, y = b.y - 6, r = 11 * pop;
+    g.save();
+    g.globalAlpha = a;
+    g.lineCap = 'butt';
+    g.lineWidth = 7; g.strokeStyle = 'rgba(10,12,16,0.8)';
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 4.5; g.strokeStyle = held ? 'rgba(232,235,240,0.35)' : '#e8ebf0';
+    g.beginPath(); g.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); g.stroke();
+    g.restore();
+  }
+
   private ammoPips(c: { x: number; y: number }, left: number, size: number, reloading: boolean, alpha: number) {
     const g = this.g;
     const gap = 7, w = 4, h = 9, y = c.y + 20, x0 = c.x - ((size - 1) * gap) / 2;
@@ -344,6 +372,8 @@ export class AimCursor {
     state.players.forEach((p, i) => {
       const src = sources[i];
       if (!src || p.dummy || p.hp <= 0) return;
+      // Magazine reload: a stamina-style wheel beside you (yusef 2026-12-18, "like a Zelda stamina circle from BOTW").
+      this.reloadWheel(i, p.reloading ? 1 - p.boltTicks / Math.max(1, p.boltTotalTicks) : -1, p.stance === 'roll', positions[i], toScreen, dt);
       // Grenade Launcher: no crosshair, a landing marker on the floor instead.
       // Launcher: kneeling with Aim shows the rocket's path; standing, hip fire is a normal shot (normal crosshair).
       // (the crosshair still draws on top: it shows exactly where the mouse is aiming)
