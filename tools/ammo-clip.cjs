@@ -51,7 +51,7 @@ async function take(look, dir) {
     const cx = Math.max(0, Math.min(1280 - 640, Math.round(me.x - 320))), cy = Math.max(0, Math.min(720 - 360, Math.round(me.y - 200)));
     const out = path.join(dir, 'take.mp4');
     execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', String(FPS), '-i', path.join(dir, '%04d.png'),
-      '-vf', `crop=640:360:${cx}:${cy},scale=1280:720:flags=lanczos,drawbox=x=0:y=0:w=260:h=64:color=black@0.6:t=fill,drawtext=text='${NAMES[look]}':x=24:y=14:fontsize=40:fontcolor=white,format=yuv420p`,
+      '-vf', `${process.env.FULL ? '' : `crop=640:360:${cx}:${cy},scale=1280:720:flags=lanczos,`}drawbox=x=0:y=0:w=260:h=64:color=black@0.6:t=fill,drawtext=text='${NAMES[look]}':x=24:y=14:fontsize=40:fontcolor=white,format=yuv420p`,
       '-r', String(FPS), '-c:v', 'libx264', '-crf', '22', '-preset', 'medium', out]);
     parts.push(out); console.log('take', look);
   }
