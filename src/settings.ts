@@ -36,13 +36,14 @@ export interface Settings {
   killHitstop: '4' | '8' | '12';
   /** Gunplay juice (yusef 2026-12-17, "the gun play is a bit... tame"): the rifle shot's look, sound and kick (render only). */
   shotFeel: 'heavy' | 'old';
-  /** Game rule: every 4th rifle bullet is the payoff shot (Config.payoffEvery). 'look' = it only looks and sounds big. */
-  payoffShot: 'on' | 'look' | 'off';
-  /** Look/sound only: Aim held steady tightens the laser and the shot cracks louder. */
-  steadyAim: 'on' | 'off';
+  /** The rifle shot's sound (yusef 2026-12-18: "actual bullet sounds... barret sniper from MW2"): recorded (default) or the synth. */
+  shotSound: 'real' | 'synth';
+  /** Game rule (yusef 2026-12-18): rifle rounds per magazine (Config.magSize), and how long its reload takes. */
+  magazine: '4' | '5' | '6' | 'off';
+  magReload: '1.5' | '2' | '2.5';
   /** Game rule: a kill from this far is a LONGSHOT (Config.longshotDist). */
   longshot: '14' | '18' | '22' | 'off';
-  /** Longshot, clutch and game-winning kills get the kill cam (slow motion, camera push). 'off' also drops the clutch rule. */
+  /** Longshot kills get the kill cam (slow motion, camera punch). Look only. */
   killCam: 'on' | 'off';
   killSound: 'punch' | 'old';
   /** What a body does when it dies (render only). */
@@ -217,7 +218,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', payoffShot: 'on', steadyAim: 'on', longshot: '18', killCam: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', shotSound: 'real', magazine: '5', magReload: '2', longshot: '18', killCam: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'off', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel', hotLevelUp: 'aggressive',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -395,14 +396,14 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'heavy', label: 'Heavy' }, { value: 'old', label: 'Old' }],
   },
   {
-    key: 'payoffShot', label: 'Payoff shot (every 4th)', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). Every 4th rifle bullet is the payoff shot, like Jhin\'s 4th: four pips by your crosshair count up and the last one glows. On (default): it flies dead true (no hip spread), hits 0.1 m wider and throws whoever it hits 3 m, with a big boom, a fat glowing tracer, a shockwave at the muzzle and a camera punch. Look only: the same boom and tracer, but a normal bullet. Off: no count. The count starts over when you die; Rail Gun beams, Grenades and the Launcher don\'t count.',
-    options: [{ value: 'on', label: 'On' }, { value: 'look', label: 'Look only' }, { value: 'off', label: 'Off' }],
+    key: 'magazine', label: 'Magazine', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18: "5 shots requires reload and you can\'t run during it". Rifle rounds per magazine; the last round goes straight into the reload, or press R / X (controller) to reload early. No sprinting while it reloads (walking, Aim and rolling are fine). Rail Gun beams, Grenades and the Launcher don\'t use rounds. You respawn with a full magazine. Off = the old endless bolt.',
+    options: [{ value: '5', label: '5' }, { value: '4', label: '4' }, { value: '6', label: '6' }, { value: 'off', label: 'Off' }],
   },
   {
-    key: 'steadyAim', label: 'Steady Aim', dev: true,
-    hint: 'Look and sound only. Hold Aim about a second (0.9 s past when the laser firms up) and the laser tightens to a bright line with a soft click; that shot cracks louder and leaves a heavier tracer. On (default) / Off.',
-    options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
+    key: 'magReload', label: 'Magazine reload time', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). How long the magazine reload takes. Default 2 s (a shot\'s bolt is 0.9 s). Hot streaks shorten it like the bolt.',
+    options: [{ value: '1.5', label: '1.5 s' }, { value: '2', label: '2 s' }, { value: '2.5', label: '2.5 s' }],
   },
   {
     key: 'longshot', label: 'Longshot distance', dev: true,
@@ -410,8 +411,8 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: '14', label: '14 m' }, { value: '18', label: '18 m' }, { value: '22', label: '22 m' }, { value: 'off', label: 'Off' }],
   },
   {
-    key: 'killCam', label: 'Kill cam', dev: true,
-    hint: 'On (default): longshots, CLUTCH kills (a kill in the last 3 s of the clock that puts you alone in the lead) and the kill that wins a game or round play in slow motion (the bodies, sparks and tracers) with a camera punch; the winning kill also pushes the camera in on it. Off: no kill cam and no clutch kills (game rule, the host\'s pick applies online).',
+    key: 'killCam', label: 'Longshot kill cam', dev: true,
+    hint: 'Look only. On (default): a LONGSHOT plays in slow motion for about a second (the body, sparks and tracers) with a camera punch that leans toward the body. Off: just the longer freeze and the callout.',
     options: [{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }],
   },
   {

@@ -64,7 +64,7 @@ describe('shooting', () => {
     expect(g.players[1].hp).toBe(0);
     expect(g.players[0].stance).toBe('normal');
     expect(g.players[0].railshotShots).toBe(0);
-    run(g, config.chargedHitstopFrames + T(config.knockbackTime) + 2, () => cmd({ aim: 0 }));
+    run(g, Math.max(config.chargedHitstopFrames, config.longshotHitstopFrames) + T(config.knockbackTime) + 2, () => cmd({ aim: 0 }));
     // P1 starts on the left aiming right (+X), so the kick pushes toward -X.
     expect(x0 - g.players[0].x).toBeGreaterThan(config.selfKnockback * 0.5);
   });
@@ -375,23 +375,32 @@ describe('blitz', () => {
   }
   const shoot = (g: GameState) => run(g, 1, (g) => cmd({ ads: true, fire: true, aim: aimAt(g, 0, 1) }), () => cmd({ aim: Math.PI }));
 
-  it('every 4th rifle bullet is the payoff shot, and the count starts over on death', () => {
+  it('the rifle holds 5 rounds: the 5th shot goes into a reload with no sprinting, and death refills it', () => {
     const g = blitz();
     const away = (g: GameState) => aimAt(g, 0, 1) + Math.PI; // shooting at the wall behind
-    const flags: boolean[] = [];
-    for (let k = 0; k < 8; k++) {
+    for (let k = 0; k < 5; k++) {
       const ev = run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
-      const shot = ev.find((e) => e.type === 'shot' && e.player === 0);
-      flags.push(!!(shot && shot.type === 'shot' && shot.payoff));
-      run(g, T(config.boltTime) + 2, (g) => cmd({ aim: away(g) }));
+      expect(ev.some((e) => e.type === 'shot' && e.player === 0)).toBe(true);
+      if (k < 4) run(g, T(config.boltTime) + 2, (g) => cmd({ aim: away(g) }));
     }
-    expect(flags).toEqual([false, false, false, true, false, false, false, true]);
+    const p = g.players[0];
+    expect(p.ammo).toBe(0);
+    expect(p.reloading).toBe(1);
+    expect(p.boltTicks).toBeGreaterThan(T(config.boltTime));
+    run(g, 20, (g) => cmd({ sprint: true, moveX: 1, aim: away(g) }));
+    expect(p.stance).not.toBe('sprint');
+    const early = run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
+    expect(early.some((e) => e.type === 'shot' && e.player === 0)).toBe(false);
+    run(g, T(config.magReloadTime), (g) => cmd({ aim: away(g) }));
+    expect(p.reloading).toBe(0);
+    expect(p.ammo).toBe(config.magSize);
     run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
-    expect(g.players[0].payoffCount).toBe(1);
-    run(g, T(config.boltTime) + 2, (g) => cmd({ aim: aimAt(g, 1, 0) }), (g) => cmd({ ads: true, aim: aimAt(g, 1, 0) }));
-    run(g, 1, (g) => cmd({ aim: aimAt(g, 1, 0) }), (g) => cmd({ ads: true, fire: true, aim: aimAt(g, 1, 0) }));
-    expect(g.players[0].hp).toBe(0);
-    expect(g.players[0].payoffCount).toBe(0);
+    expect(p.ammo).toBe(config.magSize - 1);
+    // The reload button tops up a part-used magazine.
+    run(g, T(config.boltTime) + 2, (g) => cmd({ reload: true, aim: away(g) }));
+    expect(p.reloading).toBe(1);
+    run(g, T(config.magReloadTime) + 2, (g) => cmd({ aim: away(g) }));
+    expect(p.ammo).toBe(config.magSize);
   });
 
   it('a kill from far away is a longshot: a bigKill event and a longer freeze', () => {

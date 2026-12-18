@@ -311,8 +311,8 @@ describe('blitz online', () => {
   it('four peers play a full Blitz match (kills, respawns, the clock) in sync', () => {
     const rules = { mode: 'blitz' as const, hp: 3, minutes: 1 };
     const { net, sessions } = mesh(4, { latencyMs: 45, jitterMs: 15, loss: 0.03, random: lcg(5) }, {}, () => createGame({ seed: 7, players: 4, rules }));
-    // 3 s countdown + 60 s match, with no rematch presses until the end.
-    for (let i = 0; i < 3900; i++) {
+    // 3 s countdown + 60 s match (+ kill freezes, which hold the clock), with no rematch presses until the end.
+    for (let i = 0; i < 4200; i++) {
       sessions.forEach((s, k) => s.tick({ ...scripted(k, s.frame, s.state), start: false }));
       net.advance(1000 / 60);
     }
