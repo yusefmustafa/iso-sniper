@@ -14,3 +14,5 @@ Most of the game's sound effects are synthesized in code (src/render/audio.ts). 
   file). Mono, EQ'd and compressed per gun, cut to 0.6-0.95 s with a fade, -14 LUFS, 112 kbps.
 - rifle/reload.mp3 (the magazine reload): gunreload1.wav from "Gun Reload Sounds" by SpringySpringo, CC0 1.0,
   https://opengameart.org/content/gun-reload-sounds. Mono, high-passed at 60 Hz, -18 LUFS.
+
+- `rifle/power-*`, `wave-*`, `plasma-*`, `charge-*`, `reloadsci.mp3`: sci-fi shots and reload made for Snipefight with `tools/sfx/metroid.py` (synthesized, no samples).
