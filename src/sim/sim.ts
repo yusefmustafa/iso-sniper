@@ -593,7 +593,7 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (p.sprintBlockTicks > 0) p.sprintBlockTicks--;
   // No reloading mid-roll (yusef 2026-12-18): a roll starts the round being loaded over (rounds already in stay in),
   // and it only runs once the roll ends.
-  if (p.reloading && p.stance === 'roll') p.boltTicks = p.boltTotalTicks = roundTicks(p, cfg) + 1;
+  if (p.reloading && p.stance === 'roll' && p.boltTicks <= roundTicks(p, cfg)) p.boltTicks = p.boltTotalTicks = roundTicks(p, cfg) + 1;
   if (p.boltTicks > 0) {
     p.boltTicks--;
     // The magazine loads one round at a time (yusef 2026-12-18: "Canceling a reload leaves you with that many bullets!").
@@ -1186,9 +1186,9 @@ const usesMag = (state: GameState, cfg: Config) => cfg.magSize > 0 && !state.poo
  */
 function startReload(state: GameState, p: PlayerState, cfg: Config) {
   p.reloading = 1;
-  // The first round goes in once the bolt has cycled; each round takes magReloadTime / magSize, so emptying the
-  // magazine one shot at a time is no faster than a full reload.
-  p.boltTicks = p.boltTotalTicks = p.boltTicks + roundTicks(p, cfg);
+  // The first round goes in once the bolt has cycled and the action is open (magReloadStart); each round takes
+  // magReloadTime / magSize, so shooting each round as it goes in is slower than letting the magazine fill.
+  p.boltTicks = p.boltTotalTicks = p.boltTicks + secToTicks(cfg.magReloadStart / hotReload(p, cfg), cfg) + roundTicks(p, cfg);
   if (p.stance === 'sprint') { p.stance = 'normal'; p.gunRaiseTicks = 0; }
   state.events.push({ type: 'reload', player: p.id });
 }
