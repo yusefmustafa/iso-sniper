@@ -591,6 +591,8 @@ function updatePlayer(state: GameState, p: PlayerState, c: Command | undefined, 
   if (p.rollGuardTicks > 0) p.rollGuardTicks--;
   if (p.gunRaiseTicks > 0) p.gunRaiseTicks--;
   if (p.sprintBlockTicks > 0) p.sprintBlockTicks--;
+  // No reloading mid-roll (yusef 2026-12-18): a roll starts the magazine reload over, and it only runs once the roll ends.
+  if (p.reloading && p.stance === 'roll') p.boltTicks = p.boltTotalTicks = Math.max(1, secToTicks(cfg.magReloadTime / hotReload(p, cfg), cfg)) + 1;
   if (p.boltTicks > 0) {
     p.boltTicks--;
     if (p.boltTicks === 0 && p.reloading) { p.reloading = 0; p.ammo = cfg.magSize; }

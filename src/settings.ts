@@ -37,7 +37,7 @@ export interface Settings {
   /** Gunplay juice (yusef 2026-12-17, "the gun play is a bit... tame"): the rifle shot's look, sound and kick (render only). */
   shotFeel: 'heavy' | 'old';
   /** The rifle shot's sound (yusef 2026-12-18: "actual bullet sounds... barret sniper from MW2"): recorded (default) or the synth. */
-  shotSound: 'real' | 'synth';
+  shotSound: 'tikka' | 'arisaka' | 'savage' | 'mosin' | 'synth';
   /** Game rule (yusef 2026-12-18): rifle rounds per magazine (Config.magSize), and how long its reload takes. */
   magazine: '4' | '5' | '6' | 'off';
   magReload: '1.5' | '2' | '2.5';
@@ -218,7 +218,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', shotSound: 'real', magazine: '5', magReload: '2', longshot: '18', killCam: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', shotSound: 'tikka', magazine: '5', magReload: '2', longshot: '18', killCam: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'follow', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'off', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel', hotLevelUp: 'aggressive',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -396,8 +396,13 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: 'heavy', label: 'Heavy' }, { value: 'old', label: 'Old' }],
   },
   {
+    key: 'shotSound', label: 'Shot sound', dev: true,
+    hint: 'The rifle shot (yusef 2026-12-18: "a crisp sniper shot"). Real recordings from the Free Firearm Sound Library (CC0), two takes each, cut short and dry. Tikka (default): a .30-06 bolt-action hunting rifle, crisp and bright. Arisaka: .30-06 bolt-action, more boom. Savage: a .300 Blackout bolt-action, the shortest, tightest snap. Mosin: 7.62x54 bolt-action, bright with some weight. Synth: the old made-in-code shot.',
+    options: [{ value: 'tikka', label: 'Tikka' }, { value: 'arisaka', label: 'Arisaka' }, { value: 'savage', label: 'Savage' }, { value: 'mosin', label: 'Mosin' }, { value: 'synth', label: 'Synth' }],
+  },
+  {
     key: 'magazine', label: 'Magazine', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18: "5 shots requires reload and you can\'t run during it". Rifle rounds per magazine; the last round goes straight into the reload, or press R / X (controller) to reload early. No sprinting while it reloads (walking, Aim and rolling are fine). Rail Gun beams, Grenades and the Launcher don\'t use rounds. You respawn with a full magazine. Off = the old endless bolt.',
+    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18: "5 shots requires reload and you can\'t run during it". Rifle rounds per magazine; the last round goes straight into the reload, or press R / X (controller) to reload early. No sprinting while it reloads, and a roll starts the reload over (it runs again once the roll ends). Rail Gun beams, Grenades and the Launcher don\'t use rounds. You respawn with a full magazine. Off = the old endless bolt.',
     options: [{ value: '5', label: '5' }, { value: '4', label: '4' }, { value: '6', label: '6' }, { value: 'off', label: 'Off' }],
   },
   {

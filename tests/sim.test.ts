@@ -396,6 +396,19 @@ describe('blitz', () => {
     expect(p.ammo).toBe(config.magSize);
     run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
     expect(p.ammo).toBe(config.magSize - 1);
+    // A roll mid-reload starts it over: it only finishes a full reload time after the roll ends.
+    run(g, 1, (g) => cmd({ reload: true, aim: away(g) }));
+    expect(p.reloading).toBe(1);
+    run(g, T(config.magReloadTime) - 20, (g) => cmd({ aim: away(g) }));
+    run(g, 1, (g) => cmd({ roll: true, moveX: 1, aim: away(g) }));
+    expect(p.stance).toBe('roll');
+    run(g, T(config.rollTime) + 2, (g) => cmd({ aim: away(g) }));
+    expect(p.stance).not.toBe('roll');
+    expect(p.reloading).toBe(1);
+    expect(p.boltTicks).toBeGreaterThan(T(config.magReloadTime) - 5);
+    run(g, T(config.magReloadTime) + 2, (g) => cmd({ aim: away(g) }));
+    expect(p.ammo).toBe(config.magSize);
+    run(g, 1, (g) => cmd({ fire: true, aim: away(g) }));
     // The reload button tops up a part-used magazine.
     run(g, T(config.boltTime) + 2, (g) => cmd({ reload: true, aim: away(g) }));
     expect(p.reloading).toBe(1);

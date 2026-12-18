@@ -120,7 +120,7 @@ export class Sfx {
   private voices: Record<VoiceKind, AudioBuffer[]> = { groan: [], snarl: [], death: [] };
   private lastVoice: Record<VoiceKind, number> = { groan: -1, snarl: -1, death: -1 };
   private voicesPlaying = 0;
-  private rifle: AudioBuffer[] = [];
+  private rifle: Record<string, AudioBuffer[]> = {};
   private reloadBuf: AudioBuffer | null = null;
   private lastRifle = -1;
   private groansPlaying = 0;
@@ -174,11 +174,12 @@ export class Sfx {
   /** Fetch and decode the rifle's recorded shots and reload (about 80 KB); until they're in, the synth shot plays. */
   private async loadRifle(ctx: BaseAudioContext) {
     if (typeof fetch === 'undefined') return;
-    const shots: AudioBuffer[] = [];
+    const shots: Record<string, AudioBuffer[]> = {};
     for (const [path, url] of Object.entries(RIFLE_URLS).sort(([a], [b]) => a.localeCompare(b))) {
       try {
         const buf = await ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
-        if (/reload\.mp3$/.test(path)) this.reloadBuf = buf; else shots.push(buf);
+        const gun = path.match(/([a-z]+)-\d+\.mp3$/)?.[1];
+        if (/reload\.mp3$/.test(path)) this.reloadBuf = buf; else if (gun) (shots[gun] ??= []).push(buf);
       } catch { /* offline tools, a blocked fetch: the synth stands in */ }
     }
     if (this.ctx === ctx) this.rifle = shots;
@@ -191,7 +192,7 @@ export class Sfx {
     if (!ctx || !out || !takes.length) return;
     let i = Math.floor(Math.random() * takes.length);
     if (takes.length > 1 && i === this.lastRifle) i = (i + 1) % takes.length;
-    if (takes === this.rifle) this.lastRifle = i;
+    if (takes !== this.voices.groan) this.lastRifle = i;
     const src = ctx.createBufferSource();
     src.buffer = takes[i];
     src.playbackRate.value = pitch * this.rate;
@@ -851,13 +852,12 @@ export class Sfx {
             this.tone({ freq: 70, to: 25, dur: 0.7, gain: 0.9, type: 'sine', delay: 0.02 });
             this.burst({ dur: 0.9, gain: 0.45, freq: 500, q: 0.4, type: 'lowpass', delay: 0.02 });
           }
-          if (settings.shotSound !== 'synth' && !e.railshot && this.rifle.length) {
-            // Recorded (yusef 2026-12-18: "actual bullet sounds... barret sniper from MW2"): a real bolt-action rifle
-            // shot (Mosin Nagant, CC0) with the low end pushed up, a synthesized sub thump under it for the .50 cal
-            // weight, and a long tail rolling off the walls.
-            this.sample(this.rifle, 0.95, e.charged ? 0.92 : 1);
-            this.tone({ freq: 95, to: 30, dur: 0.5, gain: 0.75, type: 'sine' }); // sub thump
-            this.slide(1.3, 0.07, 1100, 180, 0.12); // the tail rolling away
+          const gun = settings.shotSound in this.rifle ? settings.shotSound : 'tikka';
+          if (settings.shotSound !== 'synth' && !e.railshot && this.rifle[gun]?.length) {
+            // Recorded (yusef 2026-12-18: "a crisp sniper shot", not "old school"): a real bolt-action rifle shot from
+            // the Free Firearm Sound Library (CC0), cut short and bright, dry like a top-down shooter's. Nothing
+            // synthesized on top (the sub thump and noise tail made the first take sound dated).
+            this.sample(this.rifle[gun], 1, e.charged ? 0.94 : 1);
           } else if (settings.shotFeel === 'old') {
             // Crack + body + echo tail
             // (Less crack, more body than before: it was all transient and clipped.)
