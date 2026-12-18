@@ -410,7 +410,7 @@ const choices: Choice<keyof Settings>[] = [
   },
   {
     key: 'magRounds', label: 'Magazine', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18: "5 shots requires reload and you can\'t run during it". Then "Reduce bullets to 4" (default 4). Rifle rounds per magazine; the last round goes straight into the reload, or press R / X (controller) to reload early. No sprinting while it reloads. Rounds go in one at a time: shooting mid-reload cancels it and keeps the rounds loaded so far (yusef: \"Canceling a reload leaves you with that many bullets!\"); a roll starts only the round going in over. Rail Gun beams, Grenades and the Launcher don\'t use rounds. You respawn with a full magazine. Off = the old endless bolt.',
+    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18: "5 shots requires reload and you can\'t run during it". Then "Reduce bullets to 4" (default 4). Rifle rounds per magazine; the last round goes straight into the reload, or press R / X (controller) to reload early. No sprinting while it reloads. All or nothing (yusef 2026-12-18 evening: \"you must do a full reload\"): no shooting during it, the whole magazine goes in when it ends, and a roll starts it over. Rail Gun beams, Grenades and the Launcher don\'t use rounds. You respawn with a full magazine. Off = the old endless bolt.',
     options: [{ value: '4', label: '4' }, { value: '5', label: '5' }, { value: '3', label: '3' }, { value: '6', label: '6' }, { value: 'off', label: 'Off' }],
   },
   {
