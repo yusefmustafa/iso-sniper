@@ -1995,7 +1995,7 @@ const BLOOM_PRESETS: Record<string, [number, number, number, number] | null> = {
 let powerupsApplied = '';
 function applyPowerupSettings() {
   if (mode === 'online') return;
-  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.hipHitbox}|${settings.hipRange}|${settings.hipFloor}|${settings.killHitstop}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.powerPads}|${settings.padMax}|${settings.padTimer}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.ricochetRule}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}|${settings.respawnShieldMin}|${settings.respawnMiddle}|${settings.magRounds}|${settings.reloadTime}|${settings.reloadStart}|${settings.reloadPace}|${settings.reloadSprint}|${settings.ammoHud}|${settings.longshot}`;
+  const key = `${settings.spreadBloom}|${settings.aimMoveSpeed}|${settings.aimSettle}|${settings.sprintHipfire}|${settings.hipSpread}|${settings.hipHitbox}|${settings.hipRange}|${settings.hipFloor}|${settings.killHitstop}|${settings.rollCooldown}|${settings.rollInvuln}|${settings.rollLength}|${settings.powerups}|${settings.pickupRate}|${settings.powerPads}|${settings.padMax}|${settings.padTimer}|${settings.phaseDistance}|${settings.phaseSlideLen}|${settings.tripwireLife}|${settings.tripwireSnap}|${settings.ricochetRule}|${settings.railTrail}|${settings.railWindup}|${settings.hotStreak}|${settings.hotStreakAt}|${settings.hotStorm}|${settings.goShield}|${settings.countdownPlay}|${settings.respawnShield}|${settings.respawnShieldMin}|${settings.respawnMiddle}|${settings.magRounds}|${settings.reloadTime}|${settings.reloadStart}|${settings.reloadRate}|${settings.reloadSprint}|${settings.ammoHud}|${settings.longshot}`;
   if (key === powerupsApplied) return;
   powerupsApplied = key;
   config.rollCooldown = Number(settings.rollCooldown) || 0.7;
@@ -2015,7 +2015,7 @@ function applyPowerupSettings() {
   config.magSize = settings.magRounds === 'off' ? 0 : Number(settings.magRounds) || 4;
   config.magReloadTime = Number(settings.reloadTime) || 2.5;
   config.magReloadStart = Number(settings.reloadStart);
-  config.reloadSpeed = Number(settings.reloadPace) || 1.5625;
+  config.reloadSpeed = Number(settings.reloadRate) || 1.953125;
   config.reloadSprint = Number(settings.reloadSprint) || 0.75;
   config.longshotDist = settings.longshot === 'off' ? 0 : Number(settings.longshot) || 18;
   config.sprintHipfire = settings.sprintHipfire === 'on' ? 1 : 0;
