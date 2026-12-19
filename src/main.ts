@@ -10,6 +10,7 @@ import { isTouchDevice, TouchControls } from './input/touch';
 import { touchAssist } from './input/assist';
 import { FpsAim } from './input/fpsAim';
 import { Gamepad, padAim, padScreen, padSprint } from './input/gamepad';
+import { moveScreen } from './input/devices';
 import { aimSens } from './input/sensitivity';
 import { showPadReadout } from './input/padReadout';
 import { MenuNav, type Layer } from './input/menuNav';
@@ -722,6 +723,9 @@ padScreen.fn = (pos, sx, sy) => {
   const dx = p.x - pos.x, dz = p.z - pos.z;
   return dx * dx + dz * dz > 0.01 ? Math.atan2(dz, dx) : null;
 };
+
+// Touch and pad move sticks walk where the thumb points on screen (through the tilted camera), not a flat yaw turn.
+moveScreen.fn = (pos, sx, sy) => padScreen.fn?.(pos, sx, sy) ?? null;
 
 if (touch) {
   touch.onMenu = () => { menuOpen = true; };

@@ -3,7 +3,7 @@ import { aimSettle } from '../sim/sim';
 import { PushHold } from '../render/stickAim';
 import { lockHook } from './lockOn';
 import { ScaledAim, aimSens } from './sensitivity';
-import { screenToWorldDir, type InputDevice } from './devices';
+import { screenToWorldDir, stickMoveDir, type InputDevice } from './devices';
 
 /**
  * Phone and tablet controls (landscape), as a third input device beside mouse
@@ -29,6 +29,8 @@ const SPRINT_AT = 0.92;
 // A held stick with no finger within this of where it was last seen has lost its lift (see reconcile). Generous: a
 // thumb flicking fast can be well ahead of the last pointermove.
 const RECONCILE_PX = 140;
+// Move-stick presses this close (px) to the left or bottom screen edge are ignored (system edge swipes, see bindFloating).
+const EDGE_PX = 22;
 // AIM is free aim, like a trackpad: the laser starts on the hipfire crosshair, and every pixel the
 // thumb moves moves the laser's aim point by aimGain pixels (times the sensitivity). Letting the thumb
 // rest holds it still; there is no spring back to the middle and no drift.
@@ -166,7 +168,9 @@ export class TouchControls implements InputDevice {
     //  - when the last finger leaves the screen, anything still "held" a moment later is let go;
     //  - leaving the page (app switcher, lock screen, another tab) lets go of everything.
     const noFingers = (e: TouchEvent) => {
-      if (e.touches.length > 0) return;
+      // Fingers left but none near the move stick: its thumb lifted without the stick hearing it, let it go (only
+      // the move stick: SHOOT and AIM fire on their own lift, which may come after this event).
+      if (e.touches.length > 0) { this.dropLostMove(e); return; }
       // (After the pointer events for this lift have had their turn: a real lift still shoots.)
       const seq = ++this.touchSeq;
       setTimeout(() => { if (seq !== this.touchSeq) return; if (this.anyHeld()) this.releaseAll(); }, 80);
@@ -203,6 +207,20 @@ export class TouchControls implements InputDevice {
     }
   }
 
+  /** The move stick is held but no finger still on the screen is near it: let it go. */
+  private dropLostMove(e: TouchEvent) {
+    const s = this.move;
+    if (s.id === null) return;
+    // Only when a lift really went missing: fewer fingers are down than sticks are held (see reconcile).
+    const held = [this.move, this.fire, this.ads].filter((st) => st.id !== null).length;
+    if (e.touches.length >= held) return;
+    for (const t of Array.from(e.touches)) if (Math.hypot(t.clientX - s.x, t.clientY - s.y) < RECONCILE_PX) return;
+    s.id = null;
+    this.moveEl.classList.remove('on');
+  }
+
+  /** Pointers that have lifted (pointerup/cancel) or started on a screen edge, so their stray moves never take the move stick. */
+  private readonly lifted = new Set<number>();
   private touchSeq = 0;
   /** Undo for each plain button's own "held" state (ROLL, the menu button). */
   private readonly drops: (() => void)[] = [];
@@ -251,6 +269,13 @@ export class TouchControls implements InputDevice {
       // There is one move stick: a second press on the left half means the first one's lift went missing
       // (or it is a fresh thumb anyway), so it always takes over.
       e.preventDefault();
+      this.lifted.delete(e.pointerId); // (a browser may reuse ids)
+      // A touch that lands right on the left or bottom edge is the phone's own swipe (iOS back swipe from the left
+      // edge, the home bar at the bottom) or a gripping hand. The system takes that touch over and the page may
+      // never hear it end, so the stick stayed pushed with no thumb on it (yusef 2026-12-19, iPhone: "randomly my
+      // joystick will latch to the bottom left and keep me moving"; his screenshot had the ring in the corner,
+      // knob pushed right). Those touches don't start the stick.
+      if (e.pointerType !== 'mouse' && (e.clientX < EDGE_PX || e.clientY > window.innerHeight - EDGE_PX)) { this.lifted.add(e.pointerId); return; } // (and its moves never take the stick)
       try { zone.setPointerCapture?.(e.pointerId); } catch { /* already gone */ }
       s.id = e.pointerId; s.ox = s.x = e.clientX; s.oy = s.y = e.clientY;
       v.classList.add('on');
@@ -265,6 +290,8 @@ export class TouchControls implements InputDevice {
         // missed event. Only a finger that is really on the glass sends moves, so this one takes the stick back,
         // from the base it had (dragged along if the thumb is past the edge).
         if (s.id !== null || e.pointerType === 'mouse' || !(e.buttons & 1) || !this.el.classList.contains('on')) return;
+        // Never a finger that already lifted: a late move for it would hold the stick with nothing left to let go.
+        if (this.lifted.has(e.pointerId)) return;
         if (e.pointerId === this.fire.id || e.pointerId === this.ads.id || document.body.classList.contains('tut-carded')) return;
         s.id = e.pointerId;
         try { zone.setPointerCapture?.(e.pointerId); } catch { /* already gone */ }
@@ -280,6 +307,7 @@ export class TouchControls implements InputDevice {
       this.placeFloating(s, v);
     });
     const up = (e: PointerEvent) => {
+      if (e.type !== 'lostpointercapture') { this.lifted.add(e.pointerId); if (this.lifted.size > 64) this.lifted.delete(this.lifted.values().next().value!); }
       if (e.pointerId !== s.id) return;
       s.id = null;
       v.classList.remove('on');
@@ -403,7 +431,7 @@ export class TouchControls implements InputDevice {
     const m = this.read(this.move);
     if (m.mag > MOVE_DEAD) {
       const scaled = Math.min(1, (m.mag - MOVE_DEAD) / (1 - MOVE_DEAD));
-      const d = screenToWorldDir((m.x / m.mag) * scaled, (m.y / m.mag) * scaled);
+      const d = stickMoveDir(playerPos, (m.x / m.mag) * scaled, (m.y / m.mag) * scaled);
       c.moveX = d.x; c.moveZ = d.z;
       c.sprint = m.mag > SPRINT_AT;
     }
