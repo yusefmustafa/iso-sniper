@@ -2,7 +2,7 @@ import { emptyCommand, type Command } from '../sim/types';
 import { PushHold } from '../render/stickAim';
 import { lockHook, PAD_PUSH } from './lockOn';
 import { ScaledAim, aimSens, turn } from './sensitivity';
-import { screenToWorldDir, type InputDevice } from './devices';
+import { screenToWorldDir, stickMoveDir, type InputDevice } from './devices';
 
 // Standard Gamepad mapping (Xbox names / PlayStation names)
 const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
@@ -131,7 +131,7 @@ export class Gamepad implements InputDevice {
       if (dx || dy) { const m = Math.hypot(dx, dy); l = { x: dx / m, y: dy / m, mag: 1 }; }
     }
     const r = stick(p.axes[L.rx] ?? 0, p.axes[L.ry] ?? 0, AIM_DEADZONE);
-    const move = screenToWorldDir(l.x, -l.y);
+    const move = stickMoveDir(pos, l.x, -l.y);
     c.moveX = move.x; c.moveZ = move.z;
     this.push.update(r.mag > 0 ? r.mag : null, performance.now());
     const b = (i: number) => i >= 0 && (this.nowButtons[i] ?? false);

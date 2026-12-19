@@ -35,3 +35,20 @@ export function screenToWorldDir(sx: number, sy: number): { x: number; z: number
   const c = Math.cos(CAMERA_YAW), s = Math.sin(CAMERA_YAW);
   return { x: sx * c - sy * s, z: -sx * s - sy * c };
 }
+
+/**
+ * The camera is tilted (and orthographic), so a flat yaw turn puts screen diagonals up to ~15 deg off: pushing a
+ * stick up-right on screen walked you along a line 15 deg flatter than your thumb (yusef 2026-12-19, iPhone:
+ * "I run into walls sometimes"). The game sets this to the real projection: the world angle that moves the player
+ * along screen direction (sx right, sy up), or null (FPS scope, no camera yet) to fall back to screenToWorldDir.
+ */
+export const moveScreen: { fn: ((pos: { x: number; z: number }, sx: number, sy: number) => number | null) | null } = { fn: null };
+/** A stick's screen push (sx right, sy up, length = how far) as a world move vector of the same length, going
+ *  where the thumb points on screen. */
+export function stickMoveDir(pos: { x: number; z: number }, sx: number, sy: number): { x: number; z: number } {
+  const m = Math.hypot(sx, sy);
+  if (m < 1e-6) return { x: 0, z: 0 };
+  const a = moveScreen.fn?.(pos, sx / m, sy / m);
+  if (a == null) return screenToWorldDir(sx, sy);
+  return { x: Math.cos(a) * m, z: Math.sin(a) * m };
+}
