@@ -42,7 +42,7 @@ export interface Settings {
   magRounds: '4' | '5' | '6' | '3' | 'off';
   reloadTime: '2' | '2.5' | '3';
   reloadStart: '0' | '0.3' | '0.6' | '0.9';
-  reloadPace: '1.5625' | '1.25' | '1' | '2';
+  reloadRate: '1.953125' | '1.5625' | '1.25' | '1';
   reloadSprint: '0.75' | '0.5' | '0.6' | '1';
   ammoHud: 'bottom' | 'off';
   /** Game rule: a kill from this far is a LONGSHOT (Config.longshotDist). */
@@ -225,7 +225,7 @@ const V6_KEY = 'snipefight:settings:v6';
 const V5_KEY = 'snipefight:settings:v5';
 const V4_KEY = 'snipefight:settings:v4'; // carried over, minus the sprint carry and the body look
 const OLD_KEY = 'iso-sniper:settings:v4'; // key from before the rename, read so saved settings carry over
-const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', shotPick: 'pulse', magRounds: '4', reloadTime: '2.5', reloadStart: '0.6', reloadPace: '1.5625', reloadSprint: '0.75', ammoHud: 'bottom', longshot: '18', killCam: 'on', ammoBody: 'off', casings: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'planted', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
+const defaults: Settings = { aimStyle: 'crosshair', spreadBloom: 'off', aimMoveSpeed: '55', aimSettle: '0.2', sprintHipfire: 'off', hipSpread: '18', hipHitbox: 'same', hipRange: 'off', hipFloor: '2', killHitstop: '8', shotFeel: 'heavy', shotPick: 'pulse', magRounds: '4', reloadTime: '2.5', reloadStart: '0.6', reloadRate: '1.953125', reloadSprint: '0.75', ammoHud: 'bottom', longshot: '18', killCam: 'on', ammoBody: 'off', casings: 'on', killSound: 'punch', deathStyle: 'pop', killPop: 'blitz', hitMarks: 'off', killerLook: 'off', killPopStyle: 'off', killFeedLook: 'plus', killBannerSpot: 'side', killPunch: 'on', killConfirm: 'on', ragdollForce: 'normal', coneLength: 'full', coneWalls: 'cut', sprintFacing: 'turn', sprintCarry: 'port', sprintGait: 'sprint', sprintSway: 'light', rifleLength: 'short', sprintWind: 'subtle', bodyStyle: 'raptor', rifleStyle: 'cyber', walkStyle: 'tactical', aimPose: 'eye', idleStance: 'old', menuPose: 'stand', phaseLand: 'skate', rollDirection: 'move', botLevel: 'normal', laserAssist: 'off', touchAimFrom: 'crosshair', touchAimSpeed: 'faster', touchAimAccel: 'off', touchMoveStick: 'planted', lockOn: 'on', touchLock: 'always', touchLockTrail: 'normal', hipCursorSmooth: 'light', padLockRule: 'flick', padLock: 'always', padEdgeSprint: '0.9', padAimStyle: 'speed', padAimSmooth: '0.04', padAimSpeed: '150', padAimCurve: '2', cameraView: 'equal', cameraZoom: 'normal', cameraPowerups: 'on', empoweredStyle: 'pierce',
   rollCooldown: '0.7', rollInvuln: '0.12', rollLength: '4.5', powerups: 'on', pickupRate: 'normal', powerPads: 'on', padMax: '1', padTimer: 'own', phaseDistance: 'normal', phaseSlideLen: 'medium', tripwireLife: '12', tripwireSnap: 'snap', ricochetRule: 'screen', railTrail: '0.25', railWindup: 'lock', hotStreak: 'normal', hotStreakAt: '3-6-9', hotStorm: 'on', goShield: 'off', countdownPlay: 'off', respawnShield: '2', respawnShieldMin: '1', respawnMiddle: 'on', hotLook: 'surge', streakTagAnim: 'reel', hotLevelUp: 'aggressive',
   powerupLook: 'badge', badgeShape: 'circle', padStyle: 'clock', padGlow: 'soft', blastPick: 'rough', powerupNames: 'on', aimSensitivity: 1, showPing: 'on', screenShake: 'full', reduceMotion: 'off' };
 
@@ -421,9 +421,9 @@ const choices: Choice<keyof Settings>[] = [
     options: [{ value: '2.5', label: '2.5 s' }, { value: '2', label: '2 s' }, { value: '3', label: '3 s' }],
   },
   {
-    key: 'reloadPace', label: 'Reload speed', dev: true,
-    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18 evening asked twice for "1.25x faster": 1.56x (default) = 1.25 x 1.25, so the Reload start + Magazine reload time (0.6 + 2.5 s) take 1.98 s, after the shot\'s 0.9 s bolt.',
-    options: [{ value: '1.5625', label: '1.56x' }, { value: '1.25', label: '1.25x' }, { value: '1', label: '1x' }, { value: '2', label: '2x' }],
+    key: 'reloadRate', label: 'Reload speed', dev: true,
+    hint: 'Game rule (the host\'s pick applies online). yusef 2026-12-18 evening asked three times for "1.25x faster": 1.95x (default) = 1.25 x 1.25 x 1.25, so the Reload start + Magazine reload time (0.6 + 2.5 s) take 1.59 s, after the shot\'s 0.9 s bolt.',
+    options: [{ value: '1.953125', label: '1.95x' }, { value: '1.5625', label: '1.56x' }, { value: '1.25', label: '1.25x' }, { value: '1', label: '1x' }],
   },
   {
     key: 'reloadSprint', label: 'Reload sprint speed', dev: true,
